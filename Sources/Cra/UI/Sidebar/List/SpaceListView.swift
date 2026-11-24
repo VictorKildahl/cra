@@ -137,6 +137,17 @@ final class SpaceListView: NSView, NSDraggingSource {
         for l in all.allObjects where l.ui === ui { l.hoverAt(nil) }
     }
 
+    /// Settings ▸ Tabs ▸ "Compact tabs" changed (Discussions #637): every list lays its rows out
+    /// again and draws them afresh, since a row keeps the corner it was made with.
+    static func densityChanged() {
+        for l in all.allObjects {
+            l.views.values.forEach(l.retire)
+            l.views = [:]
+            l.laidOutWidth = -1
+            l.relayoutIfResized()
+        }
+    }
+
     static func refreshHover(for ui: SidebarUIState) {
         for l in all.allObjects where l.ui === ui { l.refreshHover() }
     }
@@ -899,6 +910,23 @@ final class SpaceListView: NSView, NSDraggingSource {
         for l in all.allObjects where l.ui === ui {
             guard let row = l.views[.item(itemID)], let w = row.window, w.isVisible, !row.isHiddenOrHasHiddenAncestor else { continue }
             return (row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil), w)
+        }
+        return nil
+    }
+
+    /// Scenarios (cra://debug?sidebarRowMetrics=<label>, Discussions #637): two tabs one under the other in the
+    /// shown list, as "row=<height> pitch=<top to top> corner=<the row's>", so Compact tabs is measured on
+    /// the rows drawn, not on the constants. Nil without two such rows.
+    static func debugRowMetrics(ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let w = l.window, w.isVisible, !l.isHiddenOrHasHiddenAncestor else { continue }
+            let rows = l.rows
+            for (a, b) in zip(rows, rows.dropFirst()) {
+                guard case .item(let id) = a.key, case .item = b.key, a.parent == b.parent, b.index == a.index + 1,
+                      let view = l.views[.item(id)] else { continue }
+                return String(format: "row=%.0f pitch=%.0f corner=%.0f", a.frame.height, abs(b.frame.minY - a.frame.minY),
+                              view.layer?.cornerRadius ?? -1)
+            }
         }
         return nil
     }

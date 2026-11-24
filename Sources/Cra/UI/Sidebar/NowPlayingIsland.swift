@@ -18,7 +18,7 @@ enum NowPlayingIslandMetrics {
     static let collapsedHeight: CGFloat = 30
     static let expandedHeight: CGFloat = 144
     /// A tab row's corners, at rest and open alike.
-    static let corner: CGFloat = CraMetrics.rowCorner
+    static var corner: CGFloat { CraMetrics.rowCorner }
     /// The artwork's, concentric with the card's at rest (10 − 4 pt in).
     static let coverCorner: CGFloat = 6
     static let cover: CGFloat = 22
@@ -295,6 +295,8 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
 
     override func layout() {
         super.layout()
+        // Compact tabs (Discussions #637) changes the row's corner while the card shows.
+        if layer?.cornerRadius != M.corner { layer?.cornerRadius = M.corner }
         let w = bounds.width
         rest.frame = NSRect(x: 0, y: 0, width: w, height: M.collapsedHeight)
         restCover.frame = NSRect(x: M.coverInset, y: M.coverInset, width: M.cover, height: M.cover)
