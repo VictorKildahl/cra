@@ -2690,19 +2690,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         return app.handleReservedKey(event)
     }
     func browserManagerHandleUnhandledKey(_ event: NSEvent) -> Bool { app.handleUnhandledKey(event) }
-    /// A hidden page asked for focus: the Picture in Picture window's "back to tab" button.
+    /// A page took the keyboard focus. Split view: clicking into another pane focuses it (Arc: focusedContentID follows
+    /// the click); its toolbar gets the options button and shortcuts act on it. Not while the ⌘T bar is open (#923):
+    /// see PageFocusSelection. A hidden page asking for focus: the Picture in Picture window's "back to tab" button.
     func browserManagerFocusedBrowser(_ tabID: UUID) {
-        guard tabID != browsers.visibleTabID else { return }
-        // Split view: clicking into another pane focuses it (Arc: focusedContentID
-        // follows the click); its toolbar gets the options button and shortcuts act on it.
-        if browsers.visibleTabIDs.contains(tabID) {
+        let pane = browsers.visibleTabIDs.contains(tabID)
+        switch PageFocusSelection.of(focused: tabID, shown: browsers.visibleTabID, panes: browsers.visibleTabIDs, commandBarOpen: commandBar.isOpen,
+                                     inPictureInPicture: browsers.runtime(for: tabID)?.browser.isInPictureInPicture == true) {
+        case .none:
+            if pane, commandBar.isOpen { CraLog.note("page focus \(tabID.uuidString.prefix(8)) while the command bar is open: the selection stays") }
+        case .selectPane:
+            CraLog.note("page focus \(tabID.uuidString.prefix(8)): selects its pane")
             store.selectTab(tabID, window: windowID)
-            return
+        case .bringBack:
+            store.selectTab(tabID, window: windowID)
+            showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
         }
-        guard browsers.runtime(for: tabID)?.browser.isInPictureInPicture == true else { return }
-        store.selectTab(tabID, window: windowID)
-        showWindow(nil)
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     func browserManagerPageClosedTab(_ tabID: UUID) { closeTab(tabID) }

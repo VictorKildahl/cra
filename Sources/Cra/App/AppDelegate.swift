@@ -2636,6 +2636,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // commandBarPick=<text>: the browser window's open bar commits its first row whose address holds
             // <text>, as ↩ on that row does (#645); logs the row's kind.
+            // paneFocus=<text>: the shown pane whose address holds <text> tells Cra its page took the keyboard focus,
+            // as Chromium does for a page focused in a window in front (#923); logs "page focus …".
+            if let text = dict["paneFocus"] {
+                guard let id = main.browsers.visibleTabIDs.first(where: { store.item($0)?.tab?.url.contains(text) == true }) else {
+                    CraLog.note("page focus \(text): no such pane"); return
+                }
+                main.browserManagerFocusedBrowser(id)
+                return
+            }
             if let text = dict["commandBarPick"] {
                 guard let row = main.commandBar.result.items.first(where: { $0.url?.contains(text) == true }) else {
                     CraLog.note("command bar pick \(text): none in \(main.commandBar.result.items.count) rows"); return

@@ -2002,6 +2002,8 @@
 #921   Tests/StoreTests.swift::thinSplitsGoOnLoad  b938795ad4b1
 #922   Packages/CraCore/Tests/CraCoreTests/SidebarRowPressTests.swift::optionClickOnAnotherTabSplitsIt  e272fae238e8
 #922   Tests/Scenarios/sidebar-option-click-split.scenario  7b0568f8cf4c
+#923   Packages/CraCore/Tests/CraCoreTests/PageFocusSelectionTests.swift::aPaneTakingTheFocusWhileTheBarIsOpenLeavesTheSelection  04a51a482876
+#923   Tests/Scenarios/command-bar-add-split-keys.scenario  64d1eccd5a44
 #923   Tests/Scenarios/command-bar-add-split-url.scenario  155415b2e507
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
