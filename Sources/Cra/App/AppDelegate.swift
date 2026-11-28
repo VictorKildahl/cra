@@ -1946,6 +1946,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("engine uninstall \(id.prefix(8)) from \(profile): removed=\(removed ? 1 : 0)")
                 return
             }
+            // freeWhileZoneMoves=1: a system block freed while the system zone is out of the zone table, as at load
+            // (crash-allocator-zone-swap-race).
+            if dict["freeWhileZoneMoves"] != nil {
+                let result = CraCEFRuntime.responds(to: #selector(CraCEFRuntime.debugFreeWhileDefaultZoneMoves)) ? CraCEFRuntime.debugFreeWhileDefaultZoneMoves() : "unknown"
+                CraLog.note("free while zone moves: \(result)")
+                return
+            }
+            // pageHostTabAnimations=<label>: tab animations started in Chrome's (never shown) page-host windows since launch
+            // (crash-tab-close-animation).
+            if let label = dict["pageHostTabAnimations"] {
+                let count = CraCEFRuntime.responds(to: #selector(CraCEFRuntime.pageHostTabAnimations)) ? "\(CraCEFRuntime.pageHostTabAnimations())" : "unknown"
+                CraLog.note("page host tab animations \(label): \(count)")
+                return
+            }
             // currentSpace=<label>: the window's space and the profile its pages use, so a scenario set up with spaces on
             // other profiles shows it really ran there (#621's scenarios ran on Default while their seed didn't load).
             if let label = dict["currentSpace"] {

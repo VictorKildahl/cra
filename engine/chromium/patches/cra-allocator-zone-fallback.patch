@@ -1,0 +1,108 @@
+diff --git a/base/allocator/partition_allocator/src/partition_alloc/shim/allocator_shim_apple.cc b/base/allocator/partition_allocator/src/partition_alloc/shim/allocator_shim_apple.cc
+index 5766259cf1..61a05d4b5d 100644
+--- a/base/allocator/partition_allocator/src/partition_alloc/shim/allocator_shim_apple.cc
++++ b/base/allocator/partition_allocator/src/partition_alloc/shim/allocator_shim_apple.cc
+@@ -3,10 +3,13 @@
+ // found in the LICENSE file.
+ 
+ #include "partition_alloc/shim/allocator_shim.h"
++#include "partition_alloc/shim/cra_zone_fallback_apple.h"
+ 
+ #include <malloc/malloc.h>
+ #include <unistd.h>
+ 
++#include <atomic>
++
+ #include "partition_alloc/build_config.h"
+ #include "partition_alloc/buildflags.h"
+ #include "partition_alloc/partition_alloc_base/apple/mach_logging.h"
+@@ -27,6 +30,23 @@
+ 
+ namespace allocator_shim {
+ 
++namespace {
++std::atomic<malloc_zone_t*> g_cra_replaced_default_zone{nullptr};
++std::atomic<void*> g_cra_hide_zones_for{nullptr};
++}  // namespace
++
++void CraSetReplacedDefaultZone(malloc_zone_t* zone) {
++  g_cra_replaced_default_zone.store(zone, std::memory_order_release);
++}
++
++malloc_zone_t* CraReplacedDefaultZone() {
++  return g_cra_replaced_default_zone.load(std::memory_order_acquire);
++}
++
++void CraHideZonesForTesting(void* ptr) {
++  g_cra_hide_zones_for.store(ptr, std::memory_order_release);
++}
++
+ void TryFreeDefaultFallbackToFindZoneAndFree(void* ptr) {
+   if (!ptr) [[unlikely]] {
+     return;
+@@ -37,6 +57,11 @@ void TryFreeDefaultFallbackToFindZoneAndFree(void* ptr) {
+   kern_return_t result =
+       malloc_get_all_zones(mach_task_self(), nullptr, &zones, &zone_count);
+   PA_MACH_CHECK(result == KERN_SUCCESS, result) << "malloc_get_all_zones";
++  void* hidden = ptr;
++  if (g_cra_hide_zones_for.load(std::memory_order_relaxed) == ptr &&
++      g_cra_hide_zones_for.compare_exchange_strong(hidden, nullptr, std::memory_order_acq_rel)) [[unlikely]] {
++    zone_count = 0;
++  }
+ 
+   // "find_zone_and_free" expected by try_free_default.
+   //
+@@ -57,6 +82,13 @@ void TryFreeDefaultFallbackToFindZoneAndFree(void* ptr) {
+     }
+   }
+ 
++  // Cra (cra_zone_fallback_apple.h): the system zone is out of the zone table while PartitionAlloc moves its own
++  // zone first at load, and Cra's process already has AppKit's threads freeing blocks then.
++  if (malloc_zone_t* zone = CraReplacedDefaultZone(); zone && zone->size(zone, ptr)) {
++    zone->free(zone, ptr);
++    return;
++  }
++
+   // There must be an owner zone.
+   PA_CHECK(false) << "Oops! No zone found for "
+                   << reinterpret_cast<uintptr_t>(ptr);
+diff --git a/base/allocator/partition_allocator/src/partition_alloc/shim/allocator_shim_override_apple_default_zone.h b/base/allocator/partition_allocator/src/partition_alloc/shim/allocator_shim_override_apple_default_zone.h
+index 95c4cd80ed..0dc52c1431 100644
+--- a/base/allocator/partition_allocator/src/partition_alloc/shim/allocator_shim_override_apple_default_zone.h
++++ b/base/allocator/partition_allocator/src/partition_alloc/shim/allocator_shim_override_apple_default_zone.h
+@@ -325,6 +325,8 @@ InitializeDefaultMallocZoneWithPartitionAlloc() {
+   InitializeZone();
+ 
+   malloc_zone_t* system_default_zone = GetDefaultMallocZoneOrDie();
++  // Cra (allocator_shim.h): remembered before it leaves the zone table below.
++  CraSetReplacedDefaultZone(system_default_zone);
+   if (system_default_zone->zone_name == kDelegatingZoneName) {
+     // The first zone is our zone, we can unregister it, replacing it with the
+     // new one. This relies on a precise zone setup, done in
+diff --git a/base/allocator/partition_allocator/src/partition_alloc/shim/cra_zone_fallback_apple.h b/base/allocator/partition_allocator/src/partition_alloc/shim/cra_zone_fallback_apple.h
+new file mode 100644
+index 0000000000..3f525338d0
+--- /dev/null
++++ b/base/allocator/partition_allocator/src/partition_alloc/shim/cra_zone_fallback_apple.h
+@@ -0,0 +1,21 @@
++// Copyright 2026 Cra. Use of this source code is governed by the MIT license (Cra's LICENSE).
++#ifndef PARTITION_ALLOC_SHIM_CRA_ZONE_FALLBACK_APPLE_H_
++#define PARTITION_ALLOC_SHIM_CRA_ZONE_FALLBACK_APPLE_H_
++
++#include <malloc/malloc.h>
++
++#include "partition_alloc/partition_alloc_base/component_export.h"
++
++namespace allocator_shim {
++
++// Cra (crash-allocator-zone-swap-race): the system's default zone, which PartitionAlloc's zone takes the place of at
++// load. Cra's app links AppKit, whose threads run before Chrome's framework loads, so PartitionAlloc can't register
++// early; while it moves its zone first, the system zone is out of the zone table.
++PA_COMPONENT_EXPORT(ALLOCATOR_SHIM) void CraSetReplacedDefaultZone(malloc_zone_t* zone);
++PA_COMPONENT_EXPORT(ALLOCATOR_SHIM) malloc_zone_t* CraReplacedDefaultZone();
++// For Cra's scenarios: the fallback free of `ptr` finds no zone in the zone table, as during that move.
++PA_COMPONENT_EXPORT(ALLOCATOR_SHIM) void CraHideZonesForTesting(void* ptr);
++
++}  // namespace allocator_shim
++
++#endif  // PARTITION_ALLOC_SHIM_CRA_ZONE_FALLBACK_APPLE_H_
