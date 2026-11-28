@@ -286,7 +286,7 @@ final class ImportFlowModel {
     func continueFromSource() {
         guard canContinueFromSource, let source else { return }
         switch source.kind {
-        case .safari: go(.safariExport)
+        case .safari, .bookmarksFile: go(.safariExport)
         case .firefox, .zen: go(.passwordsFile)
         case .arc, .dia, .yab, .ardia, .phi, .crest, .chromium: credentialProfiles.isEmpty ? goToSpaces() : go(.unlock)
         }
@@ -398,6 +398,7 @@ final class ImportFlowModel {
             let result = await Task.detached(priority: .userInitiated) { () -> Result<SafariExport, Error> in
                 Result {
                     if kind == .safari { return try SafariImporter.read(url) }
+                    if kind == .bookmarksFile { return try BookmarksFileImporter.read(url) }
                     guard url.pathExtension.lowercased() == "csv", let text = try? String(contentsOf: url, encoding: .utf8) else {
                         throw SafariExportError.invalid
                     }
@@ -410,7 +411,7 @@ final class ImportFlowModel {
             switch result {
             case .success(let export):
                 exportFileName = url.lastPathComponent
-                if kind == .safari { setPlan(export.plan) }
+                if kind.takesExportedFile { setPlan(export.plan) }
                 exportTopSites = export.topSites
                 credentials = ImportedCredentials(logins: export.logins)
                 credentialsAttempted = !export.logins.isEmpty
@@ -426,14 +427,14 @@ final class ImportFlowModel {
         exportError = nil
         credentials = ImportedCredentials()
         credentialsAttempted = false
-        if source?.kind == .safari { plan = nil }
+        if source?.kind.takesExportedFile == true { plan = nil }
     }
 
     func continueFromExport() { goToSpaces() }
 
     func skipExport() {
         clearExport()
-        if source?.kind == .safari { afterImport() } else { goToSpaces() }
+        if source?.kind.takesExportedFile == true { afterImport() } else { goToSpaces() }
     }
 
     /// Back to the step that produced the passwords, for "Try Again".
@@ -441,7 +442,7 @@ final class ImportFlowModel {
         guard let source else { return }
         credentialsStaged = false
         switch source.kind {
-        case .safari: go(.safariExport)
+        case .safari, .bookmarksFile: go(.safariExport)
         case .firefox, .zen: go(.passwordsFile)
         default: go(.unlock)
         }
@@ -619,7 +620,7 @@ final class ImportFlowModel {
     func loadPinCandidates() {
         guard !pinsLoaded else { return }
         pinsLoaded = true
-        let source = self.source?.kind == .safari || needsFullDiskAccess ? nil : self.source
+        let source = self.source?.kind.takesExportedFile == true || needsFullDiskAccess ? nil : self.source
         let fromExport = exportTopSites
         let existing = Set(store.tabs(under: store.focusedSpace.favoritesContainerID).compactMap { $0.tab.flatMap { FaviconKey.key(for: $0.url) } })
         pinCandidates = Self.presetPins

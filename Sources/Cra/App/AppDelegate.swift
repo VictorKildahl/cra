@@ -1381,9 +1381,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         case "import":
             // Headless import (scripting): cra://import?source=arc&archive=1&settings=1, source any
-            // ImportSource id that reads from disk (arc, dia, yab, ardia, phi, crest, chrome, zen…).
+            // ImportSource id that reads from disk (arc, dia, yab, ardia, phi, crest, chrome, zen…), or
+            // source=bookmarks-file&file=<path> for a bookmarks .html file (#928).
             let source = ImportSource.allCases.first { $0.id == (q("source") ?? "arc") }
-            let plan = try? source.flatMap { $0.needsExportedFile ? nil : try $0.plan() }
+            let plan: ImportPlan?
+            if source?.kind == .bookmarksFile, let file = q("file") {
+                do { plan = try BookmarksFileImporter.read(URL(fileURLWithPath: file)).plan } catch {
+                    plan = nil
+                    NSLog("Cra: bookmarks file not imported: %@", error.localizedDescription)
+                }
+            } else {
+                plan = try? source.flatMap { $0.needsExportedFile ? nil : try $0.plan() }
+            }
             if let plan {
                 let r = store.apply(plan, includeArchive: q("archive") != "0", includeSettings: q("settings") != "0")
                 favicons.reset()

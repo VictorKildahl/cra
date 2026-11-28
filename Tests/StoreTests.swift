@@ -62,6 +62,8 @@ enum StoreTests {
         try firefoxImport()
         try zenImport()
         try safariImport()
+        try bookmarksFileImport()
+        bookmarksFileIsAlwaysOfferedAndTakesAFile()
         deletedBrowserStillImports()
         protectedBrowserAsksForFullDiskAccess()
         importListReadsNothingInsideABrowsersFolder()
@@ -1583,6 +1585,46 @@ enum StoreTests {
                "Favorites and folders come over whatever their address; about:blank and blob: left out, and a folder of only about:blank")
         expect(pinned.compactMap(\.url) == ["https://example.com/news", "file:///Users/me/notes.html", "javascript:void(document.title)",
                                             "x-safari-https://example.com/"], "each at its own address")
+    }
+
+    // promise: #928
+    /// A bookmarks file another browser exported (Chrome's Bookmark Manager ▸ Export bookmarks, here with a German bookmarks
+    /// bar): one space of its bookmarks. The bookmarks bar's own items lead, as a Chrome import's do; the rest follow, a
+    /// folder each; a bookmark at an address Cra can't open is left out and listed (#928).
+    private static func bookmarksFileImport() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/BookmarksFile/bookmarks_11_28_26.html")
+        let export = try BookmarksFileImporter.read(file)
+        expect(export.logins.isEmpty && export.topSites.isEmpty, "only bookmarks come over")
+        expect(export.plan.spaces.count == 1, "one space: \(export.plan.spaces.map(\.title))")
+        let space = export.plan.spaces.first
+        expect(space?.title == "Bookmarks", "named Bookmarks: \(space?.title ?? "-")")
+        let pinned = space?.pinned ?? []
+        expect(pinned.map(\.pageTitle) == ["News & Views", "Work", "Read later", "Mobile bookmarks"],
+               "the bar's items first, whatever the bar is called, then the rest: \(pinned.map(\.pageTitle))")
+        expect(pinned.first?.url == "https://example.com/news", "a bookmark keeps its address")
+        let work = pinned.count > 1 ? pinned[1] : nil
+        expect(work?.isFolder == true && work?.children.compactMap(\.url) == ["https://example.com/tracker"],
+               "a folder keeps its bookmarks, about:blank and blob: left out")
+        expect(space?.skipped.map(\.url) == ["blob:https://example.com/5f1c"], "the blob: bookmark is listed as left out: \(space?.skipped.map(\.url) ?? [])")
+
+        // Anything else is refused with a reason.
+        let notHTML = FileManager.default.temporaryDirectory.appendingPathComponent("cra-bookmarks-\(UUID().uuidString).txt")
+        try Data("hello".utf8).write(to: notHTML)
+        defer { try? FileManager.default.removeItem(at: notHTML) }
+        expect((try? BookmarksFileImporter.read(notHTML)) == nil, "a file that isn't .html is refused")
+        let empty = FileManager.default.temporaryDirectory.appendingPathComponent("cra-bookmarks-\(UUID().uuidString).html")
+        try Data("<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p></DL><p>".utf8).write(to: empty)
+        defer { try? FileManager.default.removeItem(at: empty) }
+        expect((try? BookmarksFileImporter.read(empty)) == nil, "a file with no bookmarks is refused")
+    }
+
+    // promise: #928
+    /// The import list always offers a bookmarks file, as it does Safari, and it is read from a file the person picks,
+    /// not from a folder on disk (#928).
+    private static func bookmarksFileIsAlwaysOfferedAndTakesAFile() {
+        let source = ImportSource.allCases.first { $0.kind == .bookmarksFile }
+        expect(source?.isAvailable == true, "a bookmarks file is always offered")
+        expect(source?.needsExportedFile == true && source?.needsFullDiskAccess == false, "it is read from the file picked, without Full Disk Access")
     }
 
     /// A Firefox root as Firefox and Zen write it: profiles.ini, then one profile with

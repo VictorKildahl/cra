@@ -73,18 +73,24 @@ enum SafariImporter {
     /// Netscape bookmark file: `<DT><H3>` opens a folder whose items follow in
     /// a `<DL>`, `<DT><A HREF>` is a bookmark. Safari's Favorites folder becomes
     /// the pinned list; the Reading List is left out. `skip` hears of each bookmark left out.
-    static func bookmarks(html: String, skip: (ImportSkip) -> Void = { _ in }) -> (favorites: [ImportedItem], folders: [ImportedItem]) {
-        let pattern = #"<DT><H3[^>]*>(.*?)</H3>|<DT><A [^>]*HREF="([^"]*)"[^>]*>(.*?)</A>|</DL>"#
+    /// `barLeads`: the bookmarks bar's folder (PERSONAL_TOOLBAR_FOLDER, whatever the browser's
+    /// language calls it) gives its items to the pinned list too, as a Chrome import does (#928).
+    static func bookmarks(html: String, barLeads: Bool = false,
+                          skip: (ImportSkip) -> Void = { _ in }) -> (favorites: [ImportedItem], folders: [ImportedItem]) {
+        let pattern = #"<DT><H3([^>]*)>(.*?)</H3>|<DT><A [^>]*HREF="([^"]*)"[^>]*>(.*?)</A>|</DL>"#
         guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return ([], []) }
         // Stack of open folders; the bottom one is the file's root.
-        var stack: [(name: String, items: [ImportedItem])] = [("", [])]
+        var stack: [(name: String, items: [ImportedItem], isBar: Bool)] = [("", [], false)]
+        var barItems: [ImportedItem] = []
         let ns = html as NSString
         for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
-            if m.range(at: 1).location != NSNotFound {
-                stack.append((unescape(ns.substring(with: m.range(at: 1))), []))
-            } else if m.range(at: 2).location != NSNotFound {
-                let url = unescape(ns.substring(with: m.range(at: 2)))
-                let title = unescape(ns.substring(with: m.range(at: 3)))
+            if m.range(at: 2).location != NSNotFound {
+                let isBar = barLeads && stack.count == 1
+                    && ns.substring(with: m.range(at: 1)).range(of: "PERSONAL_TOOLBAR_FOLDER=\"true\"", options: .caseInsensitive) != nil
+                stack.append((unescape(ns.substring(with: m.range(at: 2))), [], isBar))
+            } else if m.range(at: 3).location != NSNotFound {
+                let url = unescape(ns.substring(with: m.range(at: 3)))
+                let title = unescape(ns.substring(with: m.range(at: 4)))
                 guard ImportedAddress.keeps(url) else {
                     // The Reading List stays out whole, so nothing in it is listed.
                     if stack.count < 2 || stack[1].name.lowercased() != "reading list" { ImportSkip.leftOut(url, title: title).map(skip) }
@@ -93,7 +99,8 @@ enum SafariImporter {
                 stack[stack.count - 1].items.append(ImportedItem(customTitle: title.isEmpty ? nil : title, pageTitle: title, url: url))
             } else if stack.count > 1 {
                 let done = stack.removeLast()
-                if !done.items.isEmpty {
+                if done.isBar { barItems += done.items }
+                else if !done.items.isEmpty {
                     stack[stack.count - 1].items.append(ImportedItem(customTitle: done.name, pageTitle: done.name, url: nil, isFolder: true, children: done.items))
                 }
             }
@@ -102,7 +109,7 @@ enum SafariImporter {
             let done = stack.removeLast()
             if !done.items.isEmpty { stack[stack.count - 1].items.append(ImportedItem(customTitle: done.name, pageTitle: done.name, url: nil, isFolder: true, children: done.items)) }
         }
-        var favorites: [ImportedItem] = [], folders: [ImportedItem] = []
+        var favorites: [ImportedItem] = barItems, folders: [ImportedItem] = []
         for item in stack[0].items {
             let name = item.pageTitle.lowercased()
             if item.isFolder && ["favorites", "favourites", "favorites bar", "favourites bar"].contains(name) { favorites += item.children }

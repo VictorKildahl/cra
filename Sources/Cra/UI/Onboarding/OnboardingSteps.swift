@@ -171,21 +171,25 @@ struct ExportedFileStep: View {
     @State private var dropTargeted = false
 
     private var isSafari: Bool { model.source?.kind == .safari }
+    /// A bookmarks .html file from any browser (#928).
+    private var isBookmarksFile: Bool { model.source?.kind == .bookmarksFile }
     private var browser: String { model.source?.name ?? "Firefox" }
+    private var fileKind: DropWell.FileKind { isSafari ? .zip : isBookmarksFile ? .html : .csv }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             BackLink(c: c) { model.go(.source) }
-            StepHeader(title: isSafari ? "Import from Safari" : "Import \(browser) passwords",
+            StepHeader(title: isSafari ? "Import from Safari" : isBookmarksFile ? "Import a bookmarks file" : "Import \(browser) passwords",
                        subtitle: isSafari ? "Open Safari and follow these steps to import your passwords, history, and bookmarks."
-                                          : "In \(browser), open Settings ▸ Passwords ▸ ⋯ ▸ Export Passwords, then drop the file here.", c: c)
+                           : isBookmarksFile ? "Export your bookmarks as an HTML file from any browser, then drop the file here. Only bookmarks come over."
+                           : "In \(browser), open Settings ▸ Passwords ▸ ⋯ ▸ Export Passwords, then drop the file here.", c: c)
             VStack(alignment: .leading, spacing: 10) {
                 if isSafari {
                     InstructionRow(n: 1, text: "Open the Safari app.", c: c)
                     InstructionRow(n: 2, text: "Open File ▸ Export Browsing Data to File.", c: c)
                     InstructionRow(n: 3, text: "Save the file, then drop it below.", c: c)
                 }
-                DropWell(fileName: model.exportFileName, targeted: dropTargeted, reading: model.readingExport, isSafari: isSafari, c: c) {
+                DropWell(fileName: model.exportFileName, targeted: dropTargeted, reading: model.readingExport, kind: fileKind, c: c) {
                     chooseFile()
                 } clear: {
                     model.clearExport()
@@ -216,8 +220,8 @@ struct ExportedFileStep: View {
         panel.canChooseDirectories = isSafari
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = isSafari ? [.zip, .folder] : [.commaSeparatedText]
-        panel.prompt = isSafari ? "Choose .zip file" : "Choose .csv file"
+        panel.allowedContentTypes = isSafari ? [.zip, .folder] : isBookmarksFile ? [.html] : [.commaSeparatedText]
+        panel.prompt = "Choose .\(fileKind.rawValue) file"
         if panel.runModal() == .OK, let url = panel.url { model.readExport(url) }
     }
 }
@@ -241,7 +245,8 @@ private struct DropWell: View {
     let fileName: String?
     let targeted: Bool
     let reading: Bool
-    let isSafari: Bool
+    enum FileKind: String { case zip, html, csv }
+    let kind: FileKind
     let c: ImportColors
     let choose: () -> Void
     let clear: () -> Void
@@ -260,7 +265,7 @@ private struct DropWell: View {
                         .buttonStyle(.plain)
                 } else {
                     Image(systemName: "arrow.down.doc").font(.system(size: 16)).foregroundStyle(c.body)
-                    Text(isSafari ? "Choose .zip file or drag it here" : "Choose .csv file or drag it here")
+                    Text("Choose .\(kind.rawValue) file or drag it here")
                         .font(.system(size: 14)).foregroundStyle(c.body)
                     Spacer()
                 }

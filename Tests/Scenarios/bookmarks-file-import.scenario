@@ -1,0 +1,9 @@
+# promise: #928
+# A bookmarks .html file another browser exported (Chrome's, with a German bookmarks bar) through the app's import:
+# one "Bookmarks" space with the bar's bookmarks first, then the rest and their folders. Only bookmarks: nothing
+# else in the file is read. about:blank is left out quietly and the blob: address is listed as left out.
+home
+fresh
+wait 3
+cra://import?source=bookmarks-file&file=${FIXTURES}/BookmarksFile/bookmarks_11_28_26.html&archive=0&settings=0
+expect-log imported 1 spaces, 4 tabs, 2 folders, 0 archived, 4 of 5 tabs copied

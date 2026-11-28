@@ -2060,6 +2060,9 @@
 #925   Tests/PolicyTests.swift::sidebarShiftWheel  6da9bcabfa26
 #926   Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedTextSearchesForIt  6435defc3b6d
 #926   Tests/Scenarios/drop-text-search.scenario  562d6e4cfee8
+#928   Tests/Scenarios/bookmarks-file-import.scenario  b3096122c882
+#928   Tests/StoreTests.swift::bookmarksFileImport  e647abcb2717
+#928   Tests/StoreTests.swift::bookmarksFileIsAlwaysOfferedAndTakesAFile  4eb530973746
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::segmentsIsSolidWithTheLogosOverlaps  fc9442196a6e
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theBorderRoundTheCIsDrawnByMacOS  80dc0f903180
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theBorderStandsOutOnSandAndGrey  dfd808d44070
