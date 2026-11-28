@@ -291,7 +291,7 @@ extension BrowserViewController {
         }
         stage.picture.image = image
         // A page with no picture kept shows as a canvas until it draws.
-        if image == nil, let canvas = page.webView.underPageBackgroundColor { stage.arriving.backgroundColor = canvas }
+        if image == nil { stage.arriving.backgroundColor = page.canvas }
         stage.arriving.bounds = bounds
         stage.arriving.center = CGPoint(x: bounds.midX, y: bounds.midY)
         stage.picture.frame = bounds

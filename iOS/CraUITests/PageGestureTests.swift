@@ -278,6 +278,41 @@ final class PageGestureTests: BrowserTestCase {
         XCTAssertTrue(swipeTrace().contains("picture fades over 0.18 s"), "\(swipeTrace())")
     }
 
+    /// An unloaded tab switched to shows black under its picture until its page draws, never WebKit's white canvas:
+    /// here a gold page that takes four seconds to answer, swiped to along the bar after a relaunch, its picture
+    /// fading off well before (asked for on Nov 28).
+    func testAnUnloadedTabShowsBlackUntilItsPageDraws() {
+        let base = ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765"
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", base + "/slow-gold", "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("Slow Gold")
+        // Not white itself, so only what is under the gold page could be.
+        openTab(Self.page("Second", color: "navy"), title: "Second")
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.terminate()
+
+        app.launchArguments = ["-CraDataDir", data.path, "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("Second")
+        let bar = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.95))
+        bar.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)),
+                  withVelocity: .fast, thenHoldForDuration: 0)
+        // The middle of the page, again and again until the page has had time to answer: gold as its picture or
+        // the page itself, black between, never white.
+        let started = Date()
+        var seen: [String] = []
+        while Date().timeIntervalSince(started) < 3 {
+            let c = screenColour(x: 0.5, y: 0.5)
+            seen.append("\(c.r),\(c.g),\(c.b)")
+            XCTAssertFalse(c.r > 230 && c.g > 230 && c.b > 230, "white showed: \(seen)")
+            if c.r > 230 && c.g > 230 && c.b > 230 { break }
+        }
+        waitForPage("Slow Gold")
+    }
+
     /// The tab a swipe brings comes in as its live page laid out under the open bar the tab shows with, even with the
     /// bar slid away on the page it leaves. Before, it was laid out under the slid-away bar until the swipe ended, its
     /// bottom controls under the bar as it reopened (#932 review).

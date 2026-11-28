@@ -720,7 +720,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // The page's own background fills the container around and under the web view, which now
         // runs to the safe area's edge: the bar's blur and a page's picture keep the page's colour
         // there.
-        let pageBackground = shownPage?.webView.underPageBackgroundColor
+        let pageBackground = shownPage?.canvas
         if pageContainer.backgroundColor != pageBackground {
             pageContainer.backgroundColor = pageBackground
         }
@@ -1530,7 +1530,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         shownBandFill = bandColour(for: tab).flatMap { Palette.hex($0, traits: traitCollection) }
         // The page's own background goes behind the chrome at once, so a page that slides or
         // fades in does not leave the bar looking through to the app's background.
-        pageContainer.backgroundColor = page.webView.underPageBackgroundColor
+        pageContainer.backgroundColor = page.canvas
         // Every tab shows with its bar: the page's frame is the open one.
         showBarAtOnce()
         // The page's container starts at the status band's bottom; it never sits under the band,
@@ -1612,14 +1612,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     /// A tab's page background, for whatever stands in for its page under the bar (the floor
-    /// while the tab row closes, a neighbour's card in a swipe): the page's own colour, or the
-    /// app's when it has none.
+    /// while the tab row closes, a neighbour's card in a swipe): the page's own colour, or black
+    /// for a tab whose page isn't there or hasn't drawn yet (`WebPage.canvas`).
     func pageBackground(for id: UUID) -> UIColor {
         pageBackground(of: store.existingPage(id))
     }
 
     func pageBackground(of page: WebPage?) -> UIColor {
-        page?.webView.underPageBackgroundColor ?? .systemBackground
+        page?.canvas ?? .black
     }
 
     /// Puts the tab row up looking exactly like the page: the focused card fills the screen.
