@@ -2550,6 +2550,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     CraLog.note("title row \(label): main\(i) glyphs=\(row.joined(separator: ","))")
                 }
             }
+            // windowButtons=<label>: the pitch AppKit gave each main window's traffic lights (close to minimize, before
+            // Cra moves them) and whether that's this macOS's own look. A Cra that records an older SDK than it was
+            // built with gets that macOS's buttons: 0.1.59 got macOS 14's on macOS 26 (#876).
+            if let label = dict["windowButtons"] {
+                let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+                for (i, m) in mainWindows.enumerated() {
+                    guard let w = m.window, let close = w.standardWindowButton(.closeButton),
+                          let mini = w.standardWindowButton(.miniaturizeButton) else { continue }
+                    let pitch = Double(mini.frame.minX - close.frame.minX)
+                    let current = TrafficLightLayout.isCurrentLook(pitch: pitch, macOSMajor: major)
+                    CraLog.note("window buttons \(label): main\(i) pitch=\(String(format: "%.1f", pitch)) macOS=\(major) current=\(current ? "yes" : "no")")
+                }
+            }
             if let label = dict["windowState"] {
                 func lights(_ w: NSWindow) -> String {
                     [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { type in

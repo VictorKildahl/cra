@@ -17,6 +17,18 @@ struct TrafficLightLayoutTests {
         #expect(TrafficLightLayout.originsX(system: [9, 32, 55]) == [13, 36, 59])
     }
 
+    /// On macOS 26 a Cra linked on its SDK gets the glass buttons, 23 pt apart; 0.1.59, which recorded SDK 14.0, got
+    /// macOS 14's flat ones 20 pt apart (measured on macOS 26.7 with the same window linked on SDK 27.2 and marked 14.0
+    /// by vtool: close/minimize at 9/32 against 7/27). On macOS 15 20 pt is its own look.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/876"))
+    func onlyTheSystemsOwnButtonsAreItsLook() {
+        #expect(TrafficLightLayout.isCurrentLook(pitch: 23, macOSMajor: 26))
+        #expect(TrafficLightLayout.isCurrentLook(pitch: 23, macOSMajor: 27))
+        #expect(!TrafficLightLayout.isCurrentLook(pitch: 20, macOSMajor: 26))
+        #expect(TrafficLightLayout.isCurrentLook(pitch: 20, macOSMajor: 15))
+        #expect(!TrafficLightLayout.isCurrentLook(pitch: 23, macOSMajor: 15))
+    }
+
     /// Already in place (each layout pass runs this again): nothing moves.
     @Test func alreadyPlacedStaysPut() {
         #expect(TrafficLightLayout.originsX(system: [13, 33, 53]) == [13, 33, 53])
