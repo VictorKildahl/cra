@@ -217,10 +217,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         CraCEFRuntime.setStrayPageHandler { [weak self] url, profile in
             Task { @MainActor in
                 guard let self, !dropsStartUpPage(url) else { return }
-                // The window in use, and a space on the profile whose extension asked (#107).
-                let window = self.useNormalWindow()
-                self.openExtensionPage(url, window: window.windowID, profile: profile)
-                window.showWindow(nil)
+                switch StrayPagePlacement.place(profile: profile) {
+                case .incognitoWindow:
+                    // Off the record (a ⇧-clicked link in an incognito window): it stays in incognito (#907).
+                    guard !url.lowercased().hasPrefix("cra:") else { return }
+                    CraLog.note("stray page from incognito: new incognito window")
+                    _ = self.openNewWindow(incognito: true, url: url)
+                case .tab(let profile):
+                    // The window in use, and a space on the profile whose extension asked (#107).
+                    let window = self.useNormalWindow()
+                    self.openExtensionPage(url, window: window.windowID, profile: profile)
+                    window.showWindow(nil)
+                }
             }
         }
         // chrome.tabs.create: the page Chromium made becomes the new tab's, so the id the
@@ -1953,6 +1961,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // mcpScripts=on|off: Settings ▸ Advanced ▸ Let agents run JavaScript in pages.
             if let scripts = dict["mcpScripts"] { MCPServer.shared.allowsScripts = scripts == "on"; return }
             // mcpHistory=on|off: Settings ▸ Advanced ▸ Let agents read your history.
+            // historyHas=<text>: how many of Cra's history entries have that text in their address (an incognito Peek's
+            // page must leave none, #907).
+            if let text = dict["historyHas"] {
+                CraLog.note("history has \(text): \(store.history.keys.filter { $0.contains(text) }.count)"); return
+            }
             if let history = dict["mcpHistory"] { MCPServer.shared.allowsHistory = history == "on"; return }
             // mcpStop=1: the latest pill's Stop (that agent disconnects, MCP stays on).
             if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return }
@@ -3260,7 +3273,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // selectedTab=<label>: the front window's open tab, by address (⌘1…⌘9 scenarios).
             if let label = dict["selectedTab"] {
-                CraLog.note("selected tab \(label): \(store.selectedTabID(window: main.windowID).flatMap { store.item($0)?.tab?.url } ?? "none")")
+                // "in an incognito window" when the front window is one (#907).
+                let url = store.selectedTabID(window: main.windowID).flatMap { store.item($0)?.tab?.url } ?? "none"
+                CraLog.note("selected tab \(label): \(url)\(main.isIncognito ? " in an incognito window" : "")")
                 return
             }
             // selectTab=<tab id, or text in the tab's address>: that tab selected in the front window.

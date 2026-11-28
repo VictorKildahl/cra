@@ -188,7 +188,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // ⇧ over a link says "in Peek" only where a Shift-click peeks (browserManagerOpensPeek, #689).
         statusBubble.peekOnShiftClick = { [weak self] in
             guard let self else { return false }
-            return !self.isIncognito && self.app.store.settings.peekOnShiftClick
+            return self.app.store.settings.peekOnShiftClick
         }
         shell.sidebarWidth = CGFloat(store.prefs.sidebarWidth)
         shell.sidebarVisible = sidebarVisible
@@ -2790,7 +2790,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// Arc's Peek (PeekTrigger): the link opens over the window and the tab stays put.
     func browserManagerOpensPeek(url: String, fromTab tabID: UUID, pageURL: String, shiftClick: Bool, newTab: Bool) -> Bool {
-        guard !isIncognito, PeekTrigger.opens(url, from: pageURL, shiftClick: shiftClick, newTab: newTab,
+        // Incognito windows peek too, on their off-the-record profile (Arc, #907).
+        guard PeekTrigger.opens(url, from: pageURL, shiftClick: shiftClick, newTab: newTab,
                                                fromPinned: store.isPinned(tabID), settings: store.settings) else { return false }
         app.openPeek(url: url, over: self, fromTab: tabID)
         return true

@@ -2595,7 +2595,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     func browser(_ browser: CraBrowser, opensPeekForURL url: String, shiftClick: Bool, newTab: Bool) -> Bool {
-        guard let id = tabID(of: browser), !browser.isIncognito else { return false }
+        // Incognito pages peek too, as in Arc; the Peek is on their off-the-record profile (#907).
+        guard let id = tabID(of: browser) else { return false }
         return delegate?.browserManagerOpensPeek(url: url, fromTab: id, pageURL: browser.currentURL, shiftClick: shiftClick, newTab: newTab) ?? false
     }
 

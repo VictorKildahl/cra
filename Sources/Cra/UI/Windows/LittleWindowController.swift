@@ -166,6 +166,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     private let isPopupHost: Bool
     /// Arc's Peek: this Little Window sits over a browser window, which a dimming panel
     /// covers; a click on it, Escape or the close button ends the Peek.
+    /// A Peek over an incognito window (#907): its page is on that window's off-the-record profile, and nothing it
+    /// does is kept (history, typed addresses, icons on disk); its page goes to that window when it becomes a tab.
+    private(set) var isIncognito = false
     let isPeek: Bool
     private(set) weak var peekParent: MainWindowController?
     /// The browser window currently hosting Capture for this window, if any (#835).
@@ -276,6 +279,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         self.app = app
         isPopupHost = url == nil
         isPeek = parent != nil
+        // A Peek over an incognito window is incognito too (Arc peeks there as anywhere, #907).
+        isIncognito = parent?.isIncognito == true
         peekParent = parent
         peekSourceTab = parent == nil ? nil : fromTab
         // Little Windows are normal browsing: they target the last normal window's space
@@ -411,8 +416,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             state.profileID = app.store.isIncognito(space: sid) ? nil : app.store.profile(app.store.space(sid)?.profileID)?.id
         }
         // Chromium, or WebKit for a DRM service; a popup host takes its opener's engine.
+        // Incognito: the off-the-record profile of the tab's, as the incognito window's own pages (#907).
+        let profilePath = isIncognito ? fromTab.flatMap { app.store.profilePath(item: $0) } : app.store.profilePath(profile: state.profileID)
         let b = PageEngines.makeBrowser(frame: shell.page.bounds, url: url.map { $0.isEmpty ? "about:blank" : $0 }, delegate: self,
-                                        incognito: false, profilePath: app.store.profilePath(profile: state.profileID), opener: opener)
+                                        incognito: isIncognito, profilePath: profilePath, opener: opener)
         attach(b)
         openedURL = url
         state.url = (url == "about:blank" ? "" : url) ?? ""
@@ -1291,7 +1298,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             partner = store.createTab(url: page.url, title: page.savedTitle, in: sid, select: false, window: parent.windowID).id
         }
         let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: false, window: parent.windowID)
-        if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key) }
+        if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: !isIncognito) }
         promoted = true
         endDevTools(of: b)
         browser = nil
@@ -1435,8 +1442,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             case .openApp, .refuse: return
             case .search: url = commandBar.engine.searchURL(typed); entered = false
             }
-            store.recordQuerySelection(query: query, url: url)
-            if entered { store.recordTyped(url: url, profile: state.profileID) }
+            if !isIncognito {
+                store.recordQuerySelection(query: query, url: url)
+                if entered { store.recordTyped(url: url, profile: state.profileID) }
+            }
             navigate(url)
         }
         guard let s else {
@@ -1447,7 +1456,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
         switch s.kind {
         case .switchToTab(let id):
-            store.recordQuerySelection(query: query, url: s.url ?? "")
+            if !isIncognito { store.recordQuerySelection(query: query, url: s.url ?? "") }
             app.useNormalWindow()
             store.selectTab(id)
             app.main.showWindow(nil)
@@ -1698,6 +1707,21 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         (b as? EaselBrowser)?.usePageLook()
         closePopup()
         commandBar.close()
+        // An incognito Peek's page stays in its incognito window, as a tab of the space it shows (#907).
+        if isIncognito, let parent = peekParent {
+            let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: parent.focusedSpaceID, select: true,
+                                      window: parent.windowID)
+            if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: false) }
+            promoted = true
+            movedToTab = true
+            endDevTools(of: b)
+            browser = nil
+            parent.browsers.adopt(b, for: tab.id)
+            window?.close()
+            parent.showWindow(nil)
+            parent.window?.makeKeyAndOrderFront(nil)
+            return
+        }
         app.useNormalWindow()
         if spaceID == nil { refreshTarget() }
         let wanted = spaceID ?? state.targetSpaceID
@@ -1705,7 +1729,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // Held: closing this window can make another browser window key, which changes app.main.
         let target = app.useNormalWindow(forSpace: sid)
         let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: true, window: target.windowID)
-        if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key) }
+        if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: !isIncognito) }
         promoted = true
         movedToTab = true
         endDevTools(of: b)
@@ -1721,7 +1745,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     /// Arc's Little Arc shows the page's profile in its address pill once there is more than one
     /// (LittleBrowser.State.shouldShowProfileIndicators).
-    var showsProfile: Bool { !store.profiles.isEmpty }
+    var showsProfile: Bool { !isIncognito && !store.profiles.isEmpty }
 
     var profileName: String { store.profileName(state.profileID) }
 
@@ -2266,6 +2290,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func browser(_ browser: CraBrowser, didChangeProgress progress: Double) { state.progress = progress }
 
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
+        guard !isIncognito else { return }
         store.recordVisit(url: url, title: title, profile: state.profileID)
     }
 
@@ -2273,7 +2298,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         favicon = image
         // Its section's and its host's, as a tab's (#909): the badge on the tab it came from reads the section's.
         if let key = FaviconKey.sectionKey(for: browser.currentURL) {
-            for k in FaviconKey.chain(of: key).reversed() { app.favicons.store(image, forKey: k) }
+            for k in FaviconKey.chain(of: key).reversed() { app.favicons.store(image, forKey: k, persist: !isIncognito) }
         }
     }
 
@@ -2640,7 +2665,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
         return app.handleUnhandledKey(event)
     }
-    func browser(_ browser: CraBrowser, didUpdateDownload download: CraDownloadInfo) { app.main.browserManager(download: download) }
+    func browser(_ browser: CraBrowser, didUpdateDownload download: CraDownloadInfo) { (peekParent ?? app.main).browserManager(download: download) }
 
     func browser(_ browser: CraBrowser, requestsPermissionForOrigin origin: String, kinds: UInt, completion: @escaping (Bool) -> Void) {
         // The main window's card, in the page's top left corner as in a Little Arc (#371). A quiet
