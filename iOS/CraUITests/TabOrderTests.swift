@@ -29,7 +29,6 @@ final class TabOrderTests: BrowserTestCase {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.95))
         start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.95)),
                     withVelocity: .fast, thenHoldForDuration: 0)
-        sleep(1)
     }
 
     private func flickUpFromTheTabButton() {

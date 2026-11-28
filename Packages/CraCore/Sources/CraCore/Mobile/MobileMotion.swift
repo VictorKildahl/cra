@@ -262,6 +262,9 @@ public enum MobileMotion {
     /// lies the same way.
     public static let frontCardTilt = 8 * CGFloat.pi / 180
 
+    /// The card behind it leans the other way, further: a tab coming out of it lies as it did (#932 review).
+    public static let backCardTilt = -14 * CGFloat.pi / 180
+
     /// How tall the tab being dragged up may become before its bottom would pass the screen's
     /// own bottom: the hand holds it just under halfway down, so a twentieth of it sits above
     /// the finger and the rest below.

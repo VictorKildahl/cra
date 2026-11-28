@@ -45,9 +45,10 @@ final class PageSwipeStage: NSObject {
     var curtain: UIView?
     /// The tab the cards lead to: shown once this one closes, the closed one, or the one beside along the bar.
     var tab: MobileTab?
-    /// The tab button's card a tab's card comes out of, and whether the button shows that tab, whose card is then
-    /// out of it while the tab is out (`TabStackButton.setOut`).
+    /// The tab button's card a tab's card comes out of, how it leans there, and whether the button shows that tab,
+    /// whose card is then out of it while the tab is out (`TabStackButton.setOut`).
     var buttonCard: CGRect = .zero
+    var buttonTilt = MobileMotion.frontCardTilt
     var tookOutOfButton = false
     /// The live page is hidden behind the cards of a swipe to another tab.
     var hidPage = false
@@ -308,6 +309,7 @@ extension BrowserViewController {
         tracePageSwipe("\(reveal) picture \(image == nil ? "none" : "kept")", restart: true)
         if MobilePageSwipe.comesOutOfTabButton(reveal) {
             tracePageSwipe(stage.cardOverBar ? "card over the bar" : "card behind the bar")
+            tracePageSwipe(String(format: "card leans %.0f°", stage.buttonTilt * 180 / .pi))
         }
         // The magnet's own clock: the page catches up with a still finger too.
         stage.letGoTick.prepare()
@@ -403,6 +405,7 @@ extension BrowserViewController {
         if let tab = stage.tab, let index = store.buttonPreview.firstIndex(where: { $0.id == tab.id }) {
             let slot: TabStackButton.Slot = index == 0 ? .front : .back
             stage.buttonCard = bar.tabsButton.card(slot, in: view)
+            stage.buttonTilt = slot == .front ? MobileMotion.frontCardTilt : MobileMotion.backCardTilt
             bar.tabsButton.setOut(slot)
             stage.tookOutOfButton = true
         }
@@ -456,7 +459,7 @@ extension BrowserViewController {
         let place = leavingPlace(progress: progress, translation: translation)
         placeLeaving(stage, place)
         let card = MobilePageSwipe.comesOutOfTabButton(stage.reveal)
-            ? MobilePageSwipe.arrivingCard(progress: tab, from: stage.buttonCard, tilt: MobileMotion.frontCardTilt,
+            ? MobilePageSwipe.arrivingCard(progress: tab, from: stage.buttonCard, tilt: stage.buttonTilt,
                                            buttonCorner: 5, leavingCenterX: place.center.x, width: width,
                                            band: view.safeAreaInsets.top, barTop: barTop)
             : MobilePageSwipe.cardBeside(leavingPlace(progress: tab, translation: translation), band: view.safeAreaInsets.top)
@@ -555,8 +558,11 @@ extension BrowserViewController {
         let page = self.page(for: tab)
         guard page !== shownPage else { return }
         page.delegate = self
-        // Laid out as it will be once shown, insets and all.
+        // Laid out as it will be once shown, insets and all: every tab shows with its bar (`show`), so the bar opens
+        // now, in the same pass, rather than after the page is in the card, where layout leaves it be.
+        showBarAtOnce()
         layoutPageView(page)
+        tracePageSwipe(barCollapse.progress < 0.01 ? "live page laid out under an open bar" : "live page laid out under a bar slid away")
         stage.arriving.insertSubview(page.webView, at: 0)
         stage.arriving.isUserInteractionEnabled = true
         stage.live = (page, growth)

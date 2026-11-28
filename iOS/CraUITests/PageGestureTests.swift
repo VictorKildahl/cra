@@ -278,6 +278,43 @@ final class PageGestureTests: BrowserTestCase {
         XCTAssertTrue(swipeTrace().contains("picture fades over 0.18 s"), "\(swipeTrace())")
     }
 
+    /// The tab a swipe brings comes in as its live page laid out under the open bar the tab shows with, even with the
+    /// bar slid away on the page it leaves. Before, it was laid out under the slid-away bar until the swipe ended, its
+    /// bottom controls under the bar as it reopened (#932 review).
+    func testALivePageSwipedInIsLaidOutUnderTheOpenBar() {
+        launch(["-CraOpenURL", Self.page("First", color: "gold"), "-CraSearch", "NO", "-CraTracePageSwipe", "YES"])
+        waitForPage("First")
+        openTab(Self.longPage, title: "Tall")
+        dragThePage(app.webViews.firstMatch, by: -200)
+        XCTAssertTrue(app.buttons["bar-reveal"].waitForExistence(timeout: 5), "the drag down the page put the bar away")
+        drag(fromX: 0.03, toX: 0.97, y: 0.5, settle: true)
+        waitForPage("First")
+        XCTAssertTrue(swipeTrace().contains("live page laid out under an open bar"), "\(swipeTrace())")
+    }
+
+    /// A tab the tab button shows behind comes out of that card leaning as it does, left; one in front leans right.
+    /// Before, every tab's card came out leaning right, so one from behind flipped as it left (#932 review).
+    func testATabFromTheTabButtonsBackCardLeansAsThatCardDoes() {
+        let source = (ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765") + "/source"
+        launch(["-CraOpenURL", source, "-CraSearch", "NO", "-CraTracePageSwipe", "YES"])
+        waitForPage("Popup Source")
+        openTab(Self.page("Second"), title: "Second")
+        // Back along the bar to the opener, which keeps the row's order: the popup opens after Second, so the opener
+        // is the button's back card.
+        let bar = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.95))
+        bar.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)),
+                  withVelocity: .fast, thenHoldForDuration: 0)
+        waitForPage("Popup Source")
+        let open = app.webViews.buttons["Open blank popup"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        waitForPage("Blank Popup")
+        // Back on the popup's first page closes it, back to its opener.
+        drag(fromX: 0.03, toX: 0.97, y: 0.5)
+        waitForPage("Popup Source")
+        XCTAssertTrue(swipeTrace().contains("card leans -14°"), "\(swipeTrace())")
+    }
+
     /// With the bar slid away, the tab's card sweeps out from behind it, where its tab button was; with the bar there,
     /// it lifts off the button over it.
     func testTheTabsCardComesFromBehindABarThatSlidAway() {

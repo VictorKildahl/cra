@@ -880,7 +880,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     /// The bar is back where it belongs with no animation of its own: another tab, the tab row,
     /// the search sheet. A snap or a follow that was playing is dropped.
-    private func showBarAtOnce() {
+    func showBarAtOnce() {
         stopBarLink()
         barCollapse.reveal()
     }

@@ -613,7 +613,7 @@ final class TabStackButton: UIControl {
         // Arc Search's stack, relative to the button's centre: a 26 pt card leaning left behind,
         // a 26.5 × 30 pt card leaning right in front, up and to the right of it.
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
-        for (card, size, offset, angle) in [(back, CGSize(width: 26, height: 26), CGPoint(x: 1, y: 5.5), -14 * CGFloat.pi / 180),
+        for (card, size, offset, angle) in [(back, CGSize(width: 26, height: 26), CGPoint(x: 1, y: 5.5), MobileMotion.backCardTilt),
                                             (front, CGSize(width: 26.5, height: 30), CGPoint(x: 15.5, y: -4.5), MobileMotion.frontCardTilt)] {
             guard let holder = card.superview else { continue }
             holder.transform = .identity
