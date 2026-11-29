@@ -67,7 +67,6 @@ final class FloatingSidebarController {
     private let resizeHandle = ResizeHandleView()
 
     enum Metrics {
-        static let cornerRadius: CGFloat = 12
         /// Arc's hide, fitted the same way: 0.1 s on (0.14, 0, 0.53, 1), a soft start.
         static let hideDuration: TimeInterval = 0.102
         static let hideCurve: (Float, Float, Float, Float) = (0.14, 0, 0.53, 1)
@@ -310,7 +309,7 @@ final class FloatingSidebarController {
     /// floats to the docked place while its corners square and its shadow fades, and `finishDock` hands
     /// the sidebar back to the window, where it then looks the same. Swapped out in one frame instead, the
     /// panel's body, corners and shadow went at once and the sidebar jumped by the floating margin.
-    private var dock: (from: NSRect, to: NSRect, generation: UInt64)?
+    private var dock: (from: NSRect, to: NSRect, corner: CGFloat, generation: UInt64)?
 
     func beginDock() -> Bool {
         guard isShown, let p = panel, p.parent === window else { return false }
@@ -329,7 +328,7 @@ final class FloatingSidebarController {
         let room = current.union(docked).intersection(window.frame)
         let from = current.offsetBy(dx: -room.minX, dy: -room.minY)
         // Set first: the shadow stays where it is while it fades, not re-placed by the panel's resize.
-        dock = (from, docked.offsetBy(dx: -room.minX, dy: -room.minY), transitionGeneration)
+        dock = (from, docked.offsetBy(dx: -room.minX, dy: -room.minY), cornerRadius, transitionGeneration)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for l in [slider.layer, shadowView.layer] { l?.removeAnimation(forKey: Self.slideKey) }
@@ -348,7 +347,7 @@ final class FloatingSidebarController {
         CATransaction.setDisableActions(true)
         slider.frame = NSRect(x: mix(d.from.minX, d.to.minX), y: mix(d.from.minY, d.to.minY),
                               width: mix(d.from.width, d.to.width), height: mix(d.from.height, d.to.height))
-        slider.layer?.cornerRadius = Metrics.cornerRadius * (1 - k)
+        slider.layer?.cornerRadius = d.corner * (1 - k)
         CATransaction.commit()
         shadowPanel?.alphaValue = 1 - k
     }
@@ -360,7 +359,7 @@ final class FloatingSidebarController {
         dock = nil
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        slider.layer?.cornerRadius = Metrics.cornerRadius
+        slider.layer?.cornerRadius = cornerRadius
         CATransaction.commit()
         shadowPanel?.alphaValue = 1
         // Hidden or shown again while it docked: that transition owns the sidebar now.
@@ -463,6 +462,13 @@ final class FloatingSidebarController {
         return window.convertToScreen(shell.convert(f, to: nil))
     }
 
+    /// Its corner radius, from the shell's layout too: Arc's 12 pt, or the page card's own where it stands on
+    /// the card's edge (a narrow page margin), or less over a card whose corners it would cut inside
+    /// (FloatingSidebarGeometry.cornerRadius).
+    private var cornerRadius: CGFloat {
+        shell.frames(sidebarVisible: false, floating: true, fullscreen: false, width: shell.sidebarWidth).sidebarCorner
+    }
+
     /// The panel reaches from the window's left edge to the sidebar's right edge, so the
     /// sidebar slides in from the window edge and is clipped there (Arc draws it inside
     /// its window), instead of sliding across whatever lies left of the window. Its
@@ -556,8 +562,11 @@ final class FloatingSidebarController {
             // Only the shadow outside the sidebar: the translucent sidebar must not blur its own shadow.
             l.mask = shadowCutout
         }
-        let body = CGPath(roundedRect: shadowView.bounds, cornerWidth: Metrics.cornerRadius, cornerHeight: Metrics.cornerRadius, transform: nil)
-        let spread = Metrics.shadowSpread, r = Metrics.cornerRadius + spread
+        // The sidebar's corners as the shell has them now, and the shadow's round them.
+        let corner = cornerRadius
+        slider.layer?.cornerRadius = corner
+        let body = CGPath(roundedRect: shadowView.bounds, cornerWidth: corner, cornerHeight: corner, transform: nil)
+        let spread = Metrics.shadowSpread, r = corner + spread
         shadowView.layer?.shadowPath = CGPath(roundedRect: shadowView.bounds.insetBy(dx: -spread, dy: -spread), cornerWidth: r, cornerHeight: r, transform: nil)
         let room = shadowView.bounds.insetBy(dx: -pad * 2, dy: -pad * 2)
         let cut = CGMutablePath()
@@ -652,7 +661,7 @@ final class FloatingSidebarController {
         content.wantsLayer = true
         p.contentView = content
         slider.wantsLayer = true
-        slider.layer?.cornerRadius = Metrics.cornerRadius
+        slider.layer?.cornerRadius = cornerRadius
         slider.layer?.cornerCurve = .continuous
         slider.layer?.masksToBounds = true
         content.addSubview(slider)
@@ -884,14 +893,14 @@ final class FloatingSidebarController {
 
     /// For `cra://debug?windowState`: where the shadow's body lies against the sidebar on screen, its left,
     /// bottom, right and top edges' distance from the sidebar's (`0,0,0,0` under it), then how far below the
-    /// window's top the sidebar rests, e.g. `0,0,0,0 top 5` (#550); `-` while it is in.
+    /// window's top the sidebar rests and its corner radius, e.g. `0,0,0,0 top 5 r12` (#550); `-` while it is in.
     var shadowReadout: String {
         guard isShown, let p = panel, p.parent === window, let s = shadowPanel else { return "-" }
         let body = p.convertToScreen(slider.convert(slider.bounds, to: nil))
         let cast = s.convertToScreen(shadowView.convert(shadowView.bounds, to: nil))
         let d = [cast.minX - body.minX, cast.minY - body.minY, cast.maxX - body.maxX, cast.maxY - body.maxY]
         return d.map { String(format: "%g", ($0 * 2).rounded() / 2) }.joined(separator: ",")
-            + String(format: " top %g", ((window.frame.maxY - body.maxY) * 2).rounded() / 2)
+            + String(format: " top %g r%g", ((window.frame.maxY - body.maxY) * 2).rounded() / 2, slider.layer?.cornerRadius ?? 0)
     }
 
     /// Window moved or resized while floating.
