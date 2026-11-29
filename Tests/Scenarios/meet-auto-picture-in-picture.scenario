@@ -1,4 +1,5 @@
 # promise: #198
+# promise: #943
 # Leaving the tab of a call that uses the microphone and registered its own enterpictureinpicture handler
 # (Google Meet's "Automatic picture-in-picture") asks the page for Picture in Picture, as Chrome does: the
 # handler opens the call's Document Picture in Picture window (#198). Chrome's fake devices answer
@@ -19,6 +20,9 @@ expect-log tab \S+ uses the camera or microphone
 wait 2
 cra://open?url=${PAGE}?n=away
 expect-log asks the page for Picture in Picture
+# Cra's own switch allowed it, so Chrome's "Allow this time / Allow on every visit" overlay doesn't ask again over
+# the window (#943): the site's setting is allow.
+expect-log asks the page for Picture in Picture \(Chrome's setting: allow\)
 wait 2
 cra://action/previousTab
 wait 1

@@ -1157,7 +1157,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 guard let self, let rt, self.runtimes[tabID] === rt else { return }
                 let answer = Self.jsonObject(result) ?? [:]
                 if answer["asked"] as? Bool == true {
-                    self.log(tabID, "asks the page for Picture in Picture")
+                    // Chrome's own setting for the site: allow, so its overlay doesn't ask again over the window (#943).
+                    self.log(tabID, "asks the page for Picture in Picture (Chrome's setting: \(answer["chromeSetting"] as? String ?? "-"))")
                     rt.sessionPictureInPictureAt = asked
                     // Back on the tab before Chromium answered.
                     if !rt.pendingAutoPictureInPicture { self.returnToTab(rt) }

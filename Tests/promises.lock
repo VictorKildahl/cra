@@ -312,7 +312,7 @@
 #195   Packages/CraCore/Tests/CraCoreTests/HiddenFrameReleaseTests.swift::tabsPastTheCapAreDueOldestFirst  9f22e8eec03c
 #195   Packages/CraCore/Tests/CraCoreTests/ShippedWindowsTests.swift::littleWindowShortcutWorksFromAnyAppUnlessTurnedOff  d7c46d24f219
 #198   Tests/BrowserManagerLifecycleTests.swift::callPictureInPictureCase  86106e6d910d
-#198   Tests/Scenarios/meet-auto-picture-in-picture.scenario  ea966258dd42
+#198   Tests/Scenarios/meet-auto-picture-in-picture.scenario  02afda5e787c
 #202   Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aNewTabLinkInsideThePeekLeavesIt  97e7217fdf7d
 #203   Packages/CraCore/Tests/CraCoreTests/WebStoreInstallsTests.swift::folderStopsLoadingWhereTheStoreHasIt  7dd24962094b
 #203   Packages/CraCore/Tests/CraCoreTests/WebStoreInstallsTests.swift::onlyStoreCopiesNamedAfterTheirID  d8e4376933ca
@@ -2028,6 +2028,7 @@
 #939   Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::aPinchZoomsAPageThatForbidsIt  693ff765019b
 #939   iOS/CraUITests/PageGestureTests.swift::testAPinchZoomsAPageThatForbidsZooming  36bc8956ffcd
 #943   Packages/CraCore/Tests/CraCoreTests/PermissionPromptTests.swift::thePopoverAsksArcsQuestion  a44d95cbe707
+#943   Tests/Scenarios/meet-auto-picture-in-picture.scenario  02afda5e787c
 #943   Tests/Scenarios/permission-card.scenario  d076698da3d8
 #947   Tests/Scenarios/page-first-click.scenario  eb7dfd91f94c
 #948   iOS/CraUITests/SearchFieldTests.swift::testTypedTextStandsOutFromTheField  295e0a5872f4
