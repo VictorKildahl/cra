@@ -566,7 +566,7 @@
 #316   Packages/CraCore/Tests/CraCoreTests/PictureInPictureLayoutTests.swift::followsTheDisplayWhenItIsRearranged  a6a666786be3
 #316   Packages/CraCore/Tests/CraCoreTests/PictureInPictureLayoutTests.swift::reopensOnTheDisplayItWasLeftOn  bcc683102ab9
 #316   Packages/CraCore/Tests/CraCoreTests/PictureInPictureLayoutTests.swift::unpluggedDisplayFallsBackToTheCorner  51c44c1dbb84
-#316   Tests/Scenarios/little-window-space-pick.scenario  052a6261ccd6
+#316   Tests/Scenarios/little-window-space-pick.scenario  44135c3a2fcb
 #317   Packages/CraCore/Tests/CraCoreTests/SidebarSlidePageTests.swift::onceDrawnEverySampleCounts  52a6340f01e3
 #317   Packages/CraCore/Tests/CraCoreTests/SidebarSlidePageTests.swift::thePictureFromBeforeTheSlideIsNotMovement  84e7b8b52fd7
 #317   Tests/Scenarios/sidebar-slide.scenario  82fe5223e29a
@@ -586,7 +586,7 @@
 #331   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::rowsAre46PointsTall  c31555a45f57
 #331   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::theTargetSpaceComesFirst  34e919d04b84
 #331   Tests/Scenarios/little-window-one-space.scenario  7332b6694547
-#331   Tests/Scenarios/little-window-open-in-menu.scenario  d256267f3936
+#331   Tests/Scenarios/little-window-open-in-menu.scenario  1f49842cf693
 #332   Packages/CraCore/Tests/CraCoreTests/PictureInPictureLayoutTests.swift::droppedAcrossDisplaysStaysAndPastTheFarEdgeUsesThatDisplay  74a3c50f8118
 #332   Packages/CraCore/Tests/CraCoreTests/PictureInPictureLayoutTests.swift::droppedPastAnEdgeGoesToTheNearestCorner  166c9670aa7c
 #332   Packages/CraCore/Tests/CraCoreTests/PictureInPictureLayoutTests.swift::reopensInACornerWhenLeftHalfOffScreen  85f63a3542a2
@@ -1159,7 +1159,7 @@
 #549   Packages/CraCore/Tests/CraCoreTests/LittleStripTonesTests.swift::anAutoThemesNameFollowsMacOSButItsStripDoesnt  8f73c859196b
 #549   Packages/CraCore/Tests/CraCoreTests/LittleStripTonesTests.swift::onlyTheSpaceNameTakesTheSpacesColour  efd6d2934c10
 #549   Packages/CraCore/Tests/CraCoreTests/LittleStripTonesTests.swift::theStripIsArcsGradientWhateverTheSpaceTheme  249428d34570
-#549   Tests/Scenarios/little-window-strip-theme.scenario  8d4685ebac44
+#549   Tests/Scenarios/little-window-strip-theme.scenario  f10613bb9d57
 #550   Tests/FloatingSidebarTests.swift::theShadowStaysUnderTheSidebar  831fdb6d0b6c
 #550   Tests/Scenarios/floating-sidebar-shadow.scenario  a59106d5ba21
 #551   Packages/CraCore/Tests/CraCoreTests/CommandBarClosingTests.swift::leavingCraKeepsTheBarOpen  d0842a6daad8
