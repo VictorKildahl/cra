@@ -85,7 +85,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 else: self.wfile.write(delayed_body if delayed_body else b'Cra authenticated sample\n')
             except (BrokenPipeError, ConnectionResetError): pass
             return
-        page = {'/shadow-upload': 'shadow-upload.html', '/upload-frame': 'upload-frame.html', '/upload-components.js': 'upload-components.js'}.get(self.path, 'transfers.html')
+        page = {'/clearing-upload': 'clearing-upload.html', '/shadow-upload': 'shadow-upload.html', '/upload-frame': 'upload-frame.html', '/upload-components.js': 'upload-components.js'}.get(self.path, 'transfers.html')
         self.send_response(200)
         self.send_header('Content-Type', 'text/javascript' if page.endswith('.js') else 'text/html; charset=utf-8')
         if self.path == '/normal': self.send_header('Set-Cookie', 'mcp_fixture=session; Path=/; HttpOnly; SameSite=Strict')
@@ -340,6 +340,15 @@ try:
     check('the frame is on screen',js(client,shadow,'document.querySelector("#frame").getBoundingClientRect().bottom')<800)
     fail('x/y over a frame refused',client.tool('page_upload',{'tabId':shadow,'x':box[0],'y':js(client,shadow,'(r=>r.y+20)(document.querySelector("#frame").getBoundingClientRect())'),'paths':[str(files[0])]}))
     value(client.tool('tab_close',{'tabId':shadow}))
+    clearing=value(client.tool('tab_open',{'url':url+'/clearing-upload','windowless':True}))['tabId'];ready(client,clearing)
+    result=value(client.tool('page_upload',{'tabId':clearing,'selector':'#clearing-upload','paths':[str(f) for f in files]}))
+    check('upload into an input the page clears after reading it reports success',result['status']=='completed'
+          and len(result['files'])==2 and [f['name'] for f in result['files']]==['sample.txt','other.txt']
+          and result['trustedEvents']['change']>0)
+    check('the page received both files from a trusted change',js(client,clearing,'document.querySelector("#clearing-result").textContent')=='trusted 2 sample.txt,other.txt'
+          and js(client,clearing,'document.querySelector("#clearing-upload").files.length')==0)
+    fail('upload whose change event never reaches Cra is still reported as a failure',client.tool('page_upload',{'tabId':clearing,'selector':'#silent-upload','paths':[str(files[0])]}))
+    value(client.tool('tab_close',{'tabId':clearing}))
     link=folder/'symlink.txt';link.symlink_to(files[0])
     fail('upload symlink refused',client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':[str(link)]}))
     fail('upload directory refused',client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':[str(folder)]}))
