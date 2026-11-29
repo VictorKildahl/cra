@@ -591,6 +591,9 @@ public struct AppSettings: Codable, Equatable {
     /// Arc's `disabledDefaultHosts`: local servers start in Developer Mode, and ⌃D on one
     /// records its host here (#228).
     public var disabledDefaultDeveloperHosts: Set<String> = []
+    /// Arc's per-site Refresh (Ignore Cache) (#942): picked in Developer Mode's ⌄ menu, ↻ and ⌘R then reload the
+    /// site's pages from the network, and ↻ shows a second arrowhead. Picking Reload there puts the site back.
+    public var ignoreCacheHosts: Set<String> = []
     /// Host pages in Chrome-style windows: Chrome extensions and Chrome's own
     /// DevTools docking. Needs a restart to change.
     public var chromeEngine: Bool = true
@@ -900,6 +903,14 @@ public struct AppSettings: Codable, Equatable {
             if on { disabledDefaultDeveloperHosts.insert(k) } else { disabledDefaultDeveloperHosts.remove(k) }
         } else if on { developerHosts.remove(k) } else { developerHosts.insert(k) }
     }
+    /// Whether ↻ and ⌘R reload this page's site ignoring the cache (#942).
+    public func refreshesIgnoringCache(url: String) -> Bool {
+        AppSettings.siteKey(for: url).map(ignoreCacheHosts.contains) ?? false
+    }
+    public mutating func setRefreshIgnoresCache(_ on: Bool, url: String) {
+        guard let k = AppSettings.siteKey(for: url) else { return }
+        if on { ignoreCacheHosts.insert(k) } else { ignoreCacheHosts.remove(k) }
+    }
     /// Whether leaving a video tab on this page's site opens Picture in Picture.
     public func allowsAutoPictureInPicture(url: String) -> Bool {
         AppSettings.siteKey(for: url).flatMap { autoPictureInPictureSites[$0] } ?? autoPictureInPicture
@@ -1059,6 +1070,7 @@ extension AppSettings {
         hasSeenImportPrompt = try c.decodeIfPresent(Bool.self, forKey: .hasSeenImportPrompt) ?? false
         developerHosts = try c.decodeIfPresent(Set<String>.self, forKey: .developerHosts) ?? []
         disabledDefaultDeveloperHosts = try c.decodeIfPresent(Set<String>.self, forKey: .disabledDefaultDeveloperHosts) ?? []
+        ignoreCacheHosts = try c.decodeIfPresent(Set<String>.self, forKey: .ignoreCacheHosts) ?? []
         chromeEngine = try c.decodeIfPresent(Bool.self, forKey: .chromeEngine) ?? true
         autoPictureInPicture = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPicture) ?? true
         autoPictureInPictureSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .autoPictureInPictureSites)) ?? [:]

@@ -1,0 +1,19 @@
+# promise: #942
+# In Developer Mode the ⌄ after ↻ opens Arc's refresh menu. Refresh (Ignore Cache) picked there sticks to the site: the
+# menu checks it, ↻ shows a second arrowhead, and ↻ and ⌘R reload the site's pages ignoring the cache; Reload picked
+# there puts the site back (giladgd, #942).
+budget rss=700 stalls50=10   # turning developer mode on stalls (a reload)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=refresh
+wait 3
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?devRefresh=before
+expect-log dev refresh before: checked=Refresh the Page glyph=arrow.clockwise$
+cra://debug?devRefresh=ignore&pick=hardReload
+expect-log dev refresh ignore: checked=Force Refresh the Page glyph=double-headed$
+cra://action/reload
+expect-log reload: ignoring the cache, as picked for this site
+wait 2
+cra://debug?devRefresh=back&pick=reload
+expect-log dev refresh back: checked=Refresh the Page glyph=arrow.clockwise$

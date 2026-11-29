@@ -27,6 +27,29 @@ final class SidebarView: NSView {
     func debugURLFieldHover(_ on: Bool) -> [ToolbarComposition.Item]? { topBar.debugURLFieldHover(on) }
     /// Keeps the URL field's buttons out while a permission prompt hangs from its sliders (#943).
     func holdURLFieldAccessories(_ on: Bool) { topBar.accessoriesHeld = on }
+    /// For scenarios: the header's ↻ glyph, "double-headed" for a site that refreshes ignoring the cache (#942).
+    var debugReloadGlyph: String { topBar.debugReloadGlyph }
+    var debugTopMenus: (bar: [String], field: [String]) { topBar.debugMenus }
+
+    // The pointer over any part of the sidebar brings the URL field's buttons out, as in Arc (#942).
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for t in trackingAreas where t.owner === self && t.userInfo?["sidebarHover"] != nil { removeTrackingArea(t) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self,
+                                       userInfo: ["sidebarHover": true]))
+    }
+    override func mouseEntered(with event: NSEvent) {
+        if event.trackingArea?.userInfo?["sidebarHover"] != nil { topBar.sidebarHovered = true } else { super.mouseEntered(with: event) }
+    }
+    override func mouseExited(with event: NSEvent) {
+        if event.trackingArea?.userInfo?["sidebarHover"] != nil { topBar.sidebarHovered = false } else { super.mouseExited(with: event) }
+    }
+    /// For scenarios: the pointer over the sidebar, away from the URL field (#942); what the field shows then.
+    func debugSidebarHover(_ on: Bool) -> [ToolbarComposition.Item]? {
+        topBar.sidebarHovered = on
+        layoutSubtreeIfNeeded()
+        return topBar.debugShownItems
+    }
     func debugURLFieldPress(_ item: ToolbarComposition.Item) -> Bool { topBar.debugURLFieldPress(item) }
     func debugURLFieldClick() -> String { topBar.debugURLFieldClick() }
     var debugURLFieldState: String { topBar.debugURLFieldState }
@@ -547,9 +570,16 @@ final class SidebarTopBarView: NSView {
         let f = window.convertToScreen(pill.convert(pill.bounds, to: nil))
         return NSRect(x: f.maxX - 5 - 28, y: f.minY + (f.height - 28) / 2, width: 28, height: 28)
     }
-    private var hoverHeader = false { didSet { if hoverHeader != oldValue { pill.showAccessories = hoverHeader || accessoriesHeld } } }
+    private var hoverHeader = false { didSet { if hoverHeader != oldValue { refreshAccessoriesShown() } } }
     /// The field's buttons stay out while a permission prompt hangs from its sliders (#943), as Arc's do.
-    var accessoriesHeld = false { didSet { if accessoriesHeld != oldValue { pill.showAccessories = hoverHeader || accessoriesHeld } } }
+    var accessoriesHeld = false { didSet { if accessoriesHeld != oldValue { refreshAccessoriesShown() } } }
+    /// The pointer anywhere over the sidebar: Arc shows the field's buttons then, not only over the field (#942).
+    var sidebarHovered = false { didSet { if sidebarHovered != oldValue { refreshAccessoriesShown() } } }
+    private func refreshAccessoriesShown() { pill.showAccessories = hoverHeader || accessoriesHeld || sidebarHovered }
+
+    var debugShownItems: [ToolbarComposition.Item]? { pill.isHidden ? nil : pill.shownItems }
+    var debugReloadGlyph: String { lastReloadSymbol == SidebarSymbols.ignoreCacheReload ? "double-headed" : lastReloadSymbol }
+    private var lastReloadSymbol = ""
 
     func debugURLFieldHover(_ on: Bool) -> [ToolbarComposition.Item]? {
         hoverHeader = on
@@ -654,7 +684,9 @@ final class SidebarTopBarView: NSView {
         // A Peek in front takes the address row while the address is in the sidebar, as in Arc (#648).
         let peek = PeekAddress.sidebarShows(peek: ui.peekPage, showToolbar: store.settings.showToolbar)
         let canGoBack = peek?.canGoBack ?? ui.canGoBack, canGoForward = peek?.canGoForward ?? ui.canGoForward
-        let reloadSymbol = (peek?.isLoading ?? ui.isLoading) ? "xmark" : "arrow.clockwise"
+        let ignoresCache = tab?.tab.map { store.settings.refreshesIgnoringCache(url: $0.url) } ?? false
+        let reloadSymbol = (peek?.isLoading ?? ui.isLoading) ? "xmark" : ignoresCache ? SidebarSymbols.ignoreCacheReload : "arrow.clockwise"
+        lastReloadSymbol = reloadSymbol
         fullscreen = ui.windowFullscreen
         // Arc 1.171: the header always carries the sidebar toggle; the toolbar has one only while the
         // sidebar is hidden (PaneToolbarView), so a floating sidebar shows both.
@@ -852,6 +884,22 @@ final class SidebarTopBarView: NSView {
     }
     override func mouseEntered(with event: NSEvent) { hoverHeader = true }
     override func mouseExited(with event: NSEvent) { hoverHeader = false }
+
+    /// A right-click on the bar's empty part opens the open space's menu, as Arc's sidebar does (#942); its buttons
+    /// and the URL field have their own.
+    override func menu(for event: NSEvent) -> NSMenu? { spaceMenu() }
+
+    func spaceMenu() -> NSMenu? {
+        let id = store.focusedSpaceID(window: ui.windowID)
+        let ui = self.ui
+        return SpaceMenu.make(spaceID: id, store: store, ui: ui, actions: actions, anchor: self) { ui.renamingSpaceID = id }
+    }
+
+    /// For scenarios: the rows of the bar's menu and of the URL field's (#942).
+    var debugMenus: (bar: [String], field: [String]) {
+        func rows(_ m: NSMenu?) -> [String] { m?.items.map { $0.isSeparatorItem ? "|" : $0.title } ?? [] }
+        return (rows(spaceMenu()), rows(pill.contextMenu()))
+    }
 }
 
 /// The ⌄ after the developer-mode nav buttons: page actions in a menu.
@@ -878,8 +926,10 @@ private final class DevMenuChevron: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        // The ⌄ is there only while the page's site is in Developer Mode.
-        ReloadMenu.make(actions, developerMode: true).popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: self)
+        // The ⌄ is there only while the page's site is in Developer Mode. Reload or Refresh (Ignore Cache) picked here
+        // sticks to the site, as in Arc (#942).
+        ReloadMenu.make(actions, developerMode: true, ignoresCache: actions.refreshIgnoresCache(), choose: actions.setRefreshIgnoresCache)
+            .popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: self)
     }
 }
 
@@ -889,12 +939,20 @@ private final class DevMenuChevron: NSView {
 /// Its rows are CraCore's ReloadMenuRows: Clear Site Data and Refresh only for a Developer Mode site.
 @MainActor
 enum ReloadMenu {
-    static func make(_ actions: SidebarActions, developerMode: Bool) -> NSMenu {
+    /// `choose`: Developer Mode's ⌄ (#942), where Reload and Refresh (Ignore Cache) also set how the site refreshes;
+    /// the check marks the one it uses (`ignoresCache`).
+    static func make(_ actions: SidebarActions, developerMode: Bool, ignoresCache: Bool = false, choose: ((Bool) -> Void)? = nil) -> NSMenu {
         let m = NSMenu()
         m.autoenablesItems = false
         for group in ReloadMenuRows.shown(developerMode: developerMode) {
             if m.numberOfItems > 0 { m.addItem(.separator()) }
-            for id in group { MenuItems.add(m, action: id, on: id == "reload" ? true : nil) { actions.performAction(id) } }
+            for id in group {
+                let on: Bool? = id == "reload" ? !ignoresCache : id == "hardReload" && ignoresCache ? true : nil
+                MenuItems.add(m, action: id, on: on) {
+                    if let choose, id == "reload" || id == "hardReload" { choose(id == "hardReload") }
+                    actions.performAction(id)
+                }
+            }
         }
         return m
     }
@@ -929,6 +987,27 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     var onCommit: (String) -> Void = { _ in }
     /// Scenarios (cra://debug?hover=SidebarURLPill): the pill as the pointer leaves it hovered (#293).
     func debugHover() { hovering = true }
+
+    /// Arc's menu on the sidebar's URL field (#942): Copy URL, Share, Capture…, Capture Full Page, then Show as Toolbar.
+    /// (Arc's last row, Enable Shared Quotes, is a feature Cra doesn't have.)
+    override func menu(for event: NSEvent) -> NSMenu? { field == nil ? contextMenu() : nil }
+
+    func contextMenu() -> NSMenu? {
+        guard hasTab, let actions else { return nil }
+        let m = NSMenu()
+        m.autoenablesItems = false
+        MenuItems.add(m, action: "copyURL", title: "Copy URL") { actions.performAction("copyURL") }
+        if let link = URL(string: url) {
+            let share = NSSharingServicePicker(items: [link]).standardShareMenuItem
+            share.title = "Share"
+            m.addItem(share)
+        }
+        MenuItems.add(m, action: "capturePage", title: "Capture…") { actions.performAction("capturePage") }
+        MenuItems.add(m, action: "captureFullPage", title: "Capture Full Page") { actions.performAction("captureFullPage") }
+        m.addItem(.separator())
+        MenuItems.add(m, action: "toggleToolbar", title: "Show as Toolbar") { actions.performAction("toggleToolbar") }
+        return m
+    }
     private var model: (pinned: [(String, String, NSImage?)], active: Bool)?
     /// The field shows a Peek's page (#648): Copy Link is its only accessory.
     private var showsPeek = false

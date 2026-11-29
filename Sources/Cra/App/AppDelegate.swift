@@ -3574,6 +3574,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let label = dict["siteControlsPress"] { main.debugSiteControlsPress(label, accessory: dict["accessory"] == "1"); return }
             // The sidebar's URL field (toolbar hidden): hovered, and a press on one of its buttons (#226).
             if let v = dict["urlFieldHover"] { main.debugURLFieldHover(v == "1"); return }
+            if let v = dict["sidebarHover"] { main.debugSidebarHover(v == "1"); return }
             if let name = dict["urlFieldPress"] { main.debugURLFieldPress(name); return }
             // The URL field edited in place (#344): a click on it, then typing and Return or Escape.
             if let step = dict["urlFieldEdit"] { main.debugURLFieldEdit(step); return }
@@ -3600,6 +3601,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // tooltipShown=<label>: whether a tip is on screen.
+            // sidebarMenus=<label>: the rows of the right-click menus on the sidebar's top bar and on its URL field (#942).
+            if let label = dict["sidebarMenus"] {
+                let menus = (main.shell.sidebarHost as? SidebarView)?.debugTopMenus
+                CraLog.note("sidebar menus \(label): bar=\(menus?.bar.joined(separator: ";") ?? "-") field=\(menus?.field.joined(separator: ";") ?? "-")")
+                return
+            }
+            // devRefresh=<label>[&pick=reload|hardReload]: a row picked in Developer Mode's ⌄ menu as a click picks it (it
+            // sticks to the site), then the menu's checked row and the sidebar's ↻ (#942).
+            if let label = dict["devRefresh"] {
+                let a = main.sidebarActions
+                if let pick = dict["pick"] { a.setRefreshIgnoresCache(pick == "hardReload") }
+                let menu = ReloadMenu.make(a, developerMode: true, ignoresCache: a.refreshIgnoresCache(), choose: a.setRefreshIgnoresCache)
+                let checked = menu.items.filter { $0.state == .on }.map(\.title).joined(separator: ",")
+                let sidebar = main.shell.sidebarHost as? SidebarView
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    let glyph = sidebar?.debugReloadGlyph ?? "-"
+                    CraLog.note("dev refresh \(label): checked=\(checked) glyph=\(glyph)")
+                }
+                return
+            }
+            // developerGlyph=<label>: the focused pane's developer bar glyph (lock or "i") clicked, which opens the Site
+            // Control Center as Arc's does (#942, #944).
+            if let label = dict["developerGlyph"] {
+                let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
+                CraLog.note("developer glyph \(label): \(bar?.debugPressDeveloperGlyph() ?? "no bar")")
+                return
+            }
             if let label = dict["tooltipShown"] {
                 CraLog.note("tooltip \(label): shown=\(ArcTooltipController.shared.debugShown ? 1 : 0) pointing=\(ArcTooltipController.shared.debugPointing)")
                 return
@@ -4696,7 +4724,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "toggleSidebar": main.toggleSidebar()
         case "toggleToolbar": store.settings.showToolbar.toggle()
         case "toggleDeveloperMode": if let url = store.selectedTab?.tab?.url { store.settings.toggleDeveloperMode(url: url) }
-        case "reload": main.currentBrowser?.reload()
+        // A site picked to refresh ignoring the cache in Developer Mode's ⌄ menu does so on ⌘R and ↻ too (#942).
+        case "reload":
+            if store.selectedTab?.tab.map({ store.settings.refreshesIgnoringCache(url: $0.url) }) == true {
+                CraLog.note("reload: ignoring the cache, as picked for this site")
+                main.currentBrowser?.reloadIgnoringCache()
+            } else {
+                main.currentBrowser?.reload()
+            }
         case "hardReload": main.currentBrowser?.reloadIgnoringCache()
         case "clearCache": main.currentBrowser?.clearSiteDataAndReload(.cache)
         case "clearCookies": main.currentBrowser?.clearSiteDataAndReload(.cookies)

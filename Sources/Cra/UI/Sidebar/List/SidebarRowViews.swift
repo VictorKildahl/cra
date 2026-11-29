@@ -47,9 +47,39 @@ struct SidebarColors: Equatable {
 }
 
 enum SidebarSymbols {
+    /// Arc's ↻ for a site that refreshes ignoring the cache (#942): the arrow with a second head behind its own.
+    static let ignoreCacheReload = "cra.arrow.clockwise.ignoringCache"
+
     static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+        if name == ignoreCacheReload { return ignoreCacheReloadImage(size: size, weight: weight) }
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: size, weight: weight))
+    }
+
+    /// arrow.clockwise with a second chevron behind its head, as Arc's double-headed ↻ (#942). The head's tip sits 75 %
+    /// across and 73 % up the SF Symbol; the second chevron is drawn 27 % further back, its arms 16 % long.
+    private static func ignoreCacheReloadImage(size: CGFloat, weight: NSFont.Weight) -> NSImage? {
+        guard let base = image("arrow.clockwise", size: size, weight: weight) else { return nil }
+        let s = base.size
+        let out = NSImage(size: s, flipped: false) { r in
+            base.draw(in: r)
+            let w = s.width
+            let tip = NSPoint(x: w * (0.75 - 0.27), y: s.height * 0.73)
+            let arm = w * 0.16
+            let p = NSBezierPath()
+            p.move(to: NSPoint(x: tip.x - arm, y: tip.y + arm))
+            p.line(to: tip)
+            p.line(to: NSPoint(x: tip.x - arm, y: tip.y - arm))
+            p.lineWidth = w * 0.085
+            p.lineCapStyle = .round
+            p.lineJoinStyle = .round
+            NSColor.black.setStroke()
+            p.stroke()
+            return true
+        }
+        out.isTemplate = true
+        out.accessibilityDescription = "Refresh (Ignore Cache)"
+        return out
     }
 
     /// The tab row's ✕ (or − for a pinned tab that stays): Arc strokes two 2 pt round-capped lines
