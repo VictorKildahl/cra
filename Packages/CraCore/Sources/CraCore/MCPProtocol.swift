@@ -1,5 +1,6 @@
 import Foundation
 import CoreFoundation
+import CoreGraphics
 
 /// MCP's stdio JSON-RPC envelope and the tools exposed by the running browser.
 public enum MCPProtocol {
@@ -34,7 +35,7 @@ public enum MCPProtocol {
         tool("page_type", "Type text with Chromium keyboard events. With a ref or selector it clicks the field when it hasn't focus and types at the end; without one it types wherever focus is, which covers rich editors (Gmail, Docs, Slack, Notion) and fields inside iframes. Up to 20,000 characters: up to 100 go in key by key, longer text as one committed insertion. \\n presses Enter.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
         tool("page_fill", "Replace a field's or editor's content: click, Select All, Backspace, then type. Date, time, month, week, colour and range inputs take their value directly (2026-11-09, 14:30 or 2:30 PM, 2026-11, 2026-W45, #3b82f6, 40). Empty text clears. Up to 20,000 characters. Exactly one ref or selector.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
         tool("page_press", "Press a key with optional modifiers (Shift, Control, Alt, Meta joined by +): Enter, Tab, Escape, arrows, Backspace, Delete, Home, End, PageUp, PageDown, Space, F1-F12, or one character, so key k with Meta is ⌘K. Editing shortcuts (⌘A, ⌘Z, ⌥⌫) run as the Mac does. Omit ref/selector to use current focus.", target.merging(["key": "string", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "key"]),
-        tool("page_drag", "Drag from one ref/selector to targetSelector using paced native pointer or HTML drag events. Both targets must be visible in the viewport. No local file drag; use page_upload.", target.merging(["targetSelector": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "targetSelector"]),
+        tool("page_drag", "Drag from one ref/selector to targetSelector using paced native pointer or HTML drag events. Both targets must be visible in the viewport. Or give path instead: 2–200 {x, y} points of the last page_screenshot, pressed at the first, moved through each and released at the last (a stroke on a canvas, a slider, a map). No local file drag; use page_upload.", target.merging(["targetSelector": "string", "path": "array"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
         tool("page_upload", "Select 1–8 absolute local regular files in a file input using Chromium, not JavaScript. Pass the input's ref/selector, or its uploader's button, label, drop zone or component host: a hidden input behind it is found, in open shadow roots and same-site iframes too. Text without a ref (a label in a shadow root) works by x/y from page_screenshot. Files are privately staged: 16 MiB each, 64 MiB per tab; the file itself cannot be a symlink. Does not submit the form.", point.merging(["paths": "array", "changes": "boolean"]) { _, v in v }, ["tabId", "paths"]),
         tool("page_download", "Download an HTTP(S) URL through a windowless tab's signed-in Chromium session (tab_open windowless=true). Returns downloadId; poll download_status. One active download per tab, 64 MiB and 60 seconds maximum; eight downloads per tab. Completed private files persist after disconnect.", ["tabId": "string", "url": "string"], ["tabId", "url"]),
         tool("download_status", "Inspect a windowless tab's download. Only completed files expose a local path; failed/cancelled partial files are removed.", ["tabId": "string", "downloadId": "string"], ["tabId", "downloadId"]),
@@ -84,6 +85,11 @@ public enum MCPProtocol {
         fields["humanize"]?["description"] = "Paced, curved pointer paths and key timing, like a person; default instant."
         fields["changes"]?["description"] = "false skips the report of what the action changed."
         if name == "page_batch" { fields["steps"]?["items"] = ["type": "object", "properties": ["tool": ["type": "string"], "arguments": ["type": "object"]], "required": ["tool"]]; fields["steps"]?["minItems"] = 1; fields["steps"]?["maxItems"] = 50 }
+        if name == "page_drag" {
+            fields["path"]?["items"] = ["type": "object", "properties": ["x": ["type": "number"], "y": ["type": "number"]], "required": ["x", "y"]]
+            fields["path"]?["minItems"] = 2; fields["path"]?["maxItems"] = dragPathLimit
+            fields["path"]?["description"] = "Points in pixels of the last page_screenshot of this tab, instead of ref/selector and targetSelector."
+        }
         if name == "folder_create" { fields["tabIds"]?["items"] = ["type": "string"]; fields["tabIds"]?["maxItems"] = 50 }
         fields["clickCount"]?["minimum"] = 1; fields["clickCount"]?["maximum"] = 3
         fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = 10000
@@ -121,6 +127,8 @@ public enum MCPProtocol {
                       steps.allSatisfy({ $0["tool"] is String && ($0["arguments"] == nil || $0["arguments"] is [String: Any]) }) else {
                     return "steps must be 1–50 objects like {\"tool\": \"page_click\", \"arguments\": {…}}."
                 }
+            } else if type == "array" && key == "path" {
+                guard dragPath(value) != nil else { return "path must be 2–\(dragPathLimit) points like {\"x\": 10, \"y\": 20}, none negative." }
             } else if type == "array" && key == "tabIds" {
                 guard let ids = value as? [String], ids.count <= 50 else { return "tabIds must be up to 50 tab IDs." }
             } else if type == "array" {
@@ -138,7 +146,10 @@ public enum MCPProtocol {
         if let selector = arguments["selector"] as? String, selector.isEmpty || selector.utf8.count > 2048 { return "selector must be 1–2048 bytes." }
         if let selector = arguments["targetSelector"] as? String, selector.isEmpty || selector.utf8.count > 2048 { return "targetSelector must be 1–2048 bytes." }
         if (arguments["x"] == nil) != (arguments["y"] == nil) { return "x and y go together." }
-        if inputTools.contains(name) {
+        if name == "page_drag", arguments["path"] != nil {
+            if arguments["ref"] != nil || arguments["selector"] != nil || arguments["targetSelector"] != nil { return "path replaces ref, selector and targetSelector: give one or the other." }
+        } else if name == "page_drag", arguments["targetSelector"] == nil { return "page_drag needs targetSelector, or a path." }
+        if inputTools.contains(name), !(name == "page_drag" && arguments["path"] != nil) {
             let count = (arguments["selector"] == nil ? 0 : 1) + (arguments["ref"] == nil ? 0 : 1) + (arguments["x"] == nil ? 0 : 1)
             if count > 1 { return "Give one target: ref, selector or x/y." }
             if count == 0 && !untargetedTools.contains(name) { return "\(name) needs a target: " + (pointTools.contains(name) ? "ref, selector or x/y." : "ref or selector.") }
@@ -175,6 +186,22 @@ public enum MCPProtocol {
         if name == "tab_update", arguments.count == 1 { return "tab_update needs title, sleep or muted." }
         if name == "tab_move", arguments.count == 1 { return "tab_move needs space, section, folder or after." }
         return nil
+    }
+
+    /// The most points a page_drag path takes.
+    public static let dragPathLimit = 200
+
+    /// A page_drag path's points (screenshot pixels), or nil when it isn't 2–200 finite, non-negative {x, y}.
+    public static func dragPath(_ value: Any?) -> [CGPoint]? {
+        guard let items = value as? [[String: Any]], (2...dragPathLimit).contains(items.count) else { return nil }
+        var points: [CGPoint] = []
+        for item in items {
+            guard item.count == 2, let x = item["x"] as? NSNumber, let y = item["y"] as? NSNumber,
+                  CFGetTypeID(x) != CFBooleanGetTypeID(), CFGetTypeID(y) != CFBooleanGetTypeID(),
+                  x.doubleValue.isFinite, y.doubleValue.isFinite, x.doubleValue >= 0, y.doubleValue >= 0 else { return nil }
+            points.append(CGPoint(x: x.doubleValue, y: y.doubleValue))
+        }
+        return points
     }
 
     public static func modifierFlags(_ value: String) -> Int? {
