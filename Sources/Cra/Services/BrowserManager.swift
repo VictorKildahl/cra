@@ -381,6 +381,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // CEF creates the page window inside CraBrowser's init, before the tab is known here,
         // so didCreateHostWindow could not place it: a background tab's window stayed shown.
         if rt.browser.hostWindow != nil { delegate?.browserManagerPageWindowsChanged(focus: false) }
+        // A page of Chrome's framework that went quiet less than 2 s ago in the window it left: the rest of its
+        // wait runs here, or its speaker stayed on and tab sleeping passed it over. The hold began at audibleAt.
+        if rt.browser.reportsMediaSession, rt.audibleHold.holding {
+            let since = rt.audibleAt.map { clock.now.timeIntervalSince($0) } ?? AudibleHold.quiet
+            waitOutQuiet(rt, for: AudibleHold.quietLeft(after: since))
+        }
     }
 
     /// Gives up a tab's live page so another window can show it. Its DevTools close:
@@ -407,6 +413,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         rt.historyWork = nil
         rt.playerCardRemoval?.cancel()
         rt.playerCardRemoval = nil
+        // Its wait for the 2 s of quiet to end is this window's; the window it arrives in runs the rest (add).
         rt.audibleQuiet?.cancel()
         rt.audibleQuiet = nil
         if rt.browser.hasDevTools { rt.browser.closeDevTools() }
@@ -1380,8 +1387,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         rt.audibleQuiet?.cancel()
         rt.audibleQuiet = nil
         guard rt.audibleHold.setPlaying(audible) == .holdThenQuiet else { return }
+        waitOutQuiet(rt, for: AudibleHold.quiet)
+    }
+
+    /// The tab goes quiet once `delay` has passed, unless sound comes back first: 2 s as its page goes quiet, what
+    /// is left of them where it arrives in a hold from another window (`add`), the one it left having stopped its
+    /// wait (`release`).
+    private func waitOutQuiet(_ rt: TabRuntime, for delay: TimeInterval) {
+        rt.audibleQuiet?.cancel()
         let id = rt.tabID
-        rt.audibleQuiet = clock.after(AudibleHold.quiet) { [weak self, weak rt] in
+        rt.audibleQuiet = clock.after(delay) { [weak self, weak rt] in
             guard let self, let rt, self.runtimes[id] === rt else { return }
             rt.audibleQuiet = nil
             if rt.audibleHold.quietEnded() { self.delegate?.browserManagerDidUpdate(id) }

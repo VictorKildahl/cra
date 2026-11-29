@@ -23,6 +23,16 @@ public struct AudibleHold: Equatable, Sendable {
 
     public init() {}
 
+    /// Quiet, and waiting out its `quiet` seconds before the tab goes quiet too. A page moved to
+    /// another window in a hold takes it along: the window it arrives in runs the rest of the wait.
+    public var holding: Bool { audible && !playing }
+
+    /// What is left of the hold `elapsed` seconds after the page went quiet, never less than none:
+    /// a page shown in another window 1 s into its 2 s goes quiet 1 s after it arrives, not 2.
+    public static func quietLeft(after elapsed: TimeInterval) -> TimeInterval {
+        min(quiet, max(0, quiet - elapsed))
+    }
+
     /// The page's sound started or stopped. Sound coming back within the hold is announced
     /// again though the tab never went quiet: a pause from the sidebar's card has the card show
     /// paused already, and it learns of the page playing again only this way.

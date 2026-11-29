@@ -240,6 +240,7 @@ enum BrowserManagerLifecycleTests {
         shortTimerCase()
         recentlyAudibleCase()
         speakerHoldsQuietGapsCase()
+        speakerHoldMovesWithItsTabCase()
         await audiblePageStaysAwakeCase()
         await suspendedMediaSleepsCase()
         await sweepThatClosesNothingCase()
@@ -1771,6 +1772,59 @@ enum BrowserManagerLifecycleTests {
         sound(cef, false)
         expect(!cef.isAudible, "as the bridge on CEF does")
         manager.closeAll()
+    }
+
+    /// A tab that goes quiet and is shown in another window within its 2 s still goes quiet 2 s after its page did.
+    /// The window it left stops the wait (release), and nothing started it again where it arrived, so its speaker
+    /// stayed on, and tab sleeping passed it over, until it played and stopped again (review of #962).
+    @MainActor
+    private static func speakerHoldMovesWithItsTabCase() {
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let source = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let destination = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let sourceObserver = Observer(), destinationObserver = Observer()
+        source.delegate = sourceObserver
+        destination.delegate = destinationObserver
+        destination.takeRuntimeFromOtherWindow = { source.release($0) }
+        source.takeRuntimeFromOtherWindow = { destination.release($0) }
+        let id = store.createTab(url: "https://example.test/talk").id
+        let runtime = source.ensureRuntime(for: id)!
+        runtime.browser.reportsMediaSession = true
+        // As the engine's bridge does it, to whichever window the page is in now.
+        func sound(_ on: Bool) {
+            runtime.browser.isAudible = on
+            (runtime.browser.delegate as? BrowserManager)?.browser(runtime.browser, didChangeAudible: on)
+        }
+        sound(true)
+        sound(false)
+        clock.advance(by: 1)
+        expect(destination.ensureRuntime(for: id) === runtime, "the page moves to the other window")
+        expect(runtime.isAudible, "1 s into the quiet, shown in another window, it is still audible")
+        sourceObserver.updatedTabs = []
+        destinationObserver.updatedTabs = []
+        clock.advance(by: 0.9)
+        expect(runtime.isAudible, "and just under the 2 s since it went quiet")
+        clock.advance(by: 0.2)
+        expect(!runtime.isAudible, "a tab that went quiet and moved to another window loses its speaker 2 s after its page went quiet")
+        expect(destinationObserver.updatedTabs == [id] && !sourceObserver.updatedTabs.contains(id),
+               "the window it arrived in hears of it, once; the one it left does not")
+
+        sound(true)
+        sound(false)
+        clock.advance(by: 1)
+        expect(source.ensureRuntime(for: id) === runtime, "and moves back")
+        clock.advance(by: 0.5)
+        sound(true)
+        clock.advance(by: 3)
+        expect(runtime.isAudible, "sound coming back in the new window calls the rest of the wait off")
+        sound(false)
+        clock.advance(by: 1.9)
+        expect(runtime.isAudible, "a later stop holds 2 s again")
+        clock.advance(by: 0.2)
+        expect(!runtime.isAudible, "and then goes quiet")
+        source.closeAll()
+        destination.closeAll()
     }
 
     // promise: #28
