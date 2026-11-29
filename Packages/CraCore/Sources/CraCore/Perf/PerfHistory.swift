@@ -31,7 +31,7 @@ public struct PerfHistory: Codable, Equatable, Sendable {
 
     /// Buckets that started within `seconds` before `now`.
     public func recent(_ seconds: Double, now: Date) -> [PerfHistoryBucket] {
-        buckets.elements.filter { $0.start > now.addingTimeInterval(-seconds - Self.bucketSeconds) && $0.start <= now }
+        buckets.elements.filter { $0.start > now.addingTimeInterval(-seconds - Self.bucketSeconds) && $0.start.isAtOrBefore(now) }
     }
 
     private enum CodingKeys: String, CodingKey { case launches, firstLaunchAt, lastSession, buckets }

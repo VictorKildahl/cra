@@ -791,7 +791,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 continue
             }
             rt.sleepHold = nil
-            guard rt.sleepProbeAfter.map({ $0 <= now }) ?? true else {
+            guard rt.sleepProbeAfter.map({ $0.isAtOrBefore(now) }) ?? true else {
                 waiting += 1
                 continue
             }

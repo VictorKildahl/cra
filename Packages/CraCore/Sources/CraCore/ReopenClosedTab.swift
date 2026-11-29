@@ -153,17 +153,17 @@ public enum ReopenClosedTab {
         let peekDate = peekCandidate?.closedAt ?? .distantPast
         let archivedDate = archivedCandidate?.archivedAt ?? .distantPast
 
-        if let fav = removedFavorite, fav.removedAt >= max(pinnedDate, peekDate, archivedDate) {
+        if let fav = removedFavorite, fav.removedAt.isAtOrAfter(max(pinnedDate, peekDate, archivedDate)) {
             return Decision(restoration: .favorite(fav.id), remainingPinned: pinned, remainingPeek: closedPeek)
         }
-        if let pinnedIndex, pinnedDate >= peekDate && pinnedDate >= archivedDate {
+        if let pinnedIndex, pinnedDate.isAtOrAfter(peekDate) && pinnedDate.isAtOrAfter(archivedDate) {
             let chosen = pinned.remove(at: pinnedIndex)
             return Decision(
                 restoration: .pinned(id: chosen.id, url: chosen.url, title: chosen.title, paneStates: chosen.paneStates),
                 remainingPinned: pinned,
                 remainingPeek: closedPeek
             )
-        } else if let peek = peekCandidate, peekDate >= archivedDate {
+        } else if let peek = peekCandidate, peekDate.isAtOrAfter(archivedDate) {
             return Decision(restoration: .peek(url: peek.url, tabID: peek.tabID), remainingPinned: pinned, remainingPeek: nil)
         } else if let arch = archivedCandidate {
             return Decision(restoration: .archived(arch.id), remainingPinned: pinned, remainingPeek: closedPeek)

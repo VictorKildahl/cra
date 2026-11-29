@@ -1490,6 +1490,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let label = dict["recordingDot"] {
                 CraLog.note("recording dot \(label): " + main.recordingDotReadout()); return
             }
+            if let label = dict["rowControls"], let part = dict["row"] {
+                main.rowControlsReadout(label, row: part, hover: dict["hover"] == "1") { CraLog.note($0) }
+                return
+            }
             if let label = dict["tabSharing"] {
                 main.tabSharingReadout(label, hover: dict["hover"], press: dict["press"] == "1") { CraLog.note($0) }
                 return
@@ -2501,6 +2505,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 let root = b?.hostWindow.flatMap { EmbeddedPages.pageViews(of: $0)?.last ?? $0.contentView } ?? b?.containerView
                 let page = root.flatMap { EmbeddedPages.renderView(in: $0) }
                 CraLog.note("page first mouse \(label): \(page.map { $0.acceptsFirstMouse(for: nil) ? "1" : "0" } ?? "no page")")
+                return
+            }
+            // renameSelection=<label>: the colours of the window's field editor's selection while a row's name is edited
+            // (#944: Arc's is the row's ink at 20 %, not the system's accent colour).
+            if let label = dict["renameSelection"] {
+                let editor = main.window?.firstResponder as? NSTextView
+                let fill = editor?.selectedTextAttributes[.backgroundColor] as? NSColor
+                let line = editor == nil ? "no field editor" : fill.map { c -> String in
+                    let system = c == NSColor.selectedTextBackgroundColor || c == NSColor.unemphasizedSelectedTextBackgroundColor
+                    return system ? "the system's accent" : "ink at \(Int((c.alphaComponent * 100).rounded())) %"
+                } ?? "none"
+                CraLog.note("rename selection \(label): \(line)")
                 return
             }
             // front=<label>: the Little Window that takes actions now (keyLittleWindow), and the windows in front-to-back
@@ -3585,7 +3601,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // tooltipShown=<label>: whether a tip is on screen.
             if let label = dict["tooltipShown"] {
-                CraLog.note("tooltip \(label): shown=\(ArcTooltipController.shared.debugShown ? 1 : 0)")
+                CraLog.note("tooltip \(label): shown=\(ArcTooltipController.shared.debugShown ? 1 : 0) pointing=\(ArcTooltipController.shared.debugPointing)")
+                return
+            }
+            // tooltipRow=<url part>: that tab row's tip, as the pointer resting on it shows it (#944).
+            if let part = dict["tooltipRow"] {
+                if let row = main.debugTabRow(part) { _ = ArcTooltipController.shared.debugShow(for: row) }
                 return
             }
             if let t = dict["tooltip"], let content = main.window?.contentView {

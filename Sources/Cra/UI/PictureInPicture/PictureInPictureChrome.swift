@@ -699,6 +699,15 @@ final class PictureInPictureOverlayView: NSView {
         gesture = PictureInPictureGesture(mouse: Self.screenLocation(of: event), frame: target.frame)
     }
 
+    private func resizeLimits(for target: NSWindow, from start: NSRect) -> (visible: NSRect, min: NSSize, max: NSSize) {
+        let screen = target.screen ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? target.frame
+        let limits = PictureInPictureLayout.sizeLimits(aspect: start.width / max(start.height, 1),
+                                                       screen: screen?.frame ?? visible, visible: visible)
+        let minimum = NSSize(width: max(target.contentMinSize.width, limits.min.width), height: max(target.contentMinSize.height, limits.min.height))
+        return (visible, minimum, limits.max)
+    }
+
     override func mouseDragged(with event: NSEvent) {
         guard let target, var g = gesture else { return }
         // The button was let go without a mouse-up reaching this window.
@@ -706,16 +715,12 @@ final class PictureInPictureOverlayView: NSView {
         // The limits (#246): 224 × 126 for a 16:9 video at least, as in Arc, and the display's
         // visible frame at most. Chromium's own maximum (80 % of the work area, `contentMaxSize`)
         // only binds its native resize, which this window never gets.
-        let screen = target.screen ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? target.frame
-        let limits = PictureInPictureLayout.sizeLimits(aspect: g.startFrame.width / max(g.startFrame.height, 1),
-                                                       screen: screen?.frame ?? visible, visible: visible)
+        let limits = resizeLimits(for: target, from: g.startFrame)
         // Up to the display's edges, not past them.
-        let room = g.room(in: visible)
+        let room = g.room(in: limits.visible)
         let maxSize = NSSize(width: min(limits.max.width, room.width), height: min(limits.max.height, room.height))
-        let minSize = NSSize(width: max(target.contentMinSize.width, limits.min.width), height: max(target.contentMinSize.height, limits.min.height))
         let wasDragging = g.isDragging
-        let frame = g.frame(mouse: Self.screenLocation(of: event), minSize: minSize, maxSize: maxSize)
+        let frame = g.frame(mouse: Self.screenLocation(of: event), minSize: limits.min, maxSize: maxSize)
         gesture = g
         guard let frame else { return }
         if !wasDragging { CraLog.note(g.edge == .none ? "pip: move" : "pip: resize \(g.edge) from \(Self.size(g.startFrame))") }
@@ -930,12 +935,8 @@ final class PictureInPictureOverlayView: NSView {
         guard let target else { return }
         if pinch == nil { beginPinch() }
         guard var p = pinch else { return }
-        let screen = target.screen ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? target.frame
-        let limits = PictureInPictureLayout.sizeLimits(aspect: p.startFrame.width / max(p.startFrame.height, 1),
-                                                       screen: screen?.frame ?? visible, visible: visible)
-        let minSize = NSSize(width: max(target.contentMinSize.width, limits.min.width), height: max(target.contentMinSize.height, limits.min.height))
-        let frame = p.magnify(by: magnification, minSize: minSize, maxSize: limits.max, visible: visible)
+        let limits = resizeLimits(for: target, from: p.startFrame)
+        let frame = p.magnify(by: magnification, minSize: limits.min, maxSize: limits.max, visible: limits.visible)
         if p.scale != 1, pinch?.scale == 1 { CraLog.note("pip: pinch from \(Self.size(p.startFrame))") }
         pinch = p
         guard frame != target.frame else { return }

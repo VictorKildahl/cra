@@ -213,14 +213,14 @@ public enum CalendarPreview {
     public static func meetingToJoin(in events: [Event], now: Date, timing: LinkTiming, dismissed: Set<String> = []) -> Event? {
         guard let lead = timing.lead else { return nil }
         return events.filter { $0.meetingURL != nil && !$0.allDay && !dismissed.contains(key($0)) }
-            .filter { now >= $0.start.addingTimeInterval(-lead) && now < $0.end }
+            .filter { now.isAtOrAfter($0.start.addingTimeInterval(-lead)) && now < $0.end }
             .min { $0.start < $1.start }
     }
 
     /// For the Join command: the call that is on now, else the next one today.
     public static func nextCall(in events: [Event], now: Date, calendar: Calendar = .current) -> Event? {
         let calls = events.filter { $0.meetingURL != nil && !$0.allDay && $0.end > now }
-        if let current = calls.filter({ $0.start <= now }).min(by: { $0.start < $1.start }) { return current }
+        if let current = calls.filter({ $0.start.isAtOrBefore(now) }).min(by: { $0.start < $1.start }) { return current }
         return calls.filter { calendar.isDate($0.start, inSameDayAs: now) }.min { $0.start < $1.start }
     }
 
@@ -228,7 +228,7 @@ public enum CalendarPreview {
     /// ("12m", "Now" while it runs), nil when none is near.
     public static func timeToNext(in events: [Event], now: Date) -> String? {
         let timed = events.filter { !$0.allDay && $0.end > now }
-        if timed.contains(where: { $0.start <= now && $0.meetingURL != nil }) { return "Now" }
+        if timed.contains(where: { $0.start.isAtOrBefore(now) && $0.meetingURL != nil }) { return "Now" }
         guard let next = timed.filter({ $0.start > now }).min(by: { $0.start < $1.start }) else { return nil }
         let minutes = Int(ceil(next.start.timeIntervalSince(now) / 60))
         return minutes <= 60 ? "\(minutes)m" : nil

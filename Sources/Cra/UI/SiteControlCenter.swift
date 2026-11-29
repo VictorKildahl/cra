@@ -87,7 +87,9 @@ final class SiteControlCenterView: NSView {
         self.store = store
         super.init(frame: NSRect(x: 0, y: 0, width: M.width, height: 100))
         wantsLayer = true
-        layer?.backgroundColor = colors.background.cgColor
+        // The popover's own material shows through, blurred over what is behind it, as Arc's panel is (#942); the
+        // arrow is drawn in that material too, so arrow and panel stay one shape (#723).
+        layer?.backgroundColor = NSColor.clear.cgColor
         observe()
         // An extension changing its icon redraws only its tile, so the one under the pointer
         // keeps its hover. Ends with the view: then nothing observable is read.
@@ -100,22 +102,11 @@ final class SiteControlCenterView: NSView {
 
     override var isFlipped: Bool { true }
 
-    /// The popover's frame draws its arrow in the popover's own material, a lighter grey than this view's
-    /// fill, so the arrow read as a separate shape with a seam (GitHub #723). The same fill behind the frame,
-    /// which keeps the popover's shape, makes arrow and body one, as Arc's are.
+    /// The popover's frame draws its arrow in the popover's own material. With the panel painted over it, the
+    /// arrow read as a separate shape (GitHub #723), so a fill behind the frame matched them; now the panel is
+    /// the material too (#942), and nothing sits behind the frame.
     private(set) var arrowFill: NSView?
 
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        guard let frame = window?.contentView?.superview, arrowFill?.superview !== frame else { return }
-        arrowFill?.removeFromSuperview()
-        let fill = NSView(frame: frame.bounds)
-        fill.wantsLayer = true
-        fill.layer?.backgroundColor = colors.background.cgColor
-        fill.autoresizingMask = [.width, .height]
-        frame.addSubview(fill, positioned: .below, relativeTo: nil)
-        arrowFill = fill
-    }
 
     var onResize: (NSSize) -> Void = { _ in }
 
@@ -1080,7 +1071,8 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
             return String(format: "#%02X%02X%02X", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent))
         }
         let frame = view?.arrowFill?.superview
-        CraLog.note("site controls arrow \(label): fill=\(hex(view?.arrowFill?.layer?.backgroundColor)) body=\(hex(root.layer?.backgroundColor))"
+        let body = (root.layer?.backgroundColor).flatMap { $0.alpha == 0 ? "material" : nil } ?? hex(root.layer?.backgroundColor)
+        CraLog.note("site controls arrow \(label): fill=\(view?.arrowFill == nil ? "material" : hex(view?.arrowFill?.layer?.backgroundColor)) body=\(body)"
                     + " behindFrame=\(frame != nil && frame === root.window?.contentView?.superview && frame?.subviews.first === view?.arrowFill ? 1 : 0)"
                     + " window=\(root.window?.windowNumber ?? 0)")
     }

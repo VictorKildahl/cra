@@ -33,7 +33,7 @@ public enum CommandBarRanking {
         top.reserveCapacity(count + 1)
         for item in items {
             let d = date(item)
-            if top.count == count, let last = top.last, d <= last.date { continue }
+            if top.count == count, let last = top.last, d.isAtOrBefore(last.date) { continue }
             // After the last one with a date at least as late: ties keep their order.
             let at = top.firstIndex { $0.date < d } ?? top.count
             top.insert((item, d), at: at)

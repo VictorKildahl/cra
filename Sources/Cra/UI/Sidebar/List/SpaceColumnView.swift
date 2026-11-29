@@ -127,7 +127,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     private let title = NSTextField.sidebarLabel(size: 13, weight: .semibold)
     /// An Icon-tab glyph in the emoji's place.
     private let symbol = NSImageView()
-    private let chevron = NSImageView()
+    private let chevron = ChevronTurnView()
     /// Holds the chevron at a fixed 20 pt frame, so it turns about its own centre while layout
     /// moves the box.
     private let chevronBox = NSView()
@@ -165,8 +165,6 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         layer?.cornerRadius = 12
         // Pixel-fitted to Arc's 2x capture (chevron.down 12.5 bold, ellipsis 13 semibold; #57).
         chevron.image = SidebarSymbols.image("chevron.down", size: 12.5, weight: .bold)
-        chevron.imageScaling = .scaleNone
-        chevron.wantsLayer = true
         chevron.frame = NSRect(x: 0, y: 0, width: 20, height: 20)
         chevronBox.addSubview(chevron)
         done.stringValue = "Done"
@@ -276,18 +274,14 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     }
 
     /// Arc points the chevron down while the pinned tabs show and right while they are collapsed,
-    /// and turns it a quarter over about 0.12 s (a 60 fps capture, 1 Nov). The turn is AppKit's own
-    /// rotation: one set on the layer was reset by AppKit's layer geometry, so a space that opened
-    /// collapsed showed the chevron pointing down.
+    /// and turns it a quarter over about 0.12 s (a 60 fps capture, 1 Nov), about the chevron's own
+    /// centre (#944; ChevronTurnView).
     private func turnChevron() {
-        let degrees: CGFloat = collapsed ? 90 : 0
-        guard window != nil else { chevron.frameCenterRotation = degrees; return }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.12
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            chevron.animator().frameCenterRotation = degrees
-        }
+        chevron.turn(to: collapsed ? .pi / 2 : 0, duration: window != nil ? 0.12 : nil)
     }
+
+    /// For the harness: the chevron's resting angle in radians and where it turns about (its layer's centre).
+    var debugChevronTurn: CGFloat { chevron.angle }
 
     /// Arc 1.171, 2x captures (1 Nov): a 14.5 pt emoji centred in the icon's 26 pt box 5 pt in (its
     /// line box sits 0.75 pt low), the chevron (13 pt semibold) in the icon's place, the name (13 pt
@@ -1991,3 +1985,4 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     var screenFrame: NSRect { window?.convertToScreen(convert(bounds, to: nil)) ?? .zero }
     var hostWindow: NSWindow? { window }
 }
+

@@ -1,0 +1,20 @@
+# promise: #944
+# A tab with a Peek open shows the Peek's badge at its end; on hover the × comes in after the badge and the badge
+# stays, as in Arc, where Cra swapped the badge for the × (giladgd, #944).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+
+cra://open?url=${PAGE}?n=pinned
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/pinTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?icon=1'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?rowControls=rest&row=n=pinned
+expect-log row controls rest: peek@\d+$
+cra://debug?rowControls=hover&row=n=pinned&hover=1
+expect-log row controls hover: peek@\d+ close@\d+$

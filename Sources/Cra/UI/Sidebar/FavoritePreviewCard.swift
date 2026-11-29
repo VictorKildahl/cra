@@ -965,7 +965,7 @@ private struct EventBlock: View {
     @State private var hovered = false
 
     var body: some View {
-        let past = event.end <= now
+        let past = event.end.isAtOrBefore(now)
         HStack(alignment: compact ? .center : .top, spacing: 4) {
             if compact {
                 (Text(event.title).font(.system(size: 11, weight: .semibold))

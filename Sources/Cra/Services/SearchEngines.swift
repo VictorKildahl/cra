@@ -85,7 +85,7 @@ final class SearchEngines {
                 guard let self, source?.isCancelled == false else { return }
                 // Another bar may already have picked up a newer edit.
                 let cachedDate = self.keywordCache[file.path]?.modified ?? .distantPast
-                if cachedDate <= modified {
+                if cachedDate.isAtOrBefore(modified) {
                     self.keywordCache[file.path] = (modified, engines)
                 }
                 onChange()
