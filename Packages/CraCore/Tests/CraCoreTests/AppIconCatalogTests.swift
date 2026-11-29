@@ -40,6 +40,35 @@ struct AppIconCatalogTests {
         for group in groups { #expect(group["specular"] as? String == "inside") }
     }
 
+    /// Segments and Original are Gilad's icons with the white border round the C (Victor on PR #935, 28 Nov 2026). As he
+    /// made them, Icon Composer drew the border but the app didn't, for two reasons:
+    /// - The border was a fifth group, and an icon has at most four: actool says "Too many visible groups" and fails the
+    ///   build, though it still writes a catalog. Each icon now shares one group between two segments, picked so the
+    ///   overlaps stay as designed: Original's 1 and 3, which never touch; in Segments the green and yellow, the
+    ///   smallest overlap, where green now covers yellow without the glass between them.
+    /// - Its SVG was an 8-wide stroke on an empty `fill:none` artboard rectangle. ictool draws that as designed, but the
+    ///   icon macOS draws from Assets.car (Finder, the Dock) paints every shape in the layer's fill, so the rectangle
+    ///   filled the whole tile, and clips a layer to its paths' bounds, which cut the stroke's outer half off. The
+    ///   border is now the stroke's outline as one filled path.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theBorderRoundTheCIsDrawnByMacOS() throws {
+        for name in ["AppIcon.icon", "AppIcon-Original.icon"] {
+            let folder = Self.root.appendingPathComponent("resources/\(name)")
+            let json = try Data(contentsOf: folder.appendingPathComponent("icon.json"))
+            let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any], "\(name) is missing")
+            let groups = icon["groups"] as? [[String: Any]] ?? []
+            #expect(groups.count <= 4, "\(name) has \(groups.count) groups; macOS draws at most four")
+            let layers = groups.flatMap { $0["layers"] as? [[String: Any]] ?? [] }
+            let border = layers.first { $0["name"] as? String == "bubble" }
+            #expect(border != nil, "\(name) has no border round the C")
+            #expect(border?["hidden"] as? Bool != true, "\(name)'s border is hidden")
+            for image in layers.compactMap({ $0["image-name"] as? String }) {
+                let svg = try String(contentsOf: folder.appendingPathComponent("Assets/\(image)"), encoding: .utf8)
+                #expect(!svg.contains("fill:none") && !svg.contains("fill=\"none\""), "\(name)/\(image) has an unfilled shape macOS fills")
+                #expect(!svg.contains("stroke:") && !svg.contains("stroke="), "\(name)/\(image) has a stroke macOS cuts off")
+            }
+        }
+    }
+
     private static func run(_ tool: String, _ arguments: String...) throws -> (status: Int32, output: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
