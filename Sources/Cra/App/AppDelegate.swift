@@ -1706,6 +1706,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let v = dict["nowPlayingTint"].flatMap(NowPlayingTint.init(rawValue:)) { store.settings.nowPlayingTint = v; return }
             // nowPlayingStyle=arc|island: Settings ▸ Tabs ▸ "Player with artwork" switched (Discussion #761).
             if let v = dict["nowPlayingStyle"].flatMap(NowPlayingStyle.init(rawValue:)) { store.settings.nowPlayingStyle = v; return }
+            // sidebarDensity=arc|compact: Settings ▸ Tabs ▸ "Compact tabs" switched (Discussions #637).
+            if let v = dict["sidebarDensity"].flatMap(SidebarDensity.init(rawValue:)) { store.settings.sidebarDensity = v; return }
+            // sidebarRowMetrics=<label>: "sidebar rows <label>: row=<h> pitch=<p> corner=<r> tile=<w>x<h>", the shown
+            // list's tab rows and favorite tiles as drawn (Discussions #637).
+            if let label = dict["sidebarRowMetrics"] {
+                let rows = SpaceListView.debugRowMetrics(ui: main.sidebarUI) ?? "row=none"
+                let tiles = FavoritesGridView.debugTileMetrics(ui: main.sidebarUI) ?? "tile=none"
+                CraLog.note("sidebar rows \(label): \(rows) \(tiles)")
+                return
+            }
             // sidebarSide=left|right: Settings ▸ Sidebar on the right, as its switch sets it (#464).
             if let v = dict["sidebarSide"].flatMap(SidebarSide.init(rawValue:)) { store.settings.sidebarSide = v; return }
             if let v = dict["instantLinksFail"] {

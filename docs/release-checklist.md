@@ -100,6 +100,9 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Sidebar, tabs and the command bar
 
+- **Discussions #637:** with Settings ▸ Tabs ▸ Compact tabs on, a busy sidebar (favorites, pinned folders, a split,
+  a tab playing sound, developer-mode rows with their host line) looks tidy at 32 pt: titles, favicons, the close button
+  and the speaker are centred and not clipped, and switching it back and forth changes every open window at once.
 - **#794:** with Japanese (Romaji) input on, the Kana key (or Karabiner's ⌘ tap that sends it) switches to Japanese and Eisu back,
   in the command bar, a tab's rename field and the find bar as on a web page (kana-key-cra-fields checks the routing).
 - **#483:** with no selected tab and the sidebar saved hidden, it comes straight out floating and
