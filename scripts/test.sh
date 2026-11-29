@@ -28,6 +28,7 @@ suite "Notarize dist (#720)" scripts/test-notarize-dist.sh
 suite "Load paths (#720)" scripts/test-load-paths.sh
 suite "Linked SDK (#876)" scripts/test-sdk-version.sh
 suite "Scenario lines" scripts/test-scenario-line.sh
+suite "Scenario stalls" scripts/test-scenario-stalls.sh
 if [ "${1:-}" != core ]; then
   suite "Browser manager" Tests/test-browser-manager.sh
   suite "Filter group disclosure" scripts/test-filter-group-card.sh
