@@ -74,6 +74,14 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
     /// no colours and doesn't opt into dark, dark for one that does. See-through, a plain page's black text sat on the
     /// app's black background in dark mode.
     private(set) var hasDrawn = false
+    /// What shows under a page that hasn't drawn yet, and stands in for a tab with no page: black, so a tab switched
+    /// to never flashes white (asked for on Nov 28).
+    static let undrawnCanvas: UIColor = .black
+
+    /// The colour under and around the page: its own canvas once it has drawn, `undrawnCanvas` before.
+    var canvas: UIColor {
+        hasDrawn ? webView.underPageBackgroundColor ?? .systemBackground : Self.undrawnCanvas
+    }
     private(set) var isLoading = false
     private(set) var progress: Double = 0
     /// "Request Desktop Site": applied to every navigation of this tab while it is on.
@@ -113,10 +121,9 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsLinkPreview = true
-        // See-through over black until its page first draws (`hasDrawn`), so a tab switched to before then shows
-        // black, not WebKit's white canvas (asked for on Nov 28).
+        // See-through over `undrawnCanvas` until its page first draws (`hasDrawn`), not WebKit's white canvas.
         webView.isOpaque = false
-        webView.backgroundColor = .black
+        webView.backgroundColor = Self.undrawnCanvas
         // The app sets the page's scroll insets itself (the bar and the safe areas), so the
         // viewport does not change when the page is transformed behind the search sheet.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
@@ -235,6 +242,15 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
               ContentBlocker.shared.stops(url: address, onPage: webView.url?.host, with: siteOptions(webView.url?.host)),
               countedHosts.insert(address).inserted else { return }
         blockedCount += 1
+        changed()
+    }
+
+    /// The page drew for the first time: the view turns opaque, its canvas WebKit's own from now on (`hasDrawn`).
+    private func markDrawn() {
+        guard !hasDrawn else { return }
+        hasDrawn = true
+        webView.isOpaque = true
+        webView.backgroundColor = .systemBackground
         changed()
     }
 
@@ -426,19 +442,6 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         markDrawn()
         delegate?.webPage(self, didFinishLoading: true)
-    }
-
-    private func markDrawn() {
-        guard !hasDrawn else { return }
-        hasDrawn = true
-        webView.isOpaque = true
-        webView.backgroundColor = .systemBackground
-        changed()
-    }
-
-    /// The colour under and around the page: its own canvas once it has drawn, black before (`hasDrawn`).
-    var canvas: UIColor {
-        hasDrawn ? webView.underPageBackgroundColor ?? .systemBackground : .black
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

@@ -52,6 +52,19 @@ public enum MobilePageSwipe {
         reveal == .closingTab || reveal == .olderTab
     }
 
+    /// Whether the page on screen goes into the tab button's front card as the swipe takes it to a tab coming in from
+    /// the right (asked for on Nov 29): it will be the tab to that one's left, which the button shows in front. True
+    /// for the newer tab along the bar, and for a closed tab coming back when the page is the row's last, as the tab
+    /// comes back to the row's end (`MobileTabsDocument.restore`). The button's front card makes way for it, over to
+    /// the back card's place, as the cards come out; let go, the page's card flies in.
+    public static func leavesIntoTabButton(_ reveal: Reveal, pageIsRowsLast: Bool) -> Bool {
+        switch reveal {
+        case .newerTab: true
+        case .reopeningTab: pageIsRowsLast
+        case .back, .forward, .closingTab, .olderTab: false
+        }
+    }
+
     /// Whether the swipe is along the bar, to the tab beside: it walks the row, closing and reopening nothing.
     public static func alongBar(_ reveal: Reveal) -> Bool {
         reveal == .olderTab || reveal == .newerTab
@@ -91,12 +104,19 @@ public enum MobilePageSwipe {
     /// the finger is 185 pt in as it lets go; it catches up in 0.26 s to 30 pt behind the finger. Going Back it holds
     /// at 0.28 of the finger's travel and caught up in about 0.16 s (the finger not seen yet). Let go while held, the
     /// swipe goes nowhere; once let go, it goes. Taken back under `holdAgainShare` of the finger's way to letting go,
-    /// the magnet holds the page again (Arc Search's was not seen).
+    /// the magnet holds the page again (Arc Search's was not seen). A tab swipe, once it has let go, turns with the
+    /// finger instead, until it lifts: taken back half the way to letting go from the furthest it has come, held
+    /// again, and taken on half that way from the nearest it has come back to since, let go again
+    /// (`Magnet.turnsWithFinger`, asked for on Nov 29: 100 pt on, 50 back, 50 on, and so on).
     ///
     /// Those closing swipes were slow, about 80 pt a second from mid-page. Arc Search's quick ones on a tab's first page
     /// (Nov 27, finger not shown) were not held: from their first moving frame the cards came out. Cra holds them as it
     /// holds a slow one, the page held back before the cards come out however fast the finger (asked for on Nov 28).
     public static let holdAgainShare: CGFloat = 0.6
+
+    /// The share of the way to letting go that a finger turns back, or on again, to hold or let go again once a
+    /// tab swipe has let go (`Magnet.turnsWithFinger`).
+    public static let turnShare: CGFloat = 0.5
 
     /// The magnet's hold on the page through one swipe, stepped once a frame.
     public struct Magnet: Equatable, Sendable {
@@ -108,8 +128,14 @@ public enum MobilePageSwipe {
         public let letGoAt: CGFloat
         public let catchUp: MobileMotion.Spring
         public let gap: CGFloat
+        /// Whether, once it has let go, it holds again and lets go again as the finger turns `turnShare` of the way
+        /// to letting go from where it turned, rather than at set places.
+        public let turnsWithFinger: Bool
         /// Whether it has let the page go: letting go goes where the swipe leads from here.
         public private(set) var letGo = false
+        /// Once a magnet that turns with the finger has let go, where the finger turned: the furthest it has come
+        /// since it last let go, or the nearest it has come back to since it last held again. Nil until then.
+        private var turn: CGFloat?
         /// Whether the page is still held back: not yet let go, or held again.
         public var holds: Bool { !letGo }
         /// How far the page is behind the finger, and how fast that is changing while it springs to its new
@@ -118,16 +144,31 @@ public enum MobilePageSwipe {
         private var lagSpeed: CGFloat = 0
         private var springing = false
 
-        public init(deadZone: CGFloat = 0, share: CGFloat, letGoAt: CGFloat, catchUp: MobileMotion.Spring, gap: CGFloat = 0) {
+        public init(deadZone: CGFloat = 0, share: CGFloat, letGoAt: CGFloat, catchUp: MobileMotion.Spring, gap: CGFloat = 0,
+                    turnsWithFinger: Bool = false) {
             self.deadZone = deadZone
             self.share = share
             self.letGoAt = letGoAt
             self.catchUp = catchUp
             self.gap = gap
+            self.turnsWithFinger = turnsWithFinger
         }
 
         /// How far the finger has come when the held page reaches `letGoAt`.
         public var letGoFinger: CGFloat { deadZone + letGoAt / max(share, 0.01) }
+
+        /// Where the magnet takes hold again once it has let go: the finger under this, it holds the page.
+        private var holdAgainFinger: CGFloat {
+            if let turn { return turn - letGoFinger * turnShare }
+            return letGoFinger * holdAgainShare
+        }
+
+        /// Where the finger lets the page go: at `letGoFinger`, or once a magnet that turns with the finger has let
+        /// go, `turnShare` of that way on from where the finger turned.
+        private var nextLetGoFinger: CGFloat {
+            if let turn { return turn + letGoFinger * turnShare }
+            return letGoFinger
+        }
 
         /// Where the held page is with the finger `finger` along.
         public func held(_ finger: CGFloat) -> CGFloat { max(0, finger - deadZone) * share }
@@ -137,13 +178,16 @@ public enum MobilePageSwipe {
         public mutating func step(distance: CGFloat, dt: Double) -> (page: CGFloat, letGoNow: Bool) {
             let finger = max(0, distance)
             var letGoNow = false
-            if !letGo, finger >= letGoFinger - 0.001 {
+            if let turn { self.turn = letGo ? max(turn, finger) : min(turn, finger) }
+            if !letGo, finger >= nextLetGoFinger - 0.001 {
                 letGo = true
                 letGoNow = true
                 springing = true
-            } else if letGo, finger < letGoFinger * holdAgainShare {
+                if turnsWithFinger { turn = finger }
+            } else if letGo, finger < holdAgainFinger {
                 letGo = false
                 springing = true
+                if turnsWithFinger { turn = finger }
             }
             let target = holds ? finger - held(finger) : gap
             if springing {
@@ -179,7 +223,7 @@ public enum MobilePageSwipe {
             return Magnet(share: 0.28, letGoAt: 21, catchUp: MobileMotion.Spring(response: 0.16, dampingRatio: 1))
         }
         return Magnet(deadZone: 16, share: 0.124, letGoAt: alongBar(reveal) ? barLetGoAt : tabLetGoAt,
-                      catchUp: MobileMotion.Spring(response: 0.26, dampingRatio: 1), gap: 30)
+                      catchUp: MobileMotion.Spring(response: 0.26, dampingRatio: 1), gap: 30, turnsWithFinger: true)
     }
 
     /// Whether letting go goes where the swipe leads, with the finger moving at `velocity` points a second towards

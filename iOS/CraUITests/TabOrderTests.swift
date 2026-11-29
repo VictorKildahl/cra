@@ -76,8 +76,8 @@ final class TabOrderTests: BrowserTestCase {
     }
 
     // promise: #647
-    /// A flick up on the tab button picks the tab looked at last; it moves to the row's newest
-    /// end like a card picked in the row.
+    /// A flick up on the tab button picks the tab in front in the button (since 29 Nov 2026; the
+    /// tab looked at last before); it moves to the row's newest end like a card picked in the row.
     func testAFlickUpOnTheTabButtonMovesItsTabToTheEndOfTheRow() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
         waitForPage("First")
@@ -86,31 +86,30 @@ final class TabOrderTests: BrowserTestCase {
         swipeAlongTheBarToTheOlderTab()
         waitForPage("Second")
         flickUpFromTheTabButton()
-        waitForPage("Third")
+        waitForPage("First")
         flickUpFromTheTabButton()
         waitForPage("Second")
         app.buttons["bar-tabs"].tap()
-        XCTAssertEqual(rowTitles(), ["First", "Third", "Second"])
+        XCTAssertEqual(rowTitles(), ["Third", "First", "Second"])
     }
 
-    /// A swipe along the bar walks the row without picking: the tab button's stack keeps the tab
-    /// last picked on top, so a flick up goes back to it, not to the tab swiped past.
+    /// A swipe along the bar walks the row without picking or reordering it. A flick from a page
+    /// walked to goes to the tab in front in the button, which goes to the row's end with the page
+    /// just before it, in front in the button (asked for on Nov 29).
     func testSwipingAlongTheBarLeavesTheTabStackAlone() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
         waitForPage("First")
         openTab("Second")
         openTab("Third")
+        openTab("Fourth")
+        swipeAlongTheBarToTheOlderTab()
+        waitForPage("Third")
         swipeAlongTheBarToTheOlderTab()
         waitForPage("Second")
-        swipeAlongTheBarToTheOlderTab()
-        waitForPage("First")
-        flickUpFromTheTabButton()
-        waitForPage("Third")
-        // The tab flicked from comes next: the second flick returns to it.
         flickUpFromTheTabButton()
         waitForPage("First")
         app.buttons["bar-tabs"].tap()
-        XCTAssertEqual(rowTitles(), ["Second", "Third", "First"])
+        XCTAssertEqual(rowTitles(), ["Third", "Fourth", "Second", "First"])
     }
 
     /// A flick along the bar quick enough to have gone its way before the swipe began, the swipe
@@ -145,6 +144,73 @@ final class TabOrderTests: BrowserTestCase {
         waitForPage("Fourth")
         app.buttons["bar-tabs"].tap()
         XCTAssertEqual(rowTitles(), ["First", "Second", "Third", "Fourth"])
+    }
+
+    /// How the tab button's cards last went to or from the row (`-CraTraceTabOpen YES`).
+    private var tabStackTrace: String? { app.descendants(matching: .any)["tab-stack-trace"].value as? String }
+
+    private func openThreeTabsTracingTheButton() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTraceTabOpen", "YES"])
+        waitForPage("First")
+        openTab("Second")
+        openTab("Third")
+        sleep(1)
+    }
+
+    /// The page going one tab left, the tab behind in the button moves to its front card and the one before it, out
+    /// of sight until now, comes into its back card from the left (asked for on Nov 29).
+    func testGoingOneTabLeftMovesTheButtonsCardsAlong() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTraceTabOpen", "YES"])
+        waitForPage("First")
+        openTab("Second")
+        openTab("Third")
+        openTab("Fourth")
+        sleep(1)
+        swipeAlongTheBarToTheOlderTab()
+        waitForPage("Third")
+        XCTAssertEqual(tabStackTrace, "front from behind, back from the left")
+    }
+
+    /// Swiped along the bar to the newer tab, the page left is the tab to its left: it flies into the tab button's
+    /// front card, which the card there made way for (asked for on Nov 29).
+    func testSwipingToTheNewerTabFliesThePageIntoTheTabButton() {
+        openThreeTabsTracingTheButton()
+        swipeAlongTheBarToTheOlderTab()
+        waitForPage("Second")
+        swipeAlongTheBarToTheNewerTab()
+        waitForPage("Third")
+        XCTAssertEqual(tabStackTrace, "page into the button")
+    }
+
+    /// Opened from the tab button, the two tabs it previews fly out of its cards to their places in the row
+    /// (asked for on Nov 29), each in the row's own layering: under the tab to its right, not over it.
+    func testOpeningTheRowFromTheButtonFliesItsTwoCardsOut() {
+        openThreeTabsTracingTheButton()
+        app.buttons["bar-tabs"].tap()
+        XCTAssertEqual(rowTitles(), ["First", "Second", "Third"])
+        XCTAssertEqual(tabStackTrace, "2 out of the button, each under the cards to its right")
+    }
+
+    /// Closed on the newest tab, which stays where it is, the two before it fly back into the tab button.
+    func testClosingTheRowOnTheNewestTabFliesTheTwoBeforeItIntoTheButton() {
+        openThreeTabsTracingTheButton()
+        app.buttons["bar-tabs"].tap()
+        XCTAssertEqual(rowTitles(), ["First", "Second", "Third"])
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-card-' AND label == 'Third'")).firstMatch.tap()
+        waitForPage("Third")
+        XCTAssertEqual(tabStackTrace, "2 into the button")
+    }
+
+    /// Closed on an older tab, which goes to the row's end, the button has its new preview at once and rises from the
+    /// screen's bottom edge instead.
+    func testPickingAnOlderTabRaisesTheTabButton() {
+        openThreeTabsTracingTheButton()
+        app.buttons["bar-tabs"].tap()
+        XCTAssertEqual(rowTitles(), ["First", "Second", "Third"])
+        let second = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-card-' AND label == 'Second'")).firstMatch
+        second.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+        waitForPage("Second")
+        XCTAssertEqual(tabStackTrace, "button rises")
     }
 
     // promise: #647

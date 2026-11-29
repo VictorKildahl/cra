@@ -519,21 +519,43 @@ final class TabStackButton: UIControl {
     private let back = UIImageView()
     private let front = UIImageView()
     private var frontImage: UIImage?
+    /// The tabs the cards show, front first, for the next preview to move from (`MobileTabStackFlight.arrival`).
+    private var previewed: [UUID] = []
     private var out: Slot?
     /// A page card that flew into the button, standing in for the front card until a snapshot
     /// takes its place.
     private var keptFront: UIView?
+    /// Both cards are in flight to or from the tab row (`MobileTabStackFlight`): neither shows
+    /// until they are back.
+    var cardsAway = false { didSet { showCards() } }
+    /// Making way for a page coming into the front card (`MobilePageSwipe.leavesIntoTabButton`): how far the front
+    /// card has gone over to the back card's place and the back card off to the left, out of sight (0 not at all).
+    var room: CGFloat = 0 {
+        didSet {
+            guard room != oldValue else { return }
+            setNeedsLayout()
+            layoutIfNeeded()
+        }
+    }
+    /// The front card is empty: while the page that will be its picture flies into it, and while a swipe closes a
+    /// tab, until it is done.
+    var frontAway = false { didSet { showCards() } }
+    /// A card with no picture, and its corners.
+    static let cardFill = Palette.dynamic(light: Palette.rgb(0xd9d9dc), dark: Palette.rgb(0x48484c))
+    static let cardCorner: CGFloat = 5
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         for card in [back, front] {
-            card.backgroundColor = Palette.dynamic(light: Palette.rgb(0xd9d9dc), dark: Palette.rgb(0x48484c))
+            card.backgroundColor = Self.cardFill
             card.contentMode = .scaleAspectFill
             card.clipsToBounds = true
-            card.layer.cornerRadius = 5
+            card.layer.cornerRadius = Self.cardCorner
             card.layer.cornerCurve = .continuous
             card.layer.borderWidth = 1 / UIScreen.main.scale
             card.layer.borderColor = UIColor(white: 0, alpha: 0.12).cgColor
+            // The card follows its holder as that moves between the slots' shapes.
+            card.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             let holder = UIView()
             holder.isUserInteractionEnabled = false
             holder.layer.shadowColor = UIColor.black.cgColor
@@ -550,16 +572,32 @@ final class TabStackButton: UIControl {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     /// The tabs the button previews: the tab to the page's left in front, the one before it
-    /// behind (`MobileTabsDocument.buttonPreview`).
-    func setSnapshots(front: UIImage?, back: UIImage?) {
-        frontImage = front
-        self.back.image = back
+    /// behind (`MobileTabsDocument.buttonPreview`). With the button on screen, a tab that changes
+    /// cards moves from its old one, and one coming into the back card from out of sight comes in
+    /// from the left (`MobileTabStackFlight.arrival`); `animated` false, they are just there.
+    /// Returns how each card's tab came to it when one moved or came in from the left, for the trace.
+    @discardableResult
+    func setSnapshots(front: (id: UUID, image: UIImage?)?, back: (id: UUID, image: UIImage?)?,
+                      animated: Bool = true) -> [MobileTabStackFlight.Arrival] {
+        let before = previewed
+        previewed = [front?.id, back?.id].compactMap { $0 }
+        frontImage = front?.image
+        self.back.image = back?.image
+        var arrivals: [MobileTabStackFlight.Arrival] = []
+        if animated, window != nil, alpha > 0.01, !cardsAway {
+            for (slot, tab) in zip(Slot.allCases, previewed) {
+                let arrival = MobileTabStackFlight.arrival(of: tab, at: slot.index, before: before)
+                arrive(slot, as: arrival)
+                arrivals.append(arrival)
+            }
+        }
         // A picture of its own takes the slot back from a card that landed there.
         if front != nil {
             keptFront?.removeFromSuperview()
             keptFront = nil
         }
         showCards()
+        return arrivals.contains(where: \.isAnimated) ? arrivals : []
     }
 
     /// Keeps the page card that flew into the button as the front picture, until a snapshot
@@ -569,14 +607,23 @@ final class TabStackButton: UIControl {
         keptFront?.removeFromSuperview()
         card.transform = .identity
         card.frame = holder.bounds
-        card.layer.cornerRadius = 5
+        card.layer.cornerRadius = Self.cardCorner
         holder.addSubview(card)
         keptFront = card
         showCards()
     }
 
-    /// The button's two cards.
-    enum Slot { case front, back }
+    /// The button's two cards, front first as `MobileTabsDocument.buttonPreview` lists their tabs, each leaning its
+    /// own way: a card landing in one, or leaving it, lies as it does.
+    enum Slot: CaseIterable {
+        case front, back
+
+        /// Its place in the preview: 0 in front, 1 behind.
+        var index: Int { self == .front ? 0 : 1 }
+        var tilt: CGFloat { self == .front ? MobileMotion.frontCardTilt : MobileMotion.backCardTilt }
+
+        init(index: Int) { self = index == 0 ? .front : .back }
+    }
 
     /// The card whose tab a flick or a swipe has in hand, out of the button: its frame goes
     /// too, until the tab comes back to it (nil). New pictures meanwhile leave it out.
@@ -591,36 +638,78 @@ final class TabStackButton: UIControl {
 
     /// What each card shows: its picture, or the card that landed in front; nothing for a card
     /// whose tab is out, and with the front out, a card behind with no tab of its own goes too,
-    /// so no empty frame is left.
+    /// so no empty frame is left. Both go while they fly to or from the tab row.
     private func showCards() {
         let frontOut = out == .front
         front.image = frontOut ? nil : frontImage
         front.isHidden = frontOut || keptFront != nil
-        back.superview?.isHidden = out == .back || (frontOut && back.image == nil)
+        front.superview?.isHidden = cardsAway || frontAway
+        back.superview?.isHidden = cardsAway || out == .back || (frontOut && back.image == nil)
     }
 
-    /// A card, unturned and in `view`'s coordinates: the front one is where a flick up starts
-    /// and where the page left behind lands.
-    func card(_ slot: Slot, in view: UIView) -> CGRect {
-        guard let holder = (slot == .front ? front : back).superview else { return convert(bounds, to: view) }
-        let center = convert(holder.center, to: view)
-        return CGRect(x: center.x - holder.bounds.width / 2, y: center.y - holder.bounds.height / 2,
-                      width: holder.bounds.width, height: holder.bounds.height)
+    /// Moves the `slot` card's holder in from where `arrival` says its tab was, to its place.
+    private func arrive(_ slot: Slot, as arrival: MobileTabStackFlight.Arrival) {
+        guard let holder = holder(slot) else { return }
+        layoutIfNeeded()
+        let start: (pose: MobileTabStackFlight.Pose, alpha: CGFloat)
+        switch arrival {
+        case .stays, .appears: return
+        case let .moves(from): start = (place(Slot(index: from)), 1)
+        case .fromLeft: start = (place(slot).offset(dx: -MobileTabStackFlight.fromLeftOffset), 0)
+        }
+        holder.layer.removeAllAnimations()
+        UIView.performWithoutAnimation {
+            holder.setPose(start.pose)
+            holder.alpha = start.alpha
+        }
+        UIView.animate(spring: MobileTabStackFlight.shuffleSpring) {
+            holder.setPose(self.place(slot))
+            holder.alpha = 1
+        }
     }
+
+    private func holder(_ slot: Slot) -> UIView? { (slot == .front ? front : back).superview }
+
+    /// Where a slot's card rests in the button. Arc Search's stack, relative to the button's
+    /// centre: a 26 pt card leaning left behind, a 26.5 × 30 pt card leaning right in front, up
+    /// and to the right of it.
+    private func place(_ slot: Slot) -> MobileTabStackFlight.Pose {
+        let (size, offset) = slot == .front ? (CGSize(width: 26.5, height: 30), CGPoint(x: 15.5, y: -4.5))
+                                            : (CGSize(width: 26, height: 26), CGPoint(x: 1, y: 5.5))
+        let center = CGPoint(x: bounds.midX + offset.x, y: bounds.midY + offset.y)
+        return MobileTabStackFlight.Pose(frame: CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
+                                                       width: size.width, height: size.height),
+                                         angle: slot.tilt, cornerRadius: Self.cardCorner)
+    }
+
+    /// Where a slot's card is with `room` made: the front on its way to the back card's place, the
+    /// back off to the left.
+    private func madeRoom(_ slot: Slot) -> MobileTabStackFlight.Pose {
+        slot == .front ? place(.front).mixed(with: place(.back), by: room)
+                       : place(.back).offset(dx: -MobileTabStackFlight.fromLeftOffset * room)
+    }
+
+    /// Where a slot's card rests, in `view`'s coordinates, wherever the card is on its way: a card
+    /// flying in lands where it will stay.
+    func pose(_ slot: Slot, in view: UIView) -> MobileTabStackFlight.Pose {
+        var pose = place(slot)
+        pose.frame = convert(pose.frame, to: view)
+        return pose
+    }
+
+    /// A card, unturned and in `view`'s coordinates (`pose`): the front one is where a flick up
+    /// starts and where the page left behind lands.
+    func card(_ slot: Slot, in view: UIView) -> CGRect { pose(slot, in: view).frame }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // Arc Search's stack, relative to the button's centre: a 26 pt card leaning left behind,
-        // a 26.5 × 30 pt card leaning right in front, up and to the right of it.
-        let center = CGPoint(x: bounds.midX, y: bounds.midY)
-        for (card, size, offset, angle) in [(back, CGSize(width: 26, height: 26), CGPoint(x: 1, y: 5.5), MobileMotion.backCardTilt),
-                                            (front, CGSize(width: 26.5, height: 30), CGPoint(x: 15.5, y: -4.5), MobileMotion.frontCardTilt)] {
-            guard let holder = card.superview else { continue }
-            holder.transform = .identity
-            holder.bounds = CGRect(origin: .zero, size: size)
-            holder.center = CGPoint(x: center.x + offset.x, y: center.y + offset.y)
-            card.frame = holder.bounds
-            holder.transform = CGAffineTransform(rotationAngle: angle)
+        for slot in Slot.allCases {
+            guard let holder = holder(slot) else { continue }
+            // Mid-move, the holder is on its way there already.
+            if holder.layer.animationKeys()?.isEmpty ?? true {
+                holder.setPose(madeRoom(slot))
+                holder.alpha = slot == .back ? 1 - room : 1
+            }
         }
     }
 

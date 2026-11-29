@@ -123,6 +123,13 @@ final class PageGestureTests: BrowserTestCase {
 
     private var base: String { ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765" }
 
+    /// Along the bar to the right, to the tab before this one in the row.
+    private func swipeAlongTheBarToTheOlderTab() {
+        let bar = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.95))
+        bar.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)),
+                  withVelocity: .fast, thenHoldForDuration: 0)
+    }
+
     /// The lines of the last swipe's trace (`-CraTracePageSwipe YES`).
     private func swipeTrace() -> [String] {
         let trace = app.descendants(matching: .any)["page-swipe-trace"]
@@ -177,6 +184,20 @@ final class PageGestureTests: BrowserTestCase {
         XCTAssertEqual(app.webViews.staticTexts["Swipe First"].frame.minY, heading, accuracy: 2,
                        "the page came back where it was left")
         keep("back")
+    }
+
+    /// Closed by a swipe back, a tab in the middle of the row hands the screen to the tab to its left, in front in the
+    /// tab button, not to the one on its right (asked for on Nov 29).
+    func testSwipingBackOnATabInTheMiddleShowsTheTabToItsLeft() {
+        launch(["-CraOpenURL", Self.page("First", color: "gold"), "-CraSearch", "NO", "-CraTracePageSwipe", "YES"])
+        waitForPage("First")
+        openTab(Self.page("Second"), title: "Second")
+        openTab(Self.page("Third"), title: "Third")
+        swipeAlongTheBarToTheOlderTab()
+        waitForPage("Second")
+        drag(fromX: 0.03, toX: 0.97, y: 0.5, settle: true)
+        waitForPage("First")
+        XCTAssertEqual(rowTitles(), ["First", "Third"])
     }
 
     /// Arc Search's Back on a tab's first page: the page shrinks into a card from the safe area's top to above the bar,
@@ -267,9 +288,7 @@ final class PageGestureTests: BrowserTestCase {
         app.launch()
         waitForPage("Second")
         // Along the bar to First, which has no page yet.
-        let bar = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.95))
-        bar.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)),
-                  withVelocity: .fast, thenHoldForDuration: 0)
+        swipeAlongTheBarToTheOlderTab()
         waitForPage("First")
         XCTAssertTrue(swipeTrace().contains("picture fades over 0.45 s"), "\(swipeTrace())")
         // Back on First's first page closes it: Second, whose page is in memory, comes out of the tab button.
@@ -282,7 +301,6 @@ final class PageGestureTests: BrowserTestCase {
     /// here a gold page that takes four seconds to answer, swiped to along the bar after a relaunch, its picture
     /// fading off well before (asked for on Nov 28).
     func testAnUnloadedTabShowsBlackUntilItsPageDraws() {
-        let base = ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765"
         let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: data) }
         app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", base + "/slow-gold", "-CraSearch", "NO"]
@@ -297,9 +315,7 @@ final class PageGestureTests: BrowserTestCase {
         app.launchArguments = ["-CraDataDir", data.path, "-CraSearch", "NO"]
         app.launch()
         waitForPage("Second")
-        let bar = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.95))
-        bar.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)),
-                  withVelocity: .fast, thenHoldForDuration: 0)
+        swipeAlongTheBarToTheOlderTab()
         // The middle of the page, again and again until the page has had time to answer: gold as its picture or
         // the page itself, black between, never white.
         let started = Date()
@@ -307,8 +323,7 @@ final class PageGestureTests: BrowserTestCase {
         while Date().timeIntervalSince(started) < 3 {
             let c = screenColour(x: 0.5, y: 0.5)
             seen.append("\(c.r),\(c.g),\(c.b)")
-            XCTAssertFalse(c.r > 230 && c.g > 230 && c.b > 230, "white showed: \(seen)")
-            if c.r > 230 && c.g > 230 && c.b > 230 { break }
+            if c.r > 230 && c.g > 230 && c.b > 230 { return XCTFail("white showed: \(seen)") }
         }
         waitForPage("Slow Gold")
     }
@@ -330,15 +345,12 @@ final class PageGestureTests: BrowserTestCase {
     /// A tab the tab button shows behind comes out of that card leaning as it does, left; one in front leans right.
     /// Before, every tab's card came out leaning right, so one from behind flipped as it left (#932 review).
     func testATabFromTheTabButtonsBackCardLeansAsThatCardDoes() {
-        let source = (ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765") + "/source"
-        launch(["-CraOpenURL", source, "-CraSearch", "NO", "-CraTracePageSwipe", "YES"])
+        launch(["-CraOpenURL", base + "/source", "-CraSearch", "NO", "-CraTracePageSwipe", "YES"])
         waitForPage("Popup Source")
         openTab(Self.page("Second"), title: "Second")
         // Back along the bar to the opener, which keeps the row's order: the popup opens after Second, so the opener
         // is the button's back card.
-        let bar = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.95))
-        bar.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)),
-                  withVelocity: .fast, thenHoldForDuration: 0)
+        swipeAlongTheBarToTheOlderTab()
         waitForPage("Popup Source")
         let open = app.webViews.buttons["Open blank popup"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
