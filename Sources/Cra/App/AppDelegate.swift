@@ -2462,6 +2462,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 b?.showDevToolsInspectingPoint(NSPoint(x: g[0], y: g[1]))
                 return
             }
+            // pageFirstMouse=<label>: whether the current tab's page takes the click that brings a background Cra window
+            // forward (acceptsFirstMouse). It does, as in Arc 1.174.3: a click on a link in a Cra window behind another
+            // app's opens the link and brings Cra forward in one go (#947).
+            if let label = dict["pageFirstMouse"] {
+                let b = main.currentBrowser
+                let root = b?.hostWindow.flatMap { EmbeddedPages.pageViews(of: $0)?.last ?? $0.contentView } ?? b?.containerView
+                let page = root.flatMap { EmbeddedPages.renderView(in: $0) }
+                CraLog.note("page first mouse \(label): \(page.map { $0.acceptsFirstMouse(for: nil) ? "1" : "0" } ?? "no page")")
+                return
+            }
             // front=<label>: the Little Window that takes actions now (keyLittleWindow), and the windows in front-to-back
             // order (class, alpha, visible), for a test copy that has no key window.
             if let label = dict["front"] {
