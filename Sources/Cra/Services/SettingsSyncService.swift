@@ -140,6 +140,7 @@ final class SettingsSyncService {
         self.store = store
         easelFolder = easels
         self.clock = clock
+        waitsForFolderOffMain = clock is LiveScheduler
         // CRA_SYNC_DEVICE names a test instance (two on one Mac share a computer name and hardware).
         let testDevice = ProcessInfo.processInfo.environment["CRA_SYNC_DEVICE"]
         self.device = device ?? testDevice ?? Host.current().localizedName ?? "Mac"
@@ -170,9 +171,11 @@ final class SettingsSyncService {
             guard shape != writtenShape else { return }
             CraLog.note("sync: a change here, written now rather than at the next look")
             let before = state.lastWritten?.id
-            poll()
-            // The look wrote nothing and waits for nothing: the folder already has this (a write sets it itself).
-            if state.lastWritten?.id == before, !awaitingDownload, pendingChoice == nil, error == nil, picturesRunning == nil { writtenShape = shape }
+            poll { [weak self] in
+                guard let self else { return }
+                // The look wrote nothing and waits for nothing: the folder already has this (a write sets it itself).
+                if state.lastWritten?.id == before, !awaitingDownload, pendingChoice == nil, error == nil, picturesRunning == nil { writtenShape = shape }
+            }
         }
     }
 
@@ -380,9 +383,49 @@ final class SettingsSyncService {
     /// writes, or a file gone with nothing on its way, are waited for a little, then this Mac writes
     /// a whole bundle again (#378), unless it hasn't synced here yet and the manifest is another
     /// Mac's; a newer Cra's bundle is never written over.
-    func poll() {
+    func poll(then done: (@MainActor () -> Void)? = nil) {
         // A picture task running looks again when it is done: never a second one.
-        guard let folder, pendingChoice == nil, picturesRunning == nil else { return }
+        guard let folder, pendingChoice == nil, picturesRunning == nil else { done?(); return }
+        guard waitsForFolderOffMain else { pollNow(folder); done?(); return }
+        if let done { afterFolderWait.append(done) }
+        guard waitingForFolder == nil else { return }
+        waitingForFolder = folder
+        Task.detached(priority: .utility) {
+            Self.waitForFolder(folder)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                waitingForFolder = nil
+                let waiting = afterFolderWait
+                afterFolderWait = []
+                if self.folder == folder, pendingChoice == nil, picturesRunning == nil { pollNow(folder) }
+                waiting.forEach { $0() }
+            }
+        }
+    }
+
+    /// A look first waits off the main thread until the folder is free (#957). Another process's claim on it
+    /// (iCloud's file provider while it syncs, a write in progress) made a coordinated read on the main thread
+    /// wait for it: three launch hangs of up to 7.8 s on 0.1.59. The app waits on a utility task, then looks;
+    /// a test host's manual clock looks at once, in step with it.
+    @ObservationIgnored var waitsForFolderOffMain = false
+    @ObservationIgnored private var waitingForFolder: URL?
+    @ObservationIgnored private var afterFolderWait: [@MainActor () -> Void] = []
+
+    /// Returns once no other process writes the folder or any file in it. Another process's claim on a file
+    /// doesn't hold a claim on its folder, so each file is claimed too, all at once. Metadata only: a file iCloud
+    /// hasn't downloaded is waited for by its writer, not downloaded here (the look asks for it).
+    nonisolated static func waitForFolder(_ folder: URL) {
+        var urls = [folder]
+        if let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) {
+            for case let url as URL in files where urls.count < 1000 { urls.append(url) }
+        }
+        let intents = urls.map { NSFileAccessIntent.readingIntent(with: $0, options: .immediatelyAvailableMetadataOnly) }
+        let granted = DispatchSemaphore(value: 0)
+        NSFileCoordinator(filePresenter: nil).coordinate(with: intents, queue: OperationQueue()) { _ in granted.signal() }
+        granted.wait()
+    }
+
+    private func pollNow(_ folder: URL) {
         var gone = false
         let found = look(at: folder)
         switch found {

@@ -4339,6 +4339,7 @@ enum StoreTests {
         iCloudSync(first: a, firstClock: clockA)
         syncGoesOnWithoutAsking()
         syncWritesSoonAfterAChange()
+        syncWaitsForTheFolderOffTheMainThread()
         syncLooksWithoutEncodingWhatDidNotChange()
         syncPutsAMixedBundleRight()
         syncPutsAFileThatNeverArrivesRight()
@@ -4657,6 +4658,43 @@ enum StoreTests {
     }
 
     // promise: #598
+    // promise: #957
+    /// Another process holding the sync folder (iCloud's file provider while it syncs, a write in progress) never
+    /// holds the main thread: the look waits for the folder off it, then looks. On 0.1.59 a coordinated read on the
+    /// main thread waited instead, three launch hangs of up to 7.8 s (#957).
+    @MainActor
+    private static func syncWaitsForTheFolderOffTheMainThread() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-wait-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clock = ManualScheduler()
+        let a = SidebarStore(clock: clock)
+        let sync = SettingsSyncService(store: a, clock: clock, device: "Studio", deviceID: "studio")
+        expect(sync.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
+        sync.waitsForFolderOffMain = true  // as the app does (LiveScheduler)
+        let manifest = folder.appendingPathComponent(SettingsSync.folderName).appendingPathComponent(SettingsSync.manifestName)
+        // The manifest gone: the look writes the bundle again, so it can be seen to have run.
+        try? FileManager.default.removeItem(at: manifest)
+        // Another writer's claim on the manifest, held for 1.5 s.
+        let claimed = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: manifest, options: [], error: nil) { _ in
+                claimed.signal()
+                Thread.sleep(forTimeInterval: 1.5)
+            }
+        }
+        claimed.wait()
+        let start = Date()
+        var looked = false
+        sync.poll { looked = true }
+        let held = Date().timeIntervalSince(start)
+        expect(held < 0.3, "a busy folder doesn't hold the main thread (held for \(String(format: "%.2f", held)) s)")
+        let deadline = Date().addingTimeInterval(5)
+        while !looked && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(looked && FileManager.default.fileExists(atPath: manifest.path), "once the folder is free the look runs and writes the bundle again")
+        sync.disable()
+    }
+
     /// A change made here was written only at the next 30-second look. It goes up 3 s after the last
     /// change; a tab switch alone (last-active times) waits for the look, as before.
     @MainActor
