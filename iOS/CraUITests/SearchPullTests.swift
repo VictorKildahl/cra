@@ -152,8 +152,12 @@ final class SearchPullTests: BrowserTestCase {
         app.buttons["bar-search"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         let field = app.textFields["search-field"]
-        let above = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
-        XCTAssertLessThan(above.screenPoint.y, field.frame.minY - 40, "the tap lands above the drawer")
+        let window = app.windows.firstMatch
+        let point = CGPoint(x: window.frame.midX, y: field.frame.minY - 60)
+        XCTAssertLessThanOrEqual(point.y, field.frame.minY - 40, "the tap lands above the drawer")
+        XCTAssertTrue(window.frame.contains(point), "the tap lands inside the window")
+        let above = window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: point.x - window.frame.minX, dy: point.y - window.frame.minY))
         above.tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "the drawer closed")
         XCTAssertFalse(app.keyboards.firstMatch.exists)
@@ -201,6 +205,8 @@ final class SearchPullTests: BrowserTestCase {
         sleep(1)
         let value = app.descendants(matching: .any)["new-tab-drawer-trace"].value as? String ?? ""
         XCTAssertTrue(value.contains("base 0.00"), "the bar has no material over the tab row: \(value)")
+        // Only the drawer's background goes: its field and buttons sink into the bar whole.
+        XCTAssertTrue(value.contains("sheet 1.00"), "the drawer itself did not fade as it closed: \(value)")
     }
 
     /// Dragging the open drawer down keeps its colour until the finger lifts; the bar's own

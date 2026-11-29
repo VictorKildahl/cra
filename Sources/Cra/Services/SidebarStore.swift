@@ -372,11 +372,13 @@ final class SidebarStore {
         }
     }
 
-    /// Arc's Blank Window (⌃⌘N, #220): a window in the normal profile with a sidebar of its
+    /// Arc's Blank Window (⌃⌘N, #220): a normal (not incognito) window with a sidebar of its
     /// own, "This Window", that none of the spaces' tabs show in. Saved and restored with it.
-    func addBlankWindow(frame: String?) -> WindowSession {
+    /// `profileID` is the profile of the space it was opened from, as in Arc (#954); nil or a
+    /// profile that is gone: Default.
+    func addBlankWindow(frame: String?, profileID: UUID? = nil) -> WindowSession {
         var w = WindowSession(frame: frame, sidebarVisible: prefs.sidebarVisibleInNewWindows)
-        let (space, containers) = BlankWindow.space(window: w.id, at: clock.now)
+        let (space, containers) = BlankWindow.space(window: w.id, at: clock.now, profileID: profile(profileID)?.id)
         for c in containers { items[c.id] = c }
         spaces[space.id] = space
         blankSpaceIDs.insert(space.id)

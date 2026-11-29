@@ -88,3 +88,5 @@ extension-managed-by-cra.patch
 cra-hidden-filter-helper.patch
 extension-shared-storage.patch
 extension-shared-remove-hint.patch
+cra-page-host-tab-strip.patch
+cra-allocator-zone-fallback.patch

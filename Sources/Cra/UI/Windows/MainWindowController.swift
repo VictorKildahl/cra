@@ -884,7 +884,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// `cra://debug?dropLink`: a link from a page or another app let go on the focused space's list
     /// (#419), from a pasteboard holding what Mail or a page's link drag holds: its address and,
     /// with `name`, its text; a file:// address as the downloads tray writes a file. It goes through the drop's own pasteboard read, placement and tab.
-    func testDropLink(_ url: String, name: String?, row text: String?, onto: Bool) {
+    func testDropLink(_ url: String, name: String?, row text: String?, onto: Bool, asText: Bool = false) {
         func list(in v: NSView) -> SpaceListView? {
             if let l = v as? SpaceListView, l.spaceID == focusedSpaceID { return l }
             return v.subviews.lazy.compactMap { list(in: $0) }.first
@@ -894,8 +894,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         defer { pb.releaseGlobally() }
         pb.clearContents()
         let item = NSPasteboardItem()
-        // A file:// address goes as the downloads tray's drag writes it: `public.file-url`.
-        item.setString(url, forType: url.hasPrefix("file:") ? .fileURL : .URL)
+        // A file:// address goes as the downloads tray's drag writes it: `public.file-url`; text dragged out of a
+        // page's selection as plain text only (#926).
+        item.setString(url, forType: asText ? .string : url.hasPrefix("file:") ? .fileURL : .URL)
         if let name { item.setString(name, forType: .urlName) }
         pb.writeObjects([item])
         guard let link = SpaceListView.link(on: pb) else { CraLog.note("dropLink: refused \(url)"); return }
@@ -2690,19 +2691,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         return app.handleReservedKey(event)
     }
     func browserManagerHandleUnhandledKey(_ event: NSEvent) -> Bool { app.handleUnhandledKey(event) }
-    /// A hidden page asked for focus: the Picture in Picture window's "back to tab" button.
+    /// A page took the keyboard focus. Split view: clicking into another pane focuses it (Arc: focusedContentID follows
+    /// the click); its toolbar gets the options button and shortcuts act on it. Not while the ⌘T bar is open (#923):
+    /// see PageFocusSelection. A hidden page asking for focus: the Picture in Picture window's "back to tab" button.
     func browserManagerFocusedBrowser(_ tabID: UUID) {
-        guard tabID != browsers.visibleTabID else { return }
-        // Split view: clicking into another pane focuses it (Arc: focusedContentID
-        // follows the click); its toolbar gets the options button and shortcuts act on it.
-        if browsers.visibleTabIDs.contains(tabID) {
+        let pane = browsers.visibleTabIDs.contains(tabID)
+        switch PageFocusSelection.of(focused: tabID, shown: browsers.visibleTabID, panes: browsers.visibleTabIDs, commandBarOpen: commandBar.isOpen,
+                                     inPictureInPicture: browsers.runtime(for: tabID)?.browser.isInPictureInPicture == true) {
+        case .none:
+            if pane, commandBar.isOpen { CraLog.note("page focus \(tabID.uuidString.prefix(8)) while the command bar is open: the selection stays") }
+        case .selectPane:
+            CraLog.note("page focus \(tabID.uuidString.prefix(8)): selects its pane")
             store.selectTab(tabID, window: windowID)
-            return
+        case .bringBack:
+            store.selectTab(tabID, window: windowID)
+            showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
         }
-        guard browsers.runtime(for: tabID)?.browser.isInPictureInPicture == true else { return }
-        store.selectTab(tabID, window: windowID)
-        showWindow(nil)
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     func browserManagerPageClosedTab(_ tabID: UUID) { closeTab(tabID) }
@@ -3803,10 +3808,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 if self.isOverSidebar(event) { self.listScrolled(event) }
                 return event
             }
-            // A wheel turned sideways, or with Shift (which macOS turns sideways), pages
-            // between spaces over the sidebar like Arc (issue #93).
-            if !event.hasPreciseScrollingDeltas, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
-                return self.wheelSwitchesSpace(event) ? nil : event
+            // A wheel turned sideways, or with Shift, pages between spaces over the sidebar like Arc
+            // (issue #93), whether or not macOS turned the Shift + wheel sideways first (#925).
+            if !event.hasPreciseScrollingDeltas,
+               let dx = WheelSpaceSwitch.pagingDelta(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+                                                     shift: event.modifierFlags.contains(.shift)) {
+                return self.wheelSwitchesSpace(event, dx: dx) ? nil : event
             }
             // The floating sidebar is in its own panel (FloatingSidebarController): its swipes
             // come from that window.
@@ -4307,9 +4314,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// space comes in on the space change's spring, and before the first space the Library
     /// slides in, as a swipe would bring it (Arc 1.171, WheelSpaceSwitch). Returns false for a
     /// wheel the sidebar doesn't take.
-    private func wheelSwitchesSpace(_ event: NSEvent) -> Bool {
+    private func wheelSwitchesSpace(_ event: NSEvent, dx: CGFloat) -> Bool {
         guard isOverSidebar(event) else { return false }
-        let dx = event.scrollingDeltaX
         // On the Spaces page the cards scroll first; once they can't scroll that way the wheel pages,
         // which leaves the Library when it heads for the next space, and over the rail it leaves at
         // once (Arc).
@@ -4832,6 +4838,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// cra://debug?commandBarIcon (#755): the open bar's n-th row's favicon.
     func debugCommandBarIcon(_ i: Int) -> String { commandHost?.debugRowIcon(i) ?? "none" }
+    func debugCommandBarPill(_ i: Int) -> String { commandHost?.debugRowPill(i) ?? "none" }
     /// cra://debug?commandBarShown (#805): which of the open bar's rows are in view.
     var debugCommandBarShown: String { commandHost?.debugShown ?? "none" }
     /// cra://debug?commandBarDelete (#779): the open bar's n-th row's ✕, in screen points; nil when it shows none.

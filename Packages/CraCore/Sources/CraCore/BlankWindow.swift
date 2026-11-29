@@ -1,7 +1,7 @@
 import Foundation
 
-/// Arc's Blank Window (File ▸ Blank Window, ⌃⌘N; GitHub #220): a normal-profile window whose
-/// sidebar is its own. Arc keeps it as a `standalone` sidebar container keyed by the window
+/// Arc's Blank Window (File ▸ Blank Window, ⌃⌘N; GitHub #220): a normal (not incognito) window whose
+/// sidebar is its own, on the profile of the space it was opened from (#954). Arc keeps it as a `standalone` sidebar container keyed by the window
 /// (`sidebarContext: standalone` in StorableWindows.json, `{standalone: <window id>}` in
 /// StorableSidebar.json) beside the global one every other window shares. Seen in Arc 1.172
 /// (6 Nov 2026): the header reads "This Window", there are no favorites, no pinned section and no
@@ -22,14 +22,16 @@ public enum BlankWindow {
         light: SpaceTheme(colors: ["#DCDBF3", "#E6E3EF"], intensity: 0.9, noise: 0.08, appearance: "light"),
         dark: SpaceTheme(colors: ["#222337", "#2B273A"], intensity: 0.9, noise: 0.08, appearance: "dark"))
 
-    /// The space a new Blank Window shows, with its three containers.
-    public static func space(window: UUID, at date: Date, id: UUID = UUID()) -> (space: Space, containers: [SidebarItem]) {
+    /// The space a new Blank Window shows, with its three containers. `profileID` is the profile of the
+    /// space it was opened from (nil: Default): Arc 1.174.3 saves a Blank Window opened from a space on a
+    /// second profile with that profile, and one from a space on Default with Default (#954, discussion #728).
+    public static func space(window: UUID, at date: Date, id: UUID = UUID(), profileID: UUID? = nil) -> (space: Space, containers: [SidebarItem]) {
         let favorites = SidebarItem.container(.favorites(spaceID: id))
         let pinned = SidebarItem.container(.pinned(spaceID: id))
         let today = SidebarItem.container(.today(spaceID: id))
         let space = Space(id: id, title: title, emoji: "", theme: theme, favoritesContainerID: favorites.id,
                           pinnedContainerID: pinned.id, todayContainerID: today.id, createdAt: date,
-                          standaloneWindowID: window)
+                          profileID: profileID, standaloneWindowID: window)
         return (space, [favorites, pinned, today])
     }
 
