@@ -507,6 +507,9 @@ final class MCPInput {
             if (!target) return;
             if (event.type === 'keydown') state.downKeys.add(event.key);
             state.counts[event.type] = (state.counts[event.type] || 0) + 1;
+            if (event.type === 'change' && state.node instanceof HTMLInputElement && state.node.type === 'file') {
+              state.changeFiles = Array.from(state.node.files, f=>({name:f.name,size:f.size}));
+            }
           };
           for (const type of types) window.addEventListener(type, observe, true);
           state.watch = el => {
@@ -1034,11 +1037,12 @@ final class MCPInput {
         try check()
         let observed = try await function("""
         function() { if (!this.node.isConnected) throw Error('Upload target was replaced. Inspect the page before retrying.');
-          return {files:Array.from(this.node.files, f=>({name:f.name,size:f.size})),counts:this.counts}; }
+          return {files:this.changeFiles || [],counts:this.counts}; }
         """)
         guard let value = (observed["result"] as? [String: Any])?["value"] as? [String: Any],
-              let files = value["files"] as? [[String: Any]], files.count == paths.count,
-              let counts = value["counts"] as? [String: Int], (counts["change"] ?? 0) > 0 else {
+              let files = value["files"] as? [[String: Any]],
+              let counts = value["counts"] as? [String: Int],
+              MCPUploadTarget.selectionConfirmed(requested: paths.count, changeEvents: counts["change"] ?? 0, filesAtChange: files.count) else {
             throw Failure(message: "Chromium did not confirm the file selection and trusted change event.")
         }
         var result: [String: Any] = ["status": "completed", "input": "chromium", "files": files, "trustedEvents": counts]
