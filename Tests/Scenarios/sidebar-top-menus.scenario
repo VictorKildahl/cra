@@ -1,0 +1,11 @@
+# promise: #942
+# A right-click on the sidebar's empty top (above the URL field) opens the open space's menu, and one on the URL field
+# opens Arc's address menu: Copy URL, Share, Capture…, Capture Full Page, then Show as Toolbar (giladgd, #942; Arc's
+# last row, Enable Shared Quotes, is a feature Cra doesn't have).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=menus
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?sidebarMenus=menus
+expect-log sidebar menus menus: bar=Change Space Icon…;Rename Space…;Edit Theme Color…;Set Profile;Search Engine;\|;New Folder;Live Folders;.* field=Copy URL;Share;Capture…;Capture Full Page;\|;Show as Toolbar$

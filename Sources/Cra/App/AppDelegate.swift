@@ -3601,6 +3601,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // tooltipShown=<label>: whether a tip is on screen.
+            // sidebarMenus=<label>: the rows of the right-click menus on the sidebar's top bar and on its URL field (#942).
+            if let label = dict["sidebarMenus"] {
+                let menus = (main.shell.sidebarHost as? SidebarView)?.debugTopMenus
+                CraLog.note("sidebar menus \(label): bar=\(menus?.bar.joined(separator: ";") ?? "-") field=\(menus?.field.joined(separator: ";") ?? "-")")
+                return
+            }
             // devRefresh=<label>[&pick=reload|hardReload]: a row picked in Developer Mode's ⌄ menu as a click picks it (it
             // sticks to the site), then the menu's checked row and the sidebar's ↻ (#942).
             if let label = dict["devRefresh"] {

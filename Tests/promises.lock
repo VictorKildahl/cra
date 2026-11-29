@@ -2041,6 +2041,11 @@
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconGridTests.swift::theOriginalTileIsGiladsOnTheGrid  9d0995a125bd
 #939   Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::aPinchZoomsAPageThatForbidsIt  693ff765019b
 #939   iOS/CraUITests/PageGestureTests.swift::testAPinchZoomsAPageThatForbidsZooming  36bc8956ffcd
+#942   Packages/CraCore/Tests/CraCoreTests/IgnoreCacheRefreshTests.swift::ignoringTheCacheSticksToTheSite  e5f4b17ec9de
+#942   Tests/Scenarios/dev-refresh-ignore-cache.scenario  31d426de9eb8
+#942   Tests/Scenarios/developer-glyph.scenario  7a98e2d43cfd
+#942   Tests/Scenarios/sidebar-hover-field-buttons.scenario  d573414eb6b9
+#942   Tests/Scenarios/sidebar-top-menus.scenario  8da86e6f6722
 #942   Tests/Scenarios/site-controls-arrow.scenario  86bfdf79ec75
 #943   Packages/CraCore/Tests/CraCoreTests/PermissionPromptTests.swift::thePopoverAsksArcsQuestion  a44d95cbe707
 #943   Tests/Scenarios/meet-auto-picture-in-picture.scenario  02afda5e787c

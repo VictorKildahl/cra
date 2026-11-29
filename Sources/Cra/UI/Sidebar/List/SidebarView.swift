@@ -29,6 +29,7 @@ final class SidebarView: NSView {
     func holdURLFieldAccessories(_ on: Bool) { topBar.accessoriesHeld = on }
     /// For scenarios: the header's ↻ glyph, "double-headed" for a site that refreshes ignoring the cache (#942).
     var debugReloadGlyph: String { topBar.debugReloadGlyph }
+    var debugTopMenus: (bar: [String], field: [String]) { topBar.debugMenus }
 
     // The pointer over any part of the sidebar brings the URL field's buttons out, as in Arc (#942).
     override func updateTrackingAreas() {
@@ -883,6 +884,22 @@ final class SidebarTopBarView: NSView {
     }
     override func mouseEntered(with event: NSEvent) { hoverHeader = true }
     override func mouseExited(with event: NSEvent) { hoverHeader = false }
+
+    /// A right-click on the bar's empty part opens the open space's menu, as Arc's sidebar does (#942); its buttons
+    /// and the URL field have their own.
+    override func menu(for event: NSEvent) -> NSMenu? { spaceMenu() }
+
+    func spaceMenu() -> NSMenu? {
+        let id = store.focusedSpaceID(window: ui.windowID)
+        let ui = self.ui
+        return SpaceMenu.make(spaceID: id, store: store, ui: ui, actions: actions, anchor: self) { ui.renamingSpaceID = id }
+    }
+
+    /// For scenarios: the rows of the bar's menu and of the URL field's (#942).
+    var debugMenus: (bar: [String], field: [String]) {
+        func rows(_ m: NSMenu?) -> [String] { m?.items.map { $0.isSeparatorItem ? "|" : $0.title } ?? [] }
+        return (rows(spaceMenu()), rows(pill.contextMenu()))
+    }
 }
 
 /// The ⌄ after the developer-mode nav buttons: page actions in a menu.
@@ -970,6 +987,27 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     var onCommit: (String) -> Void = { _ in }
     /// Scenarios (cra://debug?hover=SidebarURLPill): the pill as the pointer leaves it hovered (#293).
     func debugHover() { hovering = true }
+
+    /// Arc's menu on the sidebar's URL field (#942): Copy URL, Share, Capture…, Capture Full Page, then Show as Toolbar.
+    /// (Arc's last row, Enable Shared Quotes, is a feature Cra doesn't have.)
+    override func menu(for event: NSEvent) -> NSMenu? { field == nil ? contextMenu() : nil }
+
+    func contextMenu() -> NSMenu? {
+        guard hasTab, let actions else { return nil }
+        let m = NSMenu()
+        m.autoenablesItems = false
+        MenuItems.add(m, action: "copyURL", title: "Copy URL") { actions.performAction("copyURL") }
+        if let link = URL(string: url) {
+            let share = NSSharingServicePicker(items: [link]).standardShareMenuItem
+            share.title = "Share"
+            m.addItem(share)
+        }
+        MenuItems.add(m, action: "capturePage", title: "Capture…") { actions.performAction("capturePage") }
+        MenuItems.add(m, action: "captureFullPage", title: "Capture Full Page") { actions.performAction("captureFullPage") }
+        m.addItem(.separator())
+        MenuItems.add(m, action: "toggleToolbar", title: "Show as Toolbar") { actions.performAction("toggleToolbar") }
+        return m
+    }
     private var model: (pinned: [(String, String, NSImage?)], active: Bool)?
     /// The field shows a Peek's page (#648): Copy Link is its only accessory.
     private var showsPeek = false
