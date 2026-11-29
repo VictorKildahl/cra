@@ -125,6 +125,7 @@ enum FloatingSidebarTests {
         dockingFromHeldOpenHasOneOwner(window: window, sidebar: sidebar, panel: panel)
         dockingARevealedSidebarCanBeSuperseded(window: window, sidebar: sidebar, panel: panel)
         comesOutOnTheRight(window: window, sidebar: sidebar, shell: shell)
+        restsOnTheCardsEdgeAtANarrowMargin(window: window, sidebar: sidebar, shell: shell)
         aStillPointerWaitsToMove(window: window, sidebar: sidebar)
         aPointerInsideTheSidebarBringsNothingOut(window: window, sidebar: sidebar)
 
@@ -153,6 +154,38 @@ enum FloatingSidebarTests {
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         window.close()
         print("Floating sidebar: \(checks) checks passed")
+    }
+
+    /// At a page margin narrower than Arc's 5 pt (Ideas #366) the sidebar rests on the page card's edge, with
+    /// the corner radius the shell gives it, and its shadow's round follows. It rested 5 pt in with 12 pt
+    /// corners whatever the margin: a strip of the page showed between the window's rim and the sidebar, and
+    /// a wedge of it in each corner.
+    @MainActor
+    private static func restsOnTheCardsEdgeAtANarrowMargin(window: NSWindow, sidebar: FloatingSidebarController, shell: ShellView) {
+        func out(margin: Double) -> (left: CGFloat, top: CGFloat, bottom: CGFloat, corner: CGFloat) {
+            shell.pageMargin = margin
+            sidebar.show()
+            drainAnimations()
+            let panel = window.childWindows!.first { $0 is FloatingSidebarPanel }!
+            let slider = shell_slider(panel)!, w = window.frame
+            let body = panel.convertToScreen(slider.convert(slider.bounds, to: nil))
+            return (body.minX - w.minX, w.maxY - body.maxY, body.minY - w.minY, slider.layer!.cornerRadius)
+        }
+        let narrow = out(margin: 4)
+        expect(abs(narrow.left - 4) < 0.5 && abs(narrow.top - 4) < 0.5 && abs(narrow.bottom - 4) < 0.5,
+               "at a 4 pt page margin the floating sidebar rests 4 pt in, on the card's edge: no strip of the page beside it (\(narrow))")
+        expect(sidebar.edgeReadout == "left 4" && sidebar.shadowReadout == "0,0,0,0 top 4 r12",
+               "the readout says so, and the shadow lies under it (\(sidebar.edgeReadout) \(sidebar.shadowReadout))")
+        sidebar.hide(animated: false)
+        // At 5 pt the card's corners are 11 pt (a 16 pt window corner less the margin) and the sidebar stands on them.
+        let five = out(margin: 5)
+        expect(abs(five.left - 5) < 0.5 && five.corner == 11,
+               "its corners are the card's where it stands on the card's edge, not 12 pt cut inside them (\(five))")
+        expect(sidebar.shadowReadout == "0,0,0,0 top 5 r11", "the readout says so (\(sidebar.shadowReadout))")
+        sidebar.hide(animated: false)
+        let arc = out(margin: PageMargin.arc)
+        expect(abs(arc.left - 5) < 0.5 && abs(arc.top - 5) < 0.5 && arc.corner == 12, "at Arc's 10 pt it rests Arc's 5 pt in with Arc's 12 pt corners (\(arc))")
+        sidebar.hide(animated: false)
     }
 
     /// GitHub #464: with the sidebar on the right, its panel stands on the window's right edge, the
@@ -896,7 +929,7 @@ final class ShellView: NSView {
     var sidebarDetached = false
     var floatingSidebar = false
     var sidebarSide: SidebarSide = .left
-    struct Frames { let sidebar: NSRect }
+    struct Frames { let sidebar: NSRect; let sidebarCorner: CGFloat }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -907,8 +940,12 @@ final class ShellView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     func frames(sidebarVisible: Bool, floating: Bool, fullscreen: Bool, width: CGFloat) -> Frames {
-        let margin = FloatingSidebarGeometry.margin
+        let margin = FloatingSidebarGeometry.rest(pageMargin: pageMargin, fillsWindow: fillsWindow)
         let left = NSRect(x: margin, y: margin, width: width, height: bounds.height - 2 * margin)
-        return Frames(sidebar: sidebarSide.place(left, in: bounds))
+        let inset = CGFloat(PageMargin.inset(margin: pageMargin, fillsWindow: fillsWindow))
+        // The card's corners follow the window's 16 pt ones (LittleWindow below), as the app's shell has them.
+        let card = fillsWindow ? 0 : CGFloat(PageMargin.cardRadius(margin: pageMargin, windowRadius: 16, base: 6))
+        return Frames(sidebar: sidebarSide.place(left, in: bounds),
+                      sidebarCorner: FloatingSidebarGeometry.cornerRadius(rest: margin, cardInset: inset, cardRadius: card))
     }
 }
