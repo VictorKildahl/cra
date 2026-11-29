@@ -1999,11 +1999,11 @@
 #921   Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aSplitMadeThereKeepsItsPanesWhenThisMacLookedAtThem  81e86d6277f0
 #921   Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aTabMovedHereStaysMovedWhenItsPageChangedThere  ad20568be6af
 #921   Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::thinSplitsCollapse  d221cfde6518
-#921   Tests/Scenarios/split-without-panes.scenario  ff9d03801520
+#921   Tests/Scenarios/split-without-panes.scenario  ae75abcec766
 #921   Tests/StoreTests.swift::syncKeepsASplitMadeWhileTheOtherMacLooked  c50a987bfd57
 #921   Tests/StoreTests.swift::thinSplitsGoOnLoad  b938795ad4b1
 #922   Packages/CraCore/Tests/CraCoreTests/SidebarRowPressTests.swift::optionClickOnAnotherTabSplitsIt  e272fae238e8
-#922   Tests/Scenarios/sidebar-option-click-split.scenario  7b0568f8cf4c
+#922   Tests/Scenarios/sidebar-option-click-split.scenario  fc8d806f20bb
 #923   Packages/CraCore/Tests/CraCoreTests/PageFocusSelectionTests.swift::aPaneTakingTheFocusWhileTheBarIsOpenLeavesTheSelection  04a51a482876
 #923   Tests/Scenarios/command-bar-add-split-keys.scenario  64d1eccd5a44
 #923   Tests/Scenarios/command-bar-add-split-url.scenario  155415b2e507
