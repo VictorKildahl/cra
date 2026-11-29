@@ -76,6 +76,11 @@ final class SettingsSyncService {
     /// How often the folder is looked at besides when a watcher fires: a provider may change
     /// a file without a directory event, and the timer is what a test host drives.
     static let pollInterval: TimeInterval = 30
+    /// How long a look on the main thread waits for another process's claim on a bundle file (a file provider syncing
+    /// it, the other Mac's write landing) before it counts the file as on its way (#957).
+    nonisolated static let mainReadWait: TimeInterval = 0.2
+    /// When the folder is looked at again after a file was held.
+    static let heldLookDelay: TimeInterval = 5
 
     /// This Mac's computer name, which the question on another Mac shows.
     let device: String
@@ -98,6 +103,11 @@ final class SettingsSyncService {
     }
     /// The picture task running, one at a time: a look waits for it, and it looks again when done.
     private var picturesRunning: UUID?
+    /// The look under way: how long it waits for a file another process holds (nil: as long as it takes), and whether
+    /// one was. Nil outside a look, whose reads wait as long as it takes.
+    private var reading: (wait: TimeInterval?, held: Bool)?
+    /// The last look gave up on a file another process held.
+    private var lastLookHeld = false
     /// Files a picture task couldn't read, by path, with the time their attributes changed: read again once a write or
     /// a permission fix changes it.
     private var unreadableFiles: [String: Date] = [:]
@@ -393,6 +403,11 @@ final class SettingsSyncService {
         switch found {
         case .downloading:
             awaitingDownload = true
+            if lastLookHeld {
+                // No event need come when the claim ends: the folder is looked at again soon, besides at the next poll.
+                watcherDebounce?.cancel()
+                watcherDebounce = clock.after(Self.heldLookDelay) { [weak self] in self?.poll() }
+            }
             return
         case .hashing(let pictures):
             awaitingDownload = true
@@ -510,7 +525,7 @@ final class SettingsSyncService {
 
     /// A picked folder as `look` finds it, with its pictures hashed on picture tasks first.
     private func lookHashed(at folder: URL, then: @escaping @MainActor (Look) -> Void) {
-        let found = look(at: folder)
+        let found = look(at: folder, wait: nil)
         guard case .hashing(let pictures) = found else { return then(found) }
         transferPictures(pictures) { [self] result in
             take(result)
@@ -758,7 +773,7 @@ final class SettingsSyncService {
         let url = folder.appendingPathComponent(path)
         guard let found = Self.stat(url) else { return nil }
         if let known = fileHashes[url.path], known.size == found.size, known.modified == found.modified { return known.hash }
-        guard let data = Self.coordinatedRead(path, in: folder) else { return nil }
+        guard let data = lookRead(path, in: folder) else { return nil }
         easelReads += 1
         let hash = Self.hash(data)
         fileHashes[url.path] = (found.size, found.modified, hash)
@@ -982,28 +997,83 @@ final class SettingsSyncService {
         return true
     }
 
-    nonisolated static func coordinatedRead(_ url: URL) -> Data? {
+    nonisolated static func coordinatedRead(_ url: URL) -> Data? { coordinatedRead(url, wait: nil).data }
+
+    /// `held` when another process kept its claim on the file past `wait` (nil: no limit): the coordinator gives up
+    /// then and reads nothing.
+    nonisolated static func coordinatedRead(_ url: URL, wait: TimeInterval?) -> (data: Data?, held: Bool) {
         var data: Data?
-        NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: .withoutChanges, error: nil) { u in
-            data = try? Data(contentsOf: u)
+        let held = giveUp(after: wait) { coordinator, error in
+            coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: error) { u in data = try? Data(contentsOf: u) }
         }
-        return data
+        return (data, held)
     }
 
     /// An easel file or picture at a bundle path, read through a `BundleDirectory`: nil for a link, a FIFO or a device.
     /// `ready` runs once the coordinator lets it read: a test swaps one in there.
     nonisolated static func coordinatedRead(_ path: String, in folder: URL, ready: () -> Void = {}) -> Data? {
+        coordinatedRead(path, in: folder, wait: nil, ready: ready).data
+    }
+
+    nonisolated static func coordinatedRead(_ path: String, in folder: URL, wait: TimeInterval?,
+                                            ready: () -> Void = {}) -> (data: Data?, held: Bool) {
         var data: Data?
         // On the bundle folder: the coordinator opens what it is given, and waits for ever on a FIFO a peer put there.
-        NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: folder, options: .withoutChanges, error: nil) { _ in
-            ready()
-            data = BundleDirectory.read(path, in: folder)
+        let held = giveUp(after: wait) { coordinator, error in
+            coordinator.coordinate(readingItemAt: folder, options: .withoutChanges, error: error) { _ in
+                ready()
+                data = BundleDirectory.read(path, in: folder)
+            }
         }
-        return data
+        return (data, held)
+    }
+
+    /// Runs `coordinate` on a coordinator that is cancelled once it has waited `wait` for another process's claim (nil:
+    /// never). True when it was: its accessor didn't run. One that already runs is not stopped.
+    nonisolated private static func giveUp(after wait: TimeInterval?,
+                                           _ coordinate: (NSFileCoordinator, NSErrorPointer) -> Void) -> Bool {
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        let timeout = wait.map { wait in
+            let cancel = DispatchWorkItem { coordinator.cancel() }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + wait, execute: cancel)
+            return cancel
+        }
+        var error: NSError?
+        coordinate(coordinator, &error)
+        timeout?.cancel()
+        return error?.domain == NSCocoaErrorDomain && error?.code == NSUserCancelledError
+    }
+
+    /// A look's read on the main thread: nil also when another process holds the file past the look's wait, and the
+    /// rest of the look reads nothing more then (#957).
+    private func lookRead(_ url: URL) -> Data? {
+        guard reading?.held != true else { return nil }
+        let read = Self.coordinatedRead(url, wait: reading?.wait)
+        if read.held { held(url) }
+        return read.data
+    }
+
+    private func lookRead(_ path: String, in folder: URL) -> Data? {
+        guard reading?.held != true else { return nil }
+        let read = Self.coordinatedRead(path, in: folder, wait: reading?.wait)
+        if read.held { held(folder.appendingPathComponent(path)) }
+        return read.data
+    }
+
+    private func held(_ url: URL) {
+        reading?.held = true
+        CraLog.note("sync: \(url.lastPathComponent) held by another process; looked at again in \(Int(Self.heldLookDelay)) s")
     }
 
     /// What a folder holds (SettingsSync.folderState decides), or the pictures to hash before it is known.
-    private func look(at folder: URL) -> Look {
+    /// A file another process holds (a file provider syncing it) is waited for `wait` at most (nil: as long as it takes):
+    /// past it the look is `.downloading`, as the main thread mustn't wait on another process (#957).
+    private func look(at folder: URL, wait: TimeInterval? = SettingsSyncService.mainReadWait) -> Look {
+        reading = (wait, false)
+        defer {
+            lastLookHeld = reading?.held ?? false
+            reading = nil
+        }
         var states: [String: SyncFileState] = [:]
         var data: [String: Data] = [:]
         for name in [SettingsSync.manifestName] + SettingsSync.fileNames {
@@ -1032,6 +1102,11 @@ final class SettingsSyncService {
                                              easels: easels ?? nil, folder: folder)
             }
         }
+        // Nothing is decided on part of the folder: what was read stands for nothing until the held file is read too.
+        if reading?.held == true {
+            folderState = .arriving
+            return .downloading
+        }
         let state = SettingsSync.folderState(manifest: manifestState, files: states, readable: bundle != nil)
         folderState = state
         if !unseen.isEmpty, state != .newer { return .hashing(unseen) }
@@ -1052,7 +1127,7 @@ final class SettingsSyncService {
     /// One of a bundle's top files as a look finds it, with its bytes when it is there. One on its way is asked for, not read.
     private func fileState(_ url: URL) -> (SyncFileState, Data?) {
         if isArriving(url) { return (.downloading, nil) }
-        guard let data = Self.coordinatedRead(url) else { return (.missing, nil) }
+        guard let data = lookRead(url) else { return (reading?.held == true ? .downloading : .missing, nil) }
         return (.present(hash: Self.hash(data)), data)
     }
 
@@ -1096,7 +1171,7 @@ final class SettingsSyncService {
         for (path, hash) in paths {
             guard let (id, picture) = SettingsSync.easelPath(path), picture == nil else { continue }
             let read = { () -> Easel? in
-                guard let data = Self.coordinatedRead(path, in: folder) else { return nil }
+                guard let data = self.lookRead(path, in: folder) else { return nil }
                 self.easelReads += 1
                 return Self.hash(data) == hash ? self.decodeEasel(data) : nil
             }

@@ -4340,6 +4340,7 @@ enum StoreTests {
         syncGoesOnWithoutAsking()
         syncWritesSoonAfterAChange()
         syncLooksWithoutEncodingWhatDidNotChange()
+        syncLookDoesNotWaitForAHeldFile()
         syncPutsAMixedBundleRight()
         syncPutsAFileThatNeverArrivesRight()
         syncLeavesAMixToItsWriterOnANewMac()
@@ -4692,6 +4693,57 @@ enum StoreTests {
         let sidebar = (try? Data(contentsOf: folder.appendingPathComponent(SettingsSync.folderName).appendingPathComponent(SettingsSync.sidebarName))) ?? Data()
         expect(String(decoding: sidebar, as: UTF8.self).contains("Renamed here, twice"), "with the change in it")
         sync.disable()
+    }
+
+    // promise: #957
+    /// A look read the bundle through a file coordinator on the main thread and waited there while another process held
+    /// one of its files (iCloud's file provider syncing it): Cra hung for seconds at launch (#957). A file held past
+    /// `mainReadWait` now counts as on its way: nothing applied or written, and the folder is looked at again soon.
+    @MainActor
+    private static func syncLookDoesNotWaitForAHeldFile() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-held-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clock = ManualScheduler()
+        let a = SidebarStore(clock: clock)
+        _ = a.createTab(url: "https://example.com/one")
+        let sync = SettingsSyncService(store: a, clock: clock, device: "Studio", deviceID: "studio")
+        expect(sync.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
+        let bundle = folder.appendingPathComponent(SettingsSync.folderName)
+        let manifest = bundle.appendingPathComponent(SettingsSync.manifestName)
+        let written = try? Data(contentsOf: manifest)
+
+        for name in [SettingsSync.manifestName, SettingsSync.sidebarName] {
+            let release = holdForWriting(bundle.appendingPathComponent(name))
+            let start = Date()
+            sync.poll()
+            let waited = Date().timeIntervalSince(start)
+            release()
+            expect(waited < 1, "a look gives up on a held \(name) rather than waiting for it (waited \(String(format: "%.1f", waited)) s)")
+            expect(sync.awaitingDownload, "a held \(name) counts as on its way")
+            expect((try? Data(contentsOf: manifest)) == written, "nothing is written while \(name) is held")
+            clock.advance(by: SettingsSyncService.heldLookDelay)
+            expect(!sync.awaitingDownload && sync.folderState == .whole, "the folder is looked at again soon and read once \(name) is free")
+        }
+        sync.disable()
+    }
+
+    /// Holds a write claim on `url` from another thread, as a file provider does while it syncs the file, until the returned
+    /// function runs (or 3 s pass), which returns once the claim is gone.
+    private static func holdForWriting(_ url: URL) -> () -> Void {
+        let claimed = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0), gone = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: [], error: nil) { _ in
+                claimed.signal()
+                _ = release.wait(timeout: .now() + 3)
+            }
+            gone.signal()
+        }
+        claimed.wait()
+        return {
+            release.signal()
+            gone.wait()
+        }
     }
 
     // promise: #615
