@@ -183,6 +183,9 @@ done
 # Cra's own binaries carry the SDK they were built with, so AppKit gives them this macOS's windows (#876).
 scripts/check-sdk-version.sh "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" \
   "$DOCK_TILE/Contents/MacOS/CraDockTile"
+# No call to a symbol a beta of the newest macOS can lack: 0.1.59's Date <= crashed on a macOS 27.2 beta.
+scripts/check-weak-imports.sh "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" \
+  "$DOCK_TILE/Contents/MacOS/CraDockTile"
 
 # SwiftPM links Cra's own binaries with an rpath into the toolchain that built them
 # (/Applications/Xcode….app/…/usr/lib/swift-6.2/macosx, for back-deployed Swift libraries Cra doesn't load).

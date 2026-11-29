@@ -128,7 +128,7 @@ public enum SettingsSync {
     public static func shouldApply(remote: SyncManifest, lastApplied: SyncManifest?, deviceID: String) -> Bool {
         if remote.deviceID == deviceID { return false }
         if remote.version > SyncManifest.currentVersion { return false }
-        if let last = lastApplied, remote.writtenAt <= last.writtenAt { return false }
+        if let last = lastApplied, remote.writtenAt.isAtOrBefore(last.writtenAt) { return false }
         return true
     }
 

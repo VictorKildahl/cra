@@ -409,7 +409,7 @@ final class InstantLinksPage {
                 if Date().timeIntervalSince(started) > timeout { self.finish(nil); return }
                 // Wait for the load to finish: Google's page reloads itself (adding &sei=) right after the
                 // first commit, and an evaluation started before that loses its page and never answers.
-                guard !inFlight, Date() >= retryAfter, b.isCreated, b.hasCommittedLoad, !b.isLoading else { return }
+                guard !inFlight, Date().isAtOrAfter(retryAfter), b.isCreated, b.hasCommittedLoad, !b.isLoading else { return }
                 inFlight = true
                 let body = try? JSONSerialization.data(withJSONObject: ["expression": script, "awaitPromise": true, "returnByValue": true])
                 b.sendDevToolsMethod("Runtime.evaluate", params: body.flatMap { String(data: $0, encoding: .utf8) } ?? "{}") { result, _ in

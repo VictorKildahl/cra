@@ -37,7 +37,7 @@ enum WindowColourProbe {
                 if let v = view(), let c = colour(at: v) {
                     if runs.last?.0 == c { runs[runs.count - 1].1 += 1 } else { runs.append((c, 1)) }
                 }
-                guard Date() >= end else { return }
+                guard Date().isAtOrAfter(end) else { return }
                 timer.invalidate()
                 done(runs.isEmpty ? "none" : runs.map { "\($0.0)x\($0.1)" }.joined(separator: " "))
             }
