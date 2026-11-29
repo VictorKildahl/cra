@@ -42,6 +42,8 @@ final class PaneToolbarView: NSView {
         /// Pop-ups Chromium blocked on the page, not opened yet (#357): the blocked pop-ups button.
         var blockedPopups = 0
         var fill = NSColor.clear
+        /// The page's site refreshes ignoring the cache: ↻ has its second head (#942).
+        var reloadIgnoresCache = false
         var fg = NSColor.labelColor
         var fgDim = NSColor.secondaryLabelColor
         var placeholder = NSColor.tertiaryLabelColor
@@ -201,6 +203,7 @@ final class PaneToolbarView: NSView {
         } else if let item, let t = item.tab {
             m.tabID = item.id
             m.kind = !m.inSplit && store.settings.isDeveloperMode(url: t.url) ? .developer : .normal
+            m.reloadIgnoresCache = store.settings.refreshesIgnoringCache(url: t.url)
             m.url = t.url
             let human = SuggestionEngine.humanURL(t.url)
             m.host = AppSettings.siteKey(for: t.url) ?? human
@@ -406,7 +409,8 @@ final class PaneToolbarView: NSView {
                 return glyph("forward", "arrow.right", help: wide ? "" : "Go Forward (⌘])", enabled: enabled, width: 37, iconSize: 15,
                              history: wide ? nil : .forward) { if !wide { $0.navigate("goForward") } }
             case .reload(let loading, let enabled):
-                let b = glyph("reload", loading ? "xmark" : "arrow.clockwise", help: enabled ? "Refresh (⌘R)" : "", enabled: enabled, width: 37,
+                let b = glyph("reload", loading ? "xmark" : m.reloadIgnoresCache ? SidebarSymbols.ignoreCacheReload : "arrow.clockwise",
+                              help: enabled ? (m.reloadIgnoresCache ? "Refresh (Ignore Cache) (⌘R)" : "Refresh (⌘R)") : "", enabled: enabled, width: 37,
                               iconSize: 15, animated: enabled) { if !wide { $0.navigate("reload") } }
                 // A right-click (or ⌃-click) shows the reload menu: Force Refresh, Clear Cookies, Clear Cache and the
                 // developer items, with Clear Site Data while this bar's site is in Developer Mode (a split pane's

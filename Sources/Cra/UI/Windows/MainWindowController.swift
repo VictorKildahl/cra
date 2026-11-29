@@ -547,6 +547,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         sidebarActions.closePane = { [weak self] id in self?.closeSplitPane(id) }
         sidebarActions.separatePane = { [weak self] id in self?.separatePane(id) }
+        sidebarActions.refreshIgnoresCache = { [weak self] in
+            guard let self, let url = self.selectedTabID.flatMap({ self.store.item($0)?.tab?.url }) else { return false }
+            return self.store.settings.refreshesIgnoringCache(url: url)
+        }
+        sidebarActions.setRefreshIgnoresCache = { [weak self] on in
+            guard let self, let url = self.selectedTabID.flatMap({ self.store.item($0)?.tab?.url }) else { return }
+            self.store.settings.setRefreshIgnoresCache(on, url: url)
+        }
         sidebarActions.paneNavigate = { [weak self] id, what in
             guard let self else { return }
             if self.selectedTabID != id { self.store.selectTab(id, window: windowID) }
@@ -554,7 +562,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             switch what {
             case "goBack": self.commandClicked ? self.openHistoryInNewTab(.back, from: id) : self.goBack(id)
             case "goForward": self.commandClicked ? self.openHistoryInNewTab(.forward, from: id) : b.goForward()
-            case "reload": b.isLoading ? b.stopLoading() : b.reload()
+            case "reload":
+                if b.isLoading { b.stopLoading() } else if self.store.settings.refreshesIgnoringCache(url: b.currentURL) { b.reloadIgnoringCache() } else { b.reload() }
             default: break
             }
         }

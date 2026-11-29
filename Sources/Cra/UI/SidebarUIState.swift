@@ -233,6 +233,9 @@ final class SidebarActions {
     /// (#416). The tab is a split pane's, or nil for the one in front.
     var showBackForwardMenu: (UUID?, BackForwardMenu.Direction, NSView) -> Void = { _, _, _ in }
     var reload: () -> Void = {}
+    /// Whether the focused page's site refreshes ignoring the cache, and picking it in Developer Mode's ⌄ menu (#942).
+    var refreshIgnoresCache: () -> Bool = { false }
+    var setRefreshIgnoresCache: (Bool) -> Void = { _ in }
     var editSpace: (Space?) -> Void = { _ in }
     /// Move to ▸ New Space… on picked tabs: the new space sheet, and the tabs go to the space it makes.
     var newSpaceWith: ([UUID]) -> Void = { _ in }
