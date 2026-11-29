@@ -1,0 +1,53 @@
+# promise: #923
+# Chris's recording of #923, on keys: ⌘T, "split", Return on Add Split View, then part of an address typed in the
+# bar before, completed inline, and Return: the page opens in the new pane, not in a new tab. Closing the bar for
+# Add Split View hands the keyboard back to the page in front; with the window key, its page tells Cra it took the
+# focus just after the new pane is made, and Cra selected that page's pane again, so Return opened a new tab.
+# paneFocus sends that event, as Chromium does in a window in front.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": false, "newTabButtonAtTop": false, "newTabButtonDefaultMigrated": true}
+
+cra://commandbar?query=${PAGE}?n=seen
+wait 1
+cra://debug?commandBarReturn=seen
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/closeTab
+wait 1
+cra://open?url=${PAGE}?n=left
+wait 2
+cra://commandbar
+wait 1
+cra://debug?key=s,1,0
+cra://debug?key=p,35,0
+cra://debug?key=l,37,0
+cra://debug?key=i,34,0
+cra://debug?key=t,17,0
+wait 1
+cra://debug?commandBarRows=action
+expect-log Cra command bar rows action: open=1 mode=newTab selected=0 other:Add Split View
+cra://debug?key=%0D,36,0
+wait 1.5
+cra://debug?paneFocus=n=left
+expect-log page focus \S+ while the command bar is open: the selection stays
+cra://debug?commandBarRows=pane
+expect-log Cra command bar rows pane: open=1 mode=newTab
+cra://debug?key=1,18,0
+cra://debug?key=2,19,0
+cra://debug?key=7,26,0
+cra://debug?key=.,47,0
+cra://debug?key=0,29,0
+wait 1
+cra://debug?commandBarRows=typed
+expect-log Cra command bar rows typed: open=1 mode=newTab selected=0 history:\S*n=seen .* completion=127\.0\.0\.1
+cra://debug?key=%0D,36,0
+wait 2
+cra://debug?split=filled
+expect-log split filled: panes=\S*n=left \| \S*n=seen selected=\S*n=seen
+
+# With the bar closed, a click into the other pane still focuses it, as in Arc.
+cra://debug?paneFocus=n=left
+expect-log page focus \S+: selects its pane
+wait 0.5
+cra://debug?split=clicked
+expect-log split clicked: panes=\S*n=left \| \S*n=seen selected=\S*n=left

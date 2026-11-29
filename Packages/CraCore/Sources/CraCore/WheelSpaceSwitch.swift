@@ -44,6 +44,18 @@ public struct WheelSpaceSwitch: Sendable {
         return step
     }
 
+    /// The lines a mouse wheel event (not a trackpad's) pages by over the sidebar, nil for one that scrolls the
+    /// list. A sideways wheel pages by its horizontal delta. Shift + wheel pages too: macOS 26 hands it to the app
+    /// already turned sideways, but a reporter on macOS 15 saw Shift + wheel do nothing while the event carried
+    /// Shift and its vertical lines (#925), so with Shift held the vertical lines page as well, the same way a
+    /// turned-sideways event would.
+    public static func pagingDelta(dx: CGFloat, dy: CGFloat, shift: Bool) -> CGFloat? {
+        if abs(dx) > abs(dy) { return dx }
+        guard shift else { return nil }
+        if dx != 0 { return dx }
+        return dy != 0 ? dy : nil
+    }
+
     /// Where a wheel step goes, the Library being the page before the first space as in a swipe.
     public enum Target: Equatable, Sendable {
         case space(Int)

@@ -82,12 +82,12 @@ cra://action/resetZoom
 cra://debug?easelCanvas=-
 expect-log easel canvas: zoom=1\.00 view=-400[0-2],-300[0-2],[0-9]+,[0-9]+ extent=.* room=yes$
 # Arc 1.173.1's capture menu: a Send To… field that has the keyboard, the capture's actions,
-# Retake, then New Easel and every easel by name. Typing narrows the rows, and a row is where the
+# Edit (#851) and Retake, then New Easel and every easel by name. Typing narrows the rows, and a row is where the
 # capture goes: New Easel makes one with it, an easel's row puts it on that easel.
 cra://open?url=${PAGE}?n=menu
 wait 2
 cra://debug?captureMenu=-
-expect-log capture menu: typed= keyboard=field rows=Copy\|Save\.\.\.\|Send via iMessage\.\.\.\|—\|Retake\|—\|New Easel\|Untitled Easel\|Untitled Easel\|Untitled Easel$
+expect-log capture menu: typed= keyboard=field rows=Copy\|Save\.\.\.\|Send via iMessage\.\.\.\|—\|Edit\|Retake\|—\|New Easel\|Untitled Easel\|Untitled Easel\|Untitled Easel$
 cra://debug?captureMenu=new&run=New Easel
 expect-log capture menu: typed=new keyboard=field rows=New Easel$
 wait 2

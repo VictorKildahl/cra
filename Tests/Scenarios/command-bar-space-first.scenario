@@ -1,5 +1,5 @@
 # A space the typed text names leads the command bar, as in Arc: with a space called Finance, "finan" lists
-# Switch to Finance first and selects it, so Return goes to the space. Cra selected the search and listed the
+# Focus on Finance first and selects it, the space in a pill as Arc draws it, so Return goes to the space. Cra selected the search and listed the
 # space third, under an archived page titled "… Financial …", whose word match scored higher than the space's.
 # Only the start of the space's name counts: a word inside it ("proj", Side Projects), a typed address
 # ("localhost", a space called Localhost) and text that names no space keep the search first.
@@ -13,18 +13,20 @@ wait 1
 cra://commandbar?query=finan
 wait 1
 cra://debug?commandBarRows=finan
-expect-log Cra command bar rows finan: open=1 mode=newTab selected=0 other:Switch to Finance \| other:\S*q=finan\S* \| archived:https://northwind\.example\.com/reports
+expect-log Cra command bar rows finan: open=1 mode=newTab selected=0 other:Focus on Finance \| other:\S*q=finan\S* \| archived:https://northwind\.example\.com/reports
+cra://debug?commandBarPill=0
+expect-log command bar pill 0: lead=Focus on tile=1 pill=\S+ Finance gap=10\.0 height=24\.0$
 cra://commandbar?query=proj
 wait 1
 cra://debug?commandBarRows=proj
-expect-log Cra command bar rows proj: open=1 mode=newTab selected=0 other:\S*q=proj\S* \| .*other:Switch to Side Projects
+expect-log Cra command bar rows proj: open=1 mode=newTab selected=0 other:\S*q=proj\S* \| .*other:Focus on Side Projects
 cra://commandbar?query=localhost
 wait 1
 cra://debug?commandBarRows=localhost
-expect-log Cra command bar rows localhost: open=1 mode=newTab selected=0 other:http://localhost \| .*other:Switch to Localhost
+expect-log Cra command bar rows localhost: open=1 mode=newTab selected=0 other:http://localhost \| .*other:Focus on Localhost
 cra://commandbar?query=weather
 wait 1
 cra://debug?commandBarRows=weather
 expect-log Cra command bar rows weather: open=1 mode=newTab selected=0 other:\S*q=weather
-reject-log Cra command bar rows weather:.*Switch to
+reject-log Cra command bar rows weather:.*Focus on
 cra://dismiss

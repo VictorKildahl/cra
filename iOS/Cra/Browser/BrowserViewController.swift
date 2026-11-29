@@ -243,9 +243,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         }
         // Without the covered strip as scroll room the last of the page lines up with the safe
         // area's edge, under the bar, and cannot be scrolled above it.
+        // While the keyboard is up over the shown page, its part of the page is scroll room too, so a page that
+        // doesn't scroll (Gemini's app shell) can still be moved up to show the field being typed into (#949).
         let scroll = page.webView.scrollView
         let safe = view.safeAreaInsets
-        let content = UIEdgeInsets(top: 0, left: safe.left, bottom: covered, right: safe.right)
+        let keyboardTop = page === shownPage && !isSearching && keyboardHeight > safe.bottom
+            ? view.bounds.height - keyboardHeight : nil
+        let bottom = MobileKeyboard.pageBottomInset(barCovers: covered, pageBottom: page.webView.frame.maxY, keyboardTop: keyboardTop)
+        let content = UIEdgeInsets(top: 0, left: safe.left, bottom: bottom, right: safe.right)
         if scroll.contentInset != content {
             scroll.contentInset = content
         }

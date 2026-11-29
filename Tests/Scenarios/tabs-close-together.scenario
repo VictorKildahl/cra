@@ -1,0 +1,41 @@
+# promise: crash-tab-close-animation
+# Many tabs closing at once, by their pages (window.close, as sign-in and payment pages do) and by ⌘W, so each tab
+# leaves Chrome's tab strip while the ones before it are still animating out. Cra's pages belong to Chrome's
+# (never shown) window, whose tab strip still animated every tab out: a 0.1.58 crash report ended in a freed tab
+# animation under TabContainer::RemoveTab, from a page closing its tab. That window's tab strip now drops a closed
+# tab at once, as Chrome's does while a window closes.
+budget rss=1200 stalls50=60
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+pace 0.05
+cra://open?url=${PAGE}?n=stays
+wait 2
+repeat 12 cra://open?url=${ORIGIN}/close-while-loading.html%3Fafter%3D1200%26r%3D1-${i}
+wait 0.6
+repeat 4 cra://action/closeTab
+wait 2
+repeat 12 cra://open?url=${ORIGIN}/close-while-loading.html%3Fafter%3D1200%26r%3D2-${i}
+wait 0.6
+repeat 4 cra://action/closeTab
+wait 2
+repeat 12 cra://open?url=${ORIGIN}/close-while-loading.html%3Fafter%3D1200%26r%3D3-${i}
+wait 0.6
+repeat 4 cra://action/closeTab
+wait 2
+repeat 12 cra://open?url=${ORIGIN}/close-while-loading.html%3Fafter%3D1200%26r%3D4-${i}
+wait 0.6
+repeat 4 cra://action/closeTab
+wait 2
+repeat 12 cra://open?url=${ORIGIN}/close-while-loading.html%3Fafter%3D1200%26r%3D5-${i}
+wait 0.6
+repeat 4 cra://action/closeTab
+wait 2
+repeat 12 cra://open?url=${ORIGIN}/close-while-loading.html%3Fafter%3D1200%26r%3D6-${i}
+wait 0.6
+repeat 4 cra://action/closeTab
+wait 2
+expect-log closed by its page
+pace 0.2
+reject-log fault:
+# Chrome's (never shown) window that holds the pages animated none of it.
+cra://debug?pageHostTabAnimations=after
+expect-log page host tab animations after: 0$

@@ -19,6 +19,7 @@ enum PolicyTests {
         extensionLaunch()
         devToolsToggle()
         sidebarWheel()
+        sidebarShiftWheel()
         featureFlags()
         liveScheduler()
         try webHandoff()
@@ -50,6 +51,25 @@ enum PolicyTests {
         expect(event(.pixel, x: 0, y: 5).sidebarWheelLines == nil, "vertical smoothing scrolls the list")
         expect(event(.pixel, x: 5, phase: .changed).sidebarWheelLines == nil, "the trackpad swipe owns its phases")
         expect(event(.pixel, x: 5, momentum: 1).sidebarWheelLines == nil, "momentum cannot start a wheel switch")
+    }
+
+    // promise: #925
+    private static func sidebarShiftWheel() {
+        // Recent macOS versions turn a synthetic Shift wheel sideways before delivery.
+        // Model the line event reported on macOS 15, where the vertical delta was left intact.
+        final class VerticalWheel: NSEvent {
+            var shift = false
+            override var hasPreciseScrollingDeltas: Bool { false }
+            override var scrollingDeltaX: CGFloat { 0 }
+            override var scrollingDeltaY: CGFloat { -2 }
+            override var modifierFlags: NSEvent.ModifierFlags { shift ? .shift : [] }
+            override var phase: NSEvent.Phase { [] }
+            override var momentumPhase: NSEvent.Phase { [] }
+        }
+        let wheel = VerticalWheel()
+        expect(wheel.sidebarWheelLines == nil, "a plain vertical wheel scrolls the list")
+        wheel.shift = true
+        expect(wheel.sidebarWheelLines == -2, "Shift pages even when the wheel stays vertical")
     }
 
     @MainActor

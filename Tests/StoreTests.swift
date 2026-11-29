@@ -97,6 +97,7 @@ enum StoreTests {
         incognitoStaysOffDisk()
         chromePagesLeaveIncognito()
         incognitoKeepsItsSpacesProfile()
+        blankWindowKeepsItsSpacesProfile()
         mcpExcludesPrivateTabs()
         pinnedURL()
         tabFavicons()
@@ -2495,6 +2496,27 @@ enum StoreTests {
         expect(store.profileDirectoryName(space: fromDefault.focusedSpaceID!) == "Default"
                && store.profilePath(space: fromDefault.focusedSpaceID!) == nil, "from a space on Default it is Default's, as before")
         let gone = store.addIncognitoWindow(frame: nil, profileID: UUID())
+        expect(store.profileDirectoryName(space: gone.focusedSpaceID!) == "Default", "a profile that is gone falls back to Default")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #954
+    /// Arc's Blank Window takes the profile of the space it was opened from (measured in Arc 1.174.3, discussion
+    /// #728): from a space on Work its pages load in Work's cookies. Cra opened every Blank Window on Default.
+    @MainActor
+    private static func blankWindowKeepsItsSpacesProfile() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let work = store.createProfile(name: "Work")
+        let fromWork = store.addBlankWindow(frame: nil, profileID: work.id)
+        let space = fromWork.focusedSpaceID!
+        expect(store.isBlank(space: space) && !store.isIncognito(space: space), "a Blank Window, not incognito")
+        expect(store.profileDirectoryName(space: space) == work.directoryName, "in Work's profile")
+        expect(store.profilePath(space: space) == store.profilePath(profile: work.id), "its pages load from Work's folder")
+        let tab = store.createTab(url: "https://example.com/signed-in", window: fromWork.id)
+        expect(store.profileDirectoryName(item: tab.id) == work.directoryName, "and so do its tabs")
+        let fromDefault = store.addBlankWindow(frame: nil)
+        expect(store.profileDirectoryName(space: fromDefault.focusedSpaceID!) == "Default", "from a space on Default it is Default's")
+        let gone = store.addBlankWindow(frame: nil, profileID: UUID())
         expect(store.profileDirectoryName(space: gone.focusedSpaceID!) == "Default", "a profile that is gone falls back to Default")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }

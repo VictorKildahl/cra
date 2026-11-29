@@ -28,6 +28,6 @@ expect-log little menu close: chevron=1 menu=closed
 
 # Picked in the Little Window (#316): that space leads the menu.
 cra://debug?littleCommit=bravo
-expect-log little commit bravo: Switch to Bravo
+expect-log little commit bravo: Focus on Bravo
 cra://debug?littleMenu=open
 expect-log little menu open: chevron=1 menu=244x396 top=4 right=4 rows=10 first=Bravo selected=Bravo scroll=0 inView=1 empty=0

@@ -118,6 +118,32 @@ final class PageGestureTests: BrowserTestCase {
         XCTAssertEqual(rowTitles(), ["First"], "past the page's left end, the drag went Back")
     }
 
+    // promise: #939
+    /// A page whose viewport forbids zooming (`user-scalable=no`, `maximum-scale=1`) still zooms under a pinch, as in
+    /// Safari and Arc Search. Before, on iOS 17 and 18, the web view obeyed the page and the pinch did nothing. iOS 27's
+    /// WebKit zooms such a page anyway, so on its simulator this passes without the fix too; docs/release-checklist.md
+    /// has the iOS 18 check.
+    func testAPinchZoomsAPageThatForbidsZooming() {
+        let rows = (0..<11).map { row in "<tr>" + (0..<5).map { "<td>W\(row * 5 + $0)</td>" }.joined() + "</tr>" }.joined()
+        // A real viewport tag (spaces and quotes escaped): in `<meta/name=viewport/content=…>` the `/` doesn't end the
+        // unquoted name, so the page had no viewport and zoomed without the fix.
+        let locked = "data:text/html,<meta%20name=%22viewport%22%20content=%22width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no%22>"
+            + "<title>Locked</title><h1/style=font-family:-apple-system;padding:24px>Locked</h1>"
+            + "<table/style=width:100%;font-size:40px;line-height:200px>\(rows)</table>"
+        launch(["-CraOpenURL", locked, "-CraSearch", "NO"])
+        waitForPage("Locked")
+        let probe = app.webViews.staticTexts["W27"]
+        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        let normal = probe.frame.width
+
+        app.webViews.firstMatch.pinch(withScale: 3, velocity: 4)
+        sleep(1)
+        keep("pinched")
+        let words = app.webViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'W'")).allElementsBoundByIndex
+        let widest = words.map(\.frame.width).max() ?? 0
+        XCTAssertGreaterThan(widest, normal * 1.5, "the pinch zoomed the page")
+    }
+
     // MARK: What the swipe shows while it goes
 
     private var base: String { ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765" }

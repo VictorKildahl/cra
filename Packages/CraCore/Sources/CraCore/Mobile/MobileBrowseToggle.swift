@@ -55,7 +55,10 @@ extension MobileSearchEngine {
         let path = url.path
         let matches: Bool
         switch self {
+        // AI Mode (udm=50) is Google's chat on the same address, its composer where the switch would float, over
+        // its send button (GitHub #949): not a page of results.
         case .google: matches = (host == "google.com" || host.hasPrefix("www.google.") || host.hasPrefix("google.")) && path == "/search"
+            && components.queryItems?.first(where: { $0.name == "udm" })?.value != "50"
         case .bing: matches = (host == "www.bing.com" || host == "bing.com") && path == "/search"
         case .duckduckgo: matches = (host == "duckduckgo.com" || host == "html.duckduckgo.com") && (path == "/" || path == "" || path == "/html" || path == "/html/")
         case .ecosia: matches = host == "www.ecosia.org" && path == "/search"

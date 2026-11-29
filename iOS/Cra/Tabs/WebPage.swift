@@ -105,6 +105,8 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.defaultWebpagePreferences.preferredContentMode = .mobile
+        // A pinch zooms every page, one whose viewport forbids it too, as in Safari and Arc Search (#939).
+        configuration.ignoresViewportScaleLimits = MobilePageZoom.ignoresPageScaleLimits
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsLinkPreview = true
