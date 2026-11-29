@@ -27,6 +27,26 @@ final class SidebarView: NSView {
     func debugURLFieldHover(_ on: Bool) -> [ToolbarComposition.Item]? { topBar.debugURLFieldHover(on) }
     /// Keeps the URL field's buttons out while a permission prompt hangs from its sliders (#943).
     func holdURLFieldAccessories(_ on: Bool) { topBar.accessoriesHeld = on }
+
+    // The pointer over any part of the sidebar brings the URL field's buttons out, as in Arc (#942).
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for t in trackingAreas where t.owner === self && t.userInfo?["sidebarHover"] != nil { removeTrackingArea(t) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self,
+                                       userInfo: ["sidebarHover": true]))
+    }
+    override func mouseEntered(with event: NSEvent) {
+        if event.trackingArea?.userInfo?["sidebarHover"] != nil { topBar.sidebarHovered = true } else { super.mouseEntered(with: event) }
+    }
+    override func mouseExited(with event: NSEvent) {
+        if event.trackingArea?.userInfo?["sidebarHover"] != nil { topBar.sidebarHovered = false } else { super.mouseExited(with: event) }
+    }
+    /// For scenarios: the pointer over the sidebar, away from the URL field (#942); what the field shows then.
+    func debugSidebarHover(_ on: Bool) -> [ToolbarComposition.Item]? {
+        topBar.sidebarHovered = on
+        layoutSubtreeIfNeeded()
+        return topBar.debugShownItems
+    }
     func debugURLFieldPress(_ item: ToolbarComposition.Item) -> Bool { topBar.debugURLFieldPress(item) }
     func debugURLFieldClick() -> String { topBar.debugURLFieldClick() }
     var debugURLFieldState: String { topBar.debugURLFieldState }
@@ -547,9 +567,14 @@ final class SidebarTopBarView: NSView {
         let f = window.convertToScreen(pill.convert(pill.bounds, to: nil))
         return NSRect(x: f.maxX - 5 - 28, y: f.minY + (f.height - 28) / 2, width: 28, height: 28)
     }
-    private var hoverHeader = false { didSet { if hoverHeader != oldValue { pill.showAccessories = hoverHeader || accessoriesHeld } } }
+    private var hoverHeader = false { didSet { if hoverHeader != oldValue { refreshAccessoriesShown() } } }
     /// The field's buttons stay out while a permission prompt hangs from its sliders (#943), as Arc's do.
-    var accessoriesHeld = false { didSet { if accessoriesHeld != oldValue { pill.showAccessories = hoverHeader || accessoriesHeld } } }
+    var accessoriesHeld = false { didSet { if accessoriesHeld != oldValue { refreshAccessoriesShown() } } }
+    /// The pointer anywhere over the sidebar: Arc shows the field's buttons then, not only over the field (#942).
+    var sidebarHovered = false { didSet { if sidebarHovered != oldValue { refreshAccessoriesShown() } } }
+    private func refreshAccessoriesShown() { pill.showAccessories = hoverHeader || accessoriesHeld || sidebarHovered }
+
+    var debugShownItems: [ToolbarComposition.Item]? { pill.isHidden ? nil : pill.shownItems }
 
     func debugURLFieldHover(_ on: Bool) -> [ToolbarComposition.Item]? {
         hoverHeader = on

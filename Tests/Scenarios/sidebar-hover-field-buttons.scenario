@@ -1,0 +1,12 @@
+# promise: #942
+# The pointer anywhere over the sidebar brings the URL field's buttons (copy link, site controls) out, as in Arc, not
+# only the pointer over the field itself (giladgd, #942); off the sidebar they go again.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=sidebar-hover
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?sidebarHover=1
+expect-log url field on sidebar hover: copyURL siteControls$
+cra://debug?sidebarHover=0
+expect-log url field on sidebar hover: $
