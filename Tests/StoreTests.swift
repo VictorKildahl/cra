@@ -132,6 +132,7 @@ enum StoreTests {
         reopenClosedPinnedTabs()
         reopenClosedTabInThisSpaceOnly()
         reopenClosedTabWhereItWas()
+        reopenClosedTabAfterTheListChanged()
         duplicateFavoritesAndSplits()
         windowsShareTheSidebar()
         clearTodayArchivesInOnePass()
@@ -4201,6 +4202,46 @@ enum StoreTests {
         store.deleteSpace(gone)
         expect(store.reopenLastClosed() == .archived(away[1]) && list(today) == [away[1]] + order + [away[0]] && store.focusedSpaceID == sid,
                "a tab whose space is gone comes back at the top of this space's Today, not at its place in the other's")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// ⇧⌘T puts a tab back at the index it was closed from, not next to the neighbours it had, as Arc 1.176.0
+    /// does (measured by hand): with Today A, B, C, D, E, close C, then move E to the top or open a new tab
+    /// at the top, and C comes back at index 2 either way.
+    @MainActor
+    private static func reopenClosedTabAfterTheListChanged() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        store.clearArchive()
+        let newTabsAtTop = store.settings.newTabsAtTop
+        defer { store.settings.newTabsAtTop = newTabsAtTop }
+        func list(_ container: UUID) -> [UUID] { store.children(of: container).map(\.id) }
+        /// A fresh Space whose Today reads A, B, C, D, E from the top, with C closed.
+        func spaceWithCClosed(_ title: String) -> (sid: UUID, today: UUID, tabs: [UUID])? {
+            store.settings.newTabsAtTop = false
+            let sid = store.createSpace(title: title, emoji: "📍", focus: true).id
+            guard let space = store.space(sid) else { return nil }
+            let tabs = ["a", "b", "c", "d", "e"].map { store.createTab(url: "https://example.com/index-\($0)", in: sid).id }
+            expect(list(space.todayContainerID) == tabs, "Today reads A, B, C, D, E from the top")
+            store.archiveTab(tabs[2], reason: .manual)
+            clock.advance(by: 1)
+            return (sid, space.todayContainerID, tabs)
+        }
+
+        guard let moved = spaceWithCClosed("Reopen Moved") else { return expect(false, "the space is made") }
+        let (a, b, c, d, e) = (moved.tabs[0], moved.tabs[1], moved.tabs[2], moved.tabs[3], moved.tabs[4])
+        store.moveItem(e, to: moved.today, index: 0)
+        expect(list(moved.today) == [e, a, b, d], "E moved to the top of Today while C is closed")
+        expect(store.reopenLastClosed() == .archived(c) && list(moved.today) == [e, a, c, b, d],
+               "⇧⌘T after E moved to the top puts C back at its old index, E, A, C, B, D, as in Arc 1.176.0, not next to its old neighbours (E, A, B, C, D)")
+
+        guard let opened = spaceWithCClosed("Reopen New") else { return expect(false, "the second space is made") }
+        let (a2, b2, c2, d2, e2) = (opened.tabs[0], opened.tabs[1], opened.tabs[2], opened.tabs[3], opened.tabs[4])
+        store.settings.newTabsAtTop = true
+        let n = store.createTab(url: "https://example.com/index-n", in: opened.sid).id
+        expect(list(opened.today) == [n, a2, b2, d2, e2], "a new tab goes to the top of Today while C is closed")
+        expect(store.reopenLastClosed() == .archived(c2) && list(opened.today) == [n, a2, c2, b2, d2, e2],
+               "⇧⌘T after a new tab opened at the top puts C back at its old index, N, A, C, B, D, E, as in Arc 1.176.0, not next to its old neighbours (N, A, B, C, D, E)")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
