@@ -110,4 +110,23 @@ struct WheelSpaceSwitchTests {
         #expect(W.menuTarget(step: -1, index: 0, count: 1, inLibrary: false, libraryAllowed: true) == .openLibrary, "one space still has its Library")
         #expect(W.menuTarget(step: 1, index: 0, count: 1, inLibrary: false, libraryAllowed: true) == nil, "nowhere to go")
     }
+
+    /// Shift + wheel pages whether macOS hands it over turned sideways (macOS 26) or with its vertical lines and
+    /// Shift held (macOS 15, #925); without Shift a vertical wheel only scrolls the list.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/925"))
+    func shiftWheelPagesWhetherOrNotMacOSTurnedItSideways() {
+        // A sideways wheel, or Shift + wheel macOS already turned sideways.
+        #expect(WheelSpaceSwitch.pagingDelta(dx: -3, dy: 0, shift: false) == -3)
+        #expect(WheelSpaceSwitch.pagingDelta(dx: -3, dy: 0, shift: true) == -3)
+        // Shift + wheel left vertical: its lines page, as the turned-sideways event would.
+        #expect(WheelSpaceSwitch.pagingDelta(dx: 0, dy: -10, shift: true) == -10)
+        // Turned sideways with the vertical delta kept as well: the sideways one.
+        #expect(WheelSpaceSwitch.pagingDelta(dx: -3, dy: -3, shift: true) == -3)
+        // A plain vertical wheel scrolls the list; so does nothing at all.
+        #expect(WheelSpaceSwitch.pagingDelta(dx: 0, dy: -10, shift: false) == nil)
+        #expect(WheelSpaceSwitch.pagingDelta(dx: 0, dy: 0, shift: true) == nil)
+        // A 10-line flick of it switches, as a sideways one does.
+        var wheel = WheelSpaceSwitch()
+        #expect(wheel.step(dx: WheelSpaceSwitch.pagingDelta(dx: 0, dy: -10, shift: true)!, inverted: false, at: 1) == 1)
+    }
 }
