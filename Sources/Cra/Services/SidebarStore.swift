@@ -1055,6 +1055,26 @@ final class SidebarStore {
 
     func touchAfterImport() { touch() }
 
+    /// What the iPhone asked for through sync (PhonePins.plan, SettingsSyncService): each pinned tab at the end of its
+    /// Space's pinned tabs or folder, as Arc puts a pin made on the phone, and each tab it unpinned archived as
+    /// unpinning it here would.
+    func applyPhonePins(_ steps: [PhonePins.Step]) {
+        var added = false
+        var unpinned: [UUID] = []
+        for step in steps {
+            switch step {
+            case .add(let item):
+                guard let parent = item.parentID, items[parent] != nil, items[item.id] == nil else { continue }
+                insertItem(item, into: parent, at: nil)
+                added = true
+            case .unpin(let id):
+                unpinned.append(id)
+            }
+        }
+        if added { touch() }
+        if !unpinned.isEmpty { archiveTabs(unpinned, reason: .manual) }
+    }
+
     /// Posted with the store once `replace(document:)` has put a synced sidebar in: the browser
     /// managers put each live page's own address back (BrowserManager.reassertLivePages).
     static let documentReplaced = Notification.Name("CraSidebarDocumentReplaced")

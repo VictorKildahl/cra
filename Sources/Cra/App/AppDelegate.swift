@@ -1810,6 +1810,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // captureMenu=<typed>&run=<row>: the capture menu beside a capture of the page, <typed> in its
             // field; cra.log lists its rows, then the row titled <row> is chosen.
             if let typed = dict["captureMenu"] { main.debugCaptureMenu(typed: typed == "-" ? "" : typed, run: dict["run"]); return }
+            // captureOverlays=<label>: "capture overlays <label>: shown=<n> slowest=<ms> ms", the capture overlays built so far and
+            // the longest one took on the main thread (its page's pixels and grey copy are made off it, CapturePixels).
+            if let label = dict["captureOverlays"] {
+                let built = CaptureOverlay.built
+                CraLog.note("capture overlays \(label): shown=\(built.count) slowest=\(Int((built.slowest * 1000).rounded())) ms")
+                return
+            }
             // easels=list: the easels Library ▸ Easels and the capture menu list, the latest edited first;
             // easels=open (as=<label>): what the open easel shows and what its file holds; easels=tiles: how many
             // tiles Library ▸ Easels shows.

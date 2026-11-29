@@ -33,7 +33,7 @@ struct AppIconCatalogTests {
         }
     }
 
-    /// Segments and Original use Xcode 27's glass materials in their four SVG layers.
+    /// Segments and Original use Xcode 27's glass materials in their four layer groups.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/739")) func theIconKeepsGiladsMacOS27Features() throws {
         for path in ["resources/AppIcon.icon", "resources/app-icons/AppIcon-Original.icon"] {
             let json = try Data(contentsOf: Self.root.appendingPathComponent(path + "/icon.json"))
@@ -43,6 +43,26 @@ struct AppIconCatalogTests {
             let groups = try #require(icon["groups"] as? [[String: Any]])
             #expect(groups.count == 4)
             #expect(groups.allSatisfy { $0["specular"] as? String == "inside" })
+        }
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func segmentsAndOriginalDrawOnlyTheirFourRibbons() throws {
+        for name in ["AppIcon.icon", "app-icons/AppIcon-Original.icon"] {
+            let folder = Self.root.appendingPathComponent("resources/\(name)")
+            let json = try Data(contentsOf: folder.appendingPathComponent("icon.json"))
+            let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any], "\(name) is missing")
+            let groups = try #require(icon["groups"] as? [[String: Any]])
+            let images = try groups.map { group in
+                let layers = try #require(group["layers"] as? [[String: Any]])
+                try #require(layers.count == 1)
+                return try #require(layers.first?["image-name"] as? String)
+            }
+            #expect(images.sorted() == ["cra-1.svg", "cra-2.svg", "cra-3.svg", "cra-4.svg"])
+            for image in images {
+                let svg = try String(contentsOf: folder.appendingPathComponent("Assets/\(image)"), encoding: .utf8)
+                #expect(!svg.contains("fill:none") && !svg.contains("fill=\"none\""), "\(name)/\(image) has an unfilled shape macOS fills")
+                #expect(!svg.contains("stroke:") && !svg.contains("stroke="), "\(name)/\(image) has a stroke macOS cuts off")
+            }
         }
     }
 

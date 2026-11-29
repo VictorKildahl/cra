@@ -34,7 +34,9 @@
 #include "extensions/browser/install_approval.h"
 #include "extensions/common/extension.h"
 #include "extensions/common/mojom/manifest.mojom-shared.h"
+#include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h"
+#include "components/content_settings/core/browser/host_content_settings_map.h"
 #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
 #include "chrome/browser/translate/chrome_translate_client.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
@@ -260,6 +262,22 @@ void AutoPictureInPicture(content::WebContents* contents,
   if (!tab || *tab != "hidden") {
     *error = "tab must be hidden or shown";
     return;
+  }
+  // Cra asked its own switch before it hid the tab (Settings and the site controls' Automatic Picture-in-Picture):
+  // Chrome's own "Allow this time / Allow on every visit / Don't allow" over the Picture in Picture window would ask
+  // again, and Arc asks nothing (#943). A site Chrome still asks about is allowed; one blocked in chrome://settings
+  // stays blocked.
+  const GURL url = contents->GetLastCommittedURL();
+  HostContentSettingsMap* settings =
+      HostContentSettingsMapFactory::GetForProfile(contents->GetBrowserContext());
+  if (settings && url.is_valid() &&
+      settings->GetContentSetting(url, url, ContentSettingsType::AUTO_PICTURE_IN_PICTURE) == CONTENT_SETTING_ASK) {
+    settings->SetContentSettingDefaultScope(url, url, ContentSettingsType::AUTO_PICTURE_IN_PICTURE,
+                                            CONTENT_SETTING_ALLOW);
+  }
+  if (settings && url.is_valid()) {
+    ContentSetting now = settings->GetContentSetting(url, url, ContentSettingsType::AUTO_PICTURE_IN_PICTURE);
+    result->Set("chromeSetting", now == CONTENT_SETTING_ALLOW ? "allow" : now == CONTENT_SETTING_BLOCK ? "block" : "ask");
   }
   result->Set("pictureInPicture", PictureInPictureWindowManager::GetInstance()->GetWebContents() == contents);
   result->Set("asked", helper->CraOnTabHidden());

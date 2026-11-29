@@ -212,6 +212,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private(set) var sleptTabs: Set<UUID> = []
     /// Split view: the view a tab's Alloy-hosted Chromium view should live in.
     var paneHost: ((UUID) -> NSView?)?
+    /// The address field's site controls on screen when `tabID` is the tab in front and they show (the toolbar's or
+    /// the sidebar's): a permission prompt hangs from them, as in Arc (#943). Nil leaves it to the card.
+    var siteControlsAnchor: ((UUID) -> NSRect?)?
+    /// Holds the address field's buttons out while a prompt hangs from its site controls (true), lets go (false).
+    var holdSiteControls: ((Bool) -> Void)?
     /// The browser window this manager shows pages in (tabs it opens are selected there).
     var windowID: UUID?
     /// A tab's live page held by another window's manager, handed over (see `release`).
@@ -1152,7 +1157,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 guard let self, let rt, self.runtimes[tabID] === rt else { return }
                 let answer = Self.jsonObject(result) ?? [:]
                 if answer["asked"] as? Bool == true {
-                    self.log(tabID, "asks the page for Picture in Picture")
+                    // Chrome's own setting for the site: allow, so its overlay doesn't ask again over the window (#943).
+                    self.log(tabID, "asks the page for Picture in Picture (Chrome's setting: \(answer["chromeSetting"] as? String ?? "-"))")
                     rt.sessionPictureInPictureAt = asked
                     // Back on the tab before Chromium answered.
                     if !rt.pendingAutoPictureInPicture { self.returnToTab(rt) }
@@ -2692,15 +2698,18 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         dropPermissions(.withdrawn) { $0.browser === browser }
     }
 
-    /// Arc's permission card (#371) in the top left corner of the tab's page: it leaves the page
-    /// and the window usable, where Cra's sheet blocked the whole window until it was answered.
+    /// Arc 1.174's prompt hanging from the address field's site controls (#943), or where they don't show, Arc's
+    /// card (#371) in the top left corner of the tab's page: both leave the page and the window usable, where Cra's
+    /// sheet blocked the whole window until it was answered.
     private func askPermission(_ request: PermissionRequest) {
         let alert = PermissionPopover(title: PermissionPrompt.message(origin: request.origin, kinds: request.kinds),
-                                      actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)])
-        guard container.window != nil else { request.completion(false); return }
+                                      actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)],
+                                      question: PermissionPrompt.question(origin: request.origin, kinds: request.kinds),
+                                      symbol: PermissionPrompt.symbol(kinds: request.kinds))
+        guard let window = container.window else { request.completion(false); return }
         permissionSheet = (request, alert)
         let page = paneHost?(request.tabID) ?? container
-        alert.present(relativeTo: page.bounds, of: page) { [weak self] resp in
+        let answered: (NSApplication.ModalResponse) -> Void = { [weak self] resp in
             // A card Cra took down (the request was withdrawn, its tab went behind) answers nothing.
             guard let self, self.permissionSheet?.dialog === alert else { return }
             self.permissionSheet = nil
@@ -2718,6 +2727,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             CraLog.note(PermissionAsk.outcomeLine(origin: request.logName, kinds: request.kinds, outcome: allowed ? .allowed : .blocked))
             request.completion(allowed)
             self.askNextPermission()
+        }
+        if siteControlsAnchor?(request.tabID) != nil {
+            holdSiteControls?(true)
+            alert.onEnd = { [weak self] in self?.holdSiteControls?(false) }
+            // Asked again once the field has its buttons out, so the arrow points at the sliders.
+            container.window?.contentView?.layoutSubtreeIfNeeded()
+            alert.present(from: siteControlsAnchor?(request.tabID) ?? .zero, in: window, completion: answered)
+        } else {
+            alert.present(relativeTo: page.bounds, of: page, completion: answered)
         }
     }
 

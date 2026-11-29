@@ -9,24 +9,8 @@ import Testing
 /// (scripts/compile-app-icon.sh, as scripts/build.sh does); macOS 26 and later draw the catalog (AppIconCatalogTests).
 struct AppIconGridTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/739")) func theBundledIconSitsOnApplesGrid() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let out = FileManager.default.temporaryDirectory.appendingPathComponent("cra-app-icon-grid-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: out) }
-        let process = Process()
-        process.executableURL = root.appendingPathComponent("scripts/compile-app-icon.sh")
-        process.arguments = [out.path]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        #expect(process.terminationStatus == 0)
-        let icns = out.appendingPathComponent("AppIcon.icns")
-        let source = try #require(CGImageSourceCreateWithURL(icns as CFURL, nil))
-        let largest = (0..<CGImageSourceGetCount(source)).compactMap { CGImageSourceCreateImageAtIndex(source, $0, nil) }
-            .max { $0.width < $1.width }
-        let image = try #require(largest)
+        let images = try Self.compiledImages("resources/AppIcon.icon")
+        let image = try #require(images.max { $0.width < $1.width })
         #expect(image.width == 1024)
         let box = try #require(Self.opaqueBox(image))
         // Apple's grid: the tile from 100 to 924 px. Its shadow may reach a little further down.
@@ -48,6 +32,37 @@ struct AppIconGridTests {
         let box = try #require(Self.opaqueBox(image))
         #expect(box.minX >= 45 && box.minY >= 45 && box.maxX <= 467 && box.maxY <= 475, "the tile is at \(box)")
         #expect(box.width >= 400, "the tile is \(box.width) px wide")
+    }
+
+    /// The native Original alternate ships its 512 px grid rendition in the helper's .icns.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theOriginalTileIsGiladsOnTheGrid() throws {
+        let images = try Self.compiledImages("resources/app-icons/AppIcon-Original.icon")
+        let image = try #require(images.first { $0.width == 512 })
+        #expect(image.width == 512 && image.height == 512)
+        let box = try #require(Self.opaqueBox(image))
+        #expect(box.minX >= 45 && box.minY >= 45 && box.maxX <= 467 && box.maxY <= 475, "the tile is at \(box)")
+        #expect(box.width >= 400, "the tile is \(box.width) px wide")
+    }
+
+    private static func compiledImages(_ document: String) throws -> [CGImage] {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let icon = root.appendingPathComponent(document)
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("cra-app-icon-grid-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let process = Process()
+        process.executableURL = root.appendingPathComponent("scripts/compile-app-icon.sh")
+        process.arguments = [out.path, icon.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0)
+        let icns = out.appendingPathComponent(icon.deletingPathExtension().lastPathComponent + ".icns")
+        let data = try Data(contentsOf: icns)
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        return (0..<CGImageSourceGetCount(source)).compactMap { CGImageSourceCreateImageAtIndex(source, $0, nil) }
     }
 
     /// The smallest rectangle holding every pixel more than 6 % opaque, in pixels from the top left.
