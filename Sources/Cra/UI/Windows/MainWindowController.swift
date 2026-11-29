@@ -3805,8 +3805,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
             // A wheel turned sideways, or with Shift (which macOS turns sideways), pages
             // between spaces over the sidebar like Arc (issue #93).
-            if !event.hasPreciseScrollingDeltas, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
-                return self.wheelSwitchesSpace(event) ? nil : event
+            if let lines = event.sidebarWheelLines {
+                return self.wheelSwitchesSpace(event, lines: lines) ? nil : event
             }
             // The floating sidebar is in its own panel (FloatingSidebarController): its swipes
             // come from that window.
@@ -4307,14 +4307,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// space comes in on the space change's spring, and before the first space the Library
     /// slides in, as a swipe would bring it (Arc 1.171, WheelSpaceSwitch). Returns false for a
     /// wheel the sidebar doesn't take.
-    private func wheelSwitchesSpace(_ event: NSEvent) -> Bool {
+    private func wheelSwitchesSpace(_ event: NSEvent, lines: CGFloat) -> Bool {
         guard isOverSidebar(event) else { return false }
-        let dx = event.scrollingDeltaX
         // On the Spaces page the cards scroll first; once they can't scroll that way the wheel pages,
         // which leaves the Library when it heads for the next space, and over the rail it leaves at
         // once (Arc).
-        if sidebarUI.libraryPage == .spaces, spacesStripCanScroll(event, dx: dx) { return false }
-        let step = wheelSpaceSwitch.step(dx: dx, inverted: event.isDirectionInvertedFromDevice, at: event.timestamp)
+        if sidebarUI.libraryPage == .spaces, spacesStripCanScroll(event, dx: lines) { return false }
+        let step = wheelSpaceSwitch.step(dx: lines, inverted: event.isDirectionInvertedFromDevice, at: event.timestamp)
         guard step != 0 else { return true }
         stepSidebarPage(step)
         return true
