@@ -55,7 +55,8 @@ public enum SidebarLinkDrop {
               let query = items.lazy.compactMap({ $0.text.map(searchText) }).first(where: { !$0.isEmpty }),
               !query.contains("://"), !query.lowercased().hasPrefix("javascript:") else { return nil }
         // As the address bar reads typed text: an address without its scheme (example.com/news) opens as itself.
-        if TypedURL.looksLikeURL(query) { return Easel.webAddress(TypedURL.fromInput(query)).map { Tab(url: $0, title: "") } }
+        // A path is searched for, not opened: dropped text never opens a file (#900).
+        if TypedURL.looksLikeURL(query, filePaths: false) { return Easel.webAddress(TypedURL.fromInput(query)).map { Tab(url: $0, title: "") } }
         return Tab(url: search(query), title: "")
     }
 
