@@ -1246,7 +1246,7 @@
 #574   Tests/Scenarios/page-dialog-leave-site.scenario  a4d4559539af
 #574   Tests/Scenarios/page-dialog-sign-in.scenario  7b1b4f09dfa4
 #574   Tests/Scenarios/page-dialog-split.scenario  76042b78025a
-#574   Tests/Scenarios/page-dialogs.scenario  f8cfce369aa6
+#574   Tests/Scenarios/page-dialogs.scenario  a5ce52f7c9c6
 #574   Tests/Scenarios/page-pickers.scenario  7521785768d2
 #574   Tests/Scenarios/page-print-button.scenario  4095f14bad8f
 #574   Tests/Scenarios/page-save-password.scenario  ef5590d50ccd
@@ -2033,7 +2033,7 @@
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::thePageHasScrollRoomForTheKeyboard  f2bd40077b2b
 #949   iOS/CraUITests/PageKeyboardTests.swift::testAnAppShellsComposerStaysAboveTheKeyboard  d40bfeee0f42
 #951   Tests/Scenarios/page-dialog-split.scenario  76042b78025a
-#951   Tests/Scenarios/page-dialogs.scenario  f8cfce369aa6
+#951   Tests/Scenarios/page-dialogs.scenario  a5ce52f7c9c6
 #952   Packages/CraCore/Tests/CraCoreTests/MobileAppIconAssetsTests.swift::theAppsOwnIconIsTheMacsIconComposerFile  c7761351d102
 #954   Packages/CraCore/Tests/CraCoreTests/BlankWindowTests.swift::aBlankWindowTakesTheProfileOfTheSpaceItCameFrom  089fc749b5ae
 #954   Tests/Scenarios/blank-window-profile.scenario  3955690f9049

@@ -82,6 +82,9 @@ cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"ask('alert'
 wait 1
 cra://debug?target=little&pageDialogs=little
 expect-log page dialog little: alert [0-9]+x[0-9]+ at=page front=1 text=.*Alert from the page.*sheet=1
+# The same OK button is visible in the global readout, but the main page cannot answer it.
+cra://debug?pageDialogs=main-while-little&press=OK
+expect-log page dialogs main-while-little: no button OK
 cra://debug?target=little&pageDialogs=little-ok&press=OK
 wait 1
 cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'little said '+said.join(',')"}

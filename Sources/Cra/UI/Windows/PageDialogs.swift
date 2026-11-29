@@ -1,16 +1,10 @@
 import AppKit
 import CraCEF
 
-/// For scenarios (`cra://debug?pageDialogs=<label>`): every window Chromium shows for a page, as a
-/// user would find it. Those are the dialogs and bubbles Chromium hangs on a profile's (never seen)
-/// Browser window: alert, confirm, prompt, "Leave site?", the HTTP sign-in prompt, the screen-share
-/// picker, a device chooser, "Save password?". A page's popups (a date picker) and the colour panel
-/// (`<input type=color>`) count too, and the AppKit alerts Chrome shows for "Leave site?", and macOS's share
-/// picker (`navigator.share`). Each line gives its size, where it sits (CraCore
-/// PageDialogPlacement: on the page, the window, a sliver or off), whether it is in front there among
-/// Cra's windows, and what it says: its text, buttons and fields, read through accessibility, and its title.
-/// `press=<title>` presses that button and `fill=<a,b>` types into its fields in order, both the way
-/// VoiceOver does, so no pointer or key goes anywhere.
+/// Reports the windows a page opens, in front-to-back order, for `cra://debug?pageDialogs=<label>`.
+/// These include Cra's native JavaScript sheets, Chromium's dialogs and bubbles, and system pickers.
+/// Each line gives the window's placement, title and accessible controls. The scenario can fill a
+/// field or press a button through accessibility without sending pointer or keyboard events.
 @MainActor
 enum PageDialogs {
     /// The windows, front to back. Not `NSApp.orderedWindows`: it leaves panels out, and Chrome's
@@ -34,7 +28,14 @@ enum PageDialogs {
         let shown = windows()
         var lines = shown.map { line(label, $0, page: pageRect, window: window) }
         lines.append("page dialogs \(label): n=\(shown.count)")
-        if let fill, let w = shown.first {
+        // A page sheet belongs to a pane-sized child of the browser window. Other panes' sheets
+        // stay in the readout so scenarios can check placement, but only the target's can be answered.
+        let actionable = shown.filter { dialog in
+            guard let pane = dialog.sheetParent, let owner = pane.parent else { return true }
+            let centre = CGPoint(x: pane.frame.midX, y: pane.frame.midY)
+            return owner === window && pageRect?.contains(centre) == true
+        }
+        if let fill, let w = actionable.first {
             let fields = elements(in: w.contentView).filter { $0.accessibilityRole() == .textField }
             for (field, text) in zip(fields, fill) {
                 if let cell = field as? NSTextFieldCell, (cell.controlView as? NSTextField)?.currentEditor() != nil {
@@ -48,7 +49,7 @@ enum PageDialogs {
             lines.append("page dialogs \(label): filled \(min(fields.count, fill.count)) of \(fields.count)")
         }
         if let press {
-            let button = shown.lazy.compactMap { w in elements(in: w.contentView).first { isButton($0, titled: press) } }.first
+            let button = actionable.lazy.compactMap { w in elements(in: w.contentView).first { isButton($0, titled: press) } }.first
             button?.accessibilityPerformPress()
             lines.append("page dialogs \(label): \(button == nil ? "no button \(press)" : "pressed \(press)")")
         }

@@ -16,6 +16,12 @@ static void waitFor(BOOL (^condition)(void), const char* message) {
   require(condition(), message);
 }
 
+static void drainMainQueue(void) {
+  __block BOOL nextTurn = NO;
+  dispatch_async(dispatch_get_main_queue(), ^{ nextTurn = YES; });
+  waitFor(^BOOL { return nextTurn; }, "the main queue did not drain");
+}
+
 static NSWindow* browserWindow(void) {
   NSWindow* window = [[NSWindow alloc] initWithContentRect:NSMakeRect(40, 80, 800, 520)
                                                  styleMask:NSWindowStyleMaskTitled
@@ -88,10 +94,17 @@ int main(void) {
     [dialog showOverView:page completion:answered];
     require(!sheetIn(second), "showing the sheet during Chromium setup was not deferred");
     [dialog close];
-    __block BOOL nextTurn = NO;
-    dispatch_async(dispatch_get_main_queue(), ^{ nextTurn = YES; });
-    waitFor(^BOOL { return nextTurn; }, "the scheduled presentation did not drain");
+    drainMainQueue();
     require(!sheetIn(second) && answers == 1, "closing before presentation showed or answered the prompt");
+
+    dialog = prompt();
+    [dialog showOverView:page completion:answered];
+    waitFor(^BOOL { return sheetIn(second).visible; }, "the prompt to dismiss did not open");
+    sheet = sheetIn(second);
+    [dialog close];
+    drainMainQueue();
+    require(!sheet.visible && !second.childWindows.count, "Chromium dismissed its prompt but the sheet still covers the page");
+    require(answers == 1, "dismissing a visible prompt sent a second answer to Chromium");
 
     dialog = prompt();
     [dialog showOverView:page completion:answered];
