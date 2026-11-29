@@ -40,6 +40,11 @@ enum NowPlayingIslandMetrics {
 @MainActor
 final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     private typealias M = NowPlayingIslandMetrics
+    private static let all = NSHashTable<NowPlayingIslandCardView>.weakObjects()
+
+    /// Settings ▸ Tabs ▸ "Compact tabs" changed (Discussions #637): a card on show takes the rows' new corner.
+    static func densityChanged() { for c in all.allObjects { c.needsLayout = true } }
+
     private let rest = NSView()
     private let restCover = NowPlayingCoverView(radius: M.coverCorner)
     private let line = NSTextField(labelWithString: "")
@@ -98,6 +103,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         trailing = button("forward.end.fill", 36, 17, "Next Track") { forward(.next) }
         volume = button("speaker.wave.3.fill", 28, 13, "Adjust Tab Volume") { forward(.toggleMute) }
         super.init(frame: .zero)
+        Self.all.add(self)
         forward = { [weak self] action in self?.act(action) }
         wantsLayer = true
         layer?.cornerRadius = M.corner
