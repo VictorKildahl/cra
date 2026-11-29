@@ -1113,7 +1113,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let capturing = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.browser.isCapturingMedia }.keys })
         if capturing != sidebarUI.capturingTabIDs { sidebarUI.capturingTabIDs = capturing }
         syncTabSharing()
-        let audible = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.browser.isAudible }.keys })
+        let audible = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.isAudible }.keys })
         if audible != sidebarUI.audibleTabIDs { sidebarUI.audibleTabIDs = audible }
         let soundPlaying = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.soundPlaying }.keys })
         if soundPlaying != sidebarUI.soundPlayingTabIDs { sidebarUI.soundPlayingTabIDs = soundPlaying }
@@ -3288,7 +3288,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if store.isPinned(id) {
             let panes = store.paneTabIDs(for: id)
             let wasSelected = selectedTabID.map(panes.contains) ?? false
-            let audible = panes.contains { app.runtime(for: $0)?.browser.isAudible == true }
+            let audible = panes.contains { app.runtime(for: $0)?.isAudible == true }
             let away = panes.filter { p in store.item(p)?.tab.map { !$0.savedURL.isEmpty && $0.url != $0.savedURL } ?? false }
             // A silent Favorite is only deselected: its page keeps running, and a click on it shows it as it was (#740).
             // Away from its pinned page, it goes back there in the background and stays loaded (#804).

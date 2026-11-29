@@ -1,0 +1,33 @@
+# A tab's speaker stays on through a quiet moment and goes 2 s after the sound stops, as Chrome's tab speaker
+# does. The engine says a page's sound as it is, so a video of someone talking blinked the speaker in its row on
+# and off with every pause. sounds.html's talk() plays the tone a second at a time with a second of silence
+# after each; the readout is the tabs whose speaker shows (cra://debug?nowPlaying=state, "sounding").
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+pace 0.5
+
+cra://open?url=file://${FIXTURES}/Pages/sounds.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"talk(14)"}
+expect-log "value":"talk:playing"
+# Eight looks 0.4 s apart: more than three seconds of it, so through a whole silent second at the least.
+pace 0.4
+repeat 8 cra://debug?nowPlaying=state&label=talk${i}
+expect-log Cra nowPlaying\[talk1\] sounding
+expect-log Cra nowPlaying\[talk2\] sounding
+expect-log Cra nowPlaying\[talk3\] sounding
+expect-log Cra nowPlaying\[talk4\] sounding
+expect-log Cra nowPlaying\[talk5\] sounding
+expect-log Cra nowPlaying\[talk6\] sounding
+expect-log Cra nowPlaying\[talk7\] sounding
+expect-log Cra nowPlaying\[talk8\] sounding
+
+# Stopped for good, the speaker goes once its 2 s are over.
+pace 0.5
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"pauseTrack()"}
+expect-log "value":"track:paused"
+wait 3
+cra://debug?nowPlaying=state&label=stopped
+expect-log Cra nowPlaying\[stopped\] tint=
+reject-log Cra nowPlaying\[stopped\] sounding
