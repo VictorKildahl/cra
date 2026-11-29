@@ -593,6 +593,43 @@ struct MobileTabsTests {
         #expect(document.selected == other.id, "an opener that is gone falls back to the neighbour")
     }
 
+    /// A flick goes to the tab in front in the button, which goes to the row's end, and the page
+    /// flicked from goes just before it, wherever it was: in front in the button, for the next
+    /// flick to come back to (asked for on Nov 29: a, b, c, walked to b, flicked to a, shows b in
+    /// front and c behind).
+    @Test func aPageFlickedFromGoesJustBeforeTheTabFlickedTo() {
+        var document = MobileTabsDocument()
+        let tabs = ["a", "b", "c"].map { Self.tab($0, hoursAgo: 1) }
+        tabs.forEach { document.open($0) }
+        document.walk(to: tabs[1].id, now: Self.start)
+        #expect(document.buttonPreview.map(\.title) == ["a"])
+        document.flick(to: tabs[0].id, now: Self.start)
+        #expect(document.rowTabs.map(\.title) == ["c", "b", "a"])
+        #expect(document.buttonPreview.map(\.title) == ["b", "c"])
+        document.flick(to: tabs[1].id, now: Self.start.addingTimeInterval(1))
+        #expect(document.rowTabs.map(\.title) == ["c", "a", "b"], "from the row's last it stays just before")
+        #expect(document.buttonPreview.map(\.title) == ["a", "c"])
+    }
+
+    /// Closed by a swipe back, the tab on screen hands the screen to the tab to its left in the row, in front in the
+    /// tab button, not to the one on its right; a popup still goes back to its opener, and the row's first tab, with
+    /// nothing to its left, to the tab beside it (asked for on Nov 29).
+    @Test func aTabClosedBySwipingBackShowsTheTabToItsLeft() {
+        var document = MobileTabsDocument()
+        let tabs = ["a", "b", "c", "d"].map { Self.tab($0, hoursAgo: 1) }
+        tabs.forEach { document.open($0) }
+        document.select(tabs[2].id, now: Self.start)
+        document.archive(tabs[2].id, showingLeft: true)
+        #expect(document.selected == tabs[1].id, "b, in front in the button, not d on c's right")
+        document.select(tabs[0].id, now: Self.start)
+        document.archive(tabs[0].id, showingLeft: true)
+        #expect(document.selected == tabs[1].id, "nothing to a's left: the tab beside")
+        let popup = Self.tab("popup", hoursAgo: 0)
+        document.open(popup)
+        document.archive(popup.id, returningTo: tabs[3].id, showingLeft: true)
+        #expect(document.selected == tabs[3].id, "a popup goes back to its opener")
+    }
+
     /// A popup closed from its page hands the screen back to its opener, as putting it away does,
     /// and the tab beside it in the row, which never showed, keeps its place in the tab button's
     /// stack.
@@ -626,20 +663,24 @@ struct MobileTabsTests {
         #expect(MobileArchiveAfter.oneDay.settingValue == "After 1 day")
     }
 
-    /// A flick up on the tab button goes to the tab looked at last, whatever its place in the
-    /// row, and the next flick comes back: Arc Search's toggle between the two newest tabs.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/537")) func theFlickGoesToTheTabLookedAtLast() {
+    /// A flick up on the tab button goes to the tab in front in the button, to the page's left in
+    /// the row, whichever was looked at last (since 29 Nov 2026; before, the tab looked at last),
+    /// and the next flick comes back: Arc Search's toggle between the two newest tabs.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/537")) func theFlickGoesToTheTabInFrontInTheTabButton() {
         var document = MobileTabsDocument()
         let a = Self.tab("a", hoursAgo: 3), b = Self.tab("b", hoursAgo: 2), c = Self.tab("c", hoursAgo: 1)
         [a, b, c].forEach { document.open($0) }
         #expect(document.previousTab?.title == "b")
-        document.select(a.id, now: Self.start)
-        #expect(document.previousTab?.title == "c", "the row's neighbour is b, but c was on screen last")
-        document.select(c.id, now: Self.start.addingTimeInterval(1))
-        #expect(document.previousTab?.title == "a")
+        document.flick(to: b.id, now: Self.start)
+        #expect(document.previousTab?.title == "c", "the next flick comes back")
+        document.walk(to: c.id, now: Self.start.addingTimeInterval(1))
+        #expect(document.previousTab?.title == "a", "a is in front in the button, though b was on screen last")
+        document.walk(to: a.id, now: Self.start.addingTimeInterval(2))
+        #expect(document.previousTab == nil, "nothing to the row's first tab's left")
+        document.walk(to: b.id, now: Self.start.addingTimeInterval(3))
         // Incognito tabs are not in the row, so a flick never lands on one.
         document.add(Self.tab("secret", hoursAgo: 0, incognito: true))
-        #expect(document.previousTab?.title == "a")
+        #expect(document.previousTab?.title == "c")
         var alone = MobileTabsDocument()
         alone.open(a)
         #expect(alone.previousTab == nil)
@@ -692,28 +733,20 @@ struct MobileTabsTests {
         #expect(loaded.selected == nil)
     }
 
-    /// A swipe along the bar walks to the neighbouring tab without picking it: the tab button's
-    /// stack and the flick up keep the tabs last picked, flicked to or opened. The tab walked to
-    /// restarts its archive clock all the same, and the row keeps its order.
+    /// A swipe along the bar walks to the neighbouring tab without picking it: the tab walked to
+    /// restarts its archive clock, keeps when it was last picked, and the row keeps its order.
     @Test func aSwipeAlongTheBarLeavesTheStackAsItWas() {
         var document = MobileTabsDocument()
         let a = Self.tab("a", hoursAgo: 3), b = Self.tab("b", hoursAgo: 2), c = Self.tab("c", hoursAgo: 1)
         [a, b, c].forEach { document.open($0) }
+        let picked = document.tabs.first { $0.id == b.id }?.lastPicked
         document.walk(to: b.id, now: Self.start)
         document.walk(to: a.id, now: Self.start.addingTimeInterval(1))
         #expect(document.selected == a.id)
-        #expect(document.tabsBehindCurrent.map(\.title) == ["c", "b"], "b was only walked past")
-        #expect(document.previousTab?.title == "c")
+        #expect(document.tabs.first { $0.id == b.id }?.lastPicked == picked, "b was only walked past")
+        #expect(document.previousTab == nil, "the flick goes to the tab in front in the button: none left of a")
         #expect(document.tabs.first { $0.id == b.id }?.lastActive == Self.start, "its archive clock restarted")
         #expect(document.rowTabs.map(\.title) == ["a", "b", "c"])
-        // Picked, a tab leads the stack, and the one it was picked from comes next: the flick
-        // back returns to the tab walked to, not one walked past.
-        document.bringToFront(c.id, now: Self.start.addingTimeInterval(2))
-        #expect(document.tabsBehindCurrent.map(\.title) == ["a", "b"])
-        // A new tab is picked as it opens.
-        document.walk(to: b.id, now: Self.start.addingTimeInterval(3))
-        document.open(MobileTab(url: "https://d.example", title: "d", lastActive: Self.start.addingTimeInterval(4)))
-        #expect(document.tabsBehindCurrent.map(\.title) == ["b", "c", "a"])
     }
 
     /// The tab button previews the two tabs to the page's left in the switcher, nearest first,
@@ -771,20 +804,6 @@ struct MobileTabsTests {
         document.tabs = [tabs[0]]
         document.selected = tabs[0].id
         #expect(document.switcherFocus?.id == tabs[0].id, "one tab focuses itself")
-    }
-
-    /// The tabs behind the page, most recently picked first and never the page itself, lead with
-    /// the one a flick up goes to.
-    @Test func theTabsBehindThePageGoByPick() {
-        let tabs = (1...4).map { Self.tab("\($0)", hoursAgo: Double($0)) }
-        let document = MobileTabsDocument(tabs: tabs, selected: tabs[1].id)
-        #expect(document.tabsBehindCurrent.map(\.title) == ["1", "3", "4"])
-        #expect(document.previousTab?.title == "1")
-        #expect(!document.tabsBehindCurrent.contains { $0.id == tabs[1].id }, "the page itself is left out")
-        let tied = ["a", "b", "c"].map { Self.tab($0, hoursAgo: 1) }
-        let even = MobileTabsDocument(tabs: tied, selected: tied[0].id)
-        #expect(even.tabsBehindCurrent.map(\.title) == ["c", "b"], "ties go to the newer tab in the row")
-        #expect(even.previousTab?.title == "c")
     }
 }
 

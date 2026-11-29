@@ -45,11 +45,15 @@ final class PageSwipeStage: NSObject {
     var curtain: UIView?
     /// The tab the cards lead to: shown once this one closes, the closed one, or the one beside along the bar.
     var tab: MobileTab?
-    /// The tab button's card a tab's card comes out of, how it leans there, and whether the button shows that tab,
-    /// whose card is then out of it while the tab is out (`TabStackButton.setOut`).
+    /// The tab button's card a tab's card comes out of, where it is, and whether the button shows that tab, whose
+    /// card is then out of it while the tab is out (`TabStackButton.setOut`).
+    var buttonSlot: TabStackButton.Slot = .front
     var buttonCard: CGRect = .zero
-    var buttonTilt = MobileMotion.frontCardTilt
     var tookOutOfButton = false
+    /// The page goes into the tab button's front card, the button making way for it as the cards come out
+    /// (`MobilePageSwipe.leavesIntoTabButton`); and whether it has landed there.
+    var intoButton = false
+    var landedInButton = false
     /// The live page is hidden behind the cards of a swipe to another tab.
     var hidPage = false
     /// Let go, the live page of the tab the cards lead to, riding in its card under its picture so it takes touches
@@ -280,7 +284,7 @@ extension BrowserViewController {
         case .back: image = list.backItem.flatMap(page.historyPicture(for:))
         case .forward: image = list.forwardItem.flatMap(page.historyPicture(for:))
         case .closingTab:
-            stage.tab = store.tabShownAfterArchiving(page.tabID)
+            stage.tab = store.tabShownAfterArchiving(page.tabID, showingLeft: true)
             image = stage.tab.flatMap { store.snapshot($0.id) }
         case .reopeningTab:
             stage.tab = tabArchivedBySwipe.flatMap { id in store.archived.first { $0.id == id } }
@@ -309,7 +313,7 @@ extension BrowserViewController {
         tracePageSwipe("\(reveal) picture \(image == nil ? "none" : "kept")", restart: true)
         if MobilePageSwipe.comesOutOfTabButton(reveal) {
             tracePageSwipe(stage.cardOverBar ? "card over the bar" : "card behind the bar")
-            tracePageSwipe(String(format: "card leans %.0f°", stage.buttonTilt * 180 / .pi))
+            tracePageSwipe(String(format: "card leans %.0f°", stage.buttonSlot.tilt * 180 / .pi))
         }
         // The magnet's own clock: the page catches up with a still finger too.
         stage.letGoTick.prepare()
@@ -389,11 +393,11 @@ extension BrowserViewController {
         guard MobilePageSwipe.comesOutOfTabButton(stage.reveal) else {
             // The tab coming in beside the page, under the bar as the page is.
             stage.cardOverBar = false
+            stage.intoButton = MobilePageSwipe.leavesIntoTabButton(stage.reveal, pageIsRowsLast: store.rowTab(beside: 1) == nil)
             view.insertSubview(stage.arriving, belowSubview: bar)
             return
         }
         // Lifted off the button, so over the bar while it is there, and from behind a bar that has slid away.
-        stage.buttonCard = bar.tabsButton.card(.front, in: view)
         stage.cardOverBar = MobilePageSwipe.tabCardOverBar(barCollapse: barCollapse.progress)
         if stage.cardOverBar {
             view.insertSubview(stage.arriving, aboveSubview: bar)
@@ -402,17 +406,20 @@ extension BrowserViewController {
         }
         // A tab the button shows, in front or behind, comes from its card, which is out of the button while it is out;
         // any other comes from the front.
-        if let tab = stage.tab, let index = store.buttonPreview.firstIndex(where: { $0.id == tab.id }) {
-            let slot: TabStackButton.Slot = index == 0 ? .front : .back
-            stage.buttonCard = bar.tabsButton.card(slot, in: view)
-            stage.buttonTilt = slot == .front ? MobileMotion.frontCardTilt : MobileMotion.backCardTilt
-            bar.tabsButton.setOut(slot)
+        let shown = stage.tab.flatMap { tab in store.buttonPreview.firstIndex { $0.id == tab.id } }
+        stage.buttonSlot = shown == 1 ? .back : .front
+        stage.buttonCard = bar.tabsButton.card(stage.buttonSlot, in: view)
+        if shown != nil {
+            bar.tabsButton.setOut(stage.buttonSlot)
             stage.tookOutOfButton = true
         }
+        // Closing a tab, the front card stays empty until it is done, whichever card the tab shown next comes from.
+        if stage.reveal == .closingTab { bar.tabsButton.frontAway = true }
     }
 
     /// The tab's card back in the tab button, once the tab is the page or the swipe is over.
     private func putBackInTabButton(_ stage: PageSwipeStage) {
+        if stage.reveal == .closingTab { bar.tabsButton.frontAway = false }
         guard stage.tookOutOfButton else { return }
         bar.tabsButton.setOut(nil)
         stage.tookOutOfButton = false
@@ -458,9 +465,10 @@ extension BrowserViewController {
         let width = view.bounds.width, barTop = tabArea.maxY
         let place = leavingPlace(progress: progress, translation: translation)
         placeLeaving(stage, place)
+        if stage.intoButton { bar.tabsButton.room = min(1, max(0, progress)) }
         let card = MobilePageSwipe.comesOutOfTabButton(stage.reveal)
-            ? MobilePageSwipe.arrivingCard(progress: tab, from: stage.buttonCard, tilt: stage.buttonTilt,
-                                           buttonCorner: 5, leavingCenterX: place.center.x, width: width,
+            ? MobilePageSwipe.arrivingCard(progress: tab, from: stage.buttonCard, tilt: stage.buttonSlot.tilt,
+                                           buttonCorner: TabStackButton.cardCorner, leavingCenterX: place.center.x, width: width,
                                            band: view.safeAreaInsets.top, barTop: barTop)
             : MobilePageSwipe.cardBeside(leavingPlace(progress: tab, translation: translation), band: view.safeAreaInsets.top)
         // Bounds and centre: a frame set through the lean would not be the card's size.
@@ -562,7 +570,7 @@ extension BrowserViewController {
         // now, in the same pass, rather than after the page is in the card, where layout leaves it be.
         showBarAtOnce()
         layoutPageView(page)
-        tracePageSwipe(barCollapse.progress < 0.01 ? "live page laid out under an open bar" : "live page laid out under a bar slid away")
+        tracePageSwipe("live page laid out under " + (barCollapse.progress < 0.01 ? "an open bar" : "a bar slid away"))
         stage.arriving.insertSubview(page.webView, at: 0)
         stage.arriving.isUserInteractionEnabled = true
         stage.live = (page, growth)
@@ -659,7 +667,7 @@ extension BrowserViewController {
             page.webView.removeFromSuperview()
             page.delegate = nil
             shownPage = nil
-            store.archive(id)
+            store.archive(id, showingLeft: true)
             tabArchivedBySwipe = id
             showUnderCards(stage)
         case .reopenTab:
@@ -689,7 +697,14 @@ extension BrowserViewController {
         }
         stage.curtain = curtain
         if let tab = store.selected { show(tab) }
-        refreshTabStack()
+        if stage.intoButton {
+            // The button's cards are where the new preview has them already: the front one waits for the page.
+            bar.tabsButton.room = 0
+            bar.tabsButton.frontAway = !stage.landedInButton
+            refreshTabStack(animated: false)
+        } else {
+            refreshTabStack()
+        }
         pageContainer.isHidden = false
         stage.hidPage = false
         // Its picture leaves the live page as a card picked in the tab row does, at once and eased in: a page in
@@ -709,19 +724,32 @@ extension BrowserViewController {
         guard let leaving = stage.leaving else { return }
         let bounds = view.bounds, width = bounds.width
         view.insertSubview(stage.arriving, belowSubview: bar)
-        let goneX = MobilePageSwipe.leavingCardGoneX(width: width, reveal: stage.reveal)
-        let speed = MobilePageSwipe.initialVelocity(velocity: velocity, from: leaving.center.x, to: goneX)
-        // A card by now, even when a quick release comes before the cards are all the way out, shrinking a little
-        // further on its way off.
-        var gone = leavingPlace(progress: 1, translation: 0)
-        gone.scale = MobilePageSwipe.cardLeaveScale
-        gone.center.x = goneX
-        animatePageSwipe(stage, spring: MobilePageSwipe.cardLeave, velocity: speed, {
-            self.placeLeaving(stage, gone)
-        }, completion: { [weak stage] in
-            stage?.leaving?.removeFromSuperview()
-            stage?.leaving = nil
-        })
+        if stage.intoButton, let tab = shownPage?.tabID {
+            // Into the button's front card, made way for, from where its card is now: only scaled, so its frame holds.
+            bar.tabsButton.room = 1
+            let from = MobileTabStackFlight.Pose(frame: leaving.frame, angle: 0,
+                                                 cornerRadius: leaving.layer.cornerRadius * leaving.transform.a)
+            leaving.removeFromSuperview()
+            stage.leaving = nil
+            flyPageIntoButton(tab, from: from, picture: store.snapshot(tab)) { [weak self, weak stage] in
+                stage?.landedInButton = true
+                self?.bar.tabsButton.frontAway = false
+            }
+        } else {
+            let goneX = MobilePageSwipe.leavingCardGoneX(width: width, reveal: stage.reveal)
+            let speed = MobilePageSwipe.initialVelocity(velocity: velocity, from: leaving.center.x, to: goneX)
+            // A card by now, even when a quick release comes before the cards are all the way out, shrinking a little
+            // further on its way off.
+            var gone = leavingPlace(progress: 1, translation: 0)
+            gone.scale = MobilePageSwipe.cardLeaveScale
+            gone.center.x = goneX
+            animatePageSwipe(stage, spring: MobilePageSwipe.cardLeave, velocity: speed, {
+                self.placeLeaving(stage, gone)
+            }, completion: { [weak stage] in
+                stage?.leaving?.removeFromSuperview()
+                stage?.leaving = nil
+            })
+        }
         let display = UIScreen.main.displayCornerRadius
         animatePageSwipe(stage, spring: MobilePageSwipe.cardArrive, velocity: 0, {
             stage.arriving.transform = .identity
@@ -873,6 +901,7 @@ extension BrowserViewController {
         if let page = stage.awaited, coveredPage?.page !== page { page.onDrawn = nil }
         if stage.hidPage { pageContainer.isHidden = false }
         putBackInTabButton(stage)
+        if stage.intoButton { bar.tabsButton.room = 0 }
         // Still in the hand, the page is put back in place. Once let go it is in place already, under the pictures,
         // and what has the page since (the search sheet's push-back) keeps it.
         if stage.navigatedAt == nil { pageContainer.transform = .identity }

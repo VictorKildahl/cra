@@ -1059,23 +1059,27 @@ final class GestureTests: BrowserTestCase {
     }
 
     // promise: #537
-    /// A flick up from the tab button goes to the tab looked at last, not the row's neighbour,
-    /// and the next flick comes back (Arc Search's toggle).
+    /// A flick up from the tab button goes to the tab in front in the button, the page's left
+    /// neighbour in the row, not the tab looked at last (since 29 Nov 2026), and the next flick
+    /// comes back (Arc Search's toggle).
     func testFlickingUpFromTheTabButtonTogglesTheTwoLatestTabs() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
         waitForPage("First")
         openTab("Second")
         openTab("Third")
-        // A swipe along the bar to Second: the row's older neighbour is now First, but Third
-        // was on screen last.
+        // A swipe along the bar to Second: Third was on screen last, but First is in front in
+        // the button.
         drag(fromX: 0.3, toX: 0.9, y: 0.95)
         sleep(1)
         waitForPage("Second")
         flickUpFromTheTabButton()
         XCTAssertFalse(app.buttons["tab-card-0"].exists, "the flick switches tabs; it does not open the row")
-        waitForPage("Third")
+        waitForPage("First")
+        // First went to the row's end with Second just before it, in front in the button.
         flickUpFromTheTabButton()
         waitForPage("Second")
+        flickUpFromTheTabButton()
+        waitForPage("First")
         keep("flicked back")
     }
 

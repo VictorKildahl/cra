@@ -1125,12 +1125,12 @@
 #535   Tests/Scenarios/pip-chromium-hover.scenario  d1383dc3d418
 #536   Tests/PolicyTests.swift::iPhoneDefaultBrowser  aaeea0777637
 #536   iOS/CraUITests/PasskeyTests.swift::testASitesPasskeyRequestBringsUpTheSystemPasskeySheet  a58d934f1192
-#537   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theFlickGoesToTheTabLookedAtLast  0c1aadf12ada
+#537   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theFlickGoesToTheTabInFrontInTheTabButton  3066edd720b9
 #537   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theFlickStartsAnywhereOnTheBarsLeftEnd  d1f9c085a9d4
 #537   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theFlickUpSwitchesByDistanceOrSpeed  3fb25556e309
 #537   iOS/CraUITests/BrowserTests.swift::testFlickingUpBesideTheTabButtonStillSwitches  226529ee3234
 #537   iOS/CraUITests/BrowserTests.swift::testFlickingUpFromTheBarsTopEdgeStillSwitches  ebc58fbb310d
-#537   iOS/CraUITests/BrowserTests.swift::testFlickingUpFromTheTabButtonTogglesTheTwoLatestTabs  2a8329f2144d
+#537   iOS/CraUITests/BrowserTests.swift::testFlickingUpFromTheTabButtonTogglesTheTwoLatestTabs  beca2ff39551
 #538   Packages/CraCore/Tests/CraCoreTests/AppleIntelligenceStatusTests.swift::appleSiliconMacWithoutTheModelIsNotToldItNeedsAppleSilicon  bb6a933de6bf
 #539   Tests/Scenarios/little-window-screenshot-pick.scenario  a4df2e9bd27b
 #540   Packages/CraCore/Tests/CraCoreTests/ToolbarAutoHideTests.swift::aPageInFullScreenHasNoBar  a35e4af16d57
@@ -1483,7 +1483,7 @@
 #646   Tests/Scenarios/little-window-close-next.scenario  e56b9ac7f111
 #647   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aPickedTabMovesToTheNewestEnd  d64f90ed30eb
 #647   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::archivingAPopupReturnsToItsOpener  c28451ef2820
-#647   iOS/CraUITests/TabOrderTests.swift::testAFlickUpOnTheTabButtonMovesItsTabToTheEndOfTheRow  1e8d19185cc8
+#647   iOS/CraUITests/TabOrderTests.swift::testAFlickUpOnTheTabButtonMovesItsTabToTheEndOfTheRow  e36063396677
 #647   iOS/CraUITests/TabOrderTests.swift::testAPickedTabMovesToTheEndOfTheRow  9332f7345e40
 #647   iOS/CraUITests/TabOrderTests.swift::testSwipingAPopupAwayReturnsToItsOpener  77038b0e6667
 #648   Packages/CraCore/Tests/CraCoreTests/PeekAddressTests.swift::aPeekInTheFieldOffersOnlyCopyLink  89551038f611

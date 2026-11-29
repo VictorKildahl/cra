@@ -72,6 +72,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// The bar as a picked card started to grow: light or dark, whether that swap crossfaded, and
     /// whether its slab is fading in ("light at once, slab fading in").
     let growTraceView = UIView()
+    /// How the tab button's cards last went to or from the tab row (`TabStackFlight`): "2 out of the button", "2 into
+    /// the button", or "button rises".
+    let tabStackTraceView = UIView()
     private var viewportChanges = 0
     private var viewportMismatch: CGFloat = 0
     var pagePushedBack = false
@@ -107,6 +110,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         didSet { if shownPage !== oldValue { updateBrowseToggle() } }
     }
     var switcher: TabSwitcherView?
+    /// The tab button's cards on their way to the tab row or back.
+    var tabStackFlight: TabStackFlight?
     /// A tab's page put in the window under the tab row as a finger comes down on its card
     /// (`tabSwitcher(_:mayPick:)`).
     var warmPage: WebPage?
@@ -388,6 +393,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         installTrace(pageSwipeTraceView, flag: "CraTracePageSwipe", id: "page-swipe-trace")
         installTrace(tabOpenTraceView, flag: "CraTraceTabOpen", id: "tab-open-trace", label: "Tab Open", value: "none")
         installTrace(growTraceView, flag: "CraTraceTabOpen", id: "grow-trace", label: "Grow", value: "none")
+        installTrace(tabStackTraceView, flag: "CraTraceTabOpen", id: "tab-stack-trace", label: "Tab Stack", value: "none")
         PressHaptics.installCounter(in: view)
 
         bar.tabsButton.addTarget(self, action: #selector(showTabs), for: .touchUpInside)
@@ -1554,13 +1560,21 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         pageShownAt = CACurrentMediaTime()
     }
 
-    func refreshTabStack() {
+    /// `animated`, a tab that changes cards in the button moves between them (`TabStackButton.setSnapshots`).
+    func refreshTabStack(animated: Bool = true) {
         // The button previews the two tabs to this page's left in the switcher, never the page
         // itself: the nearest on top, and the one before it underneath.
-        let preview = store.buttonPreview
-        let front = preview.first
-        let back = preview.dropFirst().first
-        bar.tabsButton.setSnapshots(front: front.flatMap { store.snapshot($0.id) }, back: back.flatMap { store.snapshot($0.id) })
+        let preview = store.buttonPreview.map { (id: $0.id, image: store.snapshot($0.id)) }
+        let arrivals = bar.tabsButton.setSnapshots(front: preview.first, back: preview.dropFirst().first, animated: animated)
+        guard !arrivals.isEmpty else { return }
+        tabStackTraceView.accessibilityValue = zip(["front", "back"], arrivals).map { slot, arrival in
+            switch arrival {
+            case .stays: "\(slot) stays"
+            case .appears: "\(slot) at once"
+            case let .moves(from): "\(slot) from " + (from == 0 ? "the front" : "behind")
+            case .fromLeft: "\(slot) from the left"
+            }
+        }.joined(separator: ", ")
     }
 
     func captureSnapshot() {
@@ -1608,24 +1622,24 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     @objc func showTabs() {
         guard switcher == nil, !isSearching, !showsEmptyHome else { return }
         dropBlockerNotices()
-        guard let page = shownPage else { return settleSwitcher(prepareSwitcher()) }
+        guard let page = shownPage else { return settleSwitcher(prepareSwitcher(), outOfButton: true) }
         let id = page.tabID
         page.takeSnapshot(height: pageViewHeight) { [weak self] image in
             guard let self, self.switcher == nil else { return }
             if let image { self.store.setSnapshot(image, for: id) }
-            self.settleSwitcher(self.prepareSwitcher())
+            self.settleSwitcher(self.prepareSwitcher(), outOfButton: true)
         }
     }
 
     /// A tab's page background, for whatever stands in for its page under the bar (the floor
-    /// while the tab row closes, a neighbour's card in a swipe): the page's own colour, or black
-    /// for a tab whose page isn't there or hasn't drawn yet (`WebPage.canvas`).
+    /// while the tab row closes, a neighbour's card in a swipe): `WebPage.canvas`, black for a tab
+    /// whose page isn't there or hasn't drawn yet.
     func pageBackground(for id: UUID) -> UIColor {
         pageBackground(of: store.existingPage(id))
     }
 
     func pageBackground(of page: WebPage?) -> UIColor {
-        page?.canvas ?? .black
+        page?.canvas ?? WebPage.undrawnCanvas
     }
 
     /// Puts the tab row up looking exactly like the page: the focused card fills the screen.
@@ -1634,6 +1648,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // The row goes in right over the page: a page swipe's picture still over the page would cover it.
         liftCover()
         endPageSwipe()
+        tabStackFlight?.finish()
         let switcher = TabSwitcherView(frame: view.bounds)
         switcher.delegate = self
         switcher.bandHeight = view.safeAreaInsets.top
@@ -1667,18 +1682,24 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         return switcher
     }
 
-    func settleSwitcher(_ switcher: TabSwitcherView) {
+    /// The row settles from the page into its place. Opened from the tab button (`outOfButton`), the tabs the button
+    /// previews fly out of its cards to theirs (`flyOutOfButton`); one dragged up is in the row already.
+    func settleSwitcher(_ switcher: TabSwitcherView, outOfButton: Bool = false) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         SyncedSidebar.readAhead()
         offerSyncCard(in: switcher)
+        let buttonCards = outOfButton ? tabButtonCards() : []
+        // The cards in a wave from the right, the others rising from under the screen when opened from the button; the
+        // strip under the page and the bar all at once.
+        switcher.settleInWave(on: MobileMotion.tabRowSettle, rising: outOfButton, flying: Set(buttonCards.map(\.tab)))
         UIView.animate(spring: MobileMotion.tabRowSettle) {
-            switcher.expansion = 0
             switcher.setBottomFill(nil, alpha: 0)
-            switcher.layoutIfNeeded()
             self.bar.mode = .tabs
             self.layoutChrome()
             self.bar.layoutIfNeeded()
         }
+        // Laid out in the animation, the row's cards are where they will rest.
+        flyOutOfButton(buttonCards, to: switcher)
     }
 
     /// Back from a row that was only peeked at: the card grows into its page again.
@@ -1723,11 +1744,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // A page already in memory has its content to show; a new one may be blank for a moment,
         // so it grows under its picture (`MobileTabCarousel.growth`).
         let inMemory = store.existingPage(id) != nil
+        // Picked from further back, the tab goes to the row's end (#647).
+        let moves = store.switcherTabs.last?.id != id
         store.bringToFront(id)
         guard let tab = store.selected else { return }
         show(tab)
         warmPage = nil
-        closeSwitcher(switcher, growing: id, pageInMemory: inMemory)
+        closeSwitcher(switcher, growing: id, pageInMemory: inMemory, moves: moves)
     }
 
     /// A tap on the row's empty background goes back to the page that was on screen, not to the
@@ -1738,8 +1761,17 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     /// Grows `id`'s card back into the page, with the real page in it (`livePage`), and takes
-    /// the row away.
-    private func closeSwitcher(_ switcher: TabSwitcherView, growing id: UUID, pageInMemory: Bool) {
+    /// the row away. The tab button comes back with it (`MobileTabStackFlight.close`): with the
+    /// cards of the tabs it previews flying in from the row, or, when the tab `moves` to the row's
+    /// end, rising from the screen's edge with its new preview.
+    private func closeSwitcher(_ switcher: TabSwitcherView, growing id: UUID, pageInMemory: Bool, moves: Bool = false) {
+        tabStackFlight?.finish()
+        refreshTabStack()
+        var rowCards: [(tab: UUID, slot: TabStackButton.Slot, look: TabCardLook)] = []
+        switch MobileTabStackFlight.close(grownTabMoves: moves) {
+        case .cardsFlyIn: rowCards = previewCards(in: switcher)
+        case .buttonRises: raiseTabButton()
+        }
         switcher.expandedID = id
         switcher.isUserInteractionEnabled = false
         let live = livePage(in: switcher, for: id, pageInMemory: pageInMemory)
@@ -1782,6 +1814,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // row's backdrop down to the screen's edge: the strip below the page stays out of it
         // (`setBottomFill`), as solid page colour it showed light under the home indicator
         // through a slab still coming in. The page is under the bar once the card lands.
+        // Laid out in the animation, the tab button is where it will rest.
+        flyIntoButton(rowCards)
         bar.fadeSlabIn(over: MobileTabCarousel.slabFade(handOver: handOver))
         growTraceView.accessibilityValue = (bar.pageIsLight ? "light" : "dark") + (bar.materialFaded ? " faded" : " at once")
             + (bar.slabFading && !switcher.bottomFillShows ? ", slab fading in" : ", slab whole")

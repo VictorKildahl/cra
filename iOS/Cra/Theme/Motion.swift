@@ -17,9 +17,25 @@ extension UIView {
         animator.startAnimation()
         return animator
     }
+
+    /// Animates with one of `MobileMotion`'s springs after `delay`: the views take their new values at once and hold
+    /// their old look until the spring sets off, so a layout pass meanwhile cannot jump them there early.
+    static func animate(spring: MobileMotion.Spring, delay: TimeInterval, animations: @escaping () -> Void) {
+        animate(springDuration: spring.response, bounce: max(0, 1 - spring.dampingRatio), initialSpringVelocity: 0,
+                delay: delay, options: [.allowUserInteraction], animations: animations)
+    }
 }
 
 extension UIView {
+    /// Puts the view at `pose` (`MobileTabStackFlight.Pose`): its size and centre, then its lean.
+    /// A frame set through a rotation would be the rotated bounding box, so it is never set.
+    func setPose(_ pose: MobileTabStackFlight.Pose) {
+        transform = .identity
+        bounds = CGRect(origin: .zero, size: pose.frame.size)
+        center = CGPoint(x: pose.frame.midX, y: pose.frame.midY)
+        transform = CGAffineTransform(rotationAngle: pose.angle)
+    }
+
     /// Plays a flick's landing worked out ahead (`MobileMotion.FlickLanding.frames`) on the
     /// render server, so it stays smooth while the app is busy showing the page that arrives.
     /// The view is laid out at its full size and drawn smaller; `corner` is how round it looks at

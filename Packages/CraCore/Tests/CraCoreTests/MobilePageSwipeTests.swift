@@ -394,6 +394,47 @@ struct MobilePageSwipeTests {
         #expect(abs(page - magnet.held(40)) < 1)
     }
 
+    /// Once the magnet has let go, it turns with the finger: half its way back from the furthest the finger came
+    /// holds the page again, and half its way on from the nearest it came back to lets it go again, as often as the
+    /// finger goes back and forth, until it lifts (asked for on Nov 29: 100 pt on, 50 back, 50 on).
+    @Test func onceLetGoTheMagnetTurnsWithTheFinger() {
+        var magnet = MobilePageSwipe.magnet(for: .closingTab)
+        let full = magnet.letGoFinger, half = full / 2
+        #expect(!magnet.step(distance: half + 10, dt: 1 / 60).letGoNow, "the first time, half way isn't enough")
+        #expect(magnet.step(distance: full + 1, dt: 1 / 60).letGoNow)
+        // On to 200, then back: still let go just short of half the way back from there.
+        _ = magnet.step(distance: 200, dt: 1 / 60)
+        _ = magnet.step(distance: 200 - half + 1, dt: 1 / 60)
+        #expect(!magnet.holds)
+        // Half the way back from 200: held again, far from where the swipe started.
+        _ = magnet.step(distance: 200 - half - 1, dt: 1 / 60)
+        #expect(magnet.holds)
+        // Back to 120, then on: let go again half the way on from there.
+        _ = magnet.step(distance: 120, dt: 1 / 60)
+        #expect(!magnet.step(distance: 120 + half - 1, dt: 1 / 60).letGoNow)
+        #expect(magnet.step(distance: 120 + half + 1, dt: 1 / 60).letGoNow)
+        // And so on.
+        var at = 120 + half + 1
+        for _ in 0..<3 {
+            at -= half + 2
+            _ = magnet.step(distance: at, dt: 1 / 60)
+            #expect(magnet.holds)
+            at += half + 2
+            #expect(magnet.step(distance: at, dt: 1 / 60).letGoNow)
+        }
+        // Along the bar too, with its own shorter way.
+        var bar = MobilePageSwipe.magnet(for: .newerTab)
+        #expect(bar.step(distance: 150, dt: 1 / 60).letGoNow)
+        _ = bar.step(distance: 150 - bar.letGoFinger / 2 - 1, dt: 1 / 60)
+        #expect(bar.holds)
+        // Back keeps its way: held again under 0.6 of it, let go again only all the way on.
+        var back = MobilePageSwipe.magnet(for: .back)
+        #expect(back.step(distance: back.letGoFinger + 1, dt: 1 / 60).letGoNow)
+        _ = back.step(distance: back.letGoFinger * 0.6 - 1, dt: 1 / 60)
+        #expect(back.holds)
+        #expect(!back.step(distance: back.letGoFinger - 1, dt: 1 / 60).letGoNow)
+    }
+
     /// Let go short of closing, the cards go back the way they came out, on the same spring: Arc Search's page card came
     /// back .20, .47, .69, .83 and .93 of the way at frames 2, 4, 6, 8 and 10 after letting go.
     @Test func theCardsGoBackTheWayTheyCameOut() {
