@@ -691,7 +691,7 @@
 #370   Tests/Scenarios/swipe-back.scenario  f12e84f3acbe
 #371   Packages/CraCore/Tests/CraCoreTests/PermissionAskTests.swift::aPromptWhoseTabGoesBehindStepsAside  8624c170530d
 #371   Tests/BrowserManagerLifecycleTests.swift::permissionPopoverStepsAsideCase  de5396486ef4
-#371   Tests/Scenarios/permission-card.scenario  9ae102316834
+#371   Tests/Scenarios/permission-card.scenario  d076698da3d8
 #373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aLinkClickedWithOptionCommandOpensOneWhenTheSwitchIsOn  321009d2af63
 #373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::onlyAClickInThisPageJustNowCounts  28d9c5ecab0f
 #373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::onlyPagesATabCanShowOpenOne  4f0de1686b25
@@ -2027,6 +2027,8 @@
 #926   Tests/Scenarios/drop-text-search.scenario  562d6e4cfee8
 #939   Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::aPinchZoomsAPageThatForbidsIt  693ff765019b
 #939   iOS/CraUITests/PageGestureTests.swift::testAPinchZoomsAPageThatForbidsZooming  36bc8956ffcd
+#943   Packages/CraCore/Tests/CraCoreTests/PermissionPromptTests.swift::thePopoverAsksArcsQuestion  a44d95cbe707
+#943   Tests/Scenarios/permission-card.scenario  d076698da3d8
 #947   Tests/Scenarios/page-first-click.scenario  eb7dfd91f94c
 #948   iOS/CraUITests/SearchFieldTests.swift::testTypedTextStandsOutFromTheField  295e0a5872f4
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::googleAIModeHasNoBrowseSwitch  078b9e4aaac0
@@ -2091,7 +2093,7 @@ web-page-fullscreen-keyboard-lock Packages/CraCore/Tests/CraCoreTests/ExclusiveA
 web-page-fullscreen-keyboard-lock Tests/Scenarios/page-fullscreen-keyboard-lock.scenario  3838749eff86
 web-page-hung Tests/Scenarios/page-hung.scenario  6898b10a3250
 web-page-payment Tests/Scenarios/page-payment.scenario  45bf03c08871
-web-page-permission-prompts Tests/Scenarios/page-permission-prompts.scenario  178769e3e2b2
+web-page-permission-prompts Tests/Scenarios/page-permission-prompts.scenario  7a1b1e53317f
 web-page-pointer-lock Tests/Scenarios/page-pointer-lock.scenario  fdf6e8a0b096
 web-page-popup-closes Tests/Scenarios/page-popup-closes.scenario  02d1ef71e3da
 web-page-pre-frame-canvas Tests/Scenarios/page-pre-frame-canvas.scenario  5ab409a44c04
