@@ -111,6 +111,10 @@ final class PaneToolbarView: NSView {
         placeholderLabel.stringValue = "Search or Enter URL…"
         urlButton.action = { [weak self] in self?.editURL() }
         urlButton.onCopy = { [weak self] in self?.copyURL() }
+        urlButton.onSiteControls = { [weak self] in
+            guard let self else { return }
+            if let pane = self.paneTabID { self.actions.paneExtensionsMenu(pane) } else { self.actions.showExtensionsMenu() }
+        }
         urlButton.menuProvider = { [weak self] in self?.addressMenu() }
         urlButton.onCommit = { [weak self] typed in
             guard let self else { return }
@@ -312,6 +316,9 @@ final class PaneToolbarView: NSView {
     func extensionButtonFrameOnScreen(_ id: String) -> NSRect? { buttonFrameOnScreen("ext:" + id) }
 
     /// The sliders button (screen rect), for the Site Control Center opened from elsewhere (a toast's Why?).
+    /// cra://debug?developerGlyph: the developer bar's glyph pressed, and its name (#942).
+    func debugPressDeveloperGlyph() -> String { urlButton.debugPressDeveloperGlyph() }
+
     func siteControlsButtonFrameOnScreen() -> NSRect? { buttonFrameOnScreen("extensions") }
 
     /// The leftmost button the keyboard can focus, for `cra://debug?toolbar=focus`.
@@ -933,6 +940,17 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     var action: () -> Void = {}
     /// The link glyph's own click (Copy Current URL) and the address's right-click menu.
     var onCopy: () -> Void = {}
+    /// A click on the developer bar's glyph (the lock, or "i" over http): the Site Control Center, as Arc's (#942, #944).
+    var onSiteControls: () -> Void = {}
+    /// The developer bar's glyph, by its SF Symbol name.
+    private(set) var developerGlyph = ""
+
+    /// cra://debug?developerGlyph: the glyph's name, after a click on it.
+    func debugPressDeveloperGlyph() -> String {
+        guard developer else { return "not a developer bar" }
+        onSiteControls()
+        return developerGlyph
+    }
     var menuProvider: (() -> NSMenu?)?
     /// Developer mode's in-place address field: the text Return submits, and editing starting/ending.
     var onCommit: (String) -> Void = { _ in }
@@ -972,10 +990,12 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         }
     }
     private var lead: CGFloat { showsCopy ? Self.pillStart : 0 }
-    private enum Region { case none, copy, address }
+    private enum Region { case none, copy, address, site }
     private var region = Region.none { didSet { if region != oldValue { refreshFill() } } }
     private let copyFill = NSView()
     private let addressFill = NSView()
+    /// The developer glyph's hover fill (#942).
+    private let siteFill = NSView()
     private static let copyBox: CGFloat = 24, pillStart: CGFloat = 20, textStart: CGFloat = 27, pillPad: CGFloat = 7
 
     override init(frame: NSRect) {
@@ -984,9 +1004,9 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerCurve = .continuous
-        for f in [copyFill, addressFill] {
+        for f in [copyFill, addressFill, siteFill] {
             f.wantsLayer = true
-            f.layer?.cornerRadius = 7
+            f.layer?.cornerRadius = f === siteFill ? 5 : 7
             f.layer?.cornerCurve = .continuous
             addSubview(f)
         }
@@ -1075,7 +1095,9 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         refreshFill()
         tip.text = url
         if developer {
-            icon.image = SidebarSymbols.image(url.hasPrefix("https://") ? "lock.fill" : "globe", size: 11, weight: .semibold)
+            // Arc: a lock over https, an "i" over anything else (#944).
+            developerGlyph = url.hasPrefix("https://") ? "lock.fill" : "info"
+            icon.image = SidebarSymbols.image(developerGlyph, size: 11, weight: .semibold)
             icon.contentTintColor = fgDim
             label.attributedStringValue = NSAttributedString(string: url, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: fg])
         } else {
@@ -1114,6 +1136,9 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         let iconW = iconWidth
         let gap: CGFloat = developer ? 12 : 7
         icon.frame = NSRect(x: pad, y: 0, width: iconW, height: h)
+        // The glyph's own button in developer mode: a 22 pt box round it.
+        siteFill.isHidden = !developer
+        siteFill.frame = NSRect(x: pad + iconW / 2 - 11, y: (h - 22) / 2, width: 22, height: 22)
         let lh = label.intrinsicContentSize.height
         let lx = pad + iconW + gap
         label.frame = NSRect(x: lx - SidebarText.inset, y: (h - lh) / 2, width: max(0, bounds.width - lx - pad) + 2 * SidebarText.inset, height: lh)
@@ -1195,7 +1220,8 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     func controlTextDidEndEditing(_ obj: Notification) { endEditing(commit: false) }
 
     private func refreshFill() {
-        layer?.backgroundColor = (!split && region != .none ? hover : .clear).cgColor
+        layer?.backgroundColor = (!split && (region == .address || (!developer && region != .none)) ? hover : .clear).cgColor
+        siteFill.layer?.backgroundColor = (developer && region == .site ? hover : .clear).cgColor
         copyFill.layer?.backgroundColor = (split && region == .copy ? copyHover : .clear).cgColor
         addressFill.layer?.backgroundColor = (split && region == .address ? hover : .clear).cgColor
     }
@@ -1203,6 +1229,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     private func region(at event: NSEvent) -> Region {
         let p = convert(event.locationInWindow, from: nil)
         guard bounds.contains(p) else { return .none }
+        if developer && !siteFill.isHidden && siteFill.frame.contains(p) { return .site }
         return split && p.x < lead ? .copy : .address
     }
 
@@ -1228,6 +1255,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         switch region(at: event) {
         case .copy: copyFromGlyph()
         case .address: action()
+        case .site: onSiteControls()
         case .none: break
         }
     }
