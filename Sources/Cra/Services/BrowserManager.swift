@@ -2193,9 +2193,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     /// The space Air Traffic Control sends a link from `source`'s page to (#868), nil where it opens in
-    /// `source`'s own: no route, or a page in an incognito or Blank Window.
-    func linkRouteSpace(_ url: String, from source: UUID?) -> UUID? {
-        let space = source.flatMap { store.spaceID(ofItem: $0) } ?? store.focusedSpaceID(window: windowID)
+    /// `source`'s own: no route, or a page in an incognito or Blank Window. `sourceSpace` is the space
+    /// `source` is in; nil reads it now (`openLinkTab`'s `sourceSpace` says when that is too late).
+    func linkRouteSpace(_ url: String, from source: UUID?, sourceSpace: UUID? = nil) -> UUID? {
+        let space = sourceSpace ?? source.flatMap { store.spaceID(ofItem: $0) } ?? store.focusedSpaceID(window: windowID)
         let incognito = source.flatMap { runtimes[$0]?.browser.isIncognito ?? store.isIncognito(item: $0) } ?? false
         let standalone = incognito || store.isStandalone(window: windowID) || store.isStandalone(space: space)
         return store.settings.space(forLinkURL: url, currentSpaceID: space, isStandalone: standalone,
@@ -2206,15 +2207,18 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Today tab in `source`'s space, else the window's (or an ATC space route, #868).
     /// `afterEarlierLinks` places it below `source` after the tabs `source` opened before, as for
     /// the blocked pop-ups opened together (BlockedPopups.openings); nil does that for a tab behind
-    /// the page with "Open background tabs below the current tab" on (#532).
-    func openLinkTab(_ url: String, from source: UUID?, inBackground background: Bool, afterEarlierLinks: Bool? = nil) {
+    /// the page with "Open background tabs below the current tab" on (#532). `sourceSpace` is the space
+    /// `source` is in, read before tabs opened together with this one moved the window: a favorite shared
+    /// by every space (#154) is in the window's space. Nil reads it now.
+    func openLinkTab(_ url: String, from source: UUID?, inBackground background: Bool, afterEarlierLinks: Bool? = nil,
+                     sourceSpace: UUID? = nil) {
         // cra:// is Cra's scripting scheme (DevTools Protocol, key presses); a page must not drive it.
         if url.lowercased().hasPrefix("cra:") { return }
-        let sourceSpace = source.flatMap { store.spaceID(ofItem: $0) }
+        let sourceSpace = sourceSpace ?? source.flatMap { store.spaceID(ofItem: $0) }
         let effectiveSourceSpace = sourceSpace ?? store.focusedSpaceID(window: windowID)
         let sourceIncognito = source.flatMap { runtimes[$0]?.browser.isIncognito ?? store.isIncognito(item: $0) } ?? false
         let standalone = sourceIncognito || store.isStandalone(window: windowID) || store.isStandalone(space: effectiveSourceSpace)
-        if let targetSpace = linkRouteSpace(url, from: source) {
+        if let targetSpace = linkRouteSpace(url, from: source, sourceSpace: effectiveSourceSpace) {
             let tab = store.createTab(url: url, in: targetSpace, select: !background,
                                       parent: nil, index: nil, window: windowID, referrer: source)
             if background {

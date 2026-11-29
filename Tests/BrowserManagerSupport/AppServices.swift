@@ -113,7 +113,9 @@ enum TestRoot { case today }
     func profileDirectoryName(item: UUID) -> String { "Default" }
     func profileID(item: UUID) -> UUID? { nil }
     var itemSpaces: [UUID: UUID] = [:]
-    func spaceID(ofItem id: UUID) -> UUID? { itemSpaces[id] }
+    /// Favorites every space shares (#154): as SidebarStore's, one is in the window's space.
+    var sharedFavoriteItems: Set<UUID> = []
+    func spaceID(ofItem id: UUID) -> UUID? { sharedFavoriteItems.contains(id) ? focusedSpace : itemSpaces[id] }
     var selectedTabPerSpace: [UUID: UUID] = [:]
     func splitContaining(_ id: UUID) -> TestItem? {
         guard let p = items[id]?.parentID, let parent = items[p], parent.isSplit else { return nil }
