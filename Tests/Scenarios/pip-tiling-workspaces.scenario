@@ -1,0 +1,33 @@
+# Arc's Picture in Picture came along when AeroSpace showed another workspace; Cra's stayed behind on the one it
+# opened on (live, 29 Nov 2026). AeroSpace keeps a window whose accessibility subrole is AXStandardWindow, AXDialog or
+# AXFloatingWindow in its workspace and hides it with it; anything else is a popup it leaves on screen everywhere
+# (isWindowHeuristicOld in Sources/AppBundle/model/AxUiElementWindowType.swift, AeroSpace commit 6dde91ba). Chromium's
+# Picture in Picture windows answered AXStandardWindow. CI has no AeroSpace, so this pins what accessibility answers,
+# by attribute name as AeroSpace asks and by the getter: both kinds of Picture in Picture window answer
+# AXSystemFloatingWindow and keep their title and contents for VoiceOver, and the browser window is still a standard
+# window.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 2
+# Google Meet's kind: a Document Picture in Picture window.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"documentPictureInPicture.requestWindow({width:400,height:240}).then(w=>{window.__d=w;w.document.body.append(document.getElementById('v'));return 'docpip:open'})","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"docpip:open"
+wait 2
+cra://debug?pipAx=document
+expect-log pip accessibility document: .*document=AXSystemFloatingWindow getter=AXSystemFloatingWindow title="Video fixture" children=[1-9]
+expect-log pip accessibility document: .*main=AXStandardWindow getter=AXStandardWindow
+
+# A video's, once the Document one is closed.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__d.close();'docpip:closed'","returnByValue":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"docpip:closed"
+cra://open?url=file://${FIXTURES}/Pages/video.html?n=video
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').requestPictureInPicture().then(()=>'pip:open')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:open"
+wait 2
+cra://debug?pip=video
+expect-log Cra pip video: windows=1
+cra://debug?pipAx=video
+expect-log pip accessibility video: .*video=AXSystemFloatingWindow getter=AXSystemFloatingWindow title="Picture-in-Picture" children=[1-9]
+expect-log pip accessibility video: .*main=AXStandardWindow getter=AXStandardWindow
