@@ -25,7 +25,8 @@ public enum TypedURL {
     }
 
     public static func fromInput(_ s: String, home: String = NSHomeDirectory()) -> String {
-        let t = s.trimmingCharacters(in: .whitespaces)
+        // cra://settings is Chromium's chrome://settings, as Arc's arc:// is (#944).
+        let t = ChromePageAddress.typed(s.trimmingCharacters(in: .whitespaces))
         if isFilePath(t) {
             let path = t.hasPrefix("~") ? home + t.dropFirst() : t
             return URL(fileURLWithPath: path, isDirectory: path.hasSuffix("/")).absoluteString

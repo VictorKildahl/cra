@@ -322,6 +322,18 @@ final class PaneToolbarView: NSView {
     /// cra://debug?developerGlyph: the developer bar's glyph pressed, and its name (#942).
     func debugPressDeveloperGlyph() -> String { urlButton.debugPressDeveloperGlyph() }
 
+    /// Scenarios (#944): the symbol on the bar's extensions button, and that button pressed.
+    var debugExtensionsSymbol: String { buttons["extensions"]?.debugSymbol ?? "none" }
+    /// The extensions pinned on this bar, by id, in order.
+    var debugPinnedExtensionIDs: [String] {
+        right.compactMap { v in buttons.first { $0.key.hasPrefix("ext:") && $0.value === v && !v.isHidden }?.key.dropFirst(4).description }
+    }
+    func debugPressExtensions() -> Bool {
+        guard let b = buttons["extensions"] else { return false }
+        b.action()
+        return true
+    }
+
     func siteControlsButtonFrameOnScreen() -> NSRect? { buttonFrameOnScreen("extensions") }
 
     /// The leftmost button the keyboard can focus, for `cra://debug?toolbar=focus`.
@@ -467,6 +479,12 @@ final class PaneToolbarView: NSView {
                              help: "Translation Options", width: rightBox, iconSize: 16) { bar in
                     guard let tab else { return }
                     bar.actions.showTranslate(tab, bar.buttonFrameOnScreen("translate"))
+                }
+            case .extensions where m.kind == .developer:
+                // Arc's developer bar has its puzzle piece here, for the Extensions popover; the Site Control Center
+                // hangs from the address glyph instead (#944).
+                return glyph("extensions", DeveloperExtensionsList.symbol, help: "Extensions", width: rightBox, iconSize: 16) { bar in
+                    bar.actions.showDeveloperExtensions(bar.paneTabID, bar.buttonFrameOnScreen("extensions"))
                 }
             case .extensions:
                 return glyph("extensions", "slider.horizontal.2.square", help: "Extensions", width: rightBox, iconSize: 16) {
@@ -797,6 +815,8 @@ final class ToolbarGlyphButton: NSView {
     private var turnsOnPress = false
     private var hovering = false { didSet { if hovering != oldValue { refreshFill() } } }
     private var shown: (String?, NSImage?, CGFloat, NSColor, Bool)?
+    /// The symbol it shows, for scenarios.
+    var debugSymbol: String { shown?.0 ?? "-" }
     private var hover = NSColor.white.withAlphaComponent(0.1)
     private var iconBox: NSSize?
     var cornerRadius: CGFloat = 7 { didSet { layer?.cornerRadius = cornerRadius } }

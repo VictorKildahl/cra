@@ -83,7 +83,8 @@ final class SuggestionEngine {
     /// Window's own target (#316); nil, the focused space.
     func suggestions(for rawQuery: String, mode: CommandBarMode, currentTabID: UUID?, spaceShown: UUID? = nil, folderSpace: UUID? = nil) -> SuggestionResult {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
-        let q = query.lowercased()
+        // A typed chrome:// finds Chromium's pages, which show as cra:// (#944).
+        let q = ChromePageAddress.query(query.lowercased())
         var result = SuggestionResult(query: query)
         barProfile = profile(spaceShown: spaceShown)
         if q.isEmpty {
@@ -191,7 +192,8 @@ final class SuggestionEngine {
     /// the one in front, and nothing from history, the archive or the network.
     func suggestions(for rawQuery: String, inTabsOf spaceID: UUID, currentTabID: UUID?) -> SuggestionResult {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
-        let q = query.lowercased()
+        // A typed chrome:// finds Chromium's pages, which show as cra:// (#944).
+        let q = ChromePageAddress.query(query.lowercased())
         var result = SuggestionResult(query: query)
         let tabs = store.visibleTabs(in: spaceID).filter { $0.id != currentTabID && $0.tab != nil }
         let byID = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -210,7 +212,8 @@ final class SuggestionEngine {
     /// switches and moves, the most used first, narrowed by what is typed.
     func suggestions(forActionsMatching rawQuery: String, currentTabID: UUID?, spaceShown: UUID? = nil) -> SuggestionResult {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
-        let q = query.lowercased()
+        // A typed chrome:// finds Chromium's pages, which show as cra:// (#944).
+        let q = ChromePageAddress.query(query.lowercased())
         var result = SuggestionResult(query: query)
         let rows = actionRows(q, currentTabID: currentTabID, spaceShown: spaceShown).filter { row in
             if case .command(let id) = row.suggestion.kind { return ActionSearchScope.lists(actionID: id) }
@@ -407,10 +410,19 @@ final class SuggestionEngine {
         let space = store.focusedSpaceID
         let profile = store.profilePath(space: space)
         let keywords = SearchEngines.shared.keywords(profilePath: profile)
+        // A profile that never picked how keyword shortcuts start takes Arc's Tab alone as the bar opens (#944).
+        _ = SearchEngines.shared.spaceTriggers(profilePath: profile)
         let fallback = SearchEngines.shared.defaultEngine(profilePath: profile, legacy: store.settings.searchEngine)
         let read = (ChromiumSearchEngine.forSpace(keyword: store.space(space)?.searchEngine, default: fallback, among: keywords), keywords)
         enginesRead = read
         return read
+    }
+
+    /// The engine whose keyword `before` is, when Space typed after it should scope the bar to it (#944): Chromium's
+    /// keyword shortcuts take Space as well as Tab unless the profile's settings page says Tab alone.
+    func spaceScope(before: String, after: String, typed: Bool) -> SiteSearch? {
+        let triggers = SearchEngines.shared.spaceTriggers(profilePath: store.profilePath(space: store.focusedSpaceID))
+        return SiteSearch.spaceMatch(before: before, after: after, typed: typed, keywords: engines.keywords, spaceTriggers: triggers)
     }
 
     /// Where typed text that isn't an address is searched.
@@ -776,7 +788,8 @@ final class SuggestionEngine {
     // MARK: Formatting
 
     nonisolated static func humanURL(_ url: String) -> String {
-        var s = url
+        // Chromium's pages read cra://, as Arc's read arc:// (#944).
+        var s = ChromePageAddress.display(url)
         for p in ["https://www.", "http://www.", "https://", "http://"] where s.hasPrefix(p) { s = String(s.dropFirst(p.count)); break }
         if s.hasSuffix("/") { s.removeLast() }
         if s.count > 70 { s = String(s.prefix(67)) + "…" }

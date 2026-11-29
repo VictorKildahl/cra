@@ -592,6 +592,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             self.focusPaneNow(pane)
             self.sidebarActions.runExtension(id)
         }
+        sidebarActions.showDeveloperExtensions = { [weak self] pane, anchor in
+            if let pane { self?.focusPaneNow(pane) }
+            self?.showDeveloperExtensions(from: anchor)
+        }
         sidebarActions.paneExtensionsMenu = { [weak self] pane in
             self?.focusPaneNow(pane)
             self?.showToolbarExtensionsMenu()
@@ -4685,6 +4689,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     // MARK: Extensions
 
     private let siteControlCenter = SiteControlCenterPopover()
+    let developerExtensions = DeveloperExtensionsPopover()
     let translatePopover = TranslatePopover()
 
     /// Arc's translate popover (#310) under the button that was pressed (screen rect): the
@@ -4956,6 +4961,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         showToolbarExtensionsMenu(from: button, inToolbar: false)
     }
 
+    /// Arc's Extensions popover from the developer bar's puzzle piece (#944): the page's profile and its extensions.
+    private func showDeveloperExtensions(from anchor: NSRect?) {
+        guard let window, let content = window.contentView, let anchor else { return }
+        ExtensionStore.shared.reload()
+        let rect = content.convert(window.convertFromScreen(anchor), from: nil)
+        let profileID = selectedTabID.flatMap { id in
+            store.profileList(ofItem: id)?.profileID ?? store.spaceID(ofItem: id).flatMap { store.spaces[$0]?.profileID }
+        } ?? store.spaces[focusedSpaceID]?.profileID
+        developerExtensions.show(relativeTo: rect, of: content, profile: profileDirectoryName, profileName: store.profileName(profileID),
+                                 incognito: pageIsIncognito, tab: selectedTabID, dark: SystemAppearance.shared.isDark,
+                                 run: { [weak self] id in self?.runExtensionAction(id) })
+    }
+
     private func showToolbarExtensionsMenu(from anchor: NSRect? = nil, inToolbar: Bool = false) {
         // Decided now, while the click is the current event: the page is asked a question below.
         if siteControlCenter.closesInstead() { return }
@@ -5108,6 +5126,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// scope, "state" only reads; then logs "command bar scope <step>: <scope name or none>, fill <#RRGGBB
     /// or default>, panel <#RRGGBB at alpha>" (the tint over the material, #502) once the bar has drawn.
     func debugCommandBarScope(_ step: String) {
+        // space / pastedSpace: Space after the bar's text, typed or pasted (#944), then the scope and the field's text.
+        if step == "space" || step == "pastedSpace" {
+            let before = commandBar.fieldText
+            let entered = commandBar.enterScopeBySpace(before: before, after: before + " ", typed: step == "space")
+            if !entered { commandBar.update(query: before + " ", allowCompletion: false) }
+            CraLog.note("command bar \(step) after \"\(before)\": scope=\(commandBar.scope?.name ?? "none") field=\"\(entered ? commandBar.fieldText : before + " ")\"")
+            return
+        }
+        // field: what the bar's field shows (⌘L's address on a Chromium page reads cra://, #944).
+        if step == "field" {
+            CraLog.note("command bar field: \"\(commandBar.fieldText)\"")
+            return
+        }
+        if step == "leaveText" {
+            commandBar.leaveScope()
+            CraLog.note("command bar left the scope: scope=\(commandBar.scope?.name ?? "none") field=\"\(commandBar.fieldText)\"")
+            return
+        }
         if step == "enter" { _ = commandBar.enterScope() } else if step == "leave" { commandBar.leaveScope() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             guard let self else { return }
@@ -5571,7 +5607,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         // An empty split pane gets Arc's "Search or Enter URL…" bar; the result fills the pane.
         let fillingEmptyPane = selectedTab?.isEmptyTab == true
-        let prefill = mode == .editURL && !fillingEmptyPane ? selectedTab?.tab?.url : nil
+        // A Chromium page's address is shown as cra:// (#944); Return opens it again as chrome://.
+        let prefill = mode == .editURL && !fillingEmptyPane ? selectedTab?.tab.map { ChromePageAddress.display($0.url) } : nil
         let effectiveMode: CommandBarMode = (mode == .editURL && (selectedTab == nil || fillingEmptyPane)) ? .newTab : mode
         commandBarAnchor = fromSidebarAddress ? (shell.sidebarHost as? SidebarView)?.addressFrameOnScreen : nil
         commandBar.compact = commandBarAnchor != nil

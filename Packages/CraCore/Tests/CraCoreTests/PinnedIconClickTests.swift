@@ -30,4 +30,9 @@ struct PinnedIconClickTests {
         #expect(PinnedIconClick.action(clickCount: 1, onIcon: true, navigatedAway: false, command: false, previousWentBack: true) == .row)
         #expect(!PinnedIconClick.row.wentBack && !PinnedIconClick.nothing.wentBack)
     }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    func theBackToPinnedSubtitleSlidesAsFastAsArcs() {
+        #expect(PinnedIconClick.hoverSubtitleSlide == 0.1)
+    }
 }

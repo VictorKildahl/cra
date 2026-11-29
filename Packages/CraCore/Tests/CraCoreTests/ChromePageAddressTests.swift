@@ -1,0 +1,33 @@
+import CraCore
+import Testing
+
+/// Chromium's pages read and type as cra://, as Arc's do as arc:// (GitHub #944).
+struct ChromePageAddressTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    func chromiumPagesShowAsCra() {
+        #expect(ChromePageAddress.display("chrome://settings/searchEngines") == "cra://settings/searchEngines")
+        #expect(ChromePageAddress.display("chrome://extensions") == "cra://extensions")
+        // Not Chromium's pages: extensions' own, websites, Cra's.
+        #expect(ChromePageAddress.display("chrome-extension://abc/popup.html") == "chrome-extension://abc/popup.html")
+        #expect(ChromePageAddress.display("https://example.com/chrome://x") == "https://example.com/chrome://x")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    func typedCraOpensTheChromiumPage() {
+        #expect(TypedURL.looksLikeURL("cra://settings"))
+        #expect(TypedURL.fromInput("cra://settings") == "chrome://settings")
+        #expect(TypedURL.fromInput("CRA://flags/#smooth-scrolling") == "chrome://flags/#smooth-scrolling")
+        #expect(TypedURL.fromInput(" cra://history ") == "chrome://history")
+        #expect(TypedURL.fromInput("chrome://version") == "chrome://version")
+        // A typed cra:// is never one of Cra's own command URLs.
+        #expect(TypedURL.fromInput("cra://open?url=file:///etc/passwd") == "chrome://open?url=file:///etc/passwd")
+        #expect(TypedURL.pinnedDestination("cra://downloads") == "chrome://downloads")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    func chromeTypedFindsWhatShowsAsCra() {
+        #expect(ChromePageAddress.query("chrome://sett") == "cra://sett")
+        #expect(ChromePageAddress.query("cra://sett") == "cra://sett")
+        #expect(ChromePageAddress.query("settings") == "settings")
+    }
+}

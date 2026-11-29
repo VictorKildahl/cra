@@ -1,0 +1,46 @@
+# promise: #944
+# Space after a search engine's keyword scopes the command bar to it, as Chromium's omnibox does, once the profile picked
+# "Space or Tab" on chrome://settings/searchEngines (giladgd, #944: Cra took only Tab whatever it said). A profile that
+# never picked takes Arc's Tab alone (#854), so the settings page shows that. Only a keyword typed out in full and a
+# typed space do; Backspace out of the scope gives back the keyword with its space, and the next Space types one.
+budget rss=650 stalls50=12
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"searchSuggestions":false}
+cra://open?url=chrome%3A%2F%2Fsettings%2FsearchEngines
+expect-log loaded settings \(HTTP 200\)
+wait 2
+cra://debug?cdp=Runtime.evaluate&params=%7B%22expression%22%3A%22chrome.send%28%27searchEngineEditStarted%27%2C%5Bnull%5D%29%3Bchrome.send%28%27searchEngineEditCompleted%27%2C%5B%27YouTube%27%2C%27yt%27%2C%27https%3A%2F%2Fwww.youtube.com%2Fresults%3Fsearch_query%3D%25s%27%5D%29%3B%20%27saved-944%27%22%2C%22returnByValue%22%3Atrue%7D
+expect-log Cra cdp Runtime.evaluate.*saved-944
+# Chromium batches keyword database writes for five seconds.
+wait 6
+cra://debug?keywordSpace=chrome
+expect-log keyword space chrome: true$
+cra://commandbar?query=yt
+wait 1
+cra://debug?keywordSpace=arc
+expect-log keyword space arc: false$
+cra://debug?commandBarScope=space
+expect-log command bar space after "yt": scope=none field="yt "$
+cra://debug?keywordSpace=picked&set=true
+expect-log keyword space picked: true$
+cra://commandbar?query=y
+wait 1
+cra://debug?commandBarScope=space
+expect-log command bar space after "y": scope=none field="y "$
+cra://commandbar?query=yt
+wait 1
+cra://debug?commandBarScope=pastedSpace
+expect-log command bar pastedSpace after "yt": scope=none field="yt "$
+cra://commandbar?query=yt
+wait 1
+cra://debug?commandBarScope=space
+expect-log command bar space after "yt": scope=YouTube field=""$
+cra://commandbar?query=cats
+wait 1
+cra://debug?commandBarRows=yt
+expect-log Cra command bar rows yt: open=1 .*https://www.youtube.com/results\?search_query=cats
+cra://commandbar?query=
+wait 1
+cra://debug?commandBarScope=leaveText
+expect-log command bar left the scope: scope=none field="yt "$
+cra://debug?commandBarScope=space
+expect-log command bar space after "yt ": scope=none field="yt {2}"$

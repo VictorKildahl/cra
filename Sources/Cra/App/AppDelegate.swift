@@ -3593,6 +3593,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             if let step = dict["commandBarNotice"] { main.debugCommandBarNotice(step); return }
             if let step = dict["commandBarScope"] { main.debugCommandBarScope(step); return }
+            // keywordSpace=<label>[&set=true|false]: the Default profile's "Activate keyword shortcuts with" (Space or Tab is
+            // true), set as the settings page sets it, then as Chromium holds it (#944).
+            if let label = dict["keywordSpace"] {
+                if let v = dict["set"] { CraCEFRuntime.setPreference(SiteSearch.spaceTriggersPref, json: v, forProfile: nil) }
+                CraLog.note("keyword space \(label): \(CraCEFRuntime.preference(SiteSearch.spaceTriggersPref, forProfile: nil) ?? "not loaded")")
+                return
+            }
             // Arc's translate UI (#310): what shows, and a press on its parts.
             if let step = dict["translate"] { main.debugTranslate(step); return }
             // The n-th space icon's tip, without a pointer.
@@ -3623,6 +3630,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // developerGlyph=<label>: the focused pane's developer bar glyph (lock or "i") clicked, which opens the Site
             // Control Center as Arc's does (#942, #944).
+            // devExtensions=<label>[&press=1][&pin=<extension id>][&run=<extension id>]: the developer bar's puzzle piece and
+            // Arc's Extensions popover under it (#944): its symbol, the button pressed, a row's pin or the row pressed, then
+            // what the popover shows.
+            if let label = dict["devExtensions"] {
+                let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
+                var did = ""
+                if dict["press"] != nil { did += " pressed=\(bar?.debugPressExtensions() == true ? 1 : 0)" }
+                if let id = dict["pin"] { did += " pin=\(main.developerExtensions.debugPress(id, pin: true) ? 1 : 0)" }
+                if let id = dict["run"] { did += " run=\(main.developerExtensions.debugPress(id, pin: false) ? 1 : 0)" }
+                let readout = { [weak main] in
+                    let pins = (main?.shell.focusedCard?.toolbarHost as? PaneToolbarView)?.debugPinnedExtensionIDs.joined(separator: ",") ?? "-"
+                    CraLog.note("dev extensions \(label):\(did) symbol=\(bar?.debugExtensionsSymbol ?? "no bar") "
+                        + "popover=\(main?.developerExtensions.debugReadout ?? "-") barPins=\(pins.isEmpty ? "none" : pins)")
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: readout)
+                return
+            }
             if let label = dict["developerGlyph"] {
                 let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
                 CraLog.note("developer glyph \(label): \(bar?.debugPressDeveloperGlyph() ?? "no bar")")
