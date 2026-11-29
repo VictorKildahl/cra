@@ -1,0 +1,53 @@
+diff --git a/chrome/browser/ui/views/BUILD.gn b/chrome/browser/ui/views/BUILD.gn
+--- a/chrome/browser/ui/views/BUILD.gn
++++ b/chrome/browser/ui/views/BUILD.gn
+@@ -1057,4 +1057,17 @@
+     "//ui/strings:ui_strings",
+   ]
++  if (is_mac) {
++    sources += [
++      "//cra/page_dialog.h",
++      "//cra/page_dialog.mm",
++      "//cra/page_dialog_sheet.h",
++      "//cra/page_dialog_sheet.mm",
++    ]
++    deps += [
++      "//ui/gfx",
++      "//ui/views/controls/webview",
++    ]
++    frameworks = [ "AppKit.framework" ]
++  }
+ }
+
+diff --git a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc b/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
+--- a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
++++ b/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
+@@ -6,4 +6,5 @@
+
+ #include "base/functional/callback.h"
++#include "build/build_config.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/javascript_dialogs/javascript_tab_modal_dialog_manager_delegate_desktop.h"
+@@ -23,4 +24,10 @@
+ #include "ui/views/controls/textfield/textfield.h"
+ #include "ui/views/layout/fill_layout.h"
++
++#if BUILDFLAG(IS_MAC)
++#include "content/public/browser/web_contents.h"
++#include "cra/page_dialog.h"
++#include "ui/views/controls/webview/cra_hosted_page.h"
++#endif
+
+ JavaScriptTabModalDialogViewViews::~JavaScriptTabModalDialogViewViews() =
+@@ -176,4 +183,11 @@
+     content::JavaScriptDialogManager::DialogClosedCallback dialog_callback,
+     base::OnceClosure dialog_force_closed_callback) {
++#if BUILDFLAG(IS_MAC)
++  if (web_contents_->GetUserData(views::CraHostedPageKey())) {
++    return cra::ShowPageDialog(web_contents_, title, dialog_type, message_text,
++                               default_prompt_text, std::move(dialog_callback),
++                               std::move(dialog_force_closed_callback));
++  }
++#endif
+   return (new JavaScriptTabModalDialogViewViews(
+               web_contents_, alerting_web_contents, title, dialog_type,

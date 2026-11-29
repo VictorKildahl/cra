@@ -164,6 +164,9 @@ enum EaselFiles {
         if open[id]?.isEmpty == true { open[id] = nil }
     }
 
+    /// Every canvas open, for cra://debug?easelLives=.
+    static var allCanvases: [EaselCanvasView] { open.values.flatMap { $0.compactMap(\.canvas) } }
+
     /// Every canvas showing the easel, the one opened last at the end.
     static func canvases(for id: UUID) -> [EaselCanvasView] { open[id]?.compactMap(\.canvas) ?? [] }
 

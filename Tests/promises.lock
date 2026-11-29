@@ -1245,8 +1245,8 @@
 #574   Tests/Scenarios/page-device-chooser.scenario  d3857ab1ca1d
 #574   Tests/Scenarios/page-dialog-leave-site.scenario  a4d4559539af
 #574   Tests/Scenarios/page-dialog-sign-in.scenario  7b1b4f09dfa4
-#574   Tests/Scenarios/page-dialog-split.scenario  623e49b359e6
-#574   Tests/Scenarios/page-dialogs.scenario  b2a40bd093c2
+#574   Tests/Scenarios/page-dialog-split.scenario  76042b78025a
+#574   Tests/Scenarios/page-dialogs.scenario  a5ce52f7c9c6
 #574   Tests/Scenarios/page-pickers.scenario  7521785768d2
 #574   Tests/Scenarios/page-print-button.scenario  4095f14bad8f
 #574   Tests/Scenarios/page-save-password.scenario  ef5590d50ccd
@@ -1268,7 +1268,7 @@
 #580   Tests/EaselCanvasTests.swift::endlessCanvas  ec522fcfce5c
 #580   Tests/EaselCanvasTests.swift::longText  bb1d30ef94bc
 #580   Tests/EaselCanvasTests.swift::severalItems  a13b537a4e22
-#580   Tests/Scenarios/easel.scenario  a8fbcb61f325
+#580   Tests/Scenarios/easel.scenario  90c340e12021
 #581   Packages/CraCore/Tests/CraCoreTests/LittleWindowActivationTests.swift::onADesktopItActivatesCra  0bfeab8e26bd
 #581   Tests/Scenarios/little-window-activates-on-desktop.scenario  6eb6b160a296
 #581   Tests/Scenarios/little-window-mission-control.scenario  9c0af64b7751
@@ -1463,6 +1463,7 @@
 #636   Packages/CraCore/Tests/CraCoreTests/PageFullscreenWindowTests.swift::theUserLeavingFirstForgetsThePage  3d0074797d11
 #636   Tests/BrowserManagerLifecycleTests.swift::fullscreenTabClosedCase  590ed2927628
 #636   Tests/Scenarios/page-fullscreen-close-tab.scenario  f5f69eafd931
+#637   Tests/Scenarios/compact-tabs.scenario  c17708853d1d
 #640   Packages/CraCore/Tests/CraCoreTests/TabCustomIconTests.swift::eachPickHasAKeyOfItsOwnAndRemoveGoesBackToTheSite  37643c91b18a
 #640   Packages/CraCore/Tests/CraCoreTests/TabCustomIconTests.swift::onlyASymbolFollowsTheSpacesTheme  5b84d2a3275e
 #640   Tests/Scenarios/tab-change-icon-picker.scenario  0a38c05b5d12
@@ -1998,6 +1999,12 @@
 #896   Tests/Scenarios/downloads-tray-row-hover.scenario  489860ec98f8
 #897   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theWayToSyncNamesTheMacsSwitchWhereItIs  1daa34af0a9c
 #897   iOS/CraUITests/BrowserTests.swift::testWithoutSyncTheSpacesViewExplains  bec958d5e3ae
+#900   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::filePathsStaySearchesOnTheIPhone  276578e52b48
+#900   Packages/CraCore/Tests/CraCoreTests/SidebarAddressEditTests.swift::aFilePathLoadsInTheSidebarAddressField  989f6ad3bdd7
+#900   Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedPathTextIsSearchedNotOpened  ed27248650df
+#900   Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::filePathsAreAddresses  552c070881d6
+#900   Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::homePathsExpandAndOtherTextKeepsItsRule  27af44a87d5d
+#900   Tests/Scenarios/command-bar-file-path.scenario  d1303e8fa86c
 #905   Packages/CraCore/Tests/CraCoreTests/PasswordManagerPageTests.swift::opensOnTheSitesLogins  f9184a8bd615
 #905   Packages/CraCore/Tests/CraCoreTests/PasswordManagerPageTests.swift::otherwiseTheWholeList  46c09f5d8a0a
 #905   Tests/KeyBindingsTests.swift::openPasswordsKey  91ee4607ffe9
@@ -2029,6 +2036,7 @@
 #926   Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedTextSearchesForIt  6435defc3b6d
 #926   Tests/Scenarios/drop-text-search.scenario  562d6e4cfee8
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::segmentsAndOriginalDrawOnlyTheirFourRibbons  0f3eed8d7bc0
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::segmentsAndOriginalKeepTheirLightGradient  1c240a488992
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconGridTests.swift::theOriginalTileIsGiladsOnTheGrid  cc8e47185dbc
 #939   Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::aPinchZoomsAPageThatForbidsIt  693ff765019b
 #939   iOS/CraUITests/PageGestureTests.swift::testAPinchZoomsAPageThatForbidsZooming  36bc8956ffcd
@@ -2040,6 +2048,8 @@
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::googleAIModeHasNoBrowseSwitch  078b9e4aaac0
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::thePageHasScrollRoomForTheKeyboard  f2bd40077b2b
 #949   iOS/CraUITests/PageKeyboardTests.swift::testAnAppShellsComposerStaysAboveTheKeyboard  d40bfeee0f42
+#951   Tests/Scenarios/page-dialog-split.scenario  76042b78025a
+#951   Tests/Scenarios/page-dialogs.scenario  a5ce52f7c9c6
 #952   Packages/CraCore/Tests/CraCoreTests/MobileAppIconAssetsTests.swift::theAppsOwnIconIsTheMacsIconComposerFile  485ca5da9031
 #954   Packages/CraCore/Tests/CraCoreTests/BlankWindowTests.swift::aBlankWindowTakesTheProfileOfTheSpaceItCameFrom  089fc749b5ae
 #954   Tests/Scenarios/blank-window-profile.scenario  3955690f9049
@@ -2055,7 +2065,7 @@ crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileLoadFailur
 crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testARedirectToAnEmailAddressAsksFirstAndKeepsThePage  e51576186e09
 crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testATappedEmailOrPhoneLinkLeavesThePageAsItIs  4624193a89f0
 crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testATappedMessageLinkOpensMessages  f545b04da114
-crash-alert-tab-closed Tests/Scenarios/page-alert-tab-closed.scenario  57c0e6a2fa67
+crash-alert-tab-closed Tests/Scenarios/page-alert-tab-closed.scenario  d997ac9d59e2
 crash-alerts-helper-bare-launch Tests/Scenarios/alerts-helper-launched-bare.scenario  1d21ddcbfb65
 crash-allocator-zone-swap-race Tests/Scenarios/allocator-zone-swap-free.scenario  b527ac5fd685
 crash-clear-browsing-data-cancel Tests/Scenarios/clear-browsing-data-cancel.scenario  3b19c444be85
@@ -2105,7 +2115,7 @@ web-page-popup-closes Tests/Scenarios/page-popup-closes.scenario  02d1ef71e3da
 web-page-pre-frame-canvas Tests/Scenarios/page-pre-frame-canvas.scenario  5ab409a44c04
 web-page-print-frame Tests/Scenarios/page-print-frame.scenario  63cf39432113
 web-page-repost Tests/Scenarios/page-repost.scenario  78d802860dd4
-web-page-resize-window Tests/Scenarios/page-resize-window.scenario  ded4382ff8dc
+web-page-resize-window Tests/Scenarios/page-resize-window.scenario  28b465942377
 web-page-save-pickers Tests/Scenarios/page-save-pickers.scenario  5364ca11eee8
 web-page-share-picker Tests/Scenarios/page-share-picker.scenario  24eeea592355
 web-page-share-tab Tests/Scenarios/page-share-tab.scenario  df5fb132612d

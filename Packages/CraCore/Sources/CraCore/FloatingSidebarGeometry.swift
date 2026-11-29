@@ -15,6 +15,33 @@ public enum FloatingSidebarGeometry {
     /// GitHub #350, 1x frames): a 264 pt sidebar from x 5.5 to 269.5, its top at 5.5; 5 pt in full screen
     /// (10 Nov, #315). Cra's rested 8 pt in, so the reveal's swing uncovered the page left of it.
     public static let margin: CGFloat = 5
+    /// The floating sidebar's corner radius, Arc's.
+    public static let cornerRadius: CGFloat = 12
+
+    /// How far inside the window the floating sidebar rests at a page margin (Settings ▸ General ▸ Pages ▸
+    /// Margin, Ideas #366; not in Arc): Arc's `margin`, or the page card's own inset where that is nearer the
+    /// window's edge. It rested 5 pt in at every margin, so at a 4 pt one a 1 pt strip of the page showed
+    /// between the window's rim and the sidebar, left of it, above it and below it, and at 1 pt a 4 pt one.
+    /// Where the card fills the window (edge to edge, full screen with the sidebar hidden) it is Arc's 5 pt.
+    public static func rest(pageMargin: Double, fillsWindow: Bool) -> CGFloat {
+        fillsWindow ? margin : min(margin, CGFloat(PageMargin.clamped(pageMargin)))
+    }
+
+    /// The floating sidebar's corner radius over a page card `cardInset` in from the window's edges with
+    /// corners of `cardRadius`, the sidebar resting `rest` in. At a narrow margin the card's corners follow the
+    /// window's (`PageMargin.cardRadius`) and the sidebar stands on the card's edge, so its corner is the card's,
+    /// the two outlines one: Arc's 12 pt cut inside the card's 8 at a 4 pt margin in a 12 pt window corner and left
+    /// a wedge of the page in each corner, and in a 16 pt one (macOS 26) the card's are 15, 14 and 13 pt at 1, 2 and
+    /// 3 pt, where the squarer 12 reached up to 1.2 pt past them into the rim and at 1 pt past the window's own
+    /// outline, which cut it off. Inside the card's edge it is Arc's 12 pt, or less where the card's corner would
+    /// show round it: that stays under the sidebar's while their arcs' centres are no further apart than the radii
+    /// differ, (cardInset - rest) · (2 + √2) more than the card's, in whole points. A card that fills the window
+    /// has no corner there to cover.
+    public static func cornerRadius(rest: CGFloat, cardInset: CGFloat, cardRadius: CGFloat) -> CGFloat {
+        guard cardInset >= rest else { return cornerRadius }
+        guard cardInset > rest else { return cardRadius }
+        return min(cornerRadius, (cardRadius + (cardInset - rest) * (2 + 2.0.squareRoot())).rounded(.down))
+    }
     /// How far past the sidebar the pointer may go before it leaves. Arc 1.172.1 (120 fps, 9 Nov 2026,
     /// GitHub #293) keeps a 264 pt sidebar out until x ≈ 345, 81 pt past its width; Cra let go 32 pt past
     /// it, so a hand drifting off the sidebar's edge sent it away and back.

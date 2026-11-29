@@ -48,6 +48,7 @@ enum KeyBindingsTests {
 
         priorities(registry, file: file)
         openPasswordsKey(registry)
+        siteDataKey(registry)
 
         print("Key bindings: \(checks) checks, \(failures) failed")
         exit(failures == 0 ? 0 : 1)
@@ -61,6 +62,18 @@ enum KeyBindingsTests {
         expect(registry.action("openPasswords")?.shortcuts == [chord], "Open Passwords is ⌥⌘P")
         let others = registry.actions.filter { $0.id != "openPasswords" && $0.shortcuts.contains(chord) }.map(\.id)
         expect(others.isEmpty, "no other command is ⌥⌘P: \(others)")
+    }
+
+    /// Clear Site Data and Refresh has no key of its own, so it can't clash with a hyper-key setup, and takes
+    /// one from Settings ▸ Shortcuts like any other command (Discussion #518).
+    @MainActor
+    static func siteDataKey(_ registry: KeyBindingRegistry) {
+        expect(registry.action("clearSiteData")?.shortcuts == [], "Clear Site Data and Refresh has no default shortcut")
+        let chord = Shortcut("r", [.command, .option, .shift])
+        registry.setShortcuts([chord], for: "clearSiteData")
+        expect(registry.action("clearSiteData")?.shortcuts == [chord], "Clear Site Data and Refresh takes ⌥⇧⌘R when it's set")
+        registry.resetShortcuts(for: "clearSiteData")
+        expect(registry.action("clearSiteData")?.shortcuts == [], "and goes back to none on reset")
     }
 
     /// Who gets a shortcut's keys, Cra or the page (#374): today's split until the user picks, a pick

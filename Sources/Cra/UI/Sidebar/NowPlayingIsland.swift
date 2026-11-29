@@ -18,7 +18,7 @@ enum NowPlayingIslandMetrics {
     static let collapsedHeight: CGFloat = 30
     static let expandedHeight: CGFloat = 144
     /// A tab row's corners, at rest and open alike.
-    static let corner: CGFloat = CraMetrics.rowCorner
+    static var corner: CGFloat { CraMetrics.rowCorner }
     /// The artwork's, concentric with the card's at rest (10 − 4 pt in).
     static let coverCorner: CGFloat = 6
     static let cover: CGFloat = 22
@@ -40,6 +40,11 @@ enum NowPlayingIslandMetrics {
 @MainActor
 final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     private typealias M = NowPlayingIslandMetrics
+    private static let all = NSHashTable<NowPlayingIslandCardView>.weakObjects()
+
+    /// Settings ▸ Tabs ▸ "Compact tabs" changed (Discussions #637): a card on show takes the rows' new corner.
+    static func densityChanged() { for c in all.allObjects { c.needsLayout = true } }
+
     private let rest = NSView()
     private let restCover = NowPlayingCoverView(radius: M.coverCorner)
     private let line = NSTextField(labelWithString: "")
@@ -98,6 +103,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         trailing = button("forward.end.fill", 36, 17, "Next Track") { forward(.next) }
         volume = button("speaker.wave.3.fill", 28, 13, "Adjust Tab Volume") { forward(.toggleMute) }
         super.init(frame: .zero)
+        Self.all.add(self)
         forward = { [weak self] action in self?.act(action) }
         wantsLayer = true
         layer?.cornerRadius = M.corner
@@ -295,6 +301,8 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
 
     override func layout() {
         super.layout()
+        // Compact tabs (Discussions #637) changes the row's corner while the card shows.
+        if layer?.cornerRadius != M.corner { layer?.cornerRadius = M.corner }
         let w = bounds.width
         rest.frame = NSRect(x: 0, y: 0, width: w, height: M.collapsedHeight)
         restCover.frame = NSRect(x: M.coverInset, y: M.coverInset, width: M.cover, height: M.cover)

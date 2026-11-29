@@ -1706,6 +1706,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let v = dict["nowPlayingTint"].flatMap(NowPlayingTint.init(rawValue:)) { store.settings.nowPlayingTint = v; return }
             // nowPlayingStyle=arc|island: Settings ▸ Tabs ▸ "Player with artwork" switched (Discussion #761).
             if let v = dict["nowPlayingStyle"].flatMap(NowPlayingStyle.init(rawValue:)) { store.settings.nowPlayingStyle = v; return }
+            // sidebarDensity=arc|compact: Settings ▸ Tabs ▸ "Compact tabs" switched (Discussions #637).
+            if let v = dict["sidebarDensity"].flatMap(SidebarDensity.init(rawValue:)) { store.settings.sidebarDensity = v; return }
+            // sidebarRowMetrics=<label>: "sidebar rows <label>: row=<h> pitch=<p> corner=<r> tile=<w>x<h>", the shown
+            // list's tab rows and favorite tiles as drawn (Discussions #637).
+            if let label = dict["sidebarRowMetrics"] {
+                let rows = SpaceListView.debugRowMetrics(ui: main.sidebarUI) ?? "row=none"
+                let tiles = FavoritesGridView.debugTileMetrics(ui: main.sidebarUI) ?? "tile=none"
+                CraLog.note("sidebar rows \(label): \(rows) \(tiles)")
+                return
+            }
             // sidebarSide=left|right: Settings ▸ Sidebar on the right, as its switch sets it (#464).
             if let v = dict["sidebarSide"].flatMap(SidebarSide.init(rawValue:)) { store.settings.sidebarSide = v; return }
             if let v = dict["instantLinksFail"] {
@@ -1815,6 +1825,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let label = dict["captureOverlays"] {
                 let built = CaptureOverlay.built
                 CraLog.note("capture overlays \(label): shown=\(built.count) slowest=\(Int((built.slowest * 1000).rounded())) ms")
+                return
+            }
+            // easelThumbnails=<label>: "easel thumbnails <label>: drawn=<n> onMain=<n>", Library ▸ Easels' thumbnails drawn
+            // so far and how many of them on the main thread (none: EaselThumbnail draws on a queue of its own).
+            if let label = dict["easelThumbnails"] {
+                let c = EaselThumbnail.counts.withLock { $0 }
+                CraLog.note("easel thumbnails \(label): drawn=\(c.drawn) onMain=\(c.onMain)")
+                return
+            }
+            // easelLives=<label>: "easel lives <label>: running=<n> made=<n>", the live pages running on every open easel
+            // and how many were made this session (a page runs only while its easel is on screen).
+            if let label = dict["easelLives"] {
+                let running = EaselFiles.allCanvases.map(\.sheetView.liveCount).reduce(0, +)
+                CraLog.note("easel lives \(label): running=\(running) made=\(EaselLivePage.made)")
                 return
             }
             // easels=list: the easels Library ▸ Easels and the capture menu list, the latest edited first;
@@ -3426,7 +3450,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 NSLog("Cra nowPlaying%@ tint=%@ fill=%@", label, store.settings.nowPlayingTint.rawValue,
                       (main.shell.sidebarHost as? SidebarView)?.debugPlayerFill ?? "none")
                 // Tabs whose speaker shows, card or not: "Cra nowPlaying[<label>] sounding <host> uncontrollable=…" (#411).
-                for rt in main.browsers.runtimes.values where rt.browser.isAudible {
+                for rt in main.browsers.runtimes.values where rt.isAudible {
                     NSLog("Cra nowPlaying%@ sounding %@ uncontrollable=%d", label, CraLog.host(rt.browser.currentURL),
                           rt.browser.hasUncontrollableSound ? 1 : 0)
                 }

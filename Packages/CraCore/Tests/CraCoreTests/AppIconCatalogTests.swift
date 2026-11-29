@@ -66,6 +66,18 @@ struct AppIconCatalogTests {
         }
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func segmentsAndOriginalKeepTheirLightGradient() throws {
+        for name in ["AppIcon.icon", "app-icons/AppIcon-Original.icon"] {
+            let json = try Data(contentsOf: Self.root.appendingPathComponent("resources/\(name)/icon.json"))
+            let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
+            let fill = try #require(icon["fill"] as? [String: Any], "\(name) has no background")
+            let stops = try #require(fill["linear-gradient"] as? [String])
+            #expect(stops == ["gray:1.00000,1.00000", "display-p3:0.91373,0.91373,0.91373,1.00000"], "\(name)'s background is \(stops)")
+            let orientation = fill["orientation"] as? [String: [String: Double]]
+            #expect(orientation?["start"]?["y"] == 1 && orientation?["stop"]?["y"] == 0, "\(name)'s gradient runs top to bottom")
+        }
+    }
+
     private static func run(_ tool: String, _ arguments: String...) throws -> (status: Int32, output: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)

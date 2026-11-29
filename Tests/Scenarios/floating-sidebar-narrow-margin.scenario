@@ -1,0 +1,40 @@
+# The hidden sidebar comes out onto the page card's edge at a narrow page margin (Settings ▸ General ▸ Pages ▸
+# Margin, Ideas #366). It rested Arc's 5 pt inside the window whatever the margin, so at 4 pt a 1 pt strip of
+# the page showed between the window's rim and the sidebar, left of it, above it and below it, and at 1 pt a
+# 4 pt one. At Arc's 10 pt it rests where Arc's does.
+# Its corners are the card's there (the card's follow the window's at a narrow margin), not Arc's 12 pt cut
+# inside them, which left a wedge of the page in each corner, nor a squarer 12 pt where the card's are rounder
+# (a 16 pt window corner, macOS 26), which reached past them into the rim.
+# Readout: the card's insets and corner radius, how far inside the window's edge the floating sidebar rests,
+# then how far below its top, and its corner radius.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "pageMargin": 4}
+cra://open?url=${PAGE}?n=main
+expect-log GET \S*\?n=main
+wait 2
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowState=margin4
+expect-log window state margin4: main0 .* card=4,4,4,4 r([0-9]+) .* floating=left 4 shadow=0,0,0,0 top 4 r\1 onTop=
+cra://debug?floatingSidebar=0
+wait 1
+
+cra://debug?pageMarginSetting=1
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowState=margin1
+expect-log window state margin1: main0 .* card=1,1,1,1 r([0-9]+) .* floating=left 1 shadow=0,0,0,0 top 1 r\1 onTop=
+cra://debug?floatingSidebar=0
+wait 1
+
+cra://debug?pageMarginSetting=10
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowState=margin10
+expect-log window state margin10: main0 .* card=10,10,10,10 .* floating=left 5 shadow=0,0,0,0 top 5 r12 onTop=
+cra://debug?floatingSidebar=0
+wait 1

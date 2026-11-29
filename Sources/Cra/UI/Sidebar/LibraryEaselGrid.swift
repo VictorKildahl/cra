@@ -1,4 +1,6 @@
 import AppKit
+import ImageIO
+import os
 
 /// Library ▸ Easels as Arc 1.172.1 lays it out (Victor's Arc, 8 Nov 2026, 2x stills): the media
 /// grid's tiles, two to a row, each holding a light card (white 3 pt rim, 8 pt corners) with the
@@ -93,7 +95,11 @@ final class EaselTile: NSView {
         setAccessibilityLabel(title.stringValue)
         if e != entry {
             entry = e
-            picture.contents = EaselThumbnail.image(for: e.id, edited: e.edited)
+            picture.contents = EaselThumbnail.image(for: e.id, edited: e.edited) { [weak self] image in
+                // Still this easel, as it was: a tile reused for another shows that one's.
+                guard let self, self.entry == e else { return }
+                self.picture.contents = image
+            }
         }
         refresh()
         needsLayout = true
@@ -192,17 +198,51 @@ final class EaselTile: NSView {
     }
 }
 
-/// An easel drawn small for its Library card: what's on it, fitted in, dark on the light card.
+/// An easel drawn small for its Library card: what's on it, fitted in, dark on the light card. Drawn on a queue of its
+/// own, with each picture decoded at the size it's drawn: drawn by its layer on the main thread, decoding every
+/// capture whole, one easel took 30–65 ms there, and Library ▸ Easels redraws a tile whenever an easel changes, so a
+/// New Easel stalled Cra (the easel scenario's budget). A tile shows the picture once it's ready (`image(for:…)`).
 @MainActor
 enum EaselThumbnail {
-    private static var cache: [UUID: (Date, NSImage)] = [:]
+    private static var cache: [UUID: (Date, CGImage?)] = [:]
+    private static var waiting: [UUID: (edited: Date, done: [(CGImage?) -> Void])] = [:]
+    private static let queue = DispatchQueue(label: "app.cra.easel-thumbnails", qos: .userInitiated)
+    /// Thumbnails being drawn (tests wait for none).
+    private(set) static var pending = 0
+    /// Every thumbnail drawn, and those drawn on the main thread, for cra://debug?easelThumbnails= (the easel
+    /// scenario expects none there).
+    static let counts = OSAllocatedUnfairLock(initialState: (drawn: 0, onMain: 0))
 
-    static func image(for id: UUID, edited: Date) -> NSImage? {
+    /// The easel's thumbnail when it's drawn already (nil for an empty easel); otherwise nil now and `ready` later,
+    /// on the main thread, with the picture.
+    static func image(for id: UUID, edited: Date, ready: @escaping (CGImage?) -> Void) -> CGImage? {
         if let (d, img) = cache[id], d == edited { return img }
+        if let w = waiting[id], w.edited == edited { waiting[id]?.done.append(ready); return nil }
         let easel = EaselFiles.load(id)
         // A picture set as the easel's thumbnail stands for it on its own.
         let items = easel.thumbnailItem.map { [$0] } ?? easel.items
-        guard !items.isEmpty else { cache[id] = (edited, NSImage()); return nil }
+        guard !items.isEmpty else { cache[id] = (edited, nil); return nil }
+        let image = drawing(easel, items: items, pictures: EaselFiles.pictures(id))
+        waiting[id] = (edited, [ready])
+        pending += 1
+        queue.async {
+            let picture = render(image)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    pending -= 1
+                    guard let w = waiting[id], w.edited == edited else { return }
+                    waiting[id] = nil
+                    cache[id] = (edited, picture)
+                    for done in w.done { done(picture) }
+                }
+            }
+        }
+        return nil
+    }
+
+    /// The easel drawn small, as a drawing that runs when rendered (`render`): the fonts are looked up here, on the
+    /// main thread, and each picture is decoded at its size on the thumbnail.
+    private static func drawing(_ easel: Easel, items: [Easel.Item], pictures folder: URL) -> NSImage {
         let minX = items.map(\.frame.x).min()!, minY = items.map(\.frame.y).min()!
         let maxX = items.map { $0.frame.x + $0.frame.width }.max()!, maxY = items.map { $0.frame.y + $0.frame.height }.max()!
         let box = NSRect(x: minX, y: minY, width: max(1, maxX - minX), height: max(1, maxY - minY))
@@ -210,7 +250,14 @@ enum EaselThumbnail {
         let scale = min(side / box.width, side / box.height, 1)
         let size = NSSize(width: max(1, box.width * scale), height: max(1, box.height * scale))
         let ink = NSColor(white: 0.2, alpha: 1)
-        let image = NSImage(size: size, flipped: true) { _ in
+        var fonts: [UUID: NSFont] = [:]
+        for item in items { if case .text(_, let size) = item.kind { fonts[item.id] = EaselSheetView.font(item.style, size: size, title: false) } }
+        // A picture's pixels for its place on the thumbnail, at 2x.
+        func picture(_ file: String, in r: NSRect) -> NSImage? {
+            thumbnail(folder.appendingPathComponent(file), longest: max(r.width, r.height) * scale * 2)
+        }
+        return NSImage(size: size, flipped: true) { _ in
+            counts.withLock { $0.drawn += 1; if Thread.isMainThread { $0.onMain += 1 } }
             let t = NSAffineTransform()
             t.scale(by: scale)
             t.translateX(by: -box.minX, yBy: -box.minY)
@@ -236,25 +283,50 @@ enum EaselThumbnail {
                     for q in pts.dropFirst() { p.line(to: NSPoint(x: q.x, y: q.y)) }
                     p.lineWidth = 3 / scale; p.lineCapStyle = .round; p.stroke()
                 case .image(let file):
-                    NSImage(contentsOf: EaselFiles.pictures(id).appendingPathComponent(file))?.draw(in: r)
+                    picture(file, in: r)?.draw(in: r)
                 case .link(let l):
                     let card = NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8)
                     NSColor.white.setFill(); card.fill()
-                    if let file = l.image, let pic = NSImage(contentsOf: EaselFiles.pictures(id).appendingPathComponent(file)) {
+                    let cover = NSRect(x: r.minX, y: r.minY, width: r.width, height: max(0, r.height - Easel.linkBarHeight))
+                    if let file = l.image, let pic = picture(file, in: cover) {
                         NSGraphicsContext.saveGraphicsState(); card.addClip()
-                        EaselCards.drawCovering(pic, in: NSRect(x: r.minX, y: r.minY, width: r.width, height: max(0, r.height - Easel.linkBarHeight)))
+                        EaselCards.drawCovering(pic, in: cover)
                         NSGraphicsContext.restoreGraphicsState()
                     }
                     ink.setStroke(); card.lineWidth = 1 / scale; card.stroke()
                 case .capture(let c):
-                    NSImage(contentsOf: EaselFiles.pictures(id).appendingPathComponent(c.image))?.draw(in: r)
-                case .text(let s, let size):
-                    (s as NSString).draw(in: r, withAttributes: [.font: EaselSheetView.font(item.style, size: size, title: false), .foregroundColor: ink])
+                    picture(c.image, in: r)?.draw(in: r)
+                case .text(let s, _):
+                    guard let font = fonts[item.id] else { continue }
+                    (s as NSString).draw(in: r, withAttributes: [.font: font, .foregroundColor: ink])
                 }
             }
             return true
         }
-        cache[id] = (edited, image)
-        return image
+    }
+
+    /// The drawing's pixels at 2x, in Core Animation's own layout.
+    nonisolated private static func render(_ image: NSImage) -> CGImage? {
+        let w = Int((image.size.width * 2).rounded(.up)), h = Int((image.size.height * 2).rounded(.up))
+        guard let context = CGContext(data: nil, width: max(1, w), height: max(1, h), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return nil }
+        context.scaleBy(x: 2, y: 2)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        image.draw(in: NSRect(origin: .zero, size: image.size))
+        NSGraphicsContext.restoreGraphicsState()
+        return context.makeImage()
+    }
+
+    /// A picture file decoded with its longest side at most `longest` pixels (ImageIO's thumbnail), not whole.
+    nonisolated static func thumbnail(_ url: URL, longest: CGFloat) -> NSImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                        kCGImageSourceCreateThumbnailWithTransform: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: max(1, Int(longest.rounded(.up)))]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 }
