@@ -1245,8 +1245,8 @@
 #574   Tests/Scenarios/page-device-chooser.scenario  d3857ab1ca1d
 #574   Tests/Scenarios/page-dialog-leave-site.scenario  a4d4559539af
 #574   Tests/Scenarios/page-dialog-sign-in.scenario  7b1b4f09dfa4
-#574   Tests/Scenarios/page-dialog-split.scenario  623e49b359e6
-#574   Tests/Scenarios/page-dialogs.scenario  b2a40bd093c2
+#574   Tests/Scenarios/page-dialog-split.scenario  76042b78025a
+#574   Tests/Scenarios/page-dialogs.scenario  f8cfce369aa6
 #574   Tests/Scenarios/page-pickers.scenario  7521785768d2
 #574   Tests/Scenarios/page-print-button.scenario  4095f14bad8f
 #574   Tests/Scenarios/page-save-password.scenario  ef5590d50ccd
@@ -2032,6 +2032,8 @@
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::googleAIModeHasNoBrowseSwitch  078b9e4aaac0
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::thePageHasScrollRoomForTheKeyboard  f2bd40077b2b
 #949   iOS/CraUITests/PageKeyboardTests.swift::testAnAppShellsComposerStaysAboveTheKeyboard  d40bfeee0f42
+#951   Tests/Scenarios/page-dialog-split.scenario  76042b78025a
+#951   Tests/Scenarios/page-dialogs.scenario  f8cfce369aa6
 #952   Packages/CraCore/Tests/CraCoreTests/MobileAppIconAssetsTests.swift::theAppsOwnIconIsTheMacsIconComposerFile  c7761351d102
 #954   Packages/CraCore/Tests/CraCoreTests/BlankWindowTests.swift::aBlankWindowTakesTheProfileOfTheSpaceItCameFrom  089fc749b5ae
 #954   Tests/Scenarios/blank-window-profile.scenario  3955690f9049
@@ -2047,7 +2049,7 @@ crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileLoadFailur
 crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testARedirectToAnEmailAddressAsksFirstAndKeepsThePage  e51576186e09
 crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testATappedEmailOrPhoneLinkLeavesThePageAsItIs  4624193a89f0
 crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testATappedMessageLinkOpensMessages  f545b04da114
-crash-alert-tab-closed Tests/Scenarios/page-alert-tab-closed.scenario  57c0e6a2fa67
+crash-alert-tab-closed Tests/Scenarios/page-alert-tab-closed.scenario  d997ac9d59e2
 crash-alerts-helper-bare-launch Tests/Scenarios/alerts-helper-launched-bare.scenario  1d21ddcbfb65
 crash-allocator-zone-swap-race Tests/Scenarios/allocator-zone-swap-free.scenario  b527ac5fd685
 crash-clear-browsing-data-cancel Tests/Scenarios/clear-browsing-data-cancel.scenario  3b19c444be85
@@ -2097,7 +2099,7 @@ web-page-popup-closes Tests/Scenarios/page-popup-closes.scenario  02d1ef71e3da
 web-page-pre-frame-canvas Tests/Scenarios/page-pre-frame-canvas.scenario  5ab409a44c04
 web-page-print-frame Tests/Scenarios/page-print-frame.scenario  63cf39432113
 web-page-repost Tests/Scenarios/page-repost.scenario  78d802860dd4
-web-page-resize-window Tests/Scenarios/page-resize-window.scenario  ded4382ff8dc
+web-page-resize-window Tests/Scenarios/page-resize-window.scenario  28b465942377
 web-page-save-pickers Tests/Scenarios/page-save-pickers.scenario  5364ca11eee8
 web-page-share-picker Tests/Scenarios/page-share-picker.scenario  24eeea592355
 web-page-share-tab Tests/Scenarios/page-share-tab.scenario  df5fb132612d

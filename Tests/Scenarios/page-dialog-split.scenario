@@ -1,8 +1,6 @@
-# promise: #574
-# A page's alert in the right pane of a split shows over that pane, not over the window's middle. Chrome
-# places a page's dialogs against its Browser's own window, which on the engine is never seen: a strip
-# along the top of Cra's window (#346), so each dialog was centred on the whole window, over whichever
-# pane was there, whoever asked. cra-page-dialogs.patch places it over the page that asked.
+# promise: #574 #951
+# An alert from the right pane of a split attaches to its Cra window.
+# Dismissing the sheet resumes JavaScript in the pane that requested it.
 budget rss=1000 stalls50=30
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
@@ -19,7 +17,7 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"ask('alert')+' in '+locat
 expect-log "value":"alert asked in \?n=pane-other"
 wait 1
 cra://debug?pageDialogs=split
-expect-log page dialog split: chrome [0-9]+x[0-9]+ at=page front=1 text=.*Alert from the page
+expect-log page dialog split: alert [0-9]+x[0-9]+ at=page front=1 text=.*Alert from the page.*sheet=1
 cra://debug?pageDialogs=split-ok&press=OK
 wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'said '+said.join(',')"}

@@ -21,7 +21,7 @@ enum PageDialogs {
             let cls = NSStringFromClass(type(of: w))
             if cls == "RenderWidgetPopupWindow" { return true }
             if w is NSColorPanel { return true }
-            // Chrome's app-modal dialogs ("Leave site?", "Reload site?") are AppKit alerts of their own.
+            // The page’s native JavaScript sheet and Chrome’s app-modal "Leave site?" alert.
             if cls == "_NSAlertPanel" { return true }
             // macOS's share picker (navigator.share), a popover from the page's view.
             if cls == "_NSPopoverWindow" { return true }
@@ -32,11 +32,19 @@ enum PageDialogs {
     static func readout(_ label: String, page: NSView?, window: NSWindow?, press: String?, fill: [String]?) -> String {
         let pageRect = page.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)) } }
         let shown = windows()
-        var lines = shown.map { line(label, $0, page: pageRect, window: window?.frame ?? .zero) }
+        var lines = shown.map { line(label, $0, page: pageRect, window: window) }
         lines.append("page dialogs \(label): n=\(shown.count)")
         if let fill, let w = shown.first {
             let fields = elements(in: w.contentView).filter { $0.accessibilityRole() == .textField }
-            for (field, text) in zip(fields, fill) { field.setAccessibilityValue(text) }
+            for (field, text) in zip(fields, fill) {
+                if let cell = field as? NSTextFieldCell, (cell.controlView as? NSTextField)?.currentEditor() != nil {
+                    // While editing, AppKit accepts replacement through the AX selection.
+                    cell.setAccessibilitySelectedTextRange(NSRange(location: 0, length: cell.accessibilityNumberOfCharacters()))
+                    cell.setAccessibilitySelectedText(text)
+                } else {
+                    field.setAccessibilityValue(text)
+                }
+            }
             lines.append("page dialogs \(label): filled \(min(fields.count, fill.count)) of \(fields.count)")
         }
         if let press {
@@ -47,11 +55,14 @@ enum PageDialogs {
         return lines.joined(separator: "\n")
     }
 
-    private static func line(_ label: String, _ w: NSWindow, page: CGRect?, window: CGRect) -> String {
+    private static func line(_ label: String, _ w: NSWindow, page: CGRect?, window: NSWindow?) -> String {
         let cls = NSStringFromClass(type(of: w))
         let kind = w is NSColorPanel ? "colors" : cls == "RenderWidgetPopupWindow" ? "popup" : cls == "_NSAlertPanel" ? "alert"
             : cls == "_NSPopoverWindow" ? "popover" : "chrome"
-        let at = PageDialogPlacement.of(w.frame, page: page, window: window)
+        let at = PageDialogPlacement.of(w.frame, page: page, window: window?.frame ?? .zero)
+        let sheetOnPageWindow = window.map { owner in
+            w.isSheet && (w.sheetParent === owner || w.sheetParent?.parent === owner)
+        } ?? false
         let all = elements(in: w.contentView)
         let text = all.filter { $0.accessibilityRole() == .staticText }
             .compactMap { ($0.accessibilityValue() as? String) ?? $0.accessibilityLabel() }
@@ -62,7 +73,7 @@ enum PageDialogs {
         return "page dialog \(label): \(kind) \(Int(w.frame.width))x\(Int(w.frame.height)) at=\(at.rawValue) front=\(inFront(w) ? 1 : 0)"
             + " text=\(text.joined(separator: "|")) buttons=\(buttons.joined(separator: "|")) fields=\(fields)"
             // The window's own title: a Chrome bubble's heading ("Cast <site>") sits in its frame, outside the content.
-            + " title=\(w.title)"
+            + " title=\(w.title)" + (sheetOnPageWindow ? " sheet=1" : "")
     }
 
     /// Whether it is the first of Cra's windows at its centre that shows and takes clicks.
@@ -74,7 +85,14 @@ enum PageDialogs {
 
     /// Cra's windows on screen, panels included, in the window server's order, front first.
     private static func frontToBack() -> [NSWindow] {
-        (NSWindow.windowNumbers(options: []) ?? []).compactMap { NSApp.window(withWindowNumber: $0.intValue) }
+        var seen = Set<ObjectIdentifier>()
+        return (NSWindow.windowNumbers(options: []) ?? []).compactMap { number in
+            guard let window = NSApp.window(withWindowNumber: number.intValue) else { return nil }
+            // AppKit can order a sheet's glass child on screen and omit the sheet itself.
+            // The parent owns the controls and occupies that position in the window order.
+            let surface = window.parent.flatMap { $0.isSheet ? $0 : nil } ?? window
+            return seen.insert(ObjectIdentifier(surface)).inserted ? surface : nil
+        }
     }
 
     private static func isButton(_ e: NSAccessibilityProtocol, titled title: String) -> Bool {
