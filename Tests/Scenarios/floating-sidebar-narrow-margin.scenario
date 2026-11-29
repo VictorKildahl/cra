@@ -3,7 +3,8 @@
 # the page showed between the window's rim and the sidebar, left of it, above it and below it, and at 1 pt a
 # 4 pt one. At Arc's 10 pt it rests where Arc's does.
 # Its corners are the card's there (the card's follow the window's at a narrow margin), not Arc's 12 pt cut
-# inside them, which left a wedge of the page in each corner.
+# inside them, which left a wedge of the page in each corner, nor a squarer 12 pt where the card's are rounder
+# (a 16 pt window corner, macOS 26), which reached past them into the rim.
 # Readout: the card's insets and corner radius, how far inside the window's edge the floating sidebar rests,
 # then how far below its top, and its corner radius.
 budget rss=600 stalls50=10
@@ -25,7 +26,7 @@ wait 1
 cra://debug?floatingSidebar=hold
 wait 1
 cra://debug?windowState=margin1
-expect-log window state margin1: main0 .* card=1,1,1,1 .* floating=left 1 shadow=0,0,0,0 top 1
+expect-log window state margin1: main0 .* card=1,1,1,1 r([0-9]+) .* floating=left 1 shadow=0,0,0,0 top 1 r\1 onTop=
 cra://debug?floatingSidebar=0
 wait 1
 

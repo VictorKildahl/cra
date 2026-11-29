@@ -1100,8 +1100,8 @@ final class ShellView: NSView {
         if floating {
             // The floating sidebar hovers over the page; the card does not move (Arc), until a swipe
             // brings the Library in under it.
-            // It rests Arc's 5 pt in, or on the card's edge at a narrower page margin, its corners
-            // never cut inside the card's (FloatingSidebarGeometry.rest, cornerRadius).
+            // It rests Arc's 5 pt in, or on the card's edge at a narrower page margin with the card's
+            // corners, its own never cut inside the card's (FloatingSidebarGeometry.rest, cornerRadius).
             let m = FloatingSidebarGeometry.rest(pageMargin: pageMargin, fillsWindow: fill)
             let corner = FloatingSidebarGeometry.cornerRadius(rest: m, cardInset: inset, cardRadius: radius)
             return Frames(sidebar: NSRect(x: m, y: m, width: width, height: b.height - 2 * m),

@@ -462,8 +462,9 @@ final class FloatingSidebarController {
         return window.convertToScreen(shell.convert(f, to: nil))
     }
 
-    /// Its corner radius, from the shell's layout too: Arc's 12 pt, less over a page card whose corners it
-    /// would cut inside (a narrow page margin, FloatingSidebarGeometry.cornerRadius).
+    /// Its corner radius, from the shell's layout too: Arc's 12 pt, or the page card's own where it stands on
+    /// the card's edge (a narrow page margin), or less over a card whose corners it would cut inside
+    /// (FloatingSidebarGeometry.cornerRadius).
     private var cornerRadius: CGFloat {
         shell.frames(sidebarVisible: false, floating: true, fullscreen: false, width: shell.sidebarWidth).sidebarCorner
     }

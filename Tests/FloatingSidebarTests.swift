@@ -183,6 +183,13 @@ enum FloatingSidebarTests {
                "its corners are the card's where it stands on the card's edge, not 12 pt cut inside them (\(five))")
         expect(sidebar.shadowReadout == "0,0,0,0 top 5 r11", "the readout says so (\(sidebar.shadowReadout))")
         sidebar.hide(animated: false)
+        // At 1 pt the card's corners are 15 pt, rounder than Arc's 12: a 12 pt corner reached past them into the
+        // rim and past the window's own outline, which cut it off.
+        let one = out(margin: 1)
+        expect(abs(one.left - 1) < 0.5 && one.corner == 15,
+               "on the card's edge its corners are the card's also where those are rounder than 12 pt (\(one))")
+        expect(sidebar.shadowReadout == "0,0,0,0 top 1 r15", "the readout says so (\(sidebar.shadowReadout))")
+        sidebar.hide(animated: false)
         let arc = out(margin: PageMargin.arc)
         expect(abs(arc.left - 5) < 0.5 && abs(arc.top - 5) < 0.5 && arc.corner == 12, "at Arc's 10 pt it rests Arc's 5 pt in with Arc's 12 pt corners (\(arc))")
         sidebar.hide(animated: false)

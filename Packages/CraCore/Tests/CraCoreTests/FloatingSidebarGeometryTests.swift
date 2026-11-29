@@ -89,7 +89,20 @@ struct FloatingSidebarGeometryTests {
             let card = CGFloat(PageMargin.cardRadius(margin: margin, windowRadius: windowRadius, base: 6))
             let rest = FloatingSidebarGeometry.rest(pageMargin: margin, fillsWindow: false)
             let corner = FloatingSidebarGeometry.cornerRadius(rest: rest, cardInset: inset, cardRadius: card)
-            #expect(corner >= 6 && corner <= 12 && corner == corner.rounded(), "margin \(margin): \(corner)")
+            #expect(corner >= 6 && corner == corner.rounded(), "margin \(margin): \(corner)")
+            if rest == inset {
+                #expect(corner == card, "standing on the card's edge its corners are the card's at a \(margin) pt margin (window corner \(windowRadius)): \(corner), not \(card)")
+            } else {
+                #expect(corner <= 12, "inside the card's edge it is never rounder than Arc's 12 pt (margin \(margin)): \(corner)")
+            }
+            // The sidebar's corner arc stays inside the window's own rounded outline, which clips it.
+            for step in 0...90 {
+                let a = Double(step) * .pi / 180
+                let x = rest + corner - corner * CGFloat(cos(a)), y = rest + corner - corner * CGFloat(sin(a))
+                let w = CGFloat(windowRadius), dx = w - x, dy = w - y
+                let inside = dx <= 0 || dy <= 0 || (dx * dx + dy * dy).squareRoot() <= w + 0.001
+                #expect(inside, "the sidebar's corner cut off by the window's at a \(margin) pt margin (window corner \(windowRadius), sidebar corner \(corner), \(step)°)")
+            }
             // The card's corner arc, from the window's corner: centre (inset + card) in both ways.
             for step in 0...90 {
                 let a = Double(step) * .pi / 180
@@ -103,6 +116,9 @@ struct FloatingSidebarGeometryTests {
         let arc = FloatingSidebarGeometry.cornerRadius(rest: 5, cardInset: 10, cardRadius: 6)
         #expect(arc == 12 && FloatingSidebarGeometry.cornerRadius == 12, "Arc's margin: Arc's 12 pt")
         #expect(FloatingSidebarGeometry.cornerRadius(rest: 4, cardInset: 4, cardRadius: 8) == 8, "on the card's edge it is the card's own")
+        #expect(FloatingSidebarGeometry.cornerRadius(rest: 1, cardInset: 1, cardRadius: 15) == 15,
+                "in a 16 pt window corner at 1 pt too: the card's 15, not Arc's squarer 12 reaching past it into the rim")
+        #expect(FloatingSidebarGeometry.cornerRadius(rest: 3, cardInset: 3, cardRadius: 13) == 13, "and at 3 pt the card's 13")
         #expect(FloatingSidebarGeometry.cornerRadius(rest: 5, cardInset: 0, cardRadius: 0) == 12, "a card that fills the window: Arc's")
         #expect(FloatingSidebarGeometry.cornerRadius(rest: 5, cardInset: 0, cardRadius: 16) == 12, "and with Rounded corners (#582)")
     }

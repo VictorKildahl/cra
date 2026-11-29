@@ -28,14 +28,18 @@ public enum FloatingSidebarGeometry {
     }
 
     /// The floating sidebar's corner radius over a page card `cardInset` in from the window's edges with
-    /// corners of `cardRadius`, the sidebar resting `rest` in: Arc's 12 pt, or less where the card's corner
-    /// would show round it. At a narrow margin the card's corners follow the window's (`PageMargin.cardRadius`)
-    /// and the sidebar stands on the card's edge, so 12 pt cut the sidebar's corner inside the card's 8 and
-    /// left a wedge of the page in each corner. The card's corner stays under the sidebar's while their arcs'
-    /// centres are no further apart than the radii differ: (cardInset - rest) · (2 + √2) more than the card's,
-    /// in whole points. A card that fills the window has no corner there to cover.
+    /// corners of `cardRadius`, the sidebar resting `rest` in. At a narrow margin the card's corners follow the
+    /// window's (`PageMargin.cardRadius`) and the sidebar stands on the card's edge, so its corner is the card's,
+    /// the two outlines one: Arc's 12 pt cut inside the card's 8 at a 4 pt margin in a 12 pt window corner and left
+    /// a wedge of the page in each corner, and in a 16 pt one (macOS 26) the card's are 15, 14 and 13 pt at 1, 2 and
+    /// 3 pt, where the squarer 12 reached up to 1.2 pt past them into the rim and at 1 pt past the window's own
+    /// outline, which cut it off. Inside the card's edge it is Arc's 12 pt, or less where the card's corner would
+    /// show round it: that stays under the sidebar's while their arcs' centres are no further apart than the radii
+    /// differ, (cardInset - rest) · (2 + √2) more than the card's, in whole points. A card that fills the window
+    /// has no corner there to cover.
     public static func cornerRadius(rest: CGFloat, cardInset: CGFloat, cardRadius: CGFloat) -> CGFloat {
         guard cardInset >= rest else { return cornerRadius }
+        guard cardInset > rest else { return cardRadius }
         return min(cornerRadius, (cardRadius + (cardInset - rest) * (2 + 2.0.squareRoot())).rounded(.down))
     }
     /// How far past the sidebar the pointer may go before it leaves. Arc 1.172.1 (120 fps, 9 Nov 2026,
