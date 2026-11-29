@@ -95,4 +95,13 @@ import Testing
         // Very long selections are cut to 512 characters.
         #expect(drop([.init(text: String(repeating: "a ", count: 600))])?.count == "https://search.test/?q=".count + 512)
     }
+
+    /// A typed path opens its file (#900), but dropped text never opens a file: text that reads as a
+    /// path is searched for, as before.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/900"))
+    func droppedPathTextIsSearchedNotOpened() {
+        let search: (String) -> String = { "https://search.test/?q=" + $0 }
+        #expect(SidebarLinkDrop.tab(from: [.init(text: "/r/swift")], search: search)?.url == "https://search.test/?q=/r/swift")
+        #expect(SidebarLinkDrop.tab(from: [.init(text: "~/notes/a b.html")], search: search)?.url == "https://search.test/?q=~/notes/a b.html")
+    }
 }
