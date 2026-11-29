@@ -31,6 +31,8 @@ struct Suggestion: Identifiable, Equatable {
     var loose = false
     /// A search engine's suggestion that is an address (a `.history` row the user may never have visited).
     var fromSearchEngine = false
+    /// A space's row: the space's name, drawn in a pill after "Focus on" with its emoji (`trailing`), as Arc does.
+    var pillName: String? = nil
     /// A site the user may never have been to, whose icon is not asked for (SiteIconQueue): anything but
     /// one of the user's tabs, archived tabs or visited pages.
     var isPresetSite: Bool {
@@ -596,10 +598,14 @@ final class SuggestionEngine {
             }
         }
         for space in incognito ? [] : store.orderedSpaces {
-            let s = nameScore("Switch to \(space.title)", triggers: [space.title.lowercased()])
+            // Arc's "Focus on <space>", the space in a pill (CommandBarSpaceRow).
+            let title = CommandBarSpaceRow.title(space: space.title)
+            let s = nameScore(title, triggers: [space.title.lowercased()])
             if s > 0 && space.id != (spaceShown ?? store.focusedSpaceID) {
-                out.append((Suggestion(id: "space:\(space.id)", kind: .switchSpace(space.id), title: "Switch to \(space.title)",
-                                       subtitle: "Space", url: nil, faviconKey: nil, symbol: nil, trailing: space.emoji, score: s), 0))
+                var row = Suggestion(id: "space:\(space.id)", kind: .switchSpace(space.id), title: title,
+                                     subtitle: "Space", url: nil, faviconKey: nil, symbol: nil, trailing: space.emoji, score: s)
+                row.pillName = space.title
+                out.append((row, 0))
             }
             if currentTabID != nil, space.id != store.focusedSpaceID {
                 let m = nameScore("Move Tab to \(space.title)", triggers: ["move"])

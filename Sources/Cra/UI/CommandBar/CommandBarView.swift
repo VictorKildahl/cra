@@ -40,6 +40,8 @@ final class CommandBarView: NSView {
     private var shownRows = 0
     /// cra://debug?commandBarIcon (#755): the n-th row's favicon as it is drawn.
     func debugRowIcon(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugIcon : "none" }
+    /// cra://debug?commandBarPill: the n-th row's space pill as it is drawn (CommandBarSpaceRow).
+    func debugRowPill(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugPill : "none" }
     /// cra://debug?commandBarShown (#805): the rows in view, as drawn: listed, first in view, and each row
     /// showing inside the clip, top down.
     var debugShown: String {
@@ -625,6 +627,10 @@ final class CommandBarRowView: NSView {
     private let arrow = NSImageView()
     /// Arc's Delete Suggestion (#779): a 24 pt ✕ tile where the arrow goes, on the row the pointer is on.
     private let deleteTile = CommandBarDeleteTile()
+    /// A space's row: the space in a pill after "Focus on", its emoji then its name (CommandBarSpaceRow).
+    private let pill = NSView()
+    private let pillEmoji = NSTextField.sidebarLabel(size: 11)
+    private let pillName = NSTextField.sidebarLabel(size: 14, weight: .semibold)
     private var shown: (Suggestion, NSImage?, Bool, NSColor, String?, Bool, Bool, Bool)?
 
     override init(frame: NSRect) {
@@ -651,7 +657,11 @@ final class CommandBarRowView: NSView {
         deleteTile.isHidden = true
         deleteTile.onPress = { [weak self] in self?.onDelete() }
         _ = ArcTooltipAnchorView.attach(to: deleteTile, help: SuggestionDeletion.tooltip)
-        for v in [iconBox, icon, emoji, label, trailing, arrowBox, arrow, deleteTile] as [NSView] { addSubview(v) }
+        pill.wantsLayer = true
+        pill.layer?.cornerRadius = CommandBarSpaceRow.pillCorner
+        pill.layer?.cornerCurve = .continuous
+        pillName.lineBreakMode = .byTruncatingTail
+        for v in [iconBox, icon, emoji, label, trailing, arrowBox, arrow, deleteTile, pill, pillEmoji, pillName] as [NSView] { addSubview(v) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -660,6 +670,14 @@ final class CommandBarRowView: NSView {
 
     /// cra://debug?commandBarIcon (#755): "tile=<0|1> tinted=<0|1>", whether the favicon sits on the white tile
     /// and is drawn in the row's colour.
+    /// cra://debug?commandBarPill: "lead=<title> tile=<0|1> pill=<emoji> <name> gap=<pt> height=<pt>", or "pill=-".
+    var debugPill: String {
+        let tile = iconBox.isHidden || icon.isHidden ? 0 : 1
+        guard !pill.isHidden else { return "lead=\(label.stringValue) tile=\(tile) pill=-" }
+        let titleEnd = label.frame.minX + SidebarText.inset + ceil(label.attributedStringValue.size().width)
+        return "lead=\(label.stringValue) tile=\(tile) pill=\(pillEmoji.stringValue) \(pillName.stringValue) gap=\(pill.frame.minX - titleEnd) height=\(pill.frame.height)"
+    }
+
     var debugIcon: String { "tile=\(iconBox.isHidden || icon.isHidden ? 0 : 1) tinted=\(icon.contentTintColor != nil && icon.image?.isTemplate == true ? 1 : 0)" }
 
     /// `compact`: Arc's address panel from the sidebar (#663), 13 pt titles without their address.
@@ -685,11 +703,15 @@ final class CommandBarRowView: NSView {
             icon.imageScaling = .scaleProportionallyUpOrDown
             icon.contentTintColor = mark ? highlight.withAlphaComponent(1) : nil
             iconBox.layer?.backgroundColor = NSColor.white.cgColor
-        } else if case .switchSpace = s.kind, let t = s.trailing {
-            icon.isHidden = true
-            iconBox.isHidden = true
-            emoji.isHidden = false
-            emoji.stringValue = t
+        } else if case .switchSpace = s.kind, s.pillName != nil {
+            // Arc's "Focus on <space>": the arrow tile where a row's icon goes, the arrow's look on the trailing tile.
+            emoji.isHidden = true
+            icon.isHidden = false
+            iconBox.isHidden = false
+            icon.image = SidebarSymbols.image("arrow.right", size: 17, weight: .medium)
+            icon.imageScaling = .scaleNone
+            icon.contentTintColor = selected ? highlight.withAlphaComponent(1) : (dark ? NSColor.white.withAlphaComponent(0.72) : NSColor.labelColor.withAlphaComponent(0.65))
+            iconBox.layer?.backgroundColor = (selected ? NSColor.white : NSColor.labelColor.withAlphaComponent(0.05)).cgColor
         } else {
             if case .command = s.kind {
                 iconBox.isHidden = false
@@ -704,7 +726,18 @@ final class CommandBarRowView: NSView {
             icon.contentTintColor = selected ? .white : ink
         }
         let size: CGFloat = compact ? CGFloat(SidebarAddressPanel.fontSize) : 14
-        let t = NSMutableAttributedString(string: s.title, attributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: ink])
+        let spaceName = s.pillName
+        if let spaceName {
+            // White at 13 % on the selected row (measured); unselected, the tiles' faint fill (not measured).
+            pill.layer?.backgroundColor = (selected ? NSColor.white.withAlphaComponent(CommandBarSpaceRow.selectedPillWhite)
+                                                    : NSColor.labelColor.withAlphaComponent(0.07)).cgColor
+            pillEmoji.stringValue = s.trailing ?? ""
+            pillName.font = .systemFont(ofSize: size, weight: .semibold)
+            pillName.textColor = ink
+            pillName.stringValue = spaceName
+        }
+        let t = NSMutableAttributedString(string: spaceName == nil ? s.title : CommandBarSpaceRow.lead,
+                                          attributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: ink])
         if !compact {
             t.append(NSAttributedString(string: Self.detail(s), attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: secondaryInk]))
         }
@@ -715,7 +748,8 @@ final class CommandBarRowView: NSView {
             trailing.stringValue = otherSpace ?? "Switch to Tab"
         } else {
             trailing.font = .systemFont(ofSize: 13, weight: .medium)
-            trailing.stringValue = s.trailing ?? ""
+            // A space's emoji goes in its pill.
+            trailing.stringValue = spaceName == nil ? s.trailing ?? "" : ""
         }
         // Arc's "Ask ChatGPT" row has the arrow tile too (#828).
         let arrowed = isTab || s.id == "askChatGPT"
@@ -781,6 +815,22 @@ final class CommandBarRowView: NSView {
         let x: CGFloat = 10 + 24 + 8
         let ls = label.intrinsicContentSize
         label.frame = NSRect(x: x - SidebarText.inset, y: (h - ls.height) / 2, width: max(0, right - 8 - x) + 2 * SidebarText.inset, height: ls.height)
+        // A space's pill, when the row is wide enough for its name's first point (layout runs again on a resize).
+        var frames: CommandBarSpaceRow.Frames?
+        if shown?.0.pillName != nil {
+            let lead = ceil(label.attributedStringValue.size().width)
+            // Drawn widths, as the trailing label is measured; the labels' own height.
+            let iconSize = CGSize(width: ceil(pillEmoji.attributedStringValue.size().width), height: pillEmoji.intrinsicContentSize.height)
+            let nameSize = CGSize(width: ceil(pillName.attributedStringValue.size().width), height: pillName.intrinsicContentSize.height)
+            frames = CommandBarSpaceRow.frames(titleEnd: x + lead, iconSize: iconSize, nameSize: nameSize, height: h, maxX: right - 8)
+            if let f = frames {
+                label.frame.size.width = lead + 2 * SidebarText.inset
+                pill.frame = f.pill
+                pillEmoji.frame = f.icon.insetBy(dx: -SidebarText.inset, dy: 0)
+                pillName.frame = f.name.insetBy(dx: -SidebarText.inset, dy: 0)
+            }
+        }
+        for v in [pill, pillEmoji, pillName] as [NSView] { v.isHidden = frames == nil }
     }
 
     override func updateTrackingAreas() {

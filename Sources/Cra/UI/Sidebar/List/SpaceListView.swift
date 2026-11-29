@@ -1314,12 +1314,14 @@ final class SpaceListView: NSView, NSDraggingSource {
         return tab
     }
 
+    /// The tab a drag would open; selected text searches with the default engine, as in Arc (#926).
     static func link(on pb: NSPasteboard) -> SidebarLinkDrop.Tab? {
         guard pb.availableType(from: [.craSidebarItem]) == nil else { return nil }
+        let engine = (NSApp.delegate as? AppDelegate)?.engine
         return SidebarLinkDrop.tab(from: (pb.pasteboardItems ?? []).map {
             SidebarLinkDrop.Item(url: $0.string(forType: .URL), name: $0.string(forType: .urlName), text: $0.string(forType: .string),
                                  file: $0.string(forType: .fileURL))
-        })
+        }, search: engine.map { e in { e.searchURL($0) } })
     }
 
     /// `cra://debug?dropLink`: where a link is let go, in the list's coordinates: on the upper

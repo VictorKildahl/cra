@@ -23,9 +23,12 @@ suite "Filter list scriptlets (#845)" node --test Tests/ScriptletTests.js
 suite "Engine security check" python3 Tests/test_engine_security.py
 suite "Web features map" python3 -I scripts/web-features.py
 suite "Web features check" python3 Tests/test_web_features.py
+suite "Harness list" python3 Tests/test_harnesses.py
 suite "Notarize dist (#720)" scripts/test-notarize-dist.sh
 suite "Load paths (#720)" scripts/test-load-paths.sh
+suite "Linked SDK (#876)" scripts/test-sdk-version.sh
 suite "Scenario lines" scripts/test-scenario-line.sh
+suite "Scenario stalls" scripts/test-scenario-stalls.sh
 if [ "${1:-}" != core ]; then
   suite "Browser manager" Tests/test-browser-manager.sh
   suite "Filter group disclosure" scripts/test-filter-group-card.sh
@@ -35,6 +38,7 @@ if [ "${1:-}" != core ]; then
   suite "Ask on Page lifecycle" scripts/test-ask-on-page-lifecycle.sh
   suite "iOS popup ownership" scripts/test-mobile-popup.sh
   suite "iPhone SDK check" scripts/test-ios-sdk-check.sh
+  suite "TestFlight upload" scripts/test-ios-testflight.sh
   suite "Floating sidebar" scripts/test-floating-sidebar.sh
   suite "Space pages mask" scripts/test-pager-mask.sh
   suite "Extension popup candidate" scripts/test-extension-popup-candidate.sh

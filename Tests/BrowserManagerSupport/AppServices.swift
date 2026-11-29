@@ -7,7 +7,12 @@ import CraCEF
     let title: String
     private(set) var completion: ((NSApplication.ModalResponse) -> Void)?
     var isUp: Bool { completion != nil }
-    init(title: String, actions: [DialogAction]) { self.title = title }
+    init(title: String, actions: [DialogAction], question: String? = nil, symbol: String = "") { self.title = title }
+    /// The prompt from the site controls (#943), recorded as the card is.
+    var onEnd: (() -> Void)?
+    func present(from anchor: NSRect, in window: NSWindow, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+        present(over: window, completion: completion)
+    }
     func present(over window: NSWindow, completion: @escaping (NSApplication.ModalResponse) -> Void) {
         self.completion = completion
         Self.presented.append(self)
@@ -23,6 +28,9 @@ import CraCEF
     func answer(_ response: NSApplication.ModalResponse) {
         let done = completion
         completion = nil
+        let ended = onEnd
+        onEnd = nil
+        ended?()
         done?(response)
     }
 }

@@ -121,6 +121,12 @@
 #include "chrome/browser/ui/tabs/tab_muted_utils.h"
 #include "chrome/browser/ui/tab_sharing/tab_sharing_infobar_delegate.h"
 #include "chrome/browser/ui/views/tab_sharing/tab_capture_contents_border_helper.h"
+#include "chrome/browser/ui/views/tabs/cra_page_host_tab_strip.h"
+#include "partition_alloc/buildflags.h"
+#if PA_BUILDFLAG(USE_PARTITION_ALLOC_AS_MALLOC)
+#include "partition_alloc/shim/allocator_shim.h"
+#include "partition_alloc/shim/cra_zone_fallback_apple.h"
+#endif
 #include "components/infobars/content/content_infobar_manager.h"
 #include "components/permissions/cra_permission_tabs.h"
 #include "content/public/browser/cra_live_connection.h"
@@ -4783,6 +4789,26 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 }
 + (void)setSecureDNSChangeHandler:(void (^)(void))handler {
   cra::SetSecureDNSHandler(handler);
+}
+// crash-allocator-zone-swap-race: a free of a system zone's block while that zone is out of the zone table, as when
+// a thread of AppKit's frees one while PartitionAlloc moves its own zone first at load. Chrome's fallback found no
+// zone and CHECKed.
++ (NSString*)debugFreeWhileDefaultZoneMoves {
+#if PA_BUILDFLAG(USE_PARTITION_ALLOC_AS_MALLOC)
+  malloc_zone_t* zone = allocator_shim::CraReplacedDefaultZone();
+  if (!zone) {
+    return @"no replaced zone";
+  }
+  void* block = malloc_zone_malloc(zone, 64);
+  allocator_shim::CraHideZonesForTesting(block);
+  allocator_shim::TryFreeDefaultFallbackToFindZoneAndFree(block);
+  return @"freed";
+#else
+  return @"not PartitionAlloc";
+#endif
+}
++ (NSInteger)pageHostTabAnimations {
+  return cra::PageHostTabAnimations();
 }
 + (NSString*)extensionSettingsForProfile:(NSString*)profilePath {
   return cra::PreferenceJSON([self loadedProfile:profilePath], @"extensions.settings");

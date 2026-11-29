@@ -59,4 +59,33 @@ struct MobileKeyboardTests {
         keyboard.apply(.willShow, endFrame: up.offsetBy(dx: 0, dy: 100))
         #expect(keyboard.height(in: screen) == 236)
     }
+
+    /// While the keyboard is up, the page has room to scroll its part under the keyboard into view, so an app
+    /// shell's composer (Gemini, Google AI Mode) comes up above it; with the keyboard down, only the bar's part.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/949"))
+    func thePageHasScrollRoomForTheKeyboard() {
+        // A 874 pt screen, the page's view to the bottom, the bar stepped aside, the keyboard's top at 590.
+        #expect(MobileKeyboard.pageBottomInset(barCovers: 0, pageBottom: 874, keyboardTop: 590) == 284)
+        // The keyboard down: the bar's part only.
+        #expect(MobileKeyboard.pageBottomInset(barCovers: 83, pageBottom: 874, keyboardTop: nil) == 83)
+        // A keyboard that covers less than the bar (a hardware keyboard's strip) leaves the bar's room.
+        #expect(MobileKeyboard.pageBottomInset(barCovers: 83, pageBottom: 874, keyboardTop: 820) == 83)
+        // A page that ends above the keyboard needs no more room.
+        #expect(MobileKeyboard.pageBottomInset(barCovers: 0, pageBottom: 500, keyboardTop: 590) == 0)
+    }
+
+    /// Google AI Mode is a chat on google.com/search (udm=50) with its composer in the bottom right corner, where
+    /// the Browse for Me switch floats: no switch there, so it never covers the send button. Results keep it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/949"))
+    func googleAIModeHasNoBrowseSwitch() {
+        let google = MobileSearch(.google)
+        #expect(MobileBrowseToggle.state(tabAddress: "https://www.google.com/search?udm=50&q=lyrics",
+                                         pageURL: "https://www.google.com/search?udm=50&q=lyrics&aep=11", engine: google) == nil)
+        #expect(MobileBrowseToggle.state(tabAddress: "https://www.google.com/search?q=lyrics",
+                                         pageURL: "https://www.google.com/search?q=lyrics", engine: google)?.query == "lyrics")
+        // Other tabs of Google's results (images, news) keep it.
+        #expect(MobileSearchEngine.google.query(fromResultsURL: "https://www.google.com/search?q=lyrics&udm=2") == "lyrics")
+        #expect(MobileBrowseToggle.state(tabAddress: "https://gemini.google.com/app",
+                                         pageURL: "https://gemini.google.com/app/abc", engine: google) == nil)
+    }
 }

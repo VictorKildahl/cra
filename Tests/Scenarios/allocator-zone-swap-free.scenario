@@ -1,0 +1,13 @@
+# promise: crash-allocator-zone-swap-race
+# Cra's app links AppKit, so AppKit's and CoreGraphics' threads are already running when Chrome's framework loads and
+# PartitionAlloc puts its malloc zone first. Doing that takes the system's zone out of the zone table for a moment,
+# and a 0.1.58 report (macOS 27.2.1) caught a CoreGraphics queue freeing a block in that moment: PartitionAlloc's
+# fallback found no zone for it and CHECKed ("No zone found"), at launch. The block is now freed by the zone
+# PartitionAlloc replaced. Here a system block is freed while the zone table is empty, as in that moment.
+budget rss=600
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=zone
+wait 2
+cra://debug?freeWhileZoneMoves=1
+expect-log free while zone moves: freed$
+wait 1

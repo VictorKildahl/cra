@@ -611,7 +611,7 @@ final class SettingsTests: BrowserTestCase {
         sleep(1)
         keep("site-settings")
         ads.switches.firstMatch.tap()
-        XCTAssertEqual(ads.value as? String, "0")
+        waitForValue("0", of: ads)
         app.buttons["Done"].tap()
         app.buttons["menu-row-siteSettings"].tap()
         XCTAssertTrue(app.switches["setting-block-ads"].waitForExistence(timeout: 5))
@@ -1302,6 +1302,7 @@ final class CollapseBottomBarTests: BrowserTestCase {
     func testAPageThatShrinksToFitBringsTheBarBack() {
         launch(["-CraOpenURL", "data:text/html,<meta/name=viewport/content=width=device-width><title>Shrinking</title>"
                 + "<h1>Shrinking</h1>"
+                + "<div/style=height:200px></div>"
                 + "<details/open><summary/style=font-size:32px>Shrink</summary>"
                 + "<div/style=height:4000px></div></details>", "-CraSearch", "NO"])
         waitForPage("Shrinking")
@@ -1322,7 +1323,7 @@ final class CollapseBottomBarTests: BrowserTestCase {
         launch(["-CraOpenURL", "data:text/html,<meta/name=viewport/content=width=device-width><title>Grow</title>"
                 + "<body/style=margin:0>"
                 + "<section/style=height:100svh><h1>Grow</h1></section>"
-                + "<details><summary/style=position:fixed;top:80px;right:24px;font-size:32px>More</summary>"
+                + "<details><summary/style=position:fixed;top:300px;left:24px;font-size:32px>More</summary>"
                 + "<div/style=height:2000px></div></details>", "-CraSearch", "NO"])
         waitForPage("Grow")
         let pill = app.buttons["bar-search"]
@@ -1910,6 +1911,101 @@ final class SpacesTests: BrowserTestCase {
         keep("synced-file")
         app.buttons["space-tab-Inbox"].tap()
         waitForPage("Inbox")
+    }
+
+    // promise: #829
+    /// Arc Search's pin menu: with the Mac's Spaces on the phone, Pin opens "Favorite in App", "Pin to Space:" and
+    /// "Pin to Folder…". Picking a Space writes this phone's request beside the Mac's bundle (never the Mac's own
+    /// files), the Spaces sheet shows the tab at once, and picking the checked Space again unpins it.
+    func testPinningAPageToTheMacsSpace() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sidebar = folder.appendingPathComponent("sidebar.json")
+        try Data(Self.macSidebar.utf8).write(to: sidebar)
+        let page = fixtureBase + "/plain"
+        launch(["-CraOpenURL", page, "-CraSearch", "NO", "-CraSyncDir", folder.path])
+        waitForPage("Plain HTTP Fixture")
+
+        app.buttons["bar-menu"].tap()
+        let pin = app.buttons["menu-tile-pin"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        pin.tap()
+        XCTAssertTrue(app.staticTexts["Pin to Space:"].waitForExistence(timeout: 5), "the pin menu lists the Mac's Spaces")
+        XCTAssertTrue(app.buttons["Favorite in App"].exists)
+        XCTAssertTrue(app.buttons["Pin to Folder…"].exists)
+        sleep(1)
+        keep("pin-menu")
+        app.buttons["Work"].tap()
+        let pinned = NSPredicate(format: "label == 'Pinned'")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: pinned, object: pin)], timeout: 5), .completed,
+                       "the tile says the page is pinned")
+
+        // This phone's file, beside the Mac's untouched sidebar.
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix("phone-pins-") }
+        XCTAssertEqual(files.count, 1, "one file, named by this phone")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let requests = try decoder.decode(PhonePins.self, from: Data(contentsOf: folder.appendingPathComponent(files[0]))).requests
+        XCTAssertEqual(requests.map(\.action), [.pin])
+        XCTAssertEqual(requests.first?.spaceID, UUID(uuidString: "00000000-0000-0000-0000-00000000000A"))
+        XCTAssertEqual(requests.first?.url, page)
+        XCTAssertEqual(try String(contentsOf: sidebar, encoding: .utf8), Self.macSidebar, "the Mac's sidebar is never written")
+
+        // The Spaces sheet shows it at the end of the pinned tabs before any Mac has looked.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertFalse(app.staticTexts["menu-host"].waitForExistence(timeout: 2))
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["bar-spaces"].waitForExistence(timeout: 5))
+        app.buttons["bar-spaces"].tap()
+        let noThanks = app.buttons["share-prompt-no-thanks"]
+        XCTAssertTrue(noThanks.waitForExistence(timeout: 5))
+        noThanks.tap()
+        let row = app.buttons["space-tab-Plain HTTP Fixture"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "the pin shows in the Space at once")
+        XCTAssertGreaterThan(row.frame.minY, app.buttons["space-folder-Projects"].frame.minY, "after the Space's other pinned rows")
+        keep("pinned-in-space")
+        row.tap()
+        waitForPage("Plain HTTP Fixture")
+
+        // Picked again, the checked Space unpins it.
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        XCTAssertEqual(pin.label, "Pinned")
+        pin.tap()
+        XCTAssertTrue(app.buttons["Work"].waitForExistence(timeout: 5))
+        app.buttons["Work"].tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Pin'"), object: pin)],
+                                      timeout: 5), .completed, "unpinned")
+        let after = try decoder.decode(PhonePins.self, from: Data(contentsOf: folder.appendingPathComponent(files[0]))).requests
+        XCTAssertEqual(after.map(\.action), [.unpin], "the waiting pin is taken back, and a Mac that made it is asked to unpin it")
+        XCTAssertEqual(after.first?.tabID, requests.first?.id)
+    }
+
+    /// The Pin to Folder… menu lists the Space's folders and pins into the one picked.
+    // promise: #829
+    func testPinningAPageToAFolderOfTheMacsSpace() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data(Self.macSidebar.utf8).write(to: folder.appendingPathComponent("sidebar.json"))
+        launch(["-CraOpenURL", fixtureBase + "/plain", "-CraSearch", "NO", "-CraSyncDir", folder.path])
+        waitForPage("Plain HTTP Fixture")
+        app.buttons["bar-menu"].tap()
+        let pin = app.buttons["menu-tile-pin"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        pin.tap()
+        XCTAssertTrue(app.buttons["Pin to Folder…"].waitForExistence(timeout: 5))
+        app.buttons["Pin to Folder…"].tap()
+        XCTAssertTrue(app.buttons["Projects"].waitForExistence(timeout: 5), "the Space's folder (one Space: no Space step)")
+        app.buttons["Projects"].tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Pinned'"), object: pin)],
+                                      timeout: 5), .completed)
+        let name = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: folder.path).first { $0.hasPrefix("phone-pins-") })
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let request = try XCTUnwrap(decoder.decode(PhonePins.self, from: Data(contentsOf: folder.appendingPathComponent(name))).requests.first)
+        XCTAssertEqual(request.folderID, UUID(uuidString: "00000000-0000-0000-0000-0000000000B2"))
     }
 
     /// The Mac's sidebar.json, cut down: one Space with a pinned tab, a folder, an easel (an item
@@ -2606,6 +2702,39 @@ final class ShareExtensionTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5), "the saved link is a second tab")
         XCTAssertEqual(app.buttons["tab-card-1"].label, "Shared page")
+    }
+
+    // promise: #829
+    /// A link the share sheet saved to one of the Mac's Spaces is pinned there as the pin menu does: this phone's
+    /// request beside the Mac's bundle, and the tab in the Space's sheet; it doesn't open as a tab here.
+    func testALinkSavedToAMacSpaceIsPinnedThere() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data(SpacesTests.macSidebar.utf8).write(to: folder.appendingPathComponent("sidebar.json"))
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", folder.path,
+                "-CraFakeShare", "https://saved.invalid/page", "-CraFakeShareTo", "space:00000000-0000-0000-0000-00000000000A"])
+        waitForPage("First")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        var requests: [PhonePins.Request] = []
+        for _ in 0..<20 where requests.isEmpty {
+            if let name = try FileManager.default.contentsOfDirectory(atPath: folder.path).first(where: { $0.hasPrefix("phone-pins-") }),
+               let data = try? Data(contentsOf: folder.appendingPathComponent(name)) {
+                requests = (try? decoder.decode(PhonePins.self, from: data).requests) ?? []
+            }
+            if requests.isEmpty { usleep(250_000) }
+        }
+        XCTAssertEqual(requests.map(\.url), ["https://saved.invalid/page"], "the link is a pin request for the Mac")
+        XCTAssertEqual(requests.first?.spaceID, UUID(uuidString: "00000000-0000-0000-0000-00000000000A"))
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["tab-card-0"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["tab-card-1"].exists, "not a tab on the phone")
+        app.buttons["bar-spaces"].tap()
+        let noThanks = app.buttons["share-prompt-no-thanks"]
+        XCTAssertTrue(noThanks.waitForExistence(timeout: 5))
+        noThanks.tap()
+        XCTAssertTrue(app.buttons["space-tab-Shared page"].waitForExistence(timeout: 5), "pinned in the Space")
     }
 
     /// One saved for Favorites shows under the empty search field.
