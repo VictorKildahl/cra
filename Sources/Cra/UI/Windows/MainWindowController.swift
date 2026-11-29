@@ -2423,6 +2423,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// "Share this tab instead", the cards ringed in yellow and the selected tab, each by URL. `hover` first hovers the
     /// row of the tab whose URL contains it, as the pointer would; `press` then clicks that row's button, and the
     /// readout waits for Chrome to switch.
+    /// cra://debug?rowControls=<label>&row=<url part>[&hover=1]: that tab row's trailing controls, left to right (#944).
+    func rowControlsReadout(_ label: String, row part: String, hover: Bool, done: @escaping (String) -> Void) {
+        let rows = (window?.contentView.map { Self.views(TabRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        guard let row = rows.first(where: { r in r.model.map { m in browsers.runtime(for: m.id)?.browser.currentURL.contains(part) ?? false } ?? false }) else {
+            return done("row controls \(label): no row at \(part)")
+        }
+        if hover { row.list?.debugHover(row) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            self?.window?.contentView?.layoutSubtreeIfNeeded()
+            done("row controls \(label): \(row.debugTrailing)")
+        }
+    }
+
     func tabSharingReadout(_ label: String, hover: String?, press: Bool, done: @escaping (String) -> Void) {
         func url(_ id: UUID) -> String {
             app.mainWindows.lazy.compactMap { $0.browsers.runtime(for: id)?.browser.currentURL }.first ?? id.uuidString
