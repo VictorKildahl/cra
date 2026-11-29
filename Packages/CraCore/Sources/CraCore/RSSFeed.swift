@@ -58,12 +58,12 @@ public struct RSSFeed: Equatable, Sendable {
         parser.shouldReportNamespacePrefixes = false
         parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
-        guard parser.parse(), delegate.recognizedFeed else { return nil }
+        guard parser.parse(), delegate.recognizedFeed, delegate.isComplete else { return nil }
 
         var seen = Set<String>()
         var unique: [RSSFeedItem] = []
         for item in delegate.items {
-            let key = item.url.lowercased()
+            let key = canonicalURLKey(item.url)
             if seen.insert(key).inserted {
                 unique.append(item)
             }
@@ -130,7 +130,7 @@ public struct RSSFeed: Equatable, Sendable {
             }
 
             guard let resolved = resolveHTTPURL(rawHref, relativeTo: baseURL),
-                  seen.insert(resolved.lowercased()).inserted else { continue }
+                  seen.insert(canonicalURLKey(resolved)).inserted else { continue }
             let entry = RSSDiscoveredFeed(url: resolved, title: title, kind: kind)
             if isPrimary { primary.append(entry) } else { secondary.append(entry) }
         }
@@ -194,6 +194,21 @@ public struct RSSFeed: Equatable, Sendable {
             return nil
         }
         return resolved.absoluteString
+    }
+
+    /// Lowercase only scheme and host (stripping default ports) while preserving path, query, and fragment case.
+    static func canonicalURLKey(_ raw: String) -> String {
+        guard var components = URLComponents(string: raw),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased() else {
+            return raw
+        }
+        components.scheme = scheme
+        components.host = host
+        if (scheme == "https" && components.port == 443) || (scheme == "http" && components.port == 80) {
+            components.port = nil
+        }
+        return components.string ?? raw
     }
 
     fileprivate static func cleanText(_ raw: String) -> String {
@@ -290,20 +305,27 @@ private final class FeedXMLDelegate: NSObject, XMLParserDelegate {
     private struct DraftItem {
         var title = ""
         var link = ""
+        var linkBase: URL?
         var fallbackLink = ""
+        var fallbackLinkBase: URL?
         var guid = ""
+        var guidBase: URL?
+        var itemBase: URL?
         var author = ""
         var date = ""
     }
 
     private let baseURL: URL?
     private(set) var recognizedFeed = false
+    var isComplete: Bool { stack.isEmpty && !inChannel && !inItem }
     private(set) var feedTitle: String?
     private(set) var siteURL: String?
     private(set) var items: [RSSFeedItem] = []
 
     private var format: Format?
     private var stack: [String] = []
+    private var xmlBaseStack: [URL?] = []
+    private var activeBaseURL: URL? { xmlBaseStack.last ?? baseURL }
     private var textBuffer = ""
     private var inChannel = false
     private var inItem = false
@@ -311,6 +333,7 @@ private final class FeedXMLDelegate: NSObject, XMLParserDelegate {
     private var draft = DraftItem()
     private var channelTitleBuffer = ""
     private var channelLinkBuffer = ""
+    private var currentTextBase: URL?
 
     init(baseURL: URL?) {
         self.baseURL = baseURL
@@ -319,16 +342,39 @@ private final class FeedXMLDelegate: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                 qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
         let name = localName(elementName)
+        let prefix = elementPrefix(elementName)
+        let parentBase = activeBaseURL
+        let nextBase: URL?
+        if let rawBase = attributeValue("xml:base", in: attributeDict)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !rawBase.isEmpty {
+            nextBase = URL(string: rawBase, relativeTo: parentBase)?.absoluteURL ?? parentBase
+        } else {
+            nextBase = parentBase
+        }
         stack.append(name)
+        xmlBaseStack.append(nextBase)
         textBuffer = ""
+        currentTextBase = nextBase
 
         if stack.count == 1 {
             if name == "rss" || name == "rdf" {
                 format = .rss
                 recognizedFeed = true
             } else if name == "feed" {
-                format = .atom
-                recognizedFeed = true
+                if let prefix {
+                    let xmlnsKey = "xmlns:\(prefix)"
+                    let ns = attributeValue(xmlnsKey, in: attributeDict) ?? attributeValue("xmlns", in: attributeDict)
+                    if ns == nil || ns == "http://www.w3.org/2005/Atom" {
+                        format = .atom
+                        recognizedFeed = true
+                    }
+                } else {
+                    let ns = attributeValue("xmlns", in: attributeDict)
+                    if ns == nil || ns == "http://www.w3.org/2005/Atom" {
+                        format = .atom
+                        recognizedFeed = true
+                    }
+                }
             }
             return
         }
@@ -339,11 +385,13 @@ private final class FeedXMLDelegate: NSObject, XMLParserDelegate {
             if name == "item", inChannel || stack.dropLast().last == "rdf" {
                 inItem = true
                 draft = DraftItem()
+                draft.itemBase = nextBase
             }
         case .atom:
             if name == "entry", stack.count == 2 {
                 inItem = true
                 draft = DraftItem()
+                draft.itemBase = nextBase
             } else if name == "author", inItem {
                 inAuthor = true
             } else if name == "link", let href = attributeDict["href"] {
@@ -351,12 +399,14 @@ private final class FeedXMLDelegate: NSObject, XMLParserDelegate {
                 if inItem {
                     if rel == "alternate" && draft.link.isEmpty {
                         draft.link = href
+                        draft.linkBase = nextBase
                     } else if rel != "enclosure" && rel != "self" && draft.fallbackLink.isEmpty {
                         draft.fallbackLink = href
+                        draft.fallbackLinkBase = nextBase
                     }
                 } else if stack.count == 2 {
                     if rel == "alternate" && siteURL == nil {
-                        siteURL = RSSFeed.resolveHTTPURL(href, relativeTo: baseURL)
+                        siteURL = RSSFeed.resolveHTTPURL(href, relativeTo: nextBase)
                     }
                 }
             }
@@ -379,6 +429,7 @@ private final class FeedXMLDelegate: NSObject, XMLParserDelegate {
         let name = localName(elementName)
         let fullName = elementName.lowercased()
         let text = textBuffer
+        let elementBase = currentTextBase ?? activeBaseURL
         textBuffer = ""
 
         switch format {
@@ -388,9 +439,15 @@ private final class FeedXMLDelegate: NSObject, XMLParserDelegate {
                 case "title":
                     if draft.title.isEmpty { draft.title = text }
                 case "link":
-                    if draft.link.isEmpty { draft.link = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    if draft.link.isEmpty {
+                        draft.link = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        draft.linkBase = elementBase
+                    }
                 case "guid":
-                    if draft.guid.isEmpty { draft.guid = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    if draft.guid.isEmpty {
+                        draft.guid = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        draft.guidBase = elementBase
+                    }
                 case "pubdate", "dc:date":
                     if draft.date.isEmpty { draft.date = text }
                 case "dc:creator", "author":
@@ -408,7 +465,7 @@ private final class FeedXMLDelegate: NSObject, XMLParserDelegate {
                     if !channelTitleBuffer.isEmpty { feedTitle = channelTitleBuffer }
                 } else if name == "link", siteURL == nil {
                     channelLinkBuffer = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    siteURL = RSSFeed.resolveHTTPURL(channelLinkBuffer, relativeTo: baseURL)
+                    siteURL = RSSFeed.resolveHTTPURL(channelLinkBuffer, relativeTo: elementBase)
                 }
             }
             if name == "channel" { inChannel = false }
@@ -424,7 +481,10 @@ private final class FeedXMLDelegate: NSObject, XMLParserDelegate {
                     case "title":
                         if draft.title.isEmpty { draft.title = text }
                     case "id":
-                        if draft.guid.isEmpty { draft.guid = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        if draft.guid.isEmpty {
+                            draft.guid = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            draft.guidBase = elementBase
+                        }
                     case "published":
                         draft.date = text
                     case "updated":
@@ -446,11 +506,24 @@ private final class FeedXMLDelegate: NSObject, XMLParserDelegate {
             break
         }
         if !stack.isEmpty { stack.removeLast() }
+        if !xmlBaseStack.isEmpty { xmlBaseStack.removeLast() }
+        currentTextBase = activeBaseURL
     }
 
     private func finalizeItem() {
-        let candidateLink = !draft.link.isEmpty ? draft.link : (!draft.fallbackLink.isEmpty ? draft.fallbackLink : draft.guid)
-        guard let resolvedURL = RSSFeed.resolveHTTPURL(candidateLink, relativeTo: baseURL) else { return }
+        let candidateLink: String
+        let candidateBase: URL?
+        if !draft.link.isEmpty {
+            candidateLink = draft.link
+            candidateBase = draft.linkBase ?? draft.itemBase ?? activeBaseURL
+        } else if !draft.fallbackLink.isEmpty {
+            candidateLink = draft.fallbackLink
+            candidateBase = draft.fallbackLinkBase ?? draft.itemBase ?? activeBaseURL
+        } else {
+            candidateLink = draft.guid
+            candidateBase = draft.guidBase ?? draft.itemBase ?? activeBaseURL
+        }
+        guard let resolvedURL = RSSFeed.resolveHTTPURL(candidateLink, relativeTo: candidateBase) else { return }
         let cleanedTitle = RSSFeed.cleanText(draft.title)
         let title = cleanedTitle.isEmpty ? resolvedURL : cleanedTitle
         let cleanedAuthor = RSSFeed.cleanText(draft.author)
@@ -462,6 +535,17 @@ private final class FeedXMLDelegate: NSObject, XMLParserDelegate {
             author: cleanedAuthor.isEmpty ? nil : cleanedAuthor,
             publishedAt: RSSFeed.parseFeedDate(draft.date)
         ))
+    }
+
+    private func elementPrefix(_ elementName: String) -> String? {
+        guard let colon = elementName.lastIndex(of: ":") else { return nil }
+        return String(elementName[..<colon]).lowercased()
+    }
+
+    private func attributeValue(_ name: String, in attributes: [String: String]) -> String? {
+        if let direct = attributes[name] { return direct }
+        let target = name.lowercased()
+        return attributes.first(where: { $0.key.lowercased() == target })?.value
     }
 
     private func localName(_ elementName: String) -> String {

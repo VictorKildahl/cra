@@ -772,16 +772,68 @@ enum LiveFolderProviderTests {
         check(atom.folderTitle == "Atom Feed" && atom.items.map(\.url) == ["https://example.test/atom/1"] && atom.items.first?.subtitle == "Carol",
               "parses Atom entries")
 
-        // Errors map cleanly.
+        // Errors and truncated XML reject cleanly without wiping saved items.
         for (status, expected) in [(0, "network"), (401, "notSignedIn"), (403, "notSignedIn"), (429, "rateLimited"), (404, "unexpectedPage")] {
             check(code(try refresh(rss, executable: executable, origins: origins, filters: [],
                                    settings: ["feed": "https://example.test/feed.xml"]) {
                 LiveFolderPluginResponse(status: status, url: $0.url, body: "")
             }) == expected, "RSS status \(status)")
         }
-        check(code(try refresh(rss, executable: executable, origins: origins, filters: [],
-                               settings: ["feed": "https://example.test"]) {
-            LiveFolderPluginResponse(status: 200, url: $0.url, body: "<html><body>No feed link here</body></html>")
-        }) == "unexpectedPage", "HTML without feed link fails cleanly")
+        for truncated in [
+            "<rss><channel><item>",
+            "<rss version=\"2.0\"><channel><title>Half</title><item><title>Partial</title><link>/x</link>",
+            "<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><title>Half</title>",
+            "<html><body>No feed link here</body></html>"
+        ] {
+            check(code(try refresh(rss, executable: executable, origins: origins, filters: [],
+                                   settings: ["feed": "https://example.test/feed.xml"]) {
+                LiveFolderPluginResponse(status: 200, url: $0.url, body: truncated)
+            }) == "unexpectedPage", "incomplete feed \(truncated.prefix(24)) fails cleanly")
+        }
+
+        // Fragment links stay distinct, path/query case is preserved, and xml:base + prefixed Atom feeds resolve.
+        let fragmentsAndCaseRSS = #"""
+        <rss version="2.0" xml:base="https://example.test/blog/">
+          <channel>
+            <title>Section Feed</title>
+            <item><title>First Section</title><link>/news#first</link></item>
+            <item><title>Second Section</title><link>/news#second</link></item>
+            <item><title>Upper Case</title><link>posts/CaseTest</link></item>
+            <item><title>Lower Case</title><link>posts/casetest</link></item>
+            <item><title>Same Upper Path Different Host Case</title><link>HTTPS://EXAMPLE.TEST/blog/posts/CaseTest</link></item>
+          </channel>
+        </rss>
+        """#
+        let fragmentResult = try refresh(rss, executable: executable, origins: origins, filters: [],
+                                         settings: ["feed": "https://example.test/feeds/rss.xml"]) {
+            LiveFolderPluginResponse(status: 200, url: $0.url, body: fragmentsAndCaseRSS)
+        }.get()
+        check(fragmentResult.items.map(\.url) == [
+            "https://example.test/news#first",
+            "https://example.test/news#second",
+            "https://example.test/blog/posts/CaseTest",
+            "https://example.test/blog/posts/casetest"
+        ], "fragments and case-sensitive paths stay distinct while host case deduplicates")
+
+        let prefixedAtom = #"""
+        <atom:feed xmlns:atom="http://www.w3.org/2005/Atom" xml:base="https://example.test/stream/">
+          <atom:title>Prefixed Feed</atom:title>
+          <atom:entry xml:base="2026/">
+            <atom:title>Prefixed Entry</atom:title>
+            <atom:link rel="alternate" href="article#intro"/>
+            <atom:id>urn:atom:1</atom:id>
+            <atom:published>2026-11-08T10:00:00Z</atom:published>
+            <atom:author><atom:name>Dana</atom:name></atom:author>
+          </atom:entry>
+        </atom:feed>
+        """#
+        let prefixedResult = try refresh(rss, executable: executable, origins: origins, filters: [],
+                                         settings: ["feed": "https://example.test/feeds/atom.xml"]) {
+            LiveFolderPluginResponse(status: 200, url: $0.url, body: prefixedAtom)
+        }.get()
+        check(prefixedResult.folderTitle == "Prefixed Feed"
+              && prefixedResult.items.map(\.url) == ["https://example.test/stream/2026/article#intro"]
+              && prefixedResult.items.first?.subtitle == "Dana",
+              "prefixed Atom elements and inherited xml:base parse cleanly")
     }
 }

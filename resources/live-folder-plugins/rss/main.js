@@ -96,7 +96,7 @@ function parseAttributes(raw) {
 }
 
 function parseURLParts(url) {
-    const m = /^(https?):\/\/([^\/:?#]+)(?::(\d+))?([^?#]*)(\?[^#]*)?(?:#.*)?$/i.exec(String(url ?? "").trim());
+    const m = /^(https?):\/\/([^\/:?#]+)(?::(\d+))?([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(String(url ?? "").trim());
     if (!m) return null;
     const scheme = m[1].toLowerCase();
     const host = m[2].toLowerCase();
@@ -105,7 +105,12 @@ function parseURLParts(url) {
     const defaultPort = scheme === "https" ? 443 : 80;
     const effectivePort = port ?? defaultPort;
     const origin = scheme + "://" + host + (effectivePort === defaultPort ? "" : ":" + effectivePort);
-    return {scheme, host, port: effectivePort, origin, path: m[4] || "/", query: m[5] || ""};
+    return {scheme, host, port: effectivePort, origin, path: m[4] || "/", query: m[5] || "", hash: m[6] || ""};
+}
+
+function canonicalURLKey(url) {
+    const p = parseURLParts(url);
+    return p ? p.origin + p.path + p.query + p.hash : String(url ?? "");
 }
 
 function normalizeDotSegments(path) {
@@ -119,7 +124,7 @@ function normalizeDotSegments(path) {
 }
 
 function resolveURL(raw, base) {
-    const input = decodeEntities(String(raw ?? "")).trim().replace(/#.*$/, "");
+    const input = decodeEntities(String(raw ?? "")).trim();
     if (!input) return null;
     if (/^https?:\/\//i.test(input)) {
         const parsed = parseURLParts(input);
@@ -132,10 +137,14 @@ function resolveURL(raw, base) {
         const candidate = baseParts.scheme + ":" + input;
         return parseURLParts(candidate) ? candidate : null;
     }
-    if (input.startsWith("?")) return baseParts.origin + baseParts.path + input;
-    const queryIdx = input.indexOf("?");
-    const relPath = queryIdx >= 0 ? input.slice(0, queryIdx) : input;
-    const relQuery = queryIdx >= 0 ? input.slice(queryIdx) : "";
+    if (input.startsWith("#")) return baseParts.origin + baseParts.path + baseParts.query + input;
+    const hashIdx = input.indexOf("#");
+    const relHash = hashIdx >= 0 ? input.slice(hashIdx) : "";
+    const beforeHash = hashIdx >= 0 ? input.slice(0, hashIdx) : input;
+    if (beforeHash.startsWith("?")) return baseParts.origin + baseParts.path + beforeHash + relHash;
+    const queryIdx = beforeHash.indexOf("?");
+    const relPath = queryIdx >= 0 ? beforeHash.slice(0, queryIdx) : beforeHash;
+    const relQuery = queryIdx >= 0 ? beforeHash.slice(queryIdx) : "";
     let resolvedPath;
     if (relPath.startsWith("/")) {
         resolvedPath = normalizeDotSegments(relPath);
@@ -145,7 +154,12 @@ function resolveURL(raw, base) {
         const dir = baseParts.path.slice(0, baseParts.path.lastIndexOf("/") + 1);
         resolvedPath = normalizeDotSegments(dir + relPath);
     }
-    return baseParts.origin + resolvedPath + relQuery;
+    return baseParts.origin + resolvedPath + relQuery + relHash;
+}
+
+function resolveXMLBase(attrs, parentBase) {
+    if (!attrs || !attrs["xml:base"]) return parentBase;
+    return resolveURL(attrs["xml:base"], parentBase) ?? parentBase;
 }
 
 function parseDate(raw) {
@@ -165,34 +179,93 @@ function parseDate(raw) {
     return Number.isFinite(ms) ? ms / 1000 : null;
 }
 
-function tagText(block, names) {
+function stripMarkupOutsideTags(xml) {
+    return String(xml ?? "")
+        .replace(/<!--[\s\S]*?-->/g, "")
+        .replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
+}
+
+function hasBalancedTag(markup, tagPattern) {
+    const tokenRe = new RegExp("<(\\/?)(" + tagPattern + ")(?:\\s[^<>]*?)?(\\/?)>", "gi");
+    let depth = 0;
+    let sawTag = false;
+    let match;
+    while ((match = tokenRe.exec(markup)) !== null) {
+        const closing = match[1] === "/";
+        const selfClosing = match[3] === "/";
+        if (closing && selfClosing) return false;
+        sawTag = true;
+        if (closing) {
+            if (depth === 0) return false;
+            depth -= 1;
+        } else if (!selfClosing) {
+            depth += 1;
+        }
+    }
+    if (!sawTag || depth !== 0) return false;
+    // Reject truncated trailing opening tag such as "<item" or "<entry>..." without ">".
+    const unclosedBracket = new RegExp("<(?:\\/?)(?:" + tagPattern + ")(?:\\s[^>]*)?$", "i");
+    return !unclosedBracket.test(markup);
+}
+
+function escapeRegExp(text) {
+    return String(text ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function tagPattern(name, atomPrefix) {
+    if (name.includes(":")) return escapeRegExp(name);
+    if (atomPrefix) return "(?:" + escapeRegExp(atomPrefix) + ":)?" + escapeRegExp(name);
+    return "(?:[a-zA-Z_][\\w.-]*:)?" + escapeRegExp(name);
+}
+
+function tagMatch(block, names, atomPrefix) {
     for (const name of names) {
-        const re = new RegExp("<" + name + "\\b[^>]*>([\\s\\S]*?)<\\/" + name + ">", "i");
+        const p = tagPattern(name, atomPrefix);
+        const re = new RegExp("<(" + p + ")(\\s[^>]*)?>([\\s\\S]*?)<\\/\\1>", "i");
         const m = re.exec(block);
-        if (m) return m[1];
+        if (m) return {text: m[3], attrs: parseAttributes(m[2] ?? "")};
     }
     return null;
 }
 
+function tagText(block, names, atomPrefix) {
+    return tagMatch(block, names, atomPrefix)?.text ?? null;
+}
+
 function parseRSS(xml, baseURL) {
-    const isRSS = /<(?:rss|rdf:RDF)\b/i.test(xml) && /<channel\b/i.test(xml);
-    if (!isRSS) return null;
+    const structure = stripMarkupOutsideTags(xml);
+    const rootOpen = /<(rss|rdf:RDF)\b([^>]*)>/i.exec(structure);
+    if (!rootOpen || !/<channel\b/i.test(structure)) return null;
+    const rootTag = escapeRegExp(rootOpen[1]);
+    if (!hasBalancedTag(structure, rootTag) || !hasBalancedTag(structure, "channel") ||
+        (/<item\b/i.test(structure) && !hasBalancedTag(structure, "item"))) {
+        return null;
+    }
+
+    const rootBase = resolveXMLBase(parseAttributes(rootOpen[2] ?? ""), baseURL);
     const firstItem = xml.search(/<item\b/i);
     const channelHead = firstItem >= 0 ? xml.slice(0, firstItem) : xml;
-    const channelMatch = /<channel\b[^>]*>([\s\S]*)/i.exec(channelHead);
-    const feedTitle = channelMatch ? cleanText(tagText(channelMatch[1], ["title"]) ?? "") : "";
+    const channelMatch = /<channel\b([^>]*)>([\s\S]*)/i.exec(channelHead);
+    const channelBase = channelMatch ? resolveXMLBase(parseAttributes(channelMatch[1] ?? ""), rootBase) : rootBase;
+    const feedTitle = channelMatch ? cleanText(tagText(channelMatch[2], ["title"]) ?? "") : "";
 
     const items = [];
-    const itemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+    const itemRegex = /<item\b([^>]*)>([\s\S]*?)<\/item>/gi;
     let match;
     while ((match = itemRegex.exec(xml)) !== null) {
-        const block = match[1];
-        const rawLink = unwrapCDATA(tagText(block, ["link"]) ?? "").trim();
+        const itemBase = resolveXMLBase(parseAttributes(match[1] ?? ""), channelBase);
+        const block = match[2];
+        const linkNode = tagMatch(block, ["link"]);
+        const rawLink = linkNode ? unwrapCDATA(linkNode.text).trim() : "";
+        const linkBase = linkNode ? resolveXMLBase(linkNode.attrs, itemBase) : itemBase;
         const guidTag = /<guid\b([^>]*)>([\s\S]*?)<\/guid>/i.exec(block);
         const guidAttrs = guidTag ? parseAttributes(guidTag[1]) : {};
         const rawGuid = guidTag ? unwrapCDATA(guidTag[2]).trim() : "";
+        const guidBase = resolveXMLBase(guidAttrs, itemBase);
         const permalinkCandidate = guidAttrs.ispermalink !== "false" ? rawGuid : "";
-        const url = resolveURL(rawLink || permalinkCandidate, baseURL);
+        const url = rawLink
+            ? resolveURL(rawLink, linkBase)
+            : resolveURL(permalinkCandidate, guidBase);
         if (!url) continue;
         const title = cleanText(tagText(block, ["title"]) ?? "") || url;
         const author = cleanText(tagText(block, ["dc:creator", "author"]) ?? "") || null;
@@ -203,37 +276,68 @@ function parseRSS(xml, baseURL) {
 }
 
 function parseAtom(xml, baseURL) {
-    if (!/<feed\b/i.test(xml)) return null;
-    const firstEntry = xml.search(/<entry\b/i);
+    const structure = stripMarkupOutsideTags(xml);
+    const feedMatch = /<(?:([a-zA-Z_][\w.-]*):)?feed\b([^>]*)>/i.exec(structure);
+    if (!feedMatch) return null;
+    const prefix = feedMatch[1] ?? null;
+    const rootAttrs = parseAttributes(feedMatch[2] ?? "");
+    if (prefix) {
+        const ns = rootAttrs["xmlns:" + prefix.toLowerCase()] ?? rootAttrs.xmlns;
+        if (ns && ns !== "http://www.w3.org/2005/Atom") return null;
+    } else if (rootAttrs.xmlns && rootAttrs.xmlns !== "http://www.w3.org/2005/Atom") {
+        return null;
+    }
+    const feedTagPattern = tagPattern("feed", prefix);
+    const entryTagPattern = tagPattern("entry", prefix);
+    if (!hasBalancedTag(structure, feedTagPattern) ||
+        (new RegExp("<" + entryTagPattern + "\\b", "i").test(structure) && !hasBalancedTag(structure, entryTagPattern))) {
+        return null;
+    }
+
+    const feedBase = resolveXMLBase(rootAttrs, baseURL);
+    const firstEntryRe = new RegExp("<" + entryTagPattern + "\\b", "i");
+    const firstEntry = xml.search(firstEntryRe);
     const feedHead = firstEntry >= 0 ? xml.slice(0, firstEntry) : xml;
-    const feedTitle = cleanText(tagText(feedHead, ["title"]) ?? "");
+    const feedTitle = cleanText(tagText(feedHead, ["title"], prefix) ?? "");
 
     const items = [];
-    const entryRegex = /<entry\b[^>]*>([\s\S]*?)<\/entry>/gi;
+    const entryRegex = new RegExp("<(" + entryTagPattern + ")(\\s[^>]*)?>([\\s\\S]*?)<\\/\\1>", "gi");
+    const linkPattern = tagPattern("link", prefix);
+    const linkRegex = new RegExp("<" + linkPattern + "\\b([^>]*)\\/?>", "gi");
     let match;
     while ((match = entryRegex.exec(xml)) !== null) {
-        const block = match[1];
+        const entryBase = resolveXMLBase(parseAttributes(match[2] ?? ""), feedBase);
+        const block = match[3];
         let alternateHref = null;
+        let alternateBase = entryBase;
         let fallbackHref = null;
-        const linkRegex = /<link\b([^>]*)\/?\s*>/gi;
+        let fallbackBase = entryBase;
+        linkRegex.lastIndex = 0;
         let linkMatch;
         while ((linkMatch = linkRegex.exec(block)) !== null) {
             const attrs = parseAttributes(linkMatch[1]);
             if (!attrs.href) continue;
+            const linkBase = resolveXMLBase(attrs, entryBase);
             const rel = (attrs.rel ?? "alternate").toLowerCase();
             if (rel === "alternate" && !alternateHref) {
                 alternateHref = attrs.href;
+                alternateBase = linkBase;
             } else if (rel !== "enclosure" && rel !== "self" && !fallbackHref) {
                 fallbackHref = attrs.href;
+                fallbackBase = linkBase;
             }
         }
-        const rawId = unwrapCDATA(tagText(block, ["id"]) ?? "").trim();
-        const url = resolveURL(alternateHref ?? fallbackHref ?? rawId, baseURL);
+        const idNode = tagMatch(block, ["id"], prefix);
+        const rawId = idNode ? unwrapCDATA(idNode.text).trim() : "";
+        const idBase = idNode ? resolveXMLBase(idNode.attrs, entryBase) : entryBase;
+        const url = alternateHref
+            ? resolveURL(alternateHref, alternateBase)
+            : (fallbackHref ? resolveURL(fallbackHref, fallbackBase) : resolveURL(rawId, idBase));
         if (!url) continue;
-        const title = cleanText(tagText(block, ["title"]) ?? "") || url;
-        const authorBlock = tagText(block, ["author"]);
-        const author = cleanText((authorBlock ? tagText(authorBlock, ["name"]) : null) ?? authorBlock ?? "") || null;
-        const createdAt = parseDate(tagText(block, ["published"]) ?? tagText(block, ["updated"]));
+        const title = cleanText(tagText(block, ["title"], prefix) ?? "") || url;
+        const authorBlock = tagText(block, ["author"], prefix);
+        const author = cleanText((authorBlock ? tagText(authorBlock, ["name"], prefix) : null) ?? authorBlock ?? "") || null;
+        const createdAt = parseDate(tagText(block, ["published"], prefix) ?? tagText(block, ["updated"], prefix));
         items.push({id: rawId || url, url, title, subtitle: author, createdAt});
     }
     return {title: feedTitle || null, items};
@@ -265,8 +369,9 @@ function discoverFeedURLs(html, baseURL) {
             continue;
         }
         const resolved = resolveURL(attrs.href, baseURL);
-        if (!resolved || seen.has(resolved.toLowerCase())) continue;
-        seen.add(resolved.toLowerCase());
+        const key = canonicalURLKey(resolved);
+        if (!resolved || seen.has(key)) continue;
+        seen.add(key);
         (isPrimary ? primary : secondary).push(resolved);
     }
     return primary.concat(secondary);
@@ -279,7 +384,7 @@ function finalizeItems(rawItems, limit, range, nowSeconds) {
     const cutoff = windows[range] != null ? nowSeconds - windows[range] : null;
     for (const item of rawItems) {
         if (cutoff != null && (item.createdAt == null || item.createdAt < cutoff)) continue;
-        const key = item.url.toLowerCase();
+        const key = canonicalURLKey(item.url);
         if (seen.has(key)) continue;
         seen.add(key);
         deduped.push(item);

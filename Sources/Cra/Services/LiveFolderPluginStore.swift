@@ -160,6 +160,7 @@ final class LiveFolderPluginStore {
                 isCurrent: @escaping @MainActor @Sendable () -> Bool = { true }) async throws -> Data {
         let executable = Self.executable
         let id = package.manifest.id
+        let useHeaderTransport = package.manifest.sessionOrigins.isEmpty
         // The helper's pipe and each session request block their thread until the answer comes (up
         // to the 30 s deadline): a queue of their own, not Swift's cooperative pool, which has a
         // thread per core and stalls every other task in Cra while they are all waiting.
@@ -168,7 +169,8 @@ final class LiveFolderPluginStore {
                 continuation.resume(with: Result {
                     try LiveFolderPluginProcess.invoke(executable: executable, script: package.script, method: method,
                         input: input, origins: origins) { request in
-                            try Self.fetch(request, origins: origins, profile: profile, pluginID: id, isCurrent: isCurrent)
+                            try Self.fetch(request, origins: origins, profile: profile, pluginID: id,
+                                           useHeaderTransport: useHeaderTransport, isCurrent: isCurrent)
                         }
                 })
             }
@@ -178,6 +180,17 @@ final class LiveFolderPluginStore {
     nonisolated private static let queue = DispatchQueue(label: "cra.live-folder-plugins", qos: .utility, attributes: .concurrent)
     /// CRA_LIVE_FOLDER_DEBUG=1 writes every session response a plugin gets to <data dir>/live-folder-debug/.
     nonisolated private static let debug = ProcessInfo.processInfo.environment["CRA_LIVE_FOLDER_DEBUG"] == "1"
+    nonisolated private static let headerSessionDelegate = NoRedirectDelegate()
+    nonisolated private static let headerSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 35
+        config.httpCookieStorage = nil
+        config.urlCache = nil
+        config.urlCredentialStorage = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config, delegate: headerSessionDelegate, delegateQueue: nil)
+    }()
 
     nonisolated private static func dump(_ request: String, _ response: LiveFolderPluginResponse, pluginID: String) {
         let dir = AppPaths.file("live-folder-debug")
@@ -190,26 +203,25 @@ final class LiveFolderPluginStore {
 
     nonisolated private static func fetch(_ request: LiveFolderPluginRequest,
                                           origins: [LiveFolderSessionOrigin], profile: String?, pluginID: String,
+                                          useHeaderTransport: Bool,
                                           isCurrent: @escaping @MainActor @Sendable () -> Bool) throws -> LiveFolderPluginResponse {
         var address = request.url
         for _ in 0..<10 {
             guard let url = URL(string: address), origins.contains(where: { $0.permits(url) }) else {
                 return LiveFolderPluginResponse(status: 401, url: request.url, body: "")
             }
-            let pending = PluginSessionResponse()
             let target = address
-            DispatchQueue.main.async {
-                guard isCurrent(), LiveFolderPluginStore.shared.isEnabled(pluginID),
-                      LiveFolderPluginStore.shared.packages.contains(where: { $0.manifest.id == pluginID }) else {
-                    pending.resolve(LiveFolderPluginResponse(status: 0, url: target, body: ""))
-                    return
+            let response: LiveFolderPluginResponse
+            if useHeaderTransport {
+                let candidate = try fetchWithHeaders(url: url, headers: request.headers, pluginID: pluginID, isCurrent: isCurrent)
+                if (candidate.status == 401 || candidate.status == 403), profile != nil {
+                    response = try fetchViaEngine(target: target, headers: request.headers, profile: profile, pluginID: pluginID, isCurrent: isCurrent)
+                } else {
+                    response = candidate
                 }
-                CraCEFRuntime.fetchPluginURL(target, headers: request.headers, profilePath: profile) { status, finalURL, mimeType, body in
-                    let headers = mimeType.isEmpty ? nil : ["content-type": mimeType]
-                    pending.resolve(LiveFolderPluginResponse(status: Int(status), url: finalURL, body: body, headers: headers))
-                }
+            } else {
+                response = try fetchViaEngine(target: target, headers: request.headers, profile: profile, pluginID: pluginID, isCurrent: isCurrent)
             }
-            let response = try pending.wait()
             if debug { dump(target, response, pluginID: pluginID) }
             if (300..<400).contains(response.status), response.status != 304 {
                 address = response.url
@@ -218,6 +230,79 @@ final class LiveFolderPluginStore {
             return response
         }
         throw LiveFolderPluginError.executionFailed("Too many session redirects")
+    }
+
+    nonisolated private static func fetchViaEngine(target: String, headers: [String: String]?, profile: String?, pluginID: String,
+                                                   isCurrent: @escaping @MainActor @Sendable () -> Bool) throws -> LiveFolderPluginResponse {
+        let pending = PluginSessionResponse()
+        DispatchQueue.main.async {
+            guard isCurrent(), LiveFolderPluginStore.shared.isEnabled(pluginID),
+                  LiveFolderPluginStore.shared.packages.contains(where: { $0.manifest.id == pluginID }) else {
+                pending.resolve(LiveFolderPluginResponse(status: 0, url: target, body: ""))
+                return
+            }
+            CraCEFRuntime.fetchPluginURL(target, headers: headers, profilePath: profile) { status, finalURL, mimeType, body in
+                let responseHeaders = mimeType.isEmpty ? nil : ["content-type": mimeType]
+                pending.resolve(LiveFolderPluginResponse(status: Int(status), url: finalURL, body: body, headers: responseHeaders))
+            }
+        }
+        return try pending.wait()
+    }
+
+    /// Cookie-free fetch used for unauthenticated dynamic providers (`cra.rss`) so full HTTP response headers
+    /// (`ETag`, `Last-Modified`, `Content-Type`) reach the plugin while every redirect hop stays origin-checked.
+    nonisolated private static func fetchWithHeaders(url: URL, headers: [String: String]?, pluginID: String,
+                                                     isCurrent: @escaping @MainActor @Sendable () -> Bool) throws -> LiveFolderPluginResponse {
+        let allowedPending = PluginSessionResponse()
+        DispatchQueue.main.async {
+            let active = isCurrent() && LiveFolderPluginStore.shared.isEnabled(pluginID)
+                && LiveFolderPluginStore.shared.packages.contains(where: { $0.manifest.id == pluginID })
+            allowedPending.resolve(LiveFolderPluginResponse(status: active ? 1 : 0, url: url.absoluteString, body: ""))
+        }
+        guard try allowedPending.wait().status == 1 else {
+            return LiveFolderPluginResponse(status: 0, url: url.absoluteString, body: "")
+        }
+
+        var urlRequest = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        urlRequest.httpMethod = "GET"
+        for (name, value) in headers ?? [:] {
+            urlRequest.setValue(value, forHTTPHeaderField: name)
+        }
+        let pending = PluginSessionResponse()
+        headerSession.dataTask(with: urlRequest) { data, urlResponse, _ in
+            guard let http = urlResponse as? HTTPURLResponse else {
+                pending.resolve(LiveFolderPluginResponse(status: 0, url: url.absoluteString, body: ""))
+                return
+            }
+            var responseHeaders: [String: String] = [:]
+            for (rawKey, rawValue) in http.allHeaderFields {
+                if let key = rawKey as? String, let value = rawValue as? String {
+                    responseHeaders[key.lowercased()] = value
+                }
+            }
+            let redirectLocation = (300..<400).contains(http.statusCode)
+                ? responseHeaders["location"].flatMap { URL(string: $0, relativeTo: http.url ?? url)?.absoluteString }
+                : nil
+            let finalURL = redirectLocation ?? http.url?.absoluteString ?? url.absoluteString
+            let bodyData = (data ?? Data()).prefix(4 * 1024 * 1024)
+            let body = (http.statusCode == 304 || (300..<400).contains(http.statusCode))
+                ? ""
+                : (String(data: bodyData, encoding: .utf8) ?? String(data: bodyData, encoding: .isoLatin1) ?? "")
+            pending.resolve(LiveFolderPluginResponse(
+                status: http.statusCode,
+                url: finalURL,
+                body: body,
+                headers: responseHeaders.isEmpty ? nil : responseHeaders
+            ))
+        }.resume()
+        return try pending.wait()
+    }
+}
+
+private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }
 

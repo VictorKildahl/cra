@@ -131,6 +131,66 @@ struct RSSFeedTests {
     @Test func rejectsHTMLAndMalformedXMLAsFeeds() {
         #expect(RSSFeed.parse("<html><body>Not a feed</body></html>") == nil)
         #expect(RSSFeed.parse("<rss><channel><item></rss>") == nil)
+        #expect(RSSFeed.parse("<rss version=\"2.0\"><channel><title>Half</title><item><title>Part") == nil)
+        #expect(RSSFeed.parse("<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Half</title><entry>") == nil)
         #expect(RSSFeed.parse("") == nil)
+    }
+
+    @Test func preservesFragmentsCaseSensitivePathsXMLBaseAndPrefixedAtom() throws {
+        let rssXML = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0" xml:base="https://example.test/blog/">
+          <channel>
+            <title>Section &amp; Case Feed</title>
+            <item>
+              <title>First Section</title>
+              <link>/news#first</link>
+            </item>
+            <item>
+              <title>Second Section</title>
+              <link>/news#second</link>
+            </item>
+            <item>
+              <title>Upper Case Path</title>
+              <link>posts/Alpha?Tab=A</link>
+            </item>
+            <item>
+              <title>Lower Case Path</title>
+              <link>posts/alpha?Tab=a</link>
+            </item>
+            <item>
+              <title>Upper Host Duplicate</title>
+              <link>HTTPS://EXAMPLE.TEST/blog/posts/Alpha?Tab=A</link>
+            </item>
+          </channel>
+        </rss>
+        """
+        let feedURL = try #require(URL(string: "https://example.test/feeds/rss.xml"))
+        let rss = try #require(RSSFeed.parse(rssXML, baseURL: feedURL))
+        #expect(rss.items.map(\.url) == [
+            "https://example.test/news#first",
+            "https://example.test/news#second",
+            "https://example.test/blog/posts/Alpha?Tab=A",
+            "https://example.test/blog/posts/alpha?Tab=a"
+        ])
+
+        let prefixedAtomXML = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <atom:feed xmlns:atom="http://www.w3.org/2005/Atom" xml:base="https://example.test/stream/">
+          <atom:title>Prefixed Atom</atom:title>
+          <atom:entry xml:base="2026/">
+            <atom:title>Entry One</atom:title>
+            <atom:link rel="alternate" href="article#top"/>
+            <atom:id>urn:atom:1</atom:id>
+            <atom:published>2026-11-08T10:00:00Z</atom:published>
+            <atom:author><atom:name>Dana</atom:name></atom:author>
+          </atom:entry>
+        </atom:feed>
+        """
+        let atomBase = URL(string: "https://example.test/feeds/atom.xml")!
+        let atom = try #require(RSSFeed.parse(prefixedAtomXML, baseURL: atomBase))
+        #expect(atom.title == "Prefixed Atom")
+        #expect(atom.items.map(\.url) == ["https://example.test/stream/2026/article#top"])
+        #expect(atom.items.first?.author == "Dana")
     }
 }
