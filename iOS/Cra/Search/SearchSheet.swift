@@ -851,8 +851,10 @@ final class SearchField: UITextField {
     }
 
     private func applyInk() {
-        // The address bar's input is white in every appearance and over every field.
-        textColor = .white
+        // The field follows the app's appearance (its frosted material and the sheet's own fill do), and the
+        // text with it: black in light mode, white in dark and incognito. White in every appearance was nearly
+        // unreadable on the light frosted field (#948).
+        textColor = Palette.primaryText
         attributedPlaceholder = NSAttributedString(string: "Search...", attributes: [
             .foregroundColor: lightPageField ? Palette.fieldLightPageInk : Palette.placeholder,
             // Semibold, a deviation from Arc Search's regular weight.
