@@ -372,11 +372,13 @@ final class SidebarStore {
         }
     }
 
-    /// Arc's Blank Window (⌃⌘N, #220): a window in the normal profile with a sidebar of its
+    /// Arc's Blank Window (⌃⌘N, #220): a normal (not incognito) window with a sidebar of its
     /// own, "This Window", that none of the spaces' tabs show in. Saved and restored with it.
-    func addBlankWindow(frame: String?) -> WindowSession {
+    /// `profileID` is the profile of the space it was opened from, as in Arc (#954); nil or a
+    /// profile that is gone: Default.
+    func addBlankWindow(frame: String?, profileID: UUID? = nil) -> WindowSession {
         var w = WindowSession(frame: frame, sidebarVisible: prefs.sidebarVisibleInNewWindows)
-        let (space, containers) = BlankWindow.space(window: w.id, at: clock.now)
+        let (space, containers) = BlankWindow.space(window: w.id, at: clock.now, profileID: profile(profileID)?.id)
         for c in containers { items[c.id] = c }
         spaces[space.id] = space
         blankSpaceIDs.insert(space.id)
@@ -1052,6 +1054,26 @@ final class SidebarStore {
     }
 
     func touchAfterImport() { touch() }
+
+    /// What the iPhone asked for through sync (PhonePins.plan, SettingsSyncService): each pinned tab at the end of its
+    /// Space's pinned tabs or folder, as Arc puts a pin made on the phone, and each tab it unpinned archived as
+    /// unpinning it here would.
+    func applyPhonePins(_ steps: [PhonePins.Step]) {
+        var added = false
+        var unpinned: [UUID] = []
+        for step in steps {
+            switch step {
+            case .add(let item):
+                guard let parent = item.parentID, items[parent] != nil, items[item.id] == nil else { continue }
+                insertItem(item, into: parent, at: nil)
+                added = true
+            case .unpin(let id):
+                unpinned.append(id)
+            }
+        }
+        if added { touch() }
+        if !unpinned.isEmpty { archiveTabs(unpinned, reason: .manual) }
+    }
 
     /// Posted with the store once `replace(document:)` has put a synced sidebar in: the browser
     /// managers put each live page's own address back (BrowserManager.reassertLivePages).

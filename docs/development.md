@@ -95,8 +95,13 @@ After writing its manifest a Mac removes what `Easels/` holds that the manifest 
 can't list its data folder's `Easels/`, or can't read an easel file it has no other copy of, writes no bundle, and
 Settings names what it can't read. A
 watcher on the data folder's `Easels/` writes a change within seconds, as for the sidebar.
+The iPhone pins into a Space without writing the bundle: each phone keeps its own `phone-pins-<device>.json` in the
+folder, requests to pin or unpin (`PhonePins` in CraCore, #829). A Mac whose sidebar holds the folder's latest carries
+out the requests it hasn't handled at each look (`PhonePins.plan`, `SidebarStore.applyPhonePins`), remembers them in
+`sync.json` and lists them in its next manifest (`phonePins`), written at once when the folder's manifest doesn't list
+them yet. A pinned tab takes the request's id, so two Macs that carry out the same request make one tab.
 `cra://debug?sync=<label>` logs what the last look found. `sync.json` in the data
-folder holds the location and the last bundle written or applied. To try it on one Mac, run a second instance on another
+folder holds the location, the last bundle written or applied and the phone requests handled. To try it on one Mac, run a second instance on another
 `CRA_DATA_DIR` with `CRA_SYNC_DEVICE=<name>` (a Mac is known in the folder by a hash of its
 hardware UUID, which two instances share);
 `CRA_SYNC_ICLOUD_DIR=<folder>` makes both treat that folder as the iCloud container.

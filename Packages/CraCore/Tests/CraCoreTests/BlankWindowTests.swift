@@ -55,4 +55,14 @@ struct BlankWindowTests {
         #expect(loaded.spaces.map(\.standaloneWindowID) == [nil, UUID(uuidString: "D0000000-0000-0000-0000-000000000002")])
         #expect(BlankWindow.spaceOrder(saved: loaded.spaceOrder, spaces: loaded.spaces) == [loaded.spaces[0].id])
     }
+
+    /// Arc 1.174.3, measured: a Blank Window opened from a space on a second profile is saved with that
+    /// profile (`{"custom": {"directoryBasename": "Profile 1"}}`), one opened from a space on Default with
+    /// `{"default": true}`. Cra opened every one on Default, signed out of the space's sites (#954, discussion #728).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/954"))
+    func aBlankWindowTakesTheProfileOfTheSpaceItCameFrom() {
+        let work = UUID()
+        #expect(BlankWindow.space(window: UUID(), at: date, profileID: work).space.profileID == work)
+        #expect(BlankWindow.space(window: UUID(), at: date, profileID: nil).space.profileID == nil)  // from Default: Default
+    }
 }

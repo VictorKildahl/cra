@@ -88,23 +88,41 @@ extension MainWindowController {
         b.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"png","captureBeyondViewport":false}"#) { [weak self, weak b] shot, error in
             MainActor.assumeIsolated {
                 guard let self, self.captureRequest?.id == request else { return }
-                self.captureRequest = nil
-                guard let b, let source = self.captureSource(in: peek), source.browser === b else { return }
-                guard let image = Self.screenshotImage(shot) else {
+                let failed = { [weak self] in
                     NSLog("Cra: capture failed: %@", error ?? "no data")
-                    self.showCaptureToast("Capture Failed", in: peek)
+                    self?.showCaptureToast("Capture Failed", in: peek)
+                }
+                // No picture: the capture ends now, so another can start straight away.
+                guard let shot else {
+                    self.captureRequest = nil
+                    if b != nil, self.captureSource(in: peek)?.browser === b { failed() }
                     return
                 }
-                let overlay = CaptureOverlay(over: source.window, pageRect: source.rect, shot: image, browser: b)
-                overlay.staysWithoutKeys = staysWithoutKeys
-                overlay.onFinish = { [weak self, weak overlay, weak b] action, png in
-                    let from = b.flatMap { b in overlay?.takenRect.map { (browser: b, rect: $0, page: overlay?.pageSize ?? .zero) } }
-                    self?.captureFinished(action, png, in: peek, from: from)
+                // The page's pixels and their grey copy are made off the main thread (CapturePixels); the request
+                // stays open until they're back, so a closed Little Window or a second capture still cancels it.
+                CapturePixels.prepare(shot) { [weak self, weak b] pixels in
+                    guard let self, self.captureRequest?.id == request else { return }
+                    self.captureRequest = nil
+                    guard let b, let source = self.captureSource(in: peek), source.browser === b else { return }
+                    guard let pixels else { return failed() }
+                    self.showCaptureOverlay(pixels, over: source, browser: b, lift: lift, in: peek, staysWithoutKeys: staysWithoutKeys)
                 }
-                self.captureOverlay = overlay
-                if let lift { overlay.lift(lift) }
             }
         }
+    }
+
+    private func showCaptureOverlay(_ pixels: CapturePixels, over source: (browser: CraBrowser, window: NSWindow, rect: NSRect),
+                                    browser b: CraBrowser, lift: CGRect?, in peek: LittleWindowController?, staysWithoutKeys: Bool) {
+        let started = CACurrentMediaTime()
+        let overlay = CaptureOverlay(over: source.window, pageRect: source.rect, pixels: pixels, browser: b)
+        CaptureOverlay.noteBuilt(seconds: CACurrentMediaTime() - started)
+        overlay.staysWithoutKeys = staysWithoutKeys
+        overlay.onFinish = { [weak self, weak overlay, weak b] action, png in
+            let from = b.flatMap { b in overlay?.takenRect.map { (browser: b, rect: $0, page: overlay?.pageSize ?? .zero) } }
+            self?.captureFinished(action, png, in: peek, from: from)
+        }
+        captureOverlay = overlay
+        if let lift { overlay.lift(lift) }
     }
 
     func hasCapture(in peek: LittleWindowController) -> Bool {
@@ -158,12 +176,5 @@ extension MainWindowController {
         let view = host.flatMap { EmbeddedPages.pageViews(of: $0)?.last } ?? browser.containerView
         guard let w = view.window, !view.isHiddenOrHasHiddenAncestor, view.bounds.width > 1, view.bounds.height > 1 else { return nil }
         return w.convertToScreen(view.convert(view.bounds, to: nil))
-    }
-
-    static func screenshotImage(_ shot: String?) -> CGImage? {
-        guard let shot, let o = try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any],
-              let b64 = o["data"] as? String, let png = Data(base64Encoded: b64),
-              let source = CGImageSourceCreateWithData(png as CFData, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 }

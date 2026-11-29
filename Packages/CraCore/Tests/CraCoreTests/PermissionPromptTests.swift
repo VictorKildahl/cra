@@ -43,4 +43,21 @@ struct PermissionPromptTests {
         #expect(PermissionPrompt.message(origin: site, kinds: 0) == "https://www.messenger.com/ is asking for a browser permission")
         #expect(PermissionPrompt.message(origin: site, kinds: 8 | 16) == "https://www.messenger.com/ wants to show notifications and use another browser permission")
     }
+
+    /// The popover from the site controls asks Arc's question: "Allow <host> to access your camera, microphone?".
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/943"))
+    func thePopoverAsksArcsQuestion() {
+        #expect(PermissionPrompt.question(origin: "https://meet.google.com/", kinds: 1 | 2)
+                == "Allow meet.google.com to access your camera, microphone?")
+        #expect(PermissionPrompt.question(origin: "https://maps.example", kinds: 4) == "Allow maps.example to access your location?")
+        #expect(PermissionPrompt.question(origin: "http://127.0.0.1:47127/", kinds: 1 << 13)
+                == "Allow 127.0.0.1:47127 to control and reprogram your MIDI devices?")
+        #expect(PermissionPrompt.question(origin: "https://chat.example/", kinds: 2 | 8)
+                == "Allow chat.example to access your microphone and show notifications?")
+        #expect(PermissionPrompt.question(origin: "https://odd.example/", kinds: 16) == "Allow odd.example to use a browser permission?")
+        #expect(PermissionPrompt.symbol(kinds: 1 | 2) == "camera.fill")
+        #expect(PermissionPrompt.symbol(kinds: 2) == "mic.fill")
+        #expect(PermissionPrompt.symbol(kinds: 1 << 13) == "pianokeys")
+        #expect(PermissionPrompt.symbol(kinds: 1 << 26) == "hand.raised.fill")
+    }
 }

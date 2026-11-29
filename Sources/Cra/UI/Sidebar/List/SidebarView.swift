@@ -25,6 +25,8 @@ final class SidebarView: NSView {
     /// Scenario hooks (#226): the URL field as if the pointer were over the header, and a press on
     /// one of its buttons. nil while the toolbar has the address.
     func debugURLFieldHover(_ on: Bool) -> [ToolbarComposition.Item]? { topBar.debugURLFieldHover(on) }
+    /// Keeps the URL field's buttons out while a permission prompt hangs from its sliders (#943).
+    func holdURLFieldAccessories(_ on: Bool) { topBar.accessoriesHeld = on }
     func debugURLFieldPress(_ item: ToolbarComposition.Item) -> Bool { topBar.debugURLFieldPress(item) }
     func debugURLFieldClick() -> String { topBar.debugURLFieldClick() }
     var debugURLFieldState: String { topBar.debugURLFieldState }
@@ -545,7 +547,9 @@ final class SidebarTopBarView: NSView {
         let f = window.convertToScreen(pill.convert(pill.bounds, to: nil))
         return NSRect(x: f.maxX - 5 - 28, y: f.minY + (f.height - 28) / 2, width: 28, height: 28)
     }
-    private var hoverHeader = false { didSet { if hoverHeader != oldValue { pill.showAccessories = hoverHeader } } }
+    private var hoverHeader = false { didSet { if hoverHeader != oldValue { pill.showAccessories = hoverHeader || accessoriesHeld } } }
+    /// The field's buttons stay out while a permission prompt hangs from its sliders (#943), as Arc's do.
+    var accessoriesHeld = false { didSet { if accessoriesHeld != oldValue { pill.showAccessories = hoverHeader || accessoriesHeld } } }
 
     func debugURLFieldHover(_ on: Bool) -> [ToolbarComposition.Item]? {
         hoverHeader = on
