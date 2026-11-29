@@ -452,6 +452,8 @@ public struct ArchivedItem: Codable, Identifiable, Equatable {
     /// The folder it was closed out of (live folders too) and its place there:
     /// restoring puts it back while that folder is still in the space.
     public var sourceFolderID: UUID? = nil
+    /// Its place in that folder, or right in Today or Pinned when it had no folder (⇧⌘T puts
+    /// it back there; Arc 1.176.0 does so in Today). An older Cra wrote it for a folder only.
     public var sourceIndex: Int? = nil
 
     public init(archivedAt: Date, reason: ArchiveReason, sourceSpaceID: UUID?, wasPinned: Bool, item: SidebarItem,

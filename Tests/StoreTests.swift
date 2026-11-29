@@ -131,6 +131,7 @@ enum StoreTests {
         reopenClosedTabs()
         reopenClosedPinnedTabs()
         reopenClosedTabInThisSpaceOnly()
+        reopenClosedTabWhereItWas()
         duplicateFavoritesAndSplits()
         windowsShareTheSidebar()
         clearTodayArchivesInOnePass()
@@ -4097,6 +4098,109 @@ enum StoreTests {
         expect(store.reopenLastClosed() == .archived(tab2.id) && store.focusedSpaceID == b,
                "and Space B's tab is still there for Space B")
         store.settings.reopenClosedTabCurrentSpaceOnly = false
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// ⇧⌘T puts a closed tab back where it was in its list, as Arc 1.176.0 does, not at the top of Today
+    /// with the new tabs: with new tabs at the top or at the bottom, three closed in turn back in their
+    /// order, at the end of a list that got shorter meanwhile, at its place in Pinned, in its folder, and
+    /// with "Reopen tabs from this Space only" on (#601). The Library and the command bar put a Today tab
+    /// at the top of Today and a pinned tab at the end of Pinned, as Arc 1.176.0's View Archive puts a
+    /// tab at the top. A tab whose folder or space is gone goes there on ⇧⌘T too.
+    @MainActor
+    private static func reopenClosedTabWhereItWas() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        store.clearArchive()
+        let newTabsAtTop = store.settings.newTabsAtTop
+        defer { store.settings.newTabsAtTop = newTabsAtTop }
+        let sid = store.createSpace(title: "Reopen Here", emoji: "📍", focus: true).id
+        guard let space = store.space(sid) else { return expect(false, "the space is made") }
+        func list(_ container: UUID) -> [UUID] { store.children(of: container).map(\.id) }
+        func close(_ id: UUID) {
+            store.archiveTab(id, reason: .manual)
+            clock.advance(by: 1)
+        }
+        let today = space.todayContainerID
+        let pinned = space.pinnedContainerID
+
+        store.settings.newTabsAtTop = true
+        let a = store.createTab(url: "https://example.com/here-a", in: sid).id
+        let b = store.createTab(url: "https://example.com/here-b", in: sid).id
+        let c = store.createTab(url: "https://example.com/here-c", in: sid).id
+        let d = store.createTab(url: "https://example.com/here-d", in: sid).id
+        let order = list(today)
+        expect(order == [d, c, b, a], "new tabs go on top")
+        close(b)
+        expect(store.reopenLastClosed() == .archived(b) && list(today) == order && store.selectedTabID == b,
+               "⇧⌘T puts a Today tab back where it was, not at the top with the new tabs")
+
+        close(c)
+        close(a)
+        close(d)
+        let reopened = (0..<3).map { _ in store.reopenLastClosed() }
+        expect(reopened == [.archived(d), .archived(a), .archived(c)] && list(today) == order,
+               "three tabs closed in turn come back in their order")
+
+        // The list got shorter meanwhile: the tab goes as near its place as the list now allows.
+        close(a)
+        store.moveItem(c, to: pinned, index: 0)
+        store.reopenLastClosed()
+        expect(list(today) == [d, b, a], "a tab from the bottom of a list that got shorter comes back at its end")
+        store.moveItem(c, to: today, index: 1)
+
+        store.settings.newTabsAtTop = false
+        close(b)
+        expect(store.reopenLastClosed() == .archived(b) && list(today) == order,
+               "with new tabs at the bottom too, the tab comes back where it was")
+
+        let pins = ["p", "q", "r"].map { store.createTab(url: "https://example.com/here-\($0)", in: sid, pinned: true, select: false).id }
+        expect(list(pinned) == pins, "pinned tabs go at the end of Pinned")
+        close(pins[1])
+        expect(store.reopenLastClosed() == .archived(pins[1]) && list(pinned) == pins,
+               "a pinned tab archived from the middle of Pinned comes back at its place")
+
+        // The Library's restore, which the command bar's archive rows share, keeps the top of Today and the end of Pinned.
+        close(b)
+        store.restoreArchived(b)
+        expect(list(today) == [b, d, c, a], "a Today tab restored from the Library goes to the top of Today, as from Arc's View Archive")
+        store.moveItem(b, to: today, index: 3)
+        close(pins[1])
+        store.restoreArchived(pins[1])
+        expect(list(pinned) == [pins[0], pins[2], pins[1]], "a pinned tab restored from the Library goes to the end of Pinned")
+        store.moveItem(pins[1], to: pinned, index: 1)
+
+        // Folders live in Pinned (createFolder(combining:with:)).
+        let folder = store.createFolder(named: "Kept", in: pinned, index: 0).id
+        let inFolder = ["x", "y", "z"].map { store.createTab(url: "https://example.com/here-\($0)", in: sid, parent: folder).id }
+        expect(list(folder) == inFolder, "with new tabs at the bottom, a folder fills in order")
+        close(inFolder[1])
+        store.reopenLastClosed()
+        expect(list(folder) == inFolder, "a tab closed out of a folder comes back at its place in it")
+        close(inFolder[1])
+        store.restoreArchived(inFolder[1])
+        expect(list(folder) == inFolder, "and from the Library too")
+
+        close(inFolder[1])
+        store.moveItem(inFolder[0], to: pinned, index: nil)
+        store.moveItem(inFolder[2], to: pinned, index: nil)
+        store.deleteFolder(folder)
+        expect(store.reopenLastClosed() == .archived(inFolder[1]) && list(pinned) == pins + [inFolder[0], inFolder[2], inFolder[1]],
+               "a tab whose folder is gone comes back at the end of Pinned, not at its place in the folder")
+
+        store.settings.reopenClosedTabCurrentSpaceOnly = true
+        close(c)
+        expect(store.reopenLastClosed() == .archived(c) && list(today) == order && store.focusedSpaceID == sid,
+               "with \"Reopen tabs from this Space only\" on, the tab comes back where it was in this Space")
+        store.settings.reopenClosedTabCurrentSpaceOnly = false
+
+        let gone = store.createSpace(title: "Reopen Gone", emoji: "🕳️", focus: false).id
+        let away = ["g", "h"].map { store.createTab(url: "https://example.com/here-\($0)", in: gone, select: false).id }
+        close(away[1])
+        store.moveItem(away[0], to: today, index: nil)
+        store.deleteSpace(gone)
+        expect(store.reopenLastClosed() == .archived(away[1]) && list(today) == [away[1]] + order + [away[0]] && store.focusedSpaceID == sid,
+               "a tab whose space is gone comes back at the top of this space's Today, not at its place in the other's")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
