@@ -4350,6 +4350,7 @@ enum StoreTests {
         syncKeepsATabSeenOnTheOtherMac()
         syncKeepsATabSeenHereThatTheOtherMacArchivedFirst()
         syncEasels()
+        syncCarriesOutPinsFromThePhone()
     }
 
     /// A tab closed on one Mac came back (reported by a user, 13 Nov 2026). The other Mac still
@@ -5207,6 +5208,92 @@ enum StoreTests {
         let name = UUID().uuidString + ".png"
         let card = Easel.Item(kind: .image(file: name), frame: .init(x: 120, y: 160, width: 200, height: 100))
         return (Easel(title: title, items: [card]), [name: Data("the picture \(name)".utf8)])
+    }
+
+    // promise: #829
+    /// Arc Search's "Pin to Space:": a phone's `phone-pins-<device>.json` beside the bundle. The Mac that looks first pins
+    /// the page at the end of the Space's pinned tabs (or in its folder), archives the tab the phone unpinned, and lists
+    /// both in its manifest; the other Mac gets the tab with the bundle and carries out nothing twice; a pin unpinned on
+    /// the Mac never comes back while the phone's file still holds it.
+    @MainActor
+    private static func syncCarriesOutPinsFromThePhone() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clockA = ManualScheduler(), clockB = ManualScheduler(now: clockA.now)
+        let a = SidebarStore(clock: clockA), b = SidebarStore(clock: clockB)
+        let space = a.orderedSpaces[0]
+        let old = a.createTab(url: "https://old.example/", in: space.id, pinned: true, select: false)
+        let reading = a.createFolder(named: "Reading", in: space.pinnedContainerID)
+        let syncA = SettingsSyncService(store: a, clock: clockA, device: "Studio", deviceID: "studio")
+        let syncB = SettingsSyncService(store: b, clock: clockB, device: "MacBook", deviceID: "macbook")
+        expect(syncA.enable(folder: folder) == .synced, "the first Mac writes its bundle")
+        guard case .bundleFound = syncB.enable(folder: folder) else { return expect(false, "the second Mac finds it") }
+        syncB.useRemote()
+        expect(a.isPinned(old.id) && b.isPinned(old.id), "both Macs have the pinned tab")
+
+        let bundle = folder.appendingPathComponent(SettingsSync.folderName)
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        let pin = PhonePins.Request.pin(url: "https://phone.example/later", title: "Later", spaceID: space.id, at: clockA.now)
+        let filed = PhonePins.Request.pin(url: "https://phone.example/filed", title: "Filed", spaceID: space.id, folderID: reading.id,
+                                          at: clockA.now.addingTimeInterval(1))
+        let unpin = PhonePins.Request.unpin(tabID: old.id, at: clockA.now.addingTimeInterval(2))
+        let phone = PhonePins(requests: [pin, filed, unpin])
+        try? encoder.encode(phone).write(to: bundle.appendingPathComponent(PhonePins.fileName(device: "PHONE-1")))
+        // A second phone's file iCloud hasn't brought down, and a name that isn't a phone's: neither is read.
+        try? Data("{}".utf8).write(to: bundle.appendingPathComponent(".phone-pins-PHONE-2.json.icloud"))
+        try? encoder.encode(PhonePins(requests: [.pin(url: "https://no.example/", title: "No", spaceID: space.id, at: clockA.now)]))
+            .write(to: bundle.appendingPathComponent("phone-pins-../x.json".replacingOccurrences(of: "/", with: "_")))
+
+        clockA.advance(by: 10)
+        syncA.poll()
+        let pinned = a.children(of: space.pinnedContainerID).map(\.id)
+        expect(pinned.last == pin.id && a.item(pin.id)?.tab?.url == "https://phone.example/later" && a.item(pin.id)?.tab?.savedTitle == "Later",
+               "the phone's pin is the last pinned tab, with the request's id (\(pinned))")
+        expect(a.children(of: reading.id).map(\.id) == [filed.id], "a pin to a folder lands in it")
+        expect(a.item(old.id) == nil && a.archive.first?.id == old.id && a.archive.first?.wasPinned == true,
+               "the tab the phone unpinned is archived")
+        expect(!a.allTabs().contains { $0.tab?.url == "https://no.example/" }, "only a phone's own file name is read")
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let manifestURL = bundle.appendingPathComponent(SettingsSync.manifestName)
+        let listed = (try? Data(contentsOf: manifestURL)).flatMap { try? decoder.decode(SyncManifest.self, from: $0) }?.phonePinsHandled ?? [:]
+        expect(Set(listed.keys) == [pin.id, filed.id, unpin.id], "the manifest lists what was handled, for the phone to drop")
+        expect(a.integrityProblems().isEmpty, "the sidebar is sound")
+
+        clockB.advance(by: 20)
+        syncB.poll()
+        expect(b.children(of: space.pinnedContainerID).map(\.id) == pinned && b.children(of: reading.id).map(\.id) == [filed.id],
+               "the second Mac gets the pins with the bundle, once")
+        expect(b.item(old.id) == nil, "and the unpin")
+        let manifest = try? Data(contentsOf: manifestURL)
+        syncB.poll()
+        expect((try? Data(contentsOf: manifestURL)) == manifest, "nothing is carried out twice: a look writes nothing new")
+
+        // Unpinned on the Mac while the phone's file still holds the request: it stays unpinned on both.
+        clockA.advance(by: 30)
+        a.archiveTab(pin.id, reason: .manual)
+        syncA.poll()
+        clockB.advance(by: 40)
+        syncB.poll()
+        syncA.poll()
+        expect(a.item(pin.id) == nil && b.item(pin.id) == nil, "a request handled once never pins again")
+
+        // A Mac relaunched remembers what it handled, and so does one that turned sync off and on again. (The two Macs
+        // share one sync.json here: the second stops first, and the first's waiting save is written before the relaunch.)
+        syncB.disable()
+        syncA.flushSaves()
+        let again = SettingsSyncService(store: a, clock: clockA, device: "Studio", deviceID: "studio")
+        again.start()
+        clockA.advance(by: 50)
+        again.poll()
+        expect(a.item(pin.id) == nil, "and so after a relaunch")
+        again.disable()
+        expect(again.enable(folder: folder) == .synced || again.pendingChoice != nil, "sync on again")
+        again.useLocal()
+        again.poll()
+        expect(a.item(pin.id) == nil, "and after Stop Syncing and syncing again")
+        again.disable()
+        syncA.disable()
     }
 
     @MainActor

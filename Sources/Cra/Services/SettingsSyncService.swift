@@ -27,6 +27,18 @@ final class SettingsSyncService {
         var lastApplied: SyncManifest?
         var lastWritten: SyncManifest?
         var devices: [String] = []
+        /// The iPhone's pin requests this Mac handled, or saw a manifest list, by id string → when (PhonePins).
+        /// Missing in a sync.json from an older Cra.
+        var phonePins: [String: Date]?
+
+        var phonePinsHandled: [UUID: Date] {
+            get {
+                var out: [UUID: Date] = [:]
+                for (k, v) in phonePins ?? [:] { if let id = UUID(uuidString: k) { out[id] = v } }
+                return out
+            }
+            set { phonePins = newValue.isEmpty ? nil : Dictionary(uniqueKeysWithValues: newValue.map { ($0.key.uuidString, $0.value) }) }
+        }
     }
 
     /// What turning sync on leads to: the bundle went up; a bundle from another Mac is there and
@@ -361,7 +373,8 @@ final class SettingsSyncService {
         picturesRunning = nil
         unreadableFiles = [:]
         error = nil
-        state = State(devices: state.devices)
+        // The phone's handled requests stay: sync turned on again must not pin what was unpinned here since.
+        state = State(devices: state.devices, phonePins: state.phonePins)
         stateFile.saveNow(state)
         history = SyncHistory()
         historyFile.saveNow(history)
@@ -478,6 +491,9 @@ final class SettingsSyncService {
                     return
                 }
             }
+            // The iPhone's pins, once this Mac's sidebar holds the other Mac's latest: a request handled here goes up
+            // in this Mac's next manifest, now if the folder's doesn't list it yet.
+            if hasSynced, carryOutPhonePins(in: folder, listed: manifest) { gone = true }
         case .none:
             // No bundle at all (the Cra folder was deleted, or emptied): this Mac's goes back.
             gone = true
@@ -934,7 +950,8 @@ final class SettingsSyncService {
         let manifest = SyncManifest(device: device, deviceID: deviceID, writtenAt: clock.now, files: files.mapValues(Self.hash),
                                     id: UUID(), parentIDs: parentIDs,
                                     autoArchived: SyncAutoArchive.listed(store.autoArchivedTabs, now: clock.now), easels: written,
-                                    easelParentIDs: easelParentIDs)
+                                    easelParentIDs: easelParentIDs,
+                                    phonePins: state.phonePinsHandled.isEmpty ? nil : state.phonePinsHandled)
         try Self.coordinatedWrite(try Self.encoder.encode(manifest), to: SettingsSync.manifestName, in: folder)
         prune(folder, keeping: written)
         return manifest
@@ -1478,6 +1495,50 @@ final class SettingsSyncService {
         easelReads += result.reads
         // A picture landed in, or couldn't be read from, an easel's own folder, which the listing's date doesn't cover.
         localEaselsMade?.folderModified = nil
+    }
+
+    // MARK: Pins from the iPhone (PhonePins)
+
+    /// Carries out the requests in the phones' files (`phone-pins-<device>.json`) that this Mac and the folder's manifest
+    /// haven't handled, and remembers them as handled. Whether this Mac handled one the folder's manifest doesn't list
+    /// yet: its bundle then goes up now, so the phone stops asking.
+    private func carryOutPhonePins(in folder: URL, listed manifest: SyncManifest) -> Bool {
+        let before = state.phonePinsHandled
+        let listed = manifest.phonePinsHandled
+        let known = Set(before.keys).union(listed.keys)
+        let waiting = phonePinRequests(in: folder).filter { !known.contains($0.id) }
+        var handled: [UUID] = []
+        if !waiting.isEmpty {
+            let plan = PhonePins.plan(waiting, in: store.document, handled: known, now: clock.now)
+            handled = plan.handled
+            if !plan.steps.isEmpty {
+                CraLog.note("sync: \(plan.steps.count) pins from the iPhone carried out")
+                store.applyPhonePins(plan.steps)
+            }
+        }
+        let list = PhonePins.handledList(before, adding: handled, listed: listed, now: clock.now)
+        if list != before {
+            state.phonePinsHandled = list
+            stateFile.save(state)
+        }
+        return handled.contains { listed[$0] == nil }
+    }
+
+    /// Every phone's requests in the folder. A file iCloud hasn't downloaded is asked for, and read at a later look.
+    private func phonePinRequests(in folder: URL) -> [PhonePins.Request] {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
+        var requests: [PhonePins.Request] = []
+        for name in Set(names.compactMap { PhonePins.isFileName($0) ? $0 : PhonePins.fileName(placeholder: $0) }).sorted() {
+            let url = folder.appendingPathComponent(name)
+            if !names.contains(name) || downloadStatus(url).map({ $0 != .current }) == true {
+                try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+                continue
+            }
+            guard let data = Self.coordinatedRead(name, in: folder), let file = try? Self.decoder.decode(PhonePins.self, from: data),
+                  file.version <= PhonePins.currentVersion else { continue }
+            requests += file.requests
+        }
+        return requests
     }
 
     // MARK: Watching

@@ -27,6 +27,8 @@ struct PageMenuState {
     var canSummarize: Bool
     var blockedCount: Int
     var isFavorite = false
+    /// With the Mac's Spaces on the phone: Arc Search's pin menu for the page (nil: Pin toggles the favorite).
+    var pinMenu: MobilePinMenu?
     var isTranslated = false
     var isReader = false
 }
@@ -34,6 +36,8 @@ struct PageMenuState {
 /// The page menu's content, laid out to `MobilePageMenu` (Arc Search 1.49, Victor's recording).
 final class PageMenuView: UIView {
     weak var delegate: PageMenuDelegate?
+    /// The Pin tile's menu, asked for each time it opens (Arc Search's "Pin to Space:").
+    var pinMenuProvider: (() -> UIMenu?)?
     private(set) var state: PageMenuState
     /// Display Options is open.
     private(set) var displayOptionsOpen = false
@@ -169,7 +173,8 @@ final class PageMenuView: UIView {
         back.tintColor = state.canGoBack ? Palette.glyph : Palette.placeholder
         forward.tintColor = state.canGoForward ? Palette.glyph : Palette.placeholder
         for (tile, view) in tiles where tile == .pin {
-            view.setPinned(state.isFavorite)
+            view.setPinned(state.isFavorite || state.pinMenu?.isPinned == true)
+            view.menuProvider = state.pinMenu == nil ? nil : { [weak self] in self?.pinMenuProvider?() }
         }
         for (row, view) in options {
             switch row {
@@ -323,7 +328,24 @@ final class PageMenuTile: UIControl {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// Pin shows whether the page is a favorite ("Pinned").
+    /// A menu that opens on a tap instead of the tile's action (the Pin tile with the Mac's Spaces).
+    var menuProvider: (() -> UIMenu?)? {
+        didSet {
+            isContextMenuInteractionEnabled = menuProvider != nil
+            showsMenuAsPrimaryAction = menuProvider != nil
+        }
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                         configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+        guard let menu = menuProvider?() else { return nil }
+        let configuration = UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }
+        // In the order Arc Search lists them, never turned over because the menu opens upward.
+        configuration.preferredMenuElementOrder = .fixed
+        return configuration
+    }
+
+    /// Pin shows whether the page is a favorite or pinned in a Space ("Pinned").
     func setPinned(_ pinned: Bool) {
         icon.image = Self.image(for: tile, pinned: pinned)
         label.text = pinned ? "Pinned" : tile.label
