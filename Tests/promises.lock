@@ -1990,6 +1990,7 @@
 #885   Packages/CraCore/Tests/CraCoreTests/MobileSpaceBarTests.swift::eightSpacesScrollOnAMini  e6cb437f094e
 #885   Packages/CraCore/Tests/CraCoreTests/MobileSpaceBarTests.swift::whatFitsStaysStill  c3c40ac4d337
 #885   iOS/CraUITests/BrowserTests.swift::testManySpacesKeepTheSheetOnScreen  983d85777c2d
+#886   Tests/Scenarios/pip-playback-keys.scenario  0d369c6594b3
 #895   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::quietDownloadWithoutItsFileIsNotCancelledOnTheEngine  96045abc4374
 #895   Tests/Scenarios/download-quiet-not-cancelled.scenario  99a7c0b81d2a
 #896   Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::aClosedListLightsNothing  03c95f92e7f7
