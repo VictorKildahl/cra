@@ -72,6 +72,8 @@ enum TestRoot { case today }
         var splitMiddleClickAddsPane = false
         /// Settings ▸ Links ▸ "Open background tabs below the current tab" (#532), off by default.
         var backgroundTabsBelowCurrent = false
+        /// Settings ▸ Tabs ▸ "New tabs at the top", on by default.
+        var newTabsAtTop = true
         /// Settings ▸ Tabs ▸ "Always keep these sites active" (#458), by host; AppSettings matches subdomains.
         var keepActiveHosts: Set<String> = []
         /// Settings ▸ Tabs ▸ "Player with artwork" (Discussion #761): only the island reads what plays.

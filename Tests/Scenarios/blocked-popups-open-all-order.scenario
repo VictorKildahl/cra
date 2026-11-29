@@ -1,0 +1,84 @@
+# Open All on the blocked pop-ups button opens them as tabs in the page's order, side by side, the first one shown,
+# with Settings ▸ Links ▸ "Open background tabs below the current tab" on (off by default, #532). Each goes where a
+# link the page opens behind it goes: below the page after the tabs it opened before (two ⌘-clicks here), where new
+# tabs go for a pinned page, and to the route's space for an address Air Traffic Control sends there (#868). Open All
+# opened them last first, and the first one, in front, went straight below the page: page | p1 | l1 | l2 | p3 | p2.
+# The order is CraCore's (BlockedPopupsTests); blocked-popups-open-all-order-off runs with the setting off.
+# Home holds the pages; the route sends n=w… to Work.
+budget rss=1200 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "backgroundTabsBelowCurrent": true, "linkRoutes": [{"id": "E0000000-0000-0000-0000-000000000001", "match": "contains", "text": "n=w", "destination": {"space": {"_0": "A0000000-0000-0000-0000-000000000002"}}}]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=page
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# Two ⌘-clicks: below the page, in click order.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed l1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l1 HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed l2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l2"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l2 HTTP
+wait 1
+cra://debug?todayOrder=links
+expect-log today order links: \S+n=page \| \S+n=l1 \| \S+n=l2$
+
+# A script's three pop-ups with no click: Chromium blocks all three.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[1,2,3].map(n=>!!window.open('${PAGE}?n=p'+n)).join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"false,false,false"
+wait 1
+cra://debug?popups=blocked
+expect-log popups blocked: waiting=3 urls=\S+n=p1 \S+n=p2 \S+n=p3 button=3 .*today=3
+
+# Open All: after the links, in the page's order, and the first one is shown.
+cra://debug?popups=opened&run=openAll
+expect-log popups opened: waiting=0 urls= button=0 .*today=6
+wait 1
+cra://debug?todayOrder=openAll
+expect-log today order openAll: \S+n=page \| \S+n=l1 \| \S+n=l2 \| \S+n=p1 \| \S+n=p2 \| \S+n=p3$
+cra://debug?selectedTab=openAll
+expect-log selected tab openAll: \S+n=p1$
+
+# A pinned page has no slot below it: its pop-ups go to the top of Today with other new tabs, in the page's order.
+cra://open?url=${PAGE}?n=pinned
+expect-log GET /page\.html\?n=pinned
+wait 1
+cra://action/pinTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'pinned:'+[1,2,3].map(n=>!!window.open('${PAGE}?n=q'+n)).join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"pinned:false,false,false"
+wait 1
+cra://debug?popups=pinned
+expect-log popups pinned: waiting=3 urls=\S+n=q1 \S+n=q2 \S+n=q3 button=3 .*today=6
+cra://debug?popups=pinnedOpened&run=openAll
+expect-log popups pinnedOpened: waiting=0 urls= button=0 .*today=9
+wait 1
+cra://debug?todayOrder=pinned
+expect-log today order pinned: \S+n=q1 \| \S+n=q2 \| \S+n=q3 \| \S+n=page \| \S+n=l1 \| \S+n=l2 \| \S+n=p1 \| \S+n=p2 \| \S+n=p3$
+cra://debug?selectedTab=pinned
+expect-log selected tab pinned: \S+n=q1$
+
+# Pop-ups a route sends to Work: the top of Work's Today, in the page's order, and the window follows the first.
+cra://open?url=${PAGE}?n=opener
+expect-log GET /page\.html\?n=opener
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'routed:'+[1,2,3].map(n=>!!window.open('${PAGE}?n=w'+n)).join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"routed:false,false,false"
+wait 1
+cra://debug?popups=routed
+expect-log popups routed: waiting=3 urls=\S+n=w1 \S+n=w2 \S+n=w3 button=3
+cra://debug?popups=routedOpened&run=openAll
+expect-log popups routedOpened: waiting=0 urls= button=0
+wait 1
+cra://debug?todayOrder=routed
+expect-log today order routed: \S+n=w1 \| \S+n=w2 \| \S+n=w3$
+cra://debug?selectedTab=routed
+expect-log selected tab routed: \S+n=w1$
+reject-log fault:

@@ -25,9 +25,12 @@ extension BrowserManager {
         guard let rt = runtimes[id] else { return }
         let picked = rt.blockedPopups.open(popup)
         guard !picked.isEmpty else { return }
-        // Each new tab goes right below the page, so the last one opens first.
-        for (index, p) in picked.enumerated().reversed() {
-            openLinkTab(p.url, from: id, inBackground: index > 0)
+        let openings = BlockedPopups.openings(picked, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent,
+                                              pageHasSlot: store.linkTabSlot(below: id, afterEarlierLinks: false) != nil,
+                                              newTabsAtTop: store.settings.newTabsAtTop,
+                                              routedSpace: { self.linkRouteSpace($0, from: id) })
+        for o in openings {
+            openLinkTab(o.popup.url, from: id, inBackground: !o.shown, afterEarlierLinks: o.afterEarlierLinks)
         }
         delegate?.browserManagerDidUpdate(id)
     }
