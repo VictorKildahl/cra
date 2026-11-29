@@ -3601,7 +3601,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // tooltipShown=<label>: whether a tip is on screen.
             if let label = dict["tooltipShown"] {
-                CraLog.note("tooltip \(label): shown=\(ArcTooltipController.shared.debugShown ? 1 : 0)")
+                CraLog.note("tooltip \(label): shown=\(ArcTooltipController.shared.debugShown ? 1 : 0) pointing=\(ArcTooltipController.shared.debugPointing)")
+                return
+            }
+            // tooltipRow=<url part>: that tab row's tip, as the pointer resting on it shows it (#944).
+            if let part = dict["tooltipRow"] {
+                if let row = main.debugTabRow(part) { _ = ArcTooltipController.shared.debugShow(for: row) }
                 return
             }
             if let t = dict["tooltip"], let content = main.window?.contentView {
