@@ -1,9 +1,11 @@
 # promise: #371
-# A page's permission request asks in Arc's card over the top left corner of its page, 12 pt in,
-# not in a sheet that blocked the whole window (#371: "wants to access other devices on your
-# network"). The window keeps its key status, so the page and the tabs stay usable: a tab switch
-# takes the card down unanswered, the tab coming back puts it up again, and Allow answers the page.
-budget rss=800 stalls50=30
+# promise: #943
+# A page's permission request never blocks the window as Cra's sheet did (#371). In a browser window it asks as Arc
+# 1.174 does (#943): a popover hanging from the address field's site controls, centred on them, with Arc's question
+# ("Allow <host> to …?"). The window keeps its key status, so the page and the tabs stay usable: a tab switch takes
+# the prompt down unanswered, the tab coming back puts it up again, and Allow answers the page. A Little Window has no
+# site controls to hang from and keeps Arc's card over the page's top left corner, 12 pt in (#371).
+budget rss=1000 stalls50=30
 pace 0.5
 port 47127
 
@@ -11,10 +13,10 @@ cra://open?url=${PAGE}?n=asker
 expect-log loaded 127\.0\.0\.1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"navigator.requestMIDIAccess({sysex:true}).then(()=>document.title='midi allowed',()=>document.title='midi denied'),'armed'"}
 expect-log Cra cdp Runtime.evaluate .*"value":"armed"
-expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to control and reprogram your MIDI devices
+expect-log permission card: http://127\.0\.0\.1:47127/? wants to control and reprogram your MIDI devices$
+expect-log permission popover: Allow 127\.0\.0\.1:47127 to control and reprogram your MIDI devices\?$
 cra://debug?permissionCard=1
-expect-log permission card: .*MIDI devices \(232x[0-9]+ at 12,12 on the page; key window unchanged\)
-snapshot PermissionCardView permission-card
+expect-log permission card: popover: .*MIDI devices\? \(236x[0-9]+ under the site controls, 0 pt off their middle; key window unchanged; shown 1\)
 
 cra://open?url=${PAGE}?n=other
 expect-log loaded 127\.0\.0\.1.*
@@ -24,5 +26,13 @@ expect-log permission card: none
 cra://action/previousTab
 expect-log permission: 127\.0\.0\.1 wants .* → asks now
 cra://debug?permissionCard=Allow
-expect-log permission card: .*; pressed Allow
+expect-log permission card: popover: .*; pressed Allow
 expect-log permission: 127\.0\.0\.1 .*: allowed
+
+# A Little Window: Arc's card, as before.
+cra://open?url=${PAGE}?n=little&little=1
+wait 3
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"navigator.permissions.query({name:'notifications'}).then(()=>Notification.requestPermission()),'asked'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"asked"
+cra://debug?permissionCard=1
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to show notifications \(232x[0-9]+ at 12,12 on the page; key window unchanged\)
