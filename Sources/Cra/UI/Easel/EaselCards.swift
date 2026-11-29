@@ -122,7 +122,7 @@ enum EaselCards {
     // MARK: Pictures
 
     /// Fills `r`, cropping what sticks out (object-fit: cover).
-    static func drawCovering(_ image: NSImage, in r: NSRect) {
+    nonisolated static func drawCovering(_ image: NSImage, in r: NSRect) {
         guard image.size.width > 0, image.size.height > 0 else { return }
         let k = max(r.width / image.size.width, r.height / image.size.height)
         let size = NSSize(width: image.size.width * k, height: image.size.height * k)

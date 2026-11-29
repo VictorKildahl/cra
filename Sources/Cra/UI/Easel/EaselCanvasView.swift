@@ -965,15 +965,20 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
 
     // MARK: Live captures
 
-    /// Live pages for the captures that show one, while the easel is in a window.
+    /// Live pages for the captures that show one, while the easel is on screen: in a window and not hidden. A hidden
+    /// tab stays in its window, so its live pages kept taking a picture of their page every second. A paused card keeps
+    /// its last picture until its page is back.
     func syncLives() {
-        let wanted: [UUID: Easel.Capture] = window == nil ? [:] : Dictionary(uniqueKeysWithValues: document.items.compactMap { item in
+        let live: [UUID: Easel.Capture] = Dictionary(uniqueKeysWithValues: document.items.compactMap { item in
             if case .capture(let c) = item.kind, c.live == true, c.canGoLive { return (item.id, c) }
             return nil
         })
-        for (id, live) in lives where wanted[id] == nil {
-            live.close()
+        let wanted = window == nil || isHiddenOrHasHiddenAncestor ? [:] : live
+        for (id, page) in lives where wanted[id] == nil {
+            page.close()
             lives[id] = nil
+        }
+        for id in liveImages.keys where live[id] == nil {
             liveImages[id] = nil
             needsDisplay = true
         }
@@ -995,10 +1000,38 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         }
     }
 
+    // A tab's page moves between its pane and the window's hidden pages by leaving its window and coming back in the
+    // same turn (BrowserManager.show): live pages follow once the move has settled, not at each step. They were closed
+    // and made again at every tab switch, 50 ms on the main thread (the easel scenario's budget).
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        syncLives()
+        syncLivesSoon()
     }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        syncLivesSoon()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        syncLivesSoon()
+    }
+
+    private var livesSyncQueued = false
+
+    private func syncLivesSoon() {
+        guard !livesSyncQueued else { return }
+        livesSyncQueued = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.livesSyncQueued = false
+            self.syncLives()
+        }
+    }
+
+    /// Live pages running now, for cra://debug?easelLives=.
+    var liveCount: Int { lives.count }
 
     func closeLives() {
         for live in lives.values { live.close() }

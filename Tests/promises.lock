@@ -1268,7 +1268,7 @@
 #580   Tests/EaselCanvasTests.swift::endlessCanvas  ec522fcfce5c
 #580   Tests/EaselCanvasTests.swift::longText  bb1d30ef94bc
 #580   Tests/EaselCanvasTests.swift::severalItems  a13b537a4e22
-#580   Tests/Scenarios/easel.scenario  a8fbcb61f325
+#580   Tests/Scenarios/easel.scenario  90c340e12021
 #581   Packages/CraCore/Tests/CraCoreTests/LittleWindowActivationTests.swift::onADesktopItActivatesCra  0bfeab8e26bd
 #581   Tests/Scenarios/little-window-activates-on-desktop.scenario  6eb6b160a296
 #581   Tests/Scenarios/little-window-mission-control.scenario  9c0af64b7751

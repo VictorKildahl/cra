@@ -1827,6 +1827,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("capture overlays \(label): shown=\(built.count) slowest=\(Int((built.slowest * 1000).rounded())) ms")
                 return
             }
+            // easelThumbnails=<label>: "easel thumbnails <label>: drawn=<n> onMain=<n>", Library ▸ Easels' thumbnails drawn
+            // so far and how many of them on the main thread (none: EaselThumbnail draws on a queue of its own).
+            if let label = dict["easelThumbnails"] {
+                let c = EaselThumbnail.counts.withLock { $0 }
+                CraLog.note("easel thumbnails \(label): drawn=\(c.drawn) onMain=\(c.onMain)")
+                return
+            }
+            // easelLives=<label>: "easel lives <label>: running=<n> made=<n>", the live pages running on every open easel
+            // and how many were made this session (a page runs only while its easel is on screen).
+            if let label = dict["easelLives"] {
+                let running = EaselFiles.allCanvases.map(\.sheetView.liveCount).reduce(0, +)
+                CraLog.note("easel lives \(label): running=\(running) made=\(EaselLivePage.made)")
+                return
+            }
             // easels=list: the easels Library ▸ Easels and the capture menu list, the latest edited first;
             // easels=open (as=<label>): what the open easel shows and what its file holds; easels=tiles: how many
             // tiles Library ▸ Easels shows.
