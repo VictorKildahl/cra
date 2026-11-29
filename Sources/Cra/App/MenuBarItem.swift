@@ -27,21 +27,9 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
         build(menu)
     }
 
-    /// resources/brand/cra-mark-mono: one arc of radius 18 and width 19 on a 64-point square,
-    /// open to the right between ±52°, with round ends. 16 pt, like the system's own items.
-    static let icon: NSImage = {
-        let side: CGFloat = 16
-        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            let scale = rect.height / 55  // the ink is 55 tall and 48 wide, its middle 3.5 left of the arc's centre
-            let path = NSBezierPath()
-            path.appendArc(withCenter: NSPoint(x: rect.midX + 3.5 * scale, y: rect.midY), radius: 18 * scale,
-                           startAngle: 52, endAngle: 308)
-            path.lineWidth = 19 * scale
-            path.lineCapStyle = .round
-            NSColor.black.setStroke()
-            path.stroke()
-            return true
-        }
+    static let icon: NSImage? = {
+        guard let image = NSImage(named: "LaunchMark")?.copy() as? NSImage else { return nil }
+        image.size = NSSize(width: 20, height: 20) // The mark fills about 16 pt inside its transparent margins.
         image.isTemplate = true
         return image
     }()

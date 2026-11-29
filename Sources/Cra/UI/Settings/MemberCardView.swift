@@ -123,7 +123,7 @@ private struct MemberCardColumn: View {
     }
 }
 
-/// The card itself, 240 × 360 pt like Arc's: a cream card, a picture of Cra's mark on the app icon's sand, the
+/// The card itself, 240 × 360 pt like Arc's: a cream card, Cra's mark cut into a gradient, the
 /// member's name and nickname, the stamps, and a foot with the date they joined.
 struct MemberCardFace: View {
     static let size = CGSize(width: 240, height: 360)
@@ -178,27 +178,32 @@ struct MemberCardFace: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Arc's card shows a gradient with a wavy bite out of it, the cream showing through. Cra's bite is its own mark:
-    /// the C's four ribbons, large and cropped by the right and bottom edges, each cut 72 % through the member's
-    /// gradient so they overlap like the mark's translucent segments (Victor picked this, variant D, 12 Nov 2026).
+    /// Each ribbon's brightness sets how much of the cream card shows through the member's colour.
     private var art: some View {
         LinearGradient(colors: [theme.light, theme.deep], startPoint: .topLeading, endPoint: .bottomTrailing)
-            .mask {
-                ZStack {
-                    Rectangle()
-                    SegmentedC().blendMode(.destinationOut)
+            .overlay {
+                Self.cream.mask {
+                    GeometryReader { geometry in
+                        let side = geometry.size.height * 1.36
+                        Image("MemberCardRibbons")
+                            .renderingMode(.original)
+                            .resizable()
+                            .frame(width: side, height: side)
+                            .position(x: geometry.size.width * 0.68 + 27, y: geometry.size.height * 0.78 - 2)
+                    }
+                    .luminanceToAlpha()
                 }
-                .compositingGroup()
             }
             .frame(height: 192)
             .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+            .accessibilityHidden(true)
     }
 
     var theme: MemberCardTheme { MemberCardTheme.all[card.theme % MemberCardTheme.all.count] }
 }
 
 /// A member's colours: the gradient behind the C, from its light corner to its deep one, and the deep one for the
-/// name and the ink. Pairs of Cra's mark colours (brand/README.md), the light end a tint of the deep one's neighbour.
+/// name and the ink. The light end of each pair is a tint of the deep one's neighbour.
 struct MemberCardTheme {
     let light: Color
     let deep: Color
@@ -214,37 +219,6 @@ struct MemberCardTheme {
         MemberCardTheme(light: rgb(0xd3efb9), deep: rgb(0x23945a)),
         MemberCardTheme(light: rgb(0xfbe3a0), deep: rgb(0xe8692a)),
     ]
-}
-
-/// Cra's C as the mark draws it (brand/cra-segments.svg): four round-capped ribbons on one circle, the opening on the
-/// right. Here very large, its centre right of and below the middle, and the ribbons overlapping by 10°.
-private struct SegmentedC: View {
-    static let center = CGPoint(x: 0.72, y: 0.70)
-    static let radius: CGFloat = 0.50, width: CGFloat = 0.27
-    static let opening = 38.0, overlap = 10.0, cut = 0.72
-
-    var body: some View {
-        GeometryReader { g in
-            let span = (360 - 2 * Self.opening + 3 * Self.overlap) / 4
-            ZStack {
-                ForEach(0..<4, id: \.self) { i in
-                    let start = Self.opening + Double(i) * (span - Self.overlap)
-                    Ribbon(start: start, end: start + span)
-                        .stroke(.black.opacity(Self.cut), style: StrokeStyle(lineWidth: g.size.height * Self.width, lineCap: .round))
-                }
-            }
-        }
-    }
-
-    private struct Ribbon: Shape {
-        let start: Double, end: Double
-        func path(in rect: CGRect) -> Path {
-            var p = Path()
-            p.addArc(center: CGPoint(x: rect.minX + rect.width * SegmentedC.center.x, y: rect.minY + rect.height * SegmentedC.center.y),
-                     radius: rect.height * SegmentedC.radius, startAngle: .degrees(start), endAngle: .degrees(end), clockwise: false)
-            return p
-        }
-    }
 }
 
 /// A round stamp in the style of Arc's anniversary stamps: two rings and what it stands for in the middle.

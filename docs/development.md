@@ -436,8 +436,8 @@ raw `NSVisualEffectView.Material` value, `alpha` scales the gradient opacity.
 
 ## Brand assets
 
-Logo sources are in `brand/` (see `brand/README.md`). `resources/brand/*.png` are WebKit
-renders of them (so the multiply blends survive) used by `BrandMark`.
+The Mac app, iPhone app and widgets use the light and dark Segments mark from
+`resources/Brand.xcassets`. See [brand assets](../brand/README.md) for the renders.
 Mac and iOS share the Segments Icon Composer document in `resources/AppIcon.icon` and
 the native alternates in `resources/app-icons/AppIcon-*.icon`. Xcode 27 builds their native catalogs, the iOS picker
 previews and the legacy Mac renditions directly from these documents.

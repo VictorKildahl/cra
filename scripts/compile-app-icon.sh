@@ -22,7 +22,9 @@ trap 'rm -rf "$TMP"' EXIT
 # Both tools resolve relative paths against their own server's folder, not this one, and report a file they can't
 # open on stdout with a zero exit: the outputs are checked instead.
 mkdir -p "$TMP/actool"
-xcrun --sdk macosx actool "$ICON" --compile "$TMP/actool" --app-icon "$NAME" \
+inputs=("$ICON")
+if [ "$NAME" = AppIcon ]; then inputs+=("$PWD/resources/Brand.xcassets"); fi
+xcrun --sdk macosx actool "${inputs[@]}" --compile "$TMP/actool" --app-icon "$NAME" \
   --platform macosx --target-device mac --minimum-deployment-target 14.0 \
   --output-partial-info-plist "$OUT/partial.plist" --output-format human-readable-text --errors --warnings > /dev/null
 [ -s "$TMP/actool/Assets.car" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$OUT/partial.plist" 2>/dev/null)" = "$NAME" ] ||

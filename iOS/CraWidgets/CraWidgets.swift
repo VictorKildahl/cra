@@ -110,7 +110,7 @@ struct SearchWidgetView: View {
         GeometryReader { geo in
             let side = geo.size.width
             ZStack(alignment: .topLeading) {
-                Image("WidgetMark").resizable().scaledToFit()
+                Image("LaunchMark").resizable().scaledToFit()
                     .frame(width: side * 0.17, height: side * 0.17)
                     .position(x: side * 0.2, y: side * 0.28)
                 capsule(height: side * 0.26, text: side * 0.1)
@@ -133,7 +133,7 @@ struct SearchWidgetView: View {
             let height = geo.size.height
             let width = geo.size.width
             ZStack(alignment: .topLeading) {
-                Image("WidgetMark").resizable().scaledToFit()
+                Image("LaunchMark").resizable().scaledToFit()
                     .frame(width: height * 0.17, height: height * 0.17)
                     .position(x: height * 0.2, y: height * 0.28)
                 Link(destination: WidgetLink.search) {

@@ -5,6 +5,8 @@ struct AppIconResourcesTests {
     @MainActor
     static func main() async {
         guard let app = Bundle(path: CommandLine.arguments[1]) else { fatalError("Missing test app bundle") }
+        precondition(app.image(forResource: "LaunchMark") != nil, "Mac onboarding and Settings need the bundled Segments mark")
+        checkMemberCardRibbons(in: app)
         let icons = ["segments", "original", "mono", "candy", "hologram", "neon", "fluted-glass", "schoolbook", "colorful", "canary", "early-birds"].map { id in
             guard let image = AppIconResources.image(named: id, in: app) else {
                 fatalError("Could not load app icon \(id)")
@@ -18,6 +20,17 @@ struct AppIconResourcesTests {
             await checkAppearanceRefresh()
             checkIconRendering()
         }
+    }
+
+    private static func checkMemberCardRibbons(in app: Bundle) {
+        guard let image = app.image(forResource: "MemberCardRibbons") else { fatalError("Missing member card ribbons") }
+        let bitmap = pixels(image, size: 64)
+        func shade(_ x: Int, _ y: Int) -> Int { Int(bitmap[(y * 64 + x) * 4]) }
+        // Sample each ribbon on its own, then the middle of each overlap on the same 64-point artboard.
+        let first = shade(40, 15), second = shade(19, 23), third = shade(19, 40), fourth = shade(39, 49)
+        precondition(Set([first, second, third, fourth]).count == 4, "Each ribbon needs its own tone")
+        precondition(abs(shade(27, 16) - second) <= 2 && abs(shade(17, 31) - second) <= 2, "2 covers 1 and 3")
+        precondition(abs(shade(27, 48) - third) <= 2, "3 covers 4")
     }
 
     private static func checkIconBundle(_ id: String, app: Bundle, image: NSImage) {

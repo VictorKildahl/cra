@@ -92,7 +92,7 @@ build() {
     if [ ! -x "$APP/Contents/Helpers/CraIcon-$id.app/Contents/MacOS/CraIcon" ]; then missing_helper=true; break; fi
   done
   if [ "$missing_helper" = true ] || [ ! -s "$catalog" ] ||
-     [ -n "$(find resources/AppIcon.icon resources/app-icons/AppIcon-*.icon scripts/{build-app-icons,compile-app-icon}.sh -newer "$catalog" -print -quit)" ]; then
+     [ -n "$(find resources/AppIcon.icon resources/app-icons/AppIcon-*.icon resources/Brand.xcassets scripts/{build-app-icons,compile-app-icon}.sh -newer "$catalog" -print -quit)" ]; then
     scripts/build-app-icons.sh "$APP" "$(uname -m)" || return 1
     local alerts="$APP/Contents/Frameworks/$NAME Helper (Alerts).app"
     mkdir -p "$alerts/Contents/Resources" || return 1
@@ -122,7 +122,7 @@ build() {
   codesign --force --sign - "$APP/Contents/MacOS/CraPluginHost" || return 1
   mkdir -p "$APP/Contents/Resources/app-icons" || return 1
   rsync -a --delete --exclude='*.icon' --exclude='segments-glass.png' resources/app-icons/ "$APP/Contents/Resources/app-icons/" || return 1
-  for d in web brand blocklist browsers licenses fonts live-folder-plugins; do
+  for d in web blocklist browsers licenses fonts live-folder-plugins; do
     if [ -d "resources/$d" ]; then
       rsync -a --delete "resources/$d/" "$APP/Contents/Resources/$d/" || return 1
     fi
