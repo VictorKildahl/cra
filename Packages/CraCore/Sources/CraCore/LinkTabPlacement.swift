@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Arc puts a link's tab right below its source tab in Today. Cra did that for "Open Link in New Tab",
 /// but a ⌘-click or middle click on the engine went to the top of Today with every other new tab.
-/// Settings ▸ Links ▸ "Open background tabs below the current tab" (GitHub #532, off by default)
+/// Settings ▸ Links ▸ "Open background tabs below the current tab" (GitHub #532, on by default as in Arc)
 /// sends those below the source too, in the order they were opened.
 public enum LinkTabPlacement {
     /// A place in the sidebar: `index` among `parent`'s children.

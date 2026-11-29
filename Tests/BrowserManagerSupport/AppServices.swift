@@ -70,8 +70,8 @@ enum TestRoot { case today }
         var littleWindowOnOptionCommandClick = false
         /// Settings ▸ Links ▸ a middle click in a split adds a pane (#498), off by default.
         var splitMiddleClickAddsPane = false
-        /// Settings ▸ Links ▸ "Open background tabs below the current tab" (#532), off by default.
-        var backgroundTabsBelowCurrent = false
+        /// Settings ▸ Links ▸ "Open background tabs below the current tab" (#532), on by default as in Arc.
+        var backgroundTabsBelowCurrent = true
         /// Settings ▸ Tabs ▸ "Always keep these sites active" (#458), by host; AppSettings matches subdomains.
         var keepActiveHosts: Set<String> = []
         /// Settings ▸ Tabs ▸ "Player with artwork" (Discussion #761): only the island reads what plays.

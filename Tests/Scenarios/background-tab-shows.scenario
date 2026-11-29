@@ -14,7 +14,7 @@ cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":50,"y
 cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":50,"y":50,"button":"left","buttons":0,"clickCount":1,"modifiers":4}
 expect-log GET /page\.html\?n=background
 wait 3
-# The background tab is the newest, first in Today.
+# The background tab is right below the page it came from in Today, the next tab.
 cra://action/nextTab
 wait 3
 cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{let n=0;const t0=performance.now();const f=()=>{n++;if(performance.now()-t0<1000)requestAnimationFrame(f);else r('shown tab '+location.search+' '+document.visibilityState+' frames:'+n)};requestAnimationFrame(f);setTimeout(()=>r('shown tab '+location.search+' '+document.visibilityState+' frames:0'),3000)})","awaitPromise":true}
