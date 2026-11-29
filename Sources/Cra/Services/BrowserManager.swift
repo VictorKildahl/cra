@@ -59,6 +59,13 @@ final class TabRuntime {
     var hiddenFrameReleasedFor: Date?
     /// When the page last started or stopped playing sound; tab sleeping waits as long after it.
     var audibleAt: Date?
+    /// The 2 s a page of Chrome's framework stays audible after it goes quiet, kept here because the framework
+    /// says its sound as it is (BrowserManager.holdAudible), and the wait for them to end.
+    var audibleHold = AudibleHold()
+    var audibleQuiet: ScheduledWork?
+    /// The page is playing sound or stopped less than 2 s ago, as Chrome's tab speaker has it: what the tab's
+    /// speaker, tab sleeping and the player read.
+    var isAudible: Bool { browser.isAudible || audibleHold.audible }
     /// Immediate sound state for music notes; the speaker's audible state has a 2 s hold.
     var soundPlaying = false
     /// The sidebar player's card from the page's media session (#411), on an engine that reports it.
@@ -400,6 +407,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         rt.historyWork = nil
         rt.playerCardRemoval?.cancel()
         rt.playerCardRemoval = nil
+        rt.audibleQuiet?.cancel()
+        rt.audibleQuiet = nil
         if rt.browser.hasDevTools { rt.browser.closeDevTools() }
         devToolsViews[tabID] = nil
         devToolsPlaceholders[tabID] = nil
@@ -713,7 +722,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             let b = rt.browser
             return RetainedPageBudget.Page(id: rt.tabID, discarded: rt.discarded, hiddenAt: rt.hiddenAt,
                                            visible: visibleTabIDs.contains(rt.tabID),
-                                           busy: b.isAudible || b.isInPictureInPicture || b.isCapturingMedia || b.isLoading || b.hasDevTools)
+                                           busy: rt.isAudible || b.isInPictureInPicture || b.isCapturingMedia || b.isLoading || b.hasDevTools)
         }
         let ids = RetainedPageBudget.unloads(pages, budget: budget, limit: limit)
         guard !ids.isEmpty else { return 0 }
@@ -995,7 +1004,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         return TabSleepPolicy.hold(.init(discarded: rt.discarded, hiddenAt: rt.hiddenAt, audibleAt: rt.audibleAt,
                                          visible: visibleTabIDs.contains(rt.tabID), created: b.isCreated, closed: b.isClosed,
                                          loading: b.isLoading, pictureInPicture: b.isInPictureInPicture,
-                                         capturing: b.isCapturingMedia, audible: b.isAudible, devTools: b.hasDevTools),
+                                         capturing: b.isCapturingMedia, audible: rt.isAudible, devTools: b.hasDevTools),
                                    before: cutoff)
     }
 
@@ -1203,8 +1212,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 // A WebKit page's own fullscreen window covers this one: that is the video on
                 // screen, not out of sight. Asked then, WebKit's Picture in Picture got stuck in its
                 // transition and never opened for that video again.
-                if rt.browser.isAudible || rt.browser.isCapturingMedia, !PageEngines.isInOwnFullscreen(rt.browser) {
-                    leaveTab(id, video: rt.browser.isAudible)
+                if rt.isAudible || rt.browser.isCapturingMedia, !PageEngines.isInOwnFullscreen(rt.browser) {
+                    leaveTab(id, video: rt.isAudible)
                 }
             } else if rt.autoPictureInPicture || rt.pendingAutoPictureInPicture || rt.sessionPictureInPictureAt != nil {
                 returnToTab(rt)
@@ -1346,8 +1355,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     func browser(_ browser: CraBrowser, didChangeAudible audible: Bool) {
-        guard let id = tabID(of: browser) else { return }
-        runtimes[id]?.audibleAt = clock.now
+        guard let id = tabID(of: browser), let rt = runtimes[id] else { return }
+        rt.audibleAt = clock.now
+        holdAudible(rt, audible: audible)
         // The media session makes and plays the card where the engine reports it (#411).
         if let np = nowPlaying, !browser.reportsMediaSession {
             if np.entries.contains(where: { $0.id == id }) {
@@ -1358,6 +1368,24 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if audible { refreshMediaControls(id) }
         }
         delegate?.browserManagerDidUpdate(id)
+    }
+
+    /// Chrome's framework says a page's sound as it is (WebContentsObserver::OnAudioStateChanged; the 2 s a tab's
+    /// speaker stays are Chrome's tab strip's own, its RecentlyAudibleHelper), so a video of someone talking
+    /// blinked the speaker in its row on and off with every pause. Its 2 s are kept here: the tab goes quiet 2 s
+    /// after its page did, unless the sound came back first. The bridge on CEF and a WebKit page hold their own;
+    /// Chrome's framework is the engine that reports the media session.
+    private func holdAudible(_ rt: TabRuntime, audible: Bool) {
+        guard rt.browser.reportsMediaSession else { return }
+        rt.audibleQuiet?.cancel()
+        rt.audibleQuiet = nil
+        guard rt.audibleHold.setPlaying(audible) == .holdThenQuiet else { return }
+        let id = rt.tabID
+        rt.audibleQuiet = clock.after(AudibleHold.quiet) { [weak self, weak rt] in
+            guard let self, let rt, self.runtimes[id] === rt else { return }
+            rt.audibleQuiet = nil
+            if rt.audibleHold.quietEnded() { self.delegate?.browserManagerDidUpdate(id) }
+        }
     }
 
     /// Music notes follow sound immediately; the speaker and player cards keep the audible hold.
@@ -1379,7 +1407,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let resumesCard = followsSound && playing && nowPlaying?.entries.contains(where: { $0.id == id && !$0.playing }) == true
         if resumesCard { nowPlaying?.update(id) { $0.playing = true } }
         // A ding made no card (#411); media starting within its hold has no audible edge of its own.
-        let startsCard = followsSound && playing && browser.isAudible && !browser.hasUncontrollableSound
+        let startsCard = followsSound && playing && rt.isAudible && !browser.hasUncontrollableSound
             && nowPlaying?.entries.contains(where: { $0.id == id }) == false
         if startsCard {
             nowPlaying?.entries.append(.init(id: id, playing: true))
@@ -1571,7 +1599,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let np = nowPlaying else { return }
         for entry in np.entries {
             guard let rt = runtimes[entry.id], !rt.discarded else { np.remove(entry.id); continue }
-            let audible = rt.browser.isAudible
+            let audible = rt.isAudible
             np.update(entry.id) { $0.playing = audible }
             if audible { refreshMediaControls(entry.id) }
         }
@@ -1694,7 +1722,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         runtimes[id]?.navigationRevision &+= 1
         invalidateAskOnPageDocument(for: id)
         // A quiet page that navigates leaves the player; a playlist moving on keeps its card.
-        if !browser.isAudible { nowPlaying?.remove(id) }
+        if runtimes[id]?.isAudible != true { nowPlaying?.remove(id) }
         // Our own error page is a data: URL; keep the real address in the model.
         if url.hasPrefix("data:text/html;base64,") { return }
         if let runtime = runtimes[id] { restyleCommittedPage(runtime, url: url) }

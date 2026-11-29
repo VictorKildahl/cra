@@ -1,11 +1,12 @@
 import Foundation
 
-/// A WebKit tab's audible state as Chrome keeps it: on as sound starts, off only after `quiet`
-/// seconds without sound, so a track change doesn't blink the tab's speaker or the sidebar's
-/// now-playing card. WebKitBrowser feeds it WebKit's "playing audio" and tells its delegate
-/// what each step says.
+/// A tab's audible state as Chrome keeps it: on as sound starts, off only after `quiet`
+/// seconds without sound, so a track change or a pause in someone's talking doesn't blink the
+/// tab's speaker or the sidebar's now-playing card. WebKitBrowser feeds it WebKit's "playing
+/// audio" and tells its delegate what each step says; BrowserManager feeds it the audible state
+/// of a page of Chrome's framework, which comes as it is.
 public struct AudibleHold: Equatable, Sendable {
-    /// Chrome's AudioStreamMonitor holds a tab audible this long after its sound stops.
+    /// Chrome's tab speaker stays this long after a tab's sound stops (its RecentlyAudibleHelper).
     public static let quiet: TimeInterval = 2
 
     /// What the tab does after a change of the page's sound.
