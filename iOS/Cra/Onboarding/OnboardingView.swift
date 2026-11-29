@@ -430,9 +430,24 @@ struct AppIconPicker: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    static func migrateRetiredIcon() {
+        #if DEBUG
+        // Simulate an upgrade from an alternate that the current catalog no longer declares.
+        let current = LaunchOptions.value("CraRetiredIcon") ?? UIApplication.shared.alternateIconName
+        #else
+        let current = UIApplication.shared.alternateIconName
+        #endif
+        if let replacement = MobileAppIcon.replacement(forRetiredAlternateName: current) {
+            apply(replacement)
+        }
+    }
+
     static func apply(_ icon: MobileAppIcon) {
-        guard UIApplication.shared.supportsAlternateIcons, UIApplication.shared.alternateIconName != icon.alternateName else { return }
-        UIApplication.shared.setAlternateIconName(icon.alternateName)
+        let name = icon.alternateName
+        guard UIApplication.shared.supportsAlternateIcons, UIApplication.shared.alternateIconName != name else { return }
+        UIApplication.shared.setAlternateIconName(name) { error in
+            if let error { NSLog("Cra: setting app icon to %@ failed: %@", name ?? "AppIcon", String(describing: error)) }
+        }
     }
 }
 

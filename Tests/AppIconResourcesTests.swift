@@ -82,19 +82,16 @@ struct AppIconResourcesTests {
     }
 
     private static func checkIconRendering() {
-        func art(_ rgb: [Int]) -> NSImage {
-            NSImage(size: NSSize(width: 32, height: 32), flipped: false) { bounds in
-                NSColor(deviceRed: CGFloat(rgb[0]) / 255, green: CGFloat(rgb[1]) / 255,
-                        blue: CGFloat(rgb[2]) / 255, alpha: 1).setFill()
+        func render(_ style: String, systemDark: Bool = false, reduce: Bool = false) -> [UInt8] {
+            let icon = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { bounds in
+                NSColor(deviceRed: 153.0 / 255, green: 115.0 / 255, blue: 77.0 / 255, alpha: 1).setFill()
                 bounds.insetBy(dx: 8, dy: 8).fill()
                 NSColor.white.setFill()
                 NSRect(x: 9, y: 9, width: 4, height: 4).fill()
                 return true
             }
-        }
-        func render(_ style: String, rgb: [Int] = [153, 115, 77], systemDark: Bool = false, reduce: Bool = false) -> [UInt8] {
-            Array(pixels(AppIconResources.renderedIcon(art(rgb), style: style,
-                                                       reduceTransparency: reduce, systemDark: systemDark)))
+            return Array(pixels(AppIconResources.renderedIcon(icon, style: style,
+                                                              reduceTransparency: reduce, systemDark: systemDark)))
         }
         let regular = render("RegularDark")
         let center = (64 * 128 + 64) * 4
@@ -110,22 +107,6 @@ struct AppIconResourcesTests {
             let automatic = style.hasPrefix("Clear") ? "ClearAutomatic" : "TintedAutomatic"
             precondition(render(automatic, systemDark: dark) == glass, "Automatic should follow the system appearance")
         }
-        func checkBackdrop(_ style: String, native: [Int], dock: [Int], expected: [Int]) {
-            let glass = render(style, rgb: native)
-            let transmission = 1 - Double(glass[center + 3]) / 255
-            for channel in 0..<3 {
-                let shown = Double(glass[center + channel]) + transmission * Double(dock[channel])
-                precondition(abs(shown - Double(expected[channel])) <= 2, "\(style) backing misses its Dock reference")
-            }
-        }
-        // Native 512 px samples and Apple Dock references. The backdrop is inferred from the old rendered tile.
-        checkBackdrop("ClearDark", native: [43, 43, 43], dock: [37, 37, 37], expected: [22, 22, 22])
-        checkBackdrop("ClearLight", native: [125, 125, 125], dock: [38, 38, 38], expected: [93, 93, 93])
-        checkBackdrop("TintedDark", native: [43, 31, 31], dock: [23, 33, 33], expected: [33, 25, 31])
-        checkBackdrop("TintedLight", native: [255, 69, 83], dock: [0, 72, 50], expected: [125, 0, 0])
-        checkBackdrop("TintedLight", native: [69, 83, 255], dock: [72, 50, 0], expected: [0, 0, 125])
-        checkBackdrop("TintedDark", native: [31, 31, 43], dock: [33, 33, 23], expected: [25, 31, 33])
-        checkBackdrop("TintedLight", native: [100, 100, 100], dock: [30, 30, 30], expected: [75, 75, 75])
         precondition(render("TintedLight", reduce: true) == regular)
         let translucent = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { bounds in
             NSColor(calibratedWhite: 0.5, alpha: 0.5).setFill()

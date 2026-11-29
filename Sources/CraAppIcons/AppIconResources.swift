@@ -1,4 +1,5 @@
 import AppKit
+import CraCore
 import simd
 
 public enum AppIconResources {
@@ -54,31 +55,6 @@ public enum AppIconResources {
         return result
     }
 
-    private static func dockBacking(_ rgb: SIMD3<Float>, tinted: Bool, dark: Bool) -> (premultiplied: SIMD3<Float>, opacity: Float) {
-        if !tinted {
-            // At fixed opacity, a change in premultiplied RGB adds the same change over any Dock backdrop.
-            let color = dark ? rgb * (0.55 * 0.78) - 13 : rgb * 0.55 + 7
-            return (color, 0.55)
-        }
-
-        let chroma = rgb - rgb.min()
-        if dark {
-            // The red Dock reference needs (+3, -2, +4). Rotate that correction with the native hue.
-            let hue = chroma / max(12, chroma.sum())
-            let shift = SIMD3<Float>(3, -2, 4) * hue.x + SIMD3<Float>(4, 3, -2) * hue.y + SIMD3<Float>(-2, 4, 3) * hue.z
-            return (rgb * (0.70 * 0.78) + shift, 0.70)
-        }
-
-        // In Light, saturated tints need a deep colored backing. Let pale and gray tints keep their transparency.
-        let span = chroma.max()
-        let strength = min(1, span / max(1, rgb.max() * 0.55))
-        let hue = simd_max(chroma - span * 0.08, .zero) / max(1, span * 0.92)
-        let original = rgb * 0.94
-        let saturated = hue * (rgb.max() * 0.50)
-        let opacity = 0.70 + 0.28 * strength
-        return ((original + (saturated - original) * strength) * opacity, opacity)
-    }
-
     // IconServices bakes the Clear/Tinted backing into the image it gives a custom Dock tile.
     // The C-shaped presets expose that backing at the center, so we can adjust its color and
     // opacity independently while preserving the foreground and its highlights.
@@ -87,7 +63,7 @@ public enum AppIconResources {
         let center = data + (bitmap.pixelsHigh / 2) * bitmap.bytesPerRow + (bitmap.pixelsWide / 2) * 4
         guard center[3] == 255 else { return }
         let backing = SIMD3(Float(center[0]), Float(center[1]), Float(center[2]))
-        let target = dockBacking(backing, tinted: tinted, dark: dark)
+        let target = AppIconBundle.dockBacking(backing, tinted: tinted, dark: dark)
         let one = SIMD3<Float>(repeating: 1)
         let lighter = one / simd_max(255 - backing, one)
         let darker = one / simd_max(backing, one)

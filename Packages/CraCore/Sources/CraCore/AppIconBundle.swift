@@ -40,6 +40,32 @@ public enum AppIconBundle {
         finderInfo.count >= 10 && (UInt16(finderInfo[8]) << 8 | UInt16(finderInfo[9])) & 0x0400 != 0
     }
 
+    /// Use the native icon's 8-bit RGB sample to calculate its backing over the Dock.
+    public static func dockBacking(_ rgb: SIMD3<Float>, tinted: Bool, dark: Bool) -> (premultiplied: SIMD3<Float>, opacity: Float) {
+        if !tinted {
+            // At fixed opacity, a change in premultiplied RGB adds the same change over any Dock backdrop.
+            let color = dark ? rgb * (0.55 * 0.78) - 13 : rgb * 0.55 + 7
+            return (color, 0.55)
+        }
+
+        let chroma = rgb - rgb.min()
+        if dark {
+            // The red Dock reference needs (+3, -2, +4). Rotate that correction with the native hue.
+            let hue = chroma / max(12, chroma.sum())
+            let shift = SIMD3<Float>(3, -2, 4) * hue.x + SIMD3<Float>(4, 3, -2) * hue.y + SIMD3<Float>(-2, 4, 3) * hue.z
+            return (rgb * (0.70 * 0.78) + shift, 0.70)
+        }
+
+        // In Light, saturated tints need a deep colored backing. Let pale and gray tints keep their transparency.
+        let span = chroma.max()
+        let strength = min(1, span / max(1, rgb.max() * 0.55))
+        let hue = pointwiseMax(chroma - span * 0.08, .zero) / max(1, span * 0.92)
+        let original = rgb * 0.94
+        let saturated = hue * (rgb.max() * 0.50)
+        let opacity = 0.70 + 0.28 * strength
+        return ((original + (saturated - original) * strength) * opacity, opacity)
+    }
+
     /// The picture the Dock tile is given for `picked` (the running app's applicationIconImage, Chromium's download
     /// badge view and the Dock tile plug-in), nil to leave the tile to the Dock. A pick is always given: only the app
     /// can show it. Segments, the bundle's own icon, is left to the Dock, which draws it in the icon style picked in

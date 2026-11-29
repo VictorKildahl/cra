@@ -94,7 +94,7 @@ let package = Package(
             ]
         ),
     ]) + [
-        .target(name: "CraAppIcons"),
+        .target(name: "CraAppIcons", dependencies: [.product(name: "CraCore", package: "CraCore")]),
         // Dock tile plug-in: keeps the icon picked in Settings after Cra quits.
         .target(
             name: "CraDockTile",

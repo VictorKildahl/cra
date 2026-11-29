@@ -2913,6 +2913,40 @@ final class AppIconDockTests: BrowserTestCase {
         XCTAssertTrue(last.exists && sheet.contains(last.frame), "the last icon never scrolled into the picker \(sheet)")
     }
 
+    #if DEBUG
+    func testSceneActivationMigratesRetiredIcons() throws {
+        func openPicker() {
+            launch(["-CraSearch", "NO", "-CraShortcut", "change-icon"])
+            XCTAssertTrue(app.navigationBars["App Icon"].waitForExistence(timeout: 5))
+        }
+        openPicker()
+        let initial = try XCTUnwrap(MobileAppIcon.allCases.first { icon in
+            reveal(icon.id, down: true) && app.buttons["icon-\(icon.id)"].isSelected
+        })
+        addTeardownBlock { [self] in
+            openPicker()
+            XCTAssertTrue(reveal(initial.id, down: true))
+            let button = app.buttons["icon-\(initial.id)"]
+            if !button.isSelected {
+                button.tap()
+                acknowledgeIconChange()
+            }
+        }
+
+        var migrations = [("AppIcon-Violet", "colorful"), ("AppIcon-Midnight", "segments")]
+        // Each activation must change the actual system icon for the assertion to pass.
+        if initial == .colorful { migrations.reverse() }
+        for (retired, replacement) in migrations {
+            launch(["-CraSearch", "NO", "-CraRetiredIcon", retired])
+            acknowledgeIconChange()
+            // A fresh picker reads UIKit's persisted icon with the upgrade fixture removed.
+            openPicker()
+            XCTAssertTrue(reveal(replacement, down: true))
+            XCTAssertTrue(app.buttons["icon-\(replacement)"].isSelected, "Migrating \(retired) should select \(replacement)")
+        }
+    }
+    #endif
+
     /// Reopening the picker reads the active alternate from iOS.
     func testArcIconSetChangesTheAppIcon() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraShortcut", "change-icon"])

@@ -10,6 +10,24 @@ struct AppIconBundleTests {
         }
     }
 
+    @Test func clearAndTintedBackingsMatchTheDockReferences() {
+        func check(tinted: Bool, dark: Bool, native: SIMD3<Float>, dock: SIMD3<Float>, expected: SIMD3<Float>) {
+            let backing = AppIconBundle.dockBacking(native, tinted: tinted, dark: dark)
+            let shown = backing.premultiplied + dock * (1 - backing.opacity)
+            for channel in 0..<3 {
+                #expect(abs(shown[channel] - expected[channel]) <= 2, "Dock color \(shown) for \(native), expected \(expected)")
+            }
+        }
+        // Native 512 px samples and Apple Dock references. The backdrop is inferred from the old rendered tile.
+        check(tinted: false, dark: true, native: [43, 43, 43], dock: [37, 37, 37], expected: [22, 22, 22])
+        check(tinted: false, dark: false, native: [125, 125, 125], dock: [38, 38, 38], expected: [93, 93, 93])
+        check(tinted: true, dark: true, native: [43, 31, 31], dock: [23, 33, 33], expected: [33, 25, 31])
+        check(tinted: true, dark: false, native: [255, 69, 83], dock: [0, 72, 50], expected: [125, 0, 0])
+        check(tinted: true, dark: false, native: [69, 83, 255], dock: [72, 50, 0], expected: [0, 0, 125])
+        check(tinted: true, dark: true, native: [31, 31, 43], dock: [33, 33, 23], expected: [25, 31, 33])
+        check(tinted: true, dark: false, native: [100, 100, 100], dock: [30, 30, 30], expected: [75, 75, 75])
+    }
+
     /// GitHub #724: a picked icon on Cra.app (Finder's `Icon\r` file and its com.apple.FinderInfo flag) breaks the
     /// app's signature: `codesign --strict` refuses the attribute, and lsd kept registering the app launch-disabled
     /// with trustd busy. The app never puts an icon on itself, whatever is picked; the Dock tile (applicationIconImage

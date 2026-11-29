@@ -1046,6 +1046,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     @objc func appDidBecomeActive() {
+        // The scene activation callback can precede the app becoming eligible to change its icon.
+        AppIconPicker.migrateRetiredIcon()
         takeSharedLinks()
         BlockLists.shared.refreshDue()
     }

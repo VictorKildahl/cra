@@ -14,7 +14,8 @@ for helper in "$APP"/Contents/Helpers/CraIcon-*.app; do
 done
 mkdir -p "$APP/Contents/MacOS"
 cp "$APP/Contents/Helpers/CraIcon-original.app/Contents/MacOS/CraIcon" "$APP/Contents/MacOS/Cra"
+source scripts/harness-cracore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
-  Sources/CraAppIcons/AppIconResources.swift Tests/AppIconResourcesTests.swift -o "$TEST_DIR/app-icon-tests"
+  "${CRACORE[@]}" Sources/CraAppIcons/AppIconResources.swift Tests/AppIconResourcesTests.swift -o "$TEST_DIR/app-icon-tests"
 (cd "$TEST_DIR" && ./app-icon-tests "$APP")
 [ -z "${CRA_TEST_KEEP:-}" ] || cp "$TEST_DIR/app-icon-tests" "$CRA_TEST_KEEP/"
