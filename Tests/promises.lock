@@ -691,7 +691,7 @@
 #370   Tests/Scenarios/swipe-back.scenario  f12e84f3acbe
 #371   Packages/CraCore/Tests/CraCoreTests/PermissionAskTests.swift::aPromptWhoseTabGoesBehindStepsAside  8624c170530d
 #371   Tests/BrowserManagerLifecycleTests.swift::permissionPopoverStepsAsideCase  de5396486ef4
-#371   Tests/Scenarios/permission-card.scenario  9ae102316834
+#371   Tests/Scenarios/permission-card.scenario  d076698da3d8
 #373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aLinkClickedWithOptionCommandOpensOneWhenTheSwitchIsOn  321009d2af63
 #373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::onlyAClickInThisPageJustNowCounts  28d9c5ecab0f
 #373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::onlyPagesATabCanShowOpenOne  4f0de1686b25
@@ -1268,7 +1268,7 @@
 #580   Tests/EaselCanvasTests.swift::endlessCanvas  ec522fcfce5c
 #580   Tests/EaselCanvasTests.swift::longText  bb1d30ef94bc
 #580   Tests/EaselCanvasTests.swift::severalItems  a13b537a4e22
-#580   Tests/Scenarios/easel.scenario  88a8e95cabac
+#580   Tests/Scenarios/easel.scenario  a8fbcb61f325
 #581   Packages/CraCore/Tests/CraCoreTests/LittleWindowActivationTests.swift::onADesktopItActivatesCra  0bfeab8e26bd
 #581   Tests/Scenarios/little-window-activates-on-desktop.scenario  6eb6b160a296
 #581   Tests/Scenarios/little-window-mission-control.scenario  9c0af64b7751
@@ -1329,7 +1329,7 @@
 #596   Tests/Scenarios/theme-gradient-see-through.scenario  71863f429e42
 #597   Tests/Scenarios/page-opened-tab-shows.scenario  9578d2e1e5dd
 #598   Packages/CraCore/Tests/CraCoreTests/SettingsSyncTests.swift::onlyARealChangeIsWrittenSoon  af18caaf55f8
-#598   Tests/StoreTests.swift::syncWritesSoonAfterAChange  45f2ff09c26a
+#598   Tests/StoreTests.swift::syncWaitsForTheFolderOffTheMainThread  1fc6136bd0db
 #599   Packages/CraCore/Tests/CraCoreTests/LittleBarRowsTests.swift::littleWindowLoadsOpenTabsAndArchivedPagesInPlace  3db7ce838adc
 #599   Packages/CraCore/Tests/CraCoreTests/LittleWindowLinksTests.swift::newTabLinkLoadsInTheWindow  80fbb6cec90e
 #599   Tests/Scenarios/little-window-stays.scenario  f152fd5a1638
@@ -1881,7 +1881,22 @@
 #828   Packages/CraCore/Tests/CraCoreTests/SiteSearchTests.swift::anAddedChatSiteSearchTakesTabAndCarriesTheMessage  04b86b3b639b
 #828   Tests/Scenarios/chatgpt-command-bar-off.scenario  f0d4365f92e5
 #828   Tests/Scenarios/chatgpt-command-bar.scenario  144f05616ec7
+#829   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aLinkCanGoToOneOfTheMacsSpaces  25176644c842
 #829   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::thePlacesSayTheyAreOnTheIPhone  6beac92ad82c
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::aMacsHandledListKeepsWhatItAndManifestsHandled  b4411f302505
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::aPinGoesIntoItsFolderOrElseTheSpace  ea54f2ab41a8
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::aPinLandsAtTheEndOfTheSpacesPinnedTabsAsTheRequestsTab  3c0a5f1a16cf
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::aRequestIsHandledOnceAndSomeWithNothingToDo  d0df05b19910
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::anUnpinArchivesOnlyAPinnedTab  97ef642298c9
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::onlyAPhonesOwnNamesAreRead  a4e239c7f619
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::theFileAndTheManifestRead  3640a707a357
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::thePhoneShowsItsPinsWhileTheyWait  8ea54313e5f4
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::thePinMenuListsSpacesAndFoldersWithWhereThePageIs  e67bfe3e54a8
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::unpinningAWaitingPinTakesItBackAndAsksAMacToo  8331bdade16b
+#829   Tests/StoreTests.swift::syncCarriesOutPinsFromThePhone  9505f332c3d4
+#829   iOS/CraUITests/BrowserTests.swift::testALinkSavedToAMacSpaceIsPinnedThere  20d5a5dec80a
+#829   iOS/CraUITests/BrowserTests.swift::testPinningAPageToAFolderOfTheMacsSpace  93b1f624b378
+#829   iOS/CraUITests/BrowserTests.swift::testPinningAPageToTheMacsSpace  2c31f41113da
 #829   iOS/CraUITests/BrowserTests.swift::testTheShareSheetSavesThroughTheExtension  8102a922a145
 #835   Packages/CraCore/Tests/CraCoreTests/ContentCaptureTests.swift::littleWindowCapturePicksNormalHostWindow  b39a23c6048a
 #835   Tests/CaptureOverlayTests.swift::checkLittleWindow  d0e59f05a0d9
@@ -2014,6 +2029,8 @@
 #926   Tests/Scenarios/drop-text-search.scenario  562d6e4cfee8
 #939   Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::aPinchZoomsAPageThatForbidsIt  693ff765019b
 #939   iOS/CraUITests/PageGestureTests.swift::testAPinchZoomsAPageThatForbidsZooming  36bc8956ffcd
+#943   Packages/CraCore/Tests/CraCoreTests/PermissionPromptTests.swift::thePopoverAsksArcsQuestion  a44d95cbe707
+#943   Tests/Scenarios/permission-card.scenario  d076698da3d8
 #947   Tests/Scenarios/page-first-click.scenario  eb7dfd91f94c
 #948   iOS/CraUITests/SearchFieldTests.swift::testTypedTextStandsOutFromTheField  295e0a5872f4
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::googleAIModeHasNoBrowseSwitch  078b9e4aaac0
@@ -2023,6 +2040,7 @@
 #954   Packages/CraCore/Tests/CraCoreTests/BlankWindowTests.swift::aBlankWindowTakesTheProfileOfTheSpaceItCameFrom  089fc749b5ae
 #954   Tests/Scenarios/blank-window-profile.scenario  3955690f9049
 #954   Tests/StoreTests.swift::blankWindowKeepsItsSpacesProfile  2c02bf68b38b
+#957   Tests/StoreTests.swift::syncWaitsForTheFolderOffTheMainThread  1fc6136bd0db
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
@@ -2077,7 +2095,7 @@ web-page-fullscreen-keyboard-lock Packages/CraCore/Tests/CraCoreTests/ExclusiveA
 web-page-fullscreen-keyboard-lock Tests/Scenarios/page-fullscreen-keyboard-lock.scenario  3838749eff86
 web-page-hung Tests/Scenarios/page-hung.scenario  6898b10a3250
 web-page-payment Tests/Scenarios/page-payment.scenario  45bf03c08871
-web-page-permission-prompts Tests/Scenarios/page-permission-prompts.scenario  178769e3e2b2
+web-page-permission-prompts Tests/Scenarios/page-permission-prompts.scenario  7a1b1e53317f
 web-page-pointer-lock Tests/Scenarios/page-pointer-lock.scenario  fdf6e8a0b096
 web-page-popup-closes Tests/Scenarios/page-popup-closes.scenario  02d1ef71e3da
 web-page-pre-frame-canvas Tests/Scenarios/page-pre-frame-canvas.scenario  5ab409a44c04
