@@ -29,12 +29,12 @@ mac_tile() {
 }
 
 # phone <icon> <png> <size>: the iOS rendering at <size> px. ictool cuts iOS's corners; the pickers and the Home
-# Screen cut their own, so the corners go white (the icon's own background) and the alpha channel goes, as App Store
-# Connect wants for every icon picture.
+# Screen cut their own, so the corners get the icon's own background (its top-to-bottom gradient, sand or grey) and
+# the alpha channel goes, as App Store Connect wants for every icon picture.
 phone() {
   "$ICTOOL" "$PWD/$1" --export-image --output-file "$TMP/phone.png" --platform iOS --rendition Default \
     --width 1024 --height 1024 --scale 1 >/dev/null
-  swift - "$TMP/phone.png" "$2" "$3" <<'SWIFT'
+  swift - "$TMP/phone.png" "$2" "$3" "$PWD/$1/icon.json" <<'SWIFT'
 import AppKit
 let args = CommandLine.arguments
 let size = Int(args[3])!
@@ -42,8 +42,14 @@ let image = NSImage(contentsOfFile: args[1])!.cgImage(forProposedRect: nil, cont
 let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
                         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
 context.interpolationQuality = .high
-context.setFillColor(CGColor(gray: 1, alpha: 1))
-context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+// The icon's background, "srgb:r,g,b,a" or "gray:w,a" stops from the top of the tile to its bottom.
+let icon = try! JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: args[4]))) as! [String: Any]
+let stops = ((icon["fill"] as? [String: Any])?["linear-gradient"] as? [String] ?? ["gray:1,1"]).map { stop -> CGColor in
+    let parts = stop.split(separator: ":"), v = parts[1].split(separator: ",").map { CGFloat(Double($0)!) }
+    return parts[0] == "gray" ? CGColor(srgbRed: v[0], green: v[0], blue: v[0], alpha: 1) : CGColor(srgbRed: v[0], green: v[1], blue: v[2], alpha: 1)
+}
+let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: (stops.count > 1 ? stops : stops + stops) as CFArray, locations: nil)!
+context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size), end: CGPoint(x: 0, y: 0), options: [])
 context.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
 try! NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
     .write(to: URL(fileURLWithPath: args[2]))

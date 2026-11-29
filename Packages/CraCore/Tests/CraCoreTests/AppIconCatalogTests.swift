@@ -69,6 +69,30 @@ struct AppIconCatalogTests {
         }
     }
 
+    /// On Gilad's white tile the white glass border hardly showed (Victor, 29 Nov 2026), so the light look keeps his icons
+    /// on the tiles Cra had before: Segments on the original logo's sand (#f2e3c4 to #e8d3aa, top to bottom) and
+    /// Original on the grey the old Original's frosted tile showed in Settings (#b8b8b8 to #cbcbcb). Dark, Clear and
+    /// Tinted draw macOS's own tile.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theBorderStandsOutOnSandAndGrey() throws {
+        for (name, top, bottom) in [("AppIcon.icon", "f2e3c4", "e8d3aa"), ("AppIcon-Original.icon", "b8b8b8", "cbcbcb")] {
+            let json = try Data(contentsOf: Self.root.appendingPathComponent("resources/\(name)/icon.json"))
+            let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
+            let fill = try #require(icon["fill"] as? [String: Any], "\(name) has no background")
+            let stops = (fill["linear-gradient"] as? [String] ?? []).map(Self.hex)
+            #expect(stops == [top, bottom], "\(name)'s background is \(stops)")
+            let orientation = fill["orientation"] as? [String: [String: Double]]
+            #expect(orientation?["start"]?["y"] == 1 && orientation?["stop"]?["y"] == 0, "\(name)'s gradient runs top to bottom")
+        }
+    }
+
+    /// "srgb:0.94902,0.89020,0.76863,1.00000" as "f2e3c4".
+    private static func hex(_ colour: String) -> String {
+        let parts = colour.split(separator: ":")
+        guard parts.count == 2, parts[0] == "srgb" else { return colour }
+        return parts[1].split(separator: ",").prefix(3)
+            .map { String(format: "%02x", Int((Double($0) ?? 0) * 255 + 0.5)) }.joined()
+    }
+
     private static func run(_ tool: String, _ arguments: String...) throws -> (status: Int32, output: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
