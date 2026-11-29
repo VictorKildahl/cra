@@ -288,6 +288,7 @@ enum BrowserManagerLifecycleTests {
         findCorrelationCase()
         await linkAndRedirectSpaceRoutingCase()
         await linkTabLeftBehindCase()
+        blockedPopupsFromSharedFavoriteCase()
         print("Browser manager lifecycle: \(checks) checks passed")
     }
 
@@ -3387,6 +3388,33 @@ enum BrowserManagerLifecycleTests {
         expect(store.focusedSpace == pro && store.selectedTabPerSpace[pro] == sheet && manager.visibleTabID == sheet,
                "the window stays on the sheet the user went back to, not on the tab that moved away")
         expect(store.unreadItems.contains(opened), "the tab that moved on its own is marked unread")
+        manager.closeAll()
+    }
+
+    /// Open All on a favorite that Home and Work share, with new tabs at the bottom: the pop-ups open first to last,
+    /// so the first, which a route sends to Work, is shown before the others open and takes the window to Work. The
+    /// others still open in Home, the space the page was in when Open All began, not in the one a shared favorite
+    /// reads as once the window has moved.
+    @MainActor
+    private static func blockedPopupsFromSharedFavoriteCase() {
+        let store = SidebarStore()
+        let home = UUID(), work = UUID()
+        store.spaces = [home, work]
+        store.focusedSpace = home
+        store.settings.newTabsAtTop = false
+        store.settings.linkRoutes = [LinkRoute(match: .contains, text: "work.example", destination: .space(work))]
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let favorite = store.createTab(url: "https://news.example/", in: home, select: true).id
+        store.favoriteItems.insert(favorite)
+        store.sharedFavoriteItems.insert(favorite)
+        manager.show(favorite, focus: false)
+        let urls = ["https://work.example/p1", "https://news.example/p2", "https://news.example/p3"]
+        manager.browser(manager.runtime(for: favorite)!.browser, didChangeBlockedPopups: [1, 2, 3].map { NSNumber(value: $0) }, urls: urls)
+        manager.openBlockedPopups(favorite)
+        let spaces = urls.map { url in store.items.values.first { $0.tab?.url == url }.flatMap { store.spaceID(ofItem: $0.id) } }
+        expect(spaces[0] == work && store.focusedSpace == work, "Open All shows the routed pop-up first, in Work")
+        expect(spaces[1] == home && spaces[2] == home,
+               "the pop-ups with no route open in Home, where the shared favorite was when Open All began, not in Work")
         manager.closeAll()
     }
 
