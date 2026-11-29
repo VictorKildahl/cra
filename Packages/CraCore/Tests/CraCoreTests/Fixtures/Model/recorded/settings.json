@@ -4,6 +4,7 @@
   "autoArchive" : "sevenDays",
   "autoArchiveEnabled" : false,
   "autoPictureInPicture" : false,
+  "backgroundTabsBelowCurrent" : true,
   "chromeEngine" : false,
   "defaultLinkDestination" : {
     "space" : {
