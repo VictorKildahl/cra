@@ -1,16 +1,11 @@
 import AppKit
 
 extension NSEvent {
-    /// Horizontal wheel movement in the line units used by WheelSpaceSwitch.
+    /// The lines this scroll event pages by over the sidebar (`WheelSpaceSwitch.sidebarLines`), nil for one that
+    /// scrolls the list or belongs to a swipe.
     var sidebarWheelLines: CGFloat? {
-        guard phase.isEmpty, momentumPhase.isEmpty else { return nil }
-        if !hasPreciseScrollingDeltas {
-            return WheelSpaceSwitch.pagingDelta(dx: scrollingDeltaX, dy: scrollingDeltaY,
-                                                shift: modifierFlags.contains(.shift))
-        }
-        guard abs(scrollingDeltaX) > abs(scrollingDeltaY) else { return nil }
-        // Smoothers send pixel deltas without gesture phases. AppKit's deltaX gives their
-        // line equivalent, so small frames add up to the same flick as a regular wheel.
-        return deltaX
+        WheelSpaceSwitch.sidebarLines(precise: hasPreciseScrollingDeltas, phased: !phase.isEmpty || !momentumPhase.isEmpty,
+                                      scrollingDX: scrollingDeltaX, scrollingDY: scrollingDeltaY, lineDX: deltaX,
+                                      shift: modifierFlags.contains(.shift))
     }
 }

@@ -129,4 +129,31 @@ struct WheelSpaceSwitchTests {
         var wheel = WheelSpaceSwitch()
         #expect(wheel.step(dx: WheelSpaceSwitch.pagingDelta(dx: 0, dy: -10, shift: true)!, inverted: false, at: 1) == 1)
     }
+
+    /// Smoothing tools (Vorssaint, Mos) send a side wheel's notch as small precise events with no gesture phase
+    /// (#746). Those page by AppKit's line equivalent (`deltaX`); a trackpad's or Magic Mouse's phased events stay
+    /// the swipe's, and a smoothed vertical wheel scrolls the list.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/746"))
+    func aSmoothedSideWheelPagesInLines() {
+        func lines(precise: Bool = true, phased: Bool = false, dx: CGFloat, dy: CGFloat = 0, lineDX: CGFloat = 0,
+                   shift: Bool = false) -> CGFloat? {
+            WheelSpaceSwitch.sidebarLines(precise: precise, phased: phased, scrollingDX: dx, scrollingDY: dy,
+                                          lineDX: lineDX, shift: shift)
+        }
+        // A smoothed sideways notch: its line equivalent, in its direction.
+        #expect(lines(dx: -5, lineDX: -0.5) == -0.5)
+        #expect(lines(dx: 5, lineDX: 0.5) == 0.5)
+        // Three such frames add up to a switch, as a flick of a plain wheel does.
+        var wheel = WheelSpaceSwitch()
+        let steps = (0..<3).map { wheel.step(dx: lines(dx: -5, lineDX: -0.5) ?? 0, inverted: false, at: 1 + Double($0) * 0.01) }
+        #expect(steps == [0, 0, 1])
+        // A trackpad or Magic Mouse swipe (phased, or its momentum) stays the swipe's.
+        #expect(lines(phased: true, dx: -5, lineDX: -0.5) == nil)
+        // A smoothed vertical wheel scrolls the list.
+        #expect(lines(dx: 0, dy: 5, lineDX: 0) == nil)
+        // A plain wheel keeps its rule (#93, #925).
+        #expect(lines(precise: false, dx: 2) == 2)
+        #expect(lines(precise: false, dx: 0, dy: -2) == nil)
+        #expect(lines(precise: false, dx: 0, dy: -2, shift: true) == -2)
+    }
 }
