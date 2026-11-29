@@ -16,9 +16,10 @@ public enum SidebarRowPress {
     /// Arc switches tabs on the press, not the release (Arc 1.173.1, 12 Nov 2026, live: 250 ms into
     /// a held press the window already shows the pressed tab, and a press that becomes a drag has
     /// switched too). A ⌘ or ⇧ press (picking), a double-click's second press (rename) and a press
-    /// with ⌃ (the menu) still act on the release, as Arc's ⌘-press does.
-    public static func selectsOnPress(_ row: Row, clickCount: Int, modified: Bool) -> Bool {
-        row == .tab && clickCount == 1 && !modified
+    /// with ⌃ (the menu) still act on the release, as Arc's ⌘-press does. So does a press on one of
+    /// several picked tabs: switching there drops the picks, and a drag from it moves them all.
+    public static func selectsOnPress(_ row: Row, clickCount: Int, modified: Bool, inPicks: Bool = false) -> Bool {
+        row == .tab && clickCount == 1 && !modified && !inPicks
     }
 
     /// What a click on a tab's row does once released (or pressed, for a plain one).

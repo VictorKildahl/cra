@@ -1,0 +1,35 @@
+# Tabs picked with ⌘-click drag together, as in Arc, where picking a few Today tabs and dragging them up
+# pins them all at once. Since tabs switched on the press (4ad54a13), a press on one of the picks opened
+# it and dropped the others, so only that tab moved. A press on a pick now waits for the release: held,
+# the picks stay; let go without a drag, it opens the tab as a click does.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-28T09:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["B0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103"], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=pinned", "savedURL": "http://127.0.0.1/page.html?n=pinned", "savedTitle": "Pinned"}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=alpha", "savedURL": "http://127.0.0.1/page.html?n=alpha", "savedTitle": "Alpha"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=beta", "savedURL": "http://127.0.0.1/page.html?n=beta", "savedTitle": "Beta"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=gamma", "savedURL": "http://127.0.0.1/page.html?n=gamma", "savedTitle": "Gamma"}}}}]}
+wait 2
+# Beta and Gamma picked; Alpha, the open tab, picked first and then let go.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000103&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101&mods=1048576
+wait 0.5
+cra://debug?pressRow=B0000000-0000-0000-0000-000000000102&label=pick
+expect-log press row pick: held picks=2 group=2 open=\S*n=alpha$
+expect-log press row pick: released picks=0 open=\S*n=beta$
+# Picked again, Beta dragged under Pinned takes Gamma with it.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000103&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101&mods=1048576
+wait 0.5
+cra://debug?reorder=pin&drag=B0000000-0000-0000-0000-000000000102&path=B0000000-0000-0000-0000-000000000001:0.9&apply=1
+expect-log reorder pin: ticks=[0-9]+ places=insert 1$
+cra://debug?todayOrder=pinned&section=pinned
+expect-log today order pinned: \S*n=pinned \| \S*n=beta \| \S*n=gamma$
+cra://debug?todayOrder=today
+expect-log today order today: \S*n=alpha$

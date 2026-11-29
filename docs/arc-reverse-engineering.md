@@ -1664,7 +1664,8 @@ carries `history.length`.
   tab on the press. 250 ms into a held press the window's title is already the pressed tab's, and a press that
   becomes a drag has switched as well. A ⌘-press changes nothing until the release.
 - Cra: CraCore SidebarRowPress (`selectsOnPress`: a plain single press on a tab row), `NSView.springPress`.
-  Picks, renames and a pinned tab's icon away from home act on the release.
+  Picks, renames, a pinned tab's icon away from home and a press on one of several picks (so a drag moves
+  them all) act on the release.
 
 ### Backdrop-layer blur for light vibrant themes (25 Oct 2026, final)
 

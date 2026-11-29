@@ -37,6 +37,15 @@ enum TestGesture {
         }
     }
 
+    /// One left-button event at a point of the window, through the app's event queue: a press held
+    /// (`.leftMouseDown`) or let go (`.leftMouseUp`), as the pointer's.
+    static func button(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) {
+        guard let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                         pressure: type == .leftMouseDown ? 1 : 0) else { return }
+        NSApp.postEvent(e, atStart: false)
+    }
+
     /// A left-button press at a point of the window, moved by `delta` in `steps` drags and released
     /// there, through the app's event queue as `click`'s are: the view under the press gets the
     /// drags, as the pointer's would (a drag on the sidebar's empty space, #547).

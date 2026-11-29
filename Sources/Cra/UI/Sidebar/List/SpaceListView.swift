@@ -916,7 +916,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Scenarios (cra://debug?reorder=<label>&drag=<id>&path=<row id>:<f>,…, #883): `itemID` dragged over
     /// each row in turn, `f` of the way down it, offered the place there as `dragUpdated` does. Returns the
     /// ticks that played and each place ("none" over its own place), or nil when the row isn't shown.
-    static func debugReorder(_ itemID: UUID, path: [(row: UUID, f: CGFloat)], ui: SidebarUIState) -> (ticks: Int, places: [String])? {
+    /// `apply`: the last place is then dropped on, as `performDrop` does.
+    static func debugReorder(_ itemID: UUID, path: [(row: UUID, f: CGFloat)], apply: Bool = false, ui: SidebarUIState) -> (ticks: Int, places: [String])? {
         for l in all.allObjects where l.ui === ui {
             guard let dragged = l.views[.item(itemID)], dragged.window != nil, !dragged.isHiddenOrHasHiddenAncestor else { continue }
             let before = SidebarReorderTick.count
@@ -930,6 +931,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 l.offer(drop)
                 places.append(drop.target.map(debugPlace) ?? "none")
             }
+            if apply, let drop = ui.listDrop { l.applyDrop(drop) }
             ui.listDrop = nil
             ui.draggingID = nil
             l.reorderHaptics = .init()

@@ -3051,8 +3051,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("back \(label): selected=\(main.selectedTab?.tab?.url ?? "-") back=\(main.sidebarUI.canGoBack ? 1 : 0) today=\(today)")
                 return
             }
-            // todayOrder=<label>: the front space's Today top to bottom, each tab by address, a split's panes in
-            // brackets (where a link's tab lands, #532).
+            // todayOrder=<label>[&section=pinned]: the front space's Today (or Pinned) top to bottom, each tab by
+            // address, a split's panes in brackets (where a link's tab lands, #532).
             if let label = dict["todayOrder"] {
                 func row(_ id: UUID) -> String {
                     guard let it = store.item(id) else { return "?" }
@@ -3060,7 +3060,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     if it.isFolder { return it.displayTitle + "{" + it.children.map(row).joined(separator: " , ") + "}" }
                     return it.tab?.url ?? "?"
                 }
-                let today = store.item(store.focusedSpace(window: main.windowID).todayContainerID)?.children ?? []
+                let space = store.focusedSpace(window: main.windowID)
+                let today = store.item(dict["section"] == "pinned" ? space.pinnedContainerID : space.todayContainerID)?.children ?? []
                 CraLog.note("today order \(label): \(today.map(row).joined(separator: " | "))")
                 return
             }
@@ -3384,6 +3385,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 NSLog("Cra folderPreview %@: lit=%@ top=%.0f", label, preview.debugLit.map(String.init).joined(separator: ","), preview.debugTop)
                 return
             }
+            // pressRow=<id>&label=<label>: a press on that item's sidebar row through the event queue, held, then let go:
+            // "press row <label>: held picks=<n> group=<n> open=<url>" and "… released picks=<n> open=<url>".
+            if let r = dict["pressRow"] {
+                let label = dict["label"] ?? r
+                guard let id = UUID(uuidString: r), let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI) else {
+                    CraLog.note("press row \(label): none"); return
+                }
+                let ui = main.sidebarUI, store = store
+                let open = { store.selectedTabID(window: ui.windowID).flatMap { store.item($0)?.tab?.url } ?? "-" }
+                TestGesture.button(.leftMouseDown, at: p, in: w)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    CraLog.note("press row \(label): held picks=\(ui.multiSelection.count) group=\(ui.group(for: id, in: store).count) open=\(open())")
+                    TestGesture.button(.leftMouseUp, at: p, in: w)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        CraLog.note("press row \(label): released picks=\(ui.multiSelection.count) open=\(open())")
+                    }
+                }
+                return
+            }
             // clickRow=<id>&mods=<modifier bits>: a click on the middle of that item's sidebar row through the event
             // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc).
             if let r = dict["clickRow"] {
@@ -3403,7 +3423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // reorder=<label>&drag=<id>&path=<row id>:<f>,…: the row dragged over each row f of the way down,
-            // as a drag would; "reorder <label>: ticks=<n> places=<…>" (#883).
+            // as a drag would; "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place.
             if let label = dict["reorder"] {
                 let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID, f: CGFloat)? in
                     let parts = step.split(separator: ":")
@@ -3411,7 +3431,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     return (id, CGFloat(f))
                 }
                 guard let id = dict["drag"].flatMap(UUID.init(uuidString:)),
-                      let r = SpaceListView.debugReorder(id, path: path, ui: main.sidebarUI) else {
+                      let r = SpaceListView.debugReorder(id, path: path, apply: dict["apply"] == "1", ui: main.sidebarUI) else {
                     CraLog.note("reorder \(label): no row"); return
                 }
                 CraLog.note("reorder \(label): ticks=\(r.ticks) places=\(r.places.joined(separator: ","))")
