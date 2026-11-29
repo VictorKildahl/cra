@@ -4697,35 +4697,63 @@ enum StoreTests {
 
     // promise: #957
     /// A look read the bundle through a file coordinator on the main thread and waited there while another process held
-    /// one of its files (iCloud's file provider syncing it): Cra hung for seconds at launch (#957). A file held past
-    /// `mainReadWait` now counts as on its way: nothing applied or written, and the folder is looked at again soon.
+    /// one of its files (iCloud's file provider syncing it): Cra hung for seconds at launch (#957). A read still waiting
+    /// at its deadline (`mainReadWait`; here at once, off the clock) is given up and the file counts as on its way:
+    /// nothing applied or written, not even over a sidebar the user chose to take, and the folder is looked at again
+    /// `heldLookDelay` later.
     @MainActor
     private static func syncLookDoesNotWaitForAHeldFile() {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-held-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let clock = ManualScheduler()
-        let a = SidebarStore(clock: clock)
-        _ = a.createTab(url: "https://example.com/one")
-        let sync = SettingsSyncService(store: a, clock: clock, device: "Studio", deviceID: "studio")
-        expect(sync.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
+        let giveUpAtOnce: (TimeInterval, @escaping () -> Void) -> () -> Void = { _, cancel in cancel(); return {} }
+        let waitForEver: (TimeInterval, @escaping () -> Void) -> () -> Void = { _, _ in {} }
+        let clockA = ManualScheduler(), clockB = ManualScheduler(now: clockA.now)
+        let a = SidebarStore(clock: clockA)
+        _ = a.createSpace(title: "Held Space", emoji: "🎛️")
+        let syncA = SettingsSyncService(store: a, clock: clockA, device: "Studio", deviceID: "studio")
+        expect(syncA.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
         let bundle = folder.appendingPathComponent(SettingsSync.folderName)
         let manifest = bundle.appendingPathComponent(SettingsSync.manifestName)
         let written = try? Data(contentsOf: manifest)
 
+        // A look.
         for name in [SettingsSync.manifestName, SettingsSync.sidebarName] {
             let release = holdForWriting(bundle.appendingPathComponent(name))
-            let start = Date()
-            sync.poll()
-            let waited = Date().timeIntervalSince(start)
+            syncA.readDeadline = giveUpAtOnce
+            syncA.poll()
             release()
-            expect(waited < 1, "a look gives up on a held \(name) rather than waiting for it (waited \(String(format: "%.1f", waited)) s)")
-            expect(sync.awaitingDownload, "a held \(name) counts as on its way")
+            syncA.readDeadline = waitForEver
+            expect(syncA.awaitingDownload && syncA.folderState == .arriving, "a held \(name) counts as on its way")
             expect((try? Data(contentsOf: manifest)) == written, "nothing is written while \(name) is held")
-            clock.advance(by: SettingsSyncService.heldLookDelay)
-            expect(!sync.awaitingDownload && sync.folderState == .whole, "the folder is looked at again soon and read once \(name) is free")
+            clockA.advance(by: SettingsSyncService.heldLookDelay)
+            expect(!syncA.awaitingDownload && syncA.folderState == .whole, "the folder is looked at again soon and read once \(name) is free")
         }
-        sync.disable()
+
+        // Turning sync on, on a second Mac, while the other Mac's sidebar is held: asked about once it is free.
+        let b = SidebarStore(clock: clockB)
+        let syncB = SettingsSyncService(store: b, clock: clockB, device: "MacBook", deviceID: "macbook")
+        var release = holdForWriting(bundle.appendingPathComponent(SettingsSync.sidebarName))
+        syncB.readDeadline = giveUpAtOnce
+        expect(syncB.enable(folder: folder) == .downloading, "turned on while a file is held, sync waits for it")
+        release()
+        syncB.readDeadline = waitForEver
+        expect((try? Data(contentsOf: manifest)) == written, "and writes nothing over the other Mac's bundle")
+        clockB.advance(by: SettingsSyncService.heldLookDelay)
+        expect(syncB.pendingChoice?.device == "Studio", "the question comes once the file is free, not at the next 30-second poll")
+
+        // Use That Sidebar while a file of it is held: taken once free, this Mac's never written over it.
+        release = holdForWriting(bundle.appendingPathComponent(SettingsSync.sidebarName))
+        syncB.readDeadline = giveUpAtOnce
+        syncB.useRemote()
+        release()
+        syncB.readDeadline = waitForEver
+        expect((try? Data(contentsOf: manifest)) == written, "Use That Sidebar with a held file writes nothing over the chosen bundle")
+        expect(syncB.awaitingDownload && !syncB.isEnabled, "and applies nothing yet")
+        clockB.advance(by: SettingsSyncService.heldLookDelay)
+        expect(syncB.isEnabled && b.orderedSpaces.map(\.title) == a.orderedSpaces.map(\.title), "then takes the chosen sidebar once the file is free")
+        syncB.disable()
+        syncA.disable()
     }
 
     /// Holds a write claim on `url` from another thread, as a file provider does while it syncs the file, until the returned

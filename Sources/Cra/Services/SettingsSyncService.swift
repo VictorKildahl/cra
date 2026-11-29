@@ -81,6 +81,16 @@ final class SettingsSyncService {
     nonisolated static let mainReadWait: TimeInterval = 0.2
     /// When the folder is looked at again after a file was held.
     static let heldLookDelay: TimeInterval = 5
+    /// Arms the cancel of a look's read that waits on another process's claim: `cancel` runs once `wait` has passed,
+    /// unless the function returned runs first. Off the app's clock, as the main thread it runs on is the one waiting;
+    /// a test cancels at once instead.
+    var readDeadline: (_ wait: TimeInterval, _ cancel: @escaping () -> Void) -> () -> Void = { wait, cancel in
+        let armed = DispatchWorkItem(block: cancel)
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + wait, execute: armed)
+        return { armed.cancel() }
+    }
+    /// What arms a read's give-up (`readDeadline` with its wait), or nil for a read that waits as long as it takes.
+    typealias ReadDeadline = (_ cancel: @escaping () -> Void) -> () -> Void
 
     /// This Mac's computer name, which the question on another Mac shows.
     let device: String
@@ -105,7 +115,7 @@ final class SettingsSyncService {
     private var picturesRunning: UUID?
     /// The look under way: how long it waits for a file another process holds (nil: as long as it takes), and whether
     /// one was. Nil outside a look, whose reads wait as long as it takes.
-    private var reading: (wait: TimeInterval?, held: Bool)?
+    private var reading: (deadline: ReadDeadline?, held: Bool)?
     /// The last look gave up on a file another process held.
     private var lastLookHeld = false
     /// Files a picture task couldn't read, by path, with the time their attributes changed: read again once a write or
@@ -301,6 +311,7 @@ final class SettingsSyncService {
         case .downloading:
             awaitingDownload = true
             startWatching()
+            if lastLookHeld { lookAfterHeld() }
             return .downloading
         case .hashing(let pictures):
             // Asked once they are hashed, as after a download.
@@ -344,6 +355,15 @@ final class SettingsSyncService {
             } catch {
                 easelsNotSaved(manifest, error.localizedDescription)
             }
+        case .downloading where lastLookHeld:
+            // A file of the chosen bundle is held: it is taken once free, never written over meanwhile (#957).
+            awaitingDownload = true
+            startWatching()
+            useRemoteSoon = clock.after(Self.heldLookDelay) { [weak self] in
+                self?.useRemoteSoon = nil
+                self?.useRemote()
+            }
+            return
         case .newer: error = Self.newerCraError
         default: writeBundle()
         }
@@ -403,11 +423,7 @@ final class SettingsSyncService {
         switch found {
         case .downloading:
             awaitingDownload = true
-            if lastLookHeld {
-                // No event need come when the claim ends: the folder is looked at again soon, besides at the next poll.
-                watcherDebounce?.cancel()
-                watcherDebounce = clock.after(Self.heldLookDelay) { [weak self] in self?.poll() }
-            }
+            if lastLookHeld { lookAfterHeld() }
             return
         case .hashing(let pictures):
             awaitingDownload = true
@@ -525,7 +541,7 @@ final class SettingsSyncService {
 
     /// A picked folder as `look` finds it, with its pictures hashed on picture tasks first.
     private func lookHashed(at folder: URL, then: @escaping @MainActor (Look) -> Void) {
-        let found = look(at: folder, wait: nil)
+        let found = look(at: folder, waits: true)
         guard case .hashing(let pictures) = found else { return then(found) }
         transferPictures(pictures) { [self] result in
             take(result)
@@ -997,13 +1013,13 @@ final class SettingsSyncService {
         return true
     }
 
-    nonisolated static func coordinatedRead(_ url: URL) -> Data? { coordinatedRead(url, wait: nil).data }
+    nonisolated static func coordinatedRead(_ url: URL) -> Data? { coordinatedRead(url, deadline: nil).data }
 
-    /// `held` when another process kept its claim on the file past `wait` (nil: no limit): the coordinator gives up
-    /// then and reads nothing.
-    nonisolated static func coordinatedRead(_ url: URL, wait: TimeInterval?) -> (data: Data?, held: Bool) {
+    /// `held` when another process kept its claim on the file until `deadline` cancelled the read (nil: no limit): the
+    /// coordinator gives up then and reads nothing.
+    nonisolated static func coordinatedRead(_ url: URL, deadline: ReadDeadline?) -> (data: Data?, held: Bool) {
         var data: Data?
-        let held = giveUp(after: wait) { coordinator, error in
+        let held = giveUp(deadline) { coordinator, error in
             coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: error) { u in data = try? Data(contentsOf: u) }
         }
         return (data, held)
@@ -1012,14 +1028,14 @@ final class SettingsSyncService {
     /// An easel file or picture at a bundle path, read through a `BundleDirectory`: nil for a link, a FIFO or a device.
     /// `ready` runs once the coordinator lets it read: a test swaps one in there.
     nonisolated static func coordinatedRead(_ path: String, in folder: URL, ready: () -> Void = {}) -> Data? {
-        coordinatedRead(path, in: folder, wait: nil, ready: ready).data
+        coordinatedRead(path, in: folder, deadline: nil, ready: ready).data
     }
 
-    nonisolated static func coordinatedRead(_ path: String, in folder: URL, wait: TimeInterval?,
+    nonisolated static func coordinatedRead(_ path: String, in folder: URL, deadline: ReadDeadline?,
                                             ready: () -> Void = {}) -> (data: Data?, held: Bool) {
         var data: Data?
         // On the bundle folder: the coordinator opens what it is given, and waits for ever on a FIFO a peer put there.
-        let held = giveUp(after: wait) { coordinator, error in
+        let held = giveUp(deadline) { coordinator, error in
             coordinator.coordinate(readingItemAt: folder, options: .withoutChanges, error: error) { _ in
                 ready()
                 data = BundleDirectory.read(path, in: folder)
@@ -1028,19 +1044,14 @@ final class SettingsSyncService {
         return (data, held)
     }
 
-    /// Runs `coordinate` on a coordinator that is cancelled once it has waited `wait` for another process's claim (nil:
-    /// never). True when it was: its accessor didn't run. One that already runs is not stopped.
-    nonisolated private static func giveUp(after wait: TimeInterval?,
-                                           _ coordinate: (NSFileCoordinator, NSErrorPointer) -> Void) -> Bool {
+    /// Runs `coordinate` on a coordinator that `deadline` cancels if it is still waiting for another process's claim
+    /// (nil: never). True when it was: its accessor didn't run. One that already runs is not stopped.
+    nonisolated private static func giveUp(_ deadline: ReadDeadline?, _ coordinate: (NSFileCoordinator, NSErrorPointer) -> Void) -> Bool {
         let coordinator = NSFileCoordinator(filePresenter: nil)
-        let timeout = wait.map { wait in
-            let cancel = DispatchWorkItem { coordinator.cancel() }
-            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + wait, execute: cancel)
-            return cancel
-        }
+        let disarm = deadline?({ coordinator.cancel() })
         var error: NSError?
         coordinate(coordinator, &error)
-        timeout?.cancel()
+        disarm?()
         return error?.domain == NSCocoaErrorDomain && error?.code == NSUserCancelledError
     }
 
@@ -1048,14 +1059,14 @@ final class SettingsSyncService {
     /// rest of the look reads nothing more then (#957).
     private func lookRead(_ url: URL) -> Data? {
         guard reading?.held != true else { return nil }
-        let read = Self.coordinatedRead(url, wait: reading?.wait)
+        let read = Self.coordinatedRead(url, deadline: reading?.deadline)
         if read.held { held(url) }
         return read.data
     }
 
     private func lookRead(_ path: String, in folder: URL) -> Data? {
         guard reading?.held != true else { return nil }
-        let read = Self.coordinatedRead(path, in: folder, wait: reading?.wait)
+        let read = Self.coordinatedRead(path, in: folder, deadline: reading?.deadline)
         if read.held { held(folder.appendingPathComponent(path)) }
         return read.data
     }
@@ -1066,10 +1077,11 @@ final class SettingsSyncService {
     }
 
     /// What a folder holds (SettingsSync.folderState decides), or the pictures to hash before it is known.
-    /// A file another process holds (a file provider syncing it) is waited for `wait` at most (nil: as long as it takes):
+    /// A file another process holds (a file provider syncing it) is waited for `mainReadWait` at most unless `waits`:
     /// past it the look is `.downloading`, as the main thread mustn't wait on another process (#957).
-    private func look(at folder: URL, wait: TimeInterval? = SettingsSyncService.mainReadWait) -> Look {
-        reading = (wait, false)
+    private func look(at folder: URL, waits: Bool = false) -> Look {
+        let arm = readDeadline
+        reading = (waits ? nil : { cancel in arm(Self.mainReadWait, cancel) }, false)
         defer {
             lastLookHeld = reading?.held ?? false
             reading = nil
@@ -1547,6 +1559,13 @@ final class SettingsSyncService {
         source.setCancelHandler { close(fd) }
         source.resume()
         return source
+    }
+
+    /// A look gave up on a held file: no event need come when the claim ends, so the folder is looked at again soon,
+    /// besides at the next poll.
+    private func lookAfterHeld() {
+        watcherDebounce?.cancel()
+        watcherDebounce = clock.after(Self.heldLookDelay) { [weak self] in self?.poll() }
     }
 
     /// A provider writes a bundle file by file; one look after the last of them.
