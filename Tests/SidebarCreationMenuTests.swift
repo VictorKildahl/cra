@@ -18,10 +18,11 @@ enum SidebarCreationMenuTests {
         expect(abs(inked.midX - 7) < 0.001 && abs(inked.midY - 7) < 0.001, "the plus turns about its own centre")
         SidebarPlusMark.turn(mark, open: true, animated: true)
         let turn = mark.animation(forKey: "turn") as? CASpringAnimation
-        expect(abs(mark.transform.m12 - sin(.pi / 4)) < 0.0001 && abs(mark.transform.m11 - cos(.pi / 4)) < 0.0001,
-               "an open menu leaves the plus turned 45° into an ×")
+        // The layer's y runs up: a clockwise turn is a negative angle (#944: Cra turned it the other way).
+        expect(abs(mark.transform.m12 - sin(-.pi / 4)) < 0.0001 && abs(mark.transform.m11 - cos(.pi / 4)) < 0.0001,
+               "an open menu leaves the plus turned 45° clockwise into an ×, as Arc turns it")
         expect(turn.map { abs($0.stiffness - pow(2 * .pi / 0.2, 2)) < 0.01 && abs($0.damping - 4 * .pi * 0.5 / 0.2) < 0.01
-                          && ($0.toValue as? CGFloat) == .pi / 4 } == true, "the plus springs open")
+                          && ($0.toValue as? CGFloat) == -.pi / 4 } == true, "the plus springs open, clockwise")
         SidebarPlusMark.turn(mark, open: false, animated: false)
         expect(mark.transform.m12 == 0 && mark.animation(forKey: "turn") == nil, "closing without animation puts the plus straight back")
         let entries = [

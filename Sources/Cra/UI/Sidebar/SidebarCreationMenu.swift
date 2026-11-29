@@ -1,7 +1,8 @@
 import AppKit
 
 /// The sidebar's menu + (Arc's PlusMenuIcon): two 2 pt round-capped strokes 14 pt end to end,
-/// turned 45° into an × on a spring while the creation menu is open.
+/// turned 45° clockwise into an × on a spring while the creation menu is open, as Arc turns it (#944; the layer's
+/// y runs up, so clockwise is a negative angle).
 @MainActor
 enum SidebarPlusMark {
     static let size = CGSize(width: 14, height: 14)
@@ -29,8 +30,8 @@ enum SidebarPlusMark {
 
     /// Sets the layer's resting angle, then springs to it from where it is on screen.
     static func turn(_ layer: CALayer, open: Bool, animated: Bool) {
-        let angle: CGFloat = open ? .pi / 4 : 0
-        let from = (layer.presentation()?.value(forKeyPath: "transform.rotation.z") as? CGFloat) ?? (open ? 0 : .pi / 4)
+        let angle: CGFloat = open ? -.pi / 4 : 0
+        let from = (layer.presentation()?.value(forKeyPath: "transform.rotation.z") as? CGFloat) ?? (open ? 0 : -.pi / 4)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.transform = CATransform3DMakeRotation(angle, 0, 0, 1)
