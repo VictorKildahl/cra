@@ -878,19 +878,21 @@ private final class DevMenuChevron: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        ReloadMenu.make(actions).popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: self)
+        // The ⌄ is there only while the page's site is in Developer Mode.
+        ReloadMenu.make(actions, developerMode: true).popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: self)
     }
 }
 
 /// Arc's menu (Reload ✓ ⌘R, Refresh (Ignore Cache) ⇧⌘R | Clear Cookies and Refresh) in the
 /// registry's words, with Clear Cache beside Clear Cookies and Cra's developer items under
 /// them (#89). Developer Mode's ⌄ after ↻ opens it, and so does a right-click on the toolbar's ↻.
+/// Its rows are CraCore's ReloadMenuRows: Clear Site Data and Refresh only for a Developer Mode site.
 @MainActor
 enum ReloadMenu {
-    static func make(_ actions: SidebarActions) -> NSMenu {
+    static func make(_ actions: SidebarActions, developerMode: Bool) -> NSMenu {
         let m = NSMenu()
         m.autoenablesItems = false
-        for group in [["reload", "hardReload"], ["clearCookies", "clearCache", "clearSiteData"], ["viewSource", "devTools"]] {
+        for group in ReloadMenuRows.shown(developerMode: developerMode) {
             if m.numberOfItems > 0 { m.addItem(.separator()) }
             for id in group { MenuItems.add(m, action: id, on: id == "reload" ? true : nil) { actions.performAction(id) } }
         }

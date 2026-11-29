@@ -242,6 +242,24 @@ try:
     check('HTML drag delivered trusted drop and payload',result['kind']=='html' and result['trustedEvents']['drop']>0 and js(client,agent,'document.querySelector("#drag-result").textContent')=='cra-native-card')
     result=value(client.tool('page_drag',{'tabId':agent,'selector':'#pointer-source','targetSelector':'#pointer-target'}))
     check('pointer drag with native pointer capture',result['kind']=='pointer' and js(client,agent,'document.querySelector("#pointer-result").textContent').startswith('Released '))
+    # A path drag strokes through screenshot points (here CSS pixels: the windowless viewport is 1280 wide).
+    check('screenshot before a path drag',client.tool('page_screenshot',{'tabId':agent})['result']['content'][0]['type']=='image')
+    ends=js(client,agent,'["#pointer-source","#pointer-target"].map(s=>(r=>[r.x+r.width/2,r.y+r.height/2])(document.querySelector(s).getBoundingClientRect()))')
+    before=len(js(client,agent,'transferEvents'))
+    stroke=[{'x':ends[0][0]+(ends[1][0]-ends[0][0])*i/8,'y':ends[0][1]} for i in range(9)]
+    result=value(client.tool('page_drag',{'tabId':agent,'path':stroke}))
+    moves=[e for e in js(client,agent,'transferEvents')[before:] if e['type']=='pointermove' and e['target']=='pointer-source']
+    released=js(client,agent,'document.querySelector("#pointer-result").textContent')
+    check('path drag strokes through every point and releases at the last',result['kind']=='path' and result['points']==9 and len(moves)>=8
+          and all(e['trusted'] for e in moves) and released=='Released '+str(round(ends[1][0]-ends[0][0]))+'px')
+    box=js(client,agent,'(r=>[r.x+r.width/2,r.y+r.height/2])(document.querySelector("#drag-source").getBoundingClientRect())')
+    drops=len([e for e in js(client,agent,'transferEvents') if e['type']=='drop'])
+    fail('path drag on an HTML draggable is refused, not left mid-drag',client.tool('page_drag',{'tabId':agent,'path':[{'x':box[0],'y':box[1]},{'x':box[0]+60,'y':box[1]},{'x':box[0]+120,'y':box[1]}]}))
+    # A two-point path's only move can start the HTML drag, its notification arriving after the move.
+    fail('two-point path drag on an HTML draggable is refused',client.tool('page_drag',{'tabId':agent,'path':[{'x':box[0],'y':box[1]},{'x':box[0]+120,'y':box[1]}]}))
+    check('refused path drag dropped nothing',len([e for e in js(client,agent,'transferEvents') if e['type']=='drop'])==drops)
+    fail('path point outside the viewport refused',client.tool('page_drag',{'tabId':agent,'path':[{'x':10,'y':10},{'x':10,'y':5000}]}))
+    fail('path with a selector refused',client.tool('page_drag',{'tabId':agent,'selector':'#pointer-source','path':stroke}))
     fail('ambiguous drag source refused',client.tool('page_drag',{'tabId':agent,'selector':'.card','targetSelector':'#drop-target'}))
     fail('absent drop target refused',client.tool('page_drag',{'tabId':agent,'selector':'#drag-source','targetSelector':'#absent'}))
     files=[folder/'sample.txt',folder/'other.txt']

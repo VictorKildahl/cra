@@ -169,6 +169,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
         let store = app.store
         SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar
+        SidebarDensitySetting.current = store.settings.sidebarDensity
         let palette = focusedSpace.theme.palette
         let statusBubble = StatusBubbleView(overlay: overlay)
         self.statusBubble = statusBubble
@@ -675,6 +676,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let space = focusedSpace
         // Every palette reads the setting; the store's change reaches the windows here (SidebarGlassSetting).
         if SidebarGlassSetting.shared.isOn != store.settings.translucentSidebar { SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar }
+        if SidebarDensitySetting.current != store.settings.sidebarDensity {
+            SidebarDensitySetting.current = store.settings.sidebarDensity
+            SpaceListView.densityChanged()
+            FavoritesGridView.densityChanged()
+            NowPlayingIslandCardView.densityChanged()
+        }
         let palette = space.theme.palette
         // Its extensions belong to the space's profile.
         if siteControlCenter.isShown, siteControlCenterSpaceID != space.id { siteControlCenter.close() }
@@ -1106,7 +1113,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let capturing = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.browser.isCapturingMedia }.keys })
         if capturing != sidebarUI.capturingTabIDs { sidebarUI.capturingTabIDs = capturing }
         syncTabSharing()
-        let audible = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.browser.isAudible }.keys })
+        let audible = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.isAudible }.keys })
         if audible != sidebarUI.audibleTabIDs { sidebarUI.audibleTabIDs = audible }
         let soundPlaying = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.soundPlaying }.keys })
         if soundPlaying != sidebarUI.soundPlayingTabIDs { sidebarUI.soundPlayingTabIDs = soundPlaying }
@@ -3281,7 +3288,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if store.isPinned(id) {
             let panes = store.paneTabIDs(for: id)
             let wasSelected = selectedTabID.map(panes.contains) ?? false
-            let audible = panes.contains { app.runtime(for: $0)?.browser.isAudible == true }
+            let audible = panes.contains { app.runtime(for: $0)?.isAudible == true }
             let away = panes.filter { p in store.item(p)?.tab.map { !$0.savedURL.isEmpty && $0.url != $0.savedURL } ?? false }
             // A silent Favorite is only deselected: its page keeps running, and a click on it shows it as it was (#740).
             // Away from its pinned page, it goes back there in the background and stays loaded (#804).
@@ -3810,11 +3817,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 if self.isOverSidebar(event) { self.listScrolled(event) }
                 return event
             }
-            // A wheel turned sideways, or with Shift, pages between spaces over the sidebar like Arc
-            // (issue #93), whether or not macOS turned the Shift + wheel sideways first (#925).
-            if !event.hasPreciseScrollingDeltas,
-               let dx = WheelSpaceSwitch.pagingDelta(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
-                                                     shift: event.modifierFlags.contains(.shift)) {
+            // Sideways wheels and Shift + wheel page over the sidebar (#93, #925), including
+            // the phase-less pixel events sent by smoothing software (#746).
+            if let dx = event.sidebarWheelLines {
                 return self.wheelSwitchesSpace(event, dx: dx) ? nil : event
             }
             // The floating sidebar is in its own panel (FloatingSidebarController): its swipes

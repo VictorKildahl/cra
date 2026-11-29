@@ -22,12 +22,15 @@ final class EaselLivePage {
 
     /// How often the card is redrawn from the page.
     static let interval: TimeInterval = 1
+    /// Live pages made this session, for cra://debug?easelLives=.
+    private(set) static var made = 0
     static let giveUp: TimeInterval = 30
 
     init?(capture: Easel.Capture, profilePath: String?) {
         guard capture.canGoLive, Easel.webAddress(capture.url) != nil else { return nil }
         self.capture = capture
         browser = CraBrowser(agentURL: capture.url, profilePath: profilePath)
+        Self.made += 1
         browser?.setAudioMuted(true)
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(t, forMode: .common)

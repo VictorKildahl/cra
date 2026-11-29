@@ -24,3 +24,13 @@ cra://debug?paneReloadMenu=focused&pane=0
 expect-log pane reload menu focused: menu=.*Force Refresh the Page.*Clear Cookies and Refresh.* focused=0 page=0$
 cra://debug?paneReloadMenu=back&pane=1
 expect-log pane reload menu back: menu=.*Force Refresh the Page.* focused=1 page=1$
+
+# Clear Site Data and Refresh is a row only while the page's site is in Developer Mode (Discussion #518).
+# scenario.sh starts 127.0.0.1 with Developer Mode turned off, as after ⌃D: the menu keeps Arc's rows.
+# Toggle Developer Mode on for the site and the row is there, under Clear Cache and Refresh.
+cra://debug?paneReloadMenu=plain&pane=1
+expect-log pane reload menu plain: menu=.*Clear Cache and Refresh \| - \| .* focused=1 page=1$
+cra://action/toggleDeveloperMode
+wait 1
+cra://debug?paneReloadMenu=developer&pane=1
+expect-log pane reload menu developer: menu=.*Clear Cache and Refresh \| Clear Site Data and Refresh \| - \| .* focused=1 page=1$

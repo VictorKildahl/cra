@@ -1,7 +1,9 @@
 // Renders Arc's icon set with Cra's C (brand/arc-icons/<id>.svg, 1024 × 1024 on Apple's icon grid) into
 // resources/app-icons/<id>.png at 512 px with its transparency, as brand/arc-icons/README.md says. WebKit draws the
 // SVG filters (shadows, blurs, glows) and masks.
-//   swift scripts/make-arc-icons.swift [id …]      all nine without ids
+// Original isn't one of them since 29 Nov 2026: it is Gilad's Icon Composer icon (resources/AppIcon-Original.icon),
+// rendered by scripts/render-app-icon-preview.sh.
+//   swift scripts/make-arc-icons.swift [id …]      all eight without ids
 //   swift scripts/make-arc-icons.swift --out <dir> [id …]   writes there instead (to compare)
 // With --ios it renders them for the iPhone app instead: the tile alone, square to its corners (iOS cuts them
 // itself, and the in-app picker rounds them less), 1024 px and opaque, into iOS/Cra/Resources/Assets.xcassets as
@@ -19,11 +21,11 @@ if let i = args.firstIndex(of: "--out"), i + 1 < args.count {
 }
 let forIOS = args.contains("--ios")
 args.removeAll { $0 == "--ios" }
-let all = ["original", "candy", "hologram", "neon", "fluted-glass", "schoolbook", "colorful", "canary", "early-birds"]
+let all = ["candy", "hologram", "neon", "fluted-glass", "schoolbook", "colorful", "canary", "early-birds"]
 let ids = args.isEmpty ? all : args
 
 /// Each icon's name in the iPhone app's asset catalog (MobileAppIcon.alternateName).
-let iosNames = ["original": "AppIcon-Original", "candy": "AppIcon-Candy", "hologram": "AppIcon-Hologram", "neon": "AppIcon-Neon",
+let iosNames = ["candy": "AppIcon-Candy", "hologram": "AppIcon-Hologram", "neon": "AppIcon-Neon",
                 "fluted-glass": "AppIcon-FlutedGlass", "schoolbook": "AppIcon-Schoolbook", "colorful": "AppIcon-Colorful",
                 "canary": "AppIcon-Canary", "early-birds": "AppIcon-EarlyBirds"]
 /// The rounded tile every icon draws once (824 px on the grid), and the square that replaces it for iOS.
@@ -73,8 +75,7 @@ final class Renderer: NSObject, WKNavigationDelegate {
             sized = sized.replacingOccurrences(of: squircle, with: "M100 100H924V924H100Z")
                 .replacingOccurrences(of: #"viewBox="0 0 1024 1024""#, with: #"viewBox="100 100 824 824""#)
         }
-        // Original's tile is frosted glass (white at 51-75 %) that shows the Mac's desktop through it. An iPhone icon
-        // is opaque, so there it lies on iOS's light system grey, which keeps its rim and the C's white edge visible.
+        // An iPhone icon is opaque: a see-through tile lies on iOS's light system grey.
         let backdrop = forIOS ? "#c7c7cc" : "transparent"
         view.loadHTMLString("<!doctype html><html><body style='margin:0;background:\(backdrop);overflow:hidden'>\(sized)</body></html>", baseURL: nil)
     }

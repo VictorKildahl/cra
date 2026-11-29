@@ -1,0 +1,64 @@
+# blocked-popups-open-all-order with Settings ▸ Links ▸ "Open background tabs below the current tab" off and new
+# tabs at the bottom of Today: the page's ⌘-clicked links go to the bottom with other new tabs, and Open All's pop-ups
+# straight below the page, before them, as before. A pinned page's pop-ups go to the bottom of Today in the page's
+# order too: Open All opened them last first, so they read q3 | q2 | q1 there. The order is CraCore's
+# (BlockedPopupsTests).
+budget rss=1200 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "backgroundTabsBelowCurrent": false, "newTabsAtTop": false}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=page
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# Two ⌘-clicks: at the bottom of Today, after the page.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed l1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l1 HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed l2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l2"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l2 HTTP
+wait 1
+cra://debug?todayOrder=links
+expect-log today order links: \S+n=page \| \S+n=l1 \| \S+n=l2$
+
+# A script's three pop-ups with no click: Chromium blocks all three.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[1,2,3].map(n=>!!window.open('${PAGE}?n=p'+n)).join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"false,false,false"
+wait 1
+cra://debug?popups=blocked
+expect-log popups blocked: waiting=3 urls=\S+n=p1 \S+n=p2 \S+n=p3 button=3 .*today=3
+
+# Open All: straight below the page, before its links, in the page's order, and the first one is shown.
+cra://debug?popups=opened&run=openAll
+expect-log popups opened: waiting=0 urls= button=0 .*today=6
+wait 1
+cra://debug?todayOrder=openAll
+expect-log today order openAll: \S+n=page \| \S+n=p1 \| \S+n=p2 \| \S+n=p3 \| \S+n=l1 \| \S+n=l2$
+cra://debug?selectedTab=openAll
+expect-log selected tab openAll: \S+n=p1$
+
+# A pinned page has no slot below it: its pop-ups go to the bottom of Today with other new tabs, in the page's order.
+cra://open?url=${PAGE}?n=pinned
+expect-log GET /page\.html\?n=pinned
+wait 1
+cra://action/pinTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'pinned:'+[1,2,3].map(n=>!!window.open('${PAGE}?n=q'+n)).join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"pinned:false,false,false"
+wait 1
+cra://debug?popups=pinned
+expect-log popups pinned: waiting=3 urls=\S+n=q1 \S+n=q2 \S+n=q3 button=3 .*today=6
+cra://debug?popups=pinnedOpened&run=openAll
+expect-log popups pinnedOpened: waiting=0 urls= button=0 .*today=9
+wait 1
+cra://debug?todayOrder=pinned
+expect-log today order pinned: \S+n=page \| \S+n=p1 \| \S+n=p2 \| \S+n=p3 \| \S+n=l1 \| \S+n=l2 \| \S+n=q1 \| \S+n=q2 \| \S+n=q3$
+cra://debug?selectedTab=pinned
+expect-log selected tab pinned: \S+n=q1$
+reject-log fault:

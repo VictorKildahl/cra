@@ -51,6 +51,26 @@ struct AudibleHoldTests {
         #expect(r5 == .nothing)
     }
 
+    /// Only a page that went quiet and is waiting out its 2 s is in a hold: not one playing, not
+    /// one that never played, not one whose hold ran out.
+    @Test func onlyAQuietPageWaitingOutItsTwoSecondsIsHolding() {
+        var hold = AudibleHold()
+        #expect(!hold.holding, "a page that never played")
+        _ = hold.setPlaying(true)
+        #expect(!hold.holding, "a page playing")
+        _ = hold.setPlaying(false)
+        #expect(hold.holding, "a page that just went quiet")
+        _ = hold.quietEnded()
+        #expect(!hold.holding, "a page whose hold ran out")
+    }
+
+    /// A page shown in another window part way through its hold goes quiet 2 s after it went
+    /// quiet, not 2 s after it arrived, and never waits less than none or more than the 2 s.
+    @Test(arguments: [(0.0, 2.0), (1, 1), (1.5, 0.5), (2, 0), (5, 0), (-1, 2)])
+    func whatIsLeftOfTheHold(elapsed: Double, left: Double) {
+        #expect(AudibleHold.quietLeft(after: elapsed) == left, "\(elapsed) s into the quiet, \(left) s of the hold left")
+    }
+
     @Test func silenceFromTheStartDoesNothing() {
         var hold = AudibleHold()
         let r6 = hold.setPlaying(false)
