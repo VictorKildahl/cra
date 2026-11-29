@@ -20,6 +20,7 @@ enum PictureInPictureOverlayTests {
         aPinchTheAppIsHandedResizes()
         restingFingersThatDontPinchLeaveTheWindow()
         playbackKeysGoToTheVideo()
+        hardwareArrowsSeek()
         print("Picture in Picture overlay: \(checks) checks passed")
     }
 
@@ -138,6 +139,24 @@ enum PictureInPictureOverlayTests {
         expect(!chrome.isInFrontForWindow, "a press with Cra in front doesn't start bringing Cra forward (#741)")
         chrome.actions = nil
         close(target, overlay)
+    }
+
+    // promise: #886
+    /// macOS marks arrow keys with keypad and function flags even when no shortcut modifier is held.
+    @MainActor
+    private static func hardwareArrowsSeek() {
+        let controls = PictureInPictureControlsView(frame: .zero)
+        let chrome = PictureInPictureChrome.shared
+        var skips: [Double] = []
+        chrome.actions = PictureInPictureActions(backToTab: {}, togglePlayback: {}, skip: { skips.append($0) }, close: {})
+        defer { chrome.actions = nil }
+        for code: CGKeyCode in [123, 124] {
+            guard let key = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) else { return expect(false, "a hardware arrow event") }
+            key.flags = [.maskNumericPad, .maskSecondaryFn]
+            guard let event = NSEvent(cgEvent: key) else { return expect(false, "AppKit reads the hardware arrow") }
+            expect(controls.handlePlaybackKey(event), "a hardware arrow controls the video")
+        }
+        expect(skips == [-15, 15], "hardware arrows seek by 15 seconds in either direction")
     }
 
     // MARK: Helpers
