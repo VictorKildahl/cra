@@ -18,6 +18,8 @@ enum PolicyTests {
     static func main() throws {
         extensionLaunch()
         devToolsToggle()
+        sidebarWheel()
+        sidebarShiftWheel()
         featureFlags()
         liveScheduler()
         try webHandoff()
@@ -26,6 +28,48 @@ enum PolicyTests {
         try iPhoneDefaultBrowser()
         try iPhoneWebContentLoadsHTTP()
         print("Policies: \(checks) checks passed")
+    }
+
+    // promise: #746
+    private static func sidebarWheel() {
+        func event(_ unit: CGScrollEventUnit, x: Int32, y: Int32 = 0, phase: NSEvent.Phase = [],
+                   momentum: Int64 = 0) -> NSEvent {
+            let wheel = CGEvent(scrollWheelEvent2Source: nil, units: unit, wheelCount: 2, wheel1: y, wheel2: x, wheel3: 0)!
+            wheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            wheel.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+            return NSEvent(cgEvent: wheel)!
+        }
+
+        var wheel = WheelSpaceSwitch()
+        // Smoothing divides a side-wheel flick into small, phase-less pixel events.
+        let flick = event(.pixel, x: -5)
+        let steps = (0..<3).compactMap { frame in
+            flick.sidebarWheelLines.map { wheel.step(dx: $0, inverted: false, at: 1 + Double(frame) * 0.01) }
+        }
+        expect(steps == [0, 0, 1], "a smoothed sideways flick accumulates in lines and switches one space")
+        expect(event(.line, x: 2).sidebarWheelLines == 2, "a line wheel keeps its distance and direction")
+        expect(event(.pixel, x: 0, y: 5).sidebarWheelLines == nil, "vertical smoothing scrolls the list")
+        expect(event(.pixel, x: 5, phase: .changed).sidebarWheelLines == nil, "the trackpad swipe owns its phases")
+        expect(event(.pixel, x: 5, momentum: 1).sidebarWheelLines == nil, "momentum cannot start a wheel switch")
+    }
+
+    // promise: #925
+    private static func sidebarShiftWheel() {
+        // Recent macOS versions turn a synthetic Shift wheel sideways before delivery.
+        // Model the line event reported on macOS 15, where the vertical delta was left intact.
+        final class VerticalWheel: NSEvent {
+            var shift = false
+            override var hasPreciseScrollingDeltas: Bool { false }
+            override var scrollingDeltaX: CGFloat { 0 }
+            override var scrollingDeltaY: CGFloat { -2 }
+            override var modifierFlags: NSEvent.ModifierFlags { shift ? .shift : [] }
+            override var phase: NSEvent.Phase { [] }
+            override var momentumPhase: NSEvent.Phase { [] }
+        }
+        let wheel = VerticalWheel()
+        expect(wheel.sidebarWheelLines == nil, "a plain vertical wheel scrolls the list")
+        wheel.shift = true
+        expect(wheel.sidebarWheelLines == -2, "Shift pages even when the wheel stays vertical")
     }
 
     @MainActor

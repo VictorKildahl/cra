@@ -1733,6 +1733,8 @@
 #745   Packages/CraCore/Tests/CraCoreTests/HandoffPageTests.swift::aWebPageIsOfferedToOtherDevices  0c1c6af09627
 #745   Packages/CraCore/Tests/CraCoreTests/HandoffPageTests.swift::pagesAnIPhoneCantOpenAndIncognitoOnesStayOnTheMac  04041f5221b0
 #745   Tests/Scenarios/handoff-offers-page.scenario  a95b9040427f
+#746   Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::aSmoothedSideWheelPagesInLines  b0bfa6e0d03e
+#746   Tests/PolicyTests.swift::sidebarWheel  7e3c139a8484
 #749   Tests/Scenarios/arc-import-stub-container.scenario  90b3fde2d3fe
 #749   Tests/StoreTests.swift::arcStubContainerBeforeTheSpaces  bd333dcabb79
 #752   Packages/CraCore/Tests/CraCoreTests/DevToolsPipeDescriptorsTests.swift::holdsFreeDescriptorsUntilReleased  a61f6e043252
@@ -2023,6 +2025,7 @@
 #923   Tests/Scenarios/command-bar-add-split-keys.scenario  64d1eccd5a44
 #923   Tests/Scenarios/command-bar-add-split-url.scenario  155415b2e507
 #925   Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::shiftWheelPagesWhetherOrNotMacOSTurnedItSideways  78b79f471ae9
+#925   Tests/PolicyTests.swift::sidebarShiftWheel  6da9bcabfa26
 #926   Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedTextSearchesForIt  6435defc3b6d
 #926   Tests/Scenarios/drop-text-search.scenario  562d6e4cfee8
 #939   Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::aPinchZoomsAPageThatForbidsIt  693ff765019b

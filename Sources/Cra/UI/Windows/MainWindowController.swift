@@ -3810,11 +3810,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 if self.isOverSidebar(event) { self.listScrolled(event) }
                 return event
             }
-            // A wheel turned sideways, or with Shift, pages between spaces over the sidebar like Arc
-            // (issue #93), whether or not macOS turned the Shift + wheel sideways first (#925).
-            if !event.hasPreciseScrollingDeltas,
-               let dx = WheelSpaceSwitch.pagingDelta(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
-                                                     shift: event.modifierFlags.contains(.shift)) {
+            // Sideways wheels and Shift + wheel page over the sidebar (#93, #925), including
+            // the phase-less pixel events sent by smoothing software (#746).
+            if let dx = event.sidebarWheelLines {
                 return self.wheelSwitchesSpace(event, dx: dx) ? nil : event
             }
             // The floating sidebar is in its own panel (FloatingSidebarController): its swipes
