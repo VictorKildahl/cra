@@ -377,9 +377,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private static let autoArchiveNoticeKey = "autoArchiveNoticePending"
     /// Arc's toast after an archive pass, held until someone is at Cra (AutoArchiveNotice). Kept in the defaults, so
-    /// the count from before an update restart overnight is still said in the morning.
-    private var autoArchiveNotice = AutoArchiveNotice(pending: UserDefaults.standard.integer(forKey: AppDelegate.autoArchiveNoticeKey)) {
-        didSet { UserDefaults.standard.set(autoArchiveNotice.pending, forKey: Self.autoArchiveNoticeKey) }
+    /// the count from before an update restart overnight is still said in the morning. A test instance (CRA_DATA_DIR) keeps
+    /// it in a file in its own data folder, as Picture in Picture's placement: scenarios run as dk.kildahl.cra, so every
+    /// archive pass in one added to the count the installed Cra would toast, and to the next scenario's.
+    private static let autoArchiveNoticeTestFile = ProcessInfo.processInfo.environment["CRA_DATA_DIR"] == nil
+        ? nil : AppPaths.file("auto-archive-notice.plist")
+    private var autoArchiveNotice = AutoArchiveNotice(pending: AppDelegate.savedAutoArchivePending()) {
+        didSet {
+            let n = autoArchiveNotice.pending
+            if let f = Self.autoArchiveNoticeTestFile {
+                ([Self.autoArchiveNoticeKey: n] as NSDictionary).write(to: f, atomically: true)
+            } else {
+                UserDefaults.standard.set(n, forKey: Self.autoArchiveNoticeKey)
+            }
+        }
+    }
+    private static func savedAutoArchivePending() -> Int {
+        guard let f = autoArchiveNoticeTestFile else { return UserDefaults.standard.integer(forKey: autoArchiveNoticeKey) }
+        return (NSDictionary(contentsOf: f)?[autoArchiveNoticeKey] as? Int) ?? 0
     }
     /// While a count waits with Cra in front: the first key, click or scroll there means someone is back.
     private var autoArchiveReturnMonitor: Any?
@@ -1523,8 +1538,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // clickToast=1: a click on the toast up now, through the event queue as the pointer's (#543).
             if dict["clickToast"] == "1" { main.clickToastForTest(); return }
-            // toastShown=<label>: whether a toast is up in the front window (#543: a click leaves it up).
-            if let label = dict["toastShown"] { CraLog.note("toast shown \(label): \(main.toastIsShown ? "yes '\(main.toastText)'" : "no")"); return }
+            // toastShown=<label>: whether a toast is up in the front window (#543: a click leaves it up): "yes" or "no",
+            // then, when up, a second line with its words ("yes '110%'", #856). Two lines, so both `yes$` and the words match.
+            if let label = dict["toastShown"] {
+                guard main.toastIsShown else { CraLog.note("toast shown \(label): no"); return }
+                CraLog.note("toast shown \(label): yes")
+                CraLog.note("toast shown \(label): yes '\(main.toastText)'")
+                return
+            }
             // dragAt=x,y&by=dx,dy: a press there moved by dx,dy (down is +) and released, through the event
             // queue as clickAt's click (#547); target=floating as for clickAt.
             if let g = dict["dragAt"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,
