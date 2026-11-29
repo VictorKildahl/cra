@@ -3908,6 +3908,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 main.testDropLink(url, name: dict["name"], row: dict["before"] ?? dict["onto"], onto: dict["onto"] != nil)
                 return
             }
+            // dropText=<text>: that text let go on the tab list as a page's selection drags it, plain text only (#926).
+            if let text = dict["dropText"] {
+                main.testDropLink(text, name: nil, row: dict["before"], onto: false, asText: true)
+                return
+            }
             // dropFile=<path>: that file let go in the middle of the shown page, as from the Finder (#593).
             if let path = dict["dropFile"], let container = main.currentBrowser?.containerView {
                 DebugFileDrop.drop(path, on: container)
