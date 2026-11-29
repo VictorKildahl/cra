@@ -37,7 +37,8 @@ xcodebuild -project iOS/Cra.xcodeproj -scheme Cra -configuration Release \
 scripts/ios-sdk-check.sh "$ARCHIVE/Products/Applications/Cra.app"
 
 options="$(mktemp -t cra-export).plist"
-trap 'rm -f "$options"' EXIT
+log="$(mktemp -t cra-export-log)"
+trap 'rm -f "$options" "$log"' EXIT
 cat > "$options" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -54,9 +55,16 @@ cat > "$options" <<PLIST
 PLIST
 
 echo "exporting (${destination})…"
+status=0
 xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$EXPORT" \
-  -exportOptionsPlist "$options" "${auth[@]}" 2>&1 |
-  grep -E "error|Upload|EXPORT (SUCCEEDED|FAILED)|Progress" || true
+  -exportOptionsPlist "$options" "${auth[@]}" > "$log" 2>&1 || status=$?
+grep -E "error|Upload|EXPORT (SUCCEEDED|FAILED)|Progress" "$log" || true
+# A refused upload ("Failed to Use Accounts", a closed version train) is no upload: stop here rather
+# than report one and wait half an hour for a build Apple never got (29 Nov 2026).
+if [ "$status" -ne 0 ] || ! grep -q "EXPORT SUCCEEDED" "$log"; then
+  echo "export failed (${destination}): build $BUILD_NUMBER was not uploaded" >&2
+  exit 1
+fi
 if [ "$destination" = "upload" ]; then
   echo "uploaded build $BUILD_NUMBER; waiting for App Store Connect to process it…"
   # An upload that went through can still be rejected in processing (ITMS errors by email):
