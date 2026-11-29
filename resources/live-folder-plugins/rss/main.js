@@ -47,18 +47,6 @@ const presentation = {
 
 function fail(code) { throw new Error(code); }
 
-function headerValue(headers, name) {
-    if (!headers || typeof headers !== "object") return null;
-    const target = name.toLowerCase();
-    for (const key of Object.keys(headers)) {
-        if (key.toLowerCase() === target) {
-            const value = String(headers[key] ?? "").trim();
-            if (value) return value;
-        }
-    }
-    return null;
-}
-
 function decodeEntities(text) {
     if (!text) return "";
     const named = {
@@ -400,18 +388,17 @@ function finalizeItems(rawItems, limit, range, nowSeconds) {
     return indexed.slice(0, limit).map(entry => entry.item);
 }
 
-function fetchFeed(url, conditionalHeaders) {
-    const headers = {
-        Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, text/html;q=0.8, */*;q=0.5",
-        ...conditionalHeaders
-    };
-    const response = cra.session.fetch(url, {headers});
+function fetchFeed(url) {
+    const response = cra.session.fetch(url, {
+        headers: {
+            Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, text/html;q=0.8, */*;q=0.5"
+        }
+    });
     if (response.status === 0) fail("network");
-    if (response.status === 304) return {notModified: true, response};
     if (response.status === 401 || response.status === 403) fail("notSignedIn");
     if (response.status === 429) fail("rateLimited");
     if (response.status < 200 || response.status >= 300) fail("unexpectedPage");
-    return {notModified: false, response};
+    return response;
 }
 
 function refresh(input) {
@@ -423,32 +410,8 @@ function refresh(input) {
     const limit = [5, 10, 25, 50].includes(rawLimit) ? rawLimit : 25;
     const range = ["24h", "7d", "30d", "all"].includes(input.settings?.range) ? input.settings.range : "all";
     const nowSeconds = typeof input.now === "number" ? input.now : Date.now() / 1000;
-    const filterKey = limit + ":" + range;
-    const canConditional = Boolean(state.feedURL) && state.lastFilterKey === filterKey;
 
-    const conditional = {};
-    if (canConditional && state.etag) conditional["If-None-Match"] = state.etag;
-    if (canConditional && state.lastModified) conditional["If-Modified-Since"] = state.lastModified;
-
-    let result = fetchFeed(target, conditional);
-    if (result.notModified) {
-        return {
-            items: [],
-            actions: [],
-            preservedGroups: [],
-            notModified: true,
-            folderTitle: state.feedTitle || undefined,
-            state: {
-                feedURL: target,
-                feedTitle: state.feedTitle ?? "",
-                etag: headerValue(result.response.headers, "etag") ?? state.etag ?? "",
-                lastModified: headerValue(result.response.headers, "last-modified") ?? state.lastModified ?? "",
-                lastFilterKey: filterKey
-            }
-        };
-    }
-
-    let response = result.response;
+    let response = fetchFeed(target);
     let finalURL = response.url || target;
     let parsed = parseFeed(response.body, finalURL);
 
@@ -457,29 +420,7 @@ function refresh(input) {
         const currentOrigin = parseURLParts(finalURL)?.origin;
         for (const candidate of candidates) {
             if (parseURLParts(candidate)?.origin !== currentOrigin) continue;
-            const retryConditional = {};
-            if (canConditional && candidate === state.feedURL) {
-                if (state.etag) retryConditional["If-None-Match"] = state.etag;
-                if (state.lastModified) retryConditional["If-Modified-Since"] = state.lastModified;
-            }
-            result = fetchFeed(candidate, retryConditional);
-            if (result.notModified) {
-                return {
-                    items: [],
-                    actions: [],
-                    preservedGroups: [],
-                    notModified: true,
-                    folderTitle: state.feedTitle || undefined,
-                    state: {
-                        feedURL: candidate,
-                        feedTitle: state.feedTitle ?? "",
-                        etag: headerValue(result.response.headers, "etag") ?? state.etag ?? "",
-                        lastModified: headerValue(result.response.headers, "last-modified") ?? state.lastModified ?? "",
-                        lastFilterKey: filterKey
-                    }
-                };
-            }
-            response = result.response;
+            response = fetchFeed(candidate);
             finalURL = response.url || candidate;
             parsed = parseFeed(response.body, finalURL);
             if (parsed) break;
@@ -488,23 +429,16 @@ function refresh(input) {
 
     if (!parsed) fail("unexpectedPage");
 
-    const etag = headerValue(response.headers, "etag") ?? "";
-    const lastModified = headerValue(response.headers, "last-modified") ?? "";
     const feedTitle = parsed.title ?? state.feedTitle ?? "";
-    const nextState = {
-        feedURL: finalURL,
-        feedTitle,
-        lastFilterKey: filterKey
-    };
-    if (etag) nextState.etag = etag;
-    if (lastModified) nextState.lastModified = lastModified;
-
     return {
         items: finalizeItems(parsed.items, limit, range, nowSeconds),
         actions: [],
         preservedGroups: [],
         folderTitle: feedTitle || undefined,
-        state: nextState
+        state: {
+            feedURL: finalURL,
+            feedTitle
+        }
     };
 }
 

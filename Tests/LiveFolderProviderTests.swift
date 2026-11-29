@@ -35,10 +35,10 @@ enum LiveFolderProviderTests {
 
     /// A refresh's snapshot, or the error code it threw and the state it kept.
     private static func refresh(_ package: LiveFolderPluginPackage, executable: URL, origins: [String], filters: [String],
-                                settings: [String: String] = [:], groups: [String] = [],
+                                settings: [String: String] = [:], state: [String: String] = [:], groups: [String] = [],
                                 respond: @escaping Respond) throws -> Result<LiveFolderPluginSnapshot, Failure> {
         do {
-            let data = try invoke(package, "refresh", input: ["settings": settings, "filters": filters, "state": [String: String](),
+            let data = try invoke(package, "refresh", input: ["settings": settings, "filters": filters, "state": state,
                                                              "groups": groups], origins: origins, executable: executable, respond: respond)
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .secondsSince1970
@@ -679,7 +679,7 @@ enum LiveFolderProviderTests {
         check(presentation.optionGroups?.map(\.id) == ["limit", "range"],
               "RSS exposes Item Limit and Time Range option groups")
 
-        // Auto-discovery from a standard site URL, RSS 2.0 parsing, and caching ETag / Last-Modified.
+        // Auto-discovery from a standard site URL, RSS 2.0 parsing, and reusing the discovered feed URL via state.
         let siteHTML = #"<html><head><link rel="alternate" type="application/rss+xml" title="Blog" href="/feed.xml"></head></html>"#
         let rssXML = #"""
         <?xml version="1.0" encoding="UTF-8"?>
@@ -708,35 +708,41 @@ enum LiveFolderProviderTests {
             if request.url == "https://example.test" {
                 return LiveFolderPluginResponse(status: 200, url: "https://example.test/", body: siteHTML)
             }
-            return LiveFolderPluginResponse(status: 200, url: request.url, body: rssXML,
-                                            headers: ["ETag": "\"feed-v1\"", "Last-Modified": "Fri, 06 Nov 2026 12:00:00 GMT"])
+            return LiveFolderPluginResponse(status: 200, url: request.url, body: rssXML)
         }.get()
         check(requestedURLs == ["https://example.test", "https://example.test/feed.xml"], "discovers feed from HTML link")
         check(discovered.folderTitle == "Example Blog", "uses discovered feed title")
         check(discovered.items.map(\.title) == ["Second Newest", "First & Oldest"], "parses RSS newest first")
         check(discovered.items.map(\.url) == ["https://example.test/posts/2", "https://example.test/posts/1"], "resolves relative item URLs")
-        check(discovered.state?["feedURL"] == "https://example.test/feed.xml" && discovered.state?["etag"] == "\"feed-v1\"",
-              "saves discovered feed URL and ETag")
+        check(discovered.state?["feedURL"] == "https://example.test/feed.xml" && discovered.state?["feedTitle"] == "Example Blog",
+              "saves discovered feed URL and title")
 
-        // Subsequent poll sends If-None-Match / If-Modified-Since and handles 304 Not Modified.
-        var conditionalHeaders: [String: String]?
-        let stateInput = discovered.state ?? [:]
-        let cachedData = try invoke(rss, "refresh", input: [
-            "settings": ["feed": "https://example.test"],
-            "filters": [],
-            "state": stateInput,
-            "groups": []
-        ], origins: origins, executable: executable) { request in
-            conditionalHeaders = request.headers
-            check(request.url == "https://example.test/feed.xml", "subsequent polls fetch discovered feed URL directly")
-            return LiveFolderPluginResponse(status: 304, url: request.url, body: "", headers: ["ETag": "\"feed-v1\""])
-        }
+        // Subsequent poll fetches the discovered feed URL directly.
+        var followUpURLs: [String] = []
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
-        let notModifiedSnapshot = try decoder.decode(LiveFolderPluginSnapshot.self, from: cachedData)
-        check(conditionalHeaders?["If-None-Match"] == "\"feed-v1\"" && conditionalHeaders?["If-Modified-Since"] == "Fri, 06 Nov 2026 12:00:00 GMT",
-              "sends conditional cache headers")
-        check(notModifiedSnapshot.notModified == true && notModifiedSnapshot.items.isEmpty, "handles 304 Not Modified")
+        _ = try refresh(rss, executable: executable, origins: origins, filters: [],
+                        settings: ["feed": "https://example.test"], state: discovered.state ?? [:]) { request in
+            followUpURLs.append(request.url)
+            return LiveFolderPluginResponse(status: 200, url: request.url, body: rssXML)
+        }.get()
+        check(followUpURLs == ["https://example.test/feed.xml"], "subsequent polls fetch discovered feed URL directly")
+
+        // RSS 1.0 / RDF feeds place <item> elements outside <channel>.
+        let rdfXML = #"""
+        <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/">
+          <channel><title>RDF News</title></channel>
+          <item rdf:about="https://example.test/rdf/1">
+            <title>RDF Story</title>
+            <link>https://example.test/rdf/1</link>
+          </item>
+        </rdf:RDF>
+        """#
+        let rdf = try refresh(rss, executable: executable, origins: origins, filters: [],
+                              settings: ["feed": "https://example.test/rdf.xml"]) {
+            LiveFolderPluginResponse(status: 200, url: $0.url, body: rdfXML)
+        }.get()
+        check(rdf.folderTitle == "RDF News" && rdf.items.map(\.url) == ["https://example.test/rdf/1"], "parses RSS 1.0/RDF feeds")
 
         // Item Limit and Time Range filtering.
         let now24h = 1_793_995_200.0 // 2026-11-06T20:00:00Z

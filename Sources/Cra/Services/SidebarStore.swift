@@ -2190,19 +2190,6 @@ final class SidebarStore {
     func applyPluginResults(_ snapshot: LiveFolderPluginSnapshot, to folderID: UUID, context: LiveRequestContext? = nil) {
         if let context, liveRequestContext(folderID) != context { return }
         guard var folder = items[folderID], var live = folder.liveFolder else { return }
-        if snapshot.notModified == true {
-            live.lastFetch = clock.now
-            live.lastError = nil
-            if let state = snapshot.state { live.plugin?.state = state }
-            let currentFilters = live.plugin?.filters
-            let currentSettings = live.plugin?.settings
-            live.plugin?.snapshotFilters = currentFilters
-            live.plugin?.snapshotSettings = currentSettings
-            folder.liveFolder = live
-            items[folderID] = folder
-            touch()
-            return
-        }
         let hidden = Set(live.hiddenItems)
         let filtersChanged = live.plugin.map { config in
             (config.snapshotFilters.map { Set($0) != Set(config.filters) } ?? false)

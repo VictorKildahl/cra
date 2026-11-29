@@ -48,13 +48,10 @@ struct LiveFolderPluginTests {
         #expect(LiveFolderPluginConfiguration.normalizedAddress("https://example.test/feed?format=rss", allowQuery: true) == "https://example.test/feed?format=rss")
         #expect(LiveFolderPluginConfiguration.normalizedAddress("https://user:secret@example.test") == nil)
 
-        var snapshot = LiveFolderPluginSnapshot(items: [], state: ["etag": "\"v1\""], notModified: true, folderTitle: "Example Feed")
+        var snapshot = LiveFolderPluginSnapshot(items: [], state: ["feedURL": "https://example.test/feed.xml"], folderTitle: "Example Feed")
         snapshot.warning = nil
         let restoredSnapshot = try JSONDecoder().decode(LiveFolderPluginSnapshot.self, from: JSONEncoder().encode(snapshot))
         #expect(restoredSnapshot == snapshot)
-        let response = LiveFolderPluginResponse(status: 304, url: "https://example.test/feed.xml", body: "", headers: ["ETag": "\"v1\""])
-        let restoredResponse = try JSONDecoder().decode(LiveFolderPluginResponse.self, from: JSONEncoder().encode(response))
-        #expect(restoredResponse.status == 304 && restoredResponse.headers?["ETag"] == "\"v1\"")
 
         let presentationJSON = """
         {

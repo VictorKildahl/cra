@@ -65,9 +65,7 @@ and HTML entities, resolves relative item URLs, and renames newly created folder
 New RSS folders default to a 15-minute **Fetch Interval** (`5 minutes` to `8 hours` in the folder menu),
 **Item Limit** (`5`, `10`, `25` or `50 items`), and **Time Range** (`Last 24 hours`, `Last 7 days`,
 `Last 30 days` or `All time`). Lowering **Item Limit** or narrowing **Time Range** trims excluded items
-immediately without waiting for the 120 s retention window. When response headers include `ETag` or
-`Last-Modified`, the plugin sends `If-None-Match` / `If-Modified-Since` on subsequent polls and handles
-`304 Not Modified` without disturbing existing tabs.
+immediately without waiting for the 120 s retention window.
 
 ## Saved folders
 
@@ -137,8 +135,7 @@ submenu. Optional `groups: {title, description}` controls the group exclusion su
 `instanceLabel` and `detailLabel` supply the folder’s empty/error rows and instance menu labels.
 
 A snapshot contains `items`, `actions` and `preservedGroups`, plus optional `state` (persisted on
-success), `notModified` (`true` for HTTP 304 so existing tabs stay untouched) and `folderTitle` (used when
-the folder still has its default title). Each item has a unique `id` and `url`,
+success) and `folderTitle` (used when the folder still has its default title). Each item has a unique `id` and `url`,
 `title`, optional `subtitle`, `group`, `createdAt` and `updatedAt` (Unix seconds), `revision`
 (the head commit), and `details: {draft?, commentCount?, labels?: [{name, color?}], tasks?: {done, total}}`.
 The new fields decode independently and fail soft: wrong types are omitted, negative counts and
@@ -166,7 +163,7 @@ if (response.status === 401) throw new Error("notSignedIn");
 const items = JSON.parse(response.body);
 ```
 
-The result is `{status, url, body, headers?}`. Requests are GET-only and run through Chromium with the folder’s
+The result is `{status, url, body}`. Requests are GET-only and run through Chromium with the folder’s
 space profile. Plugins cannot select another profile or read cookies. Cookie, authorization, host,
 origin and referer request headers cannot be supplied by plugins. Redirects stop in Chromium and
 are checked before the next request; a redirect outside the grant is treated as requiring sign-in.

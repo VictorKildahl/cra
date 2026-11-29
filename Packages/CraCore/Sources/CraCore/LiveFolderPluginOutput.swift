@@ -185,16 +185,14 @@ public struct LiveFolderPluginSnapshot: Codable, Equatable {
     public var warning: String?
     public var preservedGroups: [String]
     public var state: [String: String]?
-    public var notModified: Bool?
     public var folderTitle: String?
 
     public init(items: [LiveFolderPluginItem], actions: [Action] = [], preservedGroups: [String] = [],
-                state: [String: String]? = nil, notModified: Bool? = nil, folderTitle: String? = nil) {
+                state: [String: String]? = nil, folderTitle: String? = nil) {
         self.items = items
         self.actions = actions
         self.preservedGroups = preservedGroups
         self.state = state
-        self.notModified = notModified
         self.folderTitle = folderTitle
     }
 
