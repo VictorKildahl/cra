@@ -163,12 +163,12 @@ enum TestGesture {
         let magnify = { (phase: TrackpadPhase, m: Double) in
             if let e = trackpadMagnify(phase, by: m, at: point, to: window) { NSApp.sendEvent(e) }
         }
-        trackpadScroll(.mayBegin, at: point).map(window.sendEvent)
+        trackpadScroll(.mayBegin, at: point, in: window).map(window.sendEvent)
         magnify(.mayBegin, 0)
         magnify(.began, 0)
         for m in steps { magnify(.changed, Double(m)) }
         magnify(.ended, 0)
-        trackpadScroll(.cancelled, at: point).map(window.sendEvent)
+        trackpadScroll(.cancelled, at: point, in: window).map(window.sendEvent)
     }
 
     /// A trackpad magnify at a point of a window: a gesture event (type 29) of the zoom kind
@@ -188,14 +188,19 @@ enum TestGesture {
     /// Two fingers on the trackpad: a continuous scroll, by `dx, dy` points (none: they rest). With
     /// `momentum` (CGMomentumScrollPhase: 1 begins, 2 goes on, 3 ends) it is the scroll the trackpad
     /// sends on after a flick, which has no phase of its own.
-    static func trackpadScroll(_ phase: TrackpadPhase?, dx: Double = 0, dy: Double = 0, momentum: Int64 = 0, at point: NSPoint) -> NSEvent? {
-        guard let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(dy), wheel2: Int32(dx), wheel3: 0) else { return nil }
+    static func trackpadScroll(_ phase: TrackpadPhase?, dx: Double = 0, dy: Double = 0, momentum: Int64 = 0,
+                               at point: NSPoint, in window: NSWindow? = nil) -> NSEvent? {
+        // AppKit supplies both the window-local hit point and the screen position that PiP follows.
+        guard let e = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)?.cgEvent?.copy()
+        else { return nil }
+        e.type = .scrollWheel
         e.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
         e.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase?.rawValue ?? 0)
         e.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
         e.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: dy)
         e.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: dx)
-        return event(e, at: point)
+        return NSEvent(cgEvent: e)
     }
 
     private static func event(_ e: CGEvent, at point: NSPoint) -> NSEvent? {

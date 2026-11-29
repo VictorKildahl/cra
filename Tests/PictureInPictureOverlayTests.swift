@@ -164,18 +164,25 @@ enum PictureInPictureOverlayTests {
     /// does. Flicked (the trackpad's momentum begins as they lift), it flies into the corner it was
     /// heading for. Before #886 every lift threw it into a corner. (The window only moves on the
     /// display link, which isn't run here: the flight's target is where the lift sends it.)
+    // promise: #886
     @MainActor
     private static func aSwipeLetGoStaysAndAFlickGoesToACorner() {
         let (target, overlay) = pip()
         forget()
         guard let view = overlay.contentView as? PictureInPictureOverlayView else { return expect(false, "the overlay's view") }
         let start = target.frame
+        let centre = middle(of: overlay)
+        func gesture(_ phase: Phase?, dx: Double = 0, dy: Double = 0, momentum: Int64 = 0) -> NSEvent? {
+            TestGesture.trackpadScroll(phase, dx: dx, dy: dy, momentum: momentum, at: centre, in: overlay)
+        }
         // Synthesized scrolls aren't inverted from the device: the window goes against the deltas.
         func swipe() {
-            send(scroll(.mayBegin), to: overlay)
-            send(scroll(.began), to: overlay)
-            for _ in 0..<5 { send(TestGesture.trackpadScroll(.changed, dx: -30, dy: -20, at: at), to: overlay) }
-            send(scroll(.ended), to: overlay)
+            guard let touch = gesture(.mayBegin) else { return expect(false, "AppKit reads the touch") }
+            expect(touch.window === overlay && touch.locationInWindow == centre, "the swipe starts in the middle of the PiP window")
+            send(touch, to: overlay)
+            send(gesture(.began), to: overlay)
+            for _ in 0..<5 { send(gesture(.changed, dx: -30, dy: -20), to: overlay) }
+            send(gesture(.ended), to: overlay)
         }
         swipe()
         expect(view.flightTarget == CGPoint(x: start.minX + 150, y: start.minY - 100),
@@ -183,7 +190,7 @@ enum PictureInPictureOverlayTests {
         swipe()
         // AppKit's sendEvent drops a made-up momentum scroll that no window-server gesture leads to;
         // a trackpad's reaches the view under the pointer, which is where it is handed here.
-        guard let momentum = TestGesture.trackpadScroll(nil, dx: -30, dy: -20, momentum: 1, at: at) else { return expect(false, "AppKit reads the momentum") }
+        guard let momentum = gesture(nil, dx: -30, dy: -20, momentum: 1) else { return expect(false, "AppKit reads the momentum") }
         expect(momentum.momentumPhase == .began, "the momentum begins: \(momentum.momentumPhase)")
         view.scrollWheel(with: momentum)
         let v = NSScreen.main?.visibleFrame ?? .zero

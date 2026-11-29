@@ -1994,6 +1994,7 @@
 #886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::aWindowLetGoMidScreenStaysThere  2804b7b41e3b
 #886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::aWindowLetGoPastTheEdgeRestsInside  c9302b204dcc
 #886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::onlyMomentumRightAfterTheLiftIsAFlick  2f21d9c5bce6
+#886   Tests/PictureInPictureOverlayTests.swift::aSwipeLetGoStaysAndAFlickGoesToACorner  2dcb6b894a6a
 #886   Tests/PictureInPictureOverlayTests.swift::hardwareArrowsSeek  a572da35ffa0
 #886   Tests/PictureInPictureOverlayTests.swift::playbackKeysGoToTheVideo  9beb720edb2d
 #886   Tests/Scenarios/pip-playback-keys.scenario  0d369c6594b3
