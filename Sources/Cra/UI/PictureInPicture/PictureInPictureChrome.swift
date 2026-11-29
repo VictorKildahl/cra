@@ -71,9 +71,10 @@ final class PictureInPictureChrome {
     /// final call.
     var browserWindowsComingForward: (() -> (_ last: Bool) -> Void)?
 
-    /// A press on `overlay` (its video or its controls), before the press does what it does.
-    func pressed(on overlay: PictureInPictureOverlay) {
-        guard front.pressed(craActive: NSApp.isActive) == .comeForward else {
+    /// A press on `overlay` (its video or its controls), before the press does what it does. With Cra in front the
+    /// press only gives the overlay the keyboard, for the playback keys (#886).
+    func pressed(on overlay: PictureInPictureOverlay, craActive: Bool = NSApp.isActive) {
+        guard front.pressed(craActive: craActive) == .comeForward else {
             overlay.takePlaybackFocus()
             return
         }

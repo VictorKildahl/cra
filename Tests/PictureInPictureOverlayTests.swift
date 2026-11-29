@@ -19,6 +19,7 @@ enum PictureInPictureOverlayTests {
         aPinchAfterRestingFingersResizes()
         aPinchTheAppIsHandedResizes()
         restingFingersThatDontPinchLeaveTheWindow()
+        playbackKeysGoToTheVideo()
         print("Picture in Picture overlay: \(checks) checks passed")
     }
 
@@ -102,6 +103,40 @@ enum PictureInPictureOverlayTests {
         send(scroll(.cancelled), to: overlay)
         expect(target.frame == start, "resting fingers leave the window: \(start) → \(target.frame)")
         expect(remembered() == nil, "and keep nothing")
+        close(target, overlay)
+    }
+
+    // promise: #886
+    /// Arc's playback keys in a selected Picture in Picture window: ← and → skip 15 s back and ahead, Space plays or
+    /// pauses. With a modifier, or any other key, the key isn't the video's. A press with Cra in front only gives the
+    /// overlay the keyboard: it doesn't start bringing Cra forward. The overlay never takes the keyboard on its own.
+    @MainActor
+    private static func playbackKeysGoToTheVideo() {
+        let (target, overlay) = pip()
+        var did: [String] = []
+        PictureInPictureChrome.shared.actions = PictureInPictureActions(
+            backToTab: { did.append("back") }, togglePlayback: { did.append("toggle") },
+            skip: { did.append("skip \(Int($0))") }, close: { did.append("close") })
+        func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: overlay.windowNumber,
+                             context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!
+        }
+        expect(overlay.controls.handlePlaybackKey(key(123)), "← is the video's")
+        expect(overlay.controls.handlePlaybackKey(key(124)), "→ is the video's")
+        expect(overlay.controls.handlePlaybackKey(key(49)), "Space is the video's")
+        expect(did == ["skip -15", "skip 15", "toggle"], "← skips back 15 s, → ahead 15 s, Space plays or pauses: \(did)")
+        did = []
+        expect(!overlay.controls.handlePlaybackKey(key(123, .command)), "⌘← isn't the video's")
+        expect(!overlay.controls.handlePlaybackKey(key(49, .shift)), "⇧Space isn't the video's")
+        expect(!overlay.controls.handlePlaybackKey(key(0)), "A isn't the video's")
+        expect(did.isEmpty, "and none of them does anything to it: \(did)")
+        expect(!overlay.canBecomeKey, "the overlay doesn't take the keyboard on its own: showing PiP leaves the page key")
+        overlay.takePlaybackFocus()
+        expect(overlay.canBecomeKey == overlay.isKeyWindow, "after a press it may stay key while it is, and no longer once it isn't")
+        let chrome = PictureInPictureChrome.shared
+        chrome.pressed(on: overlay, craActive: true)
+        expect(!chrome.isInFrontForWindow, "a press with Cra in front doesn't start bringing Cra forward (#741)")
+        chrome.actions = nil
         close(target, overlay)
     }
 
