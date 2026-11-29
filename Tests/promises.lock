@@ -1990,6 +1990,10 @@
 #885   Packages/CraCore/Tests/CraCoreTests/MobileSpaceBarTests.swift::eightSpacesScrollOnAMini  e6cb437f094e
 #885   Packages/CraCore/Tests/CraCoreTests/MobileSpaceBarTests.swift::whatFitsStaysStill  c3c40ac4d337
 #885   iOS/CraUITests/BrowserTests.swift::testManySpacesKeepTheSheetOnScreen  983d85777c2d
+#886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::aResizedWindowKeepsItsCentre  0573fb050da5
+#886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::aWindowLetGoMidScreenStaysThere  2804b7b41e3b
+#886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::aWindowLetGoPastTheEdgeRestsInside  c9302b204dcc
+#886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::onlyMomentumRightAfterTheLiftIsAFlick  2f21d9c5bce6
 #886   Tests/PictureInPictureOverlayTests.swift::hardwareArrowsSeek  a572da35ffa0
 #886   Tests/PictureInPictureOverlayTests.swift::playbackKeysGoToTheVideo  9beb720edb2d
 #886   Tests/Scenarios/pip-playback-keys.scenario  0d369c6594b3

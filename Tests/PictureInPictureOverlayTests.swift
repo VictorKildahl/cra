@@ -21,6 +21,7 @@ enum PictureInPictureOverlayTests {
         restingFingersThatDontPinchLeaveTheWindow()
         playbackKeysGoToTheVideo()
         hardwareArrowsSeek()
+        aSwipeLetGoStaysAndAFlickGoesToACorner()
         print("Picture in Picture overlay: \(checks) checks passed")
     }
 
@@ -157,6 +158,38 @@ enum PictureInPictureOverlayTests {
             expect(controls.handlePlaybackKey(event), "a hardware arrow controls the video")
         }
         expect(skips == [-15, 15], "hardware arrows seek by 15 seconds in either direction")
+    }
+
+    /// Two fingers move the window; let go with them still, it rests where they left it, as Arc's
+    /// does. Flicked (the trackpad's momentum begins as they lift), it flies into the corner it was
+    /// heading for. Before #886 every lift threw it into a corner. (The window only moves on the
+    /// display link, which isn't run here: the flight's target is where the lift sends it.)
+    @MainActor
+    private static func aSwipeLetGoStaysAndAFlickGoesToACorner() {
+        let (target, overlay) = pip()
+        forget()
+        guard let view = overlay.contentView as? PictureInPictureOverlayView else { return expect(false, "the overlay's view") }
+        let start = target.frame
+        // Synthesized scrolls aren't inverted from the device: the window goes against the deltas.
+        func swipe() {
+            send(scroll(.mayBegin), to: overlay)
+            send(scroll(.began), to: overlay)
+            for _ in 0..<5 { send(TestGesture.trackpadScroll(.changed, dx: -30, dy: -20, at: at), to: overlay) }
+            send(scroll(.ended), to: overlay)
+        }
+        swipe()
+        expect(view.flightTarget == CGPoint(x: start.minX + 150, y: start.minY - 100),
+               "let go, it rests where the fingers left it: \(start.origin) → \(String(describing: view.flightTarget))")
+        swipe()
+        // AppKit's sendEvent drops a made-up momentum scroll that no window-server gesture leads to;
+        // a trackpad's reaches the view under the pointer, which is where it is handed here.
+        guard let momentum = TestGesture.trackpadScroll(nil, dx: -30, dy: -20, momentum: 1, at: at) else { return expect(false, "AppKit reads the momentum") }
+        expect(momentum.momentumPhase == .began, "the momentum begins: \(momentum.momentumPhase)")
+        view.scrollWheel(with: momentum)
+        let v = NSScreen.main?.visibleFrame ?? .zero
+        expect(view.flightTarget == CGPoint(x: v.maxX - 10 - start.width, y: v.minY + 10),
+               "flicked right and down, it flies into the bottom right corner: \(String(describing: view.flightTarget))")
+        close(target, overlay)
     }
 
     // MARK: Helpers

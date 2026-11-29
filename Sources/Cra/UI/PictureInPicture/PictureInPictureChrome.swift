@@ -587,6 +587,7 @@ final class PictureInPictureOverlay: NSPanel {
         super.sendEvent(event)
     }
     override var canBecomeMain: Bool { false }
+
 }
 
 final class PictureInPictureOverlayView: NSView {
@@ -952,7 +953,7 @@ final class PictureInPictureOverlayView: NSView {
         PictureInPictureChrome.shared.remember(target.frame)
     }
 
-    // MARK: Swipe to a corner (Arc)
+    // MARK: Swipe: rest where let go, or thrown into a corner (Arc)
 
     private var swipe: PictureInPictureThrow?
     private var flight: PictureInPictureFlight?
@@ -964,14 +965,28 @@ final class PictureInPictureOverlayView: NSView {
     private var carrying = false
     /// Watch for the fingers' lift reaching another window (`watchForLift`).
     private var liftMonitors: [Any] = []
+    /// Where the window is flying to, if it is (scripts/test-pip-overlay.sh).
+    var flightTarget: CGPoint? { flight?.target }
+    /// The fingers' last lift, until the trackpad's momentum says whether they flicked (#886).
+    private var lift: (time: Double, aim: NSRect, velocity: CGVector, from: PictureInPictureLayout.Display?)?
 
-    /// Two fingers on the trackpad (or a Magic Mouse) move the window with them, and when they
-    /// lift it flies on into the corner of the screen it was heading for, as Arc's does. A wheel
-    /// without phases (a plain mouse) moves nothing, and AppKit's own momentum after the lift is
-    /// left out: the flight is the momentum. Scroll events only record where the fingers are;
+    /// Two fingers on the trackpad (or a Magic Mouse) move the window with them. Let go with the
+    /// fingers still, it stays where they left it; flicked, it flies on into the corner of the
+    /// screen it was heading for, as Arc's does (#886). A wheel without phases (a plain mouse)
+    /// moves nothing. AppKit's momentum after the lift only says that the fingers flicked: the
+    /// flight is the momentum. Scroll events only record where the fingers are;
     /// `tick` shows the window there, a frame at a time (see `PictureInPictureThrow.origin(at:)`).
     override func scrollWheel(with event: NSEvent) {
-        guard gesture == nil, let target, event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty else { return }
+        if !event.momentumPhase.isEmpty {
+            if event.momentumPhase == .began, let l = lift, let target,
+               PictureInPictureThrow.isFlick(momentumAt: event.timestamp, liftedAt: l.time) {
+                lift = nil
+                pressedOn = l.from
+                throwWindow(target, aim: l.aim, velocity: l.velocity)
+            }
+            return
+        }
+        guard gesture == nil, let target, event.hasPreciseScrollingDeltas else { return }
         let t = event.timestamp
         // While a pinch has the window its scrolls go nowhere, the touch-down's late end included.
         switch fingers.scroll(Self.phase(event)) {
@@ -995,6 +1010,7 @@ final class PictureInPictureOverlayView: NSView {
     /// riding along at its spot in it, can follow: inside the displays' visible frames, off the
     /// menu bar and the Dock (`PictureInPictureThrow`, #516).
     private func beginSwipe(_ target: NSWindow, _ event: NSEvent) {
+        lift = nil
         land()
         releasePointer()
         let f = target.frame, at = Self.screenLocation(of: event)
@@ -1011,7 +1027,27 @@ final class PictureInPictureOverlayView: NSView {
         swipe = nil
         releasePointer()
         guard s.hasMoved else { pressedOn = nil; return stopLink() }
-        throwWindow(target, aim: s.frame, velocity: event.phase == .ended ? s.velocity(at: event.timestamp) : .zero)
+        lift = (event.timestamp, s.frame, event.phase == .ended ? s.velocity(at: event.timestamp) : .zero, pressedOn)
+        settle(target, aim: s.frame)
+    }
+
+    /// The fingers let go: the window comes to rest where they left it, inside the screen, as Arc's
+    /// does (#886). A flick's momentum, straight after, throws it into a corner instead (`scrollWheel`).
+    private func settle(_ target: NSWindow, aim: NSRect) {
+        let from = pressedOn
+        pressedOn = nil
+        let centre = NSPoint(x: aim.midX, y: aim.midY)
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(centre) }) ?? target.screen ?? NSScreen.main else { return stopLink() }
+        let display = PictureInPictureChrome.display(screen)
+        let size = PictureInPictureLayout.size(aim.size, movedFrom: from, onto: display)
+        let end = PictureInPictureThrow.rest(aim, size: size, visible: display.visible, margin: PictureInPictureLayout.edgeMargin)
+        CraLog.note("pip: swipe let go at \(Int(end.minX)),\(Int(end.minY))")
+        if size != target.frame.size {
+            let f = target.frame
+            give(NSRect(x: f.midX - size.width / 2, y: f.midY - size.height / 2, width: size.width, height: size.height), to: target)
+        }
+        flight = PictureInPictureFlight(from: target.frame.origin, velocity: .zero, to: end.origin)
+        startLink()
     }
 
     /// Should the fingers' lift reach another window after all (a notification banner over this
