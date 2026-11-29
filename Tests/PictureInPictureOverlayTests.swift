@@ -19,6 +19,7 @@ enum PictureInPictureOverlayTests {
         aPinchAfterRestingFingersResizes()
         aPinchTheAppIsHandedResizes()
         restingFingersThatDontPinchLeaveTheWindow()
+        aButtonEventIsQueuedForTheWindow()
         print("Picture in Picture overlay: \(checks) checks passed")
     }
 
@@ -145,6 +146,22 @@ enum PictureInPictureOverlayTests {
     /// test's data folder.
     private static func remembered() -> NSRect? {
         (NSDictionary(contentsOf: AppPaths.file("pip-placement.plist"))?["CraPictureInPictureFrame"] as? String).map(NSRectFromString)
+    }
+
+    /// `TestGesture.button`, which `cra://debug?pressRow` holds a sidebar row with: a press and its
+    /// release, each queued for the window at the point, as the pointer's.
+    @MainActor
+    private static func aButtonEventIsQueuedForTheWindow() {
+        let (target, overlay) = pip()
+        let p = middle(of: overlay)
+        for (type, pressure) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, 0)] {
+            TestGesture.button(type, at: p, in: overlay)
+            let e = NSApp.nextEvent(matching: [.leftMouseDown, .leftMouseUp], until: Date(timeIntervalSinceNow: 1), inMode: .default, dequeue: true)
+            expect(e?.type == type, "queued \(type.rawValue): got \(e.map { "\($0.type.rawValue)" } ?? "nothing")")
+            expect(e?.windowNumber == overlay.windowNumber && e?.locationInWindow == p, "for the window at \(p): \(e.map { "\($0.windowNumber) \($0.locationInWindow)" } ?? "-")")
+            expect(e?.pressure == pressure, "pressure \(pressure): \(e?.pressure ?? -1)")
+        }
+        close(target, overlay)
     }
 
     private static func forget() {
