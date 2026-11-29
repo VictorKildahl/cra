@@ -245,6 +245,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // so the window's own flag is what keeps a row press for the row's drag.
         sidebarUI.onPointerOverDraggableChange = { [weak window] over in window?.isMovableByWindowBackground = !over }
         browsers.paneHost = { [weak self] id in self?.shell.card(for: id)?.webArea }
+        browsers.siteControlsAnchor = { [weak self] id in self?.siteControlsAnchor(for: id) }
+        browsers.holdSiteControls = { [weak self] on in (self?.shell.sidebarHost as? SidebarView)?.holdURLFieldAccessories(on) }
         shell.dropTarget = splitDrop
         shell.registerForSplitDrops()
         shell.makeToolbar = { [weak self] id in
@@ -4900,6 +4902,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if !siteControlCenter.isShown { showSiteControlsFromTheirButton() }
             siteControlCenter.startPicking(isPickerKey: isPickerKey)
         }
+    }
+
+    /// The site controls a permission prompt for `tabID` hangs from (#943): the focused pane's toolbar's, or the
+    /// sidebar's address field's, while that tab is the one in front and they show.
+    private func siteControlsAnchor(for tabID: UUID) -> NSRect? {
+        guard store.selectedTabID(window: windowID) == tabID || shell.focusedCard?.tabID == tabID else { return nil }
+        if let card = shell.focusedCard, card.tabID == tabID, let button = (card.toolbarHost as? PaneToolbarView)?.siteControlsButtonFrameOnScreen() {
+            return button
+        }
+        guard shell.sidebarVisible, let button = (shell.sidebarHost as? SidebarView)?.siteControlsButtonFrameOnScreen, !button.isEmpty else { return nil }
+        return button
     }
 
     func showSiteControlsFromTheirButton() {
