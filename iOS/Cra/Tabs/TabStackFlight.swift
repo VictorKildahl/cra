@@ -3,8 +3,10 @@ import UIKit
 
 /// The tab button's two cards on their way to the tab row or back (`MobileTabStackFlight`): a stand-in for each,
 /// placed once a display frame from the spring, at the display's full rate. Out to the row, each rides in the row just
-/// over its own card, under the cards to its right as there; back in, they go over the bar and the growing tab. The
-/// button's own cards and the row's are hidden meanwhile; once they land, `landed` shows them again and the stand-ins go.
+/// over its own card, under the cards to its right as there, and follows that card as the row moves under it (dragged
+/// while they fly), so it lands where the card is rather than where it was when the row opened; back in, they go over
+/// the bar and the growing tab. The button's own cards and the row's are hidden meanwhile; once they land, `landed`
+/// shows them again and the stand-ins go.
 final class TabStackFlight: NSObject {
     /// One card's way: its tab, its stand-in, where it starts and ends, how dim it is at each end, and how long it
     /// waits before it sets off (its card's place in the row's wave).
@@ -24,15 +26,22 @@ final class TabStackFlight: NSObject {
     /// the button.
     enum Layering { case inRow(TabSwitcherView), overBar }
 
+    /// For UI tests (`-CraSlowTabStackFlight YES`): flights play ten times slower, so a test can drag the row while
+    /// the cards are still on their way.
+    private static let slowdown: CFTimeInterval = UserDefaults.standard.bool(forKey: "CraSlowTabStackFlight") ? 10 : 1
+
     private let way: Way
     private let legs: [Leg]
+    /// The row whose cards the legs end on, followed as it moves; none for a flight that ends on fixed poses.
+    private weak var row: TabSwitcherView?
     private var landed: (() -> Void)?
     private var link: CADisplayLink?
     private var startedAt: CFTimeInterval?
 
-    init(_ way: Way, legs: [Leg], landed: @escaping () -> Void) {
+    init(_ way: Way, legs: [Leg], following row: TabSwitcherView? = nil, landed: @escaping () -> Void) {
         self.way = way
         self.legs = legs
+        self.row = row
         self.landed = landed
     }
 
@@ -59,7 +68,7 @@ final class TabStackFlight: NSObject {
         let spring = way == .outOfButton ? MobileTabStackFlight.outSpring : MobileTabStackFlight.inSpring
         var done = true
         for leg in legs {
-            let now = MobileTabStackFlight.progress(on: spring, after: link.targetTimestamp - startedAt - leg.delay)
+            let now = MobileTabStackFlight.progress(on: spring, after: (link.targetTimestamp - startedAt) / Self.slowdown - leg.delay)
             place(leg, now.progress)
             done = done && now.done
         }
@@ -68,10 +77,14 @@ final class TabStackFlight: NSObject {
 
     private func place(_ leg: Leg, _ progress: CGFloat) {
         let shown = min(1, max(0, progress))
+        // Where its card in the row is now, when it ends there: the path is worked out afresh from the progress each
+        // frame, so a card moving under it bends the path rather than leaving the stand-in behind.
+        let end = row?.cardLook(for: leg.tab)
+        let to = end?.pose ?? leg.to, dimTo = end?.dim ?? leg.dim.to
         let pose = way == .outOfButton
-            ? MobileTabStackFlight.outOfButton(progress: progress, from: leg.from, to: leg.to)
-            : MobileTabStackFlight.intoButton(progress: progress, from: leg.from, to: leg.to)
-        leg.card.place(pose, dim: leg.dim.from + (leg.dim.to - leg.dim.from) * shown, rowShare: way == .outOfButton ? shown : 1 - shown)
+            ? MobileTabStackFlight.outOfButton(progress: progress, from: leg.from, to: to)
+            : MobileTabStackFlight.intoButton(progress: progress, from: leg.from, to: to)
+        leg.card.place(pose, dim: leg.dim.from + (dimTo - leg.dim.from) * shown, rowShare: way == .outOfButton ? shown : 1 - shown)
     }
 }
 
@@ -145,6 +158,11 @@ final class TabFlightCard: UIView {
     }
 }
 
+extension TabCardLook {
+    /// Where the card is, level, as a pose to fly to or from.
+    var pose: MobileTabStackFlight.Pose { MobileTabStackFlight.Pose(frame: frame, angle: 0, cornerRadius: cornerRadius) }
+}
+
 extension BrowserViewController {
     /// The tab button's cards as they are now, front first, and the tabs they preview.
     func tabButtonCards() -> [(tab: UUID, pose: MobileTabStackFlight.Pose)] {
@@ -164,16 +182,25 @@ extension BrowserViewController {
         let legs = cards.compactMap { card -> TabStackFlight.Leg? in
             guard let look = switcher.cardLook(for: card.tab) else { return nil }
             return TabStackFlight.Leg(tab: card.tab, card: TabFlightCard(look: look), from: card.pose,
-                                      to: MobileTabStackFlight.Pose(frame: look.frame, angle: 0, cornerRadius: look.cornerRadius),
-                                      dim: (0, look.dim), delay: switcher.waveDelay(for: card.tab))
+                                      to: look.pose, dim: (0, look.dim), delay: switcher.waveDelay(for: card.tab))
         }
         guard !legs.isEmpty else { return }
         legs.forEach { switcher.setCard($0.tab, away: true) }
-        fly(.outOfButton, legs, layering: .inRow(switcher)) { [weak switcher] in
+        var trace = ""
+        fly(.outOfButton, legs, layering: .inRow(switcher)) { [weak self, weak switcher] in
+            // Each where its card is now, to half a point: not left where the card was when the row opened.
+            let onCards = legs.allSatisfy { leg in
+                guard let card = switcher?.cardFrame(for: leg.tab) else { return false }
+                let stand = leg.card.frame
+                return max(abs(card.minX - stand.minX), abs(card.minY - stand.minY),
+                           abs(card.maxX - stand.maxX), abs(card.maxY - stand.maxY)) < 0.5
+            }
             legs.forEach { switcher?.setCard($0.tab, away: false) }
+            self?.tabStackTraceView.accessibilityValue = trace + (onCards ? ", landed on their cards" : ", landed off their cards")
         }
         let inRow = legs.allSatisfy { switcher.standIn($0.card, liesOver: $0.tab) }
-        tabStackTraceView.accessibilityValue = "\(legs.count) out of the button" + (inRow ? ", each under the cards to its right" : ", over the row")
+        trace = "\(legs.count) out of the button" + (inRow ? ", each under the cards to its right" : ", over the row")
+        tabStackTraceView.accessibilityValue = trace
     }
 
     /// The row's `cards` fly into the tab button, where it is once laid out, over the growing tab.
@@ -181,8 +208,7 @@ extension BrowserViewController {
         guard !cards.isEmpty else { return }
         let legs = cards.map { card in
             TabStackFlight.Leg(tab: card.tab, card: TabFlightCard(look: card.look),
-                               from: MobileTabStackFlight.Pose(frame: card.look.frame, angle: 0, cornerRadius: card.look.cornerRadius),
-                               to: bar.tabsButton.pose(card.slot, in: view), dim: (card.look.dim, 0))
+                               from: card.look.pose, to: bar.tabsButton.pose(card.slot, in: view), dim: (card.look.dim, 0))
         }
         cards.forEach { switcher?.setCard($0.tab, away: true) }
         fly(.intoButton, legs, layering: .overBar) {}
@@ -223,7 +249,8 @@ extension BrowserViewController {
         }
         if hidingButton { bar.tabsButton.cardsAway = true }
         var flight: TabStackFlight?
-        flight = TabStackFlight(way, legs: legs) { [weak self] in
+        let row: TabSwitcherView? = if case let .inRow(switcher) = layering { switcher } else { nil }
+        flight = TabStackFlight(way, legs: legs, following: row) { [weak self] in
             landed()
             if hidingButton { self?.bar.tabsButton.cardsAway = false }
             if self?.tabStackFlight === flight { self?.tabStackFlight = nil }

@@ -149,8 +149,17 @@ final class TabOrderTests: BrowserTestCase {
     /// How the tab button's cards last went to or from the row (`-CraTraceTabOpen YES`).
     private var tabStackTrace: String? { app.descendants(matching: .any)["tab-stack-trace"].value as? String }
 
-    private func openThreeTabsTracingTheButton() {
-        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTraceTabOpen", "YES"])
+    /// Waits for the tab stack's trace to read `value`, as it does once the cards have landed.
+    private func waitForTabStackTrace(_ value: String) {
+        let trace = app.descendants(matching: .any)["tab-stack-trace"]
+        let landed = expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: trace)
+        XCTAssertEqual(XCTWaiter.wait(for: [landed], timeout: 10), .completed, "\(tabStackTrace ?? "none")")
+    }
+
+    /// Three tabs, the tab stack traced; `slowFlight`, the button's cards fly ten times slower.
+    private func openThreeTabsTracingTheButton(slowFlight: Bool = false) {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTraceTabOpen", "YES"]
+            + (slowFlight ? ["-CraSlowTabStackFlight", "YES"] : []))
         waitForPage("First")
         openTab("Second")
         openTab("Third")
@@ -188,7 +197,17 @@ final class TabOrderTests: BrowserTestCase {
         openThreeTabsTracingTheButton()
         app.buttons["bar-tabs"].tap()
         XCTAssertEqual(rowTitles(), ["First", "Second", "Third"])
-        XCTAssertEqual(tabStackTrace, "2 out of the button, each under the cards to its right")
+        waitForTabStackTrace("2 out of the button, each under the cards to its right, landed on their cards")
+    }
+
+    /// The row dragged while the button's cards are still flying out, each lands on its card where the drag has
+    /// taken it, not where the card was when the row opened (Greptile on #967).
+    func testCardsFlyingOutOfTheButtonFollowTheRowDraggedUnderThem() {
+        openThreeTabsTracingTheButton(slowFlight: true)
+        app.buttons["bar-tabs"].tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.45))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45)))
+        waitForTabStackTrace("2 out of the button, each under the cards to its right, landed on their cards")
     }
 
     /// Closed on the newest tab, which stays where it is, the two before it fly back into the tab button.
