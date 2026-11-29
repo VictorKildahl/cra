@@ -26,6 +26,7 @@ enum CaptureOverlayTests {
         checkFieldKeepsEditingKeys()
         checkArcsColours()
         checkEditRow()
+        checkPixelsAreReadyToDraw()
         print("Capture overlay: \(checks) checks, \(failures) failed")
         exit(failures == 0 ? 0 : 1)
     }
@@ -117,6 +118,38 @@ enum CaptureOverlayTests {
                "the ring is Arc's #161C2F")
         expect(CaptureStyle.dim == 0.75, "the page around the selection is dimmed as Arc dims it (243 → 181)")
         checkMenuFollowsTheAppearance()
+    }
+
+    /// The page's pixels come back from Page.captureScreenshot as the overlay draws them, made off the main thread:
+    /// in Core Animation's own layout (32-bit BGRX, so a layer's first commit doesn't convert them on the main thread)
+    /// with the page's colours unchanged, and the grey copy at Arc's values. Decoding and greying a page there stalled
+    /// every capture 45–110 ms, and the RGBX image cost the first commit another 14–37 ms (the easel scenario's budget).
+    @MainActor
+    private static func checkPixelsAreReadyToDraw() {
+        let colours: [(r: UInt8, g: UInt8, b: UInt8, grey: UInt8)] = [(243, 241, 235, 181), (212, 73, 76, 86), (79, 155, 143, 98)]
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let page = CGContext(data: nil, width: colours.count, height: 1, bitsPerComponent: 8, bytesPerRow: colours.count * 4,
+                             space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        let bytes = page.data!.assumingMemoryBound(to: UInt8.self)
+        for (i, c) in colours.enumerated() { (bytes[i * 4], bytes[i * 4 + 1], bytes[i * 4 + 2], bytes[i * 4 + 3]) = (c.r, c.g, c.b, 255) }
+        let png = CaptureView.png(page.makeImage()!)!
+        guard let pixels = CapturePixels.make("{\"data\":\"\(png.base64EncodedString())\"}") else {
+            expect(false, "a screenshot reply gives the page's pixels")
+            return
+        }
+        let info = pixels.image.bitmapInfo
+        expect(pixels.image.alphaInfo == .noneSkipFirst && info.contains(.byteOrder32Little) && pixels.image.bitsPerPixel == 32,
+               "the page's pixels are in Core Animation's BGRX layout (alpha \(pixels.image.alphaInfo.rawValue), info \(info.rawValue))")
+        func bgr(_ image: CGImage?, _ i: Int) -> [UInt8] {
+            guard let image, let data = image.dataProvider?.data, let p = CFDataGetBytePtr(data) else { return [] }
+            return [p[i * 4 + 2], p[i * 4 + 1], p[i * 4]]
+        }
+        for (i, c) in colours.enumerated() {
+            expect(bgr(pixels.image, i) == [c.r, c.g, c.b], "pixel \(i) keeps the page's colour: \(bgr(pixels.image, i))")
+            expect(bgr(pixels.grey, i) == [c.grey, c.grey, c.grey], "pixel \(i) greys to Arc's \(c.grey): \(bgr(pixels.grey, i))")
+        }
+        expect(pixels.grey?.bitmapInfo.contains(.byteOrder32Little) == true, "the grey copy is in Core Animation's layout too")
+        expect(CapturePixels.make(nil) == nil && CapturePixels.make("{}") == nil, "a reply without a picture gives none")
     }
 
     /// #822: the menu beside a capture is white with black text in Light mode and Arc's navy with white text in Dark,
@@ -633,6 +666,12 @@ private final class Fixture {
             context.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
             let png = CaptureView.png(context.makeImage()!)!
             browser.reply(to: "Page.captureScreenshot", with: "{\"data\":\"\(png.base64EncodedString())\"}")
+        }
+        // The pixels are made on a queue of their own (CapturePixels) and come back on the main queue: wait for both,
+        // so a check sees the overlay the reply brings.
+        let deadline = Date().addingTimeInterval(5)
+        while CapturePixels.pending.withLock({ $0 }) > 0 && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         }
     }
 
