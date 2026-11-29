@@ -1685,7 +1685,7 @@
 #717   Tests/Scenarios/library-click-next-space-hidden.scenario  a9075cb356d2
 #721   Tests/Scenarios/command-bar-follows-space.scenario  2356431abd10
 #722   Tests/Scenarios/command-bar-sidebar-click.scenario  5ff21f32bb6b
-#723   Tests/Scenarios/site-controls-arrow.scenario  2934085acb19
+#723   Tests/Scenarios/site-controls-arrow.scenario  86bfdf79ec75
 #724   Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::anIconAnEarlierCraPutOnTheAppComesOff  6f7da080e196
 #724   Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::anythingOfAFinderIconCounts  fe4242760f79
 #724   Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::theAppNeverPutsAnIconOnItself  2b74fc6f15fa
@@ -2040,9 +2040,13 @@
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconGridTests.swift::theOriginalTileIsGiladsOnTheGrid  9d0995a125bd
 #939   Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::aPinchZoomsAPageThatForbidsIt  693ff765019b
 #939   iOS/CraUITests/PageGestureTests.swift::testAPinchZoomsAPageThatForbidsZooming  36bc8956ffcd
+#942   Tests/Scenarios/site-controls-arrow.scenario  86bfdf79ec75
 #943   Packages/CraCore/Tests/CraCoreTests/PermissionPromptTests.swift::thePopoverAsksArcsQuestion  a44d95cbe707
 #943   Tests/Scenarios/meet-auto-picture-in-picture.scenario  02afda5e787c
 #943   Tests/Scenarios/permission-card.scenario  d076698da3d8
+#944   Tests/Scenarios/peek-badge-hover.scenario  951b7782faf0
+#944   Tests/Scenarios/rename-selection.scenario  407e8d16962f
+#944   Tests/Scenarios/tooltip-pointed-corner.scenario  00fbf3a472ae
 #947   Tests/Scenarios/page-first-click.scenario  eb7dfd91f94c
 #948   iOS/CraUITests/SearchFieldTests.swift::testTypedTextStandsOutFromTheField  295e0a5872f4
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::googleAIModeHasNoBrowseSwitch  078b9e4aaac0
