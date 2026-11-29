@@ -366,6 +366,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             // A slept or restored page's toolbar keeps its colour while it loads (Arc).
             rt.themeColor = t.themeColor ?? ""
         }
+        // A live page can arrive playing (a Little Window made a tab, a page handed over by a window that closes):
+        // a page of Chrome's framework then went quiet at its first pause with nothing held, and its speaker went
+        // at once. Its hold starts playing, so that pause holds 2 s as any other. A page made here is never audible.
+        if browser.reportsMediaSession, browser.isAudible { _ = rt.audibleHold.setPlaying(true) }
         add(rt)
         return rt
     }

@@ -241,6 +241,7 @@ enum BrowserManagerLifecycleTests {
         recentlyAudibleCase()
         speakerHoldsQuietGapsCase()
         speakerHoldMovesWithItsTabCase()
+        adoptedPlayingPageHoldsItsFirstPauseCase()
         await audiblePageStaysAwakeCase()
         await suspendedMediaSleepsCase()
         await sweepThatClosesNothingCase()
@@ -1825,6 +1826,51 @@ enum BrowserManagerLifecycleTests {
         expect(!runtime.isAudible, "and then goes quiet")
         source.closeAll()
         destination.closeAll()
+    }
+
+    /// A page that is playing as it becomes a tab (a Little Window made one, a page handed over by a window that
+    /// closes) keeps its speaker through its first pause. Its new runtime's hold began empty, so the first pause
+    /// had nothing to hold and the speaker went at once: the blink the 2 s are there to stop (review of #962).
+    @MainActor
+    private static func adoptedPlayingPageHoldsItsFirstPauseCase() {
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let origin = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let observer = Observer()
+        manager.delegate = observer
+        // A live page from elsewhere, already in the state its engine left it; this window heard none of it.
+        func page(_ url: String, mediaSession: Bool, audible: Bool) -> (UUID, CraBrowser) {
+            let id = store.createTab(url: url).id
+            let browser = origin.ensureRuntime(for: id)!.browser
+            _ = origin.release(id)
+            browser.reportsMediaSession = mediaSession
+            browser.isAudible = audible
+            return (id, browser)
+        }
+        func sound(_ rt: TabRuntime, _ on: Bool) {
+            rt.browser.isAudible = on
+            manager.browser(rt.browser, didChangeAudible: on)
+        }
+        let (id, playing) = page("https://example.test/talk", mediaSession: true, audible: true)
+        let runtime = manager.adopt(playing, for: id, from: "a Little Window's")
+        expect(runtime.isAudible, "a page playing as it becomes a tab is audible")
+        sound(runtime, false)
+        expect(runtime.isAudible, "a page that was playing as it became a tab keeps its speaker through its first pause: 2 s, as any other")
+        clock.advance(by: 1.9)
+        expect(runtime.isAudible, "and 1.9 s into it")
+        observer.updatedTabs = []
+        clock.advance(by: 0.1)
+        expect(!runtime.isAudible && observer.updatedTabs == [id], "quiet for 2 s it no longer is, and the window hears of it once")
+
+        let (quietID, quiet) = page("https://example.test/quiet", mediaSession: true, audible: false)
+        expect(!manager.adopt(quiet, for: quietID).isAudible, "a page that arrives quiet shows no speaker")
+        let (cefID, cef) = page("https://example.test/cef", mediaSession: false, audible: true)
+        let cefRuntime = manager.adopt(cef, for: cefID)
+        sound(cefRuntime, false)
+        expect(!cefRuntime.isAudible, "a page whose engine holds its own 2 s gets none added here")
+        origin.closeAll()
+        manager.closeAll()
     }
 
     // promise: #28
