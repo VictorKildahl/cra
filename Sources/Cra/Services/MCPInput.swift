@@ -1138,22 +1138,27 @@ final class MCPInput {
         pointer?.pressed()
         mouseDown = true; dispatched = true
         _ = try await call("Input.dispatchMouseEvent", ["type": "mousePressed", "x": position.x, "y": position.y, "button": "left", "buttons": 1, "clickCount": 1])
+        func refuseHTMLDrag() async throws {
+            guard let text = browser.interceptedDragData else { return }
+            // End the page's HTML drag where it is, as Chromium would on Escape, so the page isn't left mid-drag.
+            if let data = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] {
+                _ = try? await rawCall("Input.dispatchDragEvent", ["type": "dragCancel", "x": position.x, "y": position.y, "data": data])
+            }
+            _ = try? await rawCall("Input.cancelDragging")
+            _ = try? await rawCall("Input.dispatchMouseEvent", ["type": "mouseReleased", "x": position.x, "y": position.y, "button": "left", "buttons": 0, "clickCount": 1])
+            mouseDown = false
+            throw Failure(message: "The page started an HTML drag, not a stroke, so it was cancelled. Use page_drag with ref/selector and targetSelector.")
+        }
         for point in points.dropFirst() {
             pointer?.moved(to: point, duration: Self.strokeStep)
             if humanize || watching { try await pause(Self.strokeStep) } else { try check() }
             _ = try await call("Input.dispatchMouseEvent", ["type": "mouseMoved", "x": point.x, "y": point.y, "button": "left", "buttons": 1])
             position = point
-            if let text = browser.interceptedDragData {
-                // End the page's HTML drag where it is, as Chromium would on Escape, so the page isn't left mid-drag.
-                if let data = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] {
-                    _ = try? await rawCall("Input.dispatchDragEvent", ["type": "dragCancel", "x": point.x, "y": point.y, "data": data])
-                }
-                _ = try? await rawCall("Input.cancelDragging")
-                _ = try? await rawCall("Input.dispatchMouseEvent", ["type": "mouseReleased", "x": point.x, "y": point.y, "button": "left", "buttons": 0, "clickCount": 1])
-                mouseDown = false
-                throw Failure(message: "The page started an HTML drag, not a stroke, so it was cancelled. Use page_drag with ref/selector and targetSelector.")
-            }
+            try await refuseHTMLDrag()
         }
+        // As in drag(): the last move can start an HTML drag whose notification arrives just after it.
+        try await pause(0.08)
+        try await refuseHTMLDrag()
         _ = try await call("Input.dispatchMouseEvent", ["type": "mouseReleased", "x": position.x, "y": position.y, "button": "left", "buttons": 0, "clickCount": 1])
         mouseDown = false
         let response = try await function("function(){return this.counts}")
