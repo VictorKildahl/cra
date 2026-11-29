@@ -1,9 +1,13 @@
 # promise: #701
+# promise: #944
 # An extension's popup sits inside the titled window Cra puts around it (Arc's BrowserExtensionWindow):
 # its page right under the title bar, 1 pt inside the window's sides and bottom so the window's border
 # shows, with its bottom corners rounded to follow the window's (15 pt in macOS 26's 16). Until 0.1.54
 # the page sat on the window's edges with square corners: it covered the border and the round corners.
-# Where the page is comes from Chrome's view (RenderWidgetHostViewCocoa), not a fixed margin.
+# Where the page is comes from Chrome's view (RenderWidgetHostViewCocoa), not a fixed margin. The corners are cut
+# in the layer Chrome's compositor draws in: until 0.1.59 the mask sat on the page view, which draws nothing, and
+# the corners stayed square on screen (giladgd, #944). The title bar is Arc's 34 pt, with Arc's 14 pt lights
+# 23 pt apart in its middle (AppKit's were 12–13 pt, 20 apart, in 28).
 budget rss=900 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
 cra://debug?installExtension=${FIXTURES}/Extension
@@ -14,5 +18,5 @@ wait 2
 cra://debug?extensionAction=${EXTENSION_ID}
 wait 3
 cra://debug?extensionPopup=frame
-expect-log extension popup frame geometry: left=1 right=1 bottom=1 top=(28|32) margin=[0-9]+ page=[0-9]+x[0-9]+ corners=([1-9]|1[0-9])$
+expect-log extension popup frame geometry: left=1 right=1 bottom=1 top=34 margin=[0-9]+ page=[0-9]+x[0-9]+ corners=([1-9]|1[0-9]) in Chrome's compositor lights=18,17 41,17 64,17 d=14$
 expect-log extension popup frame frame: dx=0 dy=0

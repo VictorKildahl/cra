@@ -13,7 +13,8 @@ import CraCEF
 final class ExtensionPopupWindow: NSWindow {
     /// Chrome's bubble draws a transparent margin around the page.
     static let bubbleInset: CGFloat = 7
-    static let titleBarHeight: CGFloat = 28
+    /// Arc's 34 pt, taller than AppKit's (#944).
+    static let titleBarHeight = ExtensionPopupFrame.titleBarHeight
     /// Where the user dragged a popup to, relative to its anchor, kept across updates. (Cra ≤ 0.1.17 kept an
     /// absolute screen point under "extensionPopupWindowTopLeft"; that one is dropped. 0.1.52 kept it under
     /// "extensionPopupWindowDragOffset" and dropped older ones; that key is moved back.)
@@ -54,6 +55,10 @@ final class ExtensionPopupWindow: NSWindow {
     private var dragging = false
     /// The title-bar drag is Cra's own (dragTitleBar), not one macOS runs.
     private var ownDrag = false
+    /// The traffic lights Cra draws in place of AppKit's.
+    private(set) var lights: [NSView] = []
+    /// The mask on the layer Chrome draws the popup in, rounding the page's bottom corners.
+    private let pageMask = CAShapeLayer()
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -68,13 +73,20 @@ final class ExtensionPopupWindow: NSWindow {
         animationBehavior = .none
         collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         // The frame is never key, so AppKit would draw all three buttons inactive (grey).
-        // Arc shows a live red close button next to two disabled ones: draw those in place.
-        for kind: NSWindow.ButtonType in [.closeButton, .miniaturizeButton, .zoomButton] {
+        // Arc shows a live red close button next to two disabled ones: draw those, where and
+        // as large as Arc has them in its taller title bar (#944), pinned to the top left.
+        for (index, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
             guard let button = standardWindowButton(kind), let superview = button.superview else { continue }
             let light = TrafficLight(close: kind == .closeButton) { [weak self] in self?.performClose(nil) }
-            light.frame = button.frame
-            light.autoresizingMask = button.autoresizingMask
+            let centre = ExtensionPopupFrame.lightCentre(index)
+            let side = ExtensionPopupFrame.lightDiameter + 2
+            let fromTop = superview.convert(NSPoint(x: 0, y: superview.isFlipped ? 0 : superview.bounds.height), to: nil)
+            let top = frame.height - fromTop.y   // the superview's top, down from the window's
+            let y = superview.isFlipped ? centre.y - top - side / 2 : superview.bounds.height - (centre.y - top) - side / 2
+            light.frame = NSRect(x: centre.x - side / 2 - superview.convert(NSPoint.zero, to: nil).x, y: y, width: side, height: side)
+            light.autoresizingMask = superview.isFlipped ? [.maxXMargin, .maxYMargin] : [.maxXMargin, .minYMargin]
             superview.addSubview(light)
+            lights.append(light)
             button.isHidden = true
         }
     }
@@ -319,18 +331,30 @@ final class ExtensionPopupWindow: NSWindow {
     }
 
     /// The page's bottom corners follow the frame's, which macOS rounds (16 pt on macOS 26): Chrome's
-    /// square page covered them (#701).
+    /// square page covered them (#701). Chrome draws the page in its compositor's layer (a
+    /// ViewsCompositorSuperview in the bubble), not in RenderWidgetHostViewCocoa, which only takes input: the
+    /// 0.1.55 mask on that view's layer cut nothing on screen (giladgd, #944). The mask goes on the compositor's.
     private func roundPageCorners() {
-        guard let page = pageView else { return }
-        page.wantsLayer = true
-        guard let layer = page.layer else { return }
+        guard let view = compositorView, let layer = view.layer, let rectInBubble = pageRectInBubble else { return }
         let radius = ExtensionPopupFrame.pageCornerRadius(windowRadius: windowCornerRadius)
-        if layer.cornerRadius != radius { layer.cornerRadius = radius }
-        // A layer's minY is the view's bottom (AppKit's layers aren't flipped for an unflipped view).
-        let bottom: CACornerMask = page.isFlipped ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        if layer.maskedCorners != bottom { layer.maskedCorners = bottom }
-        if !layer.masksToBounds { layer.masksToBounds = true }
-        layer.cornerCurve = .continuous
+        let inView = view.convert(rectInBubble, from: nil)
+        let rect = view.convertToLayer(inView)
+        let bottomInLayer = view.convertToLayer(NSPoint(x: inView.midX, y: view.isFlipped ? inView.maxY : inView.minY))
+        let path = ExtensionPopupFrame.pageOutline(rect, radius: radius, bottomAtMinY: abs(bottomInLayer.y - rect.minY) < 0.5)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pageMask.frame = layer.bounds
+        pageMask.path = path
+        if layer.mask !== pageMask { layer.mask = pageMask }
+        CATransaction.commit()
+        pageMaskRadius = radius
+    }
+
+    private var pageMaskRadius: CGFloat?
+
+    /// The view Chrome's compositor draws the bubble's contents in.
+    private var compositorView: NSView? {
+        bubble?.contentView?.subviews.first { NSStringFromClass(type(of: $0)).hasSuffix("ViewsCompositorSuperview") }
     }
 
     /// The radius macOS gives this titled window's corners; macOS 26's 16 pt if it doesn't say.
@@ -474,7 +498,15 @@ final class ExtensionPopupWindow: NSWindow {
         return "left=\(Int((page.minX - f.minX).rounded())) right=\(Int((f.maxX - page.maxX).rounded())) "
             + "bottom=\(Int((page.minY - f.minY).rounded())) top=\(Int((f.maxY - page.maxY).rounded())) "
             + "margin=\(Int((page.minX - bubble.frame.minX).rounded())) page=\(Int(page.width))x\(Int(page.height)) "
-            + "corners=\(w.pageView?.layer.map { "\(Int($0.cornerRadius))" + ($0.masksToBounds ? "" : "-unmasked") } ?? "-")"
+            + "corners=\(w.compositorView?.layer?.mask === w.pageMask ? w.pageMaskRadius.map { "\(Int($0))" } ?? "-" : "-") in Chrome's compositor "
+            + "lights=\(w.lights.map { let c = w.lightCentreInWindow($0); return "\(Int(c.x.rounded())),\(Int(c.y.rounded()))" }.joined(separator: " ")) "
+            + "d=\(w.lights.first.map { "\(Int($0.frame.width) - 2)" } ?? "-")"
+    }
+
+    /// A light's centre from the window's top left.
+    private func lightCentreInWindow(_ light: NSView) -> NSPoint {
+        let c = light.convert(NSPoint(x: light.bounds.midX, y: light.bounds.midY), to: nil)
+        return NSPoint(x: c.x, y: frame.height - c.y)
     }
 
     private func dismiss(closingBubble: Bool) {

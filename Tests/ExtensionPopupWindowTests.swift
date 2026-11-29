@@ -17,14 +17,21 @@ enum ExtensionPopupWindowTests {
         window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
         expect(!window.canBecomeKey && !window.canBecomeMain, "the popup frame must not take Chrome's focus")
         expect(window.isMovable, "the rest of the titlebar remains draggable")
-        let titleBarBottom = window.frame.minY + window.contentLayoutRect.maxY
+        let titleBarBottom = window.frame.maxY - ExtensionPopupFrame.titleBarHeight
+        expect(window.frame.maxY - (window.frame.minY + window.contentLayoutRect.maxY) <= ExtensionPopupFrame.titleBarHeight,
+               "Arc's title bar is at least as tall as AppKit's")
         expect(bubble.frame.maxY - ExtensionPopupWindow.bubbleInset == titleBarBottom,
-               "the page starts right under AppKit's title bar, whatever its height, with no gap")
+               "the page starts right under Arc's 34 pt title bar, with no gap (#944)")
 
-        for kind: NSWindow.ButtonType in [.closeButton, .miniaturizeButton, .zoomButton] {
+        for (index, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
             guard let button = window.standardWindowButton(kind), let titlebar = button.superview,
-                  let light = titlebar.subviews.first(where: { $0 !== button && $0.frame == button.frame && !($0 is NSButton) })
+                  window.lights.count == 3, window.lights[index].superview === titlebar
             else { fatalError("Custom traffic light missing for \(kind)") }
+            let light = window.lights[index]
+            let mid = light.convert(NSPoint(x: light.bounds.midX, y: light.bounds.midY), to: nil)
+            expect(NSPoint(x: mid.x, y: window.frame.height - mid.y) == ExtensionPopupFrame.lightCentre(index)
+                   && light.frame.width == ExtensionPopupFrame.lightDiameter + 2,
+                   "light \(index) sits where Arc's does, as large (#944)")
             expect(button.isHidden && !light.isHidden, "the custom light replaces its native button")
             expect(light.window === window, "the custom light belongs to the popup frame")
             let center = NSPoint(x: light.bounds.midX, y: light.bounds.midY)
@@ -46,7 +53,8 @@ enum ExtensionPopupWindowTests {
         }
 
         let close = window.standardWindowButton(.closeButton)!
-        let light = close.superview!.subviews.first { $0 !== close && $0.frame == close.frame && !($0 is NSButton) }!
+        let light = window.lights[0]
+        expect(light.superview === close.superview, "the close light is in the title bar")
         let lowerEdge = NSPoint(x: light.bounds.midX, y: light.isFlipped ? light.bounds.maxY - 1.5 : light.bounds.minY + 1.5)
         bubble.orderFront(nil)
         expect(bubble.isVisible, "the stand-in Chrome bubble is visible before dismissal")
