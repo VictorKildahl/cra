@@ -6578,7 +6578,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         runAfterFullScreen()
     }
-    func windowDidFailToEnterFullScreen(_ window: NSWindow) { runAfterFullScreen() }
+    // AppKit can announce an entry and then fail it: a video that took the window there leaves its full screen too,
+    // as in Chrome, rather than fill a window that stayed one.
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        if pageFullscreenWindow.windowFailedToEnterFullScreen(), let id = contentFullscreenTab {
+            browsers.runtime(for: id)?.browser.exitFullscreen()
+        }
+        runAfterFullScreen()
+    }
     func windowDidExitFullScreen(_ notification: Notification) {
         (window as? CraWindow)?.fullScreenChanged()
         // Put away into the menu bar, it leaves full screen only to order out: it comes back in it.
