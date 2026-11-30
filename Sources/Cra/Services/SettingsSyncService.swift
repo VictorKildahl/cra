@@ -91,9 +91,12 @@ final class SettingsSyncService {
 
     /// This Mac's computer name, which the question on another Mac shows.
     let device: String
-    /// This Mac in a manifest (`SyncManifest.deviceID`): a hash of its hardware UUID, which is
-    /// the same after a reinstall and differs on a Mac Migration Assistant set up from this one.
+    /// This Mac in a manifest (`SyncManifest.deviceID`): a hash of its hardware UUID and the macOS user
+    /// (`SettingsSync.deviceSeed`), which is the same after a reinstall, differs on a Mac Migration Assistant set
+    /// up from this one, and differs between two users of one Mac, who each sync their own Cra.
     let deviceID: String
+    /// What an older Cra named this Mac, the hardware alone: its last bundle in the folder is still this Mac's own.
+    let legacyDeviceID: String?
     /// Whether iCloud (or a provider's File Provider) has a file on disk. Since macOS 14 a file
     /// it has not downloaded keeps its name and reading it waits for the download, so a look
     /// asks for it and comes back instead of reading it on the main thread.
@@ -148,7 +151,8 @@ final class SettingsSyncService {
     /// This Mac's easel folder: `<id>.json` and the pictures in `<id>/`.
     private let easelFolder: URL
 
-    init(store: SidebarStore, clock: Scheduler, device: String? = nil, deviceID: String? = nil, easels: URL = AppPaths.file(SettingsSync.easelsName)) {
+    init(store: SidebarStore, clock: Scheduler, device: String? = nil, deviceID: String? = nil, hardware: (uuid: String, user: UInt32)? = nil,
+         easels: URL = AppPaths.file(SettingsSync.easelsName)) {
         self.store = store
         easelFolder = easels
         self.clock = clock
@@ -156,7 +160,9 @@ final class SettingsSyncService {
         // CRA_SYNC_DEVICE names a test instance (two on one Mac share a computer name and hardware).
         let testDevice = ProcessInfo.processInfo.environment["CRA_SYNC_DEVICE"]
         self.device = device ?? testDevice ?? Host.current().localizedName ?? "Mac"
-        self.deviceID = deviceID ?? testDevice ?? Self.hardwareDeviceID()
+        let machine = hardware ?? (deviceID ?? testDevice == nil ? (Self.hardwareUUID(), getuid()) : nil)
+        self.deviceID = deviceID ?? testDevice ?? machine.map { Self.deviceID(seed: SettingsSync.deviceSeed(hardwareUUID: $0.uuid, user: $0.user)) } ?? ""
+        legacyDeviceID = machine.map { Self.deviceID(seed: SettingsSync.legacyDeviceSeed(hardwareUUID: $0.uuid)) }
         state = stateFile.load(or: { State() })
         location = state.location
         if case .folder(let path)? = state.location { folder = Self.bundleFolder(in: URL(fileURLWithPath: path, isDirectory: true)) }
@@ -249,17 +255,22 @@ final class SettingsSyncService {
         error = "Sign in to iCloud in System Settings to keep syncing."
     }
 
-    /// A hash of the Mac's hardware UUID, so the sync folder never holds the UUID itself.
-    static func deviceID(hardwareUUID: String) -> String {
-        SHA256.hash(data: Data("cra-sync:\(hardwareUUID)".utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    /// A hash of what names the Mac (`SettingsSync.deviceSeed`), so the sync folder never holds the hardware UUID itself.
+    static func deviceID(seed: String) -> String {
+        SHA256.hash(data: Data(seed.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func hardwareDeviceID() -> String {
+    private static func hardwareUUID() -> String {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
         defer { IOObjectRelease(service) }
         let uuid = IORegistryEntryCreateCFProperty(service, kIOPlatformUUIDKey as CFString, kCFAllocatorDefault, 0)?
             .takeRetainedValue() as? String
-        return deviceID(hardwareUUID: uuid ?? Host.current().localizedName ?? "Mac")
+        return uuid ?? Host.current().localizedName ?? "Mac"
+    }
+
+    /// Whether a manifest in the folder is this Mac's own write (SettingsSync.isOwn).
+    private func isOwn(_ manifest: SyncManifest) -> Bool {
+        SettingsSync.isOwn(manifest, deviceID: deviceID, legacyDeviceID: legacyDeviceID, lastWritten: state.lastWritten)
     }
 
     private static func bundleFolder(inContainer container: URL) -> URL {
@@ -300,7 +311,7 @@ final class SettingsSyncService {
         picturesRunning = nil
         stateFile.saveNow(state)
         switch look(at: target) {
-        case .bundle(let manifest, let bundle) where manifest.deviceID != deviceID:
+        case .bundle(let manifest, let bundle) where !isOwn(manifest):
             pendingChoice = SyncBundleSummary(manifest: manifest, document: bundle.document)
             return .bundleFound(pendingChoice!)
         case .downloading:
@@ -476,11 +487,11 @@ final class SettingsSyncService {
             lookedAtBundle()
             if !hasSynced {
                 // The bundle sync was turned on against has arrived: now the user picks.
-                if manifest.deviceID != deviceID {
+                if !isOwn(manifest) {
                     if manifest != failedChoice { pendingChoice = SyncBundleSummary(manifest: manifest, document: bundle.document) }
                     return
                 }
-            } else if SettingsSync.shouldApply(remote: manifest, lastApplied: state.lastApplied, deviceID: deviceID) {
+            } else if !isOwn(manifest), SettingsSync.shouldApply(remote: manifest, lastApplied: state.lastApplied, deviceID: deviceID) {
                 // A later bundle, also one iCloud delivered in parts: applied with no question.
                 do { guard try apply(manifest, bundle, retry: { [weak self] in self?.poll() }) else { return } } catch let changed as BundleChanged {
                     // Its manifest comes last and the watcher looks again then.
@@ -1102,7 +1113,7 @@ final class SettingsSyncService {
         case .mixed, .arriving:
             var files = hashes
             if let manifestData { files[SettingsSync.manifestName] = Self.hash(manifestData) }
-            return .mixed(files, wroteManifest: manifest?.deviceID == deviceID, lacking: state == .arriving)
+            return .mixed(files, wroteManifest: manifest.map(isOwn) ?? false, lacking: state == .arriving)
         case .whole:
             guard let manifest, let bundle else { return .downloading }
             return .bundle(manifest, bundle)

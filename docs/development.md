@@ -104,7 +104,7 @@ them yet. A pinned tab takes the request's id, so two Macs that carry out the sa
 `cra://debug?sync=<label>` logs what the last look found. `sync.json` in the data
 folder holds the location, the last bundle written or applied and the phone requests handled. To try it on one Mac, run a second instance on another
 `CRA_DATA_DIR` with `CRA_SYNC_DEVICE=<name>` (a Mac is known in the folder by a hash of its
-hardware UUID, which two instances share);
+hardware UUID and the macOS user, which two instances run by one user share; two users of one Mac are two Macs);
 `CRA_SYNC_ICLOUD_DIR=<folder>` makes both treat that folder as the iCloud container.
 
 `cra.log` is Cra's own log: each tab's page opening, showing, loading, failing to load (with
