@@ -2226,6 +2226,7 @@
 #1019  Packages/CraCore/Tests/CraCoreTests/CommandBarProfileScopeTests.swift::aLittleWindowsArchivedPageStaysOnItsProfile  bf414b910017
 #1019  Tests/Scenarios/command-bar-little-archive-profile.scenario  f2015e253783
 #1019  Tests/StoreTests.swift::littleWindowArchiveKeepsItsProfile  9df90b4c0152
+#1021  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::aSkinnySidebarFoldsReloadIntoMoreAsArcDoes  bedc8dd3bf61
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aDownwardGestureStaysWithTheList  8786d8af59ee
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aMouseWheelGoesEventByEvent  675b3bff94a9
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aSidewaysGestureGoesOnWholeMomentumIncluded  fd707a25ad66

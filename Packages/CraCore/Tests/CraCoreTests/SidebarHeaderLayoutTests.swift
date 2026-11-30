@@ -68,4 +68,16 @@ struct SidebarHeaderLayoutTests {
         #expect(dark.hover == SidebarMoreMenu.highlight(shadedDark: gold.shadedDark))
         #expect(dark.ink == .white && dark.disabled == ArcMenuTones.disabledInk)
     }
+
+    /// A sidebar under 212 pt folds the toggle and Reload into ••• as Arc 1.17x does (measured on Arc from 274 pt down to
+    /// its 164 pt minimum, 9 Nov 2026). The report showed a sidebar about 186 pt wide (a 372 px 2x screenshot): Arc's
+    /// narrow layout, kept on purpose (#1021). At 212 pt and wider the toggle and ← → ↻ show.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1021"))
+    func aSkinnySidebarFoldsReloadIntoMoreAsArcDoes() {
+        #expect(SidebarHeaderLayout.isNarrow(width: 186))
+        #expect(SidebarHeaderLayout.isNarrow(width: 211))
+        #expect(!SidebarHeaderLayout.isNarrow(width: 212))
+        let narrow = SidebarHeaderLayout.navButtons(width: 186)
+        #expect(narrow.map(\.size) == [28, 28, 28] && narrow.last.map { $0.x + $0.size } == 180, "← → ••• end 6 pt from the edge")
+    }
 }
