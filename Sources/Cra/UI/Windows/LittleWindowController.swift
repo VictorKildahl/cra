@@ -223,6 +223,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// picture on its way back to the card's place.
     private enum SwipeLook { case none, picturing, following(PeekTransition), settling }
     private var swipeLook = SwipeLook.none
+    /// The Peek closed, and its page is asked whether it may go ("Leave site?", #944): Cancel brings it back.
+    private var closeQuestion: PageCloseAsk?
+    /// What ⇧⌘T offered before this close, given back when Cancel keeps the Peek.
+    private var closedPeekBefore: (url: String, tabID: UUID?, at: Date)?
+    /// The page as the close began (Chromium's screenshot), for the card growing back after Cancel.
+    private var closingPicture: CGImage?
     private var commandPanel: CommandBarPanel!
     private var commandHost: CommandBarView!
     private var commandBarOpenedAt = Date.distantPast
@@ -1197,6 +1203,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         let start: (CGImage?) -> Void = { [weak self] page in
             guard let self, !started else { return }
             started = true
+            self.closingPicture = page
             let card = pw.convertFromScreen(window.frame)
             let pageRect = self.shell.page.frame
             // Into the link where the page has it now; where it was when Chromium is late or its
@@ -2176,20 +2183,104 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// skipped: it refuses to act while the standard buttons are dimmed.)
     func closeWindow() {
         guard let window, window.isVisible || isParked else { return }
+        // Its page is being asked: the answer closes it or brings it back (#944).
+        guard closeQuestion == nil else { return }
         if isPeek, !closingPeek {
             if hasPage, !promoted, let parent = peekParent {
+                closedPeekBefore = parent.closedPeek
                 parent.closedPeek = (currentURL, peekSourceTab, store.clock.now)
             }
             // Out of sight (its window closing, ⌘Q to the menu bar): nothing to animate.
             if isParked {
                 closingPeek = true
             } else {
-                closePeekAnimated { [weak self] in self?.closeWindow() }
+                // As in Arc, the Peek closes first, and its page is asked once it's gone (#944).
+                let asks = PeekCloseQuestion.asks(hasPage: hasPage, hasBrowser: browser != nil, parked: false)
+                closePeekAnimated { [weak self] in
+                    guard let self else { return }
+                    if asks, self.askPageBeforeClosing() { return }
+                    self.closeWindow()
+                }
                 return
             }
         }
         guard windowShouldClose(window) else { return }
         window.close()
+    }
+
+    /// The Peek is out of sight; its page's beforeunload runs, and "Leave site?" comes up when it wants to keep
+    /// the user, as Arc's does (#944). Until it answers, nothing of the Peek takes a click or the keys.
+    private func askPageBeforeClosing() -> Bool {
+        guard let b = browser, let window else { return false }
+        window.ignoresMouseEvents = true
+        for w in pageWindows { w.ignoresMouseEvents = true }
+        controls?.ignoresMouseEvents = true
+        dim?.ignoresMouseEvents = true
+        if let pw = peekParent?.window, NSApp.isActive, window.isKeyWindow { pw.makeKeyAndOrderFront(nil) }
+        let ask = PageCloseAsk(browser: b) { [weak self] outcome in self?.pageAnswered(outcome) }
+        closeQuestion = ask
+        CraLog.note("peek close: asking the page")
+        ask.start()
+        return true
+    }
+
+    private func pageAnswered(_ outcome: PageCloseAsk.Outcome) {
+        closeQuestion = nil
+        if outcome != .stayed { closingPicture = nil }
+        switch outcome {
+        case .closed:
+            // -browserDidClose: closes the window right after.
+            CraLog.note("peek close: the page closed")
+        case .forced:
+            CraLog.note("peek close: the page never answered, closed without asking")
+            closeWindow()
+        case .stayed:
+            CraLog.note("peek close: Cancel, the Peek comes back")
+            peekComesBack()
+        }
+    }
+
+    /// Cancel on "Leave site?": the Peek is back as if it never closed, its page as it was, growing out of the
+    /// pointer as Arc's does (PeekCloseQuestion.returnSource), the page behind fading under it again.
+    private func peekComesBack() {
+        guard let window, let parent = peekParent, let pw = parent.window else { return }
+        parent.closedPeek = closedPeekBefore
+        closedPeekBefore = nil
+        transition?.remove()
+        transition = nil
+        window.ignoresMouseEvents = false
+        dim?.ignoresMouseEvents = false
+        controls?.ignoresMouseEvents = false
+        for w in pageWindows {
+            w.ignoresMouseEvents = false
+            w.alphaValue = 1
+            // Hidden, not transparent, until the card lands (Chromium sets its page window's alpha back).
+            w.contentView?.isHidden = true
+        }
+        window.alphaValue = 0
+        controls?.alphaValue = 0
+        window.setFrame(parent.peekFrame(), display: false)
+        controls?.place(parent.peekButtonFrames(), theme: parent.focusedSpace.theme)
+        shell.layoutSubtreeIfNeeded()
+        closingPeek = false
+        openingPeek = true
+        if NSApp.isActive { window.makeKeyAndOrderFront(nil) }
+        if hasPage || isPopupHost { focusPage() }
+        let pointer = pw.convertFromScreen(NSRect(origin: NSEvent.mouseLocation, size: .zero)).origin
+        let source = PeekCloseQuestion.returnSource(pointer: pointer, area: pw.convertFromScreen(parent.peekArea()))
+        let t = PeekTransition(over: pw, card: pw.convertFromScreen(window.frame),
+                               cardImage: PeekTransition.picture(of: shell, page: closingPicture, pageRect: shell.page.frame),
+                               column: controls.map { pw.convertFromScreen($0.frame) } ?? .zero,
+                               columnImage: controls?.contentView.flatMap { PeekTransition.picture(of: $0) },
+                               source: source, sourceImage: nil)
+        closingPicture = nil
+        transition = t
+        let peek = peekID
+        DispatchQueue.main.asyncAfter(deadline: .now() + PeekTransition.lead) { [weak self, weak parent] in
+            guard self?.closingPeek == false, self?.isParked != true else { return }
+            parent?.showPeekVeil(for: peek)
+        }
+        landPeek(t)
     }
 
     // MARK: NSWindowDelegate
@@ -2873,6 +2964,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func browserDidClose(_ browser: CraBrowser) {
         browser.containerView.removeFromSuperview()
         guard self.browser === browser else { return }
+        // Leave on "Leave site?", or a page with nothing to ask (#944): the window goes with it below.
+        closeQuestion?.pageClosed()
         self.browser = nil
         clearDevTools()
         if let window, window.isVisible {

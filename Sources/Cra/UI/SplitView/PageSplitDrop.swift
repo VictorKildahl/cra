@@ -289,8 +289,9 @@ final class PageSplitDrop: PageDropTarget {
             self.savedImages[index] = item.imageComponents ?? []
             self.savedFrames[index] = item.draggingFrame
             let at = item.draggingFrame
+            // Arc's 216 pt card at its size: an `.icon` image would be shrunk to 200 pt (#942).
             item.setDraggingFrame(NSRect(x: at.midX - Self.cardSize.width / 2, y: at.midY - Self.cardSize.height / 2,
-                                         width: Self.cardSize.width, height: Self.cardSize.height), contents: image)
+                                         width: Self.cardSize.width, height: Self.cardSize.height), unscaled: image)
         }
     }
 

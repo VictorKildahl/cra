@@ -1,0 +1,67 @@
+# promise: #944
+# Closing a tab whose page has unsaved work asks "Leave site?" first, as Arc 1.174's ⌘W does (measured 30 Nov 2026 in
+# Arc: its sheet "Leave site? / Changes that you made may not be saved.", and the tab stays until OK). Cancel keeps
+# the tab and shows it, its page as it was; Leave closes it, and what the page wrote on its way out is kept (#705). A
+# tab whose page doesn't ask closes at once, without a dialog. The tab menu's Archive Tab asks the same way. Chrome
+# asks only once the user has done something on the page (a click, sent here as DevTools input to the page alone).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=keep
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# Nothing to ask: ⌘W closes the tab at once.
+cra://open?url=${PAGE}?n=quiet
+wait 2
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}
+wait 0.5
+cra://action/closeTab
+wait 1
+cra://debug?pageDialogs=quiet
+expect-log page dialogs quiet: n=0
+cra://debug?selectedTab=quiet
+expect-log selected tab quiet: .*n=keep
+
+# Unsaved work, after a click: ⌘W asks, and the tab stays while it does.
+cra://open?url=${PAGE}?n=cart
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.marker = 'kept'; localStorage.removeItem('cart'); addEventListener('beforeunload', e => { e.preventDefault(); e.returnValue = '' }); addEventListener('pagehide', e => { if (e.isTrusted) localStorage.setItem('cart', 'saved') }); 'armed'"}
+expect-log "value":"armed"
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}
+wait 0.5
+cra://action/closeTab
+wait 1.5
+cra://debug?pageDialogs=ask
+expect-log page dialog ask: alert .*text=Leave site\?.*buttons=Cancel\|Leave
+cra://debug?selectedTab=asking
+expect-log selected tab asking: .*n=cart
+# Cancel: the tab stays, shown, its page as it was.
+cra://debug?pageDialogs=stay&press=Cancel
+expect-log page dialogs stay: pressed Cancel
+expect-log close tab: the page asked, Cancel keeps the tab
+wait 1
+cra://debug?selectedTab=stayed
+expect-log selected tab stayed: .*n=cart
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'cart page ' + window.marker + ' ' + localStorage.getItem('cart')"}
+expect-log "value":"cart page kept null"
+
+# The tab menu's Archive Tab asks too (the page needs another click to ask again); Leave closes the tab.
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}
+wait 0.5
+cra://debug?tabMenu=1&label=archive&run=Archive Tab
+expect-log tab menu archive ran Archive Tab: .*open: n=cart
+wait 1.5
+cra://debug?pageDialogs=leave&press=Leave
+expect-log page dialogs leave: pressed Leave
+wait 1.5
+cra://debug?selectedTab=left
+expect-log selected tab left: .*n=keep
+# What it wrote as it went (pagehide, only once it really goes) is kept (#705).
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'cart after ' + localStorage.getItem('cart')"}
+expect-log "value":"cart after saved"
+reject-log fault:

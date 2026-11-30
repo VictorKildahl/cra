@@ -104,6 +104,19 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
     var errorPageAddress: URL?
     /// Captured before WebKit opens the link menu; its interaction location is no longer reliable afterwards.
     var linkPressPoint: CGPoint?
+    /// Page Zoom from the page menu, 1 at the page's own size. The page is laid out again at the screen's width divided
+    /// by it, through WebKit's view scale (Safari's page zoom, reached by key as Firefox for iOS does), not `pageZoom`,
+    /// which shrinks the page without laying it out again (`MobilePageZoom.laysPageOutAgain`, #1002).
+    var zoom: Double = 1 {
+        didSet {
+            guard zoom != oldValue else { return }
+            if MobilePageZoom.laysPageOutAgain, webView.responds(to: NSSelectorFromString("_setViewScale:")) {
+                webView.setValue(CGFloat(zoom), forKey: "viewScale")
+            } else {
+                webView.pageZoom = CGFloat(zoom)
+            }
+        }
+    }
 
     init(tab: MobileTab, configuration supplied: WKWebViewConfiguration? = nil, opener: WebPage? = nil) {
         tabID = tab.id

@@ -39,25 +39,50 @@ extension MainWindowController {
     /// Edit Theme Color…: Arc's editor in a panel against the sidebar's edge at the window's top.
     /// Every change shows in the space at once but is written only when the editor closes, as in
     /// Arc (offline Arc 1.171: StorableSidebar.json changed on Escape, not on the swatch press).
-    func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil) {
+    /// It grows and fades in from where it was opened, the page behind it blurred under its card (#942): from the
+    /// height of the click that opened it (`click`, a screen point; by default the pointer's, when a click opened it).
+    func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, click: NSPoint? = StyleEditorPanel.clickPoint()) {
         guard let window else { return }
         if let open = window.childWindows?.first(where: { $0 is StyleEditorPanel }) { open.close() }
         let store = self.store, id = space.id
-        let editor = SpaceStyleEditor(theme: space.theme) { theme in store.previewTheme(theme, forSpace: id) }
+        var lightCard: (Bool) -> Void = { _ in }
+        let editor = SpaceStyleEditor(theme: space.theme, blursBehind: true, onLightCard: { lightCard($0) }) { theme in
+            store.previewTheme(theme, forSpace: id)
+        }
         // The card sits 12 pt into its 382 × 534 pt window (19 pt above the bottom), room for the shadow.
         let size = NSSize(width: 382, height: 534)
+        let inset = (top: CGFloat(12), bottom: CGFloat(19), side: CGFloat(13.5))
         // From a Spaces page card Arc puts it flush with the card's right edge.
         let x = (anchor.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)).maxX } }
             ?? window.frame.minX + (shell.sidebarVisible ? shell.sidebarWidth : 0)).rounded()
-        let panel = StyleEditorPanel(contentRect: NSRect(x: x, y: window.frame.maxY - size.height, width: size.width, height: size.height)) {
+        let frame = NSRect(x: x, y: window.frame.maxY - size.height, width: size.width, height: size.height)
+        let panel = StyleEditorPanel(contentRect: frame) {
             store.endThemePreview(forSpace: id, keep: true)
         }
-        let host = NSHostingView(rootView: editor.shadow(color: .black.opacity(0.3), radius: 10, y: 4)
-            .padding(.top, 12).padding(.horizontal, 13.5).padding(.bottom, 19))
+        // The card is see-through now, so its shadow is drawn only outside it.
+        let card = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let shadow = card.fill(Color.black).shadow(color: .black.opacity(0.3), radius: 10, y: 4)
+            .mask(ZStack {
+                Rectangle().padding(-40)
+                card.frame(width: 355, height: 503).blendMode(.destinationOut)
+            }.compositingGroup())
+        let host = NSHostingView(rootView: editor.background(shadow)
+            .padding(.top, inset.top).padding(.horizontal, inset.side).padding(.bottom, inset.bottom))
         host.sizingOptions = []
-        panel.contentView = host
+        // The blur is AppKit's, under the SwiftUI card: clipped by SwiftUI it drew flat, with nothing of the page in it.
+        let content = StyleEditorRevealView(host: host, card: NSRect(x: inset.side, y: inset.bottom, width: size.width - 2 * inset.side,
+                                                                     height: size.height - inset.top - inset.bottom), corner: 22)
+        lightCard = { [weak content] in content?.lightCard = $0 }
+        panel.contentView = content
         window.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)
+        let from = ThemeEditorReveal.anchor(click: click.map { CGPoint(x: 0, y: frame.maxY - $0.y) },
+                                            cardTop: inset.top, cardBottom: size.height - inset.bottom)
+        content.reveal(from: from)
+        CraLog.note("theme editor opens from (\(Int(from.x)), \(Int(from.y.rounded()))) of its \(Int(size.width)) × \(Int(size.height)) pt panel"
+                    + String(format: ": scale %.2f and opacity %.2f to 1 on a %.2f s spring (damping %.2f), card over the page %@ at %.2f",
+                             Double(ThemeEditorReveal.startScale), Double(ThemeEditorReveal.startOpacity), ThemeEditorReveal.response,
+                             ThemeEditorReveal.dampingFraction, content.blurReadout, ThemeEditorCard.tint))
     }
 
     /// Set Profile ▸ New Profile…: Arc's dialog over the dimmed window; Next asks which spaces use
@@ -104,6 +129,86 @@ extension MainWindowController {
     func showManageSpaces() { showLibrary(.spaces) }
 }
 
+/// The theme editor's content: the card, grown and faded in from the point it was opened from on Arc's spring
+/// (ThemeEditorReveal, #942). It appeared at once before.
+final class StyleEditorRevealView: NSView {
+    private let host: NSView
+    /// What is behind the panel, blurred, under the card (ThemeEditorCard): the HUD material, as FolderPreview's.
+    private let blur = NSVisualEffectView()
+    private let card: NSRect
+    /// The card's light or dark, which the blur takes.
+    var lightCard = false { didSet { blur.appearance = NSAppearance(named: lightCard ? .aqua : .darkAqua) } }
+
+    init(host: NSView, card: NSRect, corner: CGFloat) {
+        self.host = host
+        self.card = card
+        super.init(frame: .zero)
+        wantsLayer = true
+        blur.material = .hudWindow
+        blur.blendingMode = .behindWindow
+        blur.state = .active
+        blur.appearance = NSAppearance(named: .darkAqua)
+        let size = NSSize(width: corner * 2 + 1, height: corner * 2 + 1)
+        let mask = NSImage(size: size, flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner).fill()
+            return true
+        }
+        mask.capInsets = NSEdgeInsets(top: corner, left: corner, bottom: corner, right: corner)
+        mask.resizingMode = .stretch
+        blur.maskImage = mask
+        addSubview(blur)
+        host.autoresizingMask = [.width, .height]
+        addSubview(host)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        blur.frame = card
+        host.frame = bounds
+    }
+
+    /// The blur under the card, for scenarios: its material and how it blends.
+    var blurReadout: String {
+        return "blurred (\(blur.material == .hudWindow ? "hudWindow" : "material \(blur.material.rawValue)"), "
+            + "\(blur.blendingMode == .behindWindow ? "behind the window" : "within it"))"
+    }
+
+    /// Grows from `anchor` (y down from the top) and fades in, one spring for both.
+    func reveal(from anchor: CGPoint) {
+        guard let layer else { return }
+        layoutSubtreeIfNeeded()
+        let w = bounds.width, h = bounds.height
+        // A sublayer transform works from the layer's middle (FolderPreview), y up here.
+        let a = CGSize(width: anchor.x - w / 2, height: h / 2 - anchor.y)
+        // Nothing is no size at all: a sliver of one, as a zero scale has no inverse.
+        let s0 = max(0.001, ThemeEditorReveal.startScale)
+        func spring(_ key: String, from: Any, to: Any) -> CASpringAnimation {
+            let a = CASpringAnimation(keyPath: key)
+            a.mass = 1
+            a.stiffness = ThemeEditorReveal.stiffness
+            a.damping = ThemeEditorReveal.damping
+            a.initialVelocity = 0
+            a.fromValue = from
+            a.toValue = to
+            a.duration = a.settlingDuration
+            return a
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.sublayerTransform = CATransform3DIdentity
+        layer.opacity = 1
+        // Scale, then the move that keeps the anchor put: (1 − s) of the way from the middle to it, on the same spring.
+        layer.add(spring("sublayerTransform.scale", from: s0, to: 1), forKey: "reveal.scale")
+        layer.add(spring("sublayerTransform.translation", from: NSValue(size: CGSize(width: (1 - s0) * a.width, height: (1 - s0) * a.height)),
+                         to: NSValue(size: .zero)), forKey: "reveal.move")
+        layer.add(spring("opacity", from: Float(ThemeEditorReveal.startOpacity), to: Float(1)), forKey: "reveal.fade")
+        CATransaction.commit()
+    }
+}
+
 /// The theme editor's window: borderless and see-through around its card. Escape, a click anywhere
 /// else in the app, the app going to the background or the browser window closing closes it and
 /// keeps the change, as Arc's editor does.
@@ -147,6 +252,15 @@ final class StyleEditorPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { close() }
+
+    /// Where the click that is opening the editor was, on screen: the pointer, when a mouse click (a menu row's, a
+    /// button's) is what opened it; nil for a key or a command.
+    static func clickPoint() -> NSPoint? {
+        switch NSApp.currentEvent?.type {
+        case .leftMouseUp?, .leftMouseDown?, .rightMouseUp?, .rightMouseDown?, .otherMouseUp?: NSEvent.mouseLocation
+        default: nil
+        }
+    }
 
     override func close() {
         let done = onClose

@@ -1,0 +1,15 @@
+# promise: #990
+# Arc's Quit sheet (and every confirmation sheet, one Dialogs card) takes the app's appearance: under View ▸ Appearance ▸
+# Light it is Arc's light sheet (card #FAFBFF, near-black title, white Cancel), under Dark its dark one (#161C2F). Cra
+# drew the dark one in both.
+budget rss=600
+cra://action/appearanceLight
+wait 1
+cra://debug?dialogLook=light
+expect-log dialog look light: Quit Cra\? card=#FAFBFF title=#191B1F cancel=#FFFFFF dark=0
+cra://action/appearanceDark
+wait 1
+cra://debug?dialogLook=dark
+expect-log dialog look dark: Quit Cra\? card=#161C2F title=#FFFFFF cancel=#302F60 dark=1
+cra://action/appearanceAutomatic
+wait 1

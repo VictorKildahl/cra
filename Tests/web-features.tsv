@@ -17,7 +17,7 @@ delegate	CanOverscrollContent	n/a: Aura only; a Mac's swipe is swipe-back's	over
 delegate	ShouldSuppressDialogs	scenarios page-dialogs	whether a page may show alert, confirm and prompt
 delegate	ShouldPreserveAbortedURLs	n/a: Chrome's address bar only	a stopped load's address
 delegate	DidAddMessageToConsole	scenarios page-console	a page's console messages
-delegate	BeforeUnloadFired	scenarios page-dialog-leave-site,site-saves-on-close	"Leave site?" and "Reload site?" (beforeunload); a closed tab's beforeunload and unload run, never asking (#705)
+delegate	BeforeUnloadFired	scenarios page-dialog-leave-site,site-saves-on-close,tab-leave-site	"Leave site?" and "Reload site?" (beforeunload); a closed tab's beforeunload and unload run (#705), and one that asks is asked first (#944)
 delegate	ShouldFocusLocationBarByDefault	n/a: Cra's command bar decides focus	focus after a new tab
 delegate	SetFocusToLocationBar	n/a: Cra's command bar decides focus	focus to the address bar
 delegate	ShouldFocusPageAfterCrash	n/a: Chrome's sad tab only	focus after a page crash
@@ -168,3 +168,4 @@ feature	extension options from its popup	scenarios extension-popup-opens-options
 feature	full screen and pointer notices	scenarios page-fullscreen-keyboard-lock,page-pointer-lock,little-window-fullscreen	Chrome's exclusive-access notice for a page's full screen, pointer lock and keyboard lock, as Arc's toast
 feature	file drop	scenarios extension-crx-drop	a file from the Finder let go on a page (a .crx on chrome://extensions)
 feature	page canvas before the first frame	scenarios page-pre-frame-canvas	a new page, a Peek or a site moving to another process before it draws: Arc's black (websites dark) or white, never Chromium's white or Chrome's grey
+feature	Leave site? on close	scenarios tab-leave-site,peek-leave-site,quit-leave-site,site-saves-on-close	a page with a beforeunload that asks, closed by the user: a tab asks "Leave site?" before it closes and Cancel keeps it, a Peek asks once it has closed and Cancel brings it back, as in Arc; quitting asks and Cancel stops the quit (#944); its beforeunload and unload run either way (#705)

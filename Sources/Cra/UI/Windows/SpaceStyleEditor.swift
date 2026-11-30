@@ -16,8 +16,16 @@ struct SpaceStyleEditor: View {
     @State private var theme: SpaceTheme
     @State private var pad: PadState
     let onChange: (SpaceTheme) -> Void
+    /// In its own panel over the window the card is see-through, over a blur of the page behind it that the panel
+    /// puts under it (ThemeEditorCard, #942); inline in the Edit Space sheet it is the theme alone.
+    let blursBehind: Bool
+    /// Told whether the card is light, as it opens and as the sun and moon change it, for the blur under it.
+    var onLightCard: (Bool) -> Void = { _ in }
 
-    init(theme: SpaceTheme, onChange: @escaping (SpaceTheme) -> Void) {
+    init(theme: SpaceTheme, blursBehind: Bool = false, onLightCard: @escaping (Bool) -> Void = { _ in },
+         onChange: @escaping (SpaceTheme) -> Void) {
+        self.blursBehind = blursBehind
+        self.onLightCard = onLightCard
         _theme = State(initialValue: theme)
         // A one-colour theme stores its colour twice (a flat fill): one handle on the pad.
         let key = theme.key ?? (theme.solid || Set(theme.colors).count == 1 ? Array(theme.colors.prefix(1)) : theme.colors)
@@ -78,12 +86,16 @@ struct SpaceStyleEditor: View {
         // near-white tint of it on Light, where Arc's controls turn black at the same opacities (offline
         // Arc 1.172, 17 Nov 2026: navy card 237/241/246, red 253/237/238; #455). Auto follows macOS.
         .background(
+            // Over the panel's blur, at the opacity that leaves as much of the page showing as Arc's (#942).
             ZStack {
                 SpaceBackground(palette: theme.palette)
                 lightCard ? Color.white.opacity(0.92) : Color.black.opacity(0.58)
             }
+            .opacity(blursBehind ? ThemeEditorCard.tint : 1)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         )
+        .onAppear { onLightCard(lightCard) }
+        .onChange(of: lightCard) { _, light in onLightCard(light) }
         .environment(\.colorScheme, lightCard ? .light : .dark)
         .environment(\.editorInk, lightCard ? .black : .white)
         // Opening the editor leaves the theme as it is; the first change rebuilds it from the pad.

@@ -1,0 +1,37 @@
+# promise: #942
+# GitHub #942: a Chinese page (lang="zh-CN", as jd.com's) has "Translate to English" in its
+# right-click menu, after Cast…, as in Arc (page-menu-no-reading-mode.scenario has it on an English
+# page: Arc's row is there whatever the page's language). Chromium adds it with a Google API key (release builds have one), so the run
+# sets a stand-in, as translate.scenario does. The sidebar's URL field shows Arc's translate line:
+# the field stays 36 pt, the address moves up to a 14 pt baseline in the secondary ink (60 % in dark
+# mode, 50 % in light), the line sits on a 30 pt baseline in 80 % ink and underlines only on hover
+# (#942's screenshots), and its popover hangs from the whole field.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+env GOOGLE_API_KEY=cra-scenario
+cra://open?url=${PAGE}/../translate-zh.html
+expect-log loaded 127\.0\.0\.1
+expect-log translate: offer zh-CN→en
+wait 1
+cra://debug?translate=line
+expect-log translate line: Translation Available
+cra://debug?translate=layout
+expect-log translate layout: height=36 address=14 line=30 addressInk=0\.[56] lineInk=0\.8 underline=hover$
+# The popover hangs from the whole field, as wide as it, as in Arc.
+cra://debug?translate=open
+expect-log translate anchor: url field$
+expect-log translate popover: Translate this page to English\? \| Options, Translate
+# The same press closes it.
+cra://debug?translate=open
+wait 1
+cra://debug?menuShown=next
+expect-log Cra menu shown: waiting
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":300,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":300,"button":"right","buttons":0,"clickCount":1}
+expect-log Cra menu shown: Back\|Forward\|Reload\|Save As…\|Print…\|Cast…\|Translate to English\|View Page Source\|Inspect$
+# An English page: no line, the field still 36 pt, the address back in the primary ink.
+cra://open?url=${PAGE}?n=article
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?translate=layout
+expect-log translate layout: height=36 address=[0-9.]+ line=- addressInk=(0\.92|1) lineInk=- underline=none$

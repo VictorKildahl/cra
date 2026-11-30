@@ -110,6 +110,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var dropLineSpec: SidebarListDrop.Line?
     /// The place the drag was last offered, for its tick (#883).
     var reorderHaptics = SidebarReorderHaptics<SidebarListDrop.Target>()
+    /// A tab rested on another tab's middle offers a split only after Arc's wait (#942).
+    var splitHold = SidebarSplitHold()
     private let topHairline = NSView()
     private let bottomHairline = NSView()
     private var hairlineState = (top: false, bottom: false)
@@ -801,8 +803,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
     }
 
-    /// The cards behind open folders (GitHub #971, Settings ▸ Tabs ▸ "Open folders on cards"): a shade lighter than the
-    /// sidebar with a hairline edge and a soft shadow, a folder open inside one on a card of its own. They move with the
+    /// The cards behind open folders (GitHub #971, Settings ▸ Tabs ▸ "Open folders on cards"): Dia's tab group card, a
+    /// faint fill with a hairline edge and no shadow, a folder open inside one on a card of its own. They move with the
     /// rows, and a card comes and goes with its folder opening and closing.
     private func updateFolderCards(animated: Bool, recolor: Bool) {
         let area = NSRect(x: CraMetrics.rowInset, y: 0, width: max(0, rowsWidth - 2 * CraMetrics.rowInset), height: 0)
@@ -849,23 +851,19 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
             layer.cornerRadius = card.cornerRadius
             layer.frame = frame
-            layer.shadowPath = CGPath(roundedRect: CGRect(origin: .zero, size: frame.size), cornerWidth: card.cornerRadius,
-                                      cornerHeight: card.cornerRadius, transform: nil)
             layer.opacity = 1
         }
         CATransaction.commit()
     }
 
-    /// Lighter than the sidebar as a selected tab is, much fainter: white over dark themes and light ones alike, with a
-    /// hairline edge and a shadow that lifts it a little (Dia's folder cards).
+    /// Dia 1.58.1's own colours for an open tab group (BoostBrowser_TabUI's asset catalog, measured on a running Dia
+    /// on 30 Nov 2026): TabGroupNeutralBackgroundEmphasized, white 12 % over a dark space and black 7 % over a light
+    /// one, edged with TabGroupSidebarStroke, white or black 10 %, 1 pt. No shadow: Dia's card lies flat.
     private static func paintCard(_ layer: CALayer, dark: Bool) {
-        layer.backgroundColor = NSColor.white.withAlphaComponent(dark ? 0.07 : 0.3).cgColor
-        layer.borderColor = (dark ? NSColor.white.withAlphaComponent(0.09) : NSColor.black.withAlphaComponent(0.06)).cgColor
+        layer.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)).cgColor
+        layer.borderColor = (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.1).cgColor
         layer.borderWidth = 1
-        layer.shadowColor = NSColor.black.cgColor
-        layer.shadowOpacity = dark ? 0.22 : 0.08
-        layer.shadowRadius = 4
-        layer.shadowOffset = CGSize(width: 0, height: dark ? 1.5 : 1)
+        layer.shadowOpacity = 0
     }
 
     /// cra://debug?folderCards=: each card as "<folder title> L<level> x,y wxh", top to bottom, with the rows' insets.
@@ -1041,25 +1039,38 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// Scenarios (cra://debug?reorder=<label>&drag=<id>&path=<row id>:<f>,…, #883): `itemID` dragged over
-    /// each row in turn, `f` of the way down it, offered the place there as `dragUpdated` does. Returns the
-    /// ticks that played and each place ("none" over its own place), or nil when the row isn't shown.
-    static func debugReorder(_ itemID: UUID, path: [(row: UUID, f: CGFloat)], ui: SidebarUIState) -> (ticks: Int, places: [String])? {
+    /// each row in turn, `f` of the way down it, offered the place there as `dragUpdated` does. The pointer
+    /// rests `hold` seconds at each step (on a clock of its own, offered again when the rest is over;
+    /// SidebarSplitHold's wait unless given, 0 for a pass that doesn't stop, #942). Returns the ticks that
+    /// played and each place it ended on ("none" over its own place), or nil when the row isn't shown.
+    static func debugReorder(_ itemID: UUID, path: [(row: UUID, f: CGFloat)], hold: TimeInterval = SidebarSplitHold.delay,
+                             ui: SidebarUIState) -> (ticks: Int, places: [String])? {
         for l in all.allObjects where l.ui === ui {
             guard let dragged = l.views[.item(itemID)], dragged.window != nil, !dragged.isHiddenOrHasHiddenAncestor else { continue }
             let before = SidebarReorderTick.count
             ui.draggingID = itemID
             l.reorderHaptics = .init()
+            l.splitHold = .init()
             var places: [String] = []
+            var clock = ProcessInfo.processInfo.systemUptime
             for step in path {
                 guard let row = l.views[.item(step.row)] else { places.append("no row"); continue }
                 let y = row.isFlipped ? row.bounds.height * step.f : row.bounds.height * (1 - step.f)
-                let drop = l.resolve(dragged: itemID, at: l.document.convert(NSPoint(x: row.bounds.midX, y: y), from: row))
+                let point = l.document.convert(NSPoint(x: row.bounds.midX, y: y), from: row)
+                var drop = l.resolve(dragged: itemID, at: point, now: clock)
                 l.offer(drop)
+                if hold > 0 {
+                    clock += hold
+                    drop = l.resolve(dragged: itemID, at: point, now: clock)
+                    l.offer(drop)
+                }
+                clock += 0.05
                 places.append(drop.target.map(debugPlace) ?? "none")
             }
             ui.listDrop = nil
             ui.draggingID = nil
             l.reorderHaptics = .init()
+            l.splitHold = .init()
             return (SidebarReorderTick.count - before, places)
         }
         return nil
@@ -1350,10 +1361,12 @@ final class SpaceListView: NSView, NSDraggingSource {
         hoverAt(nil)
         ui.draggingID = id
         reorderHaptics = .init()
+        splitHold = .init()
         let pb = NSPasteboardItem()
         if let data = try? JSONEncoder().encode(SidebarDragItem(id: id)) { pb.setData(data, forType: .craSidebarItem) }
         let item = NSDraggingItem(pasteboardWriter: pb)
-        item.setDraggingFrame(row.bounds, contents: dragImage(of: row))
+        // The row follows the pointer at its own size, as in Arc (#942).
+        item.setDraggingFrame(row.bounds, unscaled: dragImage(of: row))
         row.beginDraggingSession(with: [item], event: event, source: self)
         edgePager.start()
     }
@@ -1486,7 +1499,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             ui.draggingID = d.id
         }
         autoscroller.update()
-        if entered { reorderHaptics = .init() }
+        if entered { reorderHaptics = .init(); splitHold = .init() }
         guard let id = ui.draggingID, store.item(id) != nil else { return [] }
         let drop = resolve(dragged: id, at: document.convert(info.draggingLocation, from: nil))
         offer(drop)
@@ -1505,6 +1518,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     func dragExited() {
         autoscroller.stop()
+        splitHold = .init()
         _ = reorderHaptics.offer(nil)
         if ui.listDrop != nil { ui.listDrop = nil }
     }
@@ -1572,8 +1586,11 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// takes the item, a tab, pinned or not, makes a split in its place (the dragged tab goes on
     /// the side of the row it hovers), a split row takes a pane. A link (`SidebarListDrop.link`)
     /// combines with nothing: a tab's or split's middle takes nothing, a folder's middle takes it in
-    /// at the top (Arc 1.173.1, measured on a closed folder).
-    func resolve(dragged id: UUID, at p: CGPoint) -> SidebarListDrop {
+    /// at the top (Arc 1.173.1, measured on a closed folder). A tab's middle offers its split only once
+    /// the dragged tab has rested there for SidebarSplitHold's wait (`now`, system uptime); until then the
+    /// row's halves reorder, as in Arc (#942). AppKit sends draggingUpdated while the pointer rests, so the
+    /// split shows without a move.
+    func resolve(dragged id: UUID, at p: CGPoint, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> SidebarListDrop {
         guard let space = store.space(spaceID) else { return SidebarListDrop(draggedID: id) }
         let items = rows.filter { $0.itemID != nil }
         let group = ui.group(for: id, in: store)
@@ -1581,6 +1598,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         let combines = id != SidebarListDrop.link
         let half = CraMetrics.rowSpacing / 2
         var target: SidebarListDrop.Target?
+        var holding: UUID?
+        defer { if id != SidebarListDrop.link { _ = splitHold.over(holding, at: now) } }
 
         if let r = items.first(where: { p.y >= $0.frame.minY - half && p.y < $0.frame.maxY + half }),
            let rid = r.itemID, let parent = r.parent, let item = store.item(rid) {
@@ -1596,8 +1615,11 @@ final class SpaceListView: NSView, NSDraggingSource {
                 else { target = .into(rid) }
             } else if middle && isTab && item.isTab {
                 // Arc combines two tabs into a split wherever the target sits (#191), in the
-                // target's place: on a pinned tab it is a pinned split (#180).
-                target = .split(with: rid, leading: p.x < r.frame.midX)
+                // target's place: on a pinned tab it is a pinned split (#180). Only after a rest on
+                // the row (#942); passing over it reorders.
+                holding = rid
+                var hold = splitHold
+                target = hold.over(rid, at: now) ? .split(with: rid, leading: p.x < r.frame.midX) : (f < 0.5 ? before : after)
             } else if middle && isTab && item.isSplit {
                 // A full split takes no more (#498): Arc's four, or eight with more panes on.
                 target = item.children.count < store.splitPaneLimit ? .into(rid) : nil
@@ -1850,5 +1872,22 @@ enum SidebarReorderTick {
     static func play() {
         count += 1
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+    }
+}
+
+extension NSDraggingItem {
+    /// The drag image at `frame`, at its own size the whole drag (#942). setDraggingFrame(_:contents:)
+    /// makes the image the item's `.icon` component, which AppKit shrinks to 200 pt wide once the pointer
+    /// leaves the view the drag began in; a component of Cra's own key keeps its size (measured on macOS 26
+    /// with a 312 pt row: `.icon` 200 pt, two halves or one "row" component 312 pt).
+    func setDraggingFrame(_ frame: NSRect, unscaled image: NSImage) {
+        draggingFrame = frame
+        let size = frame.size
+        imageComponentsProvider = {
+            let c = NSDraggingImageComponent(key: NSDraggingItem.ImageComponentKey(SidebarDragImage.componentKey))
+            c.contents = image
+            c.frame = NSRect(origin: .zero, size: size)
+            return [c]
+        }
     }
 }

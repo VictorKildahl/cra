@@ -214,6 +214,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         PageWindowStart.install()
         PageHostWindows.install()
+        // A click on a page while another app is in front only brings Cra forward, as in Arc (#947).
+        PageFirstClickPatch.install()
         CraCEFRuntime.setStrayPageHandler { [weak self] url, profile in
             Task { @MainActor in
                 guard let self, !dropsStartUpPage(url) else { return }
@@ -1379,14 +1381,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         case "import":
             // Headless import (scripting): cra://import?source=arc&archive=1&settings=1, source any
-            // ImportSource id that reads from disk (arc, dia, yab, ardia, phi, crest, chrome, zen…).
+            // ImportSource id that reads from disk (arc, dia, yab, ardia, phi, crest, chrome, zen…), or
+            // source=bookmarks-file&file=<path> for a bookmarks .html file (#928).
             let source = ImportSource.allCases.first { $0.id == (q("source") ?? "arc") }
-            let plan = try? source.flatMap { $0.needsExportedFile ? nil : try $0.plan() }
+            let plan: ImportPlan?
+            if source?.kind == .bookmarksFile, let file = q("file") {
+                do { plan = try BookmarksFileImporter.read(URL(fileURLWithPath: file)).plan } catch {
+                    plan = nil
+                    NSLog("Cra: bookmarks file not imported: %@", error.localizedDescription)
+                }
+            } else {
+                plan = try? source.flatMap { $0.needsExportedFile ? nil : try $0.plan() }
+            }
             if let plan {
                 let r = store.apply(plan, includeArchive: q("archive") != "0", includeSettings: q("settings") != "0")
                 favicons.reset()
                 NSLog("Cra: imported %d spaces, %d tabs, %d folders, %d archived, %d of %d tabs copied", r.spaces, r.tabs, r.folders, r.archived,
                       r.report[.tabs].copied, r.report[.tabs].total)
+                // What was typed in the browser comes with its spaces, as in the import window (#809).
+                if let source, source.kind.keepsChromiumHistory {
+                    store.importTypedHistory(userData: source.dataDir, sources: r.historySources) { NSLog("Cra: imported %d typed addresses", $0) }
+                }
             }
         case "debug":
             var dict: [String: String] = [:]
@@ -2559,8 +2574,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // pageFirstMouse=<label>: whether the current tab's page takes the click that brings a background Cra window
-            // forward (acceptsFirstMouse). It does, as in Arc 1.174.3: a click on a link in a Cra window behind another
-            // app's opens the link and brings Cra forward in one go (#947).
+            // forward (acceptsFirstMouse). With another app in front it doesn't, as in Arc 1.174.3: that click only
+            // brings Cra forward (PageFirstClick, #947).
             if let label = dict["pageFirstMouse"] {
                 let b = main.currentBrowser
                 let root = b?.hostWindow.flatMap { EmbeddedPages.pageViews(of: $0)?.last ?? $0.contentView } ?? b?.containerView
@@ -3585,7 +3600,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // log "theme editor pad <n>: wheel=… key=…" (#632).
             if let step = dict["themeEditor"] {
                 let parts = step.split(separator: ":").map(String.init)
-                guard parts.count == 2, let v = Double(parts[1]) else { main.showSpaceStyleEditor(space: store.focusedSpace); return }
+                // themeEditor=at:<y>: opened by a click <y> pt below the window's top (#942).
+                if parts.count == 2, parts[0] == "at", let y = Double(parts[1]), let w = main.window {
+                    main.showSpaceStyleEditor(space: store.focusedSpace, click: NSPoint(x: w.frame.minX + 20, y: w.frame.maxY - y))
+                    return
+                }
+                guard parts.count == 2, let v = Double(parts[1]) else { main.showSpaceStyleEditor(space: store.focusedSpace, click: nil); return }
                 let before = SpaceStyleTick.count
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: [parts[0]: v])
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -3622,8 +3642,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("row point: \(Int(p.x)) \(Int(p.y))")
                 return
             }
-            // reorder=<label>&drag=<id>&path=<row id>:<f>,…: the row dragged over each row f of the way down,
-            // as a drag would; "reorder <label>: ticks=<n> places=<…>" (#883).
+            // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>]: the row dragged over each row f of the way
+            // down, as a drag would, resting `hold` seconds at each (Arc's split wait unless given; 0 passes over
+            // without stopping, #942); "reorder <label>: ticks=<n> places=<…>" (#883).
             if let label = dict["reorder"] {
                 let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID, f: CGFloat)? in
                     let parts = step.split(separator: ":")
@@ -3631,7 +3652,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     return (id, CGFloat(f))
                 }
                 guard let id = dict["drag"].flatMap(UUID.init(uuidString:)),
-                      let r = SpaceListView.debugReorder(id, path: path, ui: main.sidebarUI) else {
+                      let r = SpaceListView.debugReorder(id, path: path, hold: dict["hold"].flatMap(Double.init) ?? SidebarSplitHold.delay,
+                                                         ui: main.sidebarUI) else {
                     CraLog.note("reorder \(label): no row"); return
                 }
                 CraLog.note("reorder \(label): ticks=\(r.ticks) places=\(r.places.joined(separator: ","))")
@@ -3789,6 +3811,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 main.debugSpaceSwipe(dx: g[0], steps: Int(g[1]), stall: Int(dict["releaseStall"] ?? "") ?? 0)
                 return
             }
+            // libraryReveal=<reveal>: the Library held that far in from a docked sidebar, and where it, the space's
+            // content and the rail are; libraryReveal=lift lets go (#942). swipeTicks=<label>: the sidebar swipes'
+            // trackpad ticks so far.
+            if let r = dict["libraryReveal"] {
+                main.debugLibraryReveal(CGFloat(Double(r) ?? 0), lift: r == "lift")
+                return
+            }
+            if let label = dict["swipeTicks"] { CraLog.note("swipe ticks \(label): \(SidebarSwipeTick.count)"); return }
             // hiddenLibraryReveal=<0…1>: the Library held that far in from a hidden sidebar, and where
             // it, the page and the floating sidebar are; hiddenLibraryReveal=lift lets go.
             if let r = dict["hiddenLibraryReveal"] {
@@ -3987,6 +4017,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let n = dict["blankMoveTo"].flatMap(Int.init) {
                 guard main.isBlank, store.spaceOrder.indices.contains(n - 1) else { CraLog.note("blankMoveTo: no Blank Window or space \(n)"); return }
                 moveBlankWindow(main, toSpace: store.spaceOrder[n - 1])
+                return
+            }
+            // dialogLook=<label>: shows the Quit sheet over the front window, logs the colours it took and takes it down
+            // again (hold=1 leaves it up). #990: Arc's light sheet in Light mode, its dark one in Dark.
+            if let label = dict["dialogLook"] {
+                guard let window = main.window else { CraLog.note("dialog look \(label): no window"); return }
+                let dialog = AppDialog(title: "Quit Cra?", actions: [DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)],
+                                       icon: .application, buttonSpacing: 45.5)
+                dialog.present(over: window) { _ in }
+                CraLog.note("dialog look \(label): \(dialog.debugLook)")
+                if dict["hold"] != "1" { dialog.close() }
                 return
             }
             // answerDialog=<button>: presses that button of the open dialog sheet and logs its title and

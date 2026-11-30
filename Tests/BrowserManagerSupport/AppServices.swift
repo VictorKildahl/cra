@@ -149,6 +149,9 @@ enum TestRoot { case today }
     /// The slots asked for, in order, each answered with `linkSlot` (nil: where new tabs go).
     var linkSlotRequests: [(source: UUID, afterEarlierLinks: Bool)] = []
     var linkSlot: LinkSlot?
+    /// Settings ▸ Links ▸ "Group links you ⌘-click" (#999) is off in these tests: no link is grouped.
+    func linkGroupSlot(for source: UUID) -> LinkSlot? { nil }
+
     func linkTabSlot(below source: UUID, afterEarlierLinks: Bool) -> LinkSlot? {
         linkSlotRequests.append((source, afterEarlierLinks))
         return linkSlot

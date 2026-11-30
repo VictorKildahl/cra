@@ -9,36 +9,34 @@
 #   resources/AppIcon-Original.icon  Original, a picked icon the app hands the Dock as a picture: its tile
 #                                    (resources/app-icons/original.png, 512 px on the grid) and the iPhone's alternate
 #                                    icon AppIcon-Original with its 512 px preview, square and opaque.
-# Run it after changing either icon. Needs Xcode 26 or later (Icon Composer's ictool).
+# Every picture is the icon as macOS draws it in the Dock, glass shine included (scripts/render-icon-as-macos.sh);
+# Icon Composer's ictool draws the same file flatter (Victor, 30 Nov 2026). Run it after changing either icon.
 #   scripts/render-app-icon-preview.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ICTOOL="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"
-[ -x "$ICTOOL" ] || { echo "render-app-icon-preview.sh: no ictool at $ICTOOL (Xcode 26's Icon Composer)" >&2; exit 1; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 CATALOG=iOS/Cra/Resources/Assets.xcassets
 
-# mac_tile <icon> <png>: Icon Composer's Default macOS rendering, 512 px with the tile 412 px and centred.
+# mac_tile <icon> <png>: 512 px, the tile 412 px and centred, as macOS draws it on its grid.
 mac_tile() {
-  "$ICTOOL" "$PWD/$1" --export-image --output-file "$TMP/full.png" --platform macOS --rendition Default \
-    --width 1024 --height 1024 --scale 1 >/dev/null
-  sips -z 412 412 "$TMP/full.png" --out "$TMP/tile.png" >/dev/null
-  sips -p 512 512 "$TMP/tile.png" --out "$2" >/dev/null
+  scripts/render-icon-as-macos.sh "$1" "$2" 512
   echo "$2"
 }
 
-# phone <icon> <png> <size>: the iOS rendering at <size> px. ictool cuts iOS's corners; the pickers and the Home
-# Screen cut their own, so the corners get the icon's own background (its top-to-bottom gradient, sand or grey) and
-# the alpha channel goes, as App Store Connect wants for every icon picture.
+# phone <icon> <png> <size>: the tile alone, square, at <size> px. macOS rounds the tile's corners; the iPhone's pickers
+# and Home Screen round their own, so the corners get the icon's own background (its top-to-bottom gradient, sand or
+# grey) and the alpha channel goes, as App Store Connect wants for every icon picture.
 phone() {
-  "$ICTOOL" "$PWD/$1" --export-image --output-file "$TMP/phone.png" --platform iOS --rendition Default \
-    --width 1024 --height 1024 --scale 1 >/dev/null
-  swift - "$TMP/phone.png" "$2" "$3" "$PWD/$1/icon.json" <<'SWIFT'
+  scripts/render-icon-as-macos.sh "$1" "$TMP/mac.png" 1024
+  swift - "$TMP/mac.png" "$2" "$3" "$PWD/$1/icon.json" <<'SWIFT'
 import AppKit
 let args = CommandLine.arguments
 let size = Int(args[3])!
+// The tile on Apple's grid: 824 of 1024 px from 100 px in.
 let image = NSImage(contentsOfFile: args[1])!.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+let scale = CGFloat(image.width) / 1024
+let tile = image.cropping(to: CGRect(x: 100 * scale, y: 100 * scale, width: 824 * scale, height: 824 * scale))!
 let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
                         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
 context.interpolationQuality = .high
@@ -50,7 +48,7 @@ let stops = ((icon["fill"] as? [String: Any])?["linear-gradient"] as? [String] ?
 }
 let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: (stops.count > 1 ? stops : stops + stops) as CFArray, locations: nil)!
 context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size), end: CGPoint(x: 0, y: 0), options: [])
-context.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+context.draw(tile, in: CGRect(x: 0, y: 0, width: size, height: size))
 try! NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
     .write(to: URL(fileURLWithPath: args[2]))
 SWIFT

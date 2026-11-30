@@ -12,10 +12,10 @@ import Foundation
 /// imported from (imported-browsers.json), never from a browser's folder Cra wasn't
 /// asked to read: macOS can keep Chrome's and Brave's folders from other apps, and
 /// reading them at launch showed "Data Access Blocked" on Cra's first launch (#757).
-/// For apps that install only into browsers they know (1Password, Bitwarden, Claude Code), Cra
-/// writes the manifest itself when the app is installed and no browser's was linked (#847, #920);
-/// Claude Code's only while Allow local agents to control Cra is on, and MCPServer links again
-/// when that changes; turned off, the connection Claude Code already had ends too.
+/// For apps that install only into browsers they know (1Password, Bitwarden, AdGuard, Claude Code),
+/// Cra writes the manifest itself when the app is installed and no browser's was linked (#847, #920,
+/// #1009); Claude Code's only while Allow local agents to control Cra is on, and MCPServer links
+/// again when that changes; turned off, the connection Claude Code already had ends too.
 enum NativeMessagingHosts {
     static func link(into profileRoot: URL) {
         let fm = FileManager.default
@@ -39,9 +39,9 @@ enum NativeMessagingHosts {
             }
         }
 
-        // Apps that install their manifest only into browsers they know (1Password, Bitwarden, Claude Code): with the app
-        // installed and no browser's manifest linked above, Cra writes it into its own folder and links that
-        // (KnownNativeHosts, #847). Claude Code's helper is looked for in this user's home folder, and only while
+        // Apps that install their manifest only into browsers they know (1Password, Bitwarden, AdGuard, Claude Code):
+        // with the app installed and no browser's manifest linked above, Cra writes it into its own folder and links
+        // that (KnownNativeHosts, #847). Claude Code's helper is looked for in this user's home folder, and only while
         // Settings ▸ Advanced ▸ Allow local agents to control Cra is on (MCPServer saves it); off, Cra's own copy goes
         // (its link went with the others above).
         let linked = Set((try? fm.contentsOfDirectory(atPath: dest.path)) ?? [])

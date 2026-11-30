@@ -1,7 +1,7 @@
 import Foundation
 
-/// Desktop apps whose browser extension reaches them through a native messaging host, and that install the host's
-/// manifest only into the browsers they know, never into Cra's profile. Cra links other browsers' manifests only for
+/// Desktop apps (1Password, Bitwarden, AdGuard) whose browser extension reaches them through a native messaging host,
+/// and that install the host's manifest only into the browsers they know, never into Cra's profile. Cra links other browsers' manifests only for
 /// the browsers the person imported from (reading Chrome's folder unasked set off macOS's "Data Access Blocked",
 /// #757), so someone who never imported had no 1Password connection: the extension found no host and fell back to
 /// signing in on the web (#847). For these apps Cra writes the manifest itself when the app's helper is installed,
@@ -58,6 +58,18 @@ public enum KnownNativeHosts {
             "chrome-extension://jbkfoedolllekgbhcbcoahefnbanhhlh/", "chrome-extension://ccnckbpmaceehanjmeomladnmlffdjgn/",
         ])
 
+    /// AdGuard for Mac, from the manifest AdGuard 2.20.3 writes for Chrome: its `adguard-nm` inside Adguard.app (the
+    /// installer always puts it in /Applications) and the Browser Assistant's three Chrome extensions. AdGuard writes it
+    /// only into the browsers on its own list, and Arc's into Chrome's folder, so after an import from Arc or with none
+    /// the Browser Assistant said "AdGuard is not installed or configured incorrectly" (#1009).
+    public static let adGuard = Host(
+        name: "com.adguard.browser_extension_host.nm", description: "AdGuard Native message connector",
+        paths: ["/Applications/Adguard.app/Contents/MacOS/adguard-nm"],
+        allowedOrigins: [
+            "chrome-extension://calilkfbhgibagenlbchfbiafnacldki/", "chrome-extension://hhaeiccdiaojoofohjiennalnphobkaf/",
+            "chrome-extension://fbohpolgemkbfphodcfgnpjcmedcjhpn/",
+        ])
+
     /// Claude Code, from the manifest it writes for Chrome, Brave, Arc, Edge, Chromium, Vivaldi and Opera (30 Nov
     /// 2026): its `chrome-native-host` script in `~/.claude/chrome`, and the Claude in Chrome extension. Without it the
     /// extension can't reach Claude Code (#920). Claude Code then works in the browser's pages, so only with local
@@ -67,7 +79,7 @@ public enum KnownNativeHosts {
         paths: ["~/.claude/chrome/chrome-native-host"],
         allowedOrigins: ["chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/"], needsLocalAgents: true)
 
-    public static let all: [Host] = [onePassword, bitwarden, claudeCode]
+    public static let all: [Host] = [onePassword, bitwarden, adGuard, claudeCode]
 
     /// The manifests Cra writes: each known host whose helper `exists`, unless `linked` (the file names already in
     /// Cra's NativeMessagingHosts folder: linked from a browser, or the person's own) has it, or it needs `localAgents`

@@ -13,8 +13,9 @@ import Foundation
 /// tick for the page it lands on, and a swipe that settles back where its last tick was says
 /// nothing more.
 ///
-/// Pages are counted from where the swipe began (0), + toward the next space; the Library is −1
-/// from the first space.
+/// Pages are counted from where the swipe began (0), + toward the next space. The Library before the
+/// first space counts as that space's page (LibrarySwipe.detentPage): Arc's swipe into it and out
+/// gives no tick (#942).
 public struct PageDetentHaptics: Sendable, Equatable {
     /// The page the last tick was for, or the swipe's starting page before any tick.
     public private(set) var page: Int

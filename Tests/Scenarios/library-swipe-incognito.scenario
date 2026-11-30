@@ -1,0 +1,31 @@
+# promise: #942
+# An incognito window swipes into its Library as Arc's does (#942), and that Library has Media, Downloads and Easels
+# only. Cra's incognito windows didn't swipe at all, and their Library listed every page.
+budget rss=800 stalls50=12
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=library-incognito
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/newIncognitoWindow
+wait 2
+cra://debug?swipe=30,25
+wait 1.5
+expect-log library slid in on [1-9][0-9]* frames
+# Held a little way back out: its rail has the three pages.
+cra://debug?libraryReveal=0.8
+expect-log library reveal 0\.80: library x=-[0-9]+ tabs x=0 scale=0\.920 alpha=0\.00 .* pages=media,downloads,easels wash x=0
+cra://debug?libraryReveal=lift
+wait 1.5
+expect-log library slid in on [1-9][0-9]* frames
+# Out again, to the window's one space; a swipe the other way finds no space of the normal windows to go to, and
+# the window still has its own Library before its space.
+cra://debug?swipe=-30,25
+wait 1.5
+expect-log library left in place
+cra://debug?swipe=-30,25
+wait 1.5
+cra://debug?libraryReveal=0.3
+expect-log library reveal 0\.30: .* pages=media,downloads,easels wash
+cra://debug?libraryReveal=lift
+wait 1.5
+expect-log library slid out on [1-9][0-9]* frames

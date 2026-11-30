@@ -213,7 +213,7 @@ struct AdvancedPane: View {
     }
 
     private var importDetail: String {
-        let names = ImportSource.allCases.filter { $0.kind != .safari && $0.isAvailable }.map(\.name)
+        let names = ImportSource.allCases.filter { !$0.kind.takesExportedFile && $0.isAvailable }.map(\.name)
         return names.isEmpty
             ? "Bring bookmarks, open tabs, passwords and sign-ins over from Safari."
             : "Bring spaces, tabs, folders, favorites, passwords, sign-ins and extensions over from \(names.joined(separator: ", ")), Safari and more."

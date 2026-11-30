@@ -17,6 +17,14 @@ struct ImportSource: Identifiable, Hashable {
         case zen
         /// Safari: only what Safari exports itself.
         case safari
+        /// A bookmarks .html file any browser exports (#928): its bookmarks only.
+        case bookmarksFile
+
+        /// Read from a file the person picks, not from the browser's folder.
+        var takesExportedFile: Bool { self == .safari || self == .bookmarksFile }
+
+        /// Its profiles keep a Chromium History under `dataDir`, whose typed addresses an import brings (#809).
+        var keepsChromiumHistory: Bool { [.arc, .dia, .yab, .ardia, .phi, .crest, .chromium].contains(self) }
     }
 
     let id: String
@@ -76,6 +84,9 @@ struct ImportSource: Identifiable, Hashable {
                      dataDir: support.appendingPathComponent("zen", isDirectory: true)),
         ImportSource(id: "safari", name: "Safari", bundleID: "com.apple.Safari", kind: .safari,
                      dataDir: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari", isDirectory: true)),
+        // Last: from any browser, the ones Cra doesn't list too, or one on another computer (#928).
+        ImportSource(id: "bookmarks-file", name: "Bookmarks File", bundleID: "", kind: .bookmarksFile,
+                     dataDir: FileManager.default.homeDirectoryForCurrentUser),
     ]
 
     /// Offered in the import list: its own folder is there. A browser someone already deleted is
@@ -91,13 +102,13 @@ struct ImportSource: Identifiable, Hashable {
     var otherBrowser: OtherBrowserData.Browser {
         let manifests = [.chromium, .arc, .dia, .phi].contains(kind) ? dataDir.appendingPathComponent("NativeMessagingHosts", isDirectory: true).path : nil
         return OtherBrowserData.Browser(id: id, folder: (ownFolder ?? dataDir).path, nativeMessagingHosts: manifests,
-                                        alwaysOffered: kind == .safari)
+                                        alwaysOffered: kind.takesExportedFile)
     }
 
     /// The picked browser's folder is there but macOS refuses to list it. Asked only about the
     /// browser the person picked: asking reads inside its folder (#757).
     var needsFullDiskAccess: Bool {
-        kind != .safari && Self.isAccessDenied(dataDir)
+        !kind.takesExportedFile && Self.isAccessDenied(dataDir)
     }
 
     static func isAccessDenied(_ dir: URL) -> Bool {
@@ -111,10 +122,10 @@ struct ImportSource: Identifiable, Hashable {
         }
     }
 
-    var isInstalled: Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil }
+    var isInstalled: Bool { !bundleID.isEmpty && NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil }
 
-    /// Safari's data arrives as an exported file instead of a plan read from disk.
-    var needsExportedFile: Bool { kind == .safari }
+    /// Safari's data and a bookmarks file arrive as a file instead of a plan read from disk.
+    var needsExportedFile: Bool { kind.takesExportedFile }
 
     func plan() throws -> ImportPlan {
         switch kind {
@@ -127,7 +138,7 @@ struct ImportSource: Identifiable, Hashable {
         case .chromium: return try ChromiumImporter.plan(browser: name, userData: dataDir)
         case .firefox: return try FirefoxImporter.plan(browser: name, root: dataDir)
         case .zen: return try ZenImporter.plan(root: dataDir)
-        case .safari: return ImportPlan(source: name)
+        case .safari, .bookmarksFile: return ImportPlan(source: name)
         }
     }
 
@@ -159,7 +170,7 @@ struct ImportSource: Identifiable, Hashable {
         switch kind {
         case .arc, .dia, .yab, .ardia, .phi, .crest, .chromium: return ChromiumImporter.topSites(userData: dataDir, limit: limit)
         case .firefox, .zen: return FirefoxImporter.topSites(root: dataDir, limit: limit)
-        case .safari: return []
+        case .safari, .bookmarksFile: return []
         }
     }
 
@@ -171,14 +182,17 @@ struct ImportSource: Identifiable, Hashable {
     func extensions() -> [ImportableExtension] {
         switch kind {
         case .arc, .dia, .yab, .ardia, .phi, .crest, .chromium: return ExtensionImporter.extensions(inUserData: dataDir)
-        case .firefox, .zen, .safari: return []
+        case .firefox, .zen, .safari, .bookmarksFile: return []
         }
     }
 
     /// The installed app's own icon, else a logo bundled in resources/browsers for a
     /// browser that may already be deleted (Dia bundles its browser logos).
     var icon: NSImage {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+        if kind == .bookmarksFile, let url = Bundle.main.url(forResource: "bookmarks-file", withExtension: "png", subdirectory: "browsers"),
+           let image = NSImage(contentsOf: url) { return image }
+        if kind == .bookmarksFile { return NSWorkspace.shared.icon(for: .html) }
+        if !bundleID.isEmpty, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
             return NSWorkspace.shared.icon(forFile: url.path)
         }
         if let url = Bundle.main.url(forResource: id, withExtension: "png", subdirectory: "browsers"),
@@ -197,7 +211,7 @@ extension ImportSource.Kind {
                                          databases: { ChromiumImporter.favicons(userData: dataDir, hosts: $0) })
         case .arc, .dia, .ardia, .phi, .crest, .chromium: return ImportFavicons.Stores(databases: { ChromiumImporter.favicons(userData: dataDir, hosts: $0) })
         case .firefox, .zen: return ImportFavicons.Stores(databases: { FirefoxImporter.favicons(root: dataDir, hosts: $0) })
-        case .safari: return ImportFavicons.Stores()
+        case .safari, .bookmarksFile: return ImportFavicons.Stores()
         }
     }
 }

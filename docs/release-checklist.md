@@ -542,6 +542,11 @@ built release app with a test profile. Note anything that fails in the release's
   landscape and pinch in: the page zooms both ways, as in Safari. iOS 27's WebKit zooms such pages anyway, so
   `testAPinchZoomsAPageThatForbidsZooming` passes there with or without `ignoresViewportScaleLimits`, and Xcode 27.2
   offers no iOS 18 simulator to see it fail.
+- **#1002, Page Zoom fills the screen:** on a TestFlight build on a real iPhone (an open iPhone Duo in landscape if
+  one is at hand), open apple.com, ⋯ › Display Options › Page Zoom − to 50 %: the page is laid out again wider and
+  fills the screen, as in Safari, not shrunk into part of it with white beside it. The simulators never showed the
+  shrink (WebKit zoomed the page back in there, so the stepper seemed to do nothing); `PageZoomTests` measures the
+  layout width instead.
 - **#504:** on a TestFlight build with the default-browser entitlement, Settings ▸ Set Cra as
   Default Browser opens Cra's page in iOS Settings with a "Default Browser App" row; picking Cra
   there makes a link tapped in Messages open in Cra. Settings ▸ Apps ▸ Default Apps ▸ Browser App

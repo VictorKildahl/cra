@@ -2,8 +2,9 @@
 # A site that writes its sign-in back as its page goes is still signed in after its tab closes. Discord takes its
 # token out of localStorage while it thinks DevTools are open (window.outerWidth - innerWidth > 160, which Cra's
 # sidebar is) and puts it back on beforeunload, so a close that skipped beforeunload signed it out (0.1.54). Closing a
-# tab with ⌘W runs the page's beforeunload and pagehide, as Chrome's does, and still never asks "Leave site?", as
-# Arc's never does: in the Default space, in a space on its own profile, and for a tab brought back with ⇧⌘T.
+# tab with ⌘W runs the page's beforeunload and pagehide, as Chrome's does: in the Default space, in a space on its
+# own profile, and for a tab brought back with ⇧⌘T. Pages that don't ask "Leave site?" close without a dialog (one
+# that does is asked, as in Arc: tab-leave-site, #944).
 budget rss=900 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
@@ -25,11 +26,11 @@ wait 2
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'again token=' + localStorage.getItem('token') + ' hid=' + localStorage.getItem('hid')"}
 expect-log Cra cdp Runtime.evaluate .*"value":"again token=back hid=back"
 
-# A page that also asks "Leave site?" (something in its cart, after a click in it): the tab closes without asking,
+# A page the user clicked in, whose beforeunload saves something and doesn't ask: the tab closes without a dialog,
 # and what the page wrote as it went is kept.
 cra://open?url=${PAGE}?n=cart
 wait 2
-cra://debug?cdp=Runtime.evaluate&params={"expression":"localStorage.removeItem('cart'); addEventListener('beforeunload', e => { e.preventDefault(); e.returnValue = ''; if (e.isTrusted) localStorage.setItem('cart', 'kept') }); 'cart=' + localStorage.getItem('cart')"}
+cra://debug?cdp=Runtime.evaluate&params={"expression":"localStorage.removeItem('cart'); addEventListener('beforeunload', e => { if (e.isTrusted) localStorage.setItem('cart', 'kept') }); 'cart=' + localStorage.getItem('cart')"}
 expect-log Cra cdp Runtime.evaluate .*"value":"cart=null"
 cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
 cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}

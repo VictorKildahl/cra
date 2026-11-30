@@ -18,10 +18,19 @@ final class SidebarView: NSView {
     var addressFrameOnScreen: NSRect? { topBar.addressFrameOnScreen }
     /// The URL field's "Translation Available" (screen rect), nil while it isn't shown (#310).
     var translateFrameOnScreen: NSRect? { topBar.translateFrameOnScreen }
+    /// Where Arc's translate popover hangs from the sidebar (#942): under the whole URL field, its body
+    /// as wide as the field (#942's screenshot: 236 pt from 1 pt in), not under the line.
+    var translatePopoverAnchorOnScreen: NSRect? {
+        guard topBar.translateFrameOnScreen != nil else { return nil }
+        return TranslateURLLine.popoverHangsFromField ? topBar.urlFieldFrameOnScreen : topBar.translateFrameOnScreen
+    }
+    var urlFieldFrameOnScreen: NSRect? { topBar.urlFieldFrameOnScreen }
     /// The URL field's "Pop-ups Blocked" (#357), on the translate line's place.
     var blockedPopupsFrameOnScreen: NSRect? { topBar.translateFrameOnScreen }
     /// Scenario hook (#310): what the URL field's translate line says, nil while it isn't shown.
     var debugTranslateLine: String? { topBar.debugTranslateLine }
+    var debugTranslateLayout: String? { topBar.debugTranslateLayout }
+    func debugTranslateHover(_ on: Bool) -> Bool { topBar.debugTranslateHover(on) }
     /// Scenario hooks (#226): the URL field as if the pointer were over the header, and a press on
     /// one of its buttons. nil while the toolbar has the address.
     func debugURLFieldHover(_ on: Bool) -> [ToolbarComposition.Item]? { topBar.debugURLFieldHover(on) }
@@ -430,9 +439,11 @@ final class SidebarView: NSView {
     }
 
     /// A swipe's reveal `r` (SidebarUIState.libraryReveal): the Library is the page before the
-    /// first space and the two slide side by side like space pages while the sidebar widens under
-    /// them (LibrarySwipe). Each keeps its own width, so neither lays out again as it moves. Once
-    /// the swipe has landed the window controller has set the page, and the column takes that state.
+    /// first space and slides in over the space's content while the sidebar widens under them
+    /// (LibrarySwipe). The content stays where it is and recedes, shrinking toward the Library's
+    /// width and fading, and shows only past the Library's edge, as Arc's does (#942). Each keeps
+    /// its own width, so neither lays out again as it moves. Once the swipe has landed the window
+    /// controller has set the page, and the column takes that state.
     private func applyLibraryReveal() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -440,6 +451,8 @@ final class SidebarView: NSView {
         guard let r = ui.libraryReveal else {
             layer?.masksToBounds = false
             tabs.setFrameOrigin(.zero)
+            recede(reveal: nil)
+            libraryHost?.railStretch = 0
             if let page = ui.libraryPage {
                 let host = libraryHost ?? makeLibraryHost(page)
                 host.page = page
@@ -467,12 +480,58 @@ final class SidebarView: NSView {
         // Neither page shows outside the column, under the card's inset.
         layer?.masksToBounds = true
         let base = ui.libraryRevealBase, library = ui.libraryRevealWidth
-        host.frame = NSRect(x: LibrarySwipe.libraryX(reveal: r, base: base, library: library), y: 0, width: library, height: bounds.height)
-        // Out to a hidden sidebar (base 0) no tab list follows the Library.
+        let x = LibrarySwipe.libraryX(reveal: r, base: base, library: library)
+        host.frame = NSRect(x: x, y: 0, width: library, height: bounds.height)
+        host.railStretch = LibrarySwipe.railStretch(reveal: r, base: base, library: library)
+        // Out to a hidden sidebar (base 0) there is no tab list under the Library.
         tabs.isHidden = base <= 0
         if base > 0 {
-            tabs.frame = NSRect(x: LibrarySwipe.spaceX(reveal: r, base: base, library: library), y: 0, width: base, height: bounds.height)
+            tabs.frame = NSRect(x: 0, y: 0, width: base, height: bounds.height)
+            recede(reveal: r, under: x + library, library: library)
         }
+    }
+
+    /// Clips the tab list's layer past the Library's edge while a swipe moves the Library over it.
+    private var recedeMask: CALayer?
+
+    /// The space's content under a Library `r` of the way in: shrunk toward the Library's width across and the
+    /// column's middle down, faded, and showing only right of the Library's edge `edge` (LibrarySwipe.contentScale,
+    /// contentAlpha, #942). nil puts it back as it was.
+    private func recede(reveal r: CGFloat?, under edge: CGFloat = 0, library: CGFloat = 0) {
+        guard let layer = tabs.layer else { return }
+        guard let r else {
+            layer.sublayerTransform = CATransform3DIdentity
+            layer.mask = nil
+            recedeMask = nil
+            return
+        }
+        let s = LibrarySwipe.contentScale(reveal: r)
+        let anchor = LibrarySwipe.contentAnchor(library: library, height: tabs.bounds.height)
+        // A sublayer transform works from the layer's middle (FolderPreview): about the anchor from there.
+        let a = CGPoint(x: anchor.x - tabs.bounds.midX, y: anchor.y - tabs.bounds.midY)
+        layer.sublayerTransform = CATransform3DConcat(CATransform3DMakeScale(s, s, 1),
+                                                      CATransform3DMakeTranslation((1 - s) * a.x, (1 - s) * a.y, 0))
+        tabs.alphaValue = LibrarySwipe.contentAlpha(reveal: r)
+        let mask = recedeMask ?? CALayer()
+        mask.backgroundColor = NSColor.black.cgColor
+        let h = tabs.bounds.height
+        // Past the Library's edge, and wide enough for content that shrinks toward a point past the column's.
+        mask.frame = NSRect(x: edge, y: -h, width: 2 * max(library, tabs.bounds.width), height: h * 3)
+        recedeMask = mask
+        if layer.mask !== mask { layer.mask = mask }
+    }
+
+    /// Scenarios (#942): where a swipe has the Library and the space's content, as a debug hook holds it.
+    func debugLibraryReveal() -> String {
+        guard let r = ui.libraryReveal else { return "none" }
+        let t = tabs.layer.map { CATransform3DGetAffineTransform($0.sublayerTransform) } ?? .identity
+        let host = libraryHost
+        // Where the content shows its point (26, 100), a row's corner: through the layer's own transform.
+        let p = CGPoint(x: 26 - tabs.bounds.midX, y: 100 - tabs.bounds.midY).applying(t)
+        return String(format: "reveal %.2f: library x=%d tabs x=%d scale=%.3f alpha=%.2f clip=%d row=(%.1f,%.1f) %@",
+                      Double(r), Int((host?.frame.minX ?? 0).rounded()), Int(tabs.frame.minX.rounded()), Double(t.a),
+                      Double(tabs.alphaValue), Int((recedeMask?.frame.minX ?? -1).rounded()),
+                      Double(p.x + tabs.bounds.midX), Double(p.y + tabs.bounds.midY), host?.railReadout ?? "no library")
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -617,11 +676,19 @@ final class SidebarTopBarView: NSView {
 
     var preferredHeight: CGFloat { CraMetrics.titleAreaHeight + (compact ? 2 + pill.height + 8 : 0) }
 
+    var urlFieldFrameOnScreen: NSRect? {
+        guard !pill.isHiddenOrHasHiddenAncestor, let window else { return nil }
+        return window.convertToScreen(pill.convert(pill.bounds, to: nil))
+    }
     var translateFrameOnScreen: NSRect? {
         guard !pill.isHiddenOrHasHiddenAncestor, let window, let f = pill.translateFrame else { return nil }
         return window.convertToScreen(pill.convert(f, to: nil))
     }
     var debugTranslateLine: String? { pill.isHidden ? nil : pill.translateTitle }
+    /// Scenario readouts (#942): the field's layout with its translate line, and whether the line underlines
+    /// when hovered.
+    var debugTranslateLayout: String? { pill.isHidden ? nil : pill.debugTranslateLayout }
+    func debugTranslateHover(_ on: Bool) -> Bool { pill.debugTranslateHover(on) }
 
     init(store: SidebarStore, ui: SidebarUIState, actions: SidebarActions) {
         self.store = store
@@ -767,7 +834,7 @@ final class SidebarTopBarView: NSView {
             // page's next navigation.
             let popups = tab.map { ui.navState(for: $0.id).blockedPopups } ?? 0
             let line = popups > 0 ? BlockedPopups.buttonTitle(count: popups)
-                : translation?.offersTranslation == true ? (narrowWidth ? "Translate" : "Translation Available") : nil
+                : translation?.urlLine(narrow: narrowWidth)
             pill.pinsProfile = profile
             pill.show(text: text, url: url, hasTab: tab != nil, colors: colors, active: active,
                       pinned: pinned, protectedMedia: tab.flatMap { ui.navState(for: $0.id).protectedMedia },
@@ -779,7 +846,9 @@ final class SidebarTopBarView: NSView {
             pill.onTranslate = { [weak self] in
                 guard let self, let tabID else { return }
                 if popups > 0 { self.actions.showBlockedPopups(tabID, self.translateFrameOnScreen) }
-                else { self.actions.showTranslate(tabID, self.translateFrameOnScreen) }
+                else {
+                    self.actions.showTranslate(tabID, TranslateURLLine.popoverHangsFromField ? self.urlFieldFrameOnScreen : self.translateFrameOnScreen)
+                }
             }
         }
         needsLayout = true
@@ -1032,15 +1101,25 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
-    /// Arc's "Translation Available" under the address (#310): a second line in the field, the
-    /// address's left edge, 17 pt tall, opening the translate popover. Arc 1.17x AX (10 Nov): the
-    /// address at 6 pt from the field's top, the line at 23 pt, the tab list 2 pt under it.
+    /// Arc's "Translation Available" under the address (#310), "Translated" once translated (#942): a
+    /// second line in the field at the address's left edge, opening the translate popover. The field stays
+    /// 36 pt tall; the address moves up and dims (CraCore's TranslateURLLine, from #942's screenshots).
     private let translateLine = TranslateLineButton()
     var onTranslate: () -> Void = {}
     var translateTitle: String? { translateLine.isHidden ? nil : translateLine.title }
     var translateFrame: NSRect? { translateLine.isHidden ? nil : translateLine.frame }
-    /// 36 pt, or 42 with the translate line.
-    var height: CGFloat { translateLine.isHidden ? 36 : 42 }
+    /// Scenario readout (#942): the field's height, the address's and the line's baselines from its top,
+    /// and their inks' alpha.
+    var debugTranslateLayout: String {
+        layoutSubtreeIfNeeded()
+        let fmt = { (v: CGFloat) in String(format: "%g", Double(v)) }
+        let address = label.frame.minY + label.firstBaselineOffsetFromTop
+        let line = translateLine.isHidden ? "-" : fmt(translateLine.frame.minY + translateLine.baselineFromTop)
+        return "height=\(fmt(bounds.height)) address=\(fmt(address)) line=\(line) "
+            + "addressInk=\(fmt(label.textColor?.alphaComponent ?? 0)) lineInk=\(translateLine.isHidden ? "-" : fmt(translateLine.ink.alphaComponent))"
+    }
+    var height: CGFloat { CGFloat(TranslateURLLine.fieldHeight) }
+    func debugTranslateHover(_ on: Bool) -> Bool { translateLine.debugHover(on) }
 
     func show(text: String, url: String, hasTab: Bool, colors: SidebarColors, active: Bool,
               pinned: [(String, String, NSImage?)], protectedMedia: String? = nil, translate: String? = nil,
@@ -1056,14 +1135,14 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         self.protectedMedia = protectedMedia
         translateLine.isHidden = translate == nil
         translateLine.title = translate ?? ""
-        translateLine.tint = colors.textSecondary
-        translateLine.hoverTint = colors.textPrimary
+        translateLine.ink = colors.textPrimary.withAlphaComponent(CGFloat(TranslateURLLine.lineInk))
         translateLine.action = { [weak self] in self?.onTranslate() }
         self.colors = colors
         self.hasTab = hasTab
         tip.text = url
         label.stringValue = text
-        label.textColor = hasTab ? colors.textPrimary : colors.textTertiary
+        // With the translate line the address takes the field's secondary ink (Arc, #942).
+        label.textColor = !hasTab ? colors.textTertiary : translate != nil && TranslateURLLine.addressIsSecondary ? colors.textSecondary : colors.textPrimary
         model = (pinned, active)
         refreshAccessories(animated: false)
         refreshFill()
@@ -1151,13 +1230,13 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         }
         let x: CGFloat = 12
         let lh = label.intrinsicContentSize.height
-        let labelY = translateLine.isHidden ? (h - lh) / 2 : 6 + (18 - lh) / 2
+        let labelY = translateLine.isHidden ? (h - lh) / 2 : CGFloat(TranslateURLLine.addressBaseline) - label.firstBaselineOffsetFromTop
         label.frame = NSRect(x: x - SidebarText.inset, y: labelY, width: max(0, right - x) + 2 * SidebarText.inset, height: lh)
         tip.frame = NSRect(x: 0, y: 0, width: right, height: h)
         field?.frame = label.frame
         if !translateLine.isHidden {
             let tw = min(translateLine.fittingWidth, max(0, right - x))
-            translateLine.frame = NSRect(x: x, y: 23, width: tw, height: 17)
+            translateLine.frame = NSRect(x: x, y: CGFloat(TranslateURLLine.lineBaseline) - translateLine.baselineFromTop, width: tw, height: 17)
         }
     }
 
@@ -1274,26 +1353,32 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     }
 }
 
-/// The URL field's "Translation Available" line (#310): plain text in the field's secondary ink,
-/// the primary on hover, that opens Arc's translate popover. Arc's AX frame is 122 × 17 pt, the
-/// width of the title in 12 pt.
+/// The URL field's "Translation Available" line (#310): plain text, Arc's 80 % ink, underlined while
+/// the pointer is on it (#942's screenshots), that opens Arc's translate popover. Arc's AX frame is
+/// 122 × 17 pt, the width of the title in 12 pt.
 final class TranslateLineButton: NSView {
     var action: () -> Void = {}
     private let label = NSTextField.sidebarLabel(size: 12)
-    var tint = NSColor.secondaryLabelColor { didSet { refresh() } }
-    var hoverTint = NSColor.labelColor { didSet { refresh() } }
+    var ink = NSColor.labelColor { didSet { refresh() } }
     private var hovering = false { didSet { refresh() } }
+    private var text = ""
     var title: String {
-        get { label.stringValue }
+        get { text }
         set {
-            label.stringValue = newValue
+            text = newValue
             setAccessibilityLabel(newValue)
+            refresh()
             needsLayout = true
         }
     }
+    /// The text's baseline from the button's top.
+    var baselineFromTop: CGFloat {
+        let h = label.intrinsicContentSize.height
+        return (17 - h) / 2 + label.firstBaselineOffsetFromTop
+    }
     /// The title's own width (Arc's button is as wide as its text).
     var fittingWidth: CGFloat {
-        ceil((label.stringValue as NSString).size(withAttributes: [.font: label.font ?? .systemFont(ofSize: 12)]).width) + 1
+        ceil((text as NSString).size(withAttributes: [.font: label.font ?? .systemFont(ofSize: 12)]).width) + 1
     }
 
     override init(frame: NSRect) {
@@ -1310,7 +1395,20 @@ final class TranslateLineButton: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
-    private func refresh() { label.textColor = hovering ? hoverTint : tint }
+    private func refresh() {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        var attributes: [NSAttributedString.Key: Any] = [.font: label.font ?? NSFont.systemFont(ofSize: 12), .foregroundColor: ink,
+                                                         .paragraphStyle: paragraph]
+        if TranslateURLLine.underlined(hovering: hovering) { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        label.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
+    }
+    /// Scenario hook (#942): the line as hovered or not.
+    func debugHover(_ on: Bool) -> Bool {
+        hovering = on
+        let shown = label.attributedStringValue
+        return shown.length > 0 && shown.attribute(.underlineStyle, at: 0, effectiveRange: nil) != nil
+    }
 
     override func layout() {
         super.layout()

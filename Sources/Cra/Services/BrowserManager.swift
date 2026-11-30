@@ -283,6 +283,27 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func runtime(for tabID: UUID) -> TabRuntime? { runtimes[tabID] }
 
+    /// Pages asked whether their tab may close ("Leave site?", #944), by tab.
+    private var closeQuestions: [UUID: PageCloseAsk] = [:]
+
+    enum CloseQuestionStart { case asking, alreadyAsking, noPage }
+
+    /// The user closes tab `id`: its page's beforeunload runs first, as Chrome's and Arc's ⌘W (PageCloseAsk). `done`
+    /// says how it went; on `.closed` the page is already gone (Leave, or nothing to ask), on `.forced` it still has
+    /// to be released. A tab without a page here, or one already being asked, isn't asked again.
+    func askBeforeClosing(_ id: UUID, done: @escaping (PageCloseAsk.Outcome) -> Void) -> CloseQuestionStart {
+        guard closeQuestions[id] == nil else { return .alreadyAsking }
+        guard let rt = runtimes[id] else { return .noPage }
+        let ask = PageCloseAsk(browser: rt.browser) { [weak self] outcome in
+            self?.closeQuestions[id] = nil
+            self?.log(id, "close asked: \(outcome.rawValue)")
+            done(outcome)
+        }
+        closeQuestions[id] = ask
+        ask.start()
+        return .asking
+    }
+
     /// A shown page that is not in its pane: show placed it before the window had made the
     /// pane's card. A link opened in a new tab is shown from inside the page's pop-up request,
     /// before the window lays out the tab, and its page waited outside the card for good: the
@@ -2285,7 +2306,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // the top. With "Open background tabs below the current tab" on, one behind the page goes
         // after the tabs `source` opened before (#532). Back on the new tab, with no page behind,
         // closes it and shows `source` again (#273).
-        let slot = source.flatMap {
+        // With Settings ▸ Links ▸ "Group links you ⌘-click" on, a link opened behind the page goes into a group with
+        // the tab it came from (LinkGroupFolder, after Dia).
+        let grouped = background && !standalone ? source.flatMap { store.linkGroupSlot(for: $0) } : nil
+        let slot = grouped ?? source.flatMap {
             store.linkTabSlot(below: $0, afterEarlierLinks: afterEarlierLinks ?? (background && store.settings.backgroundTabsBelowCurrent))
         }
         let tab = store.createTab(url: url, in: sourceSpace, select: !background,
@@ -2340,8 +2364,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         // A ⌘-click or middle click goes where new tabs go, or with "Open background tabs below the
         // current tab" on right below `source`, after the tabs it opened before (#532).
-        let slot = background && store.settings.backgroundTabsBelowCurrent
-            ? source.flatMap { store.linkTabSlot(below: $0, afterEarlierLinks: true) } : nil
+        // Grouped with the tab it came from first, with Settings ▸ Links ▸ "Group links you ⌘-click" on (LinkGroupFolder).
+        let grouped = background && !standalone ? source.flatMap { store.linkGroupSlot(for: $0) } : nil
+        let slot = grouped ?? (background && store.settings.backgroundTabsBelowCurrent
+            ? source.flatMap { store.linkTabSlot(below: $0, afterEarlierLinks: true) } : nil)
         let tab = store.createTab(url: url, in: sourceSpace, select: !background, parent: slot?.parent, index: slot?.index,
                                   window: windowID, referrer: source)
         if !standalone {
@@ -2875,6 +2901,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         _ = release(id)
         delegate?.browserManagerDidUpdate(id)
         delegate?.browserManagerPageWindowsChanged(focus: false)
+        // Its tab was being closed and the page let it (#944): whoever asked closes the tab.
+        if let ask = closeQuestions.removeValue(forKey: id) { ask.pageClosed(); return }
         // window.close() (a sign-in or payment popup finishing): the tab goes, like Chrome.
         if browser.closedByPage { log(id, "closed by its page"); delegate?.browserManagerPageClosedTab(id) }
     }

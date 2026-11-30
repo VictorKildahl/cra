@@ -29,7 +29,7 @@ cra://debug?peekSwipe=hold&fingers=right&points=100&lift=0
 expect-log peek swipe hold: state=tracking progress=1\.00 look=picturing
 wait 0.5
 cra://debug?peekSwipeLook=held
-expect-log peek swipe held: state=tracking progress=1\.00 look=following scale=0\.972 dx=\+[0-9.]+ dy=[-+]0\.0 column=-[0-9.]+,-[0-9.]+ card=hidden open=1
+expect-log peek swipe held: state=tracking progress=1\.00 look=following scale=0\.964 dx=\+[0-9.]+ dy=[-+]0\.0 column=-[0-9.]+,-[0-9.]+ card=hidden open=1
 
 # Swung back left past the start: it grows, slid left, the buttons moved right and up.
 cra://debug?peekSwipe=back&fingers=left&points=150&begin=0&lift=0

@@ -1,0 +1,14 @@
+# promise: #942
+# The theme editor grows and fades in from where it was opened, on Arc's spring, with the page behind it blurred
+# under its card (ThemeEditorReveal, ThemeEditorCard, #942). It appeared at once, and its card hid the page.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=theme-reveal
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+# Opened by a click 300 pt below the window's top: from the panel's leading edge at that height.
+cra://debug?themeEditor=at:300
+expect-log theme editor opens from \(0, 300\) of its 382 × 534 pt panel: scale 0\.00 and opacity 0\.00 to 1 on a 0\.34 s spring \(damping 0\.78\), card over the page blurred \(hudWindow, behind the window\) at 0\.42
+wait 1
+cra://debug?themeEditor=1
+expect-log theme editor opens from \(0, 264\) of its
