@@ -74,7 +74,8 @@ final class DownloadHistory {
         if l.sampleAt == .distantPast {
             (l.sampleBytes, l.sampleAt) = (received, now)
         } else if let speed = DownloadRow.speed(fromBytes: l.sampleBytes, at: l.sampleAt, toBytes: received, at: now) {
-            l.bytesPerSecond = speed
+            // Steadied, so the time left counts down rather than jumping with each sample (#898).
+            l.bytesPerSecond = DownloadRow.smoothed(l.bytesPerSecond, speed)
             (l.sampleBytes, l.sampleAt) = (received, now)
         }
         l.updated = now

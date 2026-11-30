@@ -8,7 +8,7 @@ budget rss=600 stalls50=5
 cra://open?url=${TRICKLE}/trickle.bin
 wait 2
 cra://debug?downloadState=started
-expect-log download state started: running=true progress=0.007 rows=\["66 KB of 10 MB
+expect-log download state started: running=true progress=0.007 rows=\["0\.1/10\.0 MB
 cra://debug?download=pause
 expect-log download control: pause
 wait 1
@@ -18,7 +18,7 @@ cra://debug?download=resume
 expect-log download control: resume
 wait 1
 cra://debug?downloadState=resumed
-expect-log download state resumed: running=true progress=0.007 rows=\["66 KB of 10 MB
+expect-log download state resumed: running=true progress=0.007 rows=\["0\.1/10\.0 MB
 cra://debug?download=cancel
 expect-log download control: cancel
 wait 1

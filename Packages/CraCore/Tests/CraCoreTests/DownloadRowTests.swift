@@ -6,10 +6,26 @@ import Testing
 struct DownloadRowTests {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    @Test func runningShowsProgressAndSpeed() {
-        let s = DownloadRow.subtitle(.downloading(received: 3_000_000, total: 10_000_000, bytesPerSecond: 1_500_000), now: now)
-        #expect(s == "3 MB of 10 MB — 1.5 MB/s")
+    /// Arc 1.174.3's line while a download runs: both sizes in the total's unit and the time left, "4,7/24,0 MB · 12s"
+    /// (a 24 MB file at 2 MB/s, read every 1.2 s: 12, 11, 9, 6, 5, 4, 2, 1 s left). Cra wrote the speed (#898).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/898"))
+    func runningShowsProgressAndTimeLeft() {
+        #expect(DownloadRow.subtitle(.downloading(received: 4_700_000, total: 24_000_000, bytesPerSecond: 1_600_000), now: now) == "4.7/24.0 MB · 13s")
+        #expect(DownloadRow.subtitle(.downloading(received: 66_000, total: 10_000_000, bytesPerSecond: nil), now: now) == "0.1/10.0 MB")
         #expect(DownloadRow.subtitle(.downloading(received: 3_000_000, total: -1, bytesPerSecond: nil), now: now) == "3 MB")
+        #expect(DownloadRow.subtitle(.downloading(received: 500, total: 900, bytesPerSecond: 100), now: now) == "500/900 bytes · 4s")
+        #expect(DownloadRow.subtitle(.downloading(received: 1_000_000, total: 1_540_000_000, bytesPerSecond: 10_000_000), now: now) == "0.0/1.5 GB · 2m 34s")
+    }
+
+    /// The time left never reads 0 while bytes are still to come, and the speed is steadied between samples.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/898"))
+    func timeLeftCountsDownSteadily() {
+        #expect(DownloadRow.remaining(0.2) == "1s")
+        #expect(DownloadRow.remaining(60) == "1m")
+        #expect(DownloadRow.remaining(3_725) == "1h 2m")
+        #expect(DownloadRow.smoothed(nil, 2_000_000) == 2_000_000)
+        // One slow sample moves a steady 2 MB/s only part of the way.
+        #expect(DownloadRow.smoothed(2_000_000, 500_000) == 1_550_000)
     }
 
     @Test func failedAndCancelled() {

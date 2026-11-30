@@ -448,7 +448,7 @@
 #272   Packages/CraCore/Tests/CraCoreTests/DownloadMenuTests.swift::pausedRow  0f88d238b375
 #272   Packages/CraCore/Tests/CraCoreTests/DownloadMenuTests.swift::quitAsksAboutDownloads  45f0307fd85b
 #272   Packages/CraCore/Tests/CraCoreTests/DownloadMenuTests.swift::ringProgress  568bb7e6e5d7
-#272   Tests/Scenarios/download-actions.scenario  715b4e41506a
+#272   Tests/Scenarios/download-actions.scenario  401d9c353a4e
 #273   Packages/CraCore/Tests/CraCoreTests/BackToReferrerTests.swift::backOnTheFirstPageReturnsToTheTabTheLinkCameFrom  481ce44dc954
 #273   Packages/CraCore/Tests/CraCoreTests/BackToReferrerTests.swift::backStaysOffWithNothingToReturnTo  42f2d768be03
 #273   Packages/CraCore/Tests/CraCoreTests/BackToReferrerTests.swift::theTabsOwnHistoryComesFirst  0bc72847a0fa
@@ -2001,7 +2001,7 @@
 #886   Tests/Scenarios/pip-playback-keys.scenario  0d369c6594b3
 #888   Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::reduceTransparencyLetsNothingThrough  a63e6bb353bf
 #895   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::quietDownloadWithoutItsFileIsNotCancelledOnTheEngine  96045abc4374
-#895   Tests/Scenarios/download-quiet-not-cancelled.scenario  99a7c0b81d2a
+#895   Tests/Scenarios/download-quiet-not-cancelled.scenario  578affc41c22
 #896   Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::aClosedListLightsNothing  03c95f92e7f7
 #896   Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::aRowLightsUpUnderThePointerAndLooksPickedWhilePressed  79f03811104e
 #896   Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::aRowWithNoFileOnlyHovers  3dfdd40d36b9
@@ -2012,6 +2012,8 @@
 #898   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::aFileDownloadedAgainToTheSamePathIsOneRow  0eafab61c1f8
 #898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::libraryNamesTheKindAndTheSite  46144d0d6814
 #898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::libraryWithoutAKindOrASite  4e14ab086c68
+#898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::runningShowsProgressAndTimeLeft  ed78fd54a975
+#898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::timeLeftCountsDownSteadily  047b71579b26
 #898   Tests/Scenarios/download-library-kind-site.scenario  4551446f6ce6
 #899   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::incognitoDownloadsAreNeverSaved  820772f70163
 #899   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::incognitoDownloadsStayInIncognitoWindows  0f2318080ad7

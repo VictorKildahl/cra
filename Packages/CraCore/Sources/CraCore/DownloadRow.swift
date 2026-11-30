@@ -13,14 +13,15 @@ public enum DownloadRow {
         case finished(at: Date)
     }
 
-    /// The line under the file name: progress and speed while it runs, Arc's failure text, or
-    /// how long ago it finished ("54 seconds ago").
+    /// The line under the file name: how far it has got and how long it has left while it runs
+    /// ("4.7/24.0 MB · 12s", Arc 1.174.3), Arc's failure text, or how long ago it finished ("54
+    /// seconds ago"). Cra showed the speed instead of the time left (#898).
     public static func subtitle(_ state: State, now: Date) -> String {
         switch state {
         case let .downloading(received, total, speed):
-            var s = bytes(received)
-            if total > 0 { s += " of " + bytes(total) }
-            if let speed, speed > 0 { s += " — " + bytes(Int64(speed)) + "/s" }
+            guard total > 0 else { return bytes(received) }
+            var s = progress(received, of: total)
+            if let speed, speed > 0, received < total { s += " · " + remaining(Double(total - received) / speed) }
             return s
         // Arc 1.172's "Subtitle copy for a paused download".
         case .paused: return "Paused"
@@ -29,6 +30,35 @@ public enum DownloadRow {
         // At least a second: a row read just as it finished said "in 0 seconds".
         case let .finished(at): return age.localizedString(fromTimeInterval: -max(1, now.timeIntervalSince(at)))
         }
+    }
+
+    /// Arc's progress while a download runs: both sizes in the total's unit, one decimal ("4.7/24.0 MB",
+    /// measured on Arc 1.174.3 with a 24 MB file at 2 MB/s; Cra keeps English decimals).
+    public static func progress(_ received: Int64, of total: Int64) -> String {
+        guard total >= 1000 else { return "\(received)/\(total) bytes" }
+        let units = ["KB", "MB", "GB", "TB"]
+        var scale = 1000.0, i = 0
+        while Double(total) / scale >= 999.95, i < units.count - 1 { scale *= 1000; i += 1 }
+        func one(_ n: Int64) -> String { String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), Double(n) / scale) }
+        return one(min(received, total)) + "/" + one(total) + " " + units[i]
+    }
+
+    /// The time left, as Arc writes it after the sizes ("12s", and past a minute "1m 5s"), rounded up so
+    /// a running download never says it has no time left. Arc's own past a minute wasn't measured.
+    public static func remaining(_ seconds: Double) -> String {
+        let s = max(1, Int(seconds.rounded(.up)))
+        if s < 60 { return "\(s)s" }
+        if s < 3600 { return s % 60 == 0 ? "\(s / 60)m" : "\(s / 60)m \(s % 60)s" }
+        let m = (s % 3600) / 60
+        return m == 0 ? "\(s / 3600)h" : "\(s / 3600)h \(m)m"
+    }
+
+    /// A download's speed from its last estimate and a new sample, weighted so the time left counts down
+    /// steadily instead of jumping with every report (Arc's went 12, 11, 9, 6, 5, 4, 2, 1 s at a steady 2 MB/s;
+    /// Cra's line changed with each sample, #898).
+    public static func smoothed(_ previous: Double?, _ sample: Double) -> Double {
+        guard let previous, previous > 0 else { return sample }
+        return previous * 0.7 + sample * 0.3
     }
 
     /// Library ▸ Downloads: a finished file's line, as Arc's Library writes it: its kind and the site it came
