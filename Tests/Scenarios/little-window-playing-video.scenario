@@ -32,6 +32,10 @@ expect-log Cra browser windows before: kind=normal space=Matinee .*open=\S*tab=w
 
 cra://debug?externalURL=${PAGE}?n=promoted
 wait 2
+# Pick the preview before interacting with its menu in the background test copy.
+cra://debug?littleKey=0
+cra://debug?front=preview
+expect-log front preview: .*little=little0
 cra://debug?littleShown=watching
 
 # Changing the page’s profile updates the destination shown in the Tabs menu while this window stays open.

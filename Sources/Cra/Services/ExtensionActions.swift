@@ -367,6 +367,8 @@ final class ExtensionActions {
                     session = attachedID
                     _ = try await call("Page.enable", session: attachedID)
                     _ = try await call("Page.addScriptToEvaluateOnNewDocument",
+                                       ["source": PageScript.videoShadowRoots, "runImmediately": true], session: attachedID)
+                    _ = try await call("Page.addScriptToEvaluateOnNewDocument",
                                        ["source": PageScript.videoPlayback, "worldName": PageScript.world,
                                         "runImmediately": true], session: attachedID)
                     // The registration belongs to this session. Chromium drops both with the frame.

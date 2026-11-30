@@ -49,14 +49,33 @@ enum PageScript {
     })();
     """
 
-    /// The page's world, in both engines: the Widevine request wrapper and the watch on Widevine
-    /// that fails. CRA_WIDEVINE_KEY_SYSTEMS=<prefix,prefix> watches more key systems
+    /// Attaching a shadow root to an existing host does not mutate its document. Tell the
+    /// isolated world to inspect the host; it reads only roots the page exposes as open.
+    static let videoShadowRoots = """
+    (() => {
+      const proto = Element.prototype, descriptor = Object.getOwnPropertyDescriptor(proto, 'attachShadow');
+      const original = descriptor?.value, signal = '\(channel)s';
+      const NativeEvent = Event, dispatch = EventTarget.prototype.dispatchEvent, apply = Reflect.apply;
+      // CDP can install this hook in a document that already has it.
+      if (typeof original !== 'function' || !apply(dispatch, window, [new NativeEvent(signal, {cancelable: true})])) return;
+      const replacement = { attachShadow(options) {
+        const root = apply(original, this, arguments);
+        if (root.mode === 'open') apply(dispatch, this, [new NativeEvent(signal, {bubbles: true, composed: true})]);
+        return root;
+      } }.attachShadow;
+      if (Reflect.defineProperty(proto, 'attachShadow', {...descriptor, value: replacement}))
+        addEventListener(signal, e => { if (e.target === window && e.cancelable) e.preventDefault(); });
+    })();
+    """
+
+    /// Both engines notify the isolated world of open shadow roots, Widevine requests and
+    /// Widevine failures. CRA_WIDEVINE_KEY_SYSTEMS=<prefix,prefix> watches more key systems
     /// (a scenario's Clear Key) and CRA_WIDEVINE_ANSWER_MS shortens the wait for a licence.
     static let mainWorld: String = {
         let env = ProcessInfo.processInfo.environment
         let extra = (env["CRA_WIDEVINE_KEY_SYSTEMS"] ?? "").split(separator: ",").map(String.init)
         let wait = env["CRA_WIDEVINE_ANSWER_MS"].flatMap(Int.init) ?? WidevineSignal.answerWithin
-        return WidevineSignal.pageWorld(channel: channel, keySystems: WidevineSignal.failingKeySystems + extra, answerWithin: wait)
+        return videoShadowRoots + "\n" + WidevineSignal.pageWorld(channel: channel, keySystems: WidevineSignal.failingKeySystems + extra, answerWithin: wait)
     }()
 
     /// Asked in Cra's isolated world of a mixed site's Chromium page, and left waiting: it answers
@@ -83,24 +102,55 @@ enum PageScript {
         if (topFrame) changed();
         else top.postMessage({channel, playing}, '*');
       };
-      const update = e => {
-        const v = e.target;
-        if (!e.isTrusted || !(v instanceof HTMLVideoElement)) return;
-        if (v.videoWidth && !v.paused && !v.ended && v.readyState >= 2) players.add(v);
+      const roots = new WeakSet();
+      const onPage = v => v.isConnected && v.ownerDocument === document;
+      const read = v => {
+        if (onPage(v) && v.videoWidth && !v.paused && !v.ended && v.readyState >= 2) players.add(v);
         else players.delete(v);
-        report();
       };
-      for (const name of ['playing', 'pause', 'ended', 'emptied', 'resize']) addEventListener(name, update, true);
-      const scan = () => {
-        players.clear();
-        for (const v of document.querySelectorAll('video')) {
-          if (v.videoWidth && !v.paused && !v.ended && v.readyState >= 2) players.add(v);
+      const update = e => {
+        if (e.isTrusted && e.target instanceof HTMLVideoElement) { read(e.target); report(); }
+      };
+      const observe = root => {
+        if (roots.has(root)) return;
+        roots.add(root);
+        for (const name of ['playing', 'pause', 'ended', 'emptied', 'resize']) root.addEventListener(name, update, true);
+        mutations.observe(root, {childList: true, subtree: true});
+      };
+      const visit = element => {
+        if (element instanceof HTMLVideoElement) read(element);
+        const shadow = element.shadowRoot;
+        if (shadow) { observe(shadow); scan(shadow); }
+      };
+      const scan = node => {
+        if (node instanceof Element) visit(node);
+        if (node.childElementCount) for (const element of node.querySelectorAll('*')) visit(element);
+      };
+      const mutations = new MutationObserver(records => {
+        const added = new Set();
+        let removed = false;
+        for (const record of records) {
+          if (record.removedNodes.length) removed = true;
+          for (const node of record.addedNodes) if (node instanceof Element && node.isConnected) added.add(node);
         }
+        // Each inserted branch only needs one walk, even when the page built it in place.
+        for (const node of added) {
+          let ancestor = node.parentNode;
+          while (ancestor && !added.has(ancestor)) ancestor = ancestor.parentNode || ancestor.host;
+          if (!ancestor) scan(node);
+        }
+        if (removed) for (const player of players) if (!onPage(player)) players.delete(player);
         report();
-      };
+      });
+      addEventListener('\(channel)s', e => {
+        const shadow = e.composedPath()[0]?.shadowRoot;
+        if (shadow && !roots.has(shadow)) { observe(shadow); scan(shadow); report(); }
+      }, true);
+      observe(document);
+      scan(document);
+      report();
       addEventListener('pagehide', () => { players.clear(); report(); });
-      addEventListener('pageshow', scan);
-      scan();
+      addEventListener('pageshow', e => { if (e.persisted) { scan(document); report(); } });
       if (!topFrame) return;
       addEventListener('message', e => {
         if (!e.isTrusted || !e.source || e.source === window || e.data?.channel !== channel ||

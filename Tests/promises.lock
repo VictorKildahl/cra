@@ -2213,7 +2213,8 @@
 #1007  Packages/CraCore/Tests/CraCoreTests/LittleWindowTargetTests.swift::playingVideoYieldsToTheFrontmostWindowOnItsProfile  67a0d0e2f7d5
 #1007  Packages/CraCore/Tests/CraCoreTests/LittleWindowTargetTests.swift::videoStaysWhenOtherWindowsArePlayingOrOnAnotherProfile  03f99731d972
 #1007  Tests/BrowserManagerLifecycleTests.swift::visibleVideoPlaybackCase  bc4c326db2ec
-#1007  Tests/Scenarios/little-window-playing-video.scenario  eb9104bea4a9
+#1007  Tests/Scenarios/little-window-playing-video.scenario  33ffe435f871
+#1007  Tests/Scenarios/little-window-video-elements.scenario  865008f426ec
 #1008  Packages/CraCore/Tests/CraCoreTests/WindowManagersTests.swift::aWindowKeptOutOfSightIsNoWindowForYabai  6c44e4b3f74d
 #1008  Tests/DockedWindowAccessibilityTests.swift::unseenWindowIsNoWindowManagersWindow  9776f8f447a7
 #1008  Tests/Scenarios/devtools-hidden-window-ax.scenario  4a7c074dc975
