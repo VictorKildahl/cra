@@ -354,7 +354,7 @@ try:
     check('download follows redirect and shares HttpOnly session',done['status']=='completed' and all('mcp_fixture=session' in c for c in download_cookies))
     output=Path(done['path'])
     check('download content exact',output.read_bytes()==b'Cra authenticated sample\n')
-    check('download filename cannot escape private directory',output.name=='download' and output.is_relative_to(profile/'mcp-transfers'))
+    check('download filename cannot escape private directory',output.name=='download' and output.resolve().is_relative_to((profile/'mcp-transfers').resolve()))
     check('download file and folder are private',output.stat().st_mode&0o777==0o600 and output.parent.stat().st_mode&0o777==0o700)
     fail('foreign download ID refused',client.tool('download_status',{'tabId':agent,'downloadId':'00000000-0000-0000-0000-000000000000'}))
     slow=value(client.tool('page_download',{'tabId':agent,'url':url+'/download/slow'}))
