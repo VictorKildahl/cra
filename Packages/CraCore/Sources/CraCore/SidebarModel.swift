@@ -708,6 +708,10 @@ public struct AppSettings: Codable, Equatable {
     }
     /// Dia's Tabs ▸ "Haptic feedback when reordering tabs" (tabReorderingHapticsEnabled).
     public var hapticFeedbackOnReorder: Bool = true
+    /// GitHub #1003, not in Arc: a sideways swipe over the sidebar (a trackpad's two fingers, a Magic Mouse's one) pages
+    /// between spaces and into the Library, as in Arc. Off, it scrolls nothing sideways and switches nothing; clicks,
+    /// the space bar, shortcuts and a mouse's wheel still switch spaces (LibrarySwipe.pages).
+    public var swipeBetweenSpaces: Bool = true
     /// Dia's Advanced ▸ "Warn before quitting" (shouldWarnBeforeQuitting, off by default).
     public var warnBeforeQuitting: Bool = false
     /// GitHub #231, not in Arc (Arc quits on ⌘Q): ⌘Q puts the pages away and Cra stays in the menu
@@ -1151,6 +1155,7 @@ extension AppSettings {
         backgroundTabsBelowCurrent = try c.decodeIfPresent(Bool.self, forKey: .backgroundTabsBelowCurrent) ?? false
         folderPreviews = try c.decodeIfPresent(Bool.self, forKey: .folderPreviews) ?? true
         hapticFeedbackOnReorder = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnReorder) ?? true
+        swipeBetweenSpaces = try c.decodeIfPresent(Bool.self, forKey: .swipeBetweenSpaces) ?? true
         warnBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuitting) ?? false
         keepInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .keepInMenuBar) ?? false
         autoArchiveEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoArchiveEnabled) ?? true

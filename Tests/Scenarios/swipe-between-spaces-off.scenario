@@ -1,0 +1,9 @@
+# promise: #1003
+# Settings ▸ Advanced ▸ "Swipe between spaces in the sidebar" off (not in Arc): a sideways swipe over the sidebar, a trackpad's or a Magic Mouse's drift, pages nothing, as in a Blank Window. Readout: what the
+# window's swipe handling may page through; the decision is LibrarySwipeTests.swipeBetweenSpacesOffPagesNothing.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "swipeBetweenSpaces": false}
+cra://open?url=${PAGE}?n=swipe
+wait 2
+cra://debug?swipePages=off
+expect-log swipe pages off: none$

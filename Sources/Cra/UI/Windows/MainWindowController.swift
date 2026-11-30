@@ -4086,7 +4086,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if swipePages == .libraryOnly { return (0, 1) }
         return (store.spaceOrder.firstIndex(of: focusedSpaceID) ?? 0, store.spaceOrder.count)
     }
-    private var swipePages: LibrarySwipe.Pages { LibrarySwipe.pages(incognito: isIncognito, blank: isBlank) }
+    /// cra://debug?swipePages (#1003): what a sideways swipe over this window's sidebar may page through.
+    var debugSwipePages: String { "\(swipePages)" }
+
+    private var swipePages: LibrarySwipe.Pages {
+        LibrarySwipe.pages(incognito: isIncognito, blank: isBlank, swipeOff: !store.settings.swipeBetweenSpaces)
+    }
 
     /// The page an asked-for Library page is in this window: an incognito window's Library has three (#942).
     private func offeredLibraryPage(_ page: LibraryPage) -> LibraryPage { LibraryPage.shown(page, incognito: isIncognito) }
