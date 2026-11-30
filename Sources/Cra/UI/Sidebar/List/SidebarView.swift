@@ -252,8 +252,16 @@ final class SidebarView: NSView {
             bannerHost.colors = colors
             let shown = space.theme.shown
             bannerHost.themeColor = shown.accent ?? shown.colors.first
+            // Under the translucent sidebar a theme-coloured player is glass too: the sidebar's own layers at its
+            // bottom over a capture of what is behind the window (NowPlayingTint.glassOverlay).
+            let glass = SpaceBackground.stops(palette).last.map(\.color).flatMap { c in
+                NowPlayingTint.glassOverlay(tint: playerLook.tint, sidebarGlass: palette.glass,
+                                            colour: (Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)),
+                                            colourAlpha: Double(c.alphaComponent), dark: palette.isDark,
+                                            reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+            }
             player.setTheme(shown.accent ?? shown.colors.first, dark: palette.isDark, tint: playerLook.tint,
-                            ground: NSColor(palette.playerGround))
+                            ground: NSColor(palette.playerGround), glass: glass)
             libraryHost?.palette = palette
             creationHost?.palette = palette
             newSpacePlus.ink = colors.textPrimary
