@@ -42,8 +42,8 @@ enum NativeMessagingHosts {
         // Apps that install their manifest only into browsers they know (1Password, Bitwarden, AdGuard, Claude Code):
         // with the app installed and no browser's manifest linked above, Cra writes it into its own folder and links
         // that (KnownNativeHosts, #847). Claude Code's helper is looked for in this user's home folder, and only while
-        // Settings ▸ Advanced ▸ Allow local agents to control Cra is on (MCPServer saves it); off, Cra's own copy goes
-        // (its link went with the others above).
+        // Settings ▸ Advanced ▸ Allow local agents to control Cra is on (MCPServer saves it on only while its listener
+        // runs, LocalAgentsSwitch); off, Cra's own copy goes (its link went with the others above).
         let linked = Set((try? fm.contentsOfDirectory(atPath: dest.path)) ?? [])
         let known = AppPaths.file("KnownNativeHosts")
         let localAgents = UserDefaults.standard.bool(forKey: "mcpEnabled")

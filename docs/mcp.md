@@ -272,7 +272,8 @@ exclusive lock keeps a second instance from taking a live socket. 32 clients and
 in flight per client are admitted. An agent session holds its connection for as long as it runs,
 idle or not; past 32, the agent's first request is answered with an error that says Cra is
 full, and the bridge prints the same on stderr and exits 1. A socket path is limited to 104
-bytes, so a data folder deep in the file system can't run MCP (Settings shows the error).
+bytes, so a data folder deep in the file system can't run MCP (Settings shows the error, and
+the setting stays off, so Claude Code's native messaging host isn't written either).
 
 Turning MCP on lets the agents you allow read your pages and act as you in them. It is not a
 per-site permission system, and Cra doesn't ask before a purchase or a message is sent. Set

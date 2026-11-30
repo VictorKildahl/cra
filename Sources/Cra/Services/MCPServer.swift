@@ -89,22 +89,28 @@ final class MCPServer {
 
     func setEnabled(_ value: Bool) {
         stop()
-        let wasEnabled = UserDefaults.standard.bool(forKey: "mcpEnabled")
+        let wasSaved = UserDefaults.standard.bool(forKey: "mcpEnabled")
+        if value { listen() }
+        // The setting is saved on only while the listener runs, so a listener that fails leaves the switch, the setting and
+        // Claude Code's native messaging host all off, at launch too (LocalAgentsSwitch).
+        let setting = LocalAgentsSwitch.after(asked: value, listening: enabled, wasSaved: wasSaved)
         // Command-line overrides are process-local (also used by isolated scenarios): the switch changes the override for
         // this run only, never the saved setting, which a test copy shares with the installed Cra.
         var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
         if arguments["mcpEnabled"] == nil {
-            UserDefaults.standard.set(value, forKey: "mcpEnabled")
+            UserDefaults.standard.set(setting.saved, forKey: "mcpEnabled")
         } else {
-            arguments["mcpEnabled"] = value
+            arguments["mcpEnabled"] = setting.saved
             UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
         }
         // Claude Code's native messaging host is linked only while this is on (KnownNativeHosts.claudeCode), and off its
         // open connection ends too.
-        if UserDefaults.standard.bool(forKey: "mcpEnabled") != wasEnabled {
+        if setting.relinks {
             NativeMessagingHosts.relink(into: AppPaths.chromiumCache, clock: app?.composition.clock ?? LiveScheduler.shared)
         }
-        guard value else { return }
+    }
+
+    private func listen() {
         do {
             let endpoint = try MCPListener(path: path)
             let fd = try endpoint.bind()
