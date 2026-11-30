@@ -134,8 +134,9 @@ struct KnownNativeHostsTests {
         #expect(!KnownNativeHosts.onePassword.needsLocalAgents && !KnownNativeHosts.bitwarden.needsLocalAgents)
     }
 
-    /// A manifest already in Cra's folder, linked from an imported browser or the person's own file, is never written
-    /// over, with the setting on or off: Claude Code's, 1Password's and Bitwarden's alike.
+    /// A manifest already in Cra's folder, linked from an imported browser (Claude Code's only while the setting is on,
+    /// `leftOut`) or the person's own file, is never written over, with the setting on or off: Claude Code's,
+    /// 1Password's and Bitwarden's alike.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
     func aLinkedManifestStaysWithLocalAgentsOnOrOff() {
         let linked: Set = ["com.anthropic.claude_code_browser_extension.json", "com.1password.1password.json", "com.8bit.bitwarden.json"]
@@ -168,14 +169,35 @@ struct KnownNativeHostsTests {
         #expect(KnownNativeHosts.helpersToEnd(children: dotfiles, linked: [], localAgents: false, home: Self.home, realPath: resolve) == [106])
     }
 
-    /// With the setting on, or with a Claude manifest still in Cra's folder (linked from an imported browser, or the
-    /// person's own), Claude Code's helper keeps its connection, as its manifest stays; a helper in another home's
-    /// folder is no helper of this one's, and 1Password's and Bitwarden's never end.
+    /// With the setting on, or with a Claude manifest still in Cra's folder (with the setting off, only the person's own
+    /// file: an imported browser's is left out, `leftOut`), Claude Code's helper keeps its connection, as its manifest
+    /// stays; a helper in another home's folder is no helper of this one's, and 1Password's and Bitwarden's never end.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
     func claudeCodesHelperKeepsItsConnectionWhileItsManifestStays() {
         #expect(KnownNativeHosts.helpersToEnd(children: Self.children, linked: [], localAgents: true, home: Self.home).isEmpty)
         #expect(KnownNativeHosts.helpersToEnd(children: Self.children, linked: ["com.anthropic.claude_code_browser_extension.json"],
                                               localAgents: false, home: Self.home).isEmpty)
         #expect(KnownNativeHosts.helpersToEnd(children: Self.children, linked: [], localAgents: false, home: "/Users/other").isEmpty)
+    }
+
+    /// Claude Code writes its manifest into the folders of the browsers it knows, so after an import from Arc Cra linked
+    /// Arc's copy whatever Allow local agents to control Cra said: with the setting off it wrote no copy of its own, as one
+    /// was already linked, and the helper Chromium started through Arc's kept its connection, so Claude Code reached Cra's
+    /// pages. Off, Cra leaves Claude Code's manifest out of what it links from a browser's or a system folder, so its
+    /// helper ends; 1Password's, Bitwarden's and AdGuard's still link. On, Arc's copy links and Cra writes none.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
+    func claudeCodesManifestFromAnImportedBrowserLinksOnlyWhileLocalAgentsAreAllowed() {
+        let claude = "com.anthropic.claude_code_browser_extension.json"
+        let arcFolder: Set = [claude, "com.1password.1password.json", "com.8bit.bitwarden.json", "com.adguard.browser_extension_host.nm.json"]
+        let off = arcFolder.subtracting(KnownNativeHosts.leftOut(localAgents: false))
+        #expect(off == arcFolder.subtracting([claude]))
+        #expect(KnownNativeHosts.manifests(linked: off, exists: Self.allThree, localAgents: false, home: Self.home).isEmpty)
+        #expect(KnownNativeHosts.helpersToEnd(children: Self.children, linked: off, localAgents: false, home: Self.home) == [105])
+        let on = arcFolder.subtracting(KnownNativeHosts.leftOut(localAgents: true))
+        #expect(on == arcFolder)
+        #expect(KnownNativeHosts.manifests(linked: on, exists: Self.allThree, localAgents: true, home: Self.home).isEmpty)
+        #expect(KnownNativeHosts.helpersToEnd(children: Self.children, linked: on, localAgents: true, home: Self.home).isEmpty)
+        #expect(KnownNativeHosts.leftOut(localAgents: false, hosts: [KnownNativeHosts.onePassword, KnownNativeHosts.bitwarden,
+                                                                     KnownNativeHosts.adGuard]).isEmpty)
     }
 }

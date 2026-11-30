@@ -93,6 +93,15 @@ public enum KnownNativeHosts {
         }
     }
 
+    /// The manifests Cra doesn't link from a browser's folder or a system folder while `localAgents` (Allow local agents
+    /// to control Cra) is off: those of a host that needs it. Claude Code writes its manifest into Chrome's, Arc's and
+    /// the other browsers' folders, so after an import from one of them Cra linked it with the setting off, `manifests`
+    /// took it for already linked, and `helpersToEnd` ended nothing while it stayed. A file the person put in Cra's own
+    /// folder is no link and stays.
+    public static func leftOut(localAgents: Bool, hosts: [Host] = all) -> Set<String> {
+        localAgents ? [] : Set(hosts.filter(\.needsLocalAgents).map(\.fileName))
+    }
+
     /// The helpers to end once Cra has linked again: those of a host that needs `localAgents` while it is off, and whose
     /// manifest is no longer in Cra's folder (`linked`, as `manifests` takes it). Taking the manifest away only keeps the
     /// extension from connecting again; the helper Chromium already started keeps its connection, and through it Claude

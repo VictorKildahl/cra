@@ -14,8 +14,9 @@ import Foundation
 /// reading them at launch showed "Data Access Blocked" on Cra's first launch (#757).
 /// For apps that install only into browsers they know (1Password, Bitwarden, AdGuard, Claude Code),
 /// Cra writes the manifest itself when the app is installed and no browser's was linked (#847, #920,
-/// #1009); Claude Code's only while Allow local agents to control Cra is on, and MCPServer links
-/// again when that changes; turned off, the connection Claude Code already had ends too.
+/// #1009); Claude Code's only while Allow local agents to control Cra is on, and the one Claude Code
+/// installed in a browser's folder links only then too. MCPServer links again when that changes;
+/// turned off, the connection Claude Code already had ends too.
 enum NativeMessagingHosts {
     static func link(into profileRoot: URL) {
         let fm = FileManager.default
@@ -26,13 +27,18 @@ enum NativeMessagingHosts {
         let imported = importedBrowsers(migratingFrom: ownLinks)
 
         // Rebuilt every launch, so hosts that were uninstalled go away. Plain
-        // files are someone's own manifests and stay.
+        // files are someone's own manifests and stay, Claude Code's too: the setting
+        // below decides what Cra links, not what the person put there.
         for link in ownLinks { try? fm.removeItem(at: link) }
 
-        // First source wins: Chrome is where every app installs, the rest fill gaps.
+        // First source wins: Chrome is where every app installs, the rest fill gaps. Claude Code installs its manifest
+        // into Chrome's, Arc's and other browsers' folders, so it is left out here too while Allow local agents to
+        // control Cra is off (KnownNativeHosts.leftOut).
+        let localAgents = UserDefaults.standard.bool(forKey: "mcpEnabled")
+        let skipped = excluded.union(KnownNativeHosts.leftOut(localAgents: localAgents))
         let folders = OtherBrowserData.nativeMessagingFolders(browsers, imported: imported, system: systemFolders)
         for dir in folders.map({ URL(fileURLWithPath: $0, isDirectory: true) }) {
-            for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where name.hasSuffix(".json") && !excluded.contains(name) {
+            for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where name.hasSuffix(".json") && !skipped.contains(name) {
                 let link = dest.appendingPathComponent(name)
                 if (try? link.checkResourceIsReachable()) == true { continue }
                 try? fm.createSymbolicLink(at: link, withDestinationURL: dir.appendingPathComponent(name))
@@ -46,7 +52,6 @@ enum NativeMessagingHosts {
         // runs, LocalAgentsSwitch); off, Cra's own copy goes (its link went with the others above).
         let linked = Set((try? fm.contentsOfDirectory(atPath: dest.path)) ?? [])
         let known = AppPaths.file("KnownNativeHosts")
-        let localAgents = UserDefaults.standard.bool(forKey: "mcpEnabled")
         for host in KnownNativeHosts.all where host.needsLocalAgents && !localAgents {
             try? fm.removeItem(at: known.appendingPathComponent(host.fileName))
         }

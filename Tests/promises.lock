@@ -2056,6 +2056,7 @@
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodeOnlyWhileLocalAgentsAreAllowedPasswordManagersEitherWay  819fdaa445b1
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodesHelperIsLookedForInThatHomeAndALinkedOneStays  343b8d0acb91
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodesHelperKeepsItsConnectionWhileItsManifestStays  97b3439895f4
+#920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodesManifestFromAnImportedBrowserLinksOnlyWhileLocalAgentsAreAllowed  50b00ce366b2
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::turningLocalAgentsOffEndsClaudeCodesRunningHelper  6038edb41023
 #920   Packages/CraCore/Tests/CraCoreTests/LocalAgentsSwitchTests.swift::aListenerThatFailsAtLaunchTurnsTheSettingOffAndTakesClaudeCodesAccessAway  0668eb75abe8
 #920   Packages/CraCore/Tests/CraCoreTests/LocalAgentsSwitchTests.swift::aListenerThatFailsToStartSavesNothingAndLinksNoClaudeCode  b9b3d33119e2
