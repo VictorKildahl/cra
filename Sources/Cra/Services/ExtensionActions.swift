@@ -239,7 +239,7 @@ final class ExtensionActions {
         if info["type"] as? String == "iframe", let parent = info["parentId"] as? String {
             if videoFrames[target] == nil {
                 videoFrames[target] = (parent, false)
-                installVideoFrameObservers()
+                installVideoFrameObservers(under: tabsByPageTarget.keys)
                 if videoFrames[target]?.observing == false { resolvePageTargets() }
             }
             return
@@ -326,11 +326,10 @@ final class ExtensionActions {
         resolvingPageTargets = true
         Task {
             let targets = await ExtensionPageTargets.resolve(liveTabs: liveTabs) { browser in
-                let info = try? await self.pageCall(browser, "Target.getTargetInfo")
-                return (info?["targetInfo"] as? [String: Any])?["targetId"] as? String
+                await self.pageTargetID(for: browser)
             }
             tabsByPageTarget = targets.live
-            installVideoFrameObservers()
+            installVideoFrameObservers(under: tabsByPageTarget.keys)
             resolvingPageTargets = false
             let waiting = updatesAwaitingTabs
             updatesAwaitingTabs = []
@@ -353,11 +352,26 @@ final class ExtensionActions {
     /// not run there. Install the same small observer only under a page that belongs to a Cra tab.
     private var videoFrames: [String: (parent: String, observing: Bool)] = [:]
 
-    private func installVideoFrameObservers() {
+    /// An iframe discovered in a Little Window can already be playing when its page becomes a tab.
+    func watchVideoFrames(in browser: CraBrowser) {
+        guard videoFrames.values.contains(where: { !$0.observing }), !(browser is NativePage),
+              PageEngines.engine(of: browser) == .chromium else { return }
+        Task {
+            guard let target = await pageTargetID(for: browser), liveTabs().contains(where: { $0.browser === browser }) else { return }
+            installVideoFrameObservers(under: [target])
+        }
+    }
+
+    private func pageTargetID(for browser: CraBrowser) async -> String? {
+        let info = try? await pageCall(browser, "Target.getTargetInfo")
+        return (info?["targetInfo"] as? [String: Any])?["targetId"] as? String
+    }
+
+    private func installVideoFrameObservers(under pages: some Collection<String>) {
         for (id, frame) in videoFrames where !frame.observing {
             var root = frame.parent
             while let enclosing = videoFrames[root] { root = enclosing.parent }
-            guard tabsByPageTarget[root] != nil else { continue }
+            guard pages.contains(root) else { continue }
             videoFrames[id]?.observing = true
             Task {
                 var session: String?

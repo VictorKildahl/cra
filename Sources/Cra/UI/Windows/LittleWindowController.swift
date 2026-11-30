@@ -1494,11 +1494,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
         let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: false, window: parent.windowID)
         if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: !isIncognito) }
-        promoted = true
-        endDevTools(of: b)
-        browser = nil
-        parent.browsers.adopt(b, for: tab.id)
-        window?.close()
+        movePage(b, to: tab.id, in: parent)
         parent.joinSplit(tab.id, with: partner)
     }
 
@@ -1934,12 +1930,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: parent.focusedSpaceID, select: true,
                                       window: parent.windowID)
             if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: false) }
-            promoted = true
             movedToTab = true
-            endDevTools(of: b)
-            browser = nil
-            parent.browsers.adopt(b, for: tab.id)
-            window?.close()
+            movePage(b, to: tab.id, in: parent)
             parent.showWindow(nil)
             parent.window?.makeKeyAndOrderFront(nil)
             return
@@ -1953,15 +1945,20 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         store.activeWindowID = target.windowID
         let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: true, window: target.windowID)
         if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: !isIncognito) }
-        promoted = true
         movedToTab = true
-        endDevTools(of: b)
-        browser = nil
-        target.browsers.adopt(b, for: tab.id)
-        window?.close()
+        movePage(b, to: tab.id, in: target)
         target.showWindow(nil)
         target.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func movePage(_ page: CraBrowser, to tab: UUID, in destination: MainWindowController) {
+        promoted = true
+        endDevTools(of: page)
+        browser = nil
+        destination.browsers.adopt(page, for: tab)
+        ExtensionActions.shared.watchVideoFrames(in: page)
+        window?.close()
     }
 
     // MARK: Profile
