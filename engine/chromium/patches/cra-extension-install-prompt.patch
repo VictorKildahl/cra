@@ -1,0 +1,28 @@
+diff --git a/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc b/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
+--- a/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
++++ b/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/ui/views/extensions/extension_install_dialog_view.h"
+ 
++#include "chrome/browser/cra_extension_install_hook.h"
++
+ #include <memory>
+ #include <string>
+ #include <utility>
+@@ -101,6 +103,15 @@
+     BrowserWebContentsDelegate::From(browser)->ActivateContents(web_contents);
+   }
+ 
++  // Cra: a plain install is asked in Cra's own sheet over its window, with this dialog's delay before Add takes a
++  // click (cra_extension_install_hook.h, GitHub #998). Every other prompt, and every prompt while Cra sets no hook,
++  // gets this dialog.
++  if (cra::g_extension_install_prompt &&
++      cra::g_extension_install_prompt(show_params, done_callback, prompt,
++                                      base::Milliseconds(g_install_delay_in_ms))) {
++    return;
++  }
++
+   gfx::NativeWindow parent_window = show_params->GetParentWindow();
+   auto dialog = std::make_unique<ExtensionInstallDialogView>(
+       std::move(show_params), std::move(done_callback), std::move(prompt));

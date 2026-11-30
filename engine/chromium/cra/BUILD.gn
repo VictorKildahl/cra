@@ -9,6 +9,8 @@ source_set("core") {
     "bridge.mm",
     "downloads.h",
     "downloads.mm",
+    "extension_install_prompt.h",
+    "extension_install_prompt.mm",
     "fetch.h",
     "fetch.mm",
     "history.h",

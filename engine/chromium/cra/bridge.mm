@@ -19,6 +19,7 @@
 #include "cra/bridge.h"
 #include "cra/CraContentBlocker.h"
 #include "cra/downloads.h"
+#include "cra/extension_install_prompt.h"
 #include "cra/fetch.h"
 #include "cra/history.h"
 #include "cra/managed_extensions.h"
@@ -69,6 +70,7 @@
 #include "chrome/browser/devtools/devtools_toggle_action.h"
 #include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/cra_engine_hooks.h"
+#include "chrome/browser/cra_extension_install_hook.h"
 #include "chrome/browser/cra_permission_hook.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/lifetime/application_lifetime_desktop.h"
@@ -178,6 +180,7 @@
 #include "extensions/browser/api/declarative_net_request/ruleset_manager.h"
 #include "extensions/common/api/declarative_net_request/constants.h"
 #include "chrome/browser/extensions/extension_tab_util.h"
+#include "chrome/browser/extensions/extension_install_prompt_show_params.h"
 #include "extensions/common/mojom/view_type.mojom.h"
 #include "ui/views/controls/webview/cra_hosted_page.h"
 #include "ui/compositor/compositor.h"
@@ -1256,6 +1259,35 @@ std::unique_ptr<permissions::PermissionPrompt> MakeCraPrompt(content::WebContent
       });
 }
 
+// Chrome's extension install prompt for a page of Cra's (patches/cra-extension-install-prompt.patch): the app asks in
+// its own sheet over the page's window when it takes the prompt (#998). A page that isn't Cra's, an app that leaves
+// the prompt (Chromium's dialog for every prompt but a plain install), and an app older than the hook get Chrome's.
+bool AskExtensionInstall(std::unique_ptr<ExtensionInstallPromptShowParams>& show_params,
+                         ExtensionInstallPrompt::DoneCallback& done,
+                         std::unique_ptr<extensions::InstallPromptData>& prompt,
+                         base::TimeDelta accept_delay) {
+  content::WebContents* contents = show_params->GetParentWebContents();
+  CraBrowser* browser = contents ? BrowserFor(contents) : nil;
+  if (![browser.delegate respondsToSelector:@selector(browser:asksExtensionInstall:icon:acceptDelay:completion:)]) {
+    return false;
+  }
+  CraBrowser* __weak weak = browser;
+  return cra::TakeExtensionInstallPrompt(
+      show_params, done, prompt, accept_delay,
+      ^cra::ExtensionInstallWithdraw(NSDictionary<NSString*, id>* dictionary, NSImage* icon, NSTimeInterval delay,
+                                     void (^answer)(BOOL)) {
+        CraBrowser* page = weak;
+        if (!page) {
+          return nil;
+        }
+        return [page.delegate browser:page
+                 asksExtensionInstall:dictionary
+                                 icon:icon
+                          acceptDelay:delay
+                           completion:answer];
+      });
+}
+
 // Element fullscreen (patches/cra-fullscreen-status.patch): Cra's window shows it, as from CEF's
 // OnFullscreenModeChange; the page then lays out at its new size.
 bool PageFullscreen(content::WebContents* contents, bool enter) {
@@ -2128,6 +2160,7 @@ void RunReadyBlocks() {
   g_key_event = &KeyEvent;
   g_download_path = &DownloadPath;
   g_permission_prompt = &MakeCraPrompt;
+  g_extension_install_prompt = &AskExtensionInstall;
   g_page_fullscreen = &PageFullscreen;
   g_page_is_fullscreen = &PageIsFullscreen;
   g_target_url = &TargetURL;

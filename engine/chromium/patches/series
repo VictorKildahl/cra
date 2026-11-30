@@ -94,3 +94,4 @@ cra-page-host-tab-strip.patch
 cra-allocator-zone-fallback.patch
 cra-service-worker-bfcache-evict.patch
 blink-detached-realm-serialization.patch
+cra-extension-install-prompt.patch
