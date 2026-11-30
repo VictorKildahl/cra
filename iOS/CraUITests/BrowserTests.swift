@@ -3174,6 +3174,9 @@ final class AppleIntelligenceTests: BrowserTestCase {
 }
 
 final class RecentTabsTests: BrowserTestCase {
+    /// Under the empty search field: the Mac's pinned tabs, then the phone's recently closed tabs, never its open
+    /// ones, which the tab switcher has (Arc Search as jefvel found it, PR #910). A Mac row opens a new tab; a
+    /// closed one comes back from the archive instead of opening a copy.
     // promise: #591
     func testRecentTabsShowUnderTheEmptyField() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-recent-\(UUID().uuidString)", isDirectory: true)
@@ -3186,21 +3189,36 @@ final class RecentTabsTests: BrowserTestCase {
         app.buttons["bar-search"].tap()
         app.textFields["search-field"].typeText(Self.page("Second") + "\n")
         waitForPage("Second")
-        app.buttons["bar-search"].tap()
-        let firstRow = app.descendants(matching: .any)["suggestion-0"]
-        let secondRow = app.descendants(matching: .any)["suggestion-1"]
-        XCTAssertTrue(firstRow.staticTexts["Inbox"].waitForExistence(timeout: 10))
-        XCTAssertTrue(secondRow.staticTexts["First"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.scrollViews["suggestion-list"].staticTexts["Second"].exists)
-        keep("recent-tabs")
-        secondRow.tap()
+        // Second goes to the archive; First stays open.
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
+        sleep(1)
+        app.buttons["tab-card-1"].swipeUp(velocity: .fast)
+        XCTAssertFalse(app.buttons["tab-card-1"].waitForExistence(timeout: 2))
+        app.buttons["tab-card-0"].tap()
         waitForPage("First")
         app.buttons["bar-search"].tap()
-        XCTAssertTrue(firstRow.staticTexts["Inbox"].waitForExistence(timeout: 10))
-        firstRow.tap()
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        // The Mac's pinned tabs, Inbox used last, then Docs (in a folder), never used; then the closed Second.
+        XCTAssertTrue(row(0).staticTexts["Inbox"].waitForExistence(timeout: 10))
+        XCTAssertTrue(row(1).staticTexts["Docs"].exists)
+        XCTAssertTrue(row(2).staticTexts["Second"].waitForExistence(timeout: 5))
+        let list = app.scrollViews["suggestion-list"]
+        XCTAssertFalse(list.staticTexts["First"].exists, "an open tab is in the tab switcher, not here")
+        XCTAssertFalse(list.staticTexts["Story"].exists, "a Mac Today tab isn't a pinned tab")
+        keep("recent-tabs")
+        row(2).tap()
+        waitForPage("Second")
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5), "Second came back from the archive")
+        XCTAssertFalse(app.buttons["tab-card-2"].exists, "as itself, not as a copy")
+        app.buttons["tab-card-1"].tap()
+        waitForPage("Second")
+        app.buttons["bar-search"].tap()
+        XCTAssertTrue(row(0).staticTexts["Inbox"].waitForExistence(timeout: 10))
+        row(0).tap()
         waitForPage("Inbox")
         app.buttons["bar-tabs"].tap()
-        XCTAssertTrue(app.buttons["tab-card-2"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["tab-card-3"].exists)
+        XCTAssertTrue(app.buttons["tab-card-2"].waitForExistence(timeout: 5), "a Mac tab opens as a new tab")
     }
 }

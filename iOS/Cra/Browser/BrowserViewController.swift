@@ -1234,8 +1234,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     private func updateRecentTabs() {
         let mac: SidebarDocument?
         if case .spaces(let document) = SyncedSidebar.sheet.opening { mac = document } else { mac = nil }
-        let rows = MobileRecentTabs.rows(phone: store.tabs, selected: store.selected?.id, mac: mac)
-        for row in rows where row.source == .mac && favicons.icon(for: row.url) == nil {
+        let rows = MobileRecentTabs.rows(open: store.tabs, archived: store.archived, mac: mac)
+        for row in rows where favicons.icon(for: row.url) == nil {
             favicons.fetchFromHomePage(for: row.url)
         }
         sheet.setRecentTabs(rows.map { ($0, favicons.icon(for: $0.url)) })
@@ -1304,8 +1304,10 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     func searchSheet(_ sheet: SearchSheet, didPickRecentTab row: MobileRecentTabs.Row) {
         switch row.source {
-        case .phone(let id):
-            store.bringToFront(id)
+        case .closed(let id):
+            // Back from the archive with its history, as a tap in the Archive brings it.
+            captureSnapshot()
+            store.restore(id)
             guard let tab = store.selected else { return }
             show(tab)
             setSearching(false)

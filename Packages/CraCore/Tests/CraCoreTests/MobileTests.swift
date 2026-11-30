@@ -2831,7 +2831,8 @@ struct MobileAITests {
     }
 }
 
-/// Arc Search's recent tabs under the empty field (#591): the phone's and the Mac's, newest first.
+/// Under Arc Search's empty search field (#591): the Mac's pinned tabs, then the phone's recently closed ones,
+/// never its open tabs (jefvel's look at Arc Search, PR #910).
 struct MobileRecentTabsTests {
     static func mac(_ url: String, _ title: String, _ date: Double?) -> SidebarItem {
         var item = SidebarItem.tab(url, title: title, parent: nil)
@@ -2842,53 +2843,65 @@ struct MobileRecentTabsTests {
         return item
     }
 
-    /// A one-Space sidebar with `today` in its Today list.
-    static func sidebar(today: [SidebarItem]) -> SidebarDocument {
+    /// A one-Space sidebar with `pinned` in its Pinned list and `today` in its Today list.
+    static func sidebar(pinned: [SidebarItem] = [], today: [SidebarItem] = []) -> SidebarDocument {
         var document = SidebarDocument.fresh()
-        let container = document.spaces[0].todayContainerID
-        document.items += today
-        if let index = document.items.firstIndex(where: { $0.id == container }) { document.items[index].children = today.map(\.id) }
+        document.items += pinned + today
+        for (container, children) in [(document.spaces[0].pinnedContainerID, pinned), (document.spaces[0].todayContainerID, today)] {
+            if let index = document.items.firstIndex(where: { $0.id == container }) { document.items[index].children = children.map(\.id) }
+        }
         return document
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func mergesAndFiltersRecentTabs() {
-        let selected = MobileTab(url: "https://selected.example", title: "Selected", lastActive: Date(timeIntervalSince1970: 5))
-        let phone = MobileTab(url: "https://phone.example", title: "Phone", lastActive: Date(timeIntervalSince1970: 4))
-        let privateTab = MobileTab(url: "https://private.example", lastActive: Date(timeIntervalSince1970: 9), isIncognito: true)
-        let mac = Self.mac
-        var renamed = mac("https://rename.example", "Saved", 8)
-        renamed.title = "Renamed"
-        let document = Self.sidebar(today: [renamed, mac("https://saved.example", "Saved", 7), mac("https://host.example/path", "", 6),
-                                            mac("https://host.example/path", "Old", 1), mac(selected.url, "Selected duplicate", 20),
-                                            mac(phone.url, "Phone duplicate", 19), mac("https://undated.example", "Undated", nil),
-                                            mac("", "Empty", 21)])
-        let rows = MobileRecentTabs.rows(phone: [selected, phone, privateTab], selected: selected.id, mac: document, limit: 10)
-        #expect(rows.map(\.title) == ["Renamed", "Saved", "host.example", "Phone"])
-        #expect(rows.last?.source == .phone(phone.id))
-        #expect(rows.first?.source == .mac)
-        #expect(MobileRecentTabs.rows(phone: [selected, phone], selected: selected.id, mac: document, limit: 2).count == 2)
-        #expect(MobileRecentTabs.rows(phone: [selected, phone], selected: selected.id, mac: nil).map(\.title) == ["Phone"])
+    static func tab(_ url: String, _ title: String, _ date: Double, incognito: Bool = false) -> MobileTab {
+        MobileTab(url: url, title: title, lastActive: Date(timeIntervalSince1970: date), isIncognito: incognito)
     }
 
-    /// The same page in another form (scheme, "www.", trailing slash, fragment) is one row, the
-    /// phone's when the phone has it. An incognito tab is no tab here, so it hides nothing.
+    /// The Mac's pinned tabs lead, the most recently used first and the never-used ones after them in the
+    /// sidebar's order; closed phone tabs fill the rest. The phone's open tabs, the Mac's Today tabs and a
+    /// closed page that is open again are left out.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func pinnedTabsComeFirstThenClosedOnes() {
+        let document = Self.sidebar(pinned: [Self.mac("https://old.example", "Old pin", 3), Self.mac("https://never.example", "Never used", nil),
+                                             Self.mac("https://new.example", "New pin", 8), Self.mac("https://also.example", "Also never", nil),
+                                             Self.mac("", "Empty", 9)],
+                                    today: [Self.mac("https://today.example", "Today tab", 20)])
+        let open = [Self.tab("https://open.example", "Open", 30)]
+        let archived = [Self.tab("https://older.example", "Closed earlier", 4), Self.tab("https://closed.example", "Closed", 6),
+                        Self.tab("https://www.open.example/", "Open again", 10)]
+        let rows = MobileRecentTabs.rows(open: open, archived: archived, mac: document, limit: 10)
+        #expect(rows.map(\.title) == ["New pin", "Old pin", "Never used", "Also never", "Closed", "Closed earlier"])
+        #expect(rows.prefix(4).allSatisfy { $0.source == .mac })
+        #expect(rows[4].source == .closed(archived[1].id))
+    }
+
+    /// Enough pinned tabs fill the list on their own (Arc Search with five or six of them showed only those).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func manyPinnedTabsFillTheListAlone() {
+        let document = Self.sidebar(pinned: (1...6).map { Self.mac("https://pin\($0).example", "Pin \($0)", Double($0)) })
+        let rows = MobileRecentTabs.rows(open: [], archived: [Self.tab("https://closed.example", "Closed", 99)], mac: document)
+        #expect(rows.count == MobileSearchSheet.visibleRows)
+        #expect(rows.allSatisfy { $0.source == .mac })
+        #expect(rows.first?.title == "Pin 6")
+    }
+
+    /// The phone's open tabs are in the tab switcher already: on their own they make no rows.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func theOpenTabsNeverShow() {
+        let open = [Self.tab("https://a.example", "A", 1), Self.tab("https://b.example", "B", 2)]
+        #expect(MobileRecentTabs.rows(open: open, archived: [], mac: nil, limit: 10).isEmpty)
+        #expect(MobileRecentTabs.rows(open: open, archived: [Self.tab("https://c.example", "C", 3, incognito: true)], mac: nil).isEmpty)
+    }
+
+    /// The same page in another form (scheme, "www.", trailing slash, fragment) is one row, the Mac's pin.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func aPageListedTwiceShowsOnce() {
-        let phone = MobileTab(url: "https://www.news.example/story/", title: "Story", lastActive: Date(timeIntervalSince1970: 1))
-        let privateTab = MobileTab(url: "https://secret.example/", lastActive: Date(timeIntervalSince1970: 2), isIncognito: true)
-        let document = Self.sidebar(today: [Self.mac("http://news.example/story#comments", "Story on the Mac", 9),
-                                            Self.mac("https://docs.example/a", "Doc", 8), Self.mac("https://www.docs.example/a/", "Doc again", 7),
-                                            Self.mac("https://secret.example", "Secret on the Mac", 6),
-                                            Self.mac("https://docs.example/a?page=2", "Doc page 2", 5)])
-        let rows = MobileRecentTabs.rows(phone: [phone, privateTab], selected: nil, mac: document, limit: 10)
-        #expect(rows.map(\.title) == ["Doc", "Secret on the Mac", "Doc page 2", "Story"])
-        #expect(rows.last?.source == .phone(phone.id))
+        let document = Self.sidebar(pinned: [Self.mac("http://docs.example/a#top", "Doc pinned", 2), Self.mac("https://www.docs.example/a/", "Doc again", 1)])
+        let archived = [Self.tab("https://docs.example/a", "Doc closed", 5), Self.tab("https://docs.example/a?page=2", "Doc page 2", 4)]
+        let rows = MobileRecentTabs.rows(open: [], archived: archived, mac: document, limit: 10)
+        #expect(rows.map(\.title) == ["Doc pinned", "Doc page 2"])
     }
 
-    /// Arc Sync brought the Mac's Spaces over (pinned tabs, folders, Today) but never its
-    /// favorites (ATH3): a Mac favorite isn't a recent tab, and neither is a blank window's tab.
-    /// Tabs inside folders and splits are.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func macTabsComeFromItsSyncedSpaces() {
-        var document = Self.sidebar(today: [Self.mac("https://today.example", "Today", 1)])
+    /// Pinned tabs inside folders and splits count; favorites (Arc Sync never brought them) and a blank
+    /// window's tabs don't.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func macTabsComeFromItsSyncedPinnedTabs() {
+        var document = Self.sidebar(today: [Self.mac("https://today.example", "Today", 9)])
         var space = document.spaces[0]
         var folder = SidebarItem.folder("Work", parent: space.pinnedContainerID)
         let inFolder = Self.mac("https://folder.example", "In a folder", 4)
@@ -2901,11 +2914,11 @@ struct MobileRecentTabsTests {
         for (container, children) in [(space.pinnedContainerID, [folder.id, split.id]), (space.favoritesContainerID, [favorite.id])] {
             if let index = document.items.firstIndex(where: { $0.id == container }) { document.items[index].children = children }
         }
-        #expect(MobileRecentTabs.rows(phone: [], selected: nil, mac: document, limit: 10).map(\.title) == ["In a folder", "In a split", "Today"])
+        #expect(MobileRecentTabs.rows(open: [], archived: [], mac: document, limit: 10).map(\.title) == ["In a folder", "In a split"])
 
         space.standaloneWindowID = UUID()
         document.spaces[0] = space
-        #expect(MobileRecentTabs.rows(phone: [], selected: nil, mac: document).isEmpty)
+        #expect(MobileRecentTabs.rows(open: [], archived: [], mac: document).isEmpty)
     }
 
     /// The sidebar comes from another device: a folder listed inside itself still ends, and its
@@ -2914,8 +2927,9 @@ struct MobileRecentTabsTests {
         var folder = SidebarItem.folder("Loop", parent: nil)
         let inFolder = Self.mac("https://loop.example", "In the loop", 1)
         folder.children = [folder.id, inFolder.id]
-        let document = Self.sidebar(today: [folder, inFolder])
-        #expect(MobileRecentTabs.rows(phone: [], selected: nil, mac: document, limit: 10).map(\.title) == ["In the loop"])
+        var document = Self.sidebar(pinned: [folder])
+        document.items.append(inFolder)
+        #expect(MobileRecentTabs.rows(open: [], archived: [], mac: document, limit: 10).map(\.title) == ["In the loop"])
     }
 }
 
