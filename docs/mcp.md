@@ -32,7 +32,8 @@ For any other agent, **Copy MCP Configuration** and add the entry by hand. For C
     claude mcp add cra -- "/Applications/Cra.app/Contents/MacOS/Cra" --mcp "$HOME/Library/Application Support/Cra/mcp.sock"
 
 The same setting lets Claude Code reach Cra through the Claude in Chrome extension: only while it
-is on does Cra write that extension's native messaging host for Claude Code.
+is on does Cra write that extension's native messaging host for Claude Code, and turning it off
+also ends the connection the extension already has.
 
 Keep Cra running. After moving the app or changing profiles, the tiles say **Update**.
 CraDev has its own profile and socket.

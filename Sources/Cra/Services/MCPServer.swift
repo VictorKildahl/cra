@@ -94,8 +94,9 @@ final class MCPServer {
         if UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["mcpEnabled"] == nil {
             UserDefaults.standard.set(value, forKey: "mcpEnabled")
         }
-        // Claude Code's native messaging host is linked only while this is on (KnownNativeHosts.claudeCode).
-        if UserDefaults.standard.bool(forKey: "mcpEnabled") != wasEnabled { NativeMessagingHosts.link(into: AppPaths.chromiumCache) }
+        // Claude Code's native messaging host is linked only while this is on (KnownNativeHosts.claudeCode), and off its
+        // open connection ends too.
+        if UserDefaults.standard.bool(forKey: "mcpEnabled") != wasEnabled { NativeMessagingHosts.relink(into: AppPaths.chromiumCache) }
         guard value else { return }
         do {
             let endpoint = try MCPListener(path: path)

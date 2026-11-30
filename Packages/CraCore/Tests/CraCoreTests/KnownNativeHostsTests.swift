@@ -118,4 +118,39 @@ struct KnownNativeHostsTests {
             #expect(KnownNativeHosts.manifests(linked: linked, exists: Self.allThree, localAgents: localAgents, home: Self.home).isEmpty)
         }
     }
+
+    /// Cra's own children as Chromium starts them, each in its working folder: a renderer and the GPU helper in /, the
+    /// 1Password and Bitwarden helpers in their apps' folders, and Claude Code's helper in the folder of its script, which
+    /// it keeps after the script's `exec` (`claude --chrome-native-host`, measured 30 Nov 2026).
+    static let children: [(pid: Int32, folder: String)] = [
+        (101, "/"), (102, "/"),
+        (103, "/Applications/1Password.app/Contents/Library/LoginItems/1Password Browser Helper.app/Contents/MacOS"),
+        (104, "/Applications/Bitwarden.app/Contents/MacOS"),
+        (105, "/Users/someone/.claude/chrome"),
+    ]
+
+    /// Turning Allow local agents to control Cra off took Claude Code's manifest away, but the helper Chromium had
+    /// already started for the Claude in Chrome extension kept its connection, so the extension and Claude Code kept
+    /// working in Cra's pages. Once the manifest is gone, that helper ends, and only that one.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
+    func turningLocalAgentsOffEndsClaudeCodesRunningHelper() {
+        let passwordManagers: Set = ["com.1password.1password.json", "com.8bit.bitwarden.json"]
+        #expect(KnownNativeHosts.helpersToEnd(children: Self.children, linked: passwordManagers, localAgents: false, home: Self.home) == [105])
+        #expect(KnownNativeHosts.helpersToEnd(children: Self.children, linked: [], localAgents: false, home: Self.home) == [105])
+        // The system reports a working folder with its links resolved: a ~/.claude that links elsewhere is matched there.
+        let dotfiles: [(pid: Int32, folder: String)] = [(106, "/Users/someone/dotfiles/claude/chrome")]
+        let resolve: (String) -> String = { $0.replacingOccurrences(of: "/Users/someone/.claude", with: "/Users/someone/dotfiles/claude") }
+        #expect(KnownNativeHosts.helpersToEnd(children: dotfiles, linked: [], localAgents: false, home: Self.home, realPath: resolve) == [106])
+    }
+
+    /// With the setting on, or with a Claude manifest still in Cra's folder (linked from an imported browser, or the
+    /// person's own), Claude Code's helper keeps its connection, as its manifest stays; a helper in another home's
+    /// folder is no helper of this one's, and 1Password's and Bitwarden's never end.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
+    func claudeCodesHelperKeepsItsConnectionWhileItsManifestStays() {
+        #expect(KnownNativeHosts.helpersToEnd(children: Self.children, linked: [], localAgents: true, home: Self.home).isEmpty)
+        #expect(KnownNativeHosts.helpersToEnd(children: Self.children, linked: ["com.anthropic.claude_code_browser_extension.json"],
+                                              localAgents: false, home: Self.home).isEmpty)
+        #expect(KnownNativeHosts.helpersToEnd(children: Self.children, linked: [], localAgents: false, home: "/Users/other").isEmpty)
+    }
 }

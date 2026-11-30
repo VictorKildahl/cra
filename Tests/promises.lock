@@ -2044,6 +2044,8 @@
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodeInstalledGetsItsManifestWithoutAnImport  6caa569dbb35
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodeOnlyWhileLocalAgentsAreAllowedPasswordManagersEitherWay  819fdaa445b1
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodesHelperIsLookedForInThatHomeAndALinkedOneStays  343b8d0acb91
+#920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodesHelperKeepsItsConnectionWhileItsManifestStays  97b3439895f4
+#920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::turningLocalAgentsOffEndsClaudeCodesRunningHelper  6038edb41023
 #921   Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aPageOpenedHereIsKeptWhenTheOtherMacOnlyLookedAtTheTab  79f7bc51ef84
 #921   Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aSplitBothMacsLeftOnePaneGivesItsTabBack  1daf3cd95a71
 #921   Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aSplitMadeHereKeepsItsPanesWhenTheOtherMacLookedAtThem  f953f4d12842

@@ -21,6 +21,11 @@ public enum KnownNativeHosts {
 
         public var fileName: String { name + ".json" }
 
+        /// `paths`, a `~/` one in `home`.
+        func helperPaths(home: String) -> [String] {
+            paths.map { $0.hasPrefix("~/") ? (home as NSString).appendingPathComponent(String($0.dropFirst(2))) : $0 }
+        }
+
         /// The manifest, as Chromium reads it (and as the app writes it for Chrome), for the helper at `path`.
         public func manifest(path: String) -> Data {
             let object: [String: Any] = [
@@ -70,10 +75,25 @@ public enum KnownNativeHosts {
     public static func manifests(linked: Set<String>, exists: (String) -> Bool, localAgents: Bool = false,
                                  home: String = NSHomeDirectory(), hosts: [Host] = all) -> [(file: String, data: Data)] {
         hosts.compactMap { host in
-            let paths = host.paths.map { $0.hasPrefix("~/") ? (home as NSString).appendingPathComponent(String($0.dropFirst(2))) : $0 }
             guard !linked.contains(host.fileName), localAgents || !host.needsLocalAgents,
-                  let path = paths.first(where: exists) else { return nil }
+                  let path = host.helperPaths(home: home).first(where: exists) else { return nil }
             return (host.fileName, host.manifest(path: path))
         }
+    }
+
+    /// The helpers to end once Cra has linked again: those of a host that needs `localAgents` while it is off, and whose
+    /// manifest is no longer in Cra's folder (`linked`, as `manifests` takes it). Taking the manifest away only keeps the
+    /// extension from connecting again; the helper Chromium already started keeps its connection, and through it Claude
+    /// Code kept working in Cra's pages. Chromium starts a helper as Cra's child, in the folder of the manifest's `path`
+    /// (NativeProcessLauncher), and it stays there when that path is a script that `exec`s the app, as Claude Code's
+    /// does: `children` are Cra's children with their working folders, and those in such a folder (`realPath` of it,
+    /// as the system reports a working folder) are the helpers. A `~/` path is in `home`.
+    public static func helpersToEnd(children: [(pid: Int32, folder: String)], linked: Set<String>, localAgents: Bool,
+                                    home: String = NSHomeDirectory(), realPath: (String) -> String = { $0 },
+                                    hosts: [Host] = all) -> [Int32] {
+        guard !localAgents else { return [] }
+        let folders = Set(hosts.filter { $0.needsLocalAgents && !linked.contains($0.fileName) }
+            .flatMap { $0.helperPaths(home: home) }.map { realPath(($0 as NSString).deletingLastPathComponent) })
+        return children.filter { folders.contains($0.folder) }.map(\.pid)
     }
 }
