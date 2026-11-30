@@ -13,6 +13,7 @@ import struct
 import zlib
 import ssl
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -189,6 +190,11 @@ function createPasskey() {
         elif url.path == '/swipe-second':
             self.page('<title>Swipe Second</title><style>body{background:#1565c0;color:white}</style>'
                       '<h1>Swipe Second</h1>')
+        elif url.path == '/slow-gold':
+            # A gold page that takes its time to answer (PageGestureTests): a tab switched to shows what is under
+            # its page until then.
+            time.sleep(4)
+            self.page('<title>Slow Gold</title><style>html,body{background:gold}</style><h1>Slow Gold</h1>')
         elif url.path == '/dark-page':
             # No theme-color, a dark background of its own (StatusBandTests, #657).
             self.page('<title>Dark Page</title><style>html,body{background:#123456;color:white}</style>'
