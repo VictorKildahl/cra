@@ -1671,6 +1671,25 @@ carries `history.length`.
   puts the pages back; the tab's saved back list (PageHistory, #273) opens with it because it ends on that page.
   In memory only: a relaunch forgets closed pinned tabs.
 
+### Where Restore Last Closed Tab and View Archive put a Today tab (Arc 1.176.0, 29 Nov 2026)
+Arc 1.176.0 driven by hand, one space with five Today tabs, each step read from a screenshot of the sidebar.
+- [O live, by hand, screenshots] Today A, B, C, D, E from the top. C closed, E dragged to the top (E, A, B, D), then
+  ⇧⌘T (Restore Last Closed Tab): E, A, C, B, D. The tab comes back at its old index in Today (third), not between
+  the tabs it was closed from (B and D) and not at the top.
+- [O live, by hand, screenshots] Today B, A, C, D, E. A (second from the top) closed, then restored with the restore
+  button on its row in View Archive: A, B, C, D, E. A tab restored from the archive goes to the top of Today, not
+  back to its index.
+- [O live, by hand, screenshots] Today A, B, C, D, E. C closed, a new tab opened with ⌘T at the top (N, A, B, D, E),
+  then ⇧⌘T: N, A, C, B, D, E. The old index counts from the top of Today, not from the bottom.
+- [U] Not measured: a pinned tab, a tab in a folder, and the command bar's archive rows. The tester's right-click menu
+  in Arc 1.176.0 showed no "Remove Pin" row, so ⇧⌘T after one was not compared. Cra's Pinned follows the Today rule
+  by choice.
+- Cra: SidebarStore.archiveOne records the tab's index in its folder, or right in Today or Pinned (sourceIndex), and
+  ⇧⌘T (reopenLastClosed) puts it back there, or at the end of a list that got shorter. The Library's restore and the
+  command bar's archive rows put a Today tab at the top of Today, as View Archive does, and a pinned tab at the end of
+  Pinned, as Cra did before. A tab in a folder goes back to its place in the folder on every path; one whose folder
+  or space is gone goes to the top of Today or the end of Pinned.
+
 ### Pressing a sidebar row (Arc 1.172.1, 11 Nov 2026, static: method lists and disassembly)
 
 - [O] Rows: `SidebarBouncyClickCell.performBounceAnimation(isPressedIn:)` on `SelectableCellView` (tabs, splits,
