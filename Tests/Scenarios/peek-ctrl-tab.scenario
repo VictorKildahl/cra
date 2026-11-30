@@ -1,0 +1,41 @@
+# promise: #1026
+# ⌃Tab with a Peek open over a pinned tab is the browser window's: Arc 1.174.3 (offline copy, real keys, 30 Nov 2026)
+# switches to the recent tab and parks the Peek, which comes back with its tab on the next ⌃Tab. Cra's Peek kept ⌃Tab
+# off the browser window, as a Little Window does (it has no sidebar), and nothing happened (PeekBrowserWindowActions).
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=other
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=hub
+wait 1
+cra://action/pinTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?peeks=open
+expect-log Cra peeks open: shown \S+n=peek$
+# ⌃ held: the switcher shows in front of the Peek.
+cra://debug?switcher=held
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 .* overPeek=1
+cra://debug?key=%1B,53,0
+cra://debug?switcher=state
+expect-log tab switcher state: open=0
+wait 0.5
+# ⌃Tab typed in the Peek's page: the recent tab, the Peek parked.
+cra://debug?key=%09,48,262144&page=1&target=little
+wait 1.5
+cra://debug?split=switched
+expect-log split switched: panes=none selected=\S*n=other
+cra://debug?peeks=switched
+expect-log Cra peeks switched: hidden \S+n=peek$
+# ⌃Tab again, from the browser window: back to the pinned tab, its Peek with it.
+cra://debug?key=%09,48,262144&page=1
+wait 1.5
+cra://debug?split=back
+expect-log split back: panes=none selected=\S*n=hub
+cra://debug?peeks=back
+expect-log Cra peeks back: shown \S+n=peek$

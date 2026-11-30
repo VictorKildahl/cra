@@ -5034,7 +5034,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// `cra://debug?switcher=state`: the open switcher's selected card (#696).
-    func debugTabSwitcherState() { CraLog.note("tab switcher state: " + tabSwitcher.debugState) }
+    func debugTabSwitcherState() {
+        // overPeek=1: the switcher's panel is in front of this window's Peek on screen, so ⌃Tab in a Peek shows it
+        // (#1026). In the window server's order: NSApp.orderedWindows leaves both out.
+        let onScreen = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+            .compactMap { $0[kCGWindowNumber as String] as? Int }
+        let over = peeks.compactMap(\.window).first.map { peek in
+            (onScreen.firstIndex(of: tabSwitcherPanel.windowNumber) ?? .max) < (onScreen.firstIndex(of: peek.windowNumber) ?? .max)
+                ? " overPeek=1" : " overPeek=0"
+        } ?? ""
+        CraLog.note("tab switcher state: " + tabSwitcher.debugState + (tabSwitcher.isOpen ? over : ""))
+    }
 
     /// Selects a split pane and brings the shell along at once (refresh otherwise runs on the next
     /// turn), so the focused card, the visible page and the profile are that pane's when the
