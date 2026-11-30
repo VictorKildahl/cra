@@ -1257,6 +1257,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     func browserManagerProtectedVideoPromptChanged(_ tabID: UUID) { syncProtectedVideoPrompt() }
 
+    /// Chromium's extension install prompt for a page of this window (#998): Cra's sheet over it.
+    func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
+                                            answer: @escaping (Bool) -> Void) -> (() -> Void)? {
+        guard let window else { return nil }
+        return app.askExtensionInstall(prompt, icon: icon, over: window, acceptDelay: acceptDelay, answer: answer)
+    }
+
     /// A Chromium page of a mixed site (YouTube) asked for Widevine: while that page is in front
     /// the toast offers Safari's engine, Once or Always, and its ✕ leaves the page in Chromium.
     /// It goes with the page (another tab in front, another video) and comes back with it until

@@ -2233,6 +2233,7 @@
 #998   Packages/CraCore/Tests/CraCoreTests/ExtensionInstallAskTests.swift::eachTypeIsItsKind  73a2d796c474
 #998   Packages/CraCore/Tests/CraCoreTests/ExtensionInstallAskTests.swift::foundationTypesRead  c6e841db5e60
 #998   Packages/CraCore/Tests/CraCoreTests/ExtensionInstallAskTests.swift::onlyAPlainInstallIsTaken  46908d549d47
+#998   Packages/CraCore/Tests/CraCoreTests/ExtensionInstallAskTests.swift::theEngineHooksDictionaryReads  bebc2e6df34c
 #998   Packages/CraCore/Tests/CraCoreTests/ExtensionInstallAskTests.swift::theEnginesDictionaryReads  620d0509e739
 #998   Packages/CraCore/Tests/CraCoreTests/ExtensionInstallAskTests.swift::withNoPermissionsItSaysArcsLine  9fd61e4b33de
 #998   Packages/CraCore/Tests/CraCoreTests/ExtensionInstallAskTests.swift::withPermissionsItListsThemUnderItCan  b28923afe777

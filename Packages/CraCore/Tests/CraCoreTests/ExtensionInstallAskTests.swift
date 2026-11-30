@@ -20,6 +20,27 @@ struct ExtensionInstallAskTests {
         ]))
     }
 
+    /// The dictionary as the engine's hook builds it (engine/chromium/cra/extension_install_prompt.mm): every key there,
+    /// empty arrays too, and each line under a permission as Chromium shows it, after a "• " that the box leaves out.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/998"))
+    func theEngineHooksDictionaryReads() {
+        let ask = ExtensionInstallAsk(bridge: [
+            "type": "install",
+            "name": "Claude",
+            "permissions": [
+                ["line": "Read and change your data on a number of websites",
+                 "details": ["• claude.ai", "•  anthropic.com", "•", "claude.com", "a • b"]],
+                ["line": "Display notifications", "details": [String]()],
+            ],
+            "extras": [String](),
+        ])
+        #expect(ask == ExtensionInstallAsk(kind: .install, name: "Claude", permissions: [
+            .init("Read and change your data on a number of websites", details: ["claude.ai", "anthropic.com", "claude.com", "a • b"]),
+            .init("Display notifications"),
+        ]))
+        #expect(ask.map(ExtensionInstallDialogText.takes) == true)
+    }
+
     /// Foundation's own types, as an Objective-C++ bridge hands them over.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/998"))
     func foundationTypesRead() {

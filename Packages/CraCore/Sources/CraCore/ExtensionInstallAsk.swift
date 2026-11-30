@@ -1,8 +1,9 @@
 import Foundation
 
 /// What Chromium's extension install prompt asks (`extensions::InstallPromptData`), so that Cra can ask it in its own
-/// sheet, Arc's dialog with Dia's "It can:" box (#998), instead of in Chromium's. The engine is to hand the prompt over
-/// as a dictionary (`init(bridge:)`, keys in `Key`); until it does, `cra://debug?extensionInstallAsk=` makes one up.
+/// sheet, Arc's dialog with Dia's "It can:" box (#998), instead of in Chromium's. The engine hands the prompt over as a
+/// dictionary (`init(bridge:)`, keys in `Key`; engine/chromium/cra/extension_install_prompt.mm), and
+/// `cra://debug?extensionInstallAsk=` makes one up.
 public struct ExtensionInstallAsk: Equatable, Sendable {
     /// Chromium's prompt types (`InstallPromptData::PromptType`) by what they ask. `other` is every type this list
     /// doesn't name: the pending request, the parent approval, and any type a later Chromium adds.
@@ -49,7 +50,8 @@ public struct ExtensionInstallAsk: Equatable, Sendable {
         public static let permissions = "permissions"
         /// In a `permissions` entry: the line, a string. Required.
         public static let line = "line"
-        /// In a `permissions` entry: an array of strings, the lines under it. Optional.
+        /// In a `permissions` entry: an array of strings, the lines under it as Chromium shows them, each after a
+        /// "• " that the box leaves out. Optional.
         public static let details = "details"
         /// An array of strings: the parts of Chromium's prompt that Cra's sheet doesn't draw, such as "siteAccess"
         /// (`ShouldWithheldPermissionsOnDialogAccept`, the on-click or on-all-sites choice), "storeData"
@@ -71,7 +73,7 @@ public struct ExtensionInstallAsk: Equatable, Sendable {
                 var details: [String] = []
                 if let value = entry[Key.details] {
                     guard let lines = value as? [String] else { return nil }
-                    details = lines.filter { !$0.isEmpty }
+                    details = lines.map(Self.withoutBullet).filter { !$0.isEmpty }
                 }
                 permissions.append(Permission(line, details: details))
             }
@@ -83,6 +85,13 @@ public struct ExtensionInstallAsk: Equatable, Sendable {
         }
         let kind = (bridge[Key.type] as? String).flatMap(Kind.init(rawValue:)) ?? .other
         self.init(kind: kind, name: name, permissions: permissions, extras: extras)
+    }
+
+    /// A line under a permission without the "• " Chromium puts before each (`InstallPromptPermissions`): the box draws
+    /// them under the permission's own bullet, as lines of their own.
+    private static func withoutBullet(_ line: String) -> String {
+        guard line.hasPrefix("•") else { return line }
+        return line.dropFirst().trimmingCharacters(in: .whitespaces)
     }
 }
 

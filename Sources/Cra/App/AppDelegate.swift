@@ -986,6 +986,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    /// Chromium's extension install prompt for a page in `window` (#998), as the engine hands it over
+    /// (`browser:asksExtensionInstall:…` in CraCEF.h) or `cra://debug?extensionInstallAsk=` makes it up: Cra's sheet when
+    /// it takes the prompt, and the way to take the sheet down; nil leaves the prompt to Chromium. cra.log says which,
+    /// and later the answer.
+    func askExtensionInstall(_ prompt: [String: Any], icon: NSImage?, over window: NSWindow, acceptDelay: TimeInterval,
+                             answer: @escaping (Bool) -> Void) -> (() -> Void)? {
+        let name = prompt[ExtensionInstallAsk.Key.name] as? String ?? ""
+        guard let ask = ExtensionInstallAsk(bridge: prompt),
+              let dialog = extensionInstallPrompts.offer(ask, icon: icon, over: window, acceptDelay: acceptDelay, answer: { accepted in
+                  CraLog.note("extension install \(name) answered \(accepted)")
+                  answer(accepted)
+              }) else {
+            CraLog.note("extension install asked \(name): left to Chromium")
+            return nil
+        }
+        CraLog.note("extension install asked \(name): \(extensionInstallPrompts.readout())")
+        return { [weak dialog] in dialog?.close() }
+    }
+
     /// A page an extension opens as a tab. Its options page stays one tab, as in Chrome and
     /// Arc: opening it again selects the open one (GitHub #38).
     /// `profile` is the Chromium profile folder whose extension asked, nil for the focused page's.
@@ -4331,20 +4350,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // extensionInstallAsk=<name>[&lines=<line>|<line>][&type=<kind>][&extras=<a>,<b>][&icon=<png>]: a made-up extension
-            // install prompt, as the engine's dictionary, offered over the front window as the engine's is to be (#998); logs
-            // the sheet at once, or that Chromium keeps the prompt, and later its answer. extensionInstall=<label>: the sheet now.
+            // install prompt, as the engine's dictionary, offered over the front window as the engine's is (#998); logs the
+            // sheet at once, or that Chromium keeps the prompt, and later its answer. extensionInstall=<label>: the sheet now.
             if let name = dict["extensionInstallAsk"] {
                 typealias Key = ExtensionInstallAsk.Key
                 var bridge: [String: Any] = [Key.name: name, Key.type: dict["type"] ?? ExtensionInstallAsk.Kind.install.rawValue]
                 if let lines = dict["lines"] { bridge[Key.permissions] = lines.split(separator: "|").map { [Key.line: String($0)] } }
                 if let extras = dict["extras"] { bridge[Key.extras] = extras.split(separator: ",").map(String.init) }
-                guard let ask = ExtensionInstallAsk(bridge: bridge), let window = main.window,
-                      extensionInstallPrompts.offer(ask, icon: dict["icon"].flatMap(NSImage.init(contentsOfFile:)), over: window,
-                                                    answer: { CraLog.note("extension install \(name) answered \($0)") }) != nil else {
+                guard let window = main.window else {
                     CraLog.note("extension install asked \(name): left to Chromium")
                     return
                 }
-                CraLog.note("extension install asked \(name): \(extensionInstallPrompts.readout())")
+                _ = askExtensionInstall(bridge, icon: dict["icon"].flatMap(NSImage.init(contentsOfFile:)), over: window,
+                                        acceptDelay: ExtensionInstallDialogText.acceptDelay) { _ in }
                 return
             }
             if let label = dict["extensionInstall"] {

@@ -2980,6 +2980,13 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
     }
 
+    /// Chromium's extension install prompt for this window's page (#998): Cra's sheet over this window, as over a main one.
+    func browser(_ browser: CraBrowser, asksExtensionInstall prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
+                 completion: @escaping (Bool) -> Void) -> (() -> Void)? {
+        guard let window else { return nil }
+        return app.askExtensionInstall(prompt, icon: icon, over: window, acceptDelay: acceptDelay, answer: completion)
+    }
+
     func browserDidReceiveFocus(_ browser: CraBrowser) {
         guard self.browser === browser, !isParked, !isCard, window?.isVisible == true,
               let host = browser.hostWindow else { return }

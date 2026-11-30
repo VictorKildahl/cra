@@ -2,7 +2,8 @@ import AppKit
 
 /// Cra's own sheet for Chromium's extension install prompt (#998): Arc 1.176.0's dialog with Dia's "It can:" box. Only a
 /// plain install is Cra's to ask (`ExtensionInstallDialogText.takes`); every other prompt stays Chromium's. The engine
-/// doesn't hand Swift its prompt yet, so for now only `cra://debug?extensionInstallAsk=` offers one.
+/// hands Swift its prompt through `AppDelegate.askExtensionInstall`, and `cra://debug?extensionInstallAsk=` offers a
+/// made-up one the same way.
 @MainActor
 final class ExtensionInstallPrompts {
     private let clock: Scheduler
@@ -14,10 +15,12 @@ final class ExtensionInstallPrompts {
     }
 
     /// Asks `ask` over `window` in Cra's sheet and calls `answer` once: true for Add Extension, false for Cancel, Escape
-    /// or the window closing under it. Nil, and `answer` is never called, when the prompt stays Chromium's or `window`
-    /// already has a sheet up: the caller then lets Chromium show its own.
+    /// or the window closing under it. Add Extension stays off for `acceptDelay`, the engine's own delay when it sends
+    /// one. Nil, and `answer` is never called, when the prompt stays Chromium's or `window` already has a sheet up: the
+    /// caller then lets Chromium show its own.
     @discardableResult
-    func offer(_ ask: ExtensionInstallAsk, icon: NSImage?, over window: NSWindow, answer: @escaping (Bool) -> Void) -> AppDialog? {
+    func offer(_ ask: ExtensionInstallAsk, icon: NSImage?, over window: NSWindow,
+               acceptDelay: TimeInterval = ExtensionInstallDialogText.acceptDelay, answer: @escaping (Bool) -> Void) -> AppDialog? {
         guard ExtensionInstallDialogText.takes(ask), window.attachedSheet == nil else { return nil }
         let dialog = Self.sheet(for: ask, icon: icon)
         dialog.holdsDefault = true
@@ -26,7 +29,7 @@ final class ExtensionInstallPrompts {
             if self?.shown?.dialog === dialog { self?.shown = nil }
             answer(response == .alertFirstButtonReturn)
         }
-        clock.after(ExtensionInstallDialogText.acceptDelay) { [weak dialog] in dialog?.holdsDefault = false }
+        clock.after(acceptDelay) { [weak dialog] in dialog?.holdsDefault = false }
         return dialog
     }
 
