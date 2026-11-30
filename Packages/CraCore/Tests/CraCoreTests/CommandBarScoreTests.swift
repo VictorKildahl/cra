@@ -29,6 +29,31 @@ struct CommandBarScoreTests {
         }
     }
 
+    /// Typing a few words with an accent in them ("è possibile che…") made the bar lag: any text that isn't all ASCII
+    /// was scored on Swift strings, whose `contains` walks Characters, and at 5,000 history rows that was hundreds of
+    /// milliseconds a keystroke. `unicodeScore` skips the rows the NFC bytes rule out and must give `stringScore`'s
+    /// answer for every query and text: accents precomposed and not, combining marks with no precomposed form, joined
+    /// emoji, "\r\n", a space with a mark on it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/974"))
+    func unicodeScoresAsStringsDo() {
+        var rng = SplitMix(seed: 1)
+        let pieces = ["a", "e", "o", "i", "q", " ", "-", "/", ".", "è", "é", "e\u{301}", "q\u{303}", "à", "ò", "ü", "ß", "ı", "\u{301}",
+                      "👨", "👨\u{200D}👩\u{200D}👧", "\u{200D}", "🇮🇹", "\r\n", "\r", "\n", " \u{301}", "ab", "che", "possibile", "仮名", "ح"]
+        func text(_ n: Int) -> String { (0..<n).map { _ in pieces[Int(rng.next() % UInt64(pieces.count))] }.joined() }
+        for _ in 0..<20_000 {
+            let title = text(Int(rng.next() % 16)), url = text(Int(rng.next() % 16)), host = text(Int(rng.next() % 5))
+            let k = key(title, url, host)
+            let source = [title, url, host][Int(rng.next() % 3)]
+            let start = source.isEmpty ? 0 : Int(rng.next() % UInt64(source.count))
+            let slice = String(source.dropFirst(start).prefix(1 + Int(rng.next() % 6)))
+            for q in [slice, text(1 + Int(rng.next() % 4)), String(title.prefix(3)), slice + " " + text(1 + Int(rng.next() % 3))] {
+                let q = q.lowercased().trimmingCharacters(in: .whitespaces)
+                guard !q.isEmpty else { continue }
+                #expect(CommandBarScore.score(q, k) == CommandBarScore.stringScore(q, k), "\(q.debugDescription) in \(title.debugDescription) | \(url.debugDescription)")
+            }
+        }
+    }
+
     @Test func knownScores() {
         let k = key("React Hooks Guide - GitHub", "github.com/facebook/react", "www.github.com")
         #expect(CommandBarScore.score("react", k) == 100)

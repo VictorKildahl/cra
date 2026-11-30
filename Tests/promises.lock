@@ -2097,6 +2097,7 @@
 #954   Tests/StoreTests.swift::blankWindowKeepsItsSpacesProfile  2c02bf68b38b
 #957   Tests/StoreTests.swift::syncWaitsForTheFolderOffTheMainThread  1fc6136bd0db
 #964   Tests/Scenarios/page-zoom-no-chrome-bubble.scenario  888a6cfa5611
+#974   Packages/CraCore/Tests/CraCoreTests/CommandBarScoreTests.swift::unicodeScoresAsStringsDo  9237776a566f
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
