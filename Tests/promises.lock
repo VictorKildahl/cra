@@ -2207,6 +2207,8 @@ crash-perf-counter-overflow Packages/CraCore/Tests/CraCoreTests/PerfSessionTests
 crash-perf-counter-overflow Packages/CraCore/Tests/CraCoreTests/PerfStateTests.swift::historyFootprintSaturatesInsteadOfOverflowing  2a8c526e26ad
 crash-pip-attach-exception Packages/CraCore/Tests/CraCoreTests/PictureInPictureAttachTests.swift::aThrowIsTriedAgainSoon  0d856a06fa79
 crash-pip-attach-exception Packages/CraCore/Tests/CraCoreTests/PictureInPictureAttachTests.swift::chromiumGetsItsWindowBackAfterAboutThreeSeconds  e391e826f9bd
+crash-pip-attach-exception Tests/PictureInPictureOverlayTests.swift::anAttachThatKeepsThrowingGivesChromiumItsWindowBack  a705da73d19b
+crash-pip-attach-exception Tests/PictureInPictureOverlayTests.swift::anAttachThatThrowsIsTriedAgain  de34fea8ff20
 crash-pip-attach-exception Tests/Scenarios/pip-attach-throws.scenario  b6af58f1abbb
 crash-sign-in-dialog-tab-closed Tests/Scenarios/page-dialog-sign-in-tab-closed.scenario  d3ee757e488c
 crash-tab-close-animation Tests/Scenarios/tabs-close-together.scenario  82e6d5bc01b4

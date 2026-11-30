@@ -1,4 +1,5 @@
 import AppKit
+import CraCEF
 
 /// The Picture in Picture overlay as the trackpad drives it: the real overlay window and view over
 /// a stand-in for Chromium's window, handed events made the way the window server makes them (a
@@ -22,6 +23,8 @@ enum PictureInPictureOverlayTests {
         playbackKeysGoToTheVideo()
         hardwareArrowsSeek()
         aSwipeLetGoStaysAndAFlickGoesToACorner()
+        anAttachThatThrowsIsTriedAgain()
+        anAttachThatKeepsThrowingGivesChromiumItsWindowBack()
         print("Picture in Picture overlay: \(checks) checks passed")
     }
 
@@ -218,6 +221,69 @@ enum PictureInPictureOverlayTests {
     /// (pinches keep it inside), with the overlay as its child as the app lays it. AppKit hands a
     /// magnify only to a window that is ordered in, so both are, but fully transparent and
     /// click-through: nothing shows and the pointer goes past them.
+    // promise: crash-pip-attach-exception
+    /// AppKit can throw while it lays the overlay on Chromium's window, as a macOS 27.0 beta's remote view did and Cra
+    /// quit. Caught, the attach is tried again a moment later, and the overlay goes on.
+    @MainActor
+    private static func anAttachThatThrowsIsTriedAgain() {
+        let chrome = PictureInPictureChrome.shared
+        let window = chromiumWindow()
+        craAttachThrowsLeft = 2
+        chrome.videoEntered()
+        let overlay = window.childWindows?.first { $0 is PictureInPictureOverlay }
+        expect(overlay != nil, "the overlay is on Chromium's window")
+        expect(craAttachThrowsLeft == 1, "the first attach threw and Cra is still up: \(craAttachThrowsLeft) throws left")
+        expect(chrome.isVideoWindow(window), "Cra keeps the window while it tries again")
+        spin(until: 2) { craAttachThrowsLeft == 0 && chrome.readout().contains("overlay=1") }
+        expect(craAttachThrowsLeft == 0, "tried again: both throws were used")
+        expect(chrome.readout().contains("overlay=1"), "after two throws the overlay is on screen: \(chrome.readout())")
+        expect(ChromiumPictureInPictureSeal.isSealed(window) && window.ignoresMouseEvents, "Chromium's window stays sealed under the overlay")
+        chrome.videoLeft()
+        window.close()
+    }
+
+    // promise: crash-pip-attach-exception
+    /// If AppKit keeps throwing, Chromium gets its window back: without the overlay, a sealed window could be neither
+    /// moved nor closed, so it takes the pointer and the key again, with Chrome's own controls.
+    @MainActor
+    private static func anAttachThatKeepsThrowingGivesChromiumItsWindowBack() {
+        let chrome = PictureInPictureChrome.shared
+        let window = chromiumWindow()
+        craAttachThrowsLeft = 100
+        chrome.videoEntered()
+        expect(chrome.isVideoWindow(window), "Cra holds the window while it tries again")
+        spin(until: 6) { !chrome.isVideoWindow(window) }
+        expect(!chrome.isVideoWindow(window), "after eight throws Cra lets the window go")
+        expect(window.childWindows?.contains { $0 is PictureInPictureOverlay } != true, "the overlay is off the window")
+        expect(!ChromiumPictureInPictureSeal.isSealed(window), "unsealed")
+        expect(!window.ignoresMouseEvents, "Chromium's window takes the pointer again")
+        craAttachThrowsLeft = 0
+        window.close()
+    }
+
+    /// A stand-in for Chromium's Picture in Picture window, as chromiumWindow() finds it. Its own class, so the seal's
+    /// method swap stays on it.
+    private final class ChromiumStandIn: NSWindow {}
+
+    @MainActor
+    private static func chromiumWindow() -> NSWindow {
+        let v = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1728, height: 1084)
+        let window = ChromiumStandIn(contentRect: NSRect(x: v.midX - 224, y: v.midY - 126, width: 448, height: 252),
+                                     styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.title = "Picture in Picture"
+        window.level = .floating
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        return window
+    }
+
+    @MainActor
+    private static func spin(until seconds: TimeInterval, _ done: () -> Bool) {
+        let end = Date().addingTimeInterval(seconds)
+        while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    }
+
     @MainActor
     private static func pip() -> (NSWindow, PictureInPictureOverlay) {
         let v = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1728, height: 1084)
