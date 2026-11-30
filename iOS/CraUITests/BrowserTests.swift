@@ -3182,6 +3182,8 @@ final class LandscapeTests: BrowserTestCase {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
         waitForPage("First")
         XCUIDevice.shared.orientation = .landscapeLeft
+        // The bar lays out again for landscape: a tap before it has can miss the button (1 run in 3 under the suite).
+        waitUntilHittable(app.buttons["bar-menu"])
         app.buttons["bar-menu"].tap()
         XCTAssertTrue(app.staticTexts["menu-host"].waitForExistence(timeout: 5))
         XCUIDevice.shared.orientation = .portrait
