@@ -2189,7 +2189,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func menuState(for page: WebPage) -> PageMenuState {
         let host = page.webView.url?.host.map(MobileSettings.siteKey) ?? ""
         return PageMenuState(host: host, canGoBack: page.webView.canGoBack, canGoForward: page.webView.canGoForward,
-                             zoom: Double(page.webView.pageZoom), isDesktopSite: page.wantsDesktopSite,
+                             zoom: page.zoom, isDesktopSite: page.wantsDesktopSite,
                              canSummarize: BrowseForMe.isOffered, blockedCount: page.blockedCount,
                              isFavorite: page.webView.url.map { favorites.value.contains($0.absoluteString) } ?? false,
                              pinMenu: pinMenuModel(for: page),
@@ -2352,12 +2352,12 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     func pageMenuZoom(up: Bool) {
         guard let page = shownPage else { return }
-        page.webView.pageZoom = CGFloat(MobilePageMenu.zoom(Double(page.webView.pageZoom), stepping: up))
+        page.zoom = MobilePageMenu.zoom(page.zoom, stepping: up)
         refreshMenu()
     }
 
     func pageMenuResetZoom() {
-        shownPage?.webView.pageZoom = 1
+        shownPage?.zoom = 1
         refreshMenu()
     }
 
