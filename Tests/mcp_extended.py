@@ -324,7 +324,8 @@ try:
     # A label has no ref of its own (only its text row): point at it in a screenshot instead.
     shot=json.loads(client.tool('page_screenshot',{'tabId':shadow})['result']['content'][1]['text'])
     box=js(client,shadow,'(r=>[r.x+r.width/2,r.y+r.height/2])(document.querySelector("#banner").shadowRoot.querySelector("label").getBoundingClientRect())')
-    check('screenshot pixels are CSS pixels here',shot['width']==1280)
+    check('screenshot pixels are CSS pixels here','(CSS pixels)' in shot['coordinates']
+          and [shot['width'],shot['height']]==js(client,shadow,'[document.documentElement.clientWidth,document.documentElement.clientHeight]'))
     value(client.tool('page_upload',{'tabId':shadow,'x':box[0],'y':box[1],'paths':[str(files[0])]}))
     check('label in a shadow root, by x/y, selects its own control of two',shown('#banner-result')=='trusted sample.txt'
           and js(client,shadow,'document.querySelector("#banner").shadowRoot.querySelector("#banner-extra").files.length')==0)
