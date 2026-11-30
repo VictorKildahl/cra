@@ -87,21 +87,14 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
             fieldBackground.lightPlusChrome = lightPlusChrome
         }
     }
-    /// The address field's colour over the drawer: none in the page menu's sheet, a white lift over
-    /// a light page, and a softer one over a dark page.
+    /// The address field's colour over the drawer (`FieldStyle.fill`).
     typealias FieldStyle = MobileSearchSheet.FieldStyle
 
-    /// The drawer is grown over the tab switcher, where its field takes its own lift.
-    var fieldOverTabRow: Bool {
-        get { fieldBackground.overTabRow }
-        set { fieldBackground.overTabRow = newValue }
-    }
     /// How the open address field sits on the drawer.
     var fieldStyle: FieldStyle = .standard {
         didSet {
             guard fieldStyle != oldValue else { return }
             fieldBackground.fieldStyle = fieldStyle
-            field.lightPageField = fieldStyle == .lightPage
             incognitoNote.textColor = fieldStyle == .lightPage ? Palette.secondaryText : Palette.incognitoNote
             applyIncognito()
         }
@@ -648,9 +641,13 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         setNeedsLayout()
     }
 
-    /// The mic, the mask and the clear disc share one ink, resolved once for the sheet's appearance.
+    /// The mic, the mask and the clear disc share one ink with the placeholder, resolved once for the sheet's
+    /// appearance.
     private func applyAccessoryInk() {
-        let ink = (fieldStyle == .lightPage ? Palette.fieldLightPageInk : Palette.placeholder)
+        let lightInk = fieldStyle.lightInk(incognito: isIncognito)
+        let capsule = fieldStyle.fill(incognito: isIncognito) == .capsule
+        field.placeholderInk = lightInk ? Palette.fieldLightPageInk : capsule ? Palette.drawerFieldPlaceholder : Palette.placeholder
+        let ink = (lightInk ? Palette.fieldLightPageInk : capsule ? Palette.drawerFieldIcon : Palette.placeholder)
             .resolvedColor(with: traitCollection)
         micButton.tintColor = ink
         incognitoEyes.ink = ink
@@ -827,9 +824,9 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
 
 /// The search field itself: no border of its own, Arc Search's type and caret.
 final class SearchField: UITextField {
-    /// The light-page address field: the placeholder and icons take its light ink, while the
-    /// typed text stays darker for reading.
-    var lightPageField = false { didSet { if lightPageField != oldValue { applyInk() } } }
+    /// The placeholder's colour, which the drawer sets for its field's look; the typed text stays
+    /// `primaryText` for reading.
+    var placeholderInk = Palette.placeholder { didSet { if placeholderInk != oldValue { applyInk() } } }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -856,7 +853,7 @@ final class SearchField: UITextField {
         // unreadable on the light frosted field (#948).
         textColor = Palette.primaryText
         attributedPlaceholder = NSAttributedString(string: "Search...", attributes: [
-            .foregroundColor: lightPageField ? Palette.fieldLightPageInk : Palette.placeholder,
+            .foregroundColor: placeholderInk,
             // Semibold, a deviation from Arc Search's regular weight.
             .font: UIFont.systemFont(ofSize: 20, weight: .semibold),
         ])
@@ -865,22 +862,22 @@ final class SearchField: UITextField {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 }
 
-/// The field's fill: lavender to pink with a hairline edge when open, the bar pill's fill when
-/// closed, so the pill can grow into the field.
+/// The field's fill with its edge when open (`FieldStyle.fill`), the bar pill's fill when closed,
+/// so the pill can grow into the field.
 final class FieldBackgroundView: UIView {
-    /// The drawer's field is frosted like the drawer, its white lift over the material.
+    /// Incognito's field is frosted like the drawer.
     private let material = UIVisualEffectView(effect: nil)
-    /// The lift (or the sheet's own grey) in a view of its own, so its frame and fade move with
-    /// the field's animation. As a bare sublayer it took Core Animation's own quarter second and
+    /// The capsule's fill (or the sheet's own grey) in a view of its own, so its frame and fade
+    /// move with the field's animation. As a bare sublayer it took Core Animation's own quarter second and
     /// lagged behind the growing field, its square ends showing inside the rounded edge.
-    private let lift = GradientView()
-    private var gradient: CAGradientLayer { lift.gradient }
+    private let fillView = GradientView()
+    private var gradient: CAGradientLayer { fillView.gradient }
     private let pill = UIView()
     private let plus = UIImageView(image: UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)))
 
     var openness: CGFloat = 1 {
         didSet {
-            lift.alpha = openness
+            fillView.alpha = openness
             material.alpha = openness
             pill.alpha = 1 - openness
             plus.alpha = 1 - openness
@@ -892,17 +889,13 @@ final class FieldBackgroundView: UIView {
     /// The bar behind the drawer is a light page's: the closed plus pill takes the light bar's fill,
     /// rim and ink.
     var lightPlusChrome = false { didSet { if lightPlusChrome != oldValue { crossfadeColors() } } }
-    /// The address field's colour over the drawer: none in the page menu's sheet, a white lift
-    /// over a light page, and a softer one over a dark page.
+    /// The address field's colour over the drawer (`FieldStyle.fill`): the page menu's address
+    /// capsule in the new tab drawer, the sheet's own grey in the page menu's address editor.
     var fieldStyle: SearchSheet.FieldStyle = .standard {
         didSet { if fieldStyle != oldValue { crossfadeColors() } }
     }
-    /// Grown over the tab switcher: its own lift, whatever the app's appearance.
-    var overTabRow = false {
-        didSet { if overTabRow != oldValue { applyColors() } }
-    }
-    /// The sheet is incognito's. Only the lift fades, with the bar's black (`incognitoCloseFade`):
-    /// the field itself is not crossfaded over the toggle, so it does not flash.
+    /// The sheet is incognito's. The fill fades with the bar's black (`incognitoCloseFade`), as the
+    /// drawer closes out of incognito; a toggle in the drawer crossfades the whole sheet besides.
     var isIncognito = false {
         didSet {
             guard isIncognito != oldValue else { return }
@@ -914,7 +907,7 @@ final class FieldBackgroundView: UIView {
             fade.toValue = gradient.colors
             fade.duration = MobileSearchMotion.incognitoCloseFade
             fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            gradient.add(fade, forKey: "lift")
+            gradient.add(fade, forKey: "fill")
         }
     }
 
@@ -927,11 +920,10 @@ final class FieldBackgroundView: UIView {
         gradient.startPoint = CGPoint(x: 0, y: 0.5)
         gradient.endPoint = CGPoint(x: 1, y: 0.5)
         material.isUserInteractionEnabled = false
-        lift.isUserInteractionEnabled = false
+        fillView.isUserInteractionEnabled = false
         addSubview(material)
-        addSubview(lift)
-        pill.backgroundColor = Palette.barControlFill
-        pill.layer.borderWidth = 0.5
+        addSubview(fillView)
+        pill.layer.borderWidth = 1 / UIScreen.main.scale
         pill.layer.cornerCurve = .continuous
         addSubview(pill)
         plus.tintColor = Palette.glyph
@@ -945,7 +937,7 @@ final class FieldBackgroundView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        lift.frame = bounds
+        fillView.frame = bounds
         material.frame = bounds
         pill.frame = bounds
         pill.layer.cornerRadius = layer.cornerRadius
@@ -964,30 +956,41 @@ final class FieldBackgroundView: UIView {
     private func applyColors() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if fieldStyle.isFrosted != (material.effect != nil) {
-            material.effect = fieldStyle.isFrosted ? UIBlurEffect(style: .systemThinMaterial) : nil
+        let fill = fieldStyle.fill(incognito: isIncognito)
+        if (fill == .material) != (material.effect != nil) {
+            material.effect = fill == .material ? UIBlurEffect(style: .systemThinMaterial) : nil
         }
-        if let lift = fieldStyle.whiteLift(incognito: isIncognito, overTabRow: overTabRow) {
-            let white = UIColor.white.withAlphaComponent(lift)
-            gradient.colors = [white.cgColor, white.cgColor]
-        } else {
+        switch fill {
+        case .sheet:
             gradient.colors = [Palette.fieldLeading.resolvedColor(with: traitCollection).cgColor,
                                Palette.fieldTrailing.resolvedColor(with: traitCollection).cgColor]
+        case .capsule:
+            let capsule = Palette.barControlFill.resolvedColor(with: traitCollection).cgColor
+            gradient.colors = [capsule, capsule]
+        case .material:
+            gradient.colors = [UIColor.clear.cgColor, UIColor.clear.cgColor]
         }
-        pill.backgroundColor = lightPlusChrome ? Palette.lightBarControlFill : Palette.barControlFill
-        pill.layer.borderColor = (lightPlusChrome ? Palette.lightBarBorder : Palette.barControlBorder)
+        // The bar's own plus (`BarButton.Chrome`), so it can turn into it.
+        pill.backgroundColor = lightPlusChrome ? Palette.lightBarControlFill : Palette.darkBarControlFill
+        pill.layer.borderColor = (lightPlusChrome ? Palette.lightBarBorder : Palette.darkBarBorder)
             .resolvedColor(with: traitCollection).cgColor
-        plus.tintColor = lightPlusChrome ? Palette.lightBarGlyph : Palette.glyph
+        plus.tintColor = lightPlusChrome ? Palette.lightBarGlyph : Palette.darkBarGlyph
         applyBorder()
         CATransaction.commit()
     }
 
-    /// The field's hairline edge belongs to the open field. It goes as soon as the field starts
-    /// back into the pill, so shrinking into the bar leaves no dark rim.
+    /// The field's hairline edge belongs to the open field: the page menu capsule's rim on the
+    /// capsule, a lighter hairline otherwise. It goes as soon as the field starts back into the
+    /// pill, so shrinking into the bar leaves no dark rim.
     private func applyBorder() {
         let alpha = MobileSearchMotion.fieldEdgeOpacity(openness: openness)
-        layer.borderColor = Palette.raisedHairline
-            .withAlphaComponent(Palette.raisedHairlineOpacity * alpha).cgColor
+        let capsule = fieldStyle.fill(incognito: isIncognito) == .capsule
+        let edge = capsule
+            ? Palette.drawerFieldEdge.resolvedColor(with: traitCollection)
+            : Palette.raisedHairline.withAlphaComponent(Palette.raisedHairlineOpacity)
+        layer.borderColor = edge.withAlphaComponent(edge.cgColor.alpha * alpha).cgColor
+        // One pixel on the capsule, as in jefvel's screenshots (30 Nov 2026).
+        layer.borderWidth = capsule ? 1 / max(1, traitCollection.displayScale) : 0.5
     }
 }
 
