@@ -131,12 +131,22 @@ public enum DownloadList {
         }
     }
 
+    /// One entry per file: where several name the same path, the newest, since the file there is that
+    /// download now. A file deleted and then downloaded again to the same name brought its old row back
+    /// beside the new one (#898). The history keeps both: Tidy Downloads may still move the older file
+    /// to its new name and its entry with it.
+    public static func newestPerPath(_ entries: [Entry]) -> [Entry] {
+        var newest: [String: Entry] = [:]
+        for e in entries where newest[e.path].map({ e.date.isAtOrAfter($0.date) }) ?? true { newest[e.path] = e }
+        return entries.filter { newest[$0.path]?.id == $0.id }
+    }
+
     /// The tray: the newest `limit` downloads, oldest first: files still on disk, and running,
     /// failed or cancelled ones. Screenshots taken lately (`ScreenshotFeed`) take their place among
     /// them by date, as finished files, as Arc's Library button listed them.
     public static func tray(entries: [Entry], live: [Live], screenshots: [Entry] = [], limit: Int,
                             fileExists: (String) -> Bool) -> [Listed] {
-        let finished = (entries + screenshots).filter { fileExists($0.path) }.map(Listed.finished)
+        let finished = (newestPerPath(entries) + screenshots).filter { fileExists($0.path) }.map(Listed.finished)
         return Array((finished + live.map(Listed.live)).sorted { $0.date < $1.date }.suffix(limit))
     }
 
@@ -146,7 +156,7 @@ public enum DownloadList {
     /// people go to look for it.
     public static func library(entries: [Entry], live: [Live], query: String, fileExists: (String) -> Bool) -> [Listed] {
         let needle = query.lowercased().trimmingCharacters(in: .whitespaces)
-        let finished = entries.filter { fileExists($0.path) }.map(Listed.finished)
+        let finished = newestPerPath(entries).filter { fileExists($0.path) }.map(Listed.finished)
         let all = (finished + live.map(Listed.live)).sorted { $0.date > $1.date }
         return needle.isEmpty ? all : all.filter { $0.name.lowercased().contains(needle) }
     }

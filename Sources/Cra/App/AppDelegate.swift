@@ -3293,6 +3293,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 ScreenshotWatcher.writeFakeScreenshot(named: name)
                 return
             }
+            // libraryDownloads=<label>: Library ▸ Downloads' finished rows, newest first, as "name: line under it" (#898).
+            if let label = dict["libraryDownloads"] {
+                let rows = DownloadHistory.shared.library(query: "").compactMap { row -> String? in
+                    guard case .finished(let e) = row else { return nil }
+                    return e.name + ": " + DownloadRowMenu.libraryDetail(for: e)
+                }
+                CraLog.note("library downloads \(label): \(rows.joined(separator: " | "))")
+                return
+            }
             // downloadsList=<label>: the hover list's rows, oldest first, screenshots marked (Arc's Library button).
             if let label = dict["downloadsList"] {
                 let rows = DownloadHistory.shared.recent.map { row -> String in

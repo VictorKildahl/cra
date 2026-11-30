@@ -2007,6 +2007,10 @@
 #896   Tests/Scenarios/downloads-tray-row-hover.scenario  489860ec98f8
 #897   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theWayToSyncNamesTheMacsSwitchWhereItIs  1daa34af0a9c
 #897   iOS/CraUITests/BrowserTests.swift::testWithoutSyncTheSpacesViewExplains  bec958d5e3ae
+#898   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::aFileDownloadedAgainToTheSamePathIsOneRow  0eafab61c1f8
+#898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::libraryNamesTheKindAndTheSite  46144d0d6814
+#898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::libraryWithoutAKindOrASite  4e14ab086c68
+#898   Tests/Scenarios/download-library-kind-site.scenario  4551446f6ce6
 #900   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::filePathsStaySearchesOnTheIPhone  276578e52b48
 #900   Packages/CraCore/Tests/CraCoreTests/SidebarAddressEditTests.swift::aFilePathLoadsInTheSidebarAddressField  989f6ad3bdd7
 #900   Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedPathTextIsSearchedNotOpened  ed27248650df

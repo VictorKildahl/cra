@@ -1042,12 +1042,6 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
     private var downAt: NSPoint?
     private var hovering = false { didSet { if hovering != oldValue { refreshHover(); needsLayout = true } } }
 
-    private static let age: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .full
-        return f
-    }()
-
     override init(frame: NSRect) {
         super.init(frame: frame)
         card.wantsLayer = true
@@ -1127,7 +1121,7 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         apply(ink: ink)
     }
 
-    /// A download on Library ▸ Downloads: a finished file (thumbnail, name, age) or one still
+    /// A download on Library ▸ Downloads: a finished file (thumbnail, name, kind and site) or one still
     /// running, failed or cancelled (its type's icon, name, progress or what went wrong; #245).
     func showDownload(_ listed: DownloadHistory.Listed, colors: SidebarColors) {
         self.colors = colors
@@ -1142,7 +1136,8 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         case .finished(let e):
             download = e
             image = DownloadHistory.shared.thumbnail(for: e.path)
-            detail.stringValue = Self.age.localizedString(for: min(e.date, Date()), relativeTo: Date())
+            // Arc's Library: the kind and the site it came from, not its age (#898).
+            detail.stringValue = DownloadRowMenu.libraryDetail(for: e)
         case .live(let l):
             download = nil
             image = NSWorkspace.shared.icon(for: UTType(filenameExtension: (l.name as NSString).pathExtension) ?? .data)

@@ -138,6 +138,7 @@ final class DownloadHistory {
         let entry = Entry(id: UUID(), path: path, date: Date(), profile: profile)
         entries.append(entry)
         if entries.count > 200 { entries.removeFirst(entries.count - 200) }
+        whereFroms[path] = nil
         file.save(entries)
         return entry
     }
@@ -148,6 +149,26 @@ final class DownloadHistory {
         entries[i].path = new
         thumbnails[new] = thumbnails.removeValue(forKey: old)
         file.save(entries)
+    }
+
+    /// Where a file came from, as Chromium leaves it on the file (kMDItemWhereFroms: the download's address,
+    /// then the page's), for Library ▸ Downloads' "Movie from pixabay.com" (#898). Read once per path.
+    func whereFroms(for path: String) -> [String] {
+        if let known = whereFroms[path] { return known }
+        let read = Self.readWhereFroms(path)
+        whereFroms[path] = read
+        return read
+    }
+    @ObservationIgnored private var whereFroms: [String: [String]] = [:]
+
+    nonisolated static func readWhereFroms(_ path: String) -> [String] {
+        let name = "com.apple.metadata:kMDItemWhereFroms"
+        let size = getxattr(path, name, nil, 0, 0, 0)
+        guard size > 0, size < 64 * 1024 else { return [] }
+        var data = Data(count: size)
+        let got = data.withUnsafeMutableBytes { getxattr(path, name, $0.baseAddress, size, 0, 0) }
+        guard got == size else { return [] }
+        return (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String] ?? []
     }
 
     func thumbnail(for path: String) -> NSImage? {

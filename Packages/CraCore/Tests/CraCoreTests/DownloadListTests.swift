@@ -87,4 +87,21 @@ struct DownloadListTests {
         #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: false, size: 257_100_000, chromiumEngine: false) == .complete)
         #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: false, size: 1_000, chromiumEngine: false) == nil)
     }
+
+    /// A file deleted and then downloaded again under the same name is one row, the new one, in Library ▸
+    /// Downloads and the tray: its old entry came back beside it, which looked like hidden downloads
+    /// reappearing (#898). The history keeps both entries (Tidy Downloads may still move the older file).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/898"))
+    func aFileDownloadedAgainToTheSamePathIsOneRow() {
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        let old = DownloadList.Entry(id: UUID(), path: "/D/384550_medium.mp4", date: t)
+        let other = DownloadList.Entry(id: UUID(), path: "/D/rex.dmg", date: t.addingTimeInterval(10))
+        let again = DownloadList.Entry(id: UUID(), path: "/D/384550_medium.mp4", date: t.addingTimeInterval(300))
+        let entries = [old, other, again]
+        #expect(DownloadList.newestPerPath(entries).map(\.id) == [other.id, again.id])
+        let rows = DownloadList.library(entries: entries, live: [], query: "", fileExists: { _ in true })
+        #expect(rows.map(\.id) == [again.id.uuidString, other.id.uuidString])
+        let tray = DownloadList.tray(entries: entries, live: [], limit: 5, fileExists: { _ in true })
+        #expect(tray.map(\.id) == [other.id.uuidString, again.id.uuidString])
+    }
 }
