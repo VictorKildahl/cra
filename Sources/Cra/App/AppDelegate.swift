@@ -1885,6 +1885,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("space header \(label): \(header) icons=\(SpaceDockView.debugIconCount(ui: main.sidebarUI) ?? -1)")
                 return
             }
+            // spacesCard=<label>: "spaces card <label>: field=0|1 dash=0|1", Library ▸ Spaces' first card: its name field and
+            // the dashed square of its icon box. click=name|icon: a click there through the event queue instead, as the
+            // pointer's would go; hover=icon: the pointer on its icon box first.
+            if let label = dict["spacesCard"] {
+                guard let w = main.window, let card = SpacesManagerView.debugFirstCard(in: w) else {
+                    CraLog.note("spaces card \(label): no card")
+                    return
+                }
+                if let part = dict["click"] {
+                    if let p = card.point(part) { TestGesture.click(at: p, in: w) }
+                    return
+                }
+                if dict["hover"] == "icon" { card.hoverIcon() }
+                CraLog.note("spaces card \(label): \(card.look())")
+                return
+            }
             // spaceHeaderLook=<label>: "space header look <label>: name=<x> box= chevron= fill= more= field=", the shown
             // space's header as drawn (SpaceHeaderView.debugLook).
             if let label = dict["spaceHeaderLook"] {

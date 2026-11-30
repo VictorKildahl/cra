@@ -1457,6 +1457,12 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
   the header of a space with nothing pinned renames it. Folded, the 4 Nov deviation holds. The name starts at
   BlankHeader.titleX while the icon's box holds neither an icon nor the chevron. Not built: the dashed box while
   Change Space Icon… is open on a space without an icon (the popover points where the box would be).
+- [O] Arc 1.176.0, Library ▸ Spaces (Toni's captures, 30 Nov 2026): the pointer on a card's icon draws a dashed
+  square around it with the tip "Edit Space icon", and a click there edits the icon; one click on the card's
+  name selects it for a rename in place.
+- Cra (SpaceCardClick; scenario spaces-card-edit-in-place): as Arc 1.176.0. Not measured: the size and tone of
+  the card's dashed square (Cra draws a 1 pt 3/2 dash on the icon's 26 pt box, corner 6, in the card's secondary
+  text tone).
 
 ### DevTools docking, Arc's way (25 Oct)
 
