@@ -1744,14 +1744,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let v = dict["nowPlayingTint"].flatMap(NowPlayingTint.init(rawValue:)) { store.settings.nowPlayingTint = v; return }
             // nowPlayingStyle=arc|island: Settings ▸ Tabs ▸ "Player with artwork" switched (Discussion #761).
             if let v = dict["nowPlayingStyle"].flatMap(NowPlayingStyle.init(rawValue:)) { store.settings.nowPlayingStyle = v; return }
-            // sidebarDensity=arc|compact: Settings ▸ Tabs ▸ "Compact tabs" switched (Discussions #637).
-            if let v = dict["sidebarDensity"].flatMap(SidebarDensity.init(rawValue:)) { store.settings.sidebarDensity = v; return }
-            // sidebarRowMetrics=<label>: "sidebar rows <label>: row=<h> pitch=<p> corner=<r> tile=<w>x<h>", the shown
-            // list's tab rows and favorite tiles as drawn (Discussions #637).
+            // sidebarDensity=arc|compact: Cra 0.1.60's "Compact tabs" switch, now Tab height at 32 or Arc's 40 (Discussions #637).
+            if let v = dict["sidebarDensity"].flatMap(SidebarDensity.init(rawValue:)) { store.settings.tabHeight = v.tabHeight; return }
+            // tabHeight=<points>, tabTextSize=<points>: Settings ▸ Tabs ▸ Tab height / Text size moved there, as the sliders do.
+            if let v = dict["tabHeight"].flatMap(Double.init) { store.settings.tabHeight = v; return }
+            if let v = dict["tabTextSize"].flatMap(Double.init) { store.settings.tabTextSize = v; return }
+            // showSpaceHeader=on|off: Settings ▸ Tabs ▸ "Space header" switched. spaceHeader=<label>: "space header <label>:
+            // header=shown|hidden icons=<n>", the shown list's header and the dock's space icons.
+            if let v = dict["showSpaceHeader"] { store.settings.showSpaceHeader = v == "on"; return }
+            // renameSpaceFromDock=1: Rename Space… on the focused space icon's menu, as SpaceDockView's menu asks for it.
+            if dict["renameSpaceFromDock"] != nil {
+                main.sidebarUI.renamingSpaceID = store.focusedSpaceID(window: main.sidebarUI.windowID)
+                return
+            }
+            if let label = dict["spaceHeader"] {
+                let header = SpaceListView.debugHeader(ui: main.sidebarUI) ?? "header=none"
+                CraLog.note("space header \(label): \(header) icons=\(SpaceDockView.debugIconCount(ui: main.sidebarUI) ?? -1)")
+                return
+            }
+            // sidebarRowMetrics=<label>: "sidebar rows <label>: row=<h> pitch=<p> corner=<r> tile=<w>x<h> text=<title pt>",
+            // the shown list's tab rows, favorite tiles and tab titles as drawn (Discussions #637).
             if let label = dict["sidebarRowMetrics"] {
                 let rows = SpaceListView.debugRowMetrics(ui: main.sidebarUI) ?? "row=none"
                 let tiles = FavoritesGridView.debugTileMetrics(ui: main.sidebarUI) ?? "tile=none"
-                CraLog.note("sidebar rows \(label): \(rows) \(tiles)")
+                let text = SpaceListView.debugTitleSize(ui: main.sidebarUI) ?? "text=none"
+                CraLog.note("sidebar rows \(label): \(rows) \(tiles) \(text)")
                 return
             }
             // folderCardsOn=1|0: Settings ▸ Tabs ▸ "Open folders on cards" switched (#971). folderCards=<label>: "folder

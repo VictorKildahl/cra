@@ -1,0 +1,30 @@
+# Settings ▸ Tabs ▸ Space header (SherpaScott on Discord, 30 Nov 2026; not in Arc): on by default, every space shows
+# its header above its tabs. Off, with two spaces, the header goes in each of them while the space icons at the
+# bottom stay (they change space; only Arc's single-space mode drops them), and it stays off after a relaunch.
+# Rename Space… from a space icon's menu shows the hidden header while it edits the name.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Dark","emoji":"🌙","theme":{"colors":["#3A2F5B","#3A2F5B"],"intensity":0.5,"noise":0,"appearance":"dark","accent":"#3A2F5B","solid":true,"key":["#3A2F5B"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Light","emoji":"☀️","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=first-space
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?spaceHeader=default
+expect-log space header default: header=shown icons=2$
+cra://debug?showSpaceHeader=off
+wait 1
+cra://debug?spaceHeader=off
+expect-log space header off: header=hidden icons=2$
+cra://action/space2
+wait 1
+cra://debug?spaceHeader=off-second
+expect-log space header off-second: header=hidden icons=2$
+relaunch
+wait 3
+cra://debug?spaceHeader=relaunched
+expect-log space header relaunched: header=hidden icons=2$
+cra://debug?renameSpaceFromDock=1
+expect-log space header shown to rename$
+cra://debug?showSpaceHeader=on
+wait 1
+cra://debug?spaceHeader=back-on
+expect-log space header back-on: header=shown icons=2$

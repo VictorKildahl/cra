@@ -928,7 +928,7 @@ struct TabRowModel: Equatable {
 final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private(set) var model: TabRowModel?
     private let favicon = SidebarFaviconView()
-    private let titleLabel = NSTextField.sidebarLabel(size: 14)
+    private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private let subtitleLabel = NSTextField.sidebarLabel(size: 11)
     private var renameField: NSTextField?
     private var accessories: [NSView] = []
@@ -1053,7 +1053,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         let total = TidyTitlesService.sweep
         let fade: CGFloat = 72, speed: CGFloat = 1180
         let start = titleLabel.frame.minX + SidebarText.inset + 20
-        let oldLabel = NSTextField.sidebarLabel(size: 14)
+        let oldLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
         oldLabel.stringValue = old
         oldLabel.textColor = colors.textPrimary
         oldLabel.lineBreakMode = .byClipping
@@ -1520,7 +1520,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
-        f.font = .systemFont(ofSize: 14)
+        f.font = .systemFont(ofSize: CraMetrics.titleSize)
         f.textColor = colors.textPrimary
         f.delegate = self
         f.cell?.isScrollable = true
@@ -1668,7 +1668,7 @@ struct FolderRowModel: Equatable {
 final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     private(set) var model: FolderRowModel?
     private let glyph = FolderGlyphView(frame: NSRect(x: 0, y: 0, width: CraMetrics.favicon, height: 20))
-    private let titleLabel = NSTextField.sidebarLabel(size: 14, weight: .medium)
+    private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize, weight: .medium)
     private var renameField: NSTextField?
     private var accessory: NSView?
 
@@ -1787,7 +1787,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
-        f.font = .systemFont(ofSize: 14, weight: .medium)
+        f.font = .systemFont(ofSize: CraMetrics.titleSize, weight: .medium)
         f.textColor = colors.textPrimary
         f.delegate = self
         f.cell?.isScrollable = true
@@ -1911,7 +1911,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
     private var focusRing: FocusRingLayer?
     private let countBadge = SplitCountBadgeView()
     private let iconView = NSImageView()
-    private let titleLabel = NSTextField.sidebarLabel(size: 14)
+    private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private var renameField: NSTextField?
     private lazy var closeButton: SidebarGlyphButton = {
         let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: 13, help: "", colors: colors) {}
@@ -2114,7 +2114,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
-        f.font = .systemFont(ofSize: 14)
+        f.font = .systemFont(ofSize: CraMetrics.titleSize)
         f.textColor = colors.textPrimary
         f.delegate = self
         f.cell?.isScrollable = true
@@ -2229,7 +2229,7 @@ final class SplitCellView: NSView, ArcTooltipTarget {
     let cellID: UUID
     private weak var row: SplitRowView?
     private let favicon = SidebarFaviconView()
-    private let titleLabel = NSTextField.sidebarLabel(size: 14)
+    private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private let pill = CALayer()
     private var close: SidebarGlyphButton?
     private var title = ""
@@ -2408,7 +2408,7 @@ final class InstantLinksRowView: SidebarRowView {
     private(set) var model: InstantLinksRowModel?
     private let spinner = CALayer()
     private let flower = CAShapeLayer()
-    private let titleLabel = NSTextField.sidebarLabel(size: 14)
+    private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private lazy var closeButton: SidebarGlyphButton = {
         let b = SidebarGlyphButton(symbol: "xmark", size: 24, iconSize: 13, help: "", colors: colors) { [weak self] in
             guard let id = self?.model?.id else { return }
@@ -2546,7 +2546,7 @@ final class InstantLinksRowView: SidebarRowView {
 
 final class NewTabRowView: SidebarRowView {
     private let plus = NSImageView()
-    private let label = NSTextField.sidebarLabel(size: 14)
+    private let label = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     /// Zen's ⌘ + New Tab: the clipboard's text under "Paste and Search", in Arc's 11 pt second line.
     private let preview = NSTextField.sidebarLabel(size: 11)
     private var flagsMonitor: Any?

@@ -222,10 +222,9 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         }
         if collapsed != wasCollapsed { turnChevron() }
         refresh()
-        if hide != isHidden {
-            isHidden = hide
-            onHiddenChange?()
-        }
+        // A hidden header (Settings ▸ Tabs ▸ Space header) shows while Rename Space… from the space icon's menu edits it.
+        hiddenBySetting = hide
+        setHidden(hide && renameField == nil)
         takeRenameRequest()
     }
 
@@ -239,7 +238,18 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     private func takeRenameRequest() {
         guard ui.renamingSpaceID == spaceID, window != nil else { return }
         ui.renamingSpaceID = nil
-        if !isHidden { beginRename() }
+        if isHidden { CraLog.note("space header shown to rename") }
+        setHidden(false)
+        beginRename()
+    }
+
+    /// Whether the space's header is hidden (SidebarStore.hidesSpaceHeader) as the last sync read it.
+    private var hiddenBySetting = false
+
+    private func setHidden(_ hide: Bool) {
+        guard hide != isHidden else { return }
+        isHidden = hide
+        onHiddenChange?()
     }
 
     private func refresh() {
@@ -444,6 +454,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         title.isHidden = false
         if let w = window { hovering = bounds.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil)) }
         refresh()
+        setHidden(hiddenBySetting)
     }
 
     private func commitRename() {
@@ -623,7 +634,7 @@ enum MenuItems {
 final class FavoritesGridView: NSView {
     private static let all = NSHashTable<FavoritesGridView>.weakObjects()
 
-    /// Settings ▸ Tabs ▸ "Compact tabs" changed (Discussions #637): the tiles take their new
+    /// Settings ▸ Tabs ▸ Tab height or Text size changed (Discussions #637): the tiles take their new
     /// height, and the column moves the list under them.
     static func densityChanged() {
         for g in all.allObjects {
@@ -883,7 +894,7 @@ final class FavoritesGridView: NSView {
 
     /// Arc's columns and tile frames (FavoritesLayout, #29). A drag over the tiles counts the slot
     /// it holds open, so a tab brought in from the list can add a row.
-    private func grid(forWidth w: CGFloat) -> FavoritesLayout { FavoritesLayout(count: slotCount(drop), width: w, density: SidebarDensitySetting.current) }
+    private func grid(forWidth w: CGFloat) -> FavoritesLayout { FavoritesLayout(count: slotCount(drop), width: w, size: SidebarDensitySetting.current) }
 
     /// The tiles that keep a place of their own: all but the one being dragged over the grid.
     private func restingOrder(_ drop: Drop?) -> [UUID] { drop.map { d in order.filter { $0 != d.id } } ?? order }
@@ -966,7 +977,7 @@ final class FavoritesGridView: NSView {
             placeTiles(grid, top: extensionGrid(forWidth: w).favoritesOffset, animated: true)
         }
         // A tab from the list can open a row, and leaving gives it back.
-        if grid.rows != FavoritesLayout(count: slotCount(old), width: w, density: SidebarDensitySetting.current).rows { onHeightChange(true) }
+        if grid.rows != FavoritesLayout(count: slotCount(old), width: w, size: SidebarDensitySetting.current).rows { onHeightChange(true) }
     }
 
     // MARK: Drops (#176)
@@ -984,7 +995,7 @@ final class FavoritesGridView: NSView {
         let p = convert(info.draggingLocation, from: nil)
         // The pinned extensions over the tiles take nothing.
         guard p.y >= top - FavoritesLayout.gap / 2 else { return nil }
-        let grid = FavoritesLayout(count: order.filter { $0 != id }.count + 1, width: w, density: SidebarDensitySetting.current)
+        let grid = FavoritesLayout(count: order.filter { $0 != id }.count + 1, width: w, size: SidebarDensitySetting.current)
         return Drop(id: id, slot: grid.slot(at: CGPoint(x: p.x, y: p.y - top)))
     }
 

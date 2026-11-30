@@ -42,7 +42,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     private typealias M = NowPlayingIslandMetrics
     private static let all = NSHashTable<NowPlayingIslandCardView>.weakObjects()
 
-    /// Settings ▸ Tabs ▸ "Compact tabs" changed (Discussions #637): a card on show takes the rows' new corner.
+    /// Settings ▸ Tabs ▸ Tab height or Text size changed (Discussions #637): a card on show takes the rows' new corner.
     static func densityChanged() { for c in all.allObjects { c.needsLayout = true } }
 
     private let rest = NSView()
@@ -301,7 +301,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
 
     override func layout() {
         super.layout()
-        // Compact tabs (Discussions #637) changes the row's corner while the card shows.
+        // Tab height (Discussions #637) changes the row's corner while the card shows.
         if layer?.cornerRadius != M.corner { layer?.cornerRadius = M.corner }
         let w = bounds.width
         rest.frame = NSRect(x: 0, y: 0, width: w, height: M.collapsedHeight)

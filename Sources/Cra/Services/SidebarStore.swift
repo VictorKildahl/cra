@@ -537,8 +537,21 @@ final class SidebarStore {
         return ":root { " + ArcThemeData.declarations(palette: ArcThemeData.palette(theme: theme, dark: dark), gradient: theme.colors) + " }"
     }
 
+    /// The space's header at the top of its list is hidden (SpaceHeaderVisibility): Settings ▸ Tabs ▸ Space header
+    /// off, or Arc's single-space mode.
     func hidesSpaceHeader(_ id: UUID) -> Bool {
-        !settings.showSpaceHeaderOnSingleSpace && spaceOrder.count == 1 && !isStandalone(space: id)
+        SpaceHeaderVisibility(settings, spaceCount: spaceOrder.count).hidesHeader(standalone: isStandalone(space: id))
+    }
+    /// The space icons at the bottom of the sidebar are hidden: only Arc's single-space mode drops them.
+    func hidesSpaceIcons(_ id: UUID) -> Bool {
+        SpaceHeaderVisibility(settings, spaceCount: spaceOrder.count).hidesSpaceIcons(standalone: isStandalone(space: id))
+    }
+    /// "Show Space Header" on the tab list's menu, with the header hidden.
+    func showSpaceHeader() {
+        switch SpaceHeaderVisibility(settings, spaceCount: spaceOrder.count).showAction {
+        case .showSpaceHeader: settings.showSpaceHeader = true
+        case .showOnSingleSpace: settings.showSpaceHeaderOnSingleSpace = true
+        }
     }
     func focusedSpaceID(window id: UUID?) -> UUID {
         window(id).focusedSpaceID.flatMap { spaces[$0] != nil ? $0 : nil } ?? spaceOrder.first!

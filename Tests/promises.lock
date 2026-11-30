@@ -1467,6 +1467,7 @@
 #636   Tests/BrowserManagerLifecycleTests.swift::fullscreenTabClosedCase  590ed2927628
 #636   Tests/Scenarios/page-fullscreen-close-tab.scenario  f5f69eafd931
 #637   Tests/Scenarios/compact-tabs.scenario  c17708853d1d
+#637   Tests/Scenarios/tab-size.scenario  dc8005124096
 #640   Packages/CraCore/Tests/CraCoreTests/TabCustomIconTests.swift::eachPickHasAKeyOfItsOwnAndRemoveGoesBackToTheSite  37643c91b18a
 #640   Packages/CraCore/Tests/CraCoreTests/TabCustomIconTests.swift::onlyASymbolFollowsTheSpacesTheme  5b84d2a3275e
 #640   Tests/Scenarios/tab-change-icon-picker.scenario  0a38c05b5d12
