@@ -88,24 +88,52 @@ struct BuiltInBoostsTests {
 
     #if canImport(JavaScriptCore)
     /// The store's markup as far as Arc's script reads it, in plain objects: the install button's label,
-    /// the "Switch to Chrome" dialog (found by its link to google.com/chrome) and the Info banner.
+    /// the "Switch to Chrome" dialog (found by its link to google.com/chrome) and the Info banner. The
+    /// store's later changes are functions the test calls (`retype`, `replaceText`, `addButton`); each
+    /// tells the script's MutationObservers what a page's DOM would tell them.
     private func store(_ labels: [String]) throws -> JSContext {
         let page = try #require(JSContext())
         page.evaluateScript("""
-        var window = this, removed = [], observers = 0, timers = 0;
+        var window = this, removed = [], watchers = [], timers = [];
         var Node = { TEXT_NODE: 3, ELEMENT_NODE: 1 };
-        function MutationObserver() { this.observe = target => { if (target === document.body) observers++; }; }
-        function setInterval() { timers++; return 1; }
+        function MutationObserver(callback) {
+          this.observe = (target, options) => watchers.push({ callback, target, options });
+        }
+        function setInterval(run) { return timers.push(run); }
         function clearInterval() {}
         const el = o => Object.assign({ remove() { removed.push(this.name); }, closest() { return this.dialog || null; },
           querySelector() { return null; }, querySelectorAll() { return []; }, matches() { return false; },
-          childNodes: [], parentElement: null }, o);
-        var spans = \(labels).map(t => el({ name: t, textContent: t }));
+          nodeType: Node.ELEMENT_NODE, childNodes: [], parentElement: null }, o);
+        var body = el({ name: 'body' });
+        var spans = \(labels).map(t => el({ name: t, textContent: t, parentElement: body }));
         var link = el({ name: 'link', dialog: el({ name: 'switch dialog' }) });
         var banner = el({ name: 'info banner', querySelector: s => s === 'button[aria-label*="Chrome"]' ? {} : null });
-        var document = { readyState: 'complete', body: {}, addEventListener() {},
+        var document = { readyState: 'complete', body, addEventListener() {},
           querySelector: s => s === 'div[role="dialog"] a[href*="google.com/chrome"]' ? link : null,
           querySelectorAll: s => s === 'div > button > span' ? spans : s === 'div[aria-label="Info"]' ? [banner] : [] };
+        // A change to `target`, as the DOM reports it: to each observer of `target`, or of a node above it
+        // when it watches the subtree, that asked for this type of change.
+        function changed(target, type, addedNodes = []) {
+          for (const w of [...watchers]) {
+            let n = target;
+            while (n && n !== w.target) n = w.options.subtree ? n.parentElement : null;
+            if (n && w.options[type]) w.callback([{ type, target, addedNodes }]);
+          }
+        }
+        const textIn = span => ({ nodeType: Node.TEXT_NODE, parentElement: span });
+        // The store edits the text of a label's text node in place.
+        function retype(span, text) { span.textContent = text; changed(textIn(span), 'characterData'); }
+        // The store puts a new text node in a label, as `span.textContent = text` does.
+        function replaceText(span, text) { span.textContent = text; changed(span, 'childList', [textIn(span)]); }
+        // The store adds a button to the page, with its box.
+        function addButton(text) {
+          const span = el({ name: text, textContent: text });
+          span.parentElement = el({ name: 'new button', parentElement: body,
+                                    querySelectorAll: s => s === 'div > button > span' ? [span] : [] });
+          spans.push(span);
+          changed(body, 'childList', [span.parentElement]);
+          return span;
+        }
         """)
         return page
     }
@@ -120,7 +148,40 @@ struct BuiltInBoostsTests {
         #expect(page.evaluateScript("removed.join('|')").toString().contains("info banner"))
         // Run again on the same document (a redirect restyles it): one watcher on the page, as in Arc.
         page.evaluateScript(webStore.js)
-        #expect(page.evaluateScript("observers").toInt32() == 1 && page.evaluateScript("timers").toInt32() == 1)
+        #expect(page.evaluateScript("watchers.filter(w => w.target === document.body).length").toInt32() == 1)
+        #expect(page.evaluateScript("timers.length").toInt32() == 1)
+    }
+
+    /// A button the store adds after the script ran reads "Add to Cra", and keeps it when the store edits its label.
+    @Test func theWebStoreScriptRenamesAButtonTheStoreAddsLater() throws {
+        let page = try store(["Add to Chrome"])
+        page.evaluateScript(webStore.js)
+        page.evaluateScript("var added = addButton('Add to Chrome')")
+        #expect(page.evaluateScript("added.textContent").toString() == "Add to Cra")
+        page.evaluateScript("retype(added, 'Add to Chrome')")
+        #expect(page.evaluateScript("added.textContent").toString() == "Add to Cra")
+        #expect(page.exception == nil, "\(page.exception?.toString() ?? "")")
+    }
+
+    /// The store edits a label's text back to "Add to Chrome": it reads "Add to Cra" again.
+    @Test func theWebStoreScriptRenamesALabelTheStoreEditsBack() throws {
+        let page = try store(["Add to Chrome"])
+        page.evaluateScript(webStore.js)
+        page.evaluateScript("retype(spans[0], 'Add to Chrome')")
+        #expect(page.evaluateScript("spans[0].textContent").toString() == "Add to Cra")
+        #expect(page.exception == nil, "\(page.exception?.toString() ?? "")")
+    }
+
+    /// The store puts a new "Add to Chrome" text node in a label: it reads "Add to Cra" again. Arc's script
+    /// leaves "Add to Chrome" there, because its label watcher asks only for text edits and its page watcher
+    /// skips added text (its background.js on such a page in headless Chrome, 30 Nov 2026). Cra's label
+    /// watcher also takes the label's new children, a step beyond Arc.
+    @Test func theWebStoreScriptRenamesALabelWhoseTextNodeTheStoreReplaces() throws {
+        let page = try store(["Add to Chrome"])
+        page.evaluateScript(webStore.js)
+        page.evaluateScript("replaceText(spans[0], 'Add to Chrome')")
+        #expect(page.evaluateScript("spans[0].textContent").toString() == "Add to Cra")
+        #expect(page.exception == nil, "\(page.exception?.toString() ?? "")")
     }
     #endif
 }

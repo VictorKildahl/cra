@@ -69,13 +69,16 @@ public enum BuiltInBoosts {
     /// in each button's label (`div > button > span`), also when the store changes the label later;
     /// the dialogs and the banner go, every half second for five seconds and on each change to the page.
     /// A second run on the same document renames and removes again but adds no second watcher.
+    /// One step beyond Arc: a label's watcher also takes a new text node in the label (`childList`), where
+    /// Arc's takes only edits to the text and leaves "Add to Chrome"; its own rename then calls it once more,
+    /// and that call finds no "Chrome".
     static let webStoreScript = #"""
     (name => {
       const label = 'div > button > span';
       const rename = (span, watch) => {
         if (span.textContent.includes('Chrome')) span.textContent = span.textContent.replace(/Chrome/g, name);
-        if (watch) new MutationObserver(m => { if (m.some(r => r.type === 'characterData')) rename(span, false); })
-          .observe(span, { characterData: true, subtree: true });
+        if (watch) new MutationObserver(() => rename(span, false))
+          .observe(span, { characterData: true, childList: true, subtree: true });
       };
       const ownText = e => [...e.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
       const removeSwitchToChrome = () => {
