@@ -52,6 +52,9 @@ struct SuggestionResult {
     var items: [Suggestion] = []
     /// Host (or more) to complete the typed text to, e.g. "github.com".
     var inlineCompletion: String?
+    /// The row that supplies `inlineCompletion` (listed first): a held list keeps the completion only while that
+    /// row is listed (CraCore CommandBarRelist.completion).
+    var completionRowID: String?
     /// What Tab scopes the bar to ("Search YouTube  Tab", "Search Tabs  Tab").
     var scope: CommandBarScope?
     var query: String = ""
@@ -172,6 +175,7 @@ final class SuggestionEngine {
         // Arc's MaxSuggestions and shows five, the rest a scroll away (#805).
         result.items = items.prefix(CommandBarRowWindow.maxSuggestions).map(finished)
         result.inlineCompletion = completion?.text
+        result.completionRowID = completion?.candidateID
         result.scope = TabSearchScope.isOffered(by: query) ? .tabs
             : SiteSearch.match(q, completion: completion?.text, keywords: engines.keywords,
                                sites: ChatGPTCommandBar.sites(enabled: store.settings.chatGPTInCommandBar)).map(CommandBarScope.site)
