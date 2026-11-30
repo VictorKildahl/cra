@@ -348,10 +348,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Extensions' shortcuts outside Global scope: Chrome catches them on its own window, which Cra never
         // shows, so Cra catches them first, pages included, as Chrome does (#701).
         extensionCommandMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            MainActor.assumeIsolated {
-                guard let self else { return event }
-                return self.closesExtensionPopup(event) || self.runExtensionCommand(event) ? nil : event
-            }
+            guard let self else { return event }
+            return self.closesExtensionPopup(event) || self.runExtensionCommand(event) ? nil : event
         }
     }
 
@@ -729,7 +727,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             w.browsers.saveAllHistory { group.leave() }
         }
         var replied = false
-        let reply = {
+        let reply: @MainActor @Sendable () -> Void = {
             guard !replied else { return }
             replied = true
             NSApp.reply(toApplicationShouldTerminate: true)
@@ -2688,7 +2686,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     + (dev.map { " drawn=\(drawn($0.layer) > 0 ? 1 : 0)" } ?? "") + docked)
                 // What Chrome's hidden DevTools windows answer window managers as their AXSubrole: AXUnknown, which yabai
                 // leaves alone. As AppKit's AXDialog yabai set their opacity and the empty window showed (#1008).
-                let subroles = hidden.map { ($0.accessibilityAttributeValue(.subrole) as? String) ?? "none" }
+                let subroles = hidden.map { $0.accessibilitySubrole()?.rawValue ?? "none" }
                 CraLog.note("tab devtools \(label) chrome subroles: \(subroles.isEmpty ? "-" : subroles.joined(separator: ","))")
                 return
             }
@@ -3834,12 +3832,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if dict["press"] != nil { did += " pressed=\(bar?.debugPressExtensions() == true ? 1 : 0)" }
                 if let id = dict["pin"] { did += " pin=\(main.developerExtensions.debugPress(id, pin: true) ? 1 : 0)" }
                 if let id = dict["run"] { did += " run=\(main.developerExtensions.debugPress(id, pin: false) ? 1 : 0)" }
-                let readout = { [weak main] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak main, did] in
                     let pins = (main?.shell.focusedCard?.toolbarHost as? PaneToolbarView)?.debugPinnedExtensionIDs.joined(separator: ",") ?? "-"
                     CraLog.note("dev extensions \(label):\(did) symbol=\(bar?.debugExtensionsSymbol ?? "no bar") "
                         + "popover=\(main?.developerExtensions.debugReadout ?? "-") barPins=\(pins.isEmpty ? "none" : pins)")
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: readout)
                 return
             }
             if let label = dict["developerGlyph"] {
@@ -3944,15 +3941,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // menuShown=next: the next menu that opens logs its rows and closes. A page's right-click menu has to
             // open on screen, not only be built (#466: 0.1.44 built it and never showed it).
             if dict["menuShown"] == "next" {
-                var token: NSObjectProtocol?
-                token = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
-                    guard let menu = note.object as? NSMenu else { return }
-                    if let token { NotificationCenter.default.removeObserver(token) }
-                    token = nil
-                    let rows = menu.items.filter { !$0.isHidden && !$0.isSeparatorItem }.map(\.title)
-                    NSLog("Cra menu shown: %@", rows.joined(separator: "|"))
-                    RunLoop.main.perform(inModes: [.eventTracking, .default]) { menu.cancelTrackingWithoutAnimation() }
-                }
+                observeNextMenu()
                 NSLog("Cra menu shown: waiting")
                 return
             }
