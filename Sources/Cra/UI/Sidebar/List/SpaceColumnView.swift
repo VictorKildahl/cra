@@ -149,9 +149,12 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     private var hovering = false { didSet { if hovering != oldValue { refresh() } } }
     /// Arc keeps the hover look while the space menu is open.
     private var menuOpen = false { didSet { if menuOpen != oldValue { refresh() } } }
-    /// A Today tab is dragged over the name of a collapsed pinned section: the header takes the hover fill, and the tab
-    /// let go here is pinned (#1014, CollapsedPinnedDrop).
+    /// A Today tab is dragged over the name of a collapsed pinned section, and the tab let go here is pinned (#1014,
+    /// CollapsedPinnedDrop). Arc 1.17x (offline copy, real drag, 30 Nov 2026) lights a band the header's height across
+    /// the whole sidebar, edge to edge with square corners, lighter than the sidebar (+24/+24/+20 on a light yellow
+    /// theme), the chevron showing and the ••• hidden, in place of the hover's rounded fill.
     private var dropTargeted = false { didSet { if dropTargeted != oldValue { refresh() } } }
+    private let dropBand = CALayer()
     private var collapsed = false
     private var colors = SidebarColors()
     private var syncQueued = false
@@ -179,6 +182,9 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         moveToPill.layer?.cornerRadius = 8
         moveToPill.isHidden = true
         for v in [emoji, symbol, title, chevronBox, more, done, moveToPill, moveTo] { addSubview(v) }
+        dropBand.actions = ["bounds": NSNull(), "position": NSNull(), "backgroundColor": NSNull(), "hidden": NSNull()]
+        dropBand.isHidden = true
+        layer?.insertSublayer(dropBand, at: 0)
         registerForDraggedTypes([.craSidebarItem])
         sync()
     }
@@ -269,7 +275,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         symbol.alphaValue = showsChevron ? 0 : 1
         symbol.contentTintColor = colors.textSecondary
         more.colors = colors
-        more.isHidden = !lit || renameField != nil || blank
+        more.isHidden = !lit || renameField != nil || blank || dropTargeted
         done.isHidden = renameField == nil
         moveTo.textColor = colors.textTertiary
         moveTo.isHidden = !blank || !(columnHovering || hovering || menuOpen)
@@ -283,7 +289,10 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         }
         // Arc's dark header fill is white 0.10, a little lighter than its rows' (1 Nov).
         let fill = colors.isDark ? NSColor.white.withAlphaComponent(0.1) : colors.hoverFill
-        layer?.backgroundColor = (lit ? fill : .clear).cgColor
+        layer?.backgroundColor = (lit && !dropTargeted ? fill : .clear).cgColor
+        // The drop band: white 0.32 measured on a light theme; dark themes weren't measured (Cra's hover white 0.1 there).
+        dropBand.isHidden = !dropTargeted
+        dropBand.backgroundColor = NSColor.white.withAlphaComponent(colors.isDark ? 0.1 : 0.32).cgColor
         needsLayout = true
     }
 
@@ -328,6 +337,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         let tw = min(ceil(title.attributedStringValue.size().width), max(0, end - x))
         title.frame = NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: tw + 2 * SidebarText.inset, height: th)
         renameField?.frame = NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: max(0, end - x) + 2 * SidebarText.inset, height: th)
+        placeDropBand()
     }
 
     // MARK: Drop on the name (#1014)
@@ -368,6 +378,11 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         guard let rows = dropRows(sender) else { return false }
         pinDropped(rows)
         return true
+    }
+
+    /// The drop band spans the column, past the header's 8 pt insets.
+    private func placeDropBand() {
+        dropBand.frame = CGRect(x: -frame.minX, y: 0, width: superview?.bounds.width ?? bounds.width, height: bounds.height)
     }
 
     /// The icon's 26 pt box: Change Space Icon… points its popover at it.
