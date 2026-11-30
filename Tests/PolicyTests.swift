@@ -317,8 +317,18 @@ enum PolicyTests {
                "the Media page holds the folder's newest 500 pictures, newest first")
         expect(!all.contains { $0.path.hasSuffix("deep.png") || $0.path.hasSuffix(".hidden.png") || $0.path.hasSuffix("folder.png") || $0.name == "flagged.png" || $0.name == "link.png" },
                "only the top level's visible files are read: no dot file, file flagged hidden, folder or link")
-        // FileManager listed /var's files under /private/var; the hidden are remembered by those paths.
-        expect(all.first?.path.hasPrefix("/private/") == true, "paths are the real ones, as FileManager gave them")
+        // FileManager listed a folder by its real path (/var's files under /private/var); the hidden are remembered by
+        // those paths. Read through a link to the folder, wherever the temporary folder is (Greptile on #1030: a
+        // "/private/" prefix held only for a temporary folder under /var).
+        let link = dir.deletingLastPathComponent().appendingPathComponent(dir.lastPathComponent + "-link")
+        try fm.createSymbolicLink(atPath: link.path, withDestinationPath: dir.path)
+        defer { try? fm.removeItem(at: link) }
+        let resolved = realpath(dir.path, nil)
+        let real = resolved.map { String(cString: $0) + "/" } ?? "?"
+        free(resolved)
+        let viaLink = MediaFolderScan.newest(in: [link], query: "")
+        expect(viaLink.count == 500 && viaLink.allSatisfy { $0.path.hasPrefix(real) } && all.allSatisfy { $0.path.hasPrefix(real) },
+               "paths are the real ones, as FileManager gave them")
         expect(MediaFolderScan.newest(in: [dir], query: "receipt").map(\.name) == ["old-receipt.png"],
                "a search finds a picture older than the newest 500")
         expect(MediaFolderScan.newest(in: [dir], query: "shot-0599").count == 1, "a search finds the oldest shot")
