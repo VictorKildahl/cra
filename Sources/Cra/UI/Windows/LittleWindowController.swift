@@ -427,6 +427,11 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             let sid = state.targetSpaceID
             state.profileID = app.store.isIncognito(space: sid) ? nil : app.store.profile(app.store.space(sid)?.profileID)?.id
         }
+        if !isPeek {
+            refreshTarget()
+            NotificationCenter.default.addObserver(self, selector: #selector(videoPlaybackChanged(_:)),
+                                                   name: BrowserManager.visibleVideoPlaybackDidChange, object: nil)
+        }
         // Chromium, or WebKit for a DRM service; a popup host takes its opener's engine.
         // Incognito: the off-the-record profile of the tab's, as the incognito window's own pages (#907).
         let profilePath = isIncognito ? fromTab.flatMap { app.store.profilePath(item: $0) } : app.store.profilePath(profile: state.profileID)
@@ -1876,13 +1881,40 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     // MARK: Promote / close
 
-    /// Arc's Little Arc names the space of the browser window used last and updates when it
-    /// takes focus again (Arc 1.171: switched in the main window, "Open in" followed; #92),
-    /// until a space is picked in this window (#316).
-    func refreshTarget() {
+    @objc private func videoPlaybackChanged(_ notification: Notification) {
+        if window?.isVisible == true { refreshTarget() }
+    }
+
+    /// A picked space stays put (#316). An automatic target follows the last normal window (#92),
+    /// unless opening there would cover a video and another window on the same profile is available.
+    @discardableResult
+    func refreshTarget() -> MainWindowController? {
         target.forget { store.space($0) != nil }
-        let id = peekParent?.focusedSpaceID ?? target.space(lastUsed: store.focusedSpaceID(window: store.lastNormalWindowID))
+        let alternate = !isPeek && target.picked == nil ? alternativeWindow() : nil
+        let id = peekParent?.focusedSpaceID ?? target.space(lastUsed: alternate?.focusedSpaceID
+            ?? store.focusedSpaceID(window: store.lastNormalWindowID))
         if state.targetSpaceID != id { state.targetSpaceID = id }
+        return alternate
+    }
+
+    private func alternativeWindow() -> MainWindowController? {
+        let last = store.lastNormalWindowID
+        guard let previous = app.mainWindows.first(where: { $0.windowID == last }),
+              previous.browsers.isShowingPlayingVideo else { return nil }
+
+        let order = NSApp.orderedWindows
+        // A full-screen window can put other open normal windows on another macOS desktop.
+        let windows = app.mainWindows.filter { !$0.isStandalone }
+        let ranked = windows.sorted { left, right in
+            let leftIndex = order.firstIndex { $0 === left.window } ?? order.endIndex
+            let rightIndex = order.firstIndex { $0 === right.window } ?? order.endIndex
+            return leftIndex < rightIndex
+        }
+        let candidates = ranked.map {
+            (id: $0.windowID, profile: store.profileID(space: $0.focusedSpaceID), hasPlayingVideo: $0.browsers.isShowingPlayingVideo)
+        }
+        let alternate = LittleWindowTarget.alternativeWindow(lastUsed: last, profile: state.profileID, windows: candidates)
+        return windows.first { $0.windowID == alternate }
     }
 
     /// The space the "Open in" button names, and Tabs ▸ "Open in <space>" with it (TabsMenu).
@@ -1913,11 +1945,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             return
         }
         app.useNormalWindow()
-        if spaceID == nil { refreshTarget() }
+        let alternate = spaceID == nil ? refreshTarget() : nil
         let wanted = spaceID ?? state.targetSpaceID
         let sid = store.space(wanted) != nil && !store.isIncognito(space: wanted) ? wanted : store.focusedSpaceID
         // Held: closing this window can make another browser window key, which changes app.main.
-        let target = app.useNormalWindow(forSpace: sid)
+        let target = alternate ?? app.useNormalWindow(forSpace: sid)
+        store.activeWindowID = target.windowID
         let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: true, window: target.windowID)
         if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: !isIncognito) }
         promoted = true
@@ -1982,6 +2015,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     private func reload(inProfile id: UUID?) -> String? {
         guard browser != nil else { return nil }
         state.profileID = id
+        refreshTarget()
         let address = LittleProfileChange.address(opened: openedURL, shown: currentURL, wentOn: browser?.canGoBack == true)
         store.prefs.siteProfiles.remember(id, for: address)
         replacePage(at: address)

@@ -67,8 +67,66 @@ enum PageScript {
     /// answers with the page's address when Widevine fails there, in any frame.
     static let widevineFailure = WidevineSignal.nextFailure
 
+    /// In each frame the video elements that actually started playing report to this page's top
+    /// frame. The isolated world's per-launch channel carries only a boolean, including for muted video.
+    static let videoPlayback = """
+    (() => {
+      if (window.__craVideo) return;
+      const video = window.__craVideo = {};
+      const channel = '\(channel)video', topFrame = window === top, players = new Set(), frames = new Set();
+      let playing = false, notify;
+      const changed = () => { if (notify) notify(); };
+      const report = () => {
+        const now = players.size > 0;
+        if (now === playing) return;
+        playing = now;
+        if (topFrame) changed();
+        else top.postMessage({channel, playing}, '*');
+      };
+      const update = e => {
+        const v = e.target;
+        if (!e.isTrusted || !(v instanceof HTMLVideoElement)) return;
+        if (v.videoWidth && !v.paused && !v.ended && v.readyState >= 2) players.add(v);
+        else players.delete(v);
+        report();
+      };
+      for (const name of ['playing', 'pause', 'ended', 'emptied', 'resize']) addEventListener(name, update, true);
+      const scan = () => {
+        players.clear();
+        for (const v of document.querySelectorAll('video')) {
+          if (v.videoWidth && !v.paused && !v.ended && v.readyState >= 2) players.add(v);
+        }
+        report();
+      };
+      addEventListener('pagehide', () => { players.clear(); report(); });
+      addEventListener('pageshow', scan);
+      scan();
+      if (!topFrame) return;
+      addEventListener('message', e => {
+        if (!e.isTrusted || !e.source || e.source === window || e.data?.channel !== channel ||
+            typeof e.data.playing !== 'boolean') return;
+        if (e.data.playing ? e.source.top !== window : !frames.has(e.source)) return;
+        e.stopImmediatePropagation();
+        if (e.data.playing) frames.add(e.source); else frames.delete(e.source);
+        changed();
+      }, true);
+      video.after = previous => new Promise(resolve => {
+        video.cancel?.();
+        video.cancel = () => resolve('');
+        notify = () => {
+          for (const frame of frames) if (frame.closed) frames.delete(frame);
+          const state = playing || frames.size ? 'playing' : 'idle';
+          if (state === previous) return;
+          notify = video.cancel = undefined;
+          resolve(state);
+        };
+        notify();
+      });
+    })();
+    """
+
     /// Cra's isolated world.
-    static let isolatedWorld = """
+    static let isolatedWorld = videoPlayback + "\n" + """
     (() => {
       if (window.__cra) return;
       const cra = window.__cra = { typed: new Map(), volume: 1, handlers: [] };
