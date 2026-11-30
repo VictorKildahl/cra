@@ -16,7 +16,12 @@
 # A tab's panel whose page loads another page while Cra's question about the first one
 # (chrome.sidePanel.getOptions({}), asked once the page has loaded) still waits stays with its tab.
 # The question failed as the first page went, and that late answer moved the panel to the window:
-# on another tab, "report('away')" evaluated in it.
+# on another tab, "report('away')" evaluated in it. The page loaded in its place gets the question
+# in its turn: Cra asked once per panel, and that page said "asked to no".
+# A tab's panel whose extension then sets both its options for no tab and the tab's own to a new
+# page and opens it moves to the window, as Cra asks again once that page has loaded. Cra asked
+# only about a panel's first page, so the panel stayed with its tab: on another tab,
+# "report('shared')" said no panel.
 # A pinned tab's panel goes with its page: ⌘W on the pinned tab (Close and Keep Pinned) unloads the
 # page and keeps the row. The panel page stayed alive out of sight and came back with the pinned
 # tab: "report('reopened')" evaluated in it.
@@ -98,6 +103,8 @@ cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
 wait 2
 expect-log side panel of ${SIDE_PANEL_TABS_EXTENSION_ID} answers for an earlier page
 reject-log side panel of ${SIDE_PANEL_TABS_EXTENSION_ID} is for every tab
+cra://debug?sidePanelJS=asked
+expect-log side panel evaluates asked to answers
 cra://debug?sidePanelJS=report('late')
 wait 1
 cra://debug?sidePanelJS=answer
@@ -111,6 +118,22 @@ wait 1
 cra://debug?sidePanel=close
 cra://debug?selectTab=n=first
 wait 1
+cra://open?url=${PAGE}?n=shared
+wait 2
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+expect-log side panel of ${SIDE_PANEL_TABS_EXTENSION_ID} is for every tab
+cra://debug?selectTab=n=first
+wait 1
+cra://debug?sidePanelJS=report('shared')
+wait 1
+cra://debug?sidePanelJS=answer
+expect-log side panel evaluates answer to shared for=none current=first last=first activated=first$
+cra://debug?sidePanel=close
+cra://debug?sidePanelJS=report('closed')
+expect-log side panel evaluates report\('closed'\): no panel
 cra://open?url=${PAGE}?n=pinned
 wait 2
 cra://action/pinTab

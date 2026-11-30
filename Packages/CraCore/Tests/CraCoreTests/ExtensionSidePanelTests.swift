@@ -317,6 +317,52 @@ struct ExtensionSidePanelTests {
         #expect(panels[.window] == Self.shown())
     }
 
+    /// A tab's panel answered its question for its tab, and its extension then sets its options for
+    /// no tab and the tab's own to a new page and opens it. That page is asked again once it has
+    /// loaded, and an answer naming it moves the panel to the window. Cra asked only about a panel's
+    /// first page, so the panel stayed with its tab and hid on the others. Each page is asked once,
+    /// and the window's panel never: a new page of it stays where it is.
+    @Test func anotherPageInATabsSlotIsAskedAgain() throws {
+        var panels = ExtensionSidePanels()
+        _ = panels.apply(Self.claudeOpen(7), tab: Self.first)
+        let firstLoad = panels.ask(.tab(Self.first))
+        let first = try #require(firstLoad)
+        #expect(panels.ask(.tab(Self.first)) == nil)
+        #expect(panels.settle(.tab(Self.first), load: first, options: ExtensionSidePanelOptions(path: nil, enabled: true)) == .tab)
+        let shared = Self.request(.open, id: Self.claude, url: "chrome-extension://\(Self.claude)/sidepanel.html")
+        #expect(panels.apply(shared, tab: Self.first) == .show(.tab(Self.first), Self.shown(Self.claude, url: shared.url)))
+        let nextLoad = panels.ask(.tab(Self.first))
+        let next = try #require(nextLoad)
+        #expect(next != first)
+        #expect(panels.ask(.tab(Self.first)) == nil)
+        let namesShared = ExtensionSidePanelOptions(path: "sidepanel.html", enabled: true)
+        #expect(panels.settle(.tab(Self.first), load: next, options: namesShared) == .window)
+        #expect(panels.shownSlot(for: Self.second) == .window)
+        #expect(panels[.window] == Self.shown(Self.claude, url: shared.url))
+        #expect(panels.ask(.window) == nil)
+        let other = Self.request(.open, id: Self.claude, url: "chrome-extension://\(Self.claude)/other.html")
+        #expect(panels.apply(other, tab: nil) == .show(.window, Self.shown(Self.claude, url: other.url)))
+        #expect(panels.ask(.window) == nil)
+        #expect(panels.ask(.tab(Self.second)) == nil)
+    }
+
+    /// The answer about a tab panel's first page comes back after another page has loaded there
+    /// and changes nothing (.stale). The page there gets its own question, with the same rule as a
+    /// first page: a failed answer is the window's. Cra asked once per panel, so it was never asked.
+    @Test func aPageLoadedWhileTheQuestionWaitsIsAskedInItsTurn() throws {
+        var panels = ExtensionSidePanels()
+        _ = panels.apply(Self.claudeOpen(7), tab: Self.first)
+        let askedLoad = panels.ask(.tab(Self.first))
+        let asked = try #require(askedLoad)
+        let next = Self.request(.open, id: Self.claude, url: "chrome-extension://\(Self.claude)/sidepanel.html?tabId=7&step=2")
+        _ = panels.apply(next, tab: Self.first)
+        #expect(panels.settle(.tab(Self.first), load: asked, options: nil) == .stale)
+        let nowLoad = panels.ask(.tab(Self.first))
+        let now = try #require(nowLoad)
+        #expect(panels.settle(.tab(Self.first), load: now, options: nil) == .window)
+        #expect(panels[.window] == Self.shown(Self.claude, url: next.url))
+    }
+
     @Test func aClosedTabsPanelIsRemoved() {
         var panels = ExtensionSidePanels()
         _ = panels.apply(Self.claudeOpen(7), tab: Self.first)

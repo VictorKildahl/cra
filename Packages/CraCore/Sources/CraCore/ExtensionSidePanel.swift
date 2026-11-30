@@ -121,8 +121,14 @@ public struct ExtensionSidePanels: Equatable, Sendable {
     public private(set) var panels: [ExtensionSidePanelSlot: ExtensionSidePanelState] = [:]
     /// The load each panel's page is on. Every `.show` that `apply` returns loads a page, a new
     /// panel or another page of the one in its slot, and takes the next number (`load(in:)`).
-    private var loads: [ExtensionSidePanelSlot: Int] = [:]
+    /// A load in a tab's slot is asked about once (`ask`).
+    private var loads: [ExtensionSidePanelSlot: Load] = [:]
     private var lastLoad = 0
+
+    private struct Load: Equatable, Sendable {
+        let number: Int
+        var asked = false
+    }
 
     public init() {}
 
@@ -130,7 +136,18 @@ public struct ExtensionSidePanels: Equatable, Sendable {
 
     /// The load the page in `slot` is on, for the options question asked in it (`settle`); nil
     /// while the slot has no panel.
-    public func load(in slot: ExtensionSidePanelSlot) -> Int? { loads[slot] }
+    public func load(in slot: ExtensionSidePanelSlot) -> Int? { loads[slot]?.number }
+
+    /// The page in `slot` has loaded: the load to ask its chrome.sidePanel.getOptions({}) about
+    /// (`settle`), once per load. A tab's slot is asked about every page it loads, the first and
+    /// any other page of the panel there (setOptions with a new path, then open): the extension
+    /// may have made that page its panel for every tab. Nil for the window's slot, whose panel
+    /// stays where it is, for a slot with no panel, and for a load already asked about.
+    public mutating func ask(_ slot: ExtensionSidePanelSlot) -> Int? {
+        guard slot != .window, let load = loads[slot], !load.asked else { return nil }
+        loads[slot]?.asked = true
+        return load.number
+    }
 
     /// The panel on screen while `tab` is in front, in a split with `panes` (its split's tabs): the
     /// tab's own, else another pane's, else the window's, else none. A pane's panel stays on screen
@@ -145,7 +162,8 @@ public struct ExtensionSidePanels: Equatable, Sendable {
     /// Applies `request`, which is for `tab` (nil: no tab of the window, such as a Little Window's
     /// page) or came from the panel page in `page`. It acts on the panel that tab or page sees, as
     /// `change(from:)` decides. A new panel goes to its tab until the extension's options say it
-    /// is the window's (`settle`); one with no tab is the window's.
+    /// is the window's (`ask`, then `settle`), and so does another page of a tab's panel; one with
+    /// no tab is the window's.
     /// So does another page of the window's panel asked for a tab: the extension may have set it
     /// for that tab alone. `panes` are the tab's split: its toolbar button toggles the panel on
     /// screen, which may be another pane's, while open and close with a tabId act on the tab's own
@@ -174,7 +192,7 @@ public struct ExtensionSidePanels: Equatable, Sendable {
             }
             panels[slot] = wanted
             lastLoad += 1
-            loads[slot] = lastLoad
+            loads[slot] = Load(number: lastLoad)
             return .show(slot, wanted)
         }
     }
@@ -186,7 +204,7 @@ public struct ExtensionSidePanels: Equatable, Sendable {
     /// under the question gives, would move the tab's panel to the window.
     public mutating func settle(_ slot: ExtensionSidePanelSlot, load: Int,
                                 options: ExtensionSidePanelOptions?) -> ExtensionSidePanelSettling {
-        guard slot != .window, let state = panels[slot], loads[slot] == load else { return .stale }
+        guard slot != .window, let state = panels[slot], loads[slot]?.number == load else { return .stale }
         guard state.isWindowWide(options) else { return .tab }
         moveToWindow(from: slot)
         return .window

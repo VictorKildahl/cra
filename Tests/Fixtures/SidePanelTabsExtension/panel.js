@@ -9,12 +9,19 @@ var answer = 'pending';
 
 // panel.html?…&wait=1: Cra's question about this page, chrome.sidePanel.getOptions({}) asked once
 // it has loaded, gets no answer while the page lives, so the next page loads while it waits and
-// the question fails as this page goes. `asked` says whether Cra has asked.
+// the question fails as this page goes. Any other page answers it. `asked` says whether Cra has
+// asked this page.
 var asked = 'no';
 if (new URLSearchParams(location.search).has('wait')) {
   chrome.sidePanel.getOptions = () => {
     asked = 'waits';
     return new Promise(() => {});
+  };
+} else {
+  const getOptions = chrome.sidePanel.getOptions.bind(chrome.sidePanel);
+  chrome.sidePanel.getOptions = (options) => {
+    asked = 'answers';
+    return getOptions(options);
   };
 }
 

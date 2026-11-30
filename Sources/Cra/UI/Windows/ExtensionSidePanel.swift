@@ -135,14 +135,11 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
         /// The panel page's own page target, so a request from the panel itself
         /// (chrome.sidePanel.close() in it) finds this window and this panel.
         var target: String?
-        /// Opened for a tab and not yet asked whether it is the window's (settle).
-        var unsettled: Bool
 
-        init(browser: CraBrowser, state: ExtensionSidePanelState, unsettled: Bool) {
+        init(browser: CraBrowser, state: ExtensionSidePanelState) {
             self.browser = browser
             extensionID = state.extensionID
             profile = state.profile
-            self.unsettled = unsettled
         }
     }
 
@@ -210,7 +207,8 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
     private func load(_ wanted: ExtensionSidePanelState, in slot: ExtensionSidePanelSlot, profilePath: String?) {
         CraLog.note("side panel shows \(wanted.extensionID) in \(wanted.profile)")
         if let page = pages[slot], page.extensionID == wanted.extensionID, page.profile == wanted.profile {
-            // Another page of the same panel (chrome.sidePanel.setOptions with a new path).
+            // Another page of the same panel (chrome.sidePanel.setOptions with a new path). In a
+            // tab's slot it is asked about once it has loaded, as a new panel is.
             page.browser.loadURL(wanted.url)
             return
         }
@@ -218,8 +216,7 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
         // Not a tab to the extension, as in Chrome (#265).
         let b = CraBrowser(frame: NSRect(x: 0, y: 0, width: ExtensionSidePanelWidth.initial, height: 600),
                            extensionSidePanelURL: wanted.url, delegate: self, profilePath: profilePath)
-        let unsettled = if case .tab = slot { true } else { false }
-        let page = Page(browser: b, state: wanted, unsettled: unsettled)
+        let page = Page(browser: b, state: wanted)
         pages[slot] = page
         // Out of sight until sync puts it in the card: it may be for a tab not in front.
         if let host = b.hostWindow { attach(host); conceal(page) }
@@ -291,15 +288,14 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
     }
 
     /// A panel opened for a tab is the window's when the extension's options for no tab
-    /// (chrome.sidePanel.getOptions({}), asked in the panel page once it has loaded) name this page:
-    /// MetaMask's manifest page. Otherwise the extension set it for that tab (setOptions with a
-    /// tabId, as Claude in Chrome does) and it stays with the tab. Chromium's sidePanelRequested
-    /// names no such difference. A question that fails is the window's (isWindowWide); one that
-    /// never comes back leaves the panel with its tab. The question carries the page's load, and
-    /// an answer that comes back after the page has loaded another URL changes nothing (settle).
-    private func settle(_ page: Page, in slot: ExtensionSidePanelSlot) {
-        guard let load = panels.load(in: slot) else { return }
-        page.unsettled = false
+    /// (chrome.sidePanel.getOptions({}), asked in the panel page once each page of it has loaded,
+    /// ExtensionSidePanels.ask) name this page: MetaMask's manifest page. Otherwise the extension
+    /// set it for that tab (setOptions with a tabId, as Claude in Chrome does) and it stays with the
+    /// tab. Chromium's sidePanelRequested names no such difference. A question that fails is the
+    /// window's (isWindowWide); one that never comes back leaves the panel with its tab. The
+    /// question carries the page's load, and an answer that comes back after the page has loaded
+    /// another URL changes nothing (settle).
+    private func settle(_ page: Page, in slot: ExtensionSidePanelSlot, load: Int) {
         let script = "chrome.sidePanel.getOptions({}).then(o => JSON.stringify({path: o.path ?? null, enabled: o.enabled ?? null}))"
         guard let data = try? JSONSerialization.data(withJSONObject: ["expression": script, "returnByValue": true, "awaitPromise": true]),
               let params = String(data: data, encoding: .utf8) else { return }
@@ -450,8 +446,8 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
     func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool) {}
     func browser(_ browser: CraBrowser, didChangeProgress progress: Double) {}
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
-        guard let slot = slot(of: browser), let page = pages[slot], page.unsettled else { return }
-        settle(page, in: slot)
+        guard let slot = slot(of: browser), let page = pages[slot], let load = panels.ask(slot) else { return }
+        settle(page, in: slot, load: load)
     }
     func browser(_ browser: CraBrowser, didLoadFavicon image: NSImage, forURL iconURL: String) {}
     func browser(_ browser: CraBrowser, didChangeStatusMessage message: String) {}
