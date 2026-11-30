@@ -12,8 +12,13 @@ public struct HistoryTitle: Equatable, Sendable {
     public static let window: TimeInterval = 5
     public static let maxChanges = 10
 
+    /// The tab is loading. Chromium's history counts only the main frame's load (HistoryTabHelper's own is_loading_,
+    /// ended by the main frame's DidFinishLoad); the tab hears a frame's load start as the page's, so it ends when
+    /// the main frame's load ends or the tab stops loading, whichever comes first.
     private var loading = false
     private var loadEnded: Date?
+    /// Titles taken since this page's document started: a frame's load or the page's own address moving is no new
+    /// document and keeps the count.
     private var changes = 0
     /// The address the load's visit was saved under: the title goes there, wherever the page's own
     /// script has moved its address since (Linear adds the issue's words to an address opened without
@@ -22,19 +27,26 @@ public struct HistoryTitle: Equatable, Sendable {
 
     public init() {}
 
-    /// The tab's page starts loading. A move of the page's own address (pushState, replaceState) starts
-    /// a load too, as in Chromium, and keeps its visit.
+    /// The tab starts loading: its page, a frame of it, or the page's own address moving (pushState, replaceState).
+    /// The load's visit and its count stay.
     public mutating func started() {
         loading = true
+    }
+
+    /// The tab stopped loading, every frame. A frame that loaded after the page ended its load left the tab
+    /// loading for good, and a title the page set minutes later ("(3) Inbox") went in its visit (Greptile on #1029).
+    public mutating func stopped() {
+        loading = false
+    }
+
+    /// The tab navigates to another page: what it sets before its load ends has no visit yet, and its ten titles
+    /// start again.
+    public mutating func leaves() {
+        visit = nil
         changes = 0
     }
 
-    /// The tab navigates to another page: what it sets before its load ends has no visit yet.
-    public mutating func leaves() {
-        visit = nil
-    }
-
-    /// Its load ended at `now`, its visit saved under `visit`.
+    /// Its main frame's load ended at `now`, its visit saved under `visit`.
     public mutating func finished(at now: Date, visit: String) {
         loading = false
         loadEnded = now

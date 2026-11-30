@@ -1792,8 +1792,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool) {
         guard let id = tabID(of: browser) else { return }
         if loading, findOwner?.tabID == id { stopFinding(false) }
+        // Any frame's load, as WebContents::IsLoading() reads it; the history title's window ends with it too.
+        if loading { runtimes[id]?.historyTitle.started() } else { runtimes[id]?.historyTitle.stopped() }
         if loading {
-            runtimes[id]?.historyTitle.started()
             runtimes[id]?.navigationRevision &+= 1
             invalidateAskOnPageDocument(for: id)
         }
