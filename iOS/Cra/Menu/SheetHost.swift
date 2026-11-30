@@ -21,11 +21,12 @@ final class SheetHost: UIView, UIGestureRecognizerDelegate {
     /// when it goes at once.
     var willDismiss: ((_ animated: Bool) -> Void)?
 
-    /// Grown out of the bar whose top edge is here (the page menu, as the new tab drawer is): the panel rises from
-    /// that edge rather than the screen's bottom and draws no surface of its own. Whoever `carry`s it reaches the bar's
-    /// material up behind it, dims the page under the bar (`dimColour`) and fades the content in. None: a sheet of its
-    /// own, rising from the bottom edge, as Arc Search's page menu does.
-    var growsFromBarTop: CGFloat? {
+    /// Grown out of the bar whose top edge this gives, asked on every layout so a turn of the phone moves it too (the
+    /// page menu, as the new tab drawer is): the panel rises from that edge rather than the screen's bottom and draws
+    /// no surface of its own. Whoever `carry`s it reaches the bar's material up behind it, dims the page under the bar
+    /// (`dimColour`) and fades the content in. None: a sheet of its own, rising from the bottom edge, as Arc Search's
+    /// page menu does.
+    var growsFromBarTop: (() -> CGFloat)? {
         didSet {
             material.isHidden = growsFromBarTop != nil
             // The page is dimmed under the bar by whoever carries the panel, so the bar's rounded top isn't dimmed
@@ -83,7 +84,7 @@ final class SheetHost: UIView, UIGestureRecognizerDelegate {
         let width = min(bounds.width, 540)
         let full = panelHeight(safeAreaInsets.bottom, width)
         let height = min(full, bounds.height - safeAreaInsets.top - 8)
-        let start = growsFromBarTop ?? bounds.height, open = bounds.height - height
+        let start = growsFromBarTop?() ?? bounds.height, open = bounds.height - height
         let top = shown ? open + dragOffset : start
         let openness = min(1, max(0, (start - top) / max(1, start - open)))
         // On iPad the panel keeps a phone-like width, centred (Arc Search's iPad menu was not seen).

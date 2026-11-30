@@ -181,6 +181,25 @@ class BrowserTestCase: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [away], timeout: 5), .completed, "the bar stayed", file: file, line: line)
     }
 
+    /// Waits for `element` to take a tap: a control coming back as something goes away.
+    func waitUntilHittable(_ element: XCUIElement, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) {
+        let hittable = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: element)
+        XCTAssertEqual(XCTWaiter().wait(for: [hittable], timeout: timeout), .completed, "\(element) is out of reach",
+                       file: file, line: line)
+    }
+
+    /// Waits for the `-CraTraceNewTabDrawer` trace to say what `holds` asks for, and returns it.
+    @discardableResult
+    func waitForTrace(_ what: String, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line,
+                      _ holds: @escaping (String) -> Bool) -> String {
+        let trace = app.descendants(matching: .any)["new-tab-drawer-trace"]
+        let met = NSPredicate { _, _ in holds(trace.value as? String ?? "") }
+        let waited = XCTWaiter().wait(for: [expectation(for: met, evaluatedWith: nil)], timeout: timeout)
+        let value = trace.value as? String ?? ""
+        XCTAssertEqual(waited, .completed, "\(what): \(value)", file: file, line: line)
+        return value
+    }
+
     func waitForBarOnScreen(file: StaticString = #filePath, line: UInt = #line) {
         let pill = app.buttons["bar-search"]
         let onScreen = NSPredicate { _, _ in pill.exists && pill.frame.maxY <= self.app.frame.maxY && pill.isHittable }
@@ -520,25 +539,20 @@ final class PageMenuTests: BrowserTestCase {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTraceNewTabDrawer", "YES"])
         waitForPage("First")
         app.buttons["bar-menu"].tap()
-        XCTAssertTrue(app.buttons["menu-tile-share"].waitForExistence(timeout: 5))
-        sleep(1)
-        let trace = app.descendants(matching: .any)["new-tab-drawer-trace"]
-        let open = trace.value as? String ?? ""
-        XCTAssertTrue(open.contains("material 1.00"), "the bar took the drawer's colour: \(open)")
-        XCTAssertTrue(open.contains("tabs off"), "the bar's buttons left: \(open)")
-        let rise = traceNumber("rise", in: open) ?? 0
-        XCTAssertGreaterThan(rise, 200, "the bar reaches the menu's top: \(open)")
-        keep("page menu grown out of the bar")
         let tile = app.buttons["menu-tile-share"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
+        waitForTrace("the bar reaches the menu's top in the drawer's colour, its buttons gone") {
+            (self.traceNumber("rise", in: $0) ?? 0) > 200 && $0.contains("material 1.00") && $0.contains("tabs off")
+        }
+        keep("page menu grown out of the bar")
         tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.6))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
-        XCTAssertFalse(tile.waitForExistence(timeout: 1) && tile.isHittable, "the menu went")
-        sleep(1)
-        let closed = trace.value as? String ?? ""
-        XCTAssertTrue(closed.hasPrefix("rise 0 "), "the bar is only the bar again: \(closed)")
-        XCTAssertTrue(closed.contains("material 0.00") && closed.contains("tabs live"), "its own colour and buttons: \(closed)")
-        XCTAssertEqual(app.descendants(matching: .any)["menu-close-trace"].value as? String, "capsule into the plus")
-        XCTAssertTrue(app.buttons["bar-search"].isHittable, "the plus is back and takes a tap")
+        waitForTrace("the bar is only the bar again, in its own colour and with its buttons") {
+            $0.hasPrefix("rise 0 ") && $0.contains("material 0.00") && $0.contains("tabs live")
+        }
+        XCTAssertFalse(tile.exists && tile.isHittable, "the menu went")
+        waitForValue("capsule into the plus", of: app.descendants(matching: .any)["menu-close-trace"])
+        waitUntilHittable(app.buttons["bar-search"])
     }
 
     /// Dragged down to the bar and held, the page menu keeps the bar's tabs and menu buttons away; they come back only
@@ -549,16 +563,16 @@ final class PageMenuTests: BrowserTestCase {
         app.buttons["bar-menu"].tap()
         let tile = app.buttons["menu-tile-share"]
         XCTAssertTrue(tile.waitForExistence(timeout: 5))
-        sleep(1)
+        waitForTrace("the menu is up") { (self.traceNumber("rise", in: $0) ?? 0) > 200 }
         tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.6))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)),
                    withVelocity: .slow, thenHoldForDuration: 0.5)
         let held = app.descendants(matching: .any)["new-tab-drawer-drag-trace"].value as? String ?? ""
         XCTAssertLessThan(traceNumber("rise", in: held) ?? .infinity, 40, "held down at the bar: \(held)")
         XCTAssertTrue(held.contains("tabs off"), "the buttons stayed away while held: \(held)")
-        sleep(1)
-        XCTAssertTrue(app.buttons["bar-tabs"].isHittable, "let go, they are back")
-        XCTAssertTrue(app.buttons["bar-menu"].isHittable)
+        // Let go, they come back.
+        waitUntilHittable(app.buttons["bar-tabs"])
+        waitUntilHittable(app.buttons["bar-menu"])
     }
 
     // promise: #670
@@ -3156,6 +3170,21 @@ final class LandscapeTests: BrowserTestCase {
         sleep(1)
         XCTAssertGreaterThanOrEqual(host.frame.minY, 0, "the address capsule is on screen")
         XCTAssertTrue(host.isHittable)
+    }
+
+    /// The page menu opened in landscape and turned upright stays open, its tiles in reach. It measured how open it
+    /// was from where the bar's top had been in landscape, above the menu's new place upright, and took itself for
+    /// closed: its tiles went and its address capsule became a plus out of place.
+    func testThePageMenuStaysOpenWhenTurnedUpright() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
+        waitForPage("First")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(app.staticTexts["menu-host"].waitForExistence(timeout: 5))
+        XCUIDevice.shared.orientation = .portrait
+        waitUntilHittable(app.buttons["menu-tile-share"])
+        waitUntilHittable(app.buttons["menu-reload"])
+        keep("page menu turned upright")
     }
 }
 

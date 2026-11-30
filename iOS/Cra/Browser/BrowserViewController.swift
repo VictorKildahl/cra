@@ -120,8 +120,6 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// The page menu grown out of the bar (`SheetHost.growsFromBarTop`): how far its top has risen above the bar and
     /// how open it is, which the bar carries as it does the new tab drawer. None while the menu is away.
     var menuCarry: (rise: CGFloat, openness: CGFloat)?
-    /// Where the bar's plus rests, in the view, while the page menu folds into it.
-    var menuPillRest: CGRect = .zero
     /// For the page menu's UI test (`-CraTraceNewTabDrawer`): how it last went back into the bar.
     let menuCloseTraceView = UIView()
     /// The page dimmed under the bar while the page menu is up, so the bar's rounded top carrying the menu isn't.
@@ -2208,9 +2206,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         }
         // It grows out of the bar as the new tab drawer does, the bar's material carrying it (asked for on 30 Nov
         // 2026; Arc Search's rises from the screen's edge over the bar).
-        host.growsFromBarTop = bar.frame.minY
+        host.growsFromBarTop = { [weak self] in self?.bar.frame.minY ?? 0 }
         // Its address capsule grows out of the plus, which waits hidden under it, and folds back into it.
-        menuPillRest = bar.convert(bar.pillFrame, to: view)
         bar.pillVisibility = 0
         host.carry = { [weak self] top, openness, held in self?.carryMenu(top: top, openness: openness, held: held) }
         host.willDismiss = { [weak self] _ in self?.setBarDrawerColour(false) }
@@ -2249,7 +2246,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         bar.layoutIfNeeded()
         menuDim.alpha = openness
         if let menuView, let panel = menuHost?.panel {
-            let pill = menuPillRest.offsetBy(dx: -panel.frame.minX, dy: -bar.frame.minY)
+            // The plus where the bar rests it, whatever the drawer's rise, measured from the bar's top as the menu's
+            // top is from its own.
+            let pill = bar.pillFrame.offsetBy(dx: bar.frame.minX - panel.frame.minX, dy: 0)
             menuView.setFold(towards: bar.pill, at: pill, morph: held ? 1 : openness, shown: openness)
         }
         traceNewTabDrawer()
