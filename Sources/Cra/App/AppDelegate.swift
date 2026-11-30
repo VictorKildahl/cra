@@ -1966,6 +1966,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // mcpAnswer=allow|deny: answers MCP's open "Let … use Cra?" prompt (test copies).
             if let answer = dict["mcpAnswer"] { MCPServer.shared.answerPrompt(allow: answer == "allow"); return }
+            // mcpEnabled=on|off: Settings ▸ Advanced ▸ Allow local agents to control Cra, through the switch's own call. Only
+            // in a copy started with -mcpEnabled, so the change stays in that run and the installed Cra's setting is kept.
+            if let on = dict["mcpEnabled"] {
+                guard UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["mcpEnabled"] != nil else {
+                    CraLog.note("mcp enabled: start the copy with -mcpEnabled"); return
+                }
+                MCPServer.shared.setEnabled(on == "on"); return
+            }
             // mcpScripts=on|off: Settings ▸ Advanced ▸ Let agents run JavaScript in pages.
             if let scripts = dict["mcpScripts"] { MCPServer.shared.allowsScripts = scripts == "on"; return }
             // mcpHistory=on|off: Settings ▸ Advanced ▸ Let agents read your history.

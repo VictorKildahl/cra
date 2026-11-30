@@ -2046,6 +2046,7 @@
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodesHelperIsLookedForInThatHomeAndALinkedOneStays  343b8d0acb91
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodesHelperKeepsItsConnectionWhileItsManifestStays  97b3439895f4
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::turningLocalAgentsOffEndsClaudeCodesRunningHelper  6038edb41023
+#920   Tests/Scenarios/local-agents-off-ends-claude-code-helper.scenario  f04cbec1a9e0
 #921   Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aPageOpenedHereIsKeptWhenTheOtherMacOnlyLookedAtTheTab  79f7bc51ef84
 #921   Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aSplitBothMacsLeftOnePaneGivesItsTabBack  1daf3cd95a71
 #921   Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aSplitMadeHereKeepsItsPanesWhenTheOtherMacLookedAtThem  f953f4d12842

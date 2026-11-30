@@ -90,13 +90,20 @@ final class MCPServer {
     func setEnabled(_ value: Bool) {
         stop()
         let wasEnabled = UserDefaults.standard.bool(forKey: "mcpEnabled")
-        // Command-line overrides are process-local (also used by isolated scenarios).
-        if UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["mcpEnabled"] == nil {
+        // Command-line overrides are process-local (also used by isolated scenarios): the switch changes the override for
+        // this run only, never the saved setting, which a test copy shares with the installed Cra.
+        var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        if arguments["mcpEnabled"] == nil {
             UserDefaults.standard.set(value, forKey: "mcpEnabled")
+        } else {
+            arguments["mcpEnabled"] = value
+            UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
         }
         // Claude Code's native messaging host is linked only while this is on (KnownNativeHosts.claudeCode), and off its
         // open connection ends too.
-        if UserDefaults.standard.bool(forKey: "mcpEnabled") != wasEnabled { NativeMessagingHosts.relink(into: AppPaths.chromiumCache) }
+        if UserDefaults.standard.bool(forKey: "mcpEnabled") != wasEnabled {
+            NativeMessagingHosts.relink(into: AppPaths.chromiumCache, clock: app?.composition.clock ?? LiveScheduler.shared)
+        }
         guard value else { return }
         do {
             let endpoint = try MCPListener(path: path)

@@ -60,11 +60,11 @@ enum NativeMessagingHosts {
 
     /// Settings ▸ Advanced ▸ Allow local agents to control Cra changed (MCPServer): links again off the main thread, which
     /// never waits on disk (docs/reviewing.md), one change after another, so what the last change left is what stays
-    /// linked. Then the helpers of a host whose manifest went end.
-    static func relink(into profileRoot: URL) {
+    /// linked. Then the helpers of a host whose manifest went end; `clock` (the app's) times the SIGKILL after them.
+    static func relink(into profileRoot: URL, clock: Scheduler) {
         relinkQueue.async {
             link(into: profileRoot)
-            endHelpersOfUnlinkedHosts(in: profileRoot)
+            endHelpersOfUnlinkedHosts(in: profileRoot, clock: clock)
         }
     }
 
@@ -74,8 +74,9 @@ enum NativeMessagingHosts {
     /// Chrome extension kept its connection, so the extension and Claude Code kept working in Cra's pages with the
     /// setting off. Chromium starts each helper as a child of this process, so Cra ends such a host's helpers
     /// (KnownNativeHosts.helpersToEnd) as Chromium ends one itself: SIGTERM, and SIGKILL 2 s later if it is still there.
-    /// Chromium sees the helper exit and disconnects the extension's port, and its next connectNative finds no host.
-    private static func endHelpersOfUnlinkedHosts(in profileRoot: URL, signal: Int32 = SIGTERM) {
+    /// Chromium sees the helper exit and disconnects the extension's port, and its next connectNative finds no host. The
+    /// 2 s wait is on the app's clock, which runs on the main thread; the second look goes back on `relinkQueue`.
+    private static func endHelpersOfUnlinkedHosts(in profileRoot: URL, clock: Scheduler, signal: Int32 = SIGTERM) {
         let dest = profileRoot.appendingPathComponent("NativeMessagingHosts", isDirectory: true)
         let linked = Set((try? FileManager.default.contentsOfDirectory(atPath: dest.path)) ?? [])
         let children = childProcesses().compactMap { pid in workingFolder(of: pid).map { (pid: pid, folder: $0) } }
@@ -84,7 +85,10 @@ enum NativeMessagingHosts {
         guard !helpers.isEmpty else { return }
         for pid in helpers { kill(pid, signal) }
         CraLog.note("native messaging: \(signal == SIGTERM ? "ended" : "killed") \(helpers.count) helper(s) of a host that needs Allow local agents to control Cra")
-        if signal == SIGTERM { relinkQueue.asyncAfter(deadline: .now() + 2) { endHelpersOfUnlinkedHosts(in: profileRoot, signal: SIGKILL) } }
+        guard signal == SIGTERM else { return }
+        DispatchQueue.main.async {
+            clock.after(2) { relinkQueue.async { endHelpersOfUnlinkedHosts(in: profileRoot, clock: clock, signal: SIGKILL) } }
+        }
     }
 
     /// This process's children: Chromium's helpers and the native messaging helpers it started (as PerfSamplers lists them).
