@@ -47,6 +47,32 @@ struct SpaceMenuLayoutTests {
         #expect(SpaceMenuLayout.sections(spaceCount: 1, headerHidden: false) == SpaceMenuLayout.sections(spaceCount: 1))
     }
 
+    /// Settings ▸ Tabs ▸ Space header off hides the header with any number of spaces, and Show Space Header, which
+    /// turns the switch back on, is offered with three spaces as with one, wherever the menu opens.
+    @Test func spaceHeaderSwitchOffOffersTheHeaderBackWithAnyNumberOfSpaces() {
+        #expect(SpaceMenuLayout.sections(spaceCount: 3, headerHidden: true) == [
+            [.rename, .editTheme, .setProfile, .searchEngine],
+            [.newFolder, .liveFolders],
+            [.export],
+            [.manageSpaces, .showSpaceHeader],
+            [.delete],
+        ])
+        #expect(SpaceMenuLayout.sections(spaceCount: 3, headerHidden: true, from: .dock)[3] == [.manageSpaces, .showSpaceHeader])
+        #expect(SpaceMenuLayout.sections(spaceCount: 3, headerHidden: true, from: .library)[3] == [.showSpaceHeader])
+    }
+
+    /// With the header hidden, Change Space Icon… goes only where no icon is on screen for its popover to point at:
+    /// the list's empty part and the top bar. The dock's icon and a Library card's are on screen, so they keep it.
+    @Test func changeSpaceIconStaysWhereAnIconIsOnScreen() {
+        for count in [1, 3] {
+            #expect(SpaceMenuLayout.sections(spaceCount: count, headerHidden: true)[0].first == .rename, "\(count)")
+            for origin: SpaceMenuLayout.Origin in [.dock, .library] {
+                #expect(SpaceMenuLayout.sections(spaceCount: count, headerHidden: true, from: origin)[0]
+                        == [.changeIcon, .rename, .editTheme, .setProfile, .searchEngine], "\(origin) \(count)")
+            }
+        }
+    }
+
     /// Arc 1.176.0's card menu in the Spaces manager (Library ▸ Spaces, 30 Nov 2026) is the header's without Manage
     /// Spaces…, the page it is already on, and without the separator only that row needs: Export, a separator, Delete
     /// Space. With one space, Hide Space Header keeps its group.

@@ -21,22 +21,25 @@ public enum SpaceMenuLayout {
 
     /// The menu's groups, a separator between two. Arc offers Hide Space Header only while there
     /// is one space. Arc 1.176.0 opens this menu from the sidebar's empty part as well (captured
-    /// 30 Nov 2026), the only place left to open it from while the header is hidden: there Show
-    /// Space Header takes Hide's place (Arc's strings call the two one toggle), and Change Space
-    /// Icon… goes, as no icon is on screen for its popover to point at. An incognito window's space
-    /// (#413) has no profile to set (its pages all load in one off-the-record context), no Live
-    /// Folders, no Export (its tabs never move into a saved space) and none of what the window's
-    /// Spaces menu turns off there: Manage Spaces…, Hide Space Header, Delete Space. A card's menu in
-    /// the Spaces manager (`.library`) leaves out Manage Spaces…, the page it is already on, and with
-    /// more than one space the separator that only that row needs, as Arc 1.176.0's does (30 Nov 2026).
+    /// 30 Nov 2026), the only place in the sidebar left to open it from while the header is hidden
+    /// (Arc's single-space mode, or Settings ▸ Tabs ▸ Space header off with any number of spaces).
+    /// Then Show Space Header takes Hide's place wherever the menu opens (Arc's strings call the two
+    /// one toggle), and from the list and the top bar (`.header`) Change Space Icon… goes, as no icon
+    /// is on screen there for its popover to point at; the dock's icon and a Library card's are, so
+    /// their menus keep it. An incognito window's space (#413) has no profile to set (its pages all
+    /// load in one off-the-record context), no Live Folders, no Export (its tabs never move into a
+    /// saved space) and none of what the window's Spaces menu turns off there: Manage Spaces…, Hide
+    /// Space Header, Delete Space. A card's menu in the Spaces manager (`.library`) leaves out Manage
+    /// Spaces…, the page it is already on, and with more than one space the separator that only that
+    /// row needs, as Arc 1.176.0's does (30 Nov 2026).
     public static func sections(spaceCount: Int, incognito: Bool = false, headerHidden: Bool = false,
                                 from origin: Origin = .header) -> [[Item]] {
         if incognito { return [[.changeIcon, .rename, .editTheme, .searchEngine], [.newFolder]] }
         let look: [Item] = [.changeIcon, .rename, .editTheme, .setProfile, .searchEngine]
         var spaces: [Item] = origin == .library ? [] : [.manageSpaces]
-        if spaceCount == 1 { spaces.append(headerHidden ? .showSpaceHeader : .hideSpaceHeader) }
+        if headerHidden { spaces.append(.showSpaceHeader) } else if spaceCount == 1 { spaces.append(.hideSpaceHeader) }
         return [
-            headerHidden ? look.filter { $0 != .changeIcon } : look,
+            headerHidden && origin == .header ? look.filter { $0 != .changeIcon } : look,
             [.newFolder, .liveFolders],
             [.export],
             spaces,
