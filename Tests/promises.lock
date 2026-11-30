@@ -1863,6 +1863,7 @@
 #809   Tests/FieldTypingUndoTests.swift::undoTakesBackWhatWasTypedPastTheCompletion  33ce7cf22b1c
 #809   Tests/Scenarios/arc-import-typed-addresses.scenario  88f5ba4dbf02
 #809   Tests/StoreTests.swift::importBringsTypedAddresses  120888e6989c
+#811   Tests/Scenarios/extension-discard-shown-page.scenario  9ba05797327c
 #816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aLoneCardSitsInTheMiddle  b7c3dcd36125
 #816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::onlyTheCardInFocusShowsItsTitle  5eacdc53a690
 #816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theFocusedTitleStopsBeforeTheCardInFront  77639a7af889

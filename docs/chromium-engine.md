@@ -399,3 +399,13 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   screen and the ones that come up off every Cra window (`chrome=` `chrome-away=` `last-away=` in
   `cra://debug?pageWindows=`). Scenario `download-arrow-off-primary` (fails without the patch: `chrome-away=1
   last-away=NativeWidgetMacNSWindow@0,1439,1x1`).
+- 30 Nov 2026: **engine-159.0.8154.45-25**, an extension can't discard a page Cra shows (#811,
+  `cra-shown-pages-tabs-discard.patch`). Every page Cra shows is a tab of the profile's never-shown Browser, and only
+  the focused one is its active tab, so a tab manager's memory saver (VertiTab: `chrome.tabs.update(id,
+  {autoDiscardable: true})`, then `chrome.tabs.discard(id)` for tabs idle five minutes, the active one skipped)
+  discarded a Little Window's page while the main window had focus. Its renderer ended, nothing loaded it again, and
+  the window stayed white. `TabsDiscardFunction` now refuses a tab whose `WebContents` isn't `HIDDEN` (shown, or
+  in a covered window) with Chrome's own "Cannot discard tab" error; a hidden tab still discards and loads again
+  when shown. The bridge also names `TERMINATION_STATUS_NORMAL_TERMINATION` "normal exit" in `page process ended
+  (…)`, which had said "unknown" for every discard. Scenario `extension-discard-shown-page` (fails on -24:
+  `discard little: discarded`).

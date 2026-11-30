@@ -10,4 +10,11 @@
       document.dispatchEvent(new CustomEvent('cra-context-request', { detail: label }));
     });
   }
+  // The extension discards the tab whose address ends in ?n=<label>, as a tab manager does (#811).
+  function discardTab(label) {
+    return new Promise((resolve) => {
+      document.addEventListener('cra-discard-result', (event) => resolve(event.detail), { once: true });
+      document.dispatchEvent(new CustomEvent('cra-discard-request', { detail: label }));
+    });
+  }
 </script>

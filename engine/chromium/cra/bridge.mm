@@ -505,6 +505,11 @@ class PageObserver : public content::WebContentsObserver,
     [owner_ applyCanvasBaseTo:web_contents()];
     const char* what = "unknown";
     switch (status) {
+      // A process Chromium ended itself: a discard (Cra's tab sleep, or an extension's chrome.tabs.discard, #811),
+      // or the page's last frame gone. Said in words, so cra.log tells it from a crash.
+      case base::TERMINATION_STATUS_NORMAL_TERMINATION:
+        what = "normal exit";
+        break;
       case base::TERMINATION_STATUS_ABNORMAL_TERMINATION:
         what = "abnormal termination";
         break;
