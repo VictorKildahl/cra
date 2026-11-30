@@ -27,26 +27,25 @@ final class MediaScanner {
         }
     }
 
-    @ObservationIgnored private var pending: [MediaLibrary.Folder]?
+    /// What a scan reads: the folders, and the search and the hidden files it keeps out (MediaLibrary.Newest).
+    struct Request: Equatable, Sendable {
+        var folders: [MediaLibrary.Folder]
+        var query = ""
+        var hidden: Set<String> = []
+    }
+    @ObservationIgnored private var pending: Request?
 
-    func rescan(_ folders: [MediaLibrary.Folder]) {
-        // One scan at a time; the folders asked for meanwhile are read next.
-        guard !scanning else { pending = folders; return }
+    func rescan(_ folders: [MediaLibrary.Folder], query: String = "", hidden: Set<String> = []) {
+        rescan(Request(folders: folders, query: query, hidden: hidden))
+    }
+
+    private func rescan(_ request: Request) {
+        // One scan at a time; the latest asked for meanwhile is read next.
+        guard !scanning else { pending = request; return }
         scanning = true
-        let urls = folders.compactMap(Self.url)
+        let urls = request.folders.compactMap(Self.url)
         Task.detached(priority: .utility) {
-            var found: [MediaLibrary.File] = []
-            let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
-            for dir in urls {
-                let items = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys,
-                                                                          options: [.skipsHiddenFiles])) ?? []
-                for u in items where MediaLibrary.isMedia(u.path) {
-                    let v = try? u.resourceValues(forKeys: Set(keys))
-                    guard v?.isRegularFile == true else { continue }
-                    found.append(.init(path: u.path, date: v?.contentModificationDate ?? .distantPast))
-                }
-            }
-            let result = MediaLibrary.shown(found, query: "")
+            let result = MediaFolderScan.newest(in: urls, query: request.query, hidden: request.hidden)
             await MainActor.run {
                 self.scanning = false
                 if result != self.files { self.files = result }
