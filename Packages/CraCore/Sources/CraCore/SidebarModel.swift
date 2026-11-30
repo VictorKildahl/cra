@@ -637,7 +637,7 @@ public struct AppSettings: Codable, Equatable {
     /// as a new pane beside it instead of a tab behind the page (`LinkSplitClick.middleClickAddsPane`).
     public var splitMiddleClickAddsPane: Bool = false
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
-    /// card a shade lighter than the sidebar (`SidebarFolderCards`).
+    /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
     /// Settings ▸ Links ▸ "Open background tabs below the current tab" (GitHub #532), off by default: a tab a
     /// link opens behind the page (⌘-click, middle click) goes right below the tab it came from in Today,

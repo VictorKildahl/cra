@@ -52,7 +52,7 @@ struct TabsPane: View {
                 SettingsCardDivider()
                 // GitHub #971, not in Arc (Dia has it): open folders on cards (SidebarFolderCards).
                 SettingsSwitchRow("Open folders on cards",
-                                  detail: "An open folder and its tabs sit on a rounded card, a shade lighter than the sidebar, so you can see where the folder ends. A folder open inside it gets a card of its own.",
+                                  detail: "An open folder and its tabs sit on a rounded card, as in Dia, so you can see where the folder ends. A folder open inside it gets a card of its own.",
                                   isOn: $store.settings.folderCards) { SettingsArt.folderCards }
                 SettingsCardDivider()
                 SettingsSwitchRow("Colorful favorite outline",

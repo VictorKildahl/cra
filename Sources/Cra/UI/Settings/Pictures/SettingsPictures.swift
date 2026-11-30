@@ -46,7 +46,7 @@ extension SettingsArt {
     }
 
     /// Discussions #637: the tabs closer together, more of them in the same sidebar.
-    /// GitHub #971, after Dia: an open folder and its tabs on a lighter card, closed rows flat around it.
+    /// GitHub #971, after Dia: an open folder and its tabs on Dia's card, closed rows flat around it.
     static var folderCards: some View {
         let t = ArtTint.sky
         return ArtCanvas(tint: t) {
@@ -58,9 +58,8 @@ extension SettingsArt {
                     ArtTabRow(favicon: yellow, width: 42, title: 0.45, height: 7)
                 }
                 .padding(2)
-                .background(RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(Color.white.opacity(0.4))
-                    .overlay(RoundedRectangle(cornerRadius: 3.5, style: .continuous).stroke(Color.black.opacity(0.06), lineWidth: 0.5))
-                    .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5))
+                .background(RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(Color.black.opacity(0.07))
+                    .overlay(RoundedRectangle(cornerRadius: 3.5, style: .continuous).stroke(Color.black.opacity(0.1), lineWidth: 0.5)))
                 ArtTabRow(favicon: purple, title: 0.65, height: 7)
             }
             .at(18, 3)

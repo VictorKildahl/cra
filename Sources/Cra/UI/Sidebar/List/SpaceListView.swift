@@ -801,8 +801,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
     }
 
-    /// The cards behind open folders (GitHub #971, Settings ▸ Tabs ▸ "Open folders on cards"): a shade lighter than the
-    /// sidebar with a hairline edge and a soft shadow, a folder open inside one on a card of its own. They move with the
+    /// The cards behind open folders (GitHub #971, Settings ▸ Tabs ▸ "Open folders on cards"): Dia's tab group card, a
+    /// faint fill with a hairline edge and no shadow, a folder open inside one on a card of its own. They move with the
     /// rows, and a card comes and goes with its folder opening and closing.
     private func updateFolderCards(animated: Bool, recolor: Bool) {
         let area = NSRect(x: CraMetrics.rowInset, y: 0, width: max(0, rowsWidth - 2 * CraMetrics.rowInset), height: 0)
@@ -849,23 +849,19 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
             layer.cornerRadius = card.cornerRadius
             layer.frame = frame
-            layer.shadowPath = CGPath(roundedRect: CGRect(origin: .zero, size: frame.size), cornerWidth: card.cornerRadius,
-                                      cornerHeight: card.cornerRadius, transform: nil)
             layer.opacity = 1
         }
         CATransaction.commit()
     }
 
-    /// Lighter than the sidebar as a selected tab is, much fainter: white over dark themes and light ones alike, with a
-    /// hairline edge and a shadow that lifts it a little (Dia's folder cards).
+    /// Dia 1.58.1's own colours for an open tab group (BoostBrowser_TabUI's asset catalog, measured on a running Dia
+    /// on 30 Nov 2026): TabGroupNeutralBackgroundEmphasized, white 12 % over a dark space and black 7 % over a light
+    /// one, edged with TabGroupSidebarStroke, white or black 10 %, 1 pt. No shadow: Dia's card lies flat.
     private static func paintCard(_ layer: CALayer, dark: Bool) {
-        layer.backgroundColor = NSColor.white.withAlphaComponent(dark ? 0.07 : 0.3).cgColor
-        layer.borderColor = (dark ? NSColor.white.withAlphaComponent(0.09) : NSColor.black.withAlphaComponent(0.06)).cgColor
+        layer.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)).cgColor
+        layer.borderColor = (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.1).cgColor
         layer.borderWidth = 1
-        layer.shadowColor = NSColor.black.cgColor
-        layer.shadowOpacity = dark ? 0.22 : 0.08
-        layer.shadowRadius = 4
-        layer.shadowOffset = CGSize(width: 0, height: dark ? 1.5 : 1)
+        layer.shadowOpacity = 0
     }
 
     /// cra://debug?folderCards=: each card as "<folder title> L<level> x,y wxh", top to bottom, with the rows' insets.

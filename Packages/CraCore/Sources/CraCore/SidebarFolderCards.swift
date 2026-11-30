@@ -1,8 +1,8 @@
 import CoreGraphics
 
 /// Folder cards (GitHub #971, after Dia), Cra's own and off by default (Settings ▸ Tabs ▸ Sidebar ▸ "Open folders on
-/// cards"): an open folder and everything listed under it sit on a rounded card a shade lighter than the sidebar, and
-/// a folder open inside it on a card of its own. Arc draws open folders flat.
+/// cards"): an open folder and everything listed under it sit on a rounded card (Dia's tab group card: a faint fill and
+/// a hairline edge), and a folder open inside it on a card of its own. Arc draws open folders flat.
 ///
 /// The plan says, for the sidebar's rows in order, where each card starts and ends, how far in each row sits (a pad
 /// per card it is on) and the room added above a folder that opens a card and below the last row of one, so a card's
