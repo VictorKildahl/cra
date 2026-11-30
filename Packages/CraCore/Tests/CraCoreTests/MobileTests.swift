@@ -1259,6 +1259,20 @@ struct MobileTabRowTests {
 }
 
 struct MobilePageMenuTests {
+    /// The capsule grows out of the plus and folds back into it, measured from the menu's top: wholly the plus at 0,
+    /// wholly itself at 1, the plus's glyph and the capsule's controls never in together (asked for on 30 Nov 2026).
+    @Test func theAddressCapsuleFoldsIntoThePlus() {
+        let home = CGRect(x: 16, y: 16, width: 361, height: 48), pill = CGRect(x: 140, y: 8, width: 113, height: 40)
+        let closed = MobilePageMenu.capsuleFold(home: home, pill: pill, morph: 0)
+        #expect(closed == .init(frame: pill, controls: 0, plus: 1))
+        #expect(MobilePageMenu.capsuleFold(home: home, pill: pill, morph: 1) == .init(frame: home, controls: 1, plus: 0))
+        let half = MobilePageMenu.capsuleFold(home: home, pill: pill, morph: 0.5)
+        #expect(half.frame == CGRect(x: 78, y: 12, width: 237, height: 44))
+        #expect(half.controls == 0 && half.plus == 0, "neither drawn squeezed into the other's shape")
+        #expect(MobilePageMenu.capsuleFold(home: home, pill: pill, morph: 0.75).controls == 0.5)
+        #expect(MobilePageMenu.capsuleFold(home: home, pill: pill, morph: -0.2) == closed, "a spring's overshoot stays the plus")
+    }
+
     /// Victor's recording of Arc Search 1.49 on an iPhone 16 Pro Max (440 × 956 pt): the closed
     /// menu's sheet starts at 508 pt with the recording's 85.6 × 88.7 tiles. Square tiles with
     /// slightly less horizontal padding (Victor's call) put it at 508.0 pt. The address capsule
@@ -1486,17 +1500,19 @@ struct MobileSwipeTests {
     }
 
     /// Arc Search 1.49 (the reporter's recording): a drag up from the "+" pill pulls the search
-    /// sheet out under the finger, and it opens once let go far enough up or flicked.
+    /// sheet out under the finger, and it opens once let go far enough up or flicked. Since 30 Nov
+    /// 2026 the rest of the bar right of the tab button's zone pulls it out as well.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/623")) func aDragUpFromThePillPullsTheSearchSheetOut() {
         let size = CGSize(width: 393, height: 852)
         let frames = MobileBottomBar.frames(in: size, safeBottom: 34)
         let zone = MobileBottomBar.searchPullZone(in: size, safeBottom: 34)
         #expect(zone.contains(frames.pill.insetBy(dx: -6, dy: -6)), "the pill and its slop")
         #expect(!zone.intersects(MobileBottomBar.previousTabZone(in: size, safeBottom: 34)), "the tab button keeps its flick")
-        #expect(!zone.intersects(frames.menu), "and the menu button its own")
+        #expect(zone.contains(frames.menu), "the menu button as well (since 30 Nov 2026)")
+        #expect(zone.contains(CGPoint(x: 392, y: frames.pill.midY)), "to the screen's right edge")
         #expect(zone.contains(CGPoint(x: 196, y: 850)), "down to the screen's edge")
         #expect(!zone.contains(CGPoint(x: 196, y: frames.bar.minY - 1)), "not the page above the bar")
-        #expect(!zone.contains(CGPoint(x: 275, y: frames.pill.midY)), "the bar between the pill and the menu drags the tab row")
+        #expect(zone.contains(CGPoint(x: 275, y: frames.pill.midY)), "and the bar between the pill and the menu")
 
         func drag(_ vx: CGFloat, _ vy: CGFloat, onPill: Bool = true) -> MobileSwipe.BarDrag {
             MobileSwipe.barDrag(velocity: CGPoint(x: vx, y: vy), startsInPreviousTabZone: false, hasPreviousTab: true,
@@ -1505,7 +1521,7 @@ struct MobileSwipeTests {
         #expect(drag(0, -800) == .searchSheet)
         #expect(drag(300, -500) == .searchSheet, "leaning a little")
         #expect(drag(800, -200) == .neighbour, "along the bar from the pill still changes tab")
-        #expect(drag(0, -800, onPill: false) == .tabRow, "from beside the pill the row opens")
+        #expect(drag(0, -800, onPill: false) == .tabRow, "outside it, from the tab button's zone with no tab to flick to")
 
         #expect(MobileSwipe.searchPullProgress(dragUp: 0) == 0)
         #expect(MobileSwipe.searchPullProgress(dragUp: 130) == 0.5)

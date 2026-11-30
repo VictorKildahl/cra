@@ -26,6 +26,11 @@ extension UIView {
     }
 }
 
+extension UIView.AnimationOptions {
+    /// The keyboard's own curve (7), which its notifications hand out and nothing else names.
+    static let keyboardCurve = UIView.AnimationOptions(rawValue: 7 << 16)
+}
+
 extension UIView {
     /// Puts the view at `pose` (`MobileTabStackFlight.Pose`): its size and centre, then its lean.
     /// A frame set through a rotation would be the rotated bounding box, so it is never set.

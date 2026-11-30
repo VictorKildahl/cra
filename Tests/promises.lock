@@ -1420,11 +1420,12 @@
 #622   Tests/Scenarios/arc-tabs-menu.scenario  b04293f64c3b
 #622   Tests/Scenarios/tabs-menu-states.scenario  87e05e5d8c31
 #622   Tests/StoreTests.swift::tabsMenuCountsStopEarly  a0cea44d9eae
-#623   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aDragUpFromThePillPullsTheSearchSheetOut  4566f2ce018d
+#623   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aDragUpFromThePillPullsTheSearchSheetOut  e8ba3568413b
 #623   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aLetGoSheetWaitsForTheKeyboardWhereItWasLeft  ea1721ef97a8
 #623   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theWholeSheetDragsDown  03b9e3f79af9
 #623   iOS/CraUITests/SearchPullTests.swift::testAShortPullFallsBackIntoThePill  965bf2fd7f04
 #623   iOS/CraUITests/SearchPullTests.swift::testDraggingTheSheetDownByItsSuggestionsClosesIt  cf09fd8048ed
+#623   iOS/CraUITests/SearchPullTests.swift::testDraggingUpFromTheMenuButtonOpensSearch  87576b9b615a
 #623   iOS/CraUITests/SearchPullTests.swift::testDraggingUpFromThePillOpensSearch  9e4edbf036b0
 #625   Tests/Scenarios/https-only-local-network.scenario  938de62b42f3
 #626   Tests/Scenarios/extension-popup-opens-options.scenario  b8b245bd274f

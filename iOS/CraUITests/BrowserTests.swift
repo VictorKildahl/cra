@@ -35,6 +35,13 @@ class BrowserTestCase: XCTestCase {
 
     /// A page with `title` as its heading. No spaces in the address (typed text with a space is
     /// a search, not an address), so attributes are separated with slashes.
+    /// The number after `key` in a `-CraTraceNewTabDrawer` trace ("rise 52 field 0.00 ...").
+    func traceNumber(_ key: String, in trace: String) -> Double? {
+        let parts = trace.split(separator: " ")
+        guard let at = parts.firstIndex(of: Substring(key)), at + 1 < parts.endIndex else { return nil }
+        return Double(parts[at + 1])
+    }
+
     static func page(_ title: String, color: String = "white") -> String {
         "data:text/html,<meta/name=viewport/content=width=device-width><title>\(title)</title>"
             + "<body/bgcolor=\(color)><h1/style=font-family:-apple-system;padding:24px>\(title)</h1>"
@@ -506,6 +513,54 @@ final class PillPressTests: BrowserTestCase {
 }
 
 final class PageMenuTests: BrowserTestCase {
+    /// The page menu grows out of the bar as the new tab drawer does (asked for on 30 Nov 2026): the bar's material
+    /// in the drawer's colour reaches its top and the bar's buttons leave; dragged down and let go, it goes back into
+    /// the bar, its address capsule folding into the plus.
+    func testThePageMenuGrowsOutOfTheBarAndDragsBackIntoIt() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTraceNewTabDrawer", "YES"])
+        waitForPage("First")
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(app.buttons["menu-tile-share"].waitForExistence(timeout: 5))
+        sleep(1)
+        let trace = app.descendants(matching: .any)["new-tab-drawer-trace"]
+        let open = trace.value as? String ?? ""
+        XCTAssertTrue(open.contains("material 1.00"), "the bar took the drawer's colour: \(open)")
+        XCTAssertTrue(open.contains("tabs off"), "the bar's buttons left: \(open)")
+        let rise = traceNumber("rise", in: open) ?? 0
+        XCTAssertGreaterThan(rise, 200, "the bar reaches the menu's top: \(open)")
+        keep("page menu grown out of the bar")
+        let tile = app.buttons["menu-tile-share"]
+        tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.6))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        XCTAssertFalse(tile.waitForExistence(timeout: 1) && tile.isHittable, "the menu went")
+        sleep(1)
+        let closed = trace.value as? String ?? ""
+        XCTAssertTrue(closed.hasPrefix("rise 0 "), "the bar is only the bar again: \(closed)")
+        XCTAssertTrue(closed.contains("material 0.00") && closed.contains("tabs live"), "its own colour and buttons: \(closed)")
+        XCTAssertEqual(app.descendants(matching: .any)["menu-close-trace"].value as? String, "capsule into the plus")
+        XCTAssertTrue(app.buttons["bar-search"].isHittable, "the plus is back and takes a tap")
+    }
+
+    /// Dragged down to the bar and held, the page menu keeps the bar's tabs and menu buttons away; they come back only
+    /// once the finger lets go (asked for on 30 Nov 2026).
+    func testThePageMenuHeldDownKeepsTheBarsButtonsAwayUntilLetGo() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTraceNewTabDrawer", "YES"])
+        waitForPage("First")
+        app.buttons["bar-menu"].tap()
+        let tile = app.buttons["menu-tile-share"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
+        sleep(1)
+        tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.6))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)),
+                   withVelocity: .slow, thenHoldForDuration: 0.5)
+        let held = app.descendants(matching: .any)["new-tab-drawer-drag-trace"].value as? String ?? ""
+        XCTAssertLessThan(traceNumber("rise", in: held) ?? .infinity, 40, "held down at the bar: \(held)")
+        XCTAssertTrue(held.contains("tabs off"), "the buttons stayed away while held: \(held)")
+        sleep(1)
+        XCTAssertTrue(app.buttons["bar-tabs"].isHittable, "let go, they are back")
+        XCTAssertTrue(app.buttons["bar-menu"].isHittable)
+    }
+
     // promise: #670
     func testShareFromThePageMenu() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
@@ -1007,16 +1062,6 @@ final class GestureTests: BrowserTestCase {
         drag(fromX: 0.8, toX: 0.1, y: 0.5)
         sleep(1)
         waitForPage("Second")
-    }
-
-    /// A drag up from the bottom bar opens the tab row, as the tab stack button does.
-    func testDraggingUpFromTheBarOpensTheTabRow() {
-        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
-        waitForPage("First")
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.95))
-        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.55)), withVelocity: .default, thenHoldForDuration: 0)
-        XCTAssertTrue(app.buttons["tab-card-0"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["bar-spaces"].exists)
     }
 
     /// The tabs button opens on the card behind the page, the one to its left, and a tap on the
