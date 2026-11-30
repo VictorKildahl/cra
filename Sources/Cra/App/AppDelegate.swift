@@ -1995,6 +1995,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let text = dict["historyHas"] {
                 CraLog.note("history has \(text): \(store.history.keys.filter { $0.contains(text) }.count)"); return
             }
+            // historyTitle=<text>: the title of Cra's history entry whose address has that text (HistoryTitle).
+            if let text = dict["historyTitle"] {
+                CraLog.note("history title \(text): \(store.history.values.first { $0.url.contains(text) }?.title ?? "none")"); return
+            }
+            // historyEntries=<text>: every entry of Cra's history whose address has that text, as "address ⟨title⟩".
+            if let text = dict["historyEntries"] {
+                let entries = store.history.values.filter { $0.url.contains(text) }.sorted { $0.url < $1.url }.map { "\($0.url) ⟨\($0.title)⟩" }
+                CraLog.note("history entries \(text): \(entries.isEmpty ? "none" : entries.joined(separator: " | "))"); return
+            }
+            // chromiumHistory=<word>: what the Default profile's Chromium history (HistoryTabHelper's) holds for the
+            // pages whose address has that word, as "address ⟨title⟩ visits=n", newest first.
+            if let word = dict["chromiumHistory"] {
+                CraCEFRuntime.searchHistory(word, profilePath: nil, maxCount: 20) { rows in
+                    let pages = rows.map { "\($0["url"] as? String ?? "?") ⟨\($0["title"] as? String ?? "")⟩ visits=\($0["visitCount"] as? Int ?? -1)" }
+                    CraLog.note("chromium history \(word): \(pages.isEmpty ? "none" : pages.joined(separator: " | "))")
+                }
+                return
+            }
             if let history = dict["mcpHistory"] { MCPServer.shared.allowsHistory = history == "on"; return }
             // mcpStop=1: the latest pill's Stop (that agent disconnects, MCP stays on).
             if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return }

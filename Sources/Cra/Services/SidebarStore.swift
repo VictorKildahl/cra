@@ -3304,6 +3304,13 @@ final class SidebarStore {
         historyFile.saveNow(Array(history.values))
     }
 
+    /// The page set a title history takes (HistoryTitle): its visit's entry gets it, if it has one.
+    func retitleVisit(url: String, title: String) {
+        guard let e = HistoryTitle.retitled(history[url], title: title) else { return }
+        history[url] = e
+        historyFile.save(Array(history.values), delay: 5)
+    }
+
     /// History saved before #609 has no profiles, so every profile's bar suggested it: the profiles'
     /// own Chromium histories say whose each page was (CommandBarProfileScope.attributing, #729). Once,
     /// off the main thread, at launch; nothing changes if a profile's History can't be read.
