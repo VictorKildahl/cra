@@ -171,18 +171,27 @@ enum PictureInPictureOverlayTests {
         forget()
         guard let view = overlay.contentView as? PictureInPictureOverlayView else { return expect(false, "the overlay's view") }
         let start = target.frame
-        let centre = middle(of: overlay)
+        // The fingers rest on the window's middle: events at that point on screen, where the window follows them
+        // from (`PictureInPictureThrow`'s pointer, which keeps the window on screen), handed to its view. A point in
+        // the window's own coordinates read as a screen position put the pointer near the Dock on a small screen,
+        // and the swipe stopped there (CI, 30 Nov).
+        let onScreen = overlay.convertPoint(toScreen: middle(of: overlay))
         func gesture(_ phase: Phase?, dx: Double = 0, dy: Double = 0, momentum: Int64 = 0) -> NSEvent? {
-            TestGesture.trackpadScroll(phase, dx: dx, dy: dy, momentum: momentum, at: centre, in: overlay)
+            TestGesture.trackpadScroll(phase, dx: dx, dy: dy, momentum: momentum, at: onScreen)
+        }
+        func hand(_ e: NSEvent?) {
+            guard let e else { return expect(false, "AppKit reads the scroll") }
+            view.scrollWheel(with: e)
         }
         // Synthesized scrolls aren't inverted from the device: the window goes against the deltas.
         func swipe() {
-            guard let touch = gesture(.mayBegin) else { return expect(false, "AppKit reads the touch") }
-            expect(touch.window === overlay && touch.locationInWindow == centre, "the swipe starts in the middle of the PiP window")
-            send(touch, to: overlay)
-            send(gesture(.began), to: overlay)
-            for _ in 0..<5 { send(gesture(.changed, dx: -30, dy: -20), to: overlay) }
-            send(gesture(.ended), to: overlay)
+            guard let touch = gesture(.mayBegin), let at = touch.cgEvent?.location else { return expect(false, "AppKit reads the touch") }
+            let top = NSScreen.screens.first?.frame.maxY ?? 0
+            expect(NSPoint(x: at.x, y: top - at.y) == onScreen, "the fingers rest on the middle of the PiP window: \(at)")
+            hand(touch)
+            hand(gesture(.began))
+            for _ in 0..<5 { hand(gesture(.changed, dx: -30, dy: -20)) }
+            hand(gesture(.ended))
         }
         swipe()
         expect(view.flightTarget == CGPoint(x: start.minX + 150, y: start.minY - 100),
