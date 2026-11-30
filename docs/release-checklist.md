@@ -97,6 +97,14 @@ built release app with a test profile. Note anything that fails in the release's
 - **PR #889:** open the Boost editor beside Arc's on the same site, untinted and then tinted: the frame's
   width and corners, the ring's colours, the dot grid, the faint colour wash on the face and the hairline
   round each handle look the same. CraCore pins the ring's colour stops; the drawing needs an eye.
+- **The Web Store Boost:** on a new test profile, open an extension's page on chromewebstore.google.com (uBlock
+  Origin Lite): the install button reads "Add to Cra", and no "Switch to Chrome to install extensions and themes"
+  banner shows, as in Arc 1.176.0. Nor does Google's newer "Switch to Chrome?" popup under the account bar, which Arc
+  still shows (Google shows it to a new visitor: clear the test profile's cookies first; turned off, it comes back).
+  Library ▸ Boosts lists "Add to Cra" for the store; its right-click menu has Turn
+  Off and no Rename or Delete, and the Site Control Center's row has no chevron. Turned off, a reload brings the banner
+  and "Add to Chrome" back. CraCore pins the merge, the switch and the script on a stand-in page (BuiltInBoostsTests);
+  google.com's HSTS keeps the store off the scenarios' plain-HTTP server, so the real page needs a person.
 
 ### Sidebar, tabs and the command bar
 
