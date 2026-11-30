@@ -116,6 +116,10 @@ final class SpaceListView: NSView, NSDraggingSource {
     private let pinnedHighlight = CALayer()
     private let todayHighlight = CALayer()
     private let dropLine = CAShapeLayer()
+    /// Settings ▸ Tabs ▸ "Open folders on cards" (GitHub #971): the cards behind open folders, by their folder's row.
+    private var folderCards = false
+    private var cardPlan = SidebarFolderCards.Plan()
+    private var cardLayers: [RowKey: CALayer] = [:]
     private let jumpPill = SidebarJumpPill()
     private var syncQueued = false
     private var synced = false
@@ -302,6 +306,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         var highlightPinned: Bool
         var highlightToday: Bool
         var line: SidebarListDrop.Line?
+        var folderCards = false
         /// Builds a tab's, folder's or split's model from what this build read (#618).
         var model: @MainActor (Row) -> Content?
     }
@@ -386,7 +391,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                     add(c, depth: depth + 1, pinned: pinned, parent: item.id, index: index)
                 }
                 if item.isLiveFolder, let m = Self.liveStatus(item, hasTabs: !store.tabs(under: item.id).isEmpty) {
-                    out.append(Row(key: .liveStatus(item.id), content: .liveStatus(LiveStatusModel(text: m.text, url: m.url, depth: depth + 1))))
+                    out.append(Row(key: .liveStatus(item.id), content: .liveStatus(LiveStatusModel(text: m.text, url: m.url, depth: depth + 1)),
+                                   depth: depth + 1))
                 }
             } else if item.tab != nil {
                 row.kind = .tab
@@ -515,7 +521,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         if !atTop && showsNewTab { out.append(Row(key: .newTab, content: .newTab(active: placeholder))) }
         return Built(rows: out, pinnedCount: pinnedCount, palette: palette,
                      highlightPinned: section == .pinned && !pinnedItems.isEmpty, highlightToday: section == .today,
-                     line: drop?.line, model: model)
+                     line: drop?.line, folderCards: store.settings.folderCards, model: model)
     }
 
     /// A line inside the open live folder when there are no pull requests to show, or GitHub
@@ -563,6 +569,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         highlightPinned = b.highlightPinned
         highlightToday = b.highlightToday
         dropLineSpec = b.line
+        folderCards = b.folderCards
         layoutRows()
 
         var fresh: [SidebarRowView] = []
@@ -597,6 +604,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let animate = synced && window != nil && ui.spaceSwipe == 0 && (!fresh.isEmpty || !gone.isEmpty || moved)
         for row in rows[near] { views[row.key]?.applyDecor(row.decor, animated: synced) }
         placeViews(animated: animate, fresh: fresh, gone: gone)
+        updateFolderCards(animated: animate, recolor: recolor)
         materializedAt = scrollView.contentView.bounds.minY
         updateDropChrome()
         synced = true
@@ -726,6 +734,11 @@ final class SpaceListView: NSView, NSDraggingSource {
         var y: CGFloat = 3
         let pinnedTop = y
         var afterLine = false
+        // An open folder's card needs room above its header and below its last row (SidebarFolderCards).
+        cardPlan = folderCards ? SidebarFolderCards.plan(depths: rows.map { $0.itemID != nil || $0.kind == .liveStatus ? $0.depth : nil },
+                                                         open: rows.map { $0.kind == .folder && $0.expanded })
+                               : SidebarFolderCards.Plan()
+        let carded = !cardPlan.cards.isEmpty
         for i in 0..<rows.count {
             let isDivider = rows[i].key == .divider
             if i == pinnedCount {
@@ -739,10 +752,13 @@ final class SpaceListView: NSView, NSDraggingSource {
                 continue
             }
             if !(afterLine && i == pinnedCount + 1) { y += CraMetrics.rowSpacing }
+            let inset = carded ? cardPlan.inset[i] : 0
+            if carded { y += cardPlan.above[i] }
             let h: CGFloat
-            if case .liveStatus(let m)? = rows[i].eager { h = LiveStatusRowView.height(m, width: inner) } else { h = CraMetrics.rowHeight }
-            rows[i].frame = NSRect(x: CraMetrics.rowInset, y: y, width: inner, height: h)
+            if case .liveStatus(let m)? = rows[i].eager { h = LiveStatusRowView.height(m, width: inner - 2 * inset) } else { h = CraMetrics.rowHeight }
+            rows[i].frame = NSRect(x: CraMetrics.rowInset + inset, y: y, width: inner - 2 * inset, height: h)
             y += h
+            if carded { y += cardPlan.below[i] }
         }
         let todayTop = rows.indices.contains(pinnedCount) ? rows[pinnedCount].frame.maxY : y
         todayFrame = NSRect(x: CraMetrics.rowInset, y: todayTop, width: inner, height: max(0, y - todayTop))
@@ -783,6 +799,89 @@ final class SpaceListView: NSView, NSDraggingSource {
         } completionHandler: {
             gone.forEach { $0.removeFromSuperview() }
         }
+    }
+
+    /// The cards behind open folders (GitHub #971, Settings ▸ Tabs ▸ "Open folders on cards"): a shade lighter than the
+    /// sidebar with a hairline edge and a soft shadow, a folder open inside one on a card of its own. They move with the
+    /// rows, and a card comes and goes with its folder opening and closing.
+    private func updateFolderCards(animated: Bool, recolor: Bool) {
+        let area = NSRect(x: CraMetrics.rowInset, y: 0, width: max(0, rowsWidth - 2 * CraMetrics.rowInset), height: 0)
+        let frames = rows.map(\.frame)
+        var wanted: [RowKey: (CGRect, SidebarFolderCards.Card)] = [:]
+        for card in cardPlan.cards where rows.indices.contains(card.first) {
+            wanted[rows[card.first].key] = (SidebarFolderCards.frame(of: card, rows: frames, area: area), card)
+        }
+        CATransaction.begin()
+        if animated {
+            CATransaction.setAnimationDuration(SidebarListMetrics.duration)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+        } else {
+            CATransaction.setDisableActions(true)
+        }
+        for (key, layer) in cardLayers where wanted[key] == nil {
+            cardLayers[key] = nil
+            if animated {
+                layer.opacity = 0
+                DispatchQueue.main.asyncAfter(deadline: .now() + SidebarListMetrics.duration) { layer.removeFromSuperlayer() }
+            } else {
+                layer.removeFromSuperlayer()
+            }
+        }
+        let dark = colors.isDark
+        for (key, (frame, card)) in wanted {
+            let layer: CALayer
+            if let existing = cardLayers[key] {
+                layer = existing
+                if recolor { Self.paintCard(layer, dark: dark) }
+            } else {
+                layer = CALayer()
+                layer.zPosition = -2
+                Self.paintCard(layer, dark: dark)
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                // A card opens from its folder's row and grows with the rows dropping in under it.
+                let header = rows[card.first].frame.insetBy(dx: -SidebarFolderCards.pad, dy: -SidebarFolderCards.pad)
+                layer.frame = animated ? NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: header.height) : frame
+                layer.opacity = animated ? 0 : 1
+                CATransaction.commit()
+                document.layer?.addSublayer(layer)
+                cardLayers[key] = layer
+            }
+            layer.cornerRadius = card.cornerRadius
+            layer.frame = frame
+            layer.shadowPath = CGPath(roundedRect: CGRect(origin: .zero, size: frame.size), cornerWidth: card.cornerRadius,
+                                      cornerHeight: card.cornerRadius, transform: nil)
+            layer.opacity = 1
+        }
+        CATransaction.commit()
+    }
+
+    /// Lighter than the sidebar as a selected tab is, much fainter: white over dark themes and light ones alike, with a
+    /// hairline edge and a shadow that lifts it a little (Dia's folder cards).
+    private static func paintCard(_ layer: CALayer, dark: Bool) {
+        layer.backgroundColor = NSColor.white.withAlphaComponent(dark ? 0.07 : 0.3).cgColor
+        layer.borderColor = (dark ? NSColor.white.withAlphaComponent(0.09) : NSColor.black.withAlphaComponent(0.06)).cgColor
+        layer.borderWidth = 1
+        layer.shadowColor = NSColor.black.cgColor
+        layer.shadowOpacity = dark ? 0.22 : 0.08
+        layer.shadowRadius = 4
+        layer.shadowOffset = CGSize(width: 0, height: dark ? 1.5 : 1)
+    }
+
+    /// cra://debug?folderCards=: each card as "<folder title> L<level> x,y wxh", top to bottom, with the rows' insets.
+    static func debugFolderCards(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let cards = list.cardPlan.cards.sorted { $0.first < $1.first }.compactMap { card -> String? in
+            guard list.rows.indices.contains(card.first), let id = list.rows[card.first].itemID,
+                  let f = list.cardLayers[list.rows[card.first].key]?.frame else { return nil }
+            return "\(list.store.item(id)?.title ?? "?") L\(card.level) \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))"
+        }
+        let insets = list.rows.compactMap { r -> String? in
+            guard let id = r.itemID, r.frame.minX > CraMetrics.rowInset else { return nil }
+            return "\(list.store.item(id)?.title ?? list.store.item(id)?.tab?.savedTitle ?? "?")+\(Int(r.frame.minX - CraMetrics.rowInset))"
+        }
+        return (cards.isEmpty ? "none" : cards.joined(separator: " | ")) + " rows: " + (insets.isEmpty ? "none" : insets.joined(separator: ", "))
     }
 
     private func updateDropChrome() {

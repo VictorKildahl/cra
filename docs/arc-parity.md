@@ -121,6 +121,11 @@ Privacy and Extensions follow Advanced. Tabs, Plugins and Performance have no ta
 | Advanced | Shared Quotes (arc.net); "Show full URL when Toolbar is enabled", "More Settings…" and "Reset Translated-site Prompts" done (GitHub #373); Export Data (Arc's Markdown of every space and tab) isn't in Cra |
 | Icon | Cra has its own icon picker. The pick shows in the Dock (and the Dock tile plug-in after Cra quits). Unlike Arc's AppIconApplier it never goes on the app itself, so Finder, /Applications and Launchpad keep Cra's own: Finder's custom icon on the bundle breaks the app's signature (GitHub #724; 0.1.54 and 0.1.55 did it as Arc does; AppIconBundle, scenario app-icon-signature) |
 
+Cra's own, not in Arc (GitHub #971, after Dia, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Open folders on cards", off by
+default, puts an open folder and its rows on a rounded card a shade lighter than the sidebar, with a hairline edge and a
+soft shadow; a folder open inside it gets a card of its own a pad further in (`SidebarFolderCards`). Off, folders stay
+Arc's flat rows.
+
 Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026): Settings ▸ Tabs ▸ "Compact tabs", off by default, puts tab,
 folder and pinned rows at 32 pt on a 33 pt pitch with 8 pt corners (Arc's 40, 41 and 10) and favorite tiles at 36 pt
 (Arc's 47) in the same columns; every window lays out again when it changes, the sidebar player's corners too
