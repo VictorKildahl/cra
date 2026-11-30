@@ -5049,6 +5049,8 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
   the icon row within one point, Add Extension 2.5 pt wider than Arc's (the shared `DialogButton`); the box matches Dia's
   figures within half a point. The engine doesn't hand Swift its prompt yet, so Chromium's own prompt still shows;
   `cra://debug?extensionInstallAsk=` draws Cra's.
+- Cra (#998, part two): an engine with `cra-extension-install-prompt.patch` hands Chromium's prompt to the page's window
+  (docs/chromium-engine.md, 30 Nov 2026), and the same sheet asks it with Chromium's own delay before Add Extension.
 
 ## A tab dropped on a folder (Arc 1.172.1, 9 Nov 2026, #266, offline Arc on a fake home, real HID drag, AX + saved sidebar)
 - [O] Setup: one space, a closed pinned folder holding Alpha, Bravo, Charlie, Today tabs Xray and Delta, none open. A real

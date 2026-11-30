@@ -364,9 +364,11 @@ with nothing taking it, the way a drag out of the sidebar ends: outside every Cr
 in a new Blank Window (`&at=x,y` picks the point, from the screen's top left).
 `cra://debug?blankMoveTo=<n>` picks the nth space in the Blank Window's "Move to…".
 `cra://debug?extensionInstallAsk=<name>` offers Cra's extension install sheet (#998) a made-up prompt, built as the
-engine's dictionary (`ExtensionInstallAsk.Key`) and shown over the front window by `ExtensionInstallPrompts.offer`:
+engine's dictionary (`ExtensionInstallAsk.Key`) and shown over the front window by `AppDelegate.askExtensionInstall`,
+the same way as Chromium's own prompt from an engine with `cra-extension-install-prompt.patch` (CraCEF.h's
+`browser:asksExtensionInstall:…`, which the page's window answers):
 `&lines=<line>|<line>` are what it can do, `&type=<kind>` and `&extras=<a>,<b>` try a prompt that stays Chromium's,
-and `&icon=<png>` is the extension's icon. It logs `extension install asked <name>: <state>` (or `left to Chromium`),
+and `&icon=<png>` is the extension's icon. Both log `extension install asked <name>: <state>` (or `left to Chromium`),
 and `extension install <name> answered true|false` once `cra://debug?answerDialog=Add Extension` (or `Cancel`) answers.
 `cra://debug?extensionInstall=<label>` logs the sheet up now: its title, Arc's line or `heading=It can: lines=<n>`,
 `add=on|off` (off for the first half second), its frame and `onScreen=`, or `none`.

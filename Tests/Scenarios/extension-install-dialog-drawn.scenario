@@ -1,8 +1,8 @@
 # promise: #998
 # Cra's own sheet for an extension's install prompt (#998): Arc 1.176.0's "Add the “<name>” extension to Arc?" with
 # Dia's "It can:" box for what the extension may do, Cancel `ESC` and a blue Add Extension `↩` that stays off for the
-# first half second, as Chromium's does. The engine doesn't hand Swift its prompt yet, so a made-up prompt goes through
-# the same ExtensionInstallPrompts.offer the engine's will (cra://debug?extensionInstallAsk=).
+# first half second, as Chromium's does. A made-up prompt (cra://debug?extensionInstallAsk=) goes the way the engine
+# hands over Chromium's own, through AppDelegate.askExtensionInstall.
 budget rss=600
 
 # No permissions: Arc's line, and Add Extension off at first. Cancel answers no and takes the sheet down.

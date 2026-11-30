@@ -435,3 +435,14 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   `CraOnTabHidden()` until `OnTabBecameActive()`, so `IsTabActiveAndVisible()` and the occlusion observer leave the
   window alone until Cra shows the tab. Scenarios `meet-auto-pip-space-switch` (another profile) and
   `meet-auto-pip-empty-space` (on -27: `closed after 20 ms` / `17 ms`).
+- 30 Nov 2026, for the next engine release: **Cra's own sheet for Chromium's extension install prompt** (#998,
+  `cra-extension-install-prompt.patch`). `ShowExtensionInstallDialogImpl` asks `cra::g_extension_install_prompt`
+  (`hooks/cra_extension_install_hook.h`) before it makes its dialog, with the dialog's delay before Add takes a click.
+  For a page of Cra's whose delegate answers `browser:asksExtensionInstall:…`, `cra/extension_install_prompt.mm` hands
+  the prompt to the app as CraCore's `ExtensionInstallAsk` dictionary, and the app shows Arc's sheet with Dia's
+  "It can:" box when it takes the prompt (a plain install; every other prompt stays Chromium's). The layer then holds
+  what the dialog would have and runs `done` once, as the dialog does: Add Extension accepts; Cancel, Escape and the
+  window closing cancel, and so do the extension being uninstalled and its profile shutting down, which take the
+  sheet down on the next turn. An app without the method gets Chromium's dialog, and an app on an engine without the
+  patch is never asked. On an engine with it, `extension-crx-drop` (#593) and `extension-dialogs` (#349) meet Cra's
+  sheet instead of Chromium's dialog they expect.
