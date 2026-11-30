@@ -139,10 +139,12 @@ public struct ExtensionSidePanels: Equatable, Sendable {
     /// `change(from:)` decides. A new panel goes to its tab until the extension's options say it
     /// is the window's (`isWindowWide`, then `moveToWindow`); one with no tab is the window's.
     /// So does another page of the window's panel asked for a tab: the extension may have set it
-    /// for that tab alone.
-    public mutating func apply(_ request: ExtensionSidePanelRequest, tab: UUID?, from page: ExtensionSidePanelSlot? = nil)
-        -> ExtensionSidePanelEdit {
-        let seen = page ?? shownSlot(for: tab)
+    /// for that tab alone. `panes` are the tab's split: its toolbar button toggles the panel on
+    /// screen, which may be another pane's, while open and close with a tabId act on the tab's own
+    /// panel, as Chrome's do.
+    public mutating func apply(_ request: ExtensionSidePanelRequest, tab: UUID?, split panes: [UUID] = [],
+                               from page: ExtensionSidePanelSlot? = nil) -> ExtensionSidePanelEdit {
+        let seen = page ?? shownSlot(for: tab, split: request.kind == .toggle ? panes : [])
         let current = seen.flatMap { panels[$0] }
         switch request.change(from: current) {
         case .none:

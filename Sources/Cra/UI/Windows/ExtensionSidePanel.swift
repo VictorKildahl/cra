@@ -176,7 +176,7 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
     /// itself). `profilePath`: the asking page's profile folder (nil = Default), where the panel loads.
     func handle(_ request: ExtensionSidePanelRequest, tab: UUID?, profilePath: String?) {
         let page = pages.first { $0.value.target == request.targetID }?.key
-        switch panels.apply(request, tab: tab, from: page) {
+        switch panels.apply(request, tab: tab, split: tab.map(app.store.paneTabIDs(for:)) ?? [], from: page) {
         case .none: return
         case .hide(let slot):
             CraLog.note("side panel hides \(request.extensionID)")

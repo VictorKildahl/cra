@@ -216,6 +216,42 @@ struct ExtensionSidePanelTests {
         #expect(panels.shownSlot(for: third, split: [Self.second, third, Self.first]) == .tab(Self.second))
     }
 
+    /// In a split, the toolbar button of an extension whose button toggles its panel
+    /// (openPanelOnActionClick) acts on the panel on screen, which may be the other pane's: a click
+    /// in the pane in front closes it. The button saw no panel there and opened a second one.
+    @Test func theButtonInASplitTogglesThePanelOnScreen() {
+        var panels = ExtensionSidePanels()
+        let split = [Self.first, Self.second]
+        // Toggled open in the first pane, on a page the extension set for that tab alone.
+        let tabPage = Self.request(.toggle, url: "chrome-extension://\(Self.metaMask)/tab.html")
+        _ = panels.apply(tabPage, tab: Self.first, split: split)
+        #expect(panels.shownSlot(for: Self.second, split: split) == .tab(Self.first))
+        // The second pane in front, the same button: the panel on screen closes.
+        #expect(panels.apply(Self.request(.toggle), tab: Self.second, split: split) == .hide(.tab(Self.first)))
+        #expect(panels.shownSlot(for: Self.second, split: split) == nil)
+        #expect(panels.tabs.isEmpty)
+        // Another extension's button there opens that extension's panel for the pane in front.
+        _ = panels.apply(tabPage, tab: Self.first, split: split)
+        let other = Self.request(.toggle, id: Self.claude)
+        #expect(panels.apply(other, tab: Self.second, split: split) == .show(.tab(Self.second), Self.shown(Self.claude)))
+        #expect(panels[.tab(Self.first)] == Self.shown(url: tabPage.url))
+    }
+
+    /// sidePanel.open() and close() with a tabId act on that tab's own panel, in a split too: Chrome
+    /// opens and closes a tab's panel on its tab alone (SidePanelService::OpenSidePanelForTab,
+    /// CloseSidePanelForTab). So Claude in Chrome's button in the other pane opens that pane's
+    /// panel and leaves the first pane's page as it is.
+    @Test func openAndCloseForAPaneActOnItsOwnPanel() {
+        var panels = ExtensionSidePanels()
+        let split = [Self.first, Self.second]
+        _ = panels.apply(Self.claudeOpen(7), tab: Self.first, split: split)
+        #expect(panels.apply(Self.request(.close, id: Self.claude), tab: Self.second, split: split) == .none)
+        #expect(panels.shownSlot(for: Self.second, split: split) == .tab(Self.first))
+        let second = Self.claudeOpen(8)
+        #expect(panels.apply(second, tab: Self.second, split: split) == .show(.tab(Self.second), Self.shown(Self.claude, url: second.url)))
+        #expect(panels[.tab(Self.first)]?.url.hasSuffix("tabId=7") == true)
+    }
+
     /// chrome.sidePanel.close() in the panel page closes that page's panel, whichever tab is in front.
     @Test func thePanelPageClosesItsOwnPanel() {
         var panels = ExtensionSidePanels()

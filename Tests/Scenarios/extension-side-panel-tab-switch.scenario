@@ -10,6 +10,9 @@
 # In a split the panel of either pane stays on screen while that split is in front. A click from
 # one pane to the other closed it and opened it again, and the panes gave it 360 pt and took them
 # back each time: on the second pane, "report('split')" said no panel.
+# A button that toggles the panel (openPanelOnActionClick, as MetaMask's), clicked in the second
+# pane while the first pane's panel is on screen, closes that panel. It saw no panel in the second
+# pane and opened a second one there: "report('toggled')" evaluated in it.
 # A pinned tab's panel goes with its page: ⌘W on the pinned tab (Close and Keep Pinned) unloads the
 # page and keeps the row. The panel page stayed alive out of sight and came back with the pinned
 # tab: "report('reopened')" evaluated in it.
@@ -59,12 +62,27 @@ cra://debug?sidePanelJS=report('pane')
 wait 1
 cra://debug?sidePanelJS=answer
 expect-log side panel evaluates answer to pane for=first
+cra://action/nextSplitPane
+wait 1
+cra://debug?sidePanelJS=setButton(true)
+wait 1
+cra://debug?sidePanelJS=button
+expect-log side panel evaluates button to toggles
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+cra://debug?sidePanelJS=report('toggled')
+expect-log side panel evaluates report\('toggled'\): no panel
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+cra://debug?sidePanelJS=setButton(false)
+wait 1
+cra://debug?sidePanelJS=button
+expect-log side panel evaluates button to opens
+cra://debug?sidePanel=close
+expect-log side panel hides ${SIDE_PANEL_TABS_EXTENSION_ID}$
 cra://action/separateFromSplit
 wait 1
 cra://debug?selectTab=n=first
-wait 1
-cra://debug?sidePanel=close
-expect-log side panel hides ${SIDE_PANEL_TABS_EXTENSION_ID}$
 wait 1
 cra://open?url=${PAGE}?n=pinned
 wait 2

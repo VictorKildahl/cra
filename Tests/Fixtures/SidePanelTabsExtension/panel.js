@@ -34,3 +34,23 @@ function report(label) {
   });
   return label;
 }
+
+// setButton(true) makes the toolbar button toggle the panel, as MetaMask's does (setPanelBehavior
+// with openPanelOnActionClick), and gives the tab named n=second a panel page of its own, as a
+// click there would. setButton(false) puts the button back. The scenario reads `button` after.
+var button = 'none';
+
+function setButton(toggles) {
+  button = 'pending';
+  (async () => {
+    if (toggles) {
+      const second = (await chrome.tabs.query({})).find((tab) => tabName(tab) === 'second');
+      await chrome.sidePanel.setOptions({ tabId: second.id, path: `panel.html?tabId=${second.id}`, enabled: true });
+    }
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: toggles });
+    button = toggles ? 'toggles' : 'opens';
+  })().catch((error) => {
+    button = `error=${error.message}`;
+  });
+  return 'set';
+}
