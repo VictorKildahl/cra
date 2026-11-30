@@ -249,10 +249,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     private var slowResponse = SlowResponseNotice()
     private var slowResponseShown = false
     private var slowResponseCheck: ScheduledWork?
-    /// The space "Open in" names (CraCore LittleWindowTarget): the one a cra://open or a route
-    /// named, matching the page's profile, or the one picked in this window's command bar (#316),
-    /// else the window used last's.
+    /// A space requested by cra://open, an Air Traffic Control rule or this window's command bar (#316).
     private var target: LittleWindowTarget
+    /// An automatic destination for an external link whose site has a saved profile.
+    private var rememberedSpace: UUID?
     /// The link the window opened, or the address typed into its empty card, before redirects: what a
     /// profile change loads again while the page is still on that entry (CraCore LittleProfileChange).
     /// Nil for a popup host and for an address typed over a page, which goes on from its entry.
@@ -299,10 +299,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // (a Peek: the space of the window it covers; a cra://open: the space it names; a link to a
         // site whose profile was picked in a Little Window: a space on that profile).
         let lastUsed = app.store.focusedSpaceID(window: app.store.lastNormalWindowID)
-        let siteSpace = parent == nil && space == nil && opener == nil && fromTab == nil
+        rememberedSpace = parent == nil && space == nil && opener == nil && fromTab == nil
             ? url.flatMap { app.store.prefs.siteProfiles.space(for: $0, lastUsed: lastUsed, in: app.store.orderedSpaces) } : nil
-        target = LittleWindowTarget(requested: parent == nil ? space ?? siteSpace : nil)
-        state = LittleWindowState(targetSpaceID: parent?.focusedSpaceID ?? target.space(lastUsed: lastUsed))
+        target = LittleWindowTarget(requested: parent == nil ? space : nil)
+        state = LittleWindowState(targetSpaceID: parent?.focusedSpaceID ?? target.space(lastUsed: rememberedSpace ?? lastUsed))
         commandBar = CommandBarController(engine: app.engine, store: app.store)
         let size = app.store.prefs.littleWindowSize.map { NSSizeFromString($0) }
             .flatMap { $0 == LittleMetrics.legacyDefaultSize ? nil : $0 }
@@ -1672,6 +1672,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             if isPeek || store.isIncognito(space: id) {
                 store.focusSpace(id)
             } else {
+                rememberedSpace = nil
                 target.pick(id)
             }
             refreshTarget()
@@ -1881,35 +1882,31 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         if window?.isVisible == true { refreshTarget() }
     }
 
-    /// A picked space stays put (#316). An automatic target follows the last normal window (#92),
-    /// unless opening there would cover a video and another window on the same profile is available.
+    /// A picked space stays put (#316). An automatic link uses the site's remembered space or follows
+    /// the last normal window (#92). If opening there would cover video, it can use an idle window on the page's profile.
     @discardableResult
     func refreshTarget() -> MainWindowController? {
         target.forget { store.space($0) != nil }
-        let alternate = !isPeek && target.picked == nil ? alternativeWindow() : nil
-        let id = peekParent?.focusedSpaceID ?? target.space(lastUsed: alternate?.focusedSpaceID
-            ?? store.focusedSpaceID(window: store.lastNormalWindowID))
+        if let rememberedSpace, store.space(rememberedSpace) == nil { self.rememberedSpace = nil }
+        let preferred = target.space(lastUsed: rememberedSpace ?? store.focusedSpaceID(window: store.lastNormalWindowID))
+        let alternate = !isPeek && target.picked == nil ? alternativeWindow(for: preferred) : nil
+        let id = peekParent?.focusedSpaceID ?? alternate?.focusedSpaceID ?? preferred
         if state.targetSpaceID != id { state.targetSpaceID = id }
         return alternate
     }
 
-    private func alternativeWindow() -> MainWindowController? {
-        let last = store.lastNormalWindowID
-        guard let previous = app.mainWindows.first(where: { $0.windowID == last }),
-              previous.browsers.isShowingPlayingVideo else { return nil }
-
-        let order = NSApp.orderedWindows
-        // A full-screen window can put other open normal windows on another macOS desktop.
+    private func alternativeWindow(for space: UUID) -> MainWindowController? {
         let windows = app.mainWindows.filter { !$0.isStandalone }
-        let ranked = windows.sorted { left, right in
-            let leftIndex = order.firstIndex { $0 === left.window } ?? order.endIndex
-            let rightIndex = order.firstIndex { $0 === right.window } ?? order.endIndex
-            return leftIndex < rightIndex
-        }
+        guard windows.contains(where: { $0.browsers.isShowingPlayingVideo }) else { return nil }
+        let ordered = NSApp.orderedWindows.compactMap { window in windows.first { $0.window === window } }
+        let preferred = SpaceWindow.window(for: space, windows: ordered.map { ($0.windowID, $0.focusedSpaceID) },
+                                           lastUsed: store.lastNormalWindowID)
+        // A full-screen window can put other open normal windows on another macOS desktop.
+        let ranked = ordered + windows.filter { window in !ordered.contains { $0 === window } }
         let candidates = ranked.map {
             (id: $0.windowID, profile: store.profileID(space: $0.focusedSpaceID), hasPlayingVideo: $0.browsers.isShowingPlayingVideo)
         }
-        let alternate = LittleWindowTarget.alternativeWindow(lastUsed: last, profile: state.profileID, windows: candidates)
+        let alternate = LittleWindowTarget.alternativeWindow(lastUsed: preferred, profile: state.profileID, windows: candidates)
         return windows.first { $0.windowID == alternate }
     }
 
