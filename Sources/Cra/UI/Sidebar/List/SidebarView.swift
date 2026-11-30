@@ -221,7 +221,7 @@ final class SidebarView: NSView {
             _ = store.settings.nowPlayingStyle
             _ = SidebarGlassSetting.shared.isOn
             bannerHeight = UpdateBannerView.preferredHeight
-            return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent.count)
+            return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent(incognito: ui.isIncognito).count)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -508,7 +508,7 @@ final class SidebarView: NSView {
         pager.frame = NSRect(x: creationHost != nil ? -b.width * (1 - creationPull) : 0, y: th, width: b.width, height: max(0, listBottom - th))
         creationClip?.frame = creationFrame
         creationHost?.frame = NSRect(origin: .zero, size: creationFrame.size).offsetBy(dx: creationPull * b.width, dy: 0)
-        let rows = DownloadHistory.shared.recent.count
+        let rows = DownloadHistory.shared.recent(incognito: ui.isIncognito).count
         let trayH = DownloadsTrayMetrics.listHeight(rows: rows) + 4
         // Down to the Library button: the way up to the list from there keeps it open (#575).
         let libraryTop = dock.frame.minY + (dockH - SpaceDockView.librarySide) / 2
@@ -1980,7 +1980,7 @@ final class LibraryButtonView: NSView {
     /// The badge follows every running download together; when the last one ends, a check if the
     /// bin's download finished with a file, else it just goes.
     private func observeProgress() {
-        observeChanges(of: { [ui] in Progress(running: DownloadHistory.shared.progress, bin: ui.recentDownload?.id) }) { [weak self] p in
+        observeChanges(of: { [ui] in Progress(running: DownloadHistory.shared.progress(incognito: ui.isIncognito), bin: ui.recentDownload?.id) }) { [weak self] p in
             guard let self else { return }
             let finished = p.bin.map { id in !DownloadHistory.shared.live.contains { $0.id == id } } ?? false
             self.badge.show(progress: p.bin == nil ? nil : p.running, finished: finished)

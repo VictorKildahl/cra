@@ -89,6 +89,7 @@ final class LibraryView: NSView {
         self.actions = actions
         self.favicons = favicons
         list = LibraryListView(page: page, store: store, actions: actions, favicons: favicons)
+        list.incognito = ui.isIncognito
         super.init(frame: .zero)
         rail.onPick = { actions.showLibrary($0) }
         rail.onBack = { actions.closeLibrary() }
@@ -415,6 +416,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     private let actions: SidebarActions
     private let favicons: FaviconCache
     var onEscape: () -> Void = {}
+    /// In an incognito window: Downloads lists only that window's kind of download (#899).
+    var incognito = false
     var page: LibraryPage { didSet { if page != oldValue { field.stringValue = ""; query = ""; field.placeholderString = page.searchPrompt; if filtering { filtering = false }; reload(); needsLayout = true } } }
     var colors = SidebarColors() { didSet { if colors != oldValue { refresh(); table.reloadData() } } }
     /// A boost's switch (Arc: the theme's dark shade, a light knob).
@@ -567,8 +570,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
                        detail: all.isEmpty ? "Screenshots, pictures and videos in the folders you show appear here." : nil)
         case .downloads:
             // Running, failed and cancelled downloads too, as in the tray (#245).
-            let all = DownloadHistory.shared.library(query: "")
-            let shown = (needle.isEmpty ? all : DownloadHistory.shared.library(query: query)).filter {
+            let all = DownloadHistory.shared.library(query: "", incognito: incognito)
+            let shown = (needle.isEmpty ? all : DownloadHistory.shared.library(query: query, incognito: incognito)).filter {
                 guard case .finished(let e) = $0 else { return downloadFilter.isEmpty }
                 return downloadFilter.shows(profile: e.profile ?? "Default")
             }

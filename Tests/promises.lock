@@ -2011,6 +2011,9 @@
 #898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::libraryNamesTheKindAndTheSite  46144d0d6814
 #898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::libraryWithoutAKindOrASite  4e14ab086c68
 #898   Tests/Scenarios/download-library-kind-site.scenario  4551446f6ce6
+#899   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::incognitoDownloadsAreNeverSaved  820772f70163
+#899   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::incognitoDownloadsStayInIncognitoWindows  0f2318080ad7
+#899   Tests/Scenarios/download-incognito-stays.scenario  48bd18230ba8
 #900   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::filePathsStaySearchesOnTheIPhone  276578e52b48
 #900   Packages/CraCore/Tests/CraCoreTests/SidebarAddressEditTests.swift::aFilePathLoadsInTheSidebarAddressField  989f6ad3bdd7
 #900   Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedPathTextIsSearchedNotOpened  ed27248650df

@@ -166,6 +166,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         window.delegate = self
         sidebarUI.windowID = session.id
+        sidebarUI.isIncognito = session.isIncognito
 
         let store = app.store
         SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar
@@ -1546,13 +1547,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         DownloadHistory.shared.report(id: download.identifier, name: name, path: download.fullPath, received: download.receivedBytes,
                                       total: download.totalBytes, percent: download.percent, complete: download.state == .complete,
                                       cancelled: download.state == .cancelled, failed: download.state == .interrupted,
-                                      paused: download.paused)
+                                      paused: download.paused, incognito: isIncognito)
         updateRecentDownload(download)
         if download.state == .cancelled || download.state == .interrupted || (download.state == .complete && download.fullPath.isEmpty) {
             TidyDownloadsService.shared.cancel(download.identifier, window: windowID)
         }
         if download.state == .complete, !download.fullPath.isEmpty, finishedDownloads.insert(download.identifier).inserted {
-            DownloadHistory.shared.add(path: download.fullPath, profile: browsers.downloadSourceTab.map(store.profileDirectoryName(item:)) ?? profileDirectoryName)
+            DownloadHistory.shared.add(path: download.fullPath, profile: browsers.downloadSourceTab.map(store.profileDirectoryName(item:)) ?? profileDirectoryName,
+                                       incognito: isIncognito)
             // The address's scheme only, never the file: scenarios wait for this line.
             CraLog.note("Download finished from a \(URL(string: download.url)?.scheme ?? "unknown"): address")
             let id = download.identifier

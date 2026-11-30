@@ -104,4 +104,38 @@ struct DownloadListTests {
         let tray = DownloadList.tray(entries: entries, live: [], limit: 5, fileExists: { _ in true })
         #expect(tray.map(\.id) == [other.id.uuidString, again.id.uuidString])
     }
+
+    /// What is downloaded in an incognito window stays there: a normal window's tray and Library ▸ Downloads
+    /// don't list it, running or finished, and an incognito window lists only those (Chrome's incognito
+    /// downloads page). Cra listed every download in every window (#899).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/899"))
+    func incognitoDownloadsStayInIncognitoWindows() {
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        let normal = DownloadList.Entry(id: UUID(), path: "/D/report.pdf", date: t)
+        let secret = DownloadList.Entry(id: UUID(), path: "/D/secret.pdf", date: t.addingTimeInterval(5), incognito: true)
+        var running = DownloadList.Live(id: 7, name: "big.dmg", path: "", started: t.addingTimeInterval(9), received: 1, total: 10,
+                                        percent: 10, updated: t.addingTimeInterval(9))
+        running.incognito = true
+        let all: (String) -> Bool = { _ in true }
+        #expect(DownloadList.library(entries: [normal, secret], live: [running], query: "", fileExists: all).map(\.name) == ["report.pdf"])
+        #expect(DownloadList.tray(entries: [normal, secret], live: [running], limit: 5, fileExists: all).map(\.name) == ["report.pdf"])
+        #expect(DownloadList.library(entries: [normal, secret], live: [running], query: "", incognito: true, fileExists: all).map(\.name)
+                == ["big.dmg", "secret.pdf"])
+        // Screenshots the system took belong to the normal windows.
+        let shot = DownloadList.Entry(id: UUID(), path: "/D/Screenshot.png", date: t)
+        #expect(DownloadList.tray(entries: [secret], live: [], screenshots: [shot], limit: 5, incognito: true, fileExists: all).map(\.name)
+                == ["secret.pdf"])
+    }
+
+    /// An incognito download is never written to downloads.json, so it is gone after a relaunch (#899).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/899"))
+    func incognitoDownloadsAreNeverSaved() throws {
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        let normal = DownloadList.Entry(id: UUID(), path: "/D/report.pdf", date: t)
+        let secret = DownloadList.Entry(id: UUID(), path: "/D/secret.pdf", date: t, incognito: true)
+        #expect(DownloadList.saved([normal, secret]) == [normal])
+        // The flag itself never reaches the file; an older Cra reads what this one writes.
+        let json = String(decoding: try JSONEncoder().encode(normal), as: UTF8.self)
+        #expect(!json.contains("incognito"))
+    }
 }
