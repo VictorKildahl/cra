@@ -68,6 +68,135 @@ public struct ExtensionSidePanelState: Equatable, Sendable {
         self.profile = profile
         self.url = url
     }
+
+    /// Whether this is its extension's panel for every tab, from the extension's options for no
+    /// tab as the panel page answered them: enabled, with this page. Anything else is a page the
+    /// extension set for the one tab it opened the panel in (setOptions with a tabId), as Claude in
+    /// Chrome does with "sidepanel.html?tabId=<id>". A page whose question failed (nil: no
+    /// chrome.sidePanel, an error) is the window's, as every panel was before tabs had their own.
+    public func isWindowWide(_ options: ExtensionSidePanelOptions?) -> Bool {
+        guard let options else { return true }
+        guard options.enabled != false, let path = options.path, !path.isEmpty,
+              let base = URL(string: "chrome-extension://\(extensionID)/"),
+              let page = URL(string: path, relativeTo: base) else { return false }
+        return page.absoluteString == url
+    }
+}
+
+/// An extension's side panel options for no tab, as chrome.sidePanel.getOptions({}) answers them in
+/// its panel page: what setOptions without a tabId set, else the manifest's side_panel.default_path.
+/// Chromium's sidePanelRequested sends a panel for one tab and one for every tab as the same
+/// request, so Cra asks the panel page.
+public struct ExtensionSidePanelOptions: Equatable, Sendable {
+    public var path: String?
+    public var enabled: Bool?
+
+    public init(path: String?, enabled: Bool?) {
+        self.path = path
+        self.enabled = enabled
+    }
+
+    /// The page's answer, the JSON string `{"path": …, "enabled": …}` its question returns; nil
+    /// when there is none or it is not one.
+    public init?(answer: String?) {
+        guard let answer, let object = try? JSONSerialization.jsonObject(with: Data(answer.utf8)) as? [String: Any] else {
+            return nil
+        }
+        self.init(path: object["path"] as? String, enabled: object["enabled"] as? Bool)
+    }
+}
+
+/// Which tabs a window's extension side panel is for: the one tab an extension set it up for, or
+/// every tab of the window.
+public enum ExtensionSidePanelSlot: Hashable, Sendable {
+    case window
+    case tab(UUID)
+}
+
+/// One window's extension side panels and the one on screen. Chrome keeps a panel an extension set
+/// up for one tab to that tab: "When a user temporarily switches to a tab where the side panel is
+/// not enabled, the side panel will be hidden", and it comes back with its tab. The window's panel
+/// shows on every tab without one of its own.
+public struct ExtensionSidePanels: Equatable, Sendable {
+    public private(set) var panels: [ExtensionSidePanelSlot: ExtensionSidePanelState] = [:]
+
+    public init() {}
+
+    public subscript(slot: ExtensionSidePanelSlot) -> ExtensionSidePanelState? { panels[slot] }
+
+    /// The panel on screen while `tab` is in front, in a split with `panes` (its split's tabs): the
+    /// tab's own, else another pane's, else the window's, else none. A pane's panel stays on screen
+    /// while its split is in front, so a click from one pane to the other neither closes it nor
+    /// opens it again (the panes gave it 360 pt and took them back each time).
+    public func shownSlot(for tab: UUID?, split panes: [UUID] = []) -> ExtensionSidePanelSlot? {
+        guard let tab else { return panels[.window] == nil ? nil : .window }
+        for pane in [tab] + panes where panels[.tab(pane)] != nil { return .tab(pane) }
+        return panels[.window] == nil ? nil : .window
+    }
+
+    /// Applies `request`, which is for `tab` (nil: no tab of the window, such as a Little Window's
+    /// page) or came from the panel page in `page`. It acts on the panel that tab or page sees, as
+    /// `change(from:)` decides. A new panel goes to its tab until the extension's options say it
+    /// is the window's (`isWindowWide`, then `moveToWindow`); one with no tab is the window's.
+    /// So does another page of the window's panel asked for a tab: the extension may have set it
+    /// for that tab alone.
+    public mutating func apply(_ request: ExtensionSidePanelRequest, tab: UUID?, from page: ExtensionSidePanelSlot? = nil)
+        -> ExtensionSidePanelEdit {
+        let seen = page ?? shownSlot(for: tab)
+        let current = seen.flatMap { panels[$0] }
+        switch request.change(from: current) {
+        case .none:
+            return .none
+        case .hide:
+            guard let seen else { return .none }
+            panels[seen] = nil
+            return .hide(seen)
+        case .show(let wanted):
+            // Another page of the panel its extension has there stays in that slot, unless that is
+            // the window's and the page is for a tab.
+            let slot: ExtensionSidePanelSlot
+            if let seen, let current, current.extensionID == wanted.extensionID, current.profile == wanted.profile,
+               seen != .window || tab == nil {
+                slot = seen
+            } else {
+                slot = tab.map(ExtensionSidePanelSlot.tab) ?? .window
+            }
+            panels[slot] = wanted
+            return .show(slot, wanted)
+        }
+    }
+
+    /// The panel in `slot` turned out to be its extension's panel for every tab: it moves to the
+    /// window, in place of the window's panel, which is returned.
+    @discardableResult
+    public mutating func moveToWindow(from slot: ExtensionSidePanelSlot) -> ExtensionSidePanelState? {
+        guard slot != .window, let moved = panels.removeValue(forKey: slot) else { return nil }
+        let replaced = panels[.window]
+        panels[.window] = moved
+        return replaced
+    }
+
+    /// Takes the panel out of `slot` (its tab closed, or the window let go of its pages).
+    @discardableResult
+    public mutating func remove(_ slot: ExtensionSidePanelSlot) -> ExtensionSidePanelState? {
+        panels.removeValue(forKey: slot)
+    }
+
+    /// The tabs with a panel of their own.
+    public var tabs: [UUID] {
+        panels.keys.compactMap { slot in
+            guard case .tab(let id) = slot else { return nil }
+            return id
+        }
+    }
+}
+
+/// What a request did to a window's panels.
+public enum ExtensionSidePanelEdit: Equatable, Sendable {
+    case none
+    /// `slot` shows this: a new panel, or another page of the panel its extension has there.
+    case show(ExtensionSidePanelSlot, ExtensionSidePanelState)
+    case hide(ExtensionSidePanelSlot)
 }
 
 public enum ExtensionSidePanelChange: Equatable, Sendable {
