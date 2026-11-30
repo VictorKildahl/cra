@@ -2191,6 +2191,10 @@
 #990   Packages/CraCore/Tests/CraCoreTests/DialogPaletteTests.swift::inLightModeTheSheetIsArcsLightOne  8c5903cd8ba3
 #990   Tests/DialogTests.swift::checkLightSheet  5b4fdfc2235e
 #990   Tests/Scenarios/dialog-appearance.scenario  57efbadca448
+#992   Packages/CraCore/Tests/CraCoreTests/FavoritePreviewTonesTests.swift::darkModeKeepsTheCardAsItWas  e1c7821dad64
+#992   Packages/CraCore/Tests/CraCoreTests/FavoritePreviewTonesTests.swift::everyInkDiffersBetweenTheAppearances  effabcc4e08f
+#992   Packages/CraCore/Tests/CraCoreTests/FavoritePreviewTonesTests.swift::lightModeIsArcsLightCard  ad82003f4ac0
+#992   Tests/Scenarios/favorite-preview-appearance.scenario  851876bf7af0
 #999   Tests/Scenarios/link-group-command-click.scenario  d79a1e4a9bea
 #999   Tests/StoreTests.swift::linkGroupsFormAndGo  7e609909aa2f
 #1002  Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::pageZoomLaysThePageOutAgain  c15e882900a9

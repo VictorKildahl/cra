@@ -1,0 +1,27 @@
+# promise: #992
+# The Previews card beside a Gmail, Calendar or recent-pages favorite follows the Mac's appearance as Arc's does: Arc's
+# warm white card in Light mode (#FAF9F2, measured on the reporter's screenshot), its dark one in Dark (#191817). Cra drew
+# the Live Calendar and mail cards dark in Light mode. View ▸ Appearance stands in for the Mac's setting here.
+# Readout: the card's background as drawn (light F_F_F_, dark 1_1_1_ or 2_2_2_; the exact colours are FavoritePreviewTonesTests').
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=1
+wait 2
+cra://action/appearanceLight
+wait 1
+cra://debug?calendarPreview=1
+expect-log preview card shown: 238x255$
+cra://debug?previewFill=calendar-light
+expect-log preview card fill calendar-light: #F[0-9A-F]F[0-9A-F]F[0-9A-F]$
+cra://debug?previewDismiss=1
+cra://debug?gmailPreview=3
+expect-log preview card shown: 238x254$
+cra://debug?previewFill=gmail-light
+expect-log preview card fill gmail-light: #F[0-9A-F]F[0-9A-F]F[0-9A-F]$
+cra://debug?previewDismiss=1
+cra://action/appearanceDark
+wait 1
+cra://debug?calendarPreview=1
+cra://debug?previewFill=calendar-dark
+expect-log preview card fill calendar-dark: #[12][0-9A-F][12][0-9A-F][12][0-9A-F]$
+cra://debug?previewDismiss=1
+cra://action/appearanceAutomatic
