@@ -1583,12 +1583,3 @@ final class ResizeHandleView: NSView {
 }
 
 
-/// Thin vertical grab area on the DevTools divider.
-final class DevToolsResizeHandle: NSView {
-    var onDrag: ((CGFloat) -> Void)?
-    override var mouseDownCanMoveWindow: Bool { false }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
-    override func mouseDragged(with event: NSEvent) { onDrag?(event.deltaX) }
-    override func hitTest(_ point: NSPoint) -> NSView? { bounds.contains(convert(point, from: superview)) ? self : nil }
-}

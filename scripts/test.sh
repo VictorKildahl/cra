@@ -79,6 +79,7 @@ if [ "${1:-}" != core ]; then
   suite "Tidy title requests" scripts/test-tidy-titles.sh
   suite "Tidy title model" scripts/test-tidy-titles-model.sh
   suite "Emoji label" scripts/test-emoji-label.sh
+  suite "Resize handle cursor (#994)" scripts/test-resize-handle-cursor.sh
   suite "Theme noise" scripts/test-theme-noise.sh
   suite "Chromium window corners" scripts/test-chromium-window-corners.sh
   suite "Tooltip cover (#770)" scripts/test-tooltip-cover.sh

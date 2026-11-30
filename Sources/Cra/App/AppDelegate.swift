@@ -3636,6 +3636,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 TestGesture.click(at: p, in: w, modifiers: NSEvent.ModifierFlags(rawValue: dict["mods"].flatMap(UInt.init) ?? 0))
                 return
             }
+            // pointerCursor=<label>: the real pointer moved from 200 pt to its left onto the middle of the side panel's grab strip, where it is or was
+            // (shown or not), then "pointer cursor <label>: resize|arrow|other strip=shown|hidden", the cursor macOS shows
+            // there (#994: a closed panel's strip kept its resize cursor over the page). Moves the pointer: screen only.
+            if let label = dict["pointerCursor"], let window = main.window, let shell = main.shell {
+                let strip = shell.sidePanelHandle
+                let mid = strip.convert(NSPoint(x: strip.bounds.midX, y: strip.bounds.midY), to: nil)
+                let screen = window.convertPoint(toScreen: mid)
+                let top = NSScreen.screens.first?.frame.maxY ?? 0
+                func move(_ dx: CGFloat) {
+                    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: screen.x + dx, y: top - screen.y),
+                            mouseButton: .left)?.post(tap: .cghidEventTap)
+                }
+                func cursor() -> String {
+                    func same(_ a: NSCursor?, _ b: NSCursor) -> Bool { a.map { $0.hotSpot == b.hotSpot && $0.image.size == b.image.size } ?? false }
+                    let c = NSCursor.currentSystem
+                    return same(c, .resizeLeftRight) ? "resize" : same(c, .arrow) ? "arrow" : "other"
+                }
+                // To 200 pt left of it (the page), a little there, then onto it in steps, as a hand moves it.
+                move(-210)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { move(-200) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    let before = cursor()
+                    for (i, dx) in stride(from: -180.0, through: 0, by: 20).enumerated() {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03 * Double(i + 1)) { move(dx) }
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                        let n = NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0)
+                        let under = NSApp.window(withWindowNumber: n).map { w in "\(type(of: w))\(w === window ? "(main)" : "")" } ?? "none"
+                        let hit = window.contentView?.hitTest(window.contentView!.convert(mid, from: nil)).map { "\(type(of: $0))" } ?? "none"
+                        CraLog.note("pointer cursor \(label): \(cursor()) strip=\(strip.isHidden ? "hidden" : "shown") left=\(before) window=\(under) hit=\(hit) key=\(NSApp.keyWindow.map { "\(type(of: $0))" } ?? "none")")
+                    }
+                }
+                return
+            }
             // rowPoint=<id>: "row point: <x> <y>", where scenario.sh's `click row <id> move` rests the real pointer (#743).
             if let r = dict["rowPoint"] {
                 guard let id = UUID(uuidString: r), let p = SpaceListView.debugRowPoint(id, ui: main.sidebarUI) else {

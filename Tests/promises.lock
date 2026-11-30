@@ -2195,6 +2195,8 @@
 #992   Packages/CraCore/Tests/CraCoreTests/FavoritePreviewTonesTests.swift::everyInkDiffersBetweenTheAppearances  effabcc4e08f
 #992   Packages/CraCore/Tests/CraCoreTests/FavoritePreviewTonesTests.swift::lightModeIsArcsLightCard  ad82003f4ac0
 #992   Tests/Scenarios/favorite-preview-appearance.scenario  851876bf7af0
+#994   Tests/ResizeHandleCursorTests.swift::hidingTheStripTakesItsCursorAway  277a763428a5
+#994   Tests/Scenarios/side-panel-closed-cursor.scenario  8d9ee406f914
 #999   Tests/Scenarios/link-group-command-click.scenario  d79a1e4a9bea
 #999   Tests/StoreTests.swift::linkGroupsFormAndGo  7e609909aa2f
 #1002  Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::pageZoomLaysThePageOutAgain  c15e882900a9
