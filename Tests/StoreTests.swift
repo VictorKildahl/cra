@@ -1943,7 +1943,8 @@ enum StoreTests {
         }
         let one = LiveFolderPluginItem(id: "one", url: "https://example.test/one", title: "One", subtitle: "alice", group: "team/app")
         let two = LiveFolderPluginItem(id: "two", url: "https://example.test/two", title: "Two", group: "protected/app")
-        store.applyPluginResults(.init(items: [one, two]), to: folder.id)
+        store.applyPluginResults(.init(items: [one, two], state: ["cursor": "v1"]), to: folder.id)
+        expect(store.item(folder.id)?.liveFolder?.plugin?.state["cursor"] == "v1", "successful plugin results persist updated state")
         expect(store.children(of: folder.id).count == 2, "plugin results create native tabs")
         expect(store.children(of: folder.id).first?.tab?.liveSubtitle == "alice", "plugin subtitles reach the row model")
         guard let tab = store.children(of: folder.id).first(where: { $0.tab?.liveItemURL == one.url }) else {

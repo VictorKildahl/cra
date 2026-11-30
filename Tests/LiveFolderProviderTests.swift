@@ -19,7 +19,9 @@ enum LiveFolderProviderTests {
         try gitLab(gitlab, executable: executable)
         let azure = try LiveFolderPluginPackage(directory: URL(fileURLWithPath: "resources/live-folder-plugins/azure-devops"))
         try azureDevOps(azure, executable: executable)
-        print("Bundled providers: GitHub, GitLab and Azure DevOps cases passed")
+        let rss = try LiveFolderPluginPackage(directory: URL(fileURLWithPath: "resources/live-folder-plugins/rss"))
+        try rssFeed(rss, executable: executable)
+        print("Bundled providers: GitHub, GitLab, Azure DevOps and RSS cases passed")
     }
 
     // MARK: Helpers
@@ -33,10 +35,10 @@ enum LiveFolderProviderTests {
 
     /// A refresh's snapshot, or the error code it threw and the state it kept.
     private static func refresh(_ package: LiveFolderPluginPackage, executable: URL, origins: [String], filters: [String],
-                                settings: [String: String] = [:], groups: [String] = [],
+                                settings: [String: String] = [:], state: [String: String] = [:], groups: [String] = [],
                                 respond: @escaping Respond) throws -> Result<LiveFolderPluginSnapshot, Failure> {
         do {
-            let data = try invoke(package, "refresh", input: ["settings": settings, "filters": filters, "state": [String: String](),
+            let data = try invoke(package, "refresh", input: ["settings": settings, "filters": filters, "state": state,
                                                              "groups": groups], origins: origins, executable: executable, respond: respond)
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .secondsSince1970
@@ -661,5 +663,183 @@ enum LiveFolderProviderTests {
                                           origins: [], executable: executable))
             check((changed["refreshAfter"] as? [Int] ?? []).isEmpty != refreshes && (changed["checkSignIn"] as? Bool) == refreshes, "page \(url)")
         }
+    }
+
+    // MARK: RSS / Atom
+
+    private static func rssFeed(_ rss: LiveFolderPluginPackage, executable: URL) throws {
+        let origins = ["https://example.test"]
+        let presentation = try JSONDecoder().decode(LiveFolderPluginPresentation.self,
+            from: invoke(rss, "describe", input: [:], origins: [], executable: executable))
+        try presentation.validate()
+        check(presentation.setup?.key == rss.manifest.sessionSetting && presentation.setup?.allowQuery == true,
+              "RSS setup allows feed URLs with query strings")
+        check(presentation.defaultRefreshInterval == 900 && presentation.refreshIntervals?.contains(3600) == true,
+              "RSS defaults to 15 minutes and exposes fetch intervals")
+        check(presentation.optionGroups?.map(\.id) == ["limit", "range"],
+              "RSS exposes Item Limit and Time Range option groups")
+
+        // Auto-discovery from a standard site URL, RSS 2.0 parsing, and reusing the discovered feed URL via state.
+        let siteHTML = #"<html><head><link rel="alternate" type="application/rss+xml" title="Blog" href="/feed.xml"></head></html>"#
+        let rssXML = #"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+          <channel>
+            <title>Example Blog</title>
+            <item>
+              <title>First &amp; Oldest</title>
+              <link>https://example.test/posts/1</link>
+              <dc:creator>Alice</dc:creator>
+              <pubDate>Tue, 03 Nov 2026 10:00:00 GMT</pubDate>
+            </item>
+            <item>
+              <title><![CDATA[Second <b>Newest</b>]]></title>
+              <link>/posts/2</link>
+              <author>Bob</author>
+              <pubDate>Fri, 06 Nov 2026 12:00:00 GMT</pubDate>
+            </item>
+          </channel>
+        </rss>
+        """#
+        var requestedURLs: [String] = []
+        let discovered = try refresh(rss, executable: executable, origins: origins, filters: [],
+                                     settings: ["feed": "https://example.test"]) { request in
+            requestedURLs.append(request.url)
+            if request.url == "https://example.test" {
+                return LiveFolderPluginResponse(status: 200, url: "https://example.test/", body: siteHTML)
+            }
+            return LiveFolderPluginResponse(status: 200, url: request.url, body: rssXML)
+        }.get()
+        check(requestedURLs == ["https://example.test", "https://example.test/feed.xml"], "discovers feed from HTML link")
+        check(discovered.folderTitle == "Example Blog", "uses discovered feed title")
+        check(discovered.items.map(\.title) == ["Second Newest", "First & Oldest"], "parses RSS newest first")
+        check(discovered.items.map(\.url) == ["https://example.test/posts/2", "https://example.test/posts/1"], "resolves relative item URLs")
+        check(discovered.state?["feedURL"] == "https://example.test/feed.xml" && discovered.state?["feedTitle"] == "Example Blog",
+              "saves discovered feed URL and title")
+
+        // Subsequent poll fetches the discovered feed URL directly.
+        var followUpURLs: [String] = []
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        _ = try refresh(rss, executable: executable, origins: origins, filters: [],
+                        settings: ["feed": "https://example.test"], state: discovered.state ?? [:]) { request in
+            followUpURLs.append(request.url)
+            return LiveFolderPluginResponse(status: 200, url: request.url, body: rssXML)
+        }.get()
+        check(followUpURLs == ["https://example.test/feed.xml"], "subsequent polls fetch discovered feed URL directly")
+
+        // RSS 1.0 / RDF feeds place <item> elements outside <channel>.
+        let rdfXML = #"""
+        <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/">
+          <channel><title>RDF News</title></channel>
+          <item rdf:about="https://example.test/rdf/1">
+            <title>RDF Story</title>
+            <link>https://example.test/rdf/1</link>
+          </item>
+        </rdf:RDF>
+        """#
+        let rdf = try refresh(rss, executable: executable, origins: origins, filters: [],
+                              settings: ["feed": "https://example.test/rdf.xml"]) {
+            LiveFolderPluginResponse(status: 200, url: $0.url, body: rdfXML)
+        }.get()
+        check(rdf.folderTitle == "RDF News" && rdf.items.map(\.url) == ["https://example.test/rdf/1"], "parses RSS 1.0/RDF feeds")
+
+        // Item Limit and Time Range filtering.
+        let now24h = 1_793_995_200.0 // 2026-11-06T20:00:00Z
+        let limitedData = try invoke(rss, "refresh", input: [
+            "settings": ["feed": "https://example.test/feed.xml", "limit": "5", "range": "24h"],
+            "filters": [],
+            "state": [:],
+            "groups": [],
+            "now": now24h
+        ], origins: origins, executable: executable) { request in
+            LiveFolderPluginResponse(status: 200, url: request.url, body: rssXML)
+        }
+        let limited = try decoder.decode(LiveFolderPluginSnapshot.self, from: limitedData)
+        check(limited.items.map(\.title) == ["Second Newest"], "Time Range 24h filters out older posts")
+
+        // Atom feed support.
+        let atomXML = #"""
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <title>Atom Feed</title>
+          <entry>
+            <title>Atom Entry</title>
+            <link rel="alternate" href="/atom/1"/>
+            <id>atom-1</id>
+            <published>2026-11-06T09:00:00Z</published>
+            <author><name>Carol</name></author>
+          </entry>
+        </feed>
+        """#
+        let atom = try refresh(rss, executable: executable, origins: origins, filters: [],
+                               settings: ["feed": "https://example.test/atom.xml"]) { request in
+            LiveFolderPluginResponse(status: 200, url: request.url, body: atomXML)
+        }.get()
+        check(atom.folderTitle == "Atom Feed" && atom.items.map(\.url) == ["https://example.test/atom/1"] && atom.items.first?.subtitle == "Carol",
+              "parses Atom entries")
+
+        // Errors and truncated XML reject cleanly without wiping saved items.
+        for (status, expected) in [(0, "network"), (401, "notSignedIn"), (403, "notSignedIn"), (429, "rateLimited"), (404, "unexpectedPage")] {
+            check(code(try refresh(rss, executable: executable, origins: origins, filters: [],
+                                   settings: ["feed": "https://example.test/feed.xml"]) {
+                LiveFolderPluginResponse(status: status, url: $0.url, body: "")
+            }) == expected, "RSS status \(status)")
+        }
+        for truncated in [
+            "<rss><channel><item>",
+            "<rss version=\"2.0\"><channel><title>Half</title><item><title>Partial</title><link>/x</link>",
+            "<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><title>Half</title>",
+            "<html><body>No feed link here</body></html>"
+        ] {
+            check(code(try refresh(rss, executable: executable, origins: origins, filters: [],
+                                   settings: ["feed": "https://example.test/feed.xml"]) {
+                LiveFolderPluginResponse(status: 200, url: $0.url, body: truncated)
+            }) == "unexpectedPage", "incomplete feed \(truncated.prefix(24)) fails cleanly")
+        }
+
+        // Fragment links stay distinct, path/query case is preserved, and xml:base + prefixed Atom feeds resolve.
+        let fragmentsAndCaseRSS = #"""
+        <rss version="2.0" xml:base="https://example.test/blog/">
+          <channel>
+            <title>Section Feed</title>
+            <item><title>First Section</title><link>/news#first</link></item>
+            <item><title>Second Section</title><link>/news#second</link></item>
+            <item><title>Upper Case</title><link>posts/CaseTest</link></item>
+            <item><title>Lower Case</title><link>posts/casetest</link></item>
+            <item><title>Same Upper Path Different Host Case</title><link>HTTPS://EXAMPLE.TEST/blog/posts/CaseTest</link></item>
+          </channel>
+        </rss>
+        """#
+        let fragmentResult = try refresh(rss, executable: executable, origins: origins, filters: [],
+                                         settings: ["feed": "https://example.test/feeds/rss.xml"]) {
+            LiveFolderPluginResponse(status: 200, url: $0.url, body: fragmentsAndCaseRSS)
+        }.get()
+        check(fragmentResult.items.map(\.url) == [
+            "https://example.test/news#first",
+            "https://example.test/news#second",
+            "https://example.test/blog/posts/CaseTest",
+            "https://example.test/blog/posts/casetest"
+        ], "fragments and case-sensitive paths stay distinct while host case deduplicates")
+
+        let prefixedAtom = #"""
+        <atom:feed xmlns:atom="http://www.w3.org/2005/Atom" xml:base="https://example.test/stream/">
+          <atom:title>Prefixed Feed</atom:title>
+          <atom:entry xml:base="2026/">
+            <atom:title>Prefixed Entry</atom:title>
+            <atom:link rel="alternate" href="article#intro"/>
+            <atom:id>urn:atom:1</atom:id>
+            <atom:published>2026-11-08T10:00:00Z</atom:published>
+            <atom:author><atom:name>Dana</atom:name></atom:author>
+          </atom:entry>
+        </atom:feed>
+        """#
+        let prefixedResult = try refresh(rss, executable: executable, origins: origins, filters: [],
+                                         settings: ["feed": "https://example.test/feeds/atom.xml"]) {
+            LiveFolderPluginResponse(status: 200, url: $0.url, body: prefixedAtom)
+        }.get()
+        check(prefixedResult.folderTitle == "Prefixed Feed"
+              && prefixedResult.items.map(\.url) == ["https://example.test/stream/2026/article#intro"]
+              && prefixedResult.items.first?.subtitle == "Dana",
+              "prefixed Atom elements and inherited xml:base parse cleanly")
     }
 }
