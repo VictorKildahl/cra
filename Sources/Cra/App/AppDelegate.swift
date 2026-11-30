@@ -3577,7 +3577,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // log "theme editor pad <n>: wheel=… key=…" (#632).
             if let step = dict["themeEditor"] {
                 let parts = step.split(separator: ":").map(String.init)
-                guard parts.count == 2, let v = Double(parts[1]) else { main.showSpaceStyleEditor(space: store.focusedSpace); return }
+                // themeEditor=at:<y>: opened by a click <y> pt below the window's top (#942).
+                if parts.count == 2, parts[0] == "at", let y = Double(parts[1]), let w = main.window {
+                    main.showSpaceStyleEditor(space: store.focusedSpace, click: NSPoint(x: w.frame.minX + 20, y: w.frame.maxY - y))
+                    return
+                }
+                guard parts.count == 2, let v = Double(parts[1]) else { main.showSpaceStyleEditor(space: store.focusedSpace, click: nil); return }
                 let before = SpaceStyleTick.count
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: [parts[0]: v])
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {

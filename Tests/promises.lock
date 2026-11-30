@@ -2073,6 +2073,10 @@
 #942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theRailFlexesPastTheLibrary  532331991664
 #942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theSpacesContentFadesUnderTheLibrary  2474c72e784a
 #942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theSpacesContentShrinksUnderTheLibrary  b7fce83db26c
+#942   Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::itFadesInWithItsSize  bb2c4808574e
+#942   Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::itGrowsFromTheClick  59f39236630f
+#942   Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::itGrowsOnArcsSpring  2a888ebd25d9
+#942   Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::thePageShowsThroughAsMuchAsArcs  9644ccf39edc
 #942   Tests/Scenarios/dev-refresh-ignore-cache.scenario  31d426de9eb8
 #942   Tests/Scenarios/developer-glyph.scenario  7a98e2d43cfd
 #942   Tests/Scenarios/library-swipe-incognito.scenario  acf63de36fcd
@@ -2080,6 +2084,7 @@
 #942   Tests/Scenarios/sidebar-hover-field-buttons.scenario  d573414eb6b9
 #942   Tests/Scenarios/sidebar-top-menus.scenario  8da86e6f6722
 #942   Tests/Scenarios/site-controls-arrow.scenario  86bfdf79ec75
+#942   Tests/Scenarios/theme-editor-reveal.scenario  c639938b00cd
 #943   Packages/CraCore/Tests/CraCoreTests/PermissionPromptTests.swift::thePopoverAsksArcsQuestion  a44d95cbe707
 #943   Tests/Scenarios/meet-auto-picture-in-picture.scenario  02afda5e787c
 #943   Tests/Scenarios/permission-card.scenario  d076698da3d8
