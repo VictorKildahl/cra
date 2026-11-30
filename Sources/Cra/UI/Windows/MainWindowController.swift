@@ -2910,8 +2910,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// (GitHub #359); with neither, nil, and it grows from the whole area. No picture when the
     /// screenshot is late. `pointer` (screen coordinates) and `sinceMouseDown` stand in for the
     /// mouse's own for cra://debug?peekFrom.
-    func peekSource(fromTab tabID: UUID?, pointer: NSPoint? = nil, sinceMouseDown: Double? = nil,
+    func peekSource(fromTab tabID: UUID?, pointer: NSPoint? = nil, sinceMouseDown: Double? = nil, reopenedAt: NSPoint? = nil,
                     completion: @escaping (PeekSource?) -> Void) {
+        // ⇧⌘T brought it back: from the pointer, wherever it rests in the window, never a link (#944).
+        if let reopenedAt, let window {
+            let bounds = NSRect(origin: .zero, size: window.frame.size)
+            let at = window.convertPoint(fromScreen: reopenedAt)
+            if let origin = PeekLayout.reopenOrigin(pointer: at, in: bounds) {
+                CraLog.note("peek: from the pointer (reopened) at \(Int(origin.rect.minX)),\(Int(origin.rect.minY)) \(Int(origin.rect.width))×\(Int(origin.rect.height))")
+                completion(PeekSource(tabID: tabID ?? UUID(), rect: origin.rect, image: nil, fromLink: false))
+            } else {
+                CraLog.note("peek: from the whole area (reopened, the pointer is outside the window)")
+                completion(nil)
+            }
+            return
+        }
         guard let tabID, let window, let rt = browsers.runtimes[tabID], rt.pageWindow === window,
               let pageFrame = rt.pageScreenFrame, rt.browser.isCreated, !rt.browser.isClosed else {
             CraLog.note("peek: from the whole area (no page to find the link in)")

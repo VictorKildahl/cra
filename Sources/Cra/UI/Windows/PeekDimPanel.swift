@@ -3,16 +3,19 @@ import AppKit
 /// Covers a browser window's page area while a Peek shows on it; a click on it ends the Peek. It
 /// leaves the window's edge band uncovered (PeekLayout.dismissArea), so a press there resizes the
 /// window and the Peek stays, as in Arc, where the Peek is a card inside the window, and the
-/// sidebar, whose rows open their tabs while the Peek waits on its own (#242).
+/// sidebar, whose rows open their tabs while the Peek waits on its own (#242). Two fingers on the trackpad
+/// over it are Arc's swipe to dismiss the Peek (PeekSwipe, #944): the page under it doesn't scroll in Arc either.
 final class PeekDimPanel: NSPanel {
     private final class Shade: NSView {
         var onClick: () -> Void = {}
+        var onScroll: (NSEvent) -> Void = { _ in }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func mouseDown(with event: NSEvent) { onClick() }
         override func rightMouseDown(with event: NSEvent) { onClick() }
+        override func scrollWheel(with event: NSEvent) { onScroll(event) }
     }
 
-    init(covering area: NSRect, of parent: NSWindow, onClick: @escaping () -> Void) {
+    init(covering area: NSRect, of parent: NSWindow, onClick: @escaping () -> Void, onScroll: @escaping (NSEvent) -> Void = { _ in }) {
         super.init(contentRect: area, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
@@ -22,6 +25,7 @@ final class PeekDimPanel: NSPanel {
         isReleasedWhenClosed = false
         let shade = Shade(frame: NSRect(origin: .zero, size: area.size))
         shade.onClick = onClick
+        shade.onScroll = onScroll
         shade.wantsLayer = true
         // The page fades instead (MainWindowController.showPeekVeil); this only catches the click,
         // and a window passes clicks through where it is fully clear.
@@ -45,6 +49,9 @@ final class PeekDimPanel: NSPanel {
         contentView?.layer?.maskedCorners = besideSidebar ? [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
             : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
     }
+
+    /// A scroll event as the window server hands one to the panel (cra://debug?peekSwipe).
+    func scroll(_ event: NSEvent) { contentView?.scrollWheel(with: event) }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }

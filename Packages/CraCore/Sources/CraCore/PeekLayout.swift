@@ -136,13 +136,15 @@ public enum PeekLayout {
         return CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h)
     }
 
-    /// One moment of a Peek's motion: the card's frame, the link picture's and the buttons' opacity.
+    /// One moment of a Peek's motion: the card's frame, the link picture's and the buttons' opacity, and
+    /// where the buttons are when they don't ride the card's corner (a swipe moves them on their own, #944).
     public struct Moment: Equatable, Sendable {
         public var frame: CGRect
         public var sourceOpacity: Double
         public var buttonsOpacity: Double
-        public init(frame: CGRect, sourceOpacity: Double, buttonsOpacity: Double) {
-            (self.frame, self.sourceOpacity, self.buttonsOpacity) = (frame, sourceOpacity, buttonsOpacity)
+        public var column: CGRect?
+        public init(frame: CGRect, sourceOpacity: Double, buttonsOpacity: Double, column: CGRect? = nil) {
+            (self.frame, self.sourceOpacity, self.buttonsOpacity, self.column) = (frame, sourceOpacity, buttonsOpacity, column)
         }
     }
 
@@ -229,6 +231,22 @@ public enum PeekLayout {
         let w = clickSourceSize.width, h = clickSourceSize.height
         let x = min(max(pointer.x - w / 2, page.minX), page.maxX - w)
         let y = min(max(pointer.y - h / 2, page.minY), page.maxY - h)
+        return .click(CGRect(x: x, y: y, width: w, height: h))
+    }
+
+    /// Where a Peek that ⇧⌘T brings back grows from: a `clickSourceSize` square at the `pointer`, wherever it
+    /// rests in the window (`bounds`, the window's own coordinates, as `pointer`), kept inside it; nil, the whole
+    /// area, with the pointer outside the window. Never a link: the key brought it back, not a click, and a link
+    /// that happens to be under the pointer isn't where it came from. It closes back into the same square,
+    /// shrinking (GitHub #944, giladgd on Arc: "the transition in which the Peek opens should start from the
+    /// current position of the mouse pointer, and closing the peek should have the transition of it shrinking
+    /// down").
+    public static func reopenOrigin(pointer: CGPoint?, in bounds: CGRect) -> Origin? {
+        guard let pointer, bounds.contains(pointer),
+              bounds.width >= clickSourceSize.width, bounds.height >= clickSourceSize.height else { return nil }
+        let w = clickSourceSize.width, h = clickSourceSize.height
+        let x = min(max(pointer.x - w / 2, bounds.minX), bounds.maxX - w)
+        let y = min(max(pointer.y - h / 2, bounds.minY), bounds.maxY - h)
         return .click(CGRect(x: x, y: y, width: w, height: h))
     }
 

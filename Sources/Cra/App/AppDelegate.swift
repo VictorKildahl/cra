@@ -1253,14 +1253,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Arc's Peek: a Little Window over `parent` that closes when a click lands past it.
     /// One per tab (#242): a Peek another tab left waiting stays.
-    func openPeek(url: String, over parent: MainWindowController, fromTab tabID: UUID? = nil) {
+    /// `reopenedAt`: ⇧⌘T brought it back, the pointer there (screen coordinates, #944).
+    func openPeek(url: String, over parent: MainWindowController, fromTab tabID: UUID? = nil, reopenedAt: NSPoint? = nil) {
         for p in littleWindows where p.peekParent === parent && (!p.isParked || p.peekSourceTab == tabID) { p.closeWindow() }
         let w = LittleWindowController(app: self, url: url, peekOver: parent, fromTab: tabID)
         littleWindows.append(w)
         // Arc badges the tab the Peek came from with the peeked page's favicon (modalIcon), also
         // while the Peek waits on it.
         if let tabID { parent.sidebarUI.peekBadges[tabID] = .init(iconKey: FaviconKey.sectionKey(for: url)) }
-        w.showAsPeek(fromTab: tabID)
+        w.showAsPeek(fromTab: tabID, reopenedAt: reopenedAt)
     }
 
     func removeLittleWindow(_ w: LittleWindowController) {
@@ -3144,6 +3145,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("peek close \(label): \(peek.peekCloseReadout())")
                 return
             }
+            // peekSwipe=<label>&fingers=right|left[&points=n][&begin=0][&lift=0]: two fingers across the page around the
+            // front window's Peek, `n` points (default 100) in 10 pt steps, touching down first and letting go at the end
+            // unless told not to; then the swipe's readout (#944). peekSwipeLook=<label>: the readout alone.
+            if let label = dict["peekSwipe"] ?? dict["peekSwipeLook"] {
+                guard let peek = littleWindows.first(where: { $0.isPeek && !$0.isParked && $0.peekParent === main }) else {
+                    CraLog.note("peek swipe \(label): no Peek"); return
+                }
+                if dict["peekSwipe"] != nil {
+                    peek.debugSwipe(label, fingersRight: dict["fingers"] != "left", points: dict["points"].flatMap(Double.init).map { CGFloat($0) } ?? 100,
+                                    begin: dict["begin"] != "0", lift: dict["lift"] != "0")
+                } else {
+                    CraLog.note("peek swipe \(label): \(peek.swipeReadout())")
+                }
+                return
+            }
+            // peekReopen=<label>&x=&y=: ⇧⌘T in the front window with the pointer at x, y (fractions of the window, y
+            // down), as the key does with the mouse's own (#944).
+            if dict["peekReopen"] != nil, let w = main.window {
+                let x = dict["x"].flatMap(Double.init) ?? 0.5, y = dict["y"].flatMap(Double.init) ?? 0.5
+                reopenClosedTab(pointer: NSPoint(x: w.frame.minX + x * w.frame.width, y: w.frame.maxY - y * w.frame.height))
+                return
+            }
             // peeks=<label>: each window's Peeks, on screen or waiting on their tab, and their pages (#242).
             if let label = dict["peeks"] {
                 for m in mainWindows { NSLog("Cra peeks %@: %@", label, m.peeksShown()) }
@@ -4668,6 +4691,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return false
     }
 
+    /// Arc: ⇧⌘T brings back the tab closed last, whether pinned, archived or a closed Peek. A Peek grows from the
+    /// pointer (`pointer`, screen coordinates; the mouse's own unless a test gives one) and closes back into it (#944).
+    func reopenClosedTab(pointer: NSPoint? = nil) {
+        guard !main.isIncognito else { return }  // incognito tabs leave nothing to restore
+        let peek = main.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
+        let outcome = store.reopenLastClosed(in: main.windowID, peek: peek)
+        if case .peek(let url, let tabID)? = outcome {
+            main.closedPeek = nil
+            if let tabID, store.item(tabID) != nil { store.selectTab(tabID, window: main.windowID) }
+            openPeek(url: url, over: main, fromTab: tabID, reopenedAt: pointer ?? NSEvent.mouseLocation)
+        }
+    }
+
     /// Arc: ⌘Z brings back the tab you closed last (closing registers an undo, GitHub #21), undoes
     /// the last Tidy, or puts back a favorite taken off with Remove Favorite (#806), unless the keyboard
     /// is in something with text to undo: a text field, or an editable element in a page (Chromium's
@@ -4785,16 +4821,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             case .window: main.window?.performClose(nil)
             }
         case "closeWindow": main.window?.performClose(nil)
-        case "reopenClosedTab":
-            guard !main.isIncognito else { break }  // incognito tabs leave nothing to restore
-            // Arc: ⇧⌘T brings back the tab closed last, whether pinned, archived or a closed Peek.
-            let peek = main.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
-            let outcome = store.reopenLastClosed(in: main.windowID, peek: peek)
-            if case .peek(let url, let tabID)? = outcome {
-                main.closedPeek = nil
-                if let tabID, store.item(tabID) != nil { store.selectTab(tabID, window: main.windowID) }
-                openPeek(url: url, over: main, fromTab: tabID)
-            }
+        case "reopenClosedTab": reopenClosedTab()
         case "copyURL":
             // Arc: "Copy the current tab's URL without trackers"; with tabs picked in the sidebar,
             // every picked tab's, one per line ("Copied item links", #322).

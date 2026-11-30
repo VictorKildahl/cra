@@ -568,6 +568,13 @@ intensity slider dragged end to end (CraCore `SpaceStyleControls`; the app's `Wa
   (Arc 1.171). Cra: CraCore `PeekAddress`; scenarios peek-sidebar-address and peek-card-bar-with-toolbar.
   Cra's own: #493's "Hide the Peek toolbar until you need it" keeps a bar that slides in either way, and
   while the field shows a Peek it offers only Copy Link (pins and the Site Control Center are the tab's).
+- Swipe to dismiss a Peek (GitHub #944, measured from the reporter's recording of Arc, 30 Nov 2026): two
+  fingers to the right over the page around the card shrink it (to 97.2 %) and slide it right over its
+  buttons, which move left; back left past the start it grows (to 103.6 %). Let go far enough right and it
+  closes into its link from there; otherwise it settles back in 0.19 s. A swipe that starts left does
+  nothing. ⇧⌘T bringing back a Peek grows it from the pointer and closes it back there, shrinking. Cra:
+  CraCore `PeekSwipe`, `PeekLayout.reopenOrigin`; scenarios peek-swipe-dismiss and peek-reopen-from-pointer.
+  The finger travel for the whole shrink (100 pt) and the close (60 pt) aren't in a recording.
 - Media grid: in a 305 pt column the tiles are 132 pt, 12 pt from the left, 16 pt apart, rows 8 pt
   apart; a video has a white ▶ over its picture.
 - Downloads and Archived Tabs: a "Filter" pill (73 × 36 pt) beside the search opens a panel in its
