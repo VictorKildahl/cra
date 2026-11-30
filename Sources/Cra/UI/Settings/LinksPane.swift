@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Arc's Links tab (Arc 1.172.2, GitHub #372): a picture band, a line on Little Windows and the switches that open
-/// one, a rule, a line on Peek and its switches, a rule, and "Choose where links open" with Air Traffic Control….
+/// one, a rule, a line on Peek and its switches, a rule, and "Choose where links open" with Air Traffic Control…. Cra
+/// puts Air Traffic Control first, under the picture band.
 /// Cra adds "Peek in every tab" to the Peek card and a last card for what "Open Link in New Tab" does. Every switch has
 /// a picture of what it does, as the Tabs section's do (Victor, 30 Nov 2026; Pictures/LinksPictures.swift).
 struct LinksPane: View {
@@ -14,8 +15,21 @@ struct LinksPane: View {
             VStack(alignment: .leading, spacing: 0) {
                 LinksHero()
                 VStack(alignment: .leading, spacing: 0) {
+                    // Air Traffic Control first (Victor, 30 Nov 2026; Arc has it last).
+                    SettingsCard {
+                        SettingsCardRow {
+                            Text("Choose where links open inside Cra.").font(.system(size: 13))
+                                .help(routesDetail)
+                        } trailing: {
+                            Button("Air Traffic Control…") { showsAirTrafficControl = true }
+                        }
+                    }
+                    .padding(.top, 20)
+
+                    SettingsRule().padding(.top, 24)
+
                     SettingsBlurb("Little Window is a smaller, simpler window. It’s perfect for quick lookups and reading funny tweets your friends send you.")
-                        .padding(.top, 20)
+                        .padding(.top, 24)
                     // Arc's Little Window switches, each with a picture of what it does (Victor, 30 Nov 2026).
                     SettingsFeatureCard {
                         // Arc: "Open Little Arc when I press ⌥⌘N in any app" (#195).
@@ -77,18 +91,6 @@ struct LinksPane: View {
                         SettingsSwitchRow("Hide the Peek toolbar until you need it",
                                           detail: "The page takes the toolbar’s room. Move the pointer to the top of the Peek and the toolbar slides in over the page. ⌘L still edits the address. With the address in the sidebar a Peek has no toolbar of its own, as in Arc, and the sidebar’s address shows the Peek; this keeps one that slides in.",
                                           isOn: $store.settings.autoHidePeekToolbar) { SettingsArt.autoHidePeekToolbar }
-                    }
-                    .padding(.top, 20)
-
-                    SettingsRule().padding(.top, 24)
-
-                    SettingsCard {
-                        SettingsCardRow {
-                            Text("Choose where links open inside Cra.").font(.system(size: 13))
-                                .help(routesDetail)
-                        } trailing: {
-                            Button("Air Traffic Control…") { showsAirTrafficControl = true }
-                        }
                     }
                     .padding(.top, 20)
 
