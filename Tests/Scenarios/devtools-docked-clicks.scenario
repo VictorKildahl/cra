@@ -16,7 +16,16 @@ wait 6
 cra://debug?activate=1
 wait 1
 cra://debug?devToolsShown=open
-expect-log tab devtools open: windows=0 open=1 drawn=1 docked=1 side=right hits=1,1,1 focus=page key=main shellDock=0 chromeKeyable=0
+# Opened, DevTools have the keys, as in Arc 1.174.3 (offline copy, ⌥⌘I, 30 Nov 2026: the keyboard on a row of the
+# Elements panel's DOM tree) and Chrome: the frontend's bringToFront gives them the keys (#778). This line said
+# focus=page before #778; a screen-only scenario, it hadn't run since.
+expect-log tab devtools open: windows=0 open=1 drawn=1 docked=1 side=right hits=1,1,1 focus=devtools key=main shellDock=0 chromeKeyable=0
+
+# A click on the page gives it the keys.
+cra://debug?clickAt=420,400
+wait 1
+cra://debug?devToolsShown=page
+expect-log tab devtools page: windows=0 open=1 drawn=1 docked=1 side=right hits=1,1,1 focus=page key=main shellDock=0 chromeKeyable=0
 
 # One click into DevTools: they have the keys, and Cra's window is still key.
 cra://debug?devtoolsClick=1
