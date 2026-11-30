@@ -686,6 +686,31 @@ struct MobileTabsTests {
         #expect(alone.previousTab == nil)
     }
 
+    /// A pinned site picked in the new tab drawer switches to the open tab showing it, unless that is the page on
+    /// screen, which gets a new tab (asked for on 30 Nov 2026).
+    @Test func aPinnedSiteSwitchesToTheOpenTabShowingItButNotToThePageOnScreen() {
+        var document = MobileTabsDocument()
+        var news = Self.tab("news", hoursAgo: 3)
+        news.url = "http://www.news.example/#top"
+        let other = Self.tab("other", hoursAgo: 2), mail = Self.tab("mail", hoursAgo: 1)
+        [news, other, mail].forEach { document.open($0) }
+        #expect(document.tabToSwitchTo(forPinned: "https://news.example", incognito: false)?.id == news.id,
+                "the scheme, www., a trailing slash and the fragment don't count")
+        #expect(document.tabToSwitchTo(forPinned: "https://news.example/today", incognito: false) == nil, "another page of the site")
+        #expect(document.tabToSwitchTo(forPinned: "https://mail.example", incognito: false) == nil, "the page on screen gets a new tab")
+        #expect(document.tabToSwitchTo(forPinned: "https://news.example", incognito: true) == nil, "a private drawer reaches only private tabs")
+
+        var again = Self.tab("news", hoursAgo: 0)
+        again.url = "https://news.example"
+        document.open(again)
+        document.walk(to: other.id, now: Self.start.addingTimeInterval(1))
+        #expect(document.tabToSwitchTo(forPinned: "https://news.example", incognito: false)?.id == again.id,
+                "of two showing it, the one picked last")
+        document.walk(to: again.id, now: Self.start.addingTimeInterval(2))
+        #expect(document.tabToSwitchTo(forPinned: "https://news.example", incognito: false) == nil,
+                "on screen, though another tab shows it too")
+    }
+
     @Test func restoringAnArchivedTabShowsIt() {
         var document = MobileTabsDocument()
         let old = Self.tab("old", hoursAgo: 50), current = Self.tab("current", hoursAgo: 0)

@@ -1317,8 +1317,16 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         }
     }
 
+    /// A pinned site goes to the open tab already showing it, unless that is the page on screen or the drawer is
+    /// editing the page's address (`MobileTabsDocument.tabToSwitchTo(forPinned:incognito:)`); otherwise it opens.
     func searchSheet(_ sheet: SearchSheet, didPickFavorite site: MobileFavorites.Site) {
-        go(site.url)
+        guard !sheetLoadsInShownTab,
+              let open = store.document.tabToSwitchTo(forPinned: site.url, incognito: incognitoSearch) else { return go(site.url) }
+        store.bringToFront(open.id)
+        guard let tab = store.selected else { return }
+        show(tab)
+        setSearching(false)
+        refreshTabStack()
     }
 
     func searchSheet(_ sheet: SearchSheet, didAskToBrowseFor row: MobileSuggestions.Row) {
@@ -1327,13 +1335,17 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         go(MobileBrowseForMe.tabAddress(query: row.text))
     }
 
+    /// The sheet's choice loads in the page on screen, its address being edited (`MobileAddressEdit`), not a new tab.
+    private var sheetLoadsInShownTab: Bool {
+        guard let page = shownPage, let tab = store.tabs.first(where: { $0.id == page.tabID }) else { return false }
+        return MobileAddressEdit.target(editing: editsShownTab, tabIsIncognito: tab.isIncognito, sheetIsIncognito: incognitoSearch) == .currentTab
+    }
+
     /// Where the sheet's choice loads: in the page on screen when its address is being edited
     /// (`MobileAddressEdit`), otherwise in a new tab, as + does. The sheet rises and fades out as it goes.
     func go(_ address: String) {
         leaveSheetRising()
-        guard let page = shownPage, let tab = store.tabs.first(where: { $0.id == page.tabID }),
-              MobileAddressEdit.target(editing: editsShownTab, tabIsIncognito: tab.isIncognito, sheetIsIncognito: incognitoSearch) == .currentTab
-        else {
+        guard sheetLoadsInShownTab, let page = shownPage else {
             open(address)
             // A new page has nothing to show until it draws. Browse for Me puts up its own loading at once.
             if MobileBrowseForMe.query(fromTabAddress: address) == nil, let page = shownPage { coverUntilDrawn(page) }

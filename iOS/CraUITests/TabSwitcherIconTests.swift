@@ -5,14 +5,6 @@ import XCTest
 final class TabSwitcherIconTests: BrowserTestCase {
     private var base: String { ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765" }
 
-    private func openTab(_ title: String) {
-        app.buttons["bar-search"].tap()
-        let field = app.textFields["search-field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText(Self.page(title) + "\n")
-        waitForPage(title)
-    }
-
     // promise: #816
     /// The titles above the cards ran into each other (#816's screenshot): every card showed its
     /// title across its whole width, under the card in front of it, so the card behind wrote over

@@ -35,6 +35,15 @@ class BrowserTestCase: XCTestCase {
 
     /// A page with `title` as its heading. No spaces in the address (typed text with a space is
     /// a search, not an address), so attributes are separated with slashes.
+    /// Opens `title`'s page (`page(_:)`) in a new tab from the search field.
+    func openTab(_ title: String) {
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText(Self.page(title) + "\n")
+        waitForPage(title)
+    }
+
     static func page(_ title: String, color: String = "white") -> String {
         "data:text/html,<meta/name=viewport/content=width=device-width><title>\(title)</title>"
             + "<body/bgcolor=\(color)><h1/style=font-family:-apple-system;padding:24px>\(title)</h1>"
@@ -944,14 +953,6 @@ final class GestureTests: BrowserTestCase {
 
     private func openSecondTab() {
         openTab("Second")
-    }
-
-    private func openTab(_ title: String) {
-        app.buttons["bar-search"].tap()
-        let field = app.textFields["search-field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText(Self.page(title) + "\n")
-        waitForPage(title)
     }
 
     /// A flick up that starts on the tab stack button.
@@ -2101,10 +2102,9 @@ final class SpacesTests: BrowserTestCase {
 }
 
 final class FavoritesTests: BrowserTestCase {
-    /// The page menu's Pin tile ("Favorite in App" on the phone) puts the page under the empty search field,
-    /// where a tap opens it.
-    func testAFavoriteShowsUnderTheEmptySearchField() {
-        // A title that is nowhere in the page, so finding it means finding the favorite's row.
+    /// On a page titled "Starred", headed "Heading", pinned with the page menu's Pin tile ("Favorite in App" on the
+    /// phone), the menu put away again. The title is nowhere in the page, so finding it means finding the favorite.
+    private func launchOnAPinnedPage() {
         launch(["-CraOpenURL", "data:text/html,<meta name=viewport content='width=device-width'><title>Starred</title><h1>Heading</h1>", "-CraSearch", "NO"])
         waitForPage("Heading")
         app.buttons["bar-menu"].tap()
@@ -2112,6 +2112,21 @@ final class FavoritesTests: BrowserTestCase {
         app.buttons["menu-tile-pin"].tap()
         XCTAssertEqual(app.buttons["menu-tile-pin"].label, "Pinned")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+    }
+
+    /// Taps the pinned page under the empty search field, and waits for it.
+    private func tapThePinnedPage() {
+        app.buttons["bar-search"].tap()
+        let pinned = app.staticTexts["Starred"].firstMatch
+        XCTAssertTrue(pinned.waitForExistence(timeout: 5))
+        pinned.tap()
+        waitForPage("Heading")
+        sleep(1)
+    }
+
+    /// The pinned page shows under the empty search field, where a tap opens it.
+    func testAFavoriteShowsUnderTheEmptySearchField() {
+        launchOnAPinnedPage()
         app.buttons["bar-search"].tap()
         XCTAssertTrue(app.textFields["search-field"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Starred"].waitForExistence(timeout: 3), "the favorite is listed under the empty field")
@@ -2119,6 +2134,23 @@ final class FavoritesTests: BrowserTestCase {
         keep("favorites")
         app.textFields["search-field"].typeText("x")
         XCTAssertFalse(app.staticTexts["Starred"].waitForExistence(timeout: 1), "typing replaces the favorites with suggestions")
+    }
+
+    /// A pinned site tapped in the new tab drawer switches to the open tab showing it, rather than opening it again;
+    /// tapped with that tab on screen, it opens in a new tab (asked for on 30 Nov 2026).
+    func testAPinnedSiteSwitchesToItsOpenTabUnlessItIsOnScreen() {
+        launchOnAPinnedPage()
+        openTab("Second")
+        // From Second: switches back to the pinned page's tab.
+        tapThePinnedPage()
+        // From that tab: opens it again in a new tab.
+        tapThePinnedPage()
+        app.buttons["bar-tabs"].tap()
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-card-'"))
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        let titles = cards.allElementsBoundByIndex.sorted { $0.frame.minX < $1.frame.minX }.map(\.label)
+        XCTAssertEqual(titles, ["Second", "Starred", "Starred"], "switched to the first, then a new tab for the one on screen")
     }
 }
 
