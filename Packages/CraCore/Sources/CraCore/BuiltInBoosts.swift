@@ -10,7 +10,7 @@ public enum BuiltInBoosts {
     public static let productName = "Cra"
 
     /// The Chrome Web Store as Arc 1.176.0 shows it: "Add to Cra" on the install button, and no "Switch
-    /// to Chrome" banner or dialog. Arc does it with its built-in component extension (`<APP_NAME> Internal
+    /// to Chrome" banner or dialog; nor Google's newer "Switch to Chrome?" popup, which Arc still shows. Arc does it with its built-in component extension (`<APP_NAME> Internal
     /// Extension` 0.0.10, its background.js: a stylesheet inserted while the page loads, and a script that
     /// renames the buttons and removes the dialogs and the Info banner, for five seconds and then as the
     /// page changes). Cra lets no extension run on the store (`ExtensionSiteAccess.cantAccess`), so the
@@ -18,7 +18,7 @@ public enum BuiltInBoosts {
     public static let webStore: Boost = {
         var b = Boost(id: UUID(uuidString: "CA000000-B005-4000-8000-000000000001")!, host: "chromewebstore.google.com",
                       name: "Add to \(productName)")
-        b.css = webStoreHidden.joined(separator: ",\n") + " { display: none !important; }"
+        b.css = (webStoreHidden + [googlesSwitchToChrome]).joined(separator: ",\n") + " { display: none !important; }"
         b.js = webStoreScript
         return b
     }()
@@ -57,6 +57,13 @@ public enum BuiltInBoosts {
         #"div[role="dialog"]:has(path[d="M11 7h2v2h-2zm0 4h2v6h-2z"])"#,
         #"div[aria-label="Info"]:has(button[aria-label*="Chrome"])"#,
     ]
+
+    /// Not in Arc: Google's newer "Switch to Chrome?" popup ("Google recommends using Chrome when using extensions and
+    /// themes.", No thanks / Yes), which came after Arc's development stopped and which Arc 1.176.0 still shows. Google's
+    /// account bar (`header#gb`) shows it in its callout, a frame from ogs.google.com/widget/callout named "callout" in
+    /// a 370 × 186 pt box under the bar (measured on the store, 30 Nov 2026); nothing of Arc's reaches into that frame.
+    /// The box goes with the frame, so nothing invisible lies over the install button.
+    static let googlesSwitchToChrome = #"div:has(> iframe[name="callout"])"#
 
     /// Arc's script, as it runs on the store, with its own names: "Chrome" becomes the product's name
     /// in each button's label (`div > button > span`), also when the store changes the label later;

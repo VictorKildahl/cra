@@ -77,6 +77,15 @@ struct BuiltInBoostsTests {
         #expect(webStore.stylesheet.hasSuffix("{ display: none !important; }"))
     }
 
+    /// Google's newer "Switch to Chrome?" popup ("Google recommends using Chrome when using extensions and themes.",
+    /// No thanks / Yes) came after Arc's development stopped, and Arc 1.176.0 still shows it. Google's account bar
+    /// shows it in its callout: `<iframe name="callout">` from ogs.google.com, in a 370 × 186 box under the bar
+    /// (measured on the store in a test copy, 30 Nov 2026), where no selector of Arc's reaches. Hiding it is a
+    /// deviation from Arc. The box goes with its frame, so nothing invisible lies over the install button.
+    @Test func theWebStoreBoostHidesGooglesSwitchToChromePopup() {
+        #expect(webStore.stylesheet.contains(#"div:has(> iframe[name="callout"])"#))
+    }
+
     #if canImport(JavaScriptCore)
     /// The store's markup as far as Arc's script reads it, in plain objects: the install button's label,
     /// the "Switch to Chrome" dialog (found by its link to google.com/chrome) and the Info banner.
