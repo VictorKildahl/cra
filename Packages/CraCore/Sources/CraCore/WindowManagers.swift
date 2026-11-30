@@ -29,4 +29,13 @@ public enum WindowManagers {
     public static func handles(_ window: Window) -> Bool {
         window.role == "AXWindow" && window.subrole == "AXStandardWindow" && window.canMove && window.canResize
     }
+
+    /// Whether a tiling window manager keeps a window of `subrole` in the workspace it opened on, hidden with it when
+    /// the user goes to another: AeroSpace 0.20.3 (`isWindowHeuristicOld` in Sources/AppBundle/model/
+    /// AxUiElementWindowType.swift, commit 6dde91ba) takes a standard window, a dialog or a floating window; anything
+    /// else is a popup it leaves on screen in every workspace. Chrome's and Brave's Picture in Picture windows are
+    /// popups there only because AeroSpace knows those apps by bundle id and goes by their window level.
+    public static func workspaceHolds(subrole: String?) -> Bool {
+        subrole == "AXStandardWindow" || subrole == "AXDialog" || subrole == "AXFloatingWindow"
+    }
 }
