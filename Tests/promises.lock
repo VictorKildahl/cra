@@ -1103,7 +1103,8 @@
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aTodayTabsLinkGoesRightBelowIt  a6bc1f337c9b
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::laterLinksGoAfterTheOnesTheSourceOpenedBefore  7589c3bf1124
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::outsideTodayThereIsNoSlot  a0bd1c2da8e9
-#532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::theSettingIsOnByDefault  964b71bb098a
+#532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::theSettingIsOffByDefault  e20d26a93b83
+#532   Tests/BrowserManagerLifecycleTests.swift::backgroundTabsBelowCurrentCase  178f219ac0cd
 #532   Tests/Scenarios/background-tabs-below-current.scenario  870f24656b87
 #533   Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::covered  5dce52db57cb
 #533   Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::pageHostWindowInFrontIsTheWindowsOwn  28fe34a47445

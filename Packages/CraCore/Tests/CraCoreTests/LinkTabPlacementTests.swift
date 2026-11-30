@@ -38,18 +38,15 @@ struct LinkTabPlacementTests {
         }
     }
 
-    /// On unless turned off, as in Arc: for new settings and for ones saved before the key existed.
-    /// Kept once off, so a settings.json that holds the old default keeps it.
+    /// Off unless turned on, for new settings and ones saved before the key existed; kept once on.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
-    func theSettingIsOnByDefault() throws {
+    func theSettingIsOffByDefault() throws {
         let old = try ModelFixtureTests.decoder.decode(AppSettings.self, from: Data("{}".utf8))
-        #expect(AppSettings().backgroundTabsBelowCurrent,
-                "a new install opens a link's background tab below its source, as Arc does")
-        #expect(old.backgroundTabsBelowCurrent, "a settings.json without the key loads it as on")
-        var off = AppSettings()
-        off.backgroundTabsBelowCurrent = false
-        let saved = try ModelFixtureTests.decoder.decode(AppSettings.self, from: ModelFixtureTests.encoder.encode(off))
-        #expect(!saved.backgroundTabsBelowCurrent, "a saved off stays off")
+        #expect(!AppSettings().backgroundTabsBelowCurrent && !old.backgroundTabsBelowCurrent)
+        var on = AppSettings()
+        on.backgroundTabsBelowCurrent = true
+        let saved = try ModelFixtureTests.decoder.decode(AppSettings.self, from: ModelFixtureTests.encoder.encode(on))
+        #expect(saved.backgroundTabsBelowCurrent)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))

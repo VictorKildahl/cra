@@ -1,4 +1,4 @@
-# Settings ▸ Links ▸ "Open background tabs below the current tab", on by default (GitHub #532): with it on, a link
+# Settings ▸ Links ▸ "Open background tabs below the current tab", off by default (GitHub #532): with it on, a link
 # ⌘-clicked or middle-clicked opens right below the tab it was clicked in, in click order, instead of at the top of
 # Today with every other new tab. The clicks go through the app's event queue, as the mouse's do; on the engine
 # these tabs come from Chromium's new pages (popupHostForURL). The slot is CraCore's (LinkTabPlacementTests).

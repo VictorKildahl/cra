@@ -4,7 +4,6 @@
   "autoArchive" : "twelveHours",
   "autoArchiveEnabled" : true,
   "autoPictureInPicture" : true,
-  "backgroundTabsBelowCurrent" : true,
   "chromeEngine" : true,
   "defaultLinkDestination" : {
     "littleWindow" : {
