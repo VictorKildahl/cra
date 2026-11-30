@@ -52,6 +52,18 @@ struct ImportedSpace {
     var favoritesList: String?
     /// What the importer left out of this space, listed after the import.
     var skipped: [ImportSkip] = []
+    /// The source profile folder the space's tabs come from, when `profile` doesn't say (Chrome's and
+    /// Dia's spaces land on Default whatever their profile): its History's typed addresses come along (#809).
+    var historyFolder: String? = nil
+
+    /// The source profile folder whose History holds what was typed in this space.
+    var historySource: String { historyFolder ?? profile?.folder ?? "Default" }
+}
+
+/// A source profile whose typed addresses an import brings (#809), and the Cra profile they go on (nil: Default).
+struct ImportHistorySource: Hashable {
+    var folder: String
+    var profile: UUID?
 }
 
 /// A Chromium profile of the source browser: its folder under `User Data` and the name it shows.
@@ -607,6 +619,8 @@ extension SidebarStore {
         var spaces = 0; var tabs = 0; var folders = 0; var archived = 0; var spaceIDs: [UUID] = []
         /// The Cra profile each source profile of an imported space landed in.
         var profiles = ImportProfileMap()
+        /// The source profiles of the imported spaces, each with the Cra profile its typed addresses go on (#809).
+        var historySources: [ImportHistorySource] = []
         /// How much of the plan is in Cra, and what was left out, a tile each.
         var report = ImportReports(tabs: 0, favorites: [], archive: 0, skipped: [])
     }
@@ -765,6 +779,8 @@ extension SidebarStore {
             } else {
                 result.profiles.folders["Default"] = "Default"
             }
+            let history = ImportHistorySource(folder: sp.historySource, profile: self.space(space.id)?.profileID)
+            if !result.historySources.contains(history) { result.historySources.append(history) }
             result.spaces += 1
             result.spaceIDs.append(space.id)
             if imported[sp.title.lowercased()] == nil { imported[sp.title.lowercased()] = space.id }
@@ -820,6 +836,29 @@ extension SidebarStore {
         }
         touchAfterImport()
         return result
+    }
+
+    /// After an import (#809): what was typed in the source browser's profiles (Chromium History's typed
+    /// counts) goes into history.json on the Cra profiles their spaces landed on, so ⌘T completes a site's
+    /// name as it did there. The Histories are read off the main thread; `done` hears how many entries changed.
+    func importTypedHistory(userData: URL, sources: [ImportHistorySource], done: (@MainActor (Int) -> Void)? = nil) {
+        // A folder name read from the other browser's files is only ever one folder under `userData`.
+        let sources = sources.filter { !$0.folder.isEmpty && !$0.folder.contains("/") && $0.folder != "." && $0.folder != ".." }
+        guard !sources.isEmpty else { done?(0); return }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let rows = sources.map { (source: $0, rows: ChromiumImporter.typedHistory(profile: userData.appendingPathComponent($0.folder, isDirectory: true))) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                var changed = 0
+                for (source, rows) in rows {
+                    let entries = ImportedTypedHistory.merging(rows, into: self.history, profile: source.profile)
+                    self.adoptHistory(entries)
+                    changed += entries.count
+                }
+                if changed > 0 { CraLog.note("import: \(changed) typed addresses into history") }
+                done?(changed)
+            }
+        }
     }
 
     /// The Cra profile a source profile becomes: one already there of the same name is reused, so

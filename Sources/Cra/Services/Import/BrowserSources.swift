@@ -22,6 +22,9 @@ struct ImportSource: Identifiable, Hashable {
 
         /// Read from a file the person picks, not from the browser's folder.
         var takesExportedFile: Bool { self == .safari || self == .bookmarksFile }
+
+        /// Its profiles keep a Chromium History under `dataDir`, whose typed addresses an import brings (#809).
+        var keepsChromiumHistory: Bool { [.arc, .dia, .yab, .ardia, .phi, .crest, .chromium].contains(self) }
     }
 
     let id: String
