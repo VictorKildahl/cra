@@ -3746,8 +3746,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // rowPoint=<id>: "row point: <x> <y>", where scenario.sh's `click row <id> move` rests the real pointer (#743).
+            // rowPoint=open: the focused space's open tab.
             if let r = dict["rowPoint"] {
-                guard let id = UUID(uuidString: r), let p = SpaceListView.debugRowPoint(id, ui: main.sidebarUI) else {
+                let row = r == "open" ? store.selectedTabID(in: store.focusedSpaceID) : UUID(uuidString: r)
+                guard let id = row, let p = SpaceListView.debugRowPoint(id, ui: main.sidebarUI) else {
                     CraLog.note("row point: none"); return
                 }
                 CraLog.note("row point: \(Int(p.x)) \(Int(p.y))")
@@ -4086,6 +4088,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 let r = SidebarListScrollView.debugRoutes
                 CraLog.note("spaces strip swipe \(label): own=\(r.own) up=\(r.up) moved=\(Int(strip.contentView.bounds.origin.x - before))")
+                return
+            }
+            // spaceNamePoint=1: "space name point: <x> <y>", the middle of the focused space's name on screen (top-left
+            // screen points, as rowPoint), where a real drag lets a tab go (#1014).
+            if dict["spaceNamePoint"] != nil {
+                let sid = store.focusedSpaceID
+                func headers(_ v: NSView) -> [SpaceHeaderView] { ((v as? SpaceHeaderView).map { [$0] } ?? []) + v.subviews.flatMap(headers) }
+                guard let header = main.window?.contentView.map(headers)?.first(where: { $0.spaceID == sid && $0.window != nil && !$0.isHidden }),
+                      let w = header.window, let screen = w.screen ?? NSScreen.screens.first else { CraLog.note("space name point: none"); return }
+                let r = w.convertToScreen(header.convert(header.bounds, to: nil))
+                let top = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
+                CraLog.note("space name point: \(Int(r.midX)) \(Int(top - r.midY))")
+                return
+            }
+            // dropOnSpaceName=1: the open tab let go on the focused space's name, as a drag there does (#1014): the
+            // header's own decision and drop, without the drag session.
+            if dict["dropOnSpaceName"] != nil {
+                let sid = store.focusedSpaceID
+                func headers(_ v: NSView) -> [SpaceHeaderView] { ((v as? SpaceHeaderView).map { [$0] } ?? []) + v.subviews.flatMap(headers) }
+                let header = main.window?.contentView.map(headers)?.first { $0.spaceID == sid && $0.window != nil && !$0.isHidden }
+                let open = store.selectedTabID(in: sid)
+                let rows = open.flatMap { header?.dropRows(for: $0) }
+                if let rows { header?.pinDropped(rows) } else { CraLog.note("space name drop: refused") }
+                if let space = store.space(sid) {
+                    CraLog.note("space name drop: open pinned=\(open.map(store.isPinned) == true ? 1 : 0) listed=\(store.listedPinnedItems(in: space).count)")
+                }
                 return
             }
             // collapsePinned=1 collapses the focused space's pinned tabs, 0 expands them (a header click).

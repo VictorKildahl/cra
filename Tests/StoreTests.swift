@@ -160,6 +160,7 @@ enum StoreTests {
         tabsMenuCountsStopEarly()
         allFoldersExpanded()
         dropIntoFolderGoesOnTop()
+        dropOnCollapsedSpaceNamePins()
         revealInSidebar()
         oneWindowAtLaunch()
         openLinkInSplit()
@@ -7715,6 +7716,40 @@ enum StoreTests {
         store.setAllFoldersExpanded(true, inSpace: sid)
         expect(store.isExpanded(outer.id) && store.isExpanded(inner.id), "and they all open again")
         expect(!store.isExpanded(elsewhere.id), "another space's folders stay as they were")
+    }
+
+    // promise: #1014
+    /// With the pinned tabs collapsed into the space's name, a Today tab dropped on the name joins the pinned tabs, at
+    /// the end, as Pin Tab puts it; picked tabs go in together, in their order, a split once. The section stays
+    /// collapsed, and the open tab, now pinned, stays in sight under the name.
+    @MainActor
+    private static func dropOnCollapsedSpaceNamePins() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Pins", emoji: "📌").id
+        let space = { store.space(sid)! }
+        for p in ["p1", "p2"] { _ = store.createTab(url: "https://example.com/\(p)", in: sid, select: false, parent: space().pinnedContainerID) }
+        let open = store.createTab(url: "https://example.com/open", in: sid, select: true).id
+        let a = store.createTab(url: "https://example.com/a", in: sid, select: false).id
+        let b = store.createTab(url: "https://example.com/b", in: sid, select: false).id
+        let c = store.createTab(url: "https://example.com/c", in: sid, select: false).id
+        store.togglePinnedCollapsed(sid)
+        let pinnedIDs = { store.children(of: space().pinnedContainerID).map(\.id) }
+        let pinned = pinnedIDs()
+
+        store.pinDropped([open], in: sid)
+        expect(pinnedIDs() == pinned + [open], "a Today tab dropped on the collapsed name is pinned last (#1014)")
+        expect(store.isPinnedCollapsed(sid), "the pinned tabs stay collapsed")
+        expect(store.listedPinnedItems(in: space()).map(\.id) == [open], "and the open tab, now pinned, stays in sight")
+
+        guard let split = store.createSplit(with: [b, c]) else { return expect(false, "a split of b and c") }
+        store.pinDropped([a, b, c], in: sid)
+        expect(pinnedIDs() == pinned + [open, a, split.id], "picked tabs pin together in order, a split once")
+        expect(!store.children(of: space().todayContainerID).contains { [a, split.id].contains($0.id) }, "and leave Today")
+
+        let other = store.createSpace(title: "Other", emoji: "🧭").id
+        let stranger = store.createTab(url: "https://example.com/s", in: other, select: false).id
+        store.pinDropped([stranger], in: sid)
+        expect(store.spaceID(ofItem: stranger) == other && !store.isPinned(stranger), "another space's tab isn't taken")
     }
 
     // promise: #266

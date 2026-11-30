@@ -119,7 +119,7 @@ enum BlankHeader {
 }
 
 final class SpaceHeaderView: NSView, NSTextFieldDelegate {
-    private let spaceID: UUID
+    let spaceID: UUID
     private let store: SidebarStore
     private let ui: SidebarUIState
     private let actions: SidebarActions
@@ -149,6 +149,9 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     private var hovering = false { didSet { if hovering != oldValue { refresh() } } }
     /// Arc keeps the hover look while the space menu is open.
     private var menuOpen = false { didSet { if menuOpen != oldValue { refresh() } } }
+    /// A Today tab is dragged over the name of a collapsed pinned section: the header takes the hover fill, and the tab
+    /// let go here is pinned (#1014, CollapsedPinnedDrop).
+    private var dropTargeted = false { didSet { if dropTargeted != oldValue { refresh() } } }
     private var collapsed = false
     private var colors = SidebarColors()
     private var syncQueued = false
@@ -176,6 +179,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         moveToPill.layer?.cornerRadius = 8
         moveToPill.isHidden = true
         for v in [emoji, symbol, title, chevronBox, more, done, moveToPill, moveTo] { addSubview(v) }
+        registerForDraggedTypes([.craSidebarItem])
         sync()
     }
 
@@ -253,7 +257,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     }
 
     private func refresh() {
-        let lit = hovering || menuOpen || renameField != nil
+        let lit = hovering || menuOpen || renameField != nil || dropTargeted
         title.textColor = colors.sectionTitle
         done.textColor = colors.textTertiary
         chevron.contentTintColor = colors.textSecondary
@@ -324,6 +328,46 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         let tw = min(ceil(title.attributedStringValue.size().width), max(0, end - x))
         title.frame = NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: tw + 2 * SidebarText.inset, height: th)
         renameField?.frame = NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: max(0, end - x) + 2 * SidebarText.inset, height: th)
+    }
+
+    // MARK: Drop on the name (#1014)
+
+    /// The rows a drag of `id` pins when let go on this name, or nil when the name doesn't take it: the pinned tabs
+    /// collapsed, and a Today tab (with the other picks) of this space dragged (CollapsedPinnedDrop).
+    func dropRows(for id: UUID) -> [UUID]? {
+        let section: CollapsedPinnedDrop.Section? = store.item(id) == nil ? nil
+            : store.isFavorite(id) ? .favorites : store.isPinned(id) ? .pinned : .today
+        guard CollapsedPinnedDrop.accepts(pinnedCollapsed: collapsed, blankWindow: blank, dragged: section,
+                                          sameSpace: store.spaceID(ofItem: id) == spaceID) else { return nil }
+        return ui.group(for: id, in: store)
+    }
+
+    /// Pins the dropped rows; the section stays collapsed.
+    func pinDropped(_ rows: [UUID]) {
+        store.pinDropped(rows, in: spaceID)
+        CraLog.note("space name drop: pinned \(rows.count), collapsed=\(store.isPinnedCollapsed(spaceID) ? 1 : 0)")
+    }
+
+    private func dropRows(_ info: NSDraggingInfo) -> [UUID]? {
+        guard let data = info.draggingPasteboard.data(forType: .craSidebarItem),
+              let id = (try? JSONDecoder().decode(SidebarDragItem.self, from: data))?.id else { return nil }
+        return dropRows(for: id)
+    }
+
+    private func dropOperation(_ info: NSDraggingInfo) -> NSDragOperation {
+        dropTargeted = dropRows(info) != nil
+        return dropTargeted ? .move : []
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { dropOperation(sender) }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { dropOperation(sender) }
+    override func draggingExited(_ sender: NSDraggingInfo?) { dropTargeted = false }
+    override func draggingEnded(_ sender: NSDraggingInfo) { dropTargeted = false }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        dropTargeted = false
+        guard let rows = dropRows(sender) else { return false }
+        pinDropped(rows)
+        return true
     }
 
     /// The icon's 26 pt box: Change Space Icon… points its popover at it.

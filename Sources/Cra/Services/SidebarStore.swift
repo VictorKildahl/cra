@@ -1392,6 +1392,16 @@ final class SidebarStore {
         if peeks != _prefs.peekedFolders { prefs.peekedFolders = peeks }
     }
 
+    /// Tabs let go on a space's name while its pinned tabs are collapsed join them, at the end as Pin Tab puts one, in
+    /// their order, a pane as its whole split (#1014, CollapsedPinnedDrop). Only the space's own Today rows move; the
+    /// section stays collapsed and keeps the open tab in sight.
+    func pinDropped(_ ids: [UUID], in sid: UUID) {
+        guard let space = spaces[sid] else { return }
+        let rows = CollapsedPinnedDrop.rows(ids.map { splitContaining($0)?.id ?? $0 })
+            .filter { rootContainer(of: $0) == .today(spaceID: sid) }
+        moveItems(rows, to: space.pinnedContainerID, index: nil)
+    }
+
     private func rootContainerKind(_ id: UUID) -> ContainerKind? { rootContainer(of: id) }
 
     // MARK: Split view (Arc: SidebarSplitViewData + WindowAction.SplitViewAction)
