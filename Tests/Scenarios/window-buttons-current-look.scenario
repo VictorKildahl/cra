@@ -1,4 +1,5 @@
 # promise: #876
+# promise: #950
 # The browser window's traffic lights are the ones this macOS draws for its own apps: the glass buttons, 23 pt apart,
 # on macOS 26 and later. AppKit picks them by the SDK Cra's binary records, and 0.1.59 (built with Xcode 27.2's
 # `swift build`) recorded SDK 14.0, so on macOS 26 it got macOS 14's flat, smaller buttons 20 pt apart (GitHub #876).

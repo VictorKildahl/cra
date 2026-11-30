@@ -2096,6 +2096,7 @@
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::googleAIModeHasNoBrowseSwitch  078b9e4aaac0
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::thePageHasScrollRoomForTheKeyboard  f2bd40077b2b
 #949   iOS/CraUITests/PageKeyboardTests.swift::testAnAppShellsComposerStaysAboveTheKeyboard  d40bfeee0f42
+#950   Tests/Scenarios/window-buttons-current-look.scenario  a1a9df7f30f0
 #951   Tests/Scenarios/page-dialog-split.scenario  76042b78025a
 #951   Tests/Scenarios/page-dialogs.scenario  a5ce52f7c9c6
 #952   Packages/CraCore/Tests/CraCoreTests/MobileAppIconAssetsTests.swift::theAppsOwnIconIsTheMacsIconComposerFile  c7761351d102
