@@ -25,6 +25,35 @@ struct MediaLibraryTests {
         #expect(MediaLibrary.shown(files, query: " SCREEN ").map(\.name) == ["Screenshot 1.png"])
     }
 
+    /// What a scan keeps, fed one file at a time.
+    static func scanned(_ files: [MediaLibrary.File], query: String = "", hidden: Set<String> = [], limit: Int = 500) -> [MediaLibrary.File] {
+        var newest = MediaLibrary.Newest(query: query, hidden: hidden, limit: limit)
+        for f in files where newest.wants(f.path) { newest.add(f) }
+        return newest.files
+    }
+
+    /// A Downloads folder of thousands of pictures (30 Nov 2026): a search finds one older than the newest 500 too.
+    @Test func aSearchFindsAPictureOlderThanTheNewest500() {
+        let many = (0..<600).map { Self.file("/dl/IMG_\($0).png", Double($0)) }
+        let old = Self.file("/dl/passport scan.jpg", 10_000)
+        #expect(Self.scanned(many + [old], query: "passport").map(\.name) == ["passport scan.jpg"])
+    }
+
+    /// Hiding one of the newest 500 lets the next one in.
+    @Test func aHiddenFileMakesRoomForTheNext() {
+        let files = (0..<4).map { Self.file("/d/\($0).png", Double($0)) }
+        #expect(Self.scanned(files, hidden: ["/d/0.png"], limit: 3).map(\.name) == ["1.png", "2.png", "3.png"])
+    }
+
+    /// With no query it keeps what `shown` keeps, in its order: newest first, ties by path, each path once, media only.
+    @Test func theScanKeepsWhatShownKeeps() {
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let files = (0..<50).map { MediaLibrary.File(path: "/d/\(($0 * 37) % 50).\($0 % 3 == 0 ? "txt" : "png")", date: date.addingTimeInterval(Double($0 % 7))) }
+        let twice = files + files.prefix(10)
+        #expect(Self.scanned(twice, limit: 20) == MediaLibrary.shown(twice, query: "", limit: 20))
+        #expect(Self.scanned(twice, query: "1", limit: 5) == MediaLibrary.shown(twice, query: "1", limit: 5))
+    }
+
     @Test func twoToARow() {
         let files = (0..<5).map { Self.file("/d/\($0).png", Double($0)) }
         #expect(MediaLibrary.rows(files).map(\.count) == [2, 2, 1])
