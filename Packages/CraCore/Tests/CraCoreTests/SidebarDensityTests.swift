@@ -51,3 +51,119 @@ import Testing
                 "a drop 40 pt down lands in compact's second row, Arc's first")
     }
 }
+
+/// Settings ▸ Tabs ▸ Tab height and Text size (Discussions #637 and SherpaScott on Discord, 30 Nov 2026): two
+/// sliders in whole points that end at Arc's row and title, replacing the Compact tabs switch.
+@Suite struct TabSizeTests {
+    /// Arc's 40 pt row and 14 pt title by default, and an older settings.json without the keys loads Arc's.
+    @Test func arcByDefault() throws {
+        #expect(AppSettings().tabSize == .arc)
+        #expect(TabSize.arc.rowHeight == 40 && TabSize.arc.textSize == 14 && TabSize.arc.rowCorner == 10 && TabSize.arc.tileHeight == 47)
+        let s = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(s.tabHeight == 40 && s.tabTextSize == 14 && s.sidebarDensity == .arc)
+        #expect(UsageStats.unreportedSettings.isSuperset(of: ["tabHeight", "tabTextSize"]))
+    }
+
+    /// Cra 0.1.60's Compact tabs switch loads as a 32 pt Tab height, so nobody's sidebar changes on update.
+    @Test func compactSwitchLoadsAs32() throws {
+        let s = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"sidebarDensity":"compact"}"#.utf8))
+        #expect(s.tabHeight == 32 && s.tabTextSize == 14)
+        #expect(s.tabSize.rowHeight == SidebarDensity.compact.rowHeight && s.tabSize.rowCorner == 8 && s.tabSize.tileHeight == 36,
+                "the same rows and tiles the switch drew")
+        let saved = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"sidebarDensity":"compact","tabHeight":38}"#.utf8))
+        #expect(saved.tabHeight == 38, "a saved height wins over the old switch")
+    }
+
+    /// Saved and read back; the old switch is written in step, so an older Cra keeps close rows for any lower
+    /// height and Arc's at 40.
+    @Test func savedAndReadBackWithTheOldSwitch() throws {
+        var s = AppSettings()
+        s.tabHeight = 30
+        s.tabTextSize = 12
+        #expect(s.sidebarDensity == .compact)
+        let data = try JSONEncoder().encode(s)
+        let back = try JSONDecoder().decode(AppSettings.self, from: data)
+        #expect(back.tabHeight == 30 && back.tabTextSize == 12 && back.sidebarDensity == .compact)
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(json["sidebarDensity"] as? String == "compact", "what Cra 0.1.60 reads")
+        s.tabHeight = 40
+        #expect(s.sidebarDensity == .arc)
+        s.tabHeight = 39
+        #expect(s.sidebarDensity == .compact)
+        let unreadable = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"tabHeight":"tall","tabTextSize":true,"translucentSidebar":true}"#.utf8))
+        #expect(unreadable.tabSize == .arc && unreadable.translucentSidebar, "an unreadable value is Arc's and the file still loads")
+    }
+
+    /// A stored value outside a slider draws as the nearest one, in whole points.
+    @Test(arguments: [(-5.0, 28.0), (27.4, 28), (33.6, 34), (40, 40), (90, 40), (.nan, 40), (.infinity, 40)])
+    func heightClamps(stored: Double, drawn: Double) {
+        #expect(TabSize.clampedHeight(stored) == drawn)
+        #expect(TabSize(height: stored).rowHeight == CGFloat(drawn))
+    }
+
+    @Test(arguments: [(0.0, 11.0), (10.6, 11), (12.4, 12), (13, 13), (20, 14), (.nan, 14)])
+    func textClamps(stored: Double, drawn: Double) {
+        #expect(TabSize.clampedText(stored) == drawn)
+        #expect(TabSize(text: stored).textSize == CGFloat(drawn))
+    }
+
+    /// The corner and favorite tiles follow the height: Arc's at 40, the switch's at 32, never a tile lower than
+    /// a favicon with room round it.
+    @Test func cornerAndTilesFollowTheHeight() {
+        let at = { (h: Double) in TabSize(height: h) }
+        #expect(at(40).rowCorner == 10 && at(32).rowCorner == 8 && at(28).rowCorner == 7)
+        #expect(at(40).tileHeight == 47 && at(32).tileHeight == 36 && at(28).tileHeight == 31)
+        for h in stride(from: 28.0, through: 40, by: 1) {
+            let s = at(h)
+            #expect(s.tileHeight >= 16 + 2 * 6 && s.rowCorner * 2 < s.rowHeight)
+            #expect(h == 28 || s.tileHeight >= at(h - 1).tileHeight, "taller rows never make shorter tiles")
+        }
+        #expect(FavoritesLayout(count: 6, width: 312, size: at(28)).frame(at: 4).height == 31)
+        #expect(FavoritesLayout(count: 6, width: 312, size: at(28)).columns == FavoritesLayout(count: 6, width: 312).columns)
+    }
+
+    /// Every pair fits: the largest title's line and the favicon both stand inside the lowest row.
+    @Test func everyPairFits() {
+        let line = 14.0 * 1.2  // San Francisco's line at 14 pt, ascender less descender, about 16.7 pt
+        #expect(TabSize.heightRange.lowerBound >= line + 2 * 4)
+        #expect(TabSize.heightRange.lowerBound >= 16 + 2 * 6)
+        #expect(TabSize.heightRange.upperBound == TabSize.arcHeight && TabSize.textRange.upperBound == TabSize.arcText,
+                "each slider ends at Arc's")
+    }
+}
+
+/// Settings ▸ Tabs ▸ Space header (SherpaScott on Discord, 30 Nov 2026): off, the header goes with any number of
+/// spaces and the space icons stay; Arc's single-space mode keeps hiding both with one space.
+@Suite struct SpaceHeaderVisibilityTests {
+    @Test func onByDefaultAndUnreported() throws {
+        #expect(AppSettings().showSpaceHeader)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).showSpaceHeader)
+        var s = AppSettings()
+        s.showSpaceHeader = false
+        #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)).showSpaceHeader == false)
+        #expect(UsageStats.unreportedSettings.contains("showSpaceHeader"))
+        let v = SpaceHeaderVisibility(AppSettings(), spaceCount: 3)
+        #expect(!v.hidesHeader(standalone: false) && !v.hidesSpaceIcons(standalone: false))
+    }
+
+    @Test func offHidesTheHeaderButNotTheIcons() {
+        for count in [1, 2, 5] {
+            let v = SpaceHeaderVisibility(showSpaceHeader: false, showOnSingleSpace: true, spaceCount: count)
+            #expect(v.hidesHeader(standalone: false), "hidden with \(count) spaces")
+            #expect(!v.hidesSpaceIcons(standalone: false), "the icons change space, so they stay")
+            #expect(!v.hidesHeader(standalone: true), "a Blank Window keeps its header")
+            #expect(v.showAction == .showSpaceHeader)
+        }
+    }
+
+    /// Arc's single-space mode, unchanged: one space hides the header and the lone icon, two spaces show both.
+    @Test func arcsSingleSpaceModeUnchanged() {
+        let one = SpaceHeaderVisibility(showSpaceHeader: true, showOnSingleSpace: false, spaceCount: 1)
+        #expect(one.hidesHeader(standalone: false) && one.hidesSpaceIcons(standalone: false) && one.showAction == .showOnSingleSpace)
+        #expect(!one.hidesHeader(standalone: true) && !one.hidesSpaceIcons(standalone: true))
+        let two = SpaceHeaderVisibility(showSpaceHeader: true, showOnSingleSpace: false, spaceCount: 2)
+        #expect(!two.hidesHeader(standalone: false) && !two.hidesSpaceIcons(standalone: false))
+        let both = SpaceHeaderVisibility(showSpaceHeader: false, showOnSingleSpace: false, spaceCount: 1)
+        #expect(both.hidesHeader(standalone: false) && both.hidesSpaceIcons(standalone: false))
+    }
+}

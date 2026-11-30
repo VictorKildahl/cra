@@ -1,0 +1,38 @@
+# promise: #811
+# A tab manager's memory saver (VertiTab) discards tabs it thinks are idle with chrome.tabs.discard, and skips the
+# active one. Every page Cra shows is a tab of the profile's never-shown window, and only the focused one is the
+# active tab, so a Little Window left open beside the main window was discarded: its renderer ended, nothing loaded
+# it again, and the window stayed white. Cra now refuses an extension's discard of a page on screen, as Chrome never
+# has a shown tab that isn't its window's active one. A hidden tab still discards, as in Chrome.
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"defaultLinkDestination":{"littleWindow":{}}}
+budget rss=1100 stalls50=40
+cra://debug?installExtension=${FIXTURES}/TabsQueryExtension
+relaunch
+cra://open?url=${ORIGIN}/extension-context.html?n=hidden
+wait 2
+cra://open?url=${ORIGIN}/extension-context.html?n=main
+wait 2
+cra://debug?externalURL=${ORIGIN}/extension-context.html?n=little
+wait 3
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"window.kept='little kept'","returnByValue":true}
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"discardTab('little')","awaitPromise":true,"returnByValue":true}
+expect-log "value":"discard little: refused
+reject-log "value":"discard little: discarded"
+wait 2
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"String(window.kept)","returnByValue":true}
+expect-log "value":"little kept"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"discardTab('main')","awaitPromise":true,"returnByValue":true}
+expect-log "value":"discard main: refused
+cra://debug?cdp=Runtime.evaluate&params={"expression":"discardTab('hidden')","awaitPromise":true,"returnByValue":true}
+expect-log "value":"discard hidden: discarded"
+expect-log page process ended \(normal exit\)
+cra://action/closeLittleWindows
+wait 1
+cra://action/previousTab
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'shown '+new URL(location).searchParams.get('n')+' '+document.readyState","returnByValue":true}
+expect-log "value":"shown hidden complete"
+cra://debug?removeExtension=${TABS_QUERY_EXTENSION_ID}
+wait 1
+reject-log fault:

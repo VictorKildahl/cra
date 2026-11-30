@@ -537,8 +537,21 @@ final class SidebarStore {
         return ":root { " + ArcThemeData.declarations(palette: ArcThemeData.palette(theme: theme, dark: dark), gradient: theme.colors) + " }"
     }
 
+    /// The space's header at the top of its list is hidden (SpaceHeaderVisibility): Settings ▸ Tabs ▸ Space header
+    /// off, or Arc's single-space mode.
     func hidesSpaceHeader(_ id: UUID) -> Bool {
-        !settings.showSpaceHeaderOnSingleSpace && spaceOrder.count == 1 && !isStandalone(space: id)
+        SpaceHeaderVisibility(settings, spaceCount: spaceOrder.count).hidesHeader(standalone: isStandalone(space: id))
+    }
+    /// The space icons at the bottom of the sidebar are hidden: only Arc's single-space mode drops them.
+    func hidesSpaceIcons(_ id: UUID) -> Bool {
+        SpaceHeaderVisibility(settings, spaceCount: spaceOrder.count).hidesSpaceIcons(standalone: isStandalone(space: id))
+    }
+    /// "Show Space Header" on the tab list's menu, with the header hidden.
+    func showSpaceHeader() {
+        switch SpaceHeaderVisibility(settings, spaceCount: spaceOrder.count).showAction {
+        case .showSpaceHeader: settings.showSpaceHeader = true
+        case .showOnSingleSpace: settings.showSpaceHeaderOnSingleSpace = true
+        }
     }
     func focusedSpaceID(window id: UUID?) -> UUID {
         window(id).focusedSpaceID.flatMap { spaces[$0] != nil ? $0 : nil } ?? spaceOrder.first!
@@ -1043,10 +1056,12 @@ final class SidebarStore {
 
     /// A Little Window closed: its page goes to the Library like a closed tab
     /// (Arc archives Little Arcs with source `littleArc`). It never had a
-    /// sidebar slot, so `sourceSpaceID` is nil and restore uses the focused space.
-    func archiveLittleWindowPage(url: String, title: String) {
+    /// sidebar slot, so `sourceSpaceID` is nil and restore uses the focused space. `profile` (nil: Default) is the one
+    /// its page was on: the command bar suggests it there only (#1019).
+    func archiveLittleWindowPage(url: String, title: String, profile: UUID?) {
         let it = SidebarItem.tab(url, title: title, parent: nil)
-        archive.insert(ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: nil, wasPinned: false, item: it, fromLittleWindow: true), at: 0)
+        archive.insert(ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: nil, wasPinned: false, item: it, fromLittleWindow: true,
+                                    sourceProfile: CommandBarProfileScope.key(profile)), at: 0)
         if ArchiveLimit.overflow(archive.count) > 0 { archive.removeLast(ArchiveLimit.overflow(archive.count)) }
         touch()
     }
@@ -1658,6 +1673,16 @@ final class SidebarStore {
     func unpinTab(_ id: UUID) {
         guard let sid = spaceID(ofItem: id), let space = spaces[sid] else { return }
         moveItem(id, to: space.todayContainerID, index: 0)
+    }
+
+    /// ⌘D on `open` with `picks` (sidebar order, `open` among them) picked: every pick goes the way `open` goes, a pane
+    /// with its whole split, and they keep their order (PickedTabsPin, #1018).
+    func togglePinned(_ picks: [UUID], following open: UUID) {
+        var seen = Set<UUID>()
+        let ids = picks.map { splitContaining($0)?.id ?? $0 }.filter { seen.insert($0).inserted }
+        let openID = splitContaining(open)?.id ?? open
+        let m = PickedTabsPin.moves(picks: ids.map { ($0, isPinned($0)) }, openPinned: isPinned(openID))
+        for id in m.order { if m.pin { pinTab(id) } else { unpinTab(id) } }
     }
 
     /// A pane pins and unpins its whole split.
@@ -3285,10 +3310,29 @@ final class SidebarStore {
         e.lastVisit = clock.now
         if !title.isEmpty { e.title = title }
         history[url] = e
-        if history.count > 5000 {
-            let drop = history.values.sorted { $0.lastVisit < $1.lastVisit }.prefix(history.count - 5000)
-            for d in drop { history[d.url] = nil }
-        }
+        trimHistory()
+        historyFile.save(Array(history.values), delay: 5)
+    }
+
+    /// History keeps the 5000 pages visited last.
+    private func trimHistory() {
+        guard history.count > 5000 else { return }
+        let drop = history.values.sorted { $0.lastVisit < $1.lastVisit }.prefix(history.count - 5000)
+        for d in drop { history[d.url] = nil }
+    }
+
+    /// Entries an import brought from another browser (ImportedTypedHistory, #809), saved at once.
+    func adoptHistory(_ entries: [HistoryEntry]) {
+        guard !entries.isEmpty else { return }
+        for e in entries { history[e.url] = e }
+        trimHistory()
+        historyFile.saveNow(Array(history.values))
+    }
+
+    /// The page set a title history takes (HistoryTitle): its visit's entry gets it, if it has one.
+    func retitleVisit(url: String, title: String) {
+        guard let e = HistoryTitle.retitled(history[url], title: title) else { return }
+        history[url] = e
         historyFile.save(Array(history.values), delay: 5)
     }
 

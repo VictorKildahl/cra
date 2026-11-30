@@ -3615,6 +3615,13 @@ was frontmost, 1x region captures and 100 fps recordings; test tabs archived aft
   notes found). Cra copied this until GitHub #213 (6 Nov 2026): a click on a closed folder now always opens it,
   peek or not (FolderPeek.clickOpens), since Arc's way left the rest of the folder out of reach while one of its
   tabs was open. Closing it still keeps the open tab in sight.
+- [O] Re-checked on Arc 1.174.3 (30 Nov 2026, a Discord report said Arc keeps every open tab of a closed folder in
+  sight): offline Arc on a fake home, a pinned folder of five local pages, real clicks. Open the folder, click
+  Page 1, 2 and 3 (each loads and shows), click the folder: only Page 3, the selected tab, stays listed, under the
+  dotted glyph; Pages 1 and 2 hide though still open. StorableWindows.json: `[folder, {"peeked": {"_0": [Page 3]}}]`.
+  Two more clicks on the folder kept it closed with Page 3 listed (the pre-#213 behaviour above). Arc doesn't dim
+  pinned tabs that aren't loaded either: all five rows looked the same. Cra matches (FolderPeekTests
+  `closingAFolderKeepsOnlyTheOpenTab`).
 
 ## Secure DNS (Arc 1.171, 2 Nov 2026, issue #110, live net log)
 - [O] Arc leaves Chromium's default. Victor's Arc `Local State` has no `dns_over_https` key, and a net log of Arc
@@ -5835,3 +5842,12 @@ GET-only checks on hover; review state and the other actions remain out of scope
   (any row, behind "Haptic feedback when reordering tabs"). The ticks are counted for `cra://debug?reorder=…` and
   the `sidebar-reorder-haptics` scenario. Before this, only a tab offering to combine into a split ticked during
   the drag. The `.alignment` tick at drop stays.
+
+### A click on a sidebar tab from behind another app (Arc 1.174.3, 30 Nov 2026, offline copy, GitHub #1015)
+Offline Arc (fake home from scripts/perf/xbench/prep.sh with two pinned and three Today tabs on localhost pages), Finder
+brought to the front with `osascript`, then one real click (scripts/hid-click) on a sidebar row of Arc's window.
+- [O live] With Finder in front, a click on another tab's row brought Arc forward and left the open tab as it was: 6
+  clicks out of 6 (Today and pinned rows). With Arc in front, the same click switched at once. As for a page (#947),
+  the click that brings Arc forward only does that.
+- Cra (#1015): SidebarRowView ignores the click that brought Cra forward (PageFirstClick.broughtCraForward). macOS
+  makes Cra active before or after handing that click over, so Cra switched on most such clicks and not on others.

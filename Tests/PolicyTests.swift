@@ -21,6 +21,7 @@ enum PolicyTests {
         sidebarWheel()
         sidebarShiftWheel()
         featureFlags()
+        try mediaFolderScan()
         liveScheduler()
         try webHandoff()
         try defaultBrowserPicker()
@@ -284,6 +285,48 @@ enum PolicyTests {
         expect(FeatureFlags(parsing: "").sidebarSlide == .live, "the sidebar's slide resizes the page live by default (Arc's)")
         expect(FeatureFlags(parsing: "sidebarSlide=frozen&backdrop=material").sidebarSlide == .frozen, "CRA_FLAGS picks the frozen slide")
         expect(FeatureFlags(parsing: "sidebarSlide=fast").sidebarSlide == .live, "an unknown slide keeps the default")
+    }
+
+    /// Library ▸ Media's walk of a folder (MediaFolderScan): a search finds a picture older than the newest 500, a
+    /// hidden one makes room for the next, and only the top level's pictures and videos count. A search in a Downloads
+    /// folder of thousands of pictures found only what was among its newest 500 (30 Nov 2026).
+    private static func mediaFolderScan() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-media-scan-\(UUID().uuidString)")
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir.appendingPathComponent("inner"), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        func file(_ name: String, minutesAgo: Int) throws -> String {
+            let url = dir.appendingPathComponent(name)
+            try Data().write(to: url)
+            try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000 - Double(minutesAgo) * 60)], ofItemAtPath: url.path)
+            return url.path
+        }
+        for i in 0..<600 { _ = try file(String(format: "shot-%04d.png", i), minutesAgo: i) }
+        _ = try file("old-receipt.png", minutesAgo: 10_000)
+        _ = try file("notes.txt", minutesAgo: 0)
+        _ = try file(".hidden.png", minutesAgo: 0)
+        _ = try file("inner/deep.png", minutesAgo: 0)
+        try fm.createDirectory(at: dir.appendingPathComponent("folder.png"), withIntermediateDirectories: true)
+        var flagged = URL(fileURLWithPath: try file("flagged.png", minutesAgo: 0))
+        var values = URLResourceValues(); values.isHidden = true
+        try flagged.setResourceValues(values)
+        try fm.createSymbolicLink(atPath: dir.appendingPathComponent("link.png").path, withDestinationPath: dir.appendingPathComponent("shot-0000.png").path)
+
+        let all = MediaFolderScan.newest(in: [dir], query: "")
+        expect(all.count == 500 && all.first?.path.hasSuffix("shot-0000.png") == true && all.last?.path.hasSuffix("shot-0499.png") == true,
+               "the Media page holds the folder's newest 500 pictures, newest first")
+        expect(!all.contains { $0.path.hasSuffix("deep.png") || $0.path.hasSuffix(".hidden.png") || $0.path.hasSuffix("folder.png") || $0.name == "flagged.png" || $0.name == "link.png" },
+               "only the top level's visible files are read: no dot file, file flagged hidden, folder or link")
+        // FileManager listed /var's files under /private/var; the hidden are remembered by those paths.
+        expect(all.first?.path.hasPrefix("/private/") == true, "paths are the real ones, as FileManager gave them")
+        expect(MediaFolderScan.newest(in: [dir], query: "receipt").map(\.name) == ["old-receipt.png"],
+               "a search finds a picture older than the newest 500")
+        expect(MediaFolderScan.newest(in: [dir], query: "shot-0599").count == 1, "a search finds the oldest shot")
+        let hiding = MediaFolderScan.newest(in: [dir], query: "", hidden: [all[0].path])
+        expect(hiding.count == 500 && hiding.last?.path.hasSuffix("shot-0500.png") == true && hiding.first?.path != all[0].path,
+               "a hidden picture makes room for the next")
+        expect(MediaFolderScan.newest(in: [dir, dir], query: "").count == 500 && Set(MediaFolderScan.newest(in: [dir, dir], query: "").map(\.path)).count == 500,
+               "a folder ticked twice (Screenshots is the Desktop) lists each file once")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

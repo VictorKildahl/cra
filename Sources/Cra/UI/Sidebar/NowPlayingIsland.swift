@@ -12,7 +12,8 @@ import AppKit
 /// semibold) and artist, a 5 pt progress bar to drag with the times under it, and previous · play · next (15-second
 /// skips when the page has no tracks) between the tab's icon and the volume button. Arc's close, Picture in Picture
 /// and volume drawer stay (Victor, 26 Nov 2026), and so does Arc's stack for several players. In a sidebar too
-/// narrow for that (under 220 pt of card) the open card stacks and its buttons row gives way (openLayout). It sits 8 pt in from
+/// narrow for that (under 220 pt of card) the artwork shrinks beside the title, under 160 pt the open card stacks, and its
+/// buttons row gives way (openLayout). It sits 8 pt in from
 /// the sidebar's sides like Arc's cards: Yab's 3 pt was reported as cramped (its #312, #918).
 enum NowPlayingIslandMetrics {
     static let collapsedHeight: CGFloat = 30
@@ -42,7 +43,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     private typealias M = NowPlayingIslandMetrics
     private static let all = NSHashTable<NowPlayingIslandCardView>.weakObjects()
 
-    /// Settings ▸ Tabs ▸ "Compact tabs" changed (Discussions #637): a card on show takes the rows' new corner.
+    /// Settings ▸ Tabs ▸ Tab height or Text size changed (Discussions #637): a card on show takes the rows' new corner.
     static func densityChanged() { for c in all.allObjects { c.needsLayout = true } }
 
     private let rest = NSView()
@@ -66,6 +67,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     private let trailing: SidebarGlyphButton
     private let volume: SidebarGlyphButton
     private let slider = NowPlayingVolumeSlider()
+    private let fill: NowPlayingFillView
     private let perform: (NowPlaying.Action) -> Void
     private var model: NowPlayingCardModel?
     private var transport: (leading: NowPlayingIsland.Transport, trailing: NowPlayingIsland.Transport) = (.previousTrack, .nextTrack)
@@ -102,6 +104,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         playPause = button("pause.fill", 36, 20, "Pause") { forward(.togglePlayback) }
         trailing = button("forward.end.fill", 36, 17, "Next Track") { forward(.next) }
         volume = button("speaker.wave.3.fill", 28, 13, "Adjust Tab Volume") { forward(.toggleMute) }
+        fill = NowPlayingFillView(colors: colors)
         super.init(frame: .zero)
         Self.all.add(self)
         forward = { [weak self] action in self?.act(action) }
@@ -109,6 +112,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         layer?.cornerRadius = M.corner
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
+        addSubview(fill)
 
         // At rest.
         restCover.onClick = { [weak self] in self?.act(.show) }
@@ -166,10 +170,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     /// Arc's card colours throughout: its fill, the title's white 81 % / black 85 %, and the glyphs' 66 % / 50 %
     /// for the artist, the times, the buttons and the level bars.
     private func applyColors() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.backgroundColor = colors.fill.cgColor
-        CATransaction.commit()
+        fill.colors = colors
         refreshLine()
         title.textColor = colors.title
         artist.textColor = colors.foreground
@@ -301,8 +302,9 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
 
     override func layout() {
         super.layout()
-        // Compact tabs (Discussions #637) changes the row's corner while the card shows.
+        // Tab height (Discussions #637) changes the row's corner while the card shows.
         if layer?.cornerRadius != M.corner { layer?.cornerRadius = M.corner }
+        if fill.frame != bounds { fill.frame = bounds }
         let w = bounds.width
         rest.frame = NSRect(x: 0, y: 0, width: w, height: M.collapsedHeight)
         restCover.frame = NSRect(x: M.coverInset, y: M.coverInset, width: M.cover, height: M.cover)
@@ -322,7 +324,8 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         CATransaction.commit()
 
         // The open card, top down, pinned to the card's bottom with the drawer under the buttons; laid out for
-        // its width (NowPlayingIsland.openLayout): narrower than 220 pt the title goes under the artwork.
+        // its width (NowPlayingIsland.openLayout): narrower than 220 pt the artwork shrinks and Picture in Picture
+        // goes under close, and only under 160 pt does the title go under the artwork.
         let fit = NowPlayingIsland.openLayout(width: Double(w))
         let full = CGFloat(fit.height)
         let drawer = drawerOpen ? NowPlayingIslandMetrics.tray.drawerHeight : 0
@@ -330,7 +333,8 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         let p = M.padding, art = CGFloat(fit.cover)
         cover.frame = NSRect(x: p, y: p, width: art, height: art)
         close.frame = NSRect(x: w - 8 - 24, y: 9, width: 24, height: 24)
-        pip.frame = NSRect(x: close.frame.minX - 26, y: 9, width: 24, height: 24)
+        pip.frame = fit.pipUnderClose ? NSRect(x: close.frame.minX, y: close.frame.maxY + 2, width: 24, height: 24)
+                                      : NSRect(x: close.frame.minX - 26, y: 9, width: 24, height: 24)
         let th = title.intrinsicContentSize.height, ah = artist.intrinsicContentSize.height
         let textX: CGFloat, textTop: CGFloat, textRight: CGFloat
         if fit.stacked {
@@ -338,13 +342,13 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
             textTop = p + art + 7
             textRight = w - p
         } else {
-            textX = p + art + p - SidebarText.inset
+            textX = CGFloat(fit.textLeading) - SidebarText.inset
             textTop = 15
-            textRight = (pip.isHidden ? close.frame.minX : pip.frame.minX) - 4
+            textRight = (pip.isHidden || fit.pipUnderClose ? close.frame.minX : pip.frame.minX) - 4
         }
         title.frame = NSRect(x: textX, y: textTop, width: max(0, textRight - textX), height: th)
         artist.frame = NSRect(x: textX, y: textTop + th + 1, width: max(0, textRight - textX), height: ah)
-        let scrubTop = fit.stacked ? textTop + th + ah + 4 : 66
+        let scrubTop = fit.stacked ? textTop + th + ah + 4 : CGFloat(fit.scrubberTop)
         scrubber.frame = NSRect(x: p, y: scrubTop, width: w - 2 * p, height: 19)
         let eh = elapsed.intrinsicContentSize.height
         elapsed.frame = NSRect(x: p - SidebarText.inset, y: scrubTop + 20, width: (w - 2 * p) / 2, height: eh)
@@ -370,10 +374,17 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         return super.hitTest(point)
     }
 
+    /// The open card's arrangement for its width: "beside" (the title beside the artwork) or "stacked", the
+    /// artwork's size, and "pip-under" when Picture in Picture sits under close.
+    private var layoutReadout: String {
+        let fit = NowPlayingIsland.openLayout(width: Double(bounds.width))
+        return "\(fit.stacked ? "stacked" : "beside")/\(Int(fit.cover))\(fit.pipUnderClose ? "/pip-under" : "")"
+    }
+
     /// cra://debug's readout of the card: what it shows and its colour.
     var debugReadout: String {
         let left = transport.leading, right = transport.trailing
-        return "island h=\(Int(frame.height.rounded())) open=\(opened ? 1 : 0) line=\"\(line.stringValue)\" art=\(model?.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none") fill=\(colors.fillHex) times=\(elapsed.isHidden ? "-" : elapsed.stringValue)/\(remaining.isHidden ? "-" : remaining.stringValue) buttons=\(left)/\(right)"
+        return "island h=\(Int(frame.height.rounded())) open=\(opened ? 1 : 0) line=\"\(line.stringValue)\" art=\(model?.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none") fill=\(colors.fillHex)\(fill.isGlass ? " glass" : "") times=\(elapsed.isHidden ? "-" : elapsed.stringValue)/\(remaining.isHidden ? "-" : remaining.stringValue) buttons=\(left)/\(right) layout=\(layoutReadout)"
     }
 }
 

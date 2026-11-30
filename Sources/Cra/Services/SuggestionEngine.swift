@@ -327,7 +327,7 @@ final class SuggestionEngine {
 
     /// An archived tab is suggested on the profile of the space it was closed in (#609).
     private func suggests(_ entry: ArchivedItem, on profile: UUID?) -> Bool {
-        CommandBarProfileScope.suggests(archivedFrom: entry.sourceSpaceID.map { store.profileID(space: $0) }, on: profile)
+        CommandBarProfileScope.suggests(entry, spaceProfile: { store.profileID(space: $0) }, on: profile)
     }
 
     /// Which opening of the bar an index is for: one built for an earlier opening is dropped.
@@ -435,6 +435,11 @@ final class SuggestionEngine {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         guard store.settings.searchSuggestions, !query.isEmpty, !query.contains("://") else { return }
         remote.fetch(query, engine: searchEngine, done: done)
+    }
+
+    /// cra://debug?commandBarAnswer: the search engine's answer for `rawQuery` arrives now, to the request held for it.
+    func debugSearchAnswer(for rawQuery: String, texts: [String]) -> Bool {
+        remote.debugAnswer(rawQuery.trimmingCharacters(in: .whitespaces), texts: texts)
     }
 
     /// Asks the bar's profile's Chromium history about `rawQuery` (#730); `done` runs when its answer is in,

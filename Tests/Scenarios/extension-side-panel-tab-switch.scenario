@@ -1,0 +1,166 @@
+# Claude in Chrome (1.0.109) opens its side panel for the tab its toolbar button was clicked in
+# (chrome.sidePanel.setOptions with that tabId, then open) and asks chrome.tabs.query which tab the
+# user is on. The panel says which tab the extension is told is the user's: the active tab of the
+# current and of the last focused window, and the last tabs.onActivated.
+# Chrome hides a panel set up for one tab when another tab comes to the front ("When a user
+# temporarily switches to a tab where the side panel is not enabled, the side panel will be
+# hidden") and shows it again, the same page, when its tab comes back. Cra left it on screen, so
+# the user went on typing into the first tab's panel on the second tab. Switched back, the panel
+# has heard the switch (activated=first), so its page lived on while hidden.
+# In a split the panel of either pane stays on screen while that split is in front. A click from
+# one pane to the other closed it and opened it again, and the panes gave it 360 pt and took them
+# back each time: on the second pane, "report('split')" said no panel.
+# A button that toggles the panel (openPanelOnActionClick, as MetaMask's), clicked in the second
+# pane while the first pane's panel is on screen, closes that panel. It saw no panel in the second
+# pane and opened a second one there: "report('toggled')" evaluated in it.
+# A tab's panel whose page loads another page while Cra's question about the first one
+# (chrome.sidePanel.getOptions({}), asked once the page has loaded) still waits stays with its tab.
+# The question failed as the first page went, and that late answer moved the panel to the window:
+# on another tab, "report('away')" evaluated in it. The page loaded in its place gets the question
+# in its turn: Cra asked once per panel, and that page said "asked to no".
+# A tab's panel whose extension then sets both its options for no tab and the tab's own to a new
+# page and opens it moves to the window, as Cra asks again once that page has loaded. Cra asked
+# only about a panel's first page, so the panel stayed with its tab: on another tab,
+# "report('shared')" said no panel.
+# A pinned tab's panel goes with its page: ⌘W on the pinned tab (Close and Keep Pinned) unloads the
+# page and keeps the row. The panel page stayed alive out of sight and came back with the pinned
+# tab: "report('reopened')" evaluated in it.
+# A window-wide panel (the manifest's side_panel.default_path, SidePanelExtension) stays on screen
+# across tab switches, as before.
+budget rss=900 stalls50=10
+cra://debug?installExtension=${FIXTURES}/SidePanelTabsExtension
+cra://debug?installExtension=${FIXTURES}/SidePanelExtension
+relaunch
+cra://open?url=${PAGE}?n=first
+wait 2
+cra://open?url=${PAGE}?n=second
+wait 2
+cra://action/previousTab
+wait 1
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+expect-log side panel shows ${SIDE_PANEL_TABS_EXTENSION_ID} in Default
+wait 2
+cra://debug?sidePanelJS=report('opened')
+wait 1
+cra://debug?sidePanelJS=answer
+expect-log side panel evaluates answer to opened for=first current=first last=first
+cra://action/nextTab
+wait 1
+expect-log side panel hides ${SIDE_PANEL_TABS_EXTENSION_ID} while another tab is in front
+cra://debug?sidePanelJS=report('switched')
+expect-log side panel evaluates report\('switched'\): no panel
+cra://action/previousTab
+wait 1
+expect-log side panel shows ${SIDE_PANEL_TABS_EXTENSION_ID} again for its tab
+cra://debug?sidePanelJS=report('back')
+wait 1
+cra://debug?sidePanelJS=answer
+expect-log side panel evaluates answer to back for=first current=first last=first activated=first$
+cra://debug?pickedMenu=2&label=panel-split&run=Open in Split View
+expect-log picked menu panel-split ran Open in Split View: - picks=0$
+wait 1
+cra://debug?split=panel
+expect-log split panel: panes=\S+n=second \| \S+n=first selected=\S+n=second
+cra://debug?sidePanelJS=report('split')
+wait 1
+cra://debug?sidePanelJS=answer
+expect-log side panel evaluates answer to split for=first
+cra://action/nextSplitPane
+wait 1
+cra://debug?sidePanelJS=report('pane')
+wait 1
+cra://debug?sidePanelJS=answer
+expect-log side panel evaluates answer to pane for=first
+cra://action/nextSplitPane
+wait 1
+cra://debug?sidePanelJS=setButton(true)
+wait 1
+cra://debug?sidePanelJS=button
+expect-log side panel evaluates button to toggles
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+cra://debug?sidePanelJS=report('toggled')
+expect-log side panel evaluates report\('toggled'\): no panel
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+cra://debug?sidePanelJS=setButton(false)
+wait 1
+cra://debug?sidePanelJS=button
+expect-log side panel evaluates button to opens
+cra://debug?sidePanel=close
+expect-log side panel hides ${SIDE_PANEL_TABS_EXTENSION_ID}$
+cra://action/separateFromSplit
+wait 1
+cra://debug?selectTab=n=first
+wait 1
+cra://open?url=${PAGE}?n=late
+wait 2
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+cra://debug?sidePanelJS=asked
+expect-log side panel evaluates asked to waits
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+expect-log side panel of ${SIDE_PANEL_TABS_EXTENSION_ID} answers for an earlier page
+reject-log side panel of ${SIDE_PANEL_TABS_EXTENSION_ID} is for every tab
+cra://debug?sidePanelJS=asked
+expect-log side panel evaluates asked to answers
+cra://debug?sidePanelJS=report('late')
+wait 1
+cra://debug?sidePanelJS=answer
+expect-log side panel evaluates answer to late for=late current=late last=late
+cra://debug?selectTab=n=first
+wait 1
+cra://debug?sidePanelJS=report('away')
+expect-log side panel evaluates report\('away'\): no panel
+cra://debug?selectTab=n=late
+wait 1
+cra://debug?sidePanel=close
+cra://debug?selectTab=n=first
+wait 1
+cra://open?url=${PAGE}?n=shared
+wait 2
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+expect-log side panel of ${SIDE_PANEL_TABS_EXTENSION_ID} is for every tab
+cra://debug?selectTab=n=first
+wait 1
+cra://debug?sidePanelJS=report('shared')
+wait 1
+cra://debug?sidePanelJS=answer
+expect-log side panel evaluates answer to shared for=none current=first last=first activated=first$
+cra://debug?sidePanel=close
+cra://debug?sidePanelJS=report('closed')
+expect-log side panel evaluates report\('closed'\): no panel
+cra://open?url=${PAGE}?n=pinned
+wait 2
+cra://action/pinTab
+wait 1
+helpers baseline
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+cra://debug?sidePanelJS=report('pinned')
+wait 1
+cra://debug?sidePanelJS=answer
+expect-log side panel evaluates answer to pinned for=pinned current=pinned last=pinned
+cra://action/closeTab
+wait 2
+expect-log side panel closes ${SIDE_PANEL_TABS_EXTENSION_ID} with its tab's page
+helpers settle 0
+cra://debug?selectTab=n=pinned
+wait 2
+cra://debug?sidePanelJS=report('reopened')
+expect-log side panel evaluates report\('reopened'\): no panel
+cra://debug?extensionAction=${SIDE_PANEL_EXTENSION_ID}
+expect-log side panel shows ${SIDE_PANEL_EXTENSION_ID} in Default
+wait 2
+cra://action/nextTab
+wait 1
+cra://debug?sidePanelJS=answers
+expect-log side panel evaluates answers to current-none-message-none-port-none-context-sidepanel$
+cra://debug?removeExtension=${SIDE_PANEL_TABS_EXTENSION_ID}
+cra://debug?removeExtension=${SIDE_PANEL_EXTENSION_ID}
+wait 1
+reject-log fault:

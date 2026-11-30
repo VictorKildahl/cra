@@ -48,7 +48,7 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
         let velocity = pan.velocity(in: view)
         switch pan.name {
         case Name.bar:
-            // Sideways for the tab beside, upwards for the tab row (from the bar's left
+            // Sideways for the tab beside, upwards for the new tab drawer (from the bar's left
             // end, the previous tab: `MobileSwipe.barDrag`).
             return !isSearching && switcher == nil && shownPage != nil && (abs(velocity.x) > abs(velocity.y) || velocity.y < 0)
         case Name.page:

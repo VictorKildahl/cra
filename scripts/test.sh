@@ -18,6 +18,7 @@ suite "CraCore" swift test --package-path Packages/CraCore
 suite "Shipped-issue tests" scripts/promises.py
 suite "Shipped-issue lock" python3 Tests/test_promises.py
 suite "Engine element checks" python3 Tests/test_element_checks.py
+suite "Engine patches apply again" python3 Tests/test_apply_patches.py
 suite "Chromium filter worker and loader" Tests/test-filter-worker.sh
 suite "Filter list scriptlets (#845)" node --test Tests/ScriptletTests.js
 suite "Engine security check" python3 Tests/test_engine_security.py
@@ -79,6 +80,7 @@ if [ "${1:-}" != core ]; then
   suite "Tidy title requests" scripts/test-tidy-titles.sh
   suite "Tidy title model" scripts/test-tidy-titles-model.sh
   suite "Emoji label" scripts/test-emoji-label.sh
+  suite "Resize handle cursor (#994)" scripts/test-resize-handle-cursor.sh
   suite "Theme noise" scripts/test-theme-noise.sh
   suite "Chromium window corners" scripts/test-chromium-window-corners.sh
   suite "Tooltip cover (#770)" scripts/test-tooltip-cover.sh

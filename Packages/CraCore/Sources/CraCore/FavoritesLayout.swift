@@ -12,17 +12,22 @@ public struct FavoritesLayout: Equatable {
 
     public let count: Int
     public let width: CGFloat
-    /// Compact (Discussions #637) makes the tiles shorter, not narrower: the columns stay Arc's.
-    public let density: SidebarDensity
+    /// A lower Tab height (Discussions #637, `TabSize.tileHeight`) makes the tiles shorter, not narrower: the
+    /// columns stay Arc's.
+    public let size: TabSize
 
-    public init(count: Int, width: CGFloat, density: SidebarDensity = .arc) {
+    public init(count: Int, width: CGFloat, size: TabSize = .arc) {
         self.count = count
         self.width = width
-        self.density = density
+        self.size = size
     }
 
-    /// A tile's height: Arc's 47, compact's 36 (Yab's Compact takes its pins from 45 to 34).
-    public var rowHeight: CGFloat { density == .compact ? 36 : Self.tileHeight }
+    public init(count: Int, width: CGFloat, density: SidebarDensity) {
+        self.init(count: count, width: width, size: TabSize(height: density.tabHeight))
+    }
+
+    /// A tile's height: Arc's 47 at Arc's tab height, 36 at 32 (`TabSize.tileHeight`).
+    public var rowHeight: CGFloat { size.tileHeight }
 
     public var columns: Int {
         let widest = (1...4).last { (width - CGFloat($0 - 1) * Self.gap) / CGFloat($0) >= Self.tileHeight } ?? 1

@@ -132,6 +132,24 @@ public enum SettingsSync {
         return true
     }
 
+    /// What a Mac's `SyncManifest.deviceID` hashes: its hardware UUID and the macOS user Cra runs as. Two users of one
+    /// Mac each have their own data folder and write their own bundle, so they sync as two Macs; with the hardware alone
+    /// each took the other's bundle for its own write, never applied it and wrote over it, and a provider like OneDrive
+    /// kept both as "settings 2.json" and "sidebar 2.json".
+    public static func deviceSeed(hardwareUUID: String, user: UInt32) -> String { "cra-sync:\(hardwareUUID):user-\(user)" }
+
+    /// What a Cra before `deviceSeed` hashed, the hardware alone: what its bundles in the folder name.
+    public static func legacyDeviceSeed(hardwareUUID: String) -> String { "cra-sync:\(hardwareUUID)" }
+
+    /// Whether a manifest in the folder is this Mac's own write, which is never applied here: under its ID, or under the
+    /// ID an older Cra gave it (`legacyDeviceSeed`) when it is the very bundle this Mac wrote last. Any other bundle under
+    /// that ID is another macOS user's on this Mac, and is applied like another Mac's.
+    public static func isOwn(_ manifest: SyncManifest, deviceID: String, legacyDeviceID: String?, lastWritten: SyncManifest?) -> Bool {
+        if manifest.deviceID == deviceID { return true }
+        guard let legacyDeviceID, manifest.deviceID == legacyDeviceID, let last = lastWritten else { return false }
+        return last.deviceID == legacyDeviceID && last.id == manifest.id && last.writtenAt == manifest.writtenAt
+    }
+
     /// Whether the files on disk are the ones the manifest names: a provider delivers a bundle
     /// file by file, and the manifest may land before a file it names has finished downloading.
     public static func isComplete(_ manifest: SyncManifest, hashes: [String: String]) -> Bool {

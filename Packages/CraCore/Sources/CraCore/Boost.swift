@@ -120,6 +120,14 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
     /// handle's hue when light and the small one's (an eighth of a turn on) when dark, with the saturation the
     /// handle adds plus half its own. So every saturated colour of one lightness becomes the same colour.
     /// Cra's Chromium engine draws every colour of the page but its images through it. nil without a tint.
+    /// Whether the page's engine draws the tint (`tint`) around the page's images, so the stylesheet leaves it out
+    /// (`stylesheet(engineTints:)`): only Cra's Chromium engine does (#602). A WebKit page (DRM sites) keeps the
+    /// stylesheet's filter, images included: WebKit has no colour filter that spares pictures (#1016), and so does a
+    /// CEF build.
+    public static func engineDrawsTint(chromiumEngine: Bool, webKitPage: Bool) -> Bool {
+        chromiumEngine && !webKitPage
+    }
+
     public var tint: Colorize? {
         guard strength > 0 else { return nil }
         let added = 0.5 * pow(min(1, strength), 1.2)

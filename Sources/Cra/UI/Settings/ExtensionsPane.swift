@@ -75,22 +75,25 @@ struct ExtensionsPane: View {
     @ViewBuilder
     private func extensionRow(_ e: ExtensionStore.Entry, section: ExtensionsLayout.Kind, profile: String?) -> some View {
         SettingsCardRow {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(e.name) \(e.version)").font(.system(size: 13))
-                if !e.description.isEmpty {
-                    Text(e.description).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
-                }
-                switch section {
-                case .shared:
-                    Text(profilesLine(e)).font(.system(size: 11)).foregroundStyle(.secondary)
-                    if let home = ExtensionsLayout.homeLine(e.extensionID, shares: extensions.shares, names: names) {
-                        Text(home).font(.system(size: 11)).foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 10) {
+                logo(e)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(e.name) \(e.version)").font(.system(size: 13))
+                    if !e.description.isEmpty {
+                        Text(e.description).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
                     }
-                case .craCopies:
-                    // Which profiles load Cra's copy (discussion #595).
-                    Text(profilesLine(e)).font(.system(size: 11)).foregroundStyle(.secondary)
-                case .profile:
-                    EmptyView()
+                    switch section {
+                    case .shared:
+                        Text(profilesLine(e)).font(.system(size: 11)).foregroundStyle(.secondary)
+                        if let home = ExtensionsLayout.homeLine(e.extensionID, shares: extensions.shares, names: names) {
+                            Text(home).font(.system(size: 11)).foregroundStyle(.secondary)
+                        }
+                    case .craCopies:
+                        // Which profiles load Cra's copy (discussion #595).
+                        Text(profilesLine(e)).font(.system(size: 11)).foregroundStyle(.secondary)
+                    case .profile:
+                        EmptyView()
+                    }
                 }
             }
         } trailing: {
@@ -115,6 +118,20 @@ struct ExtensionsPane: View {
                 Button("Remove") { extensions.remove(e) }
             }
         }
+    }
+
+    /// The extension's logo, as chrome://extensions shows it; a puzzle piece for one without icons.
+    private func logo(_ e: ExtensionStore.Entry) -> some View {
+        let side = CGFloat(ExtensionIcons.settingsPoints)
+        return Group {
+            if let logo = e.logo {
+                Image(nsImage: logo).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+            } else {
+                Image(systemName: "puzzlepiece.extension").font(.system(size: 20)).foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
     }
 
     /// chrome://extensions in the profile whose own install this is (#842), where its Remove removes it from that one.

@@ -399,3 +399,23 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   screen and the ones that come up off every Cra window (`chrome=` `chrome-away=` `last-away=` in
   `cra://debug?pageWindows=`). Scenario `download-arrow-off-primary` (fails without the patch: `chrome-away=1
   last-away=NativeWidgetMacNSWindow@0,1439,1x1`).
+- 30 Nov 2026: **engine-159.0.8154.45-25**, an extension can't discard a page Cra shows (#811,
+  `cra-shown-pages-tabs-discard.patch`). Every page Cra shows is a tab of the profile's never-shown Browser, and only
+  the focused one is its active tab, so a tab manager's memory saver (VertiTab: `chrome.tabs.update(id,
+  {autoDiscardable: true})`, then `chrome.tabs.discard(id)` for tabs idle five minutes, the active one skipped)
+  discarded a Little Window's page while the main window had focus. Its renderer ended, nothing loaded it again, and
+  the window stayed white. `TabsDiscardFunction` now refuses a tab whose `WebContents` isn't `HIDDEN` (shown, or
+  in a covered window) with Chrome's own "Cannot discard tab" error; a hidden tab still discards and loads again
+  when shown. The bridge also names `TERMINATION_STATUS_NORMAL_TERMINATION` "normal exit" in `page process ended
+  (…)`, which had said "unknown" for every discard. Scenario `extension-discard-shown-page` (fails on -24:
+  `discard little: discarded`).
+- 30 Nov 2026: **engine-159.0.8154.45-26**, a site's service worker answering a page in the back/forward cache that
+  another of the site's workers controls no longer crashes Cra (crash-sw-postmessage-bfcache,
+  `cra-service-worker-bfcache-evict.patch`). `PostMessageToClient` evicts a cached client, and
+  `EvictBackForwardCachedControllee` took it out of the answering version's `bfcached_controllee_map_`, which only
+  the client's controller fills: `CHECK_GT(count, 0u)` in `RemoveControlleeFromBackForwardCacheMap` (crbug.com/341322515),
+  on the browser's main thread. The answering worker can be an update being installed or a worker with another scope
+  (`clients.matchAll({includeUncontrolled: true})`, or a message's `source` kept until the page has gone on). The
+  client's controller now evicts it, so its maps and `controllees_to_be_evicted_` stay right for `Uncontrol()`.
+  Scenario `sw-postmessage-bfcache` (crashed on -25 with the 0.1.60 report's frames; the page now comes back loaded
+  again).

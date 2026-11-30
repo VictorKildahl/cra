@@ -19,4 +19,38 @@ public enum NowPlayingTint: String, Codable, Sendable, CaseIterable {
         func over(_ c: Double) -> Double { min(1, max(0, c)) * (1 - w) + w }
         return (over(ground.r), over(ground.g), over(ground.b))
     }
+
+    /// Under Settings ▸ Tabs ▸ "Translucent sidebar" (SidebarGlass) the sidebar shows what is behind the window,
+    /// and an opaque card (Arc's near-black or near-white, or the space's colour estimated over
+    /// SidebarGlass.ground) read as a grey slab on it (Ady on Discord, 30 Nov 2026). There every card is glass,
+    /// whichever tint is chosen, since Arc has no translucent sidebar for its colours to match: its own capture
+    /// of what is behind the window, under the sidebar's own recipe at the cards' height (the backdrop's dim and
+    /// lift, the space's bottom colour at the sidebar's opacity) and `glassWhite`, so it is the sidebar a shade
+    /// lighter wherever the window is. A capture only sees behind the window, never the tab rows or the cards
+    /// stacked behind it, so the card needs no opaque fill to hide them. Nil keeps the opaque fill: no
+    /// translucent sidebar.
+    public static func glassOverlay(sidebarGlass: Bool, colour c: (r: Double, g: Double, b: Double),
+                                    colourAlpha: Double, dark: Bool, reduceTransparency: Bool)
+        -> (r: Double, g: Double, b: Double, a: Double)? {
+        guard sidebarGlass else { return nil }
+        let backdrop = SidebarGlass.backdrop(dark: dark, fullscreen: false, reduceTransparency: reduceTransparency, tintAvailable: false)
+        return over([(0, 0, 0, backdrop.dim), (1, 1, 1, backdrop.liftBottom), (c.r, c.g, c.b, colourAlpha), (1, 1, 1, glassWhite(dark: dark))])
+    }
+
+    /// The white a glass card lays over the sidebar: about half a selected tab's (7 % dark, 40 % light; Victor,
+    /// 30 Nov 2026: a selected row's 13 % read as grey over the glass), enough to read as a card without greying it.
+    public static func glassWhite(dark: Bool) -> Double { dark ? 0.07 : 0.4 }
+
+    /// Solid layers laid one over the next (source over), as one colour and its opacity.
+    static func over(_ layers: [(Double, Double, Double, Double)]) -> (r: Double, g: Double, b: Double, a: Double) {
+        var r = 0.0, g = 0.0, b = 0.0, a = 0.0   // premultiplied
+        for (lr, lg, lb, la) in layers {
+            let k = min(1, max(0, la))
+            r = min(1, max(0, lr)) * k + r * (1 - k)
+            g = min(1, max(0, lg)) * k + g * (1 - k)
+            b = min(1, max(0, lb)) * k + b * (1 - k)
+            a = k + a * (1 - k)
+        }
+        return a > 0 ? (r / a, g / a, b / a, a) : (0, 0, 0, 0)
+    }
 }

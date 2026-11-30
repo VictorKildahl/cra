@@ -143,7 +143,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         for l in all.allObjects where l.ui === ui { l.hoverAt(nil) }
     }
 
-    /// Settings ▸ Tabs ▸ "Compact tabs" changed (Discussions #637): every list lays its rows out
+    /// Settings ▸ Tabs ▸ Tab height or Text size changed (Discussions #637): every list lays its rows out
     /// again and draws them afresh, since a row keeps the corner it was made with.
     static func densityChanged() {
         for l in all.allObjects {
@@ -1012,7 +1012,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// Scenarios (cra://debug?sidebarRowMetrics=<label>, Discussions #637): two tabs one under the other in the
-    /// shown list, as "row=<height> pitch=<top to top> corner=<the row's>", so Compact tabs is measured on
+    /// shown list, as "row=<height> pitch=<top to top> corner=<the row's>", so Tab height is measured on
     /// the rows drawn, not on the constants. Nil without two such rows.
     static func debugRowMetrics(ui: SidebarUIState) -> String? {
         for l in all.allObjects where l.ui === ui {
@@ -1024,6 +1024,29 @@ final class SpaceListView: NSView, NSDraggingSource {
                 return String(format: "row=%.0f pitch=%.0f corner=%.0f", a.frame.height, abs(b.frame.minY - a.frame.minY),
                               view.layer?.cornerRadius ?? -1)
             }
+        }
+        return nil
+    }
+
+    /// Scenarios (cra://debug?sidebarRowMetrics=<label>): the shown list's first tab row's title as drawn
+    /// (Settings ▸ Tabs ▸ Text size), as "text=<pt>": the largest label in it, since its subtitle and badges are smaller.
+    static func debugTitleSize(ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let w = l.window, w.isVisible, !l.isHiddenOrHasHiddenAncestor else { continue }
+            for r in l.rows {
+                guard case .item(let id) = r.key, let row = l.views[.item(id)] as? TabRowView,
+                      let size = row.subviews.compactMap({ ($0 as? NSTextField)?.font?.pointSize }).max() else { continue }
+                return String(format: "text=%.0f", size)
+            }
+        }
+        return nil
+    }
+
+    /// Scenarios (cra://debug?spaceHeader=<label>): "header=shown|hidden" for the shown list's space header.
+    static func debugHeader(ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let w = l.window, w.isVisible, !l.isHiddenOrHasHiddenAncestor, let h = l.header else { continue }
+            return "header=" + (h.isHidden ? "hidden" : "shown")
         }
         return nil
     }
@@ -1703,16 +1726,37 @@ enum SidebarListMetrics {
 /// over the list, and the swipe then never arrives, or loses its end and stays between two pages
 /// (over Library ▸ Downloads, 9 Nov 2026). A horizontal gesture never scrolls a list.
 /// It goes on up instead: on the Library's Spaces page the cards scroll sideways under the
-/// fingers, or under Shift and a mouse wheel, over a card's list too (Arc 1.171).
+/// fingers, or under Shift and a mouse wheel, over a card's list too (Arc 1.171). A whole gesture
+/// goes one way (ScrollGestureAxis): decided event by event, a sideways swipe's events that moved
+/// more down than across stayed with the list, and the cards jerked (#1022).
 final class SidebarListScrollView: NSScrollView {
     override class var isCompatibleWithResponsiveScrolling: Bool { false }
+    private var axis = ScrollGestureAxis()
+    /// For cra://debug?spacesStripSwipe: the events lists kept and sent on since the last reset.
+    static var debugRoutes = (own: 0, up: 0)
 
     override func scrollWheel(with event: NSEvent) {
-        if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
+        let route = axis.route(phase: .init(event.phase), momentum: .init(event.momentumPhase),
+                               dx: Double(event.scrollingDeltaX), dy: Double(event.scrollingDeltaY))
+        if route == .up {
+            Self.debugRoutes.up += 1
             nextResponder?.scrollWheel(with: event)
             return
         }
+        Self.debugRoutes.own += 1
         super.scrollWheel(with: event)
+    }
+}
+
+extension ScrollGestureAxis.Phase {
+    init(_ phase: NSEvent.Phase) {
+        if phase.contains(.began) { self = .began }
+        else if phase.contains(.changed) { self = .changed }
+        else if phase.contains(.ended) { self = .ended }
+        else if phase.contains(.cancelled) { self = .cancelled }
+        else if phase.contains(.stationary) { self = .stationary }
+        else if phase.contains(.mayBegin) { self = .mayBegin }
+        else { self = .none }
     }
 }
 

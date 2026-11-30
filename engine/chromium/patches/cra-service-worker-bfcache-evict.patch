@@ -1,0 +1,22 @@
+diff --git a/content/browser/service_worker/service_worker_version.cc b/content/browser/service_worker/service_worker_version.cc
+index 5ea72807b3..20091ab38a 100644
+--- a/content/browser/service_worker/service_worker_version.cc
++++ b/content/browser/service_worker/service_worker_version.cc
+@@ -1192,6 +1192,17 @@ void ServiceWorkerVersion::EvictBackForwardCachedControllees(
+ void ServiceWorkerVersion::EvictBackForwardCachedControllee(
+     ServiceWorkerClient* controllee,
+     BackForwardCacheMetrics::NotRestoredReason reason) {
++  // Cra: a cached client is in its controller's |bfcached_controllee_map_|,
++  // and PostMessageToClient() can come from another version (an installing
++  // update, a worker with another scope) that never had it there, which
++  // CHECKed in RemoveControlleeFromBackForwardCacheMap()
++  // (crash-sw-postmessage-bfcache). The controller evicts it, so its maps and
++  // |controllees_to_be_evicted_| stay right for Uncontrol().
++  ServiceWorkerVersion* controller = controllee->controller();
++  if (controller && controller != this) {
++    controller->EvictBackForwardCachedControllee(controllee, reason);
++    return;
++  }
+   controllee->EvictFromBackForwardCache(reason);
+   controllees_to_be_evicted_[controllee->client_uuid()] = reason;
+   if (controllee->was_controlled_when_entered_back_forward_cache()) {

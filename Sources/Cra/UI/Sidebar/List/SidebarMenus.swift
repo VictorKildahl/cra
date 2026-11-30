@@ -579,8 +579,9 @@ enum SidebarMenus {
     // MARK: The list
 
     /// A right-click on the list's empty part opens the header's menu, row for row, as in Arc 1.176.0 (captured
-    /// 30 Nov 2026); its Rename Space… opens Arc's dialog rather than the header's field. With one space and the
-    /// header hidden it is the header's menu still, offering Show Space Header (SpaceMenuLayout).
+    /// 30 Nov 2026); its Rename Space… opens Arc's dialog rather than the header's field. With the header hidden
+    /// (one space, or Settings ▸ Tabs ▸ Space header off) it is the header's menu still, offering Show Space Header
+    /// (SpaceMenuLayout).
     static func spaceList(_ list: SpaceListView) -> NSMenu? {
         list.header?.makeSpaceMenu(renamesInPlace: false)
     }

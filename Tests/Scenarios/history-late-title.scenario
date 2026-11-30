@@ -1,0 +1,21 @@
+# A pinned Linear tab's recent pages card listed every issue as "Linear" (30 Nov 2026): the visit was saved with the
+# title the page had when its load ended, and Linear puts the issue's title in afterwards. A title the page sets while
+# it loads or in the five seconds after now goes in its visit, as in Chromium's history (HistoryTitle); a later one is
+# the page telling the user something and stays out.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=late-title
+expect-log GET /page\.html\?n=late-title
+expect-log loaded 127\.0\.0\.1
+cra://debug?historyTitle=late-title
+expect-log history title late-title: Fixture late-title$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.title='CRA-12 Command bar jumps';'retitled'"}
+expect-log retitled
+cra://debug?historyTitle=late-title
+expect-log history title late-title: CRA-12 Command bar jumps$
+# Past the five seconds: the page's notice stays out of history.
+wait 6
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.title='(3) CRA-12 Command bar jumps';'noticed'"}
+expect-log noticed
+cra://debug?historyTitle=late-title
+expect-log history title late-title: CRA-12 Command bar jumps$
+reject-log history title late-title: \(3\)

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// GitHub #41: which extensions a Chromium profile has turned off (chrome://extensions).
 @main
@@ -100,6 +100,7 @@ enum ExtensionStateTests {
         check(description("__MSG_appDesc__").isEmpty, "invalid catalog without a fallback message hides the key")
         checks += turnedOffInChromeExtensions()
         checks += liveSettingsShowAJustLoadedExtension()
+        checks += try settingsShowsEachExtensionsLogo()
         print("ExtensionStateTests: \(checks) checks passed")
     }
 
@@ -142,6 +143,44 @@ enum ExtensionStateTests {
         let off = ExtensionImporter.disabledIDs(settings: live)
         precondition(off == ExtensionImporter.disabledIDs(inProfile: profile).union(["commandlineonaaaaaaaaaaaaaaaaaaa"]),
                      "the switch the files don't have yet already counts: \(off.sorted())")
+        return 3
+    }
+
+    /// Settings ▸ Extensions draws each extension's logo before its name at 32 pt: the manifest's icons (the 48 px
+    /// file for 1x screens, 128 px for Retina), not the action's grey toolbar icon; the action's icon when that is
+    /// all there is, a string or sizes; nothing when there are no icons.
+    static func settingsShowsEachExtensionsLogo() throws -> Int {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-extension-logo-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        func folder(_ name: String, manifest: String, pngs: [String: Int]) throws -> URL {
+            let dir = root.appendingPathComponent(name, isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data(manifest.utf8).write(to: dir.appendingPathComponent("manifest.json"))
+            for (file, pixels) in pngs {
+                let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
+                                           samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                           bytesPerRow: 0, bitsPerPixel: 0)!
+                try rep.representation(using: .png, properties: [:])!.write(to: dir.appendingPathComponent(file))
+            }
+            return dir
+        }
+        func pixels(_ image: NSImage?) -> [Int] { (image?.representations ?? []).map(\.pixelsWide) }
+        func logo(_ dir: URL) -> NSImage? {
+            let m = try! JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent("manifest.json"))) as! [String: Any]
+            return ExtensionImporter.logo(manifest: m, folder: dir)
+        }
+        let both = try folder("both", manifest: #"{"name":"Both","icons":{"16":"16.png","48":"48.png","128":"128.png"},"action":{"default_icon":{"16":"grey16.png","32":"grey32.png"}}}"#,
+                              pngs: ["16.png": 16, "48.png": 48, "128.png": 128, "grey16.png": 16, "grey32.png": 32])
+        let image = logo(both)
+        precondition(image?.size == NSSize(width: 32, height: 32) && pixels(image) == [48, 128],
+                     "the manifest's logo at 32 pt, 48 and 128 px: \(String(describing: image?.size)) \(pixels(image))")
+        let actionOnly = try folder("action", manifest: #"{"name":"Action","browser_action":{"default_icon":"button.png"}}"#,
+                                    pngs: ["button.png": 38])
+        precondition(logo(actionOnly)?.size == NSSize(width: 32, height: 32) && pixels(logo(actionOnly)) == [38],
+                     "an action icon given as one file stands in: \(pixels(logo(actionOnly)))")
+        let none = try folder("none", manifest: #"{"name":"None"}"#, pngs: [:])
+        precondition(logo(none) == nil, "no icons, no logo")
         return 3
     }
 }

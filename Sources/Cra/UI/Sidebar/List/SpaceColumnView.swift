@@ -527,7 +527,8 @@ enum SpaceMenu {
         case .hideSpaceHeader:
             MenuItems.add(m, "Hide Space Header") { store.settings.showSpaceHeaderOnSingleSpace = false }
         case .showSpaceHeader:
-            MenuItems.add(m, "Show Space Header") { store.settings.showSpaceHeaderOnSingleSpace = true }
+            // Turns back on whichever hid it: Settings ▸ Tabs ▸ Space header, or Arc's single-space mode.
+            MenuItems.add(m, "Show Space Header") { store.showSpaceHeader() }
         case .delete:
             MenuItems.add(m, action: "deleteSpace", title: "Delete Space") { actions.deleteSpace(space) }
         }
@@ -620,7 +621,7 @@ enum MenuItems {
 final class FavoritesGridView: NSView {
     private static let all = NSHashTable<FavoritesGridView>.weakObjects()
 
-    /// Settings ▸ Tabs ▸ "Compact tabs" changed (Discussions #637): the tiles take their new
+    /// Settings ▸ Tabs ▸ Tab height or Text size changed (Discussions #637): the tiles take their new
     /// height, and the column moves the list under them.
     static func densityChanged() {
         for g in all.allObjects {
@@ -880,7 +881,7 @@ final class FavoritesGridView: NSView {
 
     /// Arc's columns and tile frames (FavoritesLayout, #29). A drag over the tiles counts the slot
     /// it holds open, so a tab brought in from the list can add a row.
-    private func grid(forWidth w: CGFloat) -> FavoritesLayout { FavoritesLayout(count: slotCount(drop), width: w, density: SidebarDensitySetting.current) }
+    private func grid(forWidth w: CGFloat) -> FavoritesLayout { FavoritesLayout(count: slotCount(drop), width: w, size: SidebarDensitySetting.current) }
 
     /// The tiles that keep a place of their own: all but the one being dragged over the grid.
     private func restingOrder(_ drop: Drop?) -> [UUID] { drop.map { d in order.filter { $0 != d.id } } ?? order }
@@ -963,7 +964,7 @@ final class FavoritesGridView: NSView {
             placeTiles(grid, top: extensionGrid(forWidth: w).favoritesOffset, animated: true)
         }
         // A tab from the list can open a row, and leaving gives it back.
-        if grid.rows != FavoritesLayout(count: slotCount(old), width: w, density: SidebarDensitySetting.current).rows { onHeightChange(true) }
+        if grid.rows != FavoritesLayout(count: slotCount(old), width: w, size: SidebarDensitySetting.current).rows { onHeightChange(true) }
     }
 
     // MARK: Drops (#176)
@@ -981,7 +982,7 @@ final class FavoritesGridView: NSView {
         let p = convert(info.draggingLocation, from: nil)
         // The pinned extensions over the tiles take nothing.
         guard p.y >= top - FavoritesLayout.gap / 2 else { return nil }
-        let grid = FavoritesLayout(count: order.filter { $0 != id }.count + 1, width: w, density: SidebarDensitySetting.current)
+        let grid = FavoritesLayout(count: order.filter { $0 != id }.count + 1, width: w, size: SidebarDensitySetting.current)
         return Drop(id: id, slot: grid.slot(at: CGPoint(x: p.x, y: p.y - top)))
     }
 
@@ -1824,10 +1825,27 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
     }
 
+    /// Outside every Cra window a favorite doesn't slide back to its tile: let go, it opens there (#1005).
+    func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        let back = SpaceListView.isOverAppWindow(screenPoint)
+        if session.animatesToStartingPositionsOnCancelOrFail != back { session.animatesToStartingPositionsOnCancelOrFail = back }
+    }
+
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        dragEnded(at: screenPoint, operation: operation)
+    }
+
+    /// The tile's drag is over (`cra://debug?dragEnd` ends one the same way). Let go outside every Cra window where
+    /// nothing took it, the favorite stays and a new Blank Window there opens its page, as Arc's does (#1005, TabTearOff).
+    func dragEnded(at screenPoint: NSPoint, operation: NSDragOperation) {
         grid?.ui.draggingID = nil
         if grid?.ui.listDrop != nil { grid?.ui.listDrop = nil }
         grid?.favoriteDragEnded()
+        guard let grid else { return }
+        if TabTearOff.tearsOff(isTab: grid.store.item(itemID)?.isTab == true, incognito: grid.store.isIncognito(item: itemID),
+                               dropAccepted: !operation.isEmpty, overAppWindow: SpaceListView.isOverAppWindow(screenPoint)) {
+            grid.actions.tearOffTab(itemID, screenPoint)
+        }
     }
 
     // MARK: Menu

@@ -36,4 +36,12 @@ public struct ExtensionPicker: Equatable, Sendable {
         if picking { return .step }
         return commandHeld ? .openPicking : .toggle
     }
+
+    /// Whether the hidden sidebar slides out first, as it does at the window's edge, to hang the Site Control Center
+    /// from its address field's sliders (#995): only when it opens (`press` isn't a step, nothing is open yet), no pane's
+    /// toolbar shows the sliders, the sidebar is hidden, and the page isn't in full screen. With nowhere to hang from,
+    /// ⌘E did nothing while the sidebar was hidden.
+    public static func revealsSidebar(press: Press, open: Bool, toolbarSliders: Bool, sidebarShown: Bool, contentFullscreen: Bool) -> Bool {
+        press != .step && !open && !toolbarSliders && !sidebarShown && !contentFullscreen
+    }
 }

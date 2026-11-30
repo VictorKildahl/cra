@@ -21,20 +21,21 @@ public enum MobileSwipe {
     public enum BarDrag: Equatable {
         /// Along the bar: the neighbouring tab in the row.
         case neighbour
-        /// Upwards: the tab row.
+        /// Upwards from the tab button's zone with no tab to flick to: the tab row.
         case tabRow
         /// Upwards from the tab button's zone (`MobileBottomBar.previousTabZone`): the tab
         /// looked at before this one (#537).
         case previousTab
-        /// Upwards from the pill (`MobileBottomBar.searchPullZone`): the search sheet, pulled
-        /// out under the finger (#623).
+        /// Upwards from the rest of the bar (`MobileBottomBar.searchPullZone`): the new tab
+        /// drawer, pulled out under the finger (#623).
         case searchSheet
     }
 
-    /// Sideways goes to the neighbouring tab and upwards opens the tab row. From the tab
-    /// button's zone, upwards brings the previous tab, and a thumb's flick that leans towards
-    /// the middle of the screen still counts as upwards: anything steeper than a third of the
-    /// way up from flat, since a swipe along the bar is close to flat.
+    /// Sideways goes to the neighbouring tab and upwards pulls out the new tab drawer. From the
+    /// tab button's zone, upwards brings the previous tab, or opens the tab row when there is
+    /// none, and a thumb's flick that leans towards the middle of the screen still counts as
+    /// upwards: anything steeper than a third of the way up from flat, since a swipe along the
+    /// bar is close to flat.
     public static func barDrag(velocity: CGPoint, startsInPreviousTabZone: Bool, hasPreviousTab: Bool,
                                startsInSearchPullZone: Bool = false) -> BarDrag {
         let up = -velocity.y

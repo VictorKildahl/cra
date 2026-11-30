@@ -31,6 +31,7 @@ enum StoreTests {
         try arcIconsBeyondTheSidebarCache()
         try diaImport()
         try diaIconsFromItsDatabase()
+        try importBringsTypedAddresses()
         try ardiaImport()
         try phiImport()
         try crestImport()
@@ -94,6 +95,8 @@ enum StoreTests {
         gitLabProfileChangeKeepsNavigatedPages()
         stampsUseTheClock()
         visitsRememberTheirProfile()
+        littleWindowArchiveKeepsItsProfile()
+        aLateTitleRetitlesTheVisit()
         historyFromBeforeProfilesTakesThemFromChromium()
         persistenceFaults()
         incognitoStaysOffDisk()
@@ -141,6 +144,7 @@ enum StoreTests {
         windowsShareTheSidebar()
         clearTodayArchivesInOnePass()
         settingsSync()
+        twoUsersOfOneMacSync()
         syncKeepsASplitMadeWhileTheOtherMacLooked()
         thinSplitsGoOnLoad()
         syncLeavesBlankWindowsOnTheirMac()
@@ -440,6 +444,86 @@ enum StoreTests {
                && SQLite.rows(db, "SELECT 1 FROM cookies").isEmpty, "same tables, index and schema version, none of Default's rows")
         let mode = { (u: URL) in (try? FileManager.default.attributesOfItem(atPath: u.path)[.posixPermissions] as? Int) ?? 0 }
         expect(mode(target) == 0o600 && mode(target.deletingLastPathComponent()) == 0o700, "owner only, like Chromium's own")
+    }
+
+    // promise: #809
+    /// An import brings what was typed in the other browser (Chromium History's typed counts) onto the Cra
+    /// profile its spaces landed on, so ⌘T completes "youtube" to youtube.com as Arc did after its own import,
+    /// not to one of the YouTube tabs that came over. Chrome's "Profile 1" space lands on Default and brings
+    /// Profile 1's typing, not Default's; Arc's Work brings Profile 2's onto Client; Dia's spaces name their profile.
+    @MainActor
+    private static func importBringsTypedAddresses() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-typed-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        // 1 November 2026 in Chromium's microseconds since 1601.
+        let visited: Int64 = (1_793_491_200 + 11_644_473_600) * 1_000_000
+        func profile(_ folder: String, bookmarks: [String], typed: [(url: String, title: String, typed: Int, visits: Int)]) {
+            let dir = root.appendingPathComponent(folder, isDirectory: true)
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let bar = bookmarks.map { ["type": "url", "name": "Video", "url": $0] }
+            try? JSONSerialization.data(withJSONObject: ["roots": ["bookmark_bar": ["type": "folder", "children": bar]]])
+                .write(to: dir.appendingPathComponent("Bookmarks"))
+            var sql = """
+                CREATE TABLE urls(id INTEGER PRIMARY KEY AUTOINCREMENT, url LONGVARCHAR, title LONGVARCHAR, visit_count INTEGER DEFAULT 0 NOT NULL,
+                  typed_count INTEGER DEFAULT 0 NOT NULL, last_visit_time INTEGER NOT NULL, hidden INTEGER DEFAULT 0 NOT NULL);
+                INSERT INTO urls(url, title, visit_count, typed_count, last_visit_time, hidden) VALUES ('https://www.youtube.com/hidden', '', 9, 9, \(visited), 1);
+                """
+            for t in typed {
+                sql += "INSERT INTO urls(url, title, visit_count, typed_count, last_visit_time) VALUES ('\(t.url)', '\(t.title)', \(t.visits), \(t.typed), \(visited));\n"
+            }
+            writeSQLite(dir.appendingPathComponent("History"), sql)
+        }
+        profile("Default", bookmarks: ["https://example.com/"], typed: [("https://default-only.example/", "Default", 7, 7)])
+        profile("Profile 1", bookmarks: ["https://www.youtube.com/watch?v=alpha809", "https://www.youtube.com/watch?v=beta809"],
+                typed: [("https://www.youtube.com/", "YouTube", 12, 40), ("https://www.youtube.com/watch?v=alpha809", "Alpha", 1, 3),
+                        ("https://www.youtube.com/watch?v=beta809", "Beta", 0, 5)])
+
+        let plan = try ChromiumImporter.plan(browser: "Chrome", userData: root)
+        expect(plan.spaces.map(\.historySource) == ["Default", "Profile 1"], "each Chrome space names the profile it came from")
+        let store = AppComposition(clock: ManualScheduler()).store
+        let result = store.apply(plan.selecting(spaces: [1], favorites: false), includeArchive: false, includeSettings: false)
+        expect(result.historySources == [ImportHistorySource(folder: "Profile 1", profile: nil)],
+               "only the picked space's profile, on Default: \(result.historySources)")
+        func importTyped() -> Int {
+            var changed: Int?
+            store.importTypedHistory(userData: root, sources: result.historySources) { changed = $0 }
+            let deadline = Date().addingTimeInterval(10)
+            while changed == nil && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            expect(changed != nil, "the typed addresses are read")
+            return changed ?? -1
+        }
+        expect(importTyped() == 2, "the homepage and the video typed once come over")
+        let home = store.history["https://www.youtube.com/"]
+        expect(home?.typedCount == 12 && home?.visitCount == 40 && home?.title == "YouTube" && home?.profiles == ["default"]
+               && home?.lastVisit == Date(timeIntervalSince1970: 1_793_491_200), "the homepage keeps Chrome's counts, title and last visit")
+        expect(store.history["https://www.youtube.com/watch?v=beta809"] == nil && store.history["https://www.youtube.com/hidden"] == nil
+               && store.history["https://default-only.example/"] == nil,
+               "a page never typed, a hidden row and a profile whose space wasn't picked stay behind")
+        let pages = store.history.values.compactMap { e in e.typedCount.flatMap { TypedCompletion.Page(url: e.url, typedCount: $0) } }
+        expect(TypedCompletion.lead(for: "youtube", pages: pages)?.completion == "youtube.com", "⌘T completes the site's name to its homepage")
+        let saved = JSONStore<[HistoryEntry]>("history.json").load(or: { [] })
+        expect(saved.first { $0.url == "https://www.youtube.com/" }?.typedCount == 12, "history.json has it at once")
+        expect(importTyped() == 0, "importing the same browser again changes nothing")
+        var outside: Int?
+        store.importTypedHistory(userData: root.appendingPathComponent("Default"), sources: [ImportHistorySource(folder: "..", profile: nil),
+                                                                                            ImportHistorySource(folder: "../Profile 1", profile: nil)]) { outside = $0 }
+        expect(outside == 0, "a folder name from the other browser's files never reaches outside its User Data")
+        // The tests after this one share history.json.
+        JSONStore<[HistoryEntry]>("history.json").saveNow([])
+
+        // Arc: Work is on Profile 2, which becomes the Client profile; Home is on Default.
+        let arc = AppComposition(clock: ManualScheduler()).store
+        let arcResult = arc.apply(try ArcImporter.plan(), includeArchive: false, includeSettings: false)
+        let client = arc.profiles.first { $0.name == "Client" }
+        expect(client != nil && Set(arcResult.historySources) == [ImportHistorySource(folder: "Default", profile: nil),
+                                                                  ImportHistorySource(folder: "Profile 2", profile: client?.id)],
+               "Arc's Profile 2 typing goes on Client: \(arcResult.historySources)")
+
+        // Dia 1.55's sidebar: its spaces land on Default and name the Dia profile they were read from.
+        let dia = try DiaImporter.plan(secret: "cra-test-secret")
+        expect(!dia.spaces.isEmpty && dia.spaces.allSatisfy { $0.historySource == "Profile 1" && $0.profile == nil },
+               "Dia's spaces bring Profile 1's typing: \(dia.spaces.map(\.historySource))")
     }
 
     /// Dia's plan brings each tab's icon from its profiles' Favicons databases, here a copy of the
@@ -2414,11 +2498,56 @@ enum StoreTests {
         expect(split?.split?.timeLastActiveAt == clock.now, "a new split is stamped with the clock")
         store.recordVisit(url: "https://example.com/a", title: "A", profile: nil)
         expect(store.history["https://example.com/a"]?.lastVisit == clock.now, "history visits use the clock")
-        store.archiveLittleWindowPage(url: "https://example.com/little", title: "Little")
+        store.archiveLittleWindowPage(url: "https://example.com/little", title: "Little", profile: nil)
         expect(store.archive.first?.archivedAt == clock.now, "a Little Window's page is archived at the clock's time")
         let incognito = store.addIncognitoWindow(frame: nil)
         expect(incognito.focusedSpaceID.flatMap { store.spaces[$0] }?.createdAt == clock.now, "an incognito space is made at the clock's time")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #1019
+    /// A Little Window's archived page keeps the profile it was on, so another profile's ⌘T doesn't suggest it; one
+    /// archived before Cra kept it is still suggested everywhere. Tabs closed in a space go by that space's profile.
+    @MainActor
+    private static func littleWindowArchiveKeepsItsProfile() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let work = store.createProfile(name: "Work")
+        store.archiveLittleWindowPage(url: "https://example.com/work-little", title: "Work little", profile: work.id)
+        store.archiveLittleWindowPage(url: "https://example.com/home-little", title: "Home little", profile: nil)
+        store.appendArchived(ArchivedItem(archivedAt: Date(timeIntervalSince1970: 1_700_000_000), reason: .manual, sourceSpaceID: nil,
+                                          wasPinned: false, item: SidebarItem.tab("https://example.com/old-little", title: "Old", parent: nil),
+                                          fromLittleWindow: true))
+        func suggested(_ profile: UUID?) -> Set<String> {
+            Set(store.archive.filter { CommandBarProfileScope.suggests($0, spaceProfile: { store.profileID(space: $0) }, on: profile) }
+                .compactMap { $0.item.tab?.url })
+        }
+        expect(store.archive.first { $0.item.tab?.url == "https://example.com/work-little" }?.sourceProfile == work.id.uuidString,
+               "the Little Window's profile is kept on its entry")
+        expect(suggested(work.id) == ["https://example.com/work-little", "https://example.com/old-little"], "Work's bar: \(suggested(work.id))")
+        expect(suggested(nil) == ["https://example.com/home-little", "https://example.com/old-little"], "Default's bar: \(suggested(nil))")
+        let fresh = store.createProfile(name: "Fresh")
+        expect(suggested(fresh.id) == ["https://example.com/old-little"], "a new profile gets none of the others' Little Window pages")
+    }
+
+    /// Linear loads as "Linear" and puts the issue's title in after its load ended: the visit saved with
+    /// "Linear" takes the issue's (HistoryTitle), so the pinned tab's recent pages card lists the issues.
+    /// A page with no visit gets none, and the visit keeps its count and date (30 Nov 2026).
+    @MainActor
+    private static func aLateTitleRetitlesTheVisit() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let url = "https://linear.app/cra/issue/CRA-12/command-bar-jumps"
+        store.recordVisit(url: url, title: "Linear", profile: nil)
+        let visited = store.history[url]
+        clock.advance(by: 1)
+        store.retitleVisit(url: url, title: "CRA-12 Command bar jumps")
+        expect(store.history[url]?.title == "CRA-12 Command bar jumps", "the visit takes the title the page set after its load")
+        expect(store.history[url]?.visitCount == visited?.visitCount && store.history[url]?.lastVisit == visited?.lastVisit,
+               "and stays one visit, at the time it was made")
+        store.retitleVisit(url: "https://linear.app/cra/issue/CRA-13/other", title: "CRA-13 Other")
+        expect(store.history["https://linear.app/cra/issue/CRA-13/other"] == nil, "an address the page moved to is no visit")
+        store.retitleVisit(url: url, title: "")
+        expect(store.history[url]?.title == "CRA-12 Command bar jumps", "an empty title leaves it")
     }
 
     // promise: #609
@@ -4536,6 +4665,61 @@ enum StoreTests {
         expect(one == many && one == [2, 1, 0], "a batch archives in the order one-by-one archiving did (\(one) vs \(many))")
     }
 
+    /// Two macOS users on one MacBook, each with its own Cra and the same folder synced by OneDrive (Discord #help,
+    /// 30 Nov): the hardware alone named both, so each took the other's bundle for its own and wrote over it. Now the
+    /// second user is asked about the first's bundle and the two keep each other's changes. A bundle an older Cra wrote
+    /// here, under the hardware alone, stays this Mac's own after the update; the other user's is applied.
+    @MainActor
+    private static func twoUsersOfOneMacSync() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let hw = "6B29FC40-CA47-1067-B31D-00DD010662DA"
+        let clockW = ManualScheduler(), clockP = ManualScheduler(now: clockW.now)
+        let work = SidebarStore(clock: clockW), personal = SidebarStore(clock: clockP)
+        _ = work.createSpace(title: "Work Space", emoji: "💼")
+        let syncW = SettingsSyncService(store: work, clock: clockW, device: "MacBook Pro", hardware: (hw, 501))
+        let syncP = SettingsSyncService(store: personal, clock: clockP, device: "MacBook Pro", hardware: (hw, 502))
+        expect(syncW.deviceID != syncP.deviceID, "two users of one Mac are two devices in the folder")
+        expect(syncW.enable(folder: folder) == .synced, "the first user writes its bundle")
+        guard case .bundleFound = syncP.enable(folder: folder) else {
+            return expect(false, "the second user of the same Mac is asked about the first's bundle, not handed it as its own")
+        }
+        syncP.useRemote()
+        expect(personal.orderedSpaces.map(\.title).contains("Work Space"), "and takes its sidebar")
+        clockW.advance(by: 10); clockP.advance(by: 10)
+        _ = personal.createSpace(title: "Personal Later", emoji: "🏠", focus: false)
+        syncP.poll()
+        syncW.poll()
+        expect(work.orderedSpaces.map(\.title).contains("Personal Later"), "a space made by the second user reaches the first")
+        clockW.advance(by: 10); clockP.advance(by: 10)
+        _ = work.createSpace(title: "Work Later", emoji: "🕐", focus: false)
+        syncW.poll()
+        syncP.poll()
+        expect(personal.orderedSpaces.map(\.title).contains("Work Later"), "and one made by the first reaches the second")
+        syncW.disable()
+        syncP.disable()
+
+        // After the update: a Mac's last bundle in the folder names the hardware alone.
+        let upgraded = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: upgraded, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: upgraded) }
+        let mac = SidebarStore(clock: clockW)
+        let older = SettingsSyncService(store: mac, clock: clockW, device: "MacBook Pro",
+                                        deviceID: SettingsSyncService.deviceID(seed: SettingsSync.legacyDeviceSeed(hardwareUUID: hw)))
+        expect(older.enable(folder: upgraded) == .synced, "an older Cra wrote its bundle under the hardware alone")
+        older.flushSaves()
+        clockW.advance(by: 10)
+        let updated = SettingsSyncService(store: mac, clock: clockW, device: "MacBook Pro", hardware: (hw, 501))
+        let known = updated.otherDevices
+        let revision = mac.revision
+        updated.poll()
+        expect(updated.isEnabled && updated.otherDevices == known && mac.revision == revision,
+               "the updated Cra knows its own last bundle and doesn't apply it")
+        older.disable()
+        updated.disable()
+    }
+
     /// Two Macs on one sync folder: the second takes the first's sidebar, a change on either reaches
     /// the other on its next look, a Mac never applies its own write, a half-synced bundle waits.
     @MainActor
@@ -4580,8 +4764,8 @@ enum StoreTests {
 
         let own = SettingsSyncService(store: b, clock: clockB).deviceID
         expect(own.count == 32 && own == SettingsSyncService(store: a, clock: clockA).deviceID
-               && own != SettingsSyncService.deviceID(hardwareUUID: "6B29FC40-CA47-1067-B31D-00DD010662DA"),
-               "a Mac is known in the folder by a hash of its hardware, the same each launch")
+               && own != SettingsSyncService.deviceID(seed: SettingsSync.legacyDeviceSeed(hardwareUUID: "6B29FC40-CA47-1067-B31D-00DD010662DA")),
+               "a Mac is known in the folder by a hash of its hardware and user, the same each launch")
         // Migration Assistant gives the new Mac the old one's name: the two still sync.
         let twin = SidebarStore(clock: ManualScheduler(now: clockA.now))
         let syncTwin = SettingsSyncService(store: twin, clock: clockA, device: "Studio", deviceID: "studio-new")

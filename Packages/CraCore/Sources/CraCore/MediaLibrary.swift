@@ -71,6 +71,52 @@ public enum MediaLibrary {
 
     public static func isVideo(_ path: String) -> Bool { ["mov", "mp4", "m4v"].contains((path as NSString).pathExtension.lowercased()) }
 
+    /// What a scan keeps while it reads the folders one file at a time: the newest `limit` media files whose name
+    /// holds the query, each path once, the hidden left out. The query and the hidden apply to every file read, not
+    /// to the newest 500 after: a search in a Downloads folder of thousands of pictures found only what was among its
+    /// newest 500 (30 Nov 2026). Only a file `wants` takes is worth reading the date of, and nothing grows with the
+    /// folder: a path met twice (Screenshots is often the Desktop) has one date, so it meets itself among the kept.
+    public struct Newest: Sendable {
+        private let needle: String
+        private let hidden: Set<String>
+        private let limit: Int
+        /// Newest first, as `shown` orders them.
+        public private(set) var files: [File] = []
+
+        public init(query: String, hidden: Set<String> = [], limit: Int = 500) {
+            needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+            self.hidden = hidden
+            self.limit = limit
+        }
+
+        /// Whether the file at `path` can be one of them: media, not hidden, its name holding the query.
+        public func wants(_ path: String) -> Bool {
+            isMedia(path) && !hidden.contains(path) && (needle.isEmpty || (path as NSString).lastPathComponent.lowercased().contains(needle))
+        }
+
+        /// A file `wants` took, with its date.
+        public mutating func add(_ file: File) {
+            guard limit > 0 else { return }
+            if files.count == limit, let last = files.last, !Self.newer(file, last) { return }
+            var lo = 0, hi = files.count
+            while lo < hi {
+                let mid = (lo + hi) / 2
+                if Self.newer(files[mid], file) { lo = mid + 1 } else { hi = mid }
+            }
+            if lo < files.count, files[lo].path == file.path { return }
+            files.insert(file, at: lo)
+            if files.count > limit { files.removeLast() }
+        }
+
+        static func newer(_ a: File, _ b: File) -> Bool { a.date != b.date ? a.date > b.date : a.path < b.path }
+    }
+
+    /// The Media page with no tile: "Nothing here yet!" with a hint while the folders hold nothing, "No matches" while a
+    /// search finds nothing. The scan applies the search itself (Newest), so an empty scan alone doesn't say which.
+    public static func emptyState(scanned: [File], query: String) -> (title: String, explains: Bool) {
+        scanned.isEmpty && query.trimmingCharacters(in: .whitespaces).isEmpty ? ("Nothing here yet!", true) : ("No matches", false)
+    }
+
     /// Two to a row, as Arc's grid lays them out.
     public static func rows(_ files: [File]) -> [[File]] {
         stride(from: 0, to: files.count, by: 2).map { Array(files[$0..<min($0 + 2, files.count)]) }

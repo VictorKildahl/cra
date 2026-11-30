@@ -20,6 +20,9 @@ final class ExtensionStore {
         /// The action's manifest icon at 16 pt, with the files for 1x and 2x screens: its
         /// default_icon, else the extension's icons, as Chrome's toolbar picks it.
         var icon: NSImage?
+        /// The logo Settings ▸ Extensions shows before the name: the manifest's icons at 32 pt, as chrome://extensions
+        /// shows them, else the action's.
+        var logo: NSImage?
         /// action / browser_action / page_action default_popup, relative to the folder.
         var popupPath: String?
         /// options_ui.page or options_page, relative to the folder.
@@ -808,12 +811,13 @@ final class ExtensionStore {
         let action = (m["action"] ?? m["browser_action"] ?? m["page_action"]) as? [String: Any]
         let options = (m["options_ui"] as? [String: Any])?["page"] as? String ?? m["options_page"] as? String
         // A path or {size: path} (React DevTools' grey "disabled" icon until a page uses React).
-        let actionIcons = action?["default_icon"] as? [String: String] ?? (action?["default_icon"] as? String).map { ["16": $0] }
+        let actionIcons = ExtensionImporter.actionIcons(manifest: m)
         let description = ExtensionImporter.localizedDescription(manifest: m, folder: dir)
         return Entry(id: id, name: title.isEmpty ? id : title, version: str("version"), description: description, url: dir,
                      extensionID: extensionID ?? chromiumID(key: m["key"] as? String, folder: dir),
-                     icon: actionIcons.flatMap { ExtensionImporter.icon(manifest: ["icons": $0], folder: dir, points: 16) }
+                     icon: actionIcons.flatMap { ExtensionImporter.icon($0, folder: dir, points: 16) }
                         ?? ExtensionImporter.icon(manifest: m, folder: dir, points: 16),
+                     logo: ExtensionImporter.logo(manifest: m, folder: dir),
                      popupPath: (action?["default_popup"] as? String).flatMap { $0.isEmpty ? nil : $0 }, optionsPath: options)
     }
 

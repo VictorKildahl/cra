@@ -10,7 +10,10 @@ import CraCEF
 final class ExtensionActions {
     static let shared = ExtensionActions()
 
-    private struct CachedTab { weak var browser: CraBrowser?; let tabTarget: String }
+    private struct CachedTab {
+        weak var browser: CraBrowser?
+        let tabTarget: String
+    }
     /// Page browser → its "tab" target (triggerAction only accepts tab targets).
     private var tabTargets: [ObjectIdentifier: CachedTab] = [:]
     /// Tab session → callback with the page target that auto-attaches under it.
@@ -309,23 +312,21 @@ final class ExtensionActions {
         guard !resolvingPageTargets else { return }
         resolvingPageTargets = true
         Task {
-            var map: [String: UUID] = [:]
-            for (tab, browser) in liveTabs() {
-                guard let info = try? await pageCall(browser, "Target.getTargetInfo"),
-                      let target = (info["targetInfo"] as? [String: Any])?["targetId"] as? String else { continue }
-                map[target] = tab
+            let targets = await ExtensionPageTargets.resolve(liveTabs: liveTabs) { browser in
+                let info = try? await self.pageCall(browser, "Target.getTargetInfo")
+                return (info?["targetInfo"] as? [String: Any])?["targetId"] as? String
             }
-            tabsByPageTarget = map
+            tabsByPageTarget = targets.live
             resolvingPageTargets = false
             let waiting = updatesAwaitingTabs
             updatesAwaitingTabs = []
             foreignPageTargets = []
             let panelRequests = sidePanelRequestsAwaitingTabs
             sidePanelRequestsAwaitingTabs = []
-            for request in panelRequests { sidePanelHandler?(request, map[request.targetID]) }
+            for request in panelRequests { sidePanelHandler?(request, targets.tab(forQueuedTarget: request.targetID)) }
             for update in waiting {
                 guard let target = update.targetID else { continue }
-                if let tab = map[target] {
+                if let tab = targets.tab(forQueuedTarget: target) {
                     ExtensionStore.shared.applyActionUpdate(update, tab: tab)
                 } else {
                     foreignPageTargets.insert(target)

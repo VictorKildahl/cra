@@ -30,76 +30,10 @@ if [ ! -f "$SRC/third_party/widevine/scripts/signature_generator.py" ]; then
   cp "$HERE/hooks/widevine_signature_generator.py" "$SRC/third_party/widevine/scripts/signature_generator.py"
 fi
 
-# Cra's changes to Chrome's own code (patches/series). One already in is left alone.
-grep -v '^#' "$HERE/patches/series" | while read -r patch; do
-  [ -n "$patch" ] || continue
-  if git -C "$SRC" apply --reverse --check "$HERE/patches/$patch" 2>/dev/null; then continue; fi
-  git -C "$SRC" apply "$HERE/patches/$patch" || { echo "apply.sh: $patch doesn't apply" >&2; exit 1; }
-  echo "patched $patch"
-done
+# Cra's changes to Chrome's own code (patches/series) and its startup hooks, each file rebuilt from Chrome's own copy
+# and written only when it comes out different (apply-patches.py).
+python3 -I "$HERE/apply-patches.py" "$SRC"
 
 # Chrome code that CHECKs it found a UI element crashes Cra, whose pages belong to a hidden Browser
 # (crash-clear-browsing-data-cancel): a new Chrome that adds one stops here until it gets a patch.
 python3 "$HERE/check-element-checks.py" "$SRC" || exit 1
-
-python3 -I - "$SRC" <<'EOF'
-import sys
-src = sys.argv[1]
-
-def edit(path, old, new, done):
-    p = f"{src}/{path}"
-    s = open(p).read()
-    if done in s:
-        return
-    if s.count(old) != 1:
-        sys.exit(f"apply.sh: {path} doesn't have the expected text once; update the hook")
-    open(p, "w").write(s.replace(old, new))
-    print(f"hooked {path}")
-
-notifier = '''  main_parts->AddParts(
-      std::make_unique<ChromeBrowserMainExtraPartsThreadNotifier>(
-          std::move(threads_ready_closure)));'''
-edit("chrome/browser/chrome_browser_main.cc", notifier, notifier + '''
-  if (cra::g_extra_parts_factory) {
-    main_parts->AddParts(cra::g_extra_parts_factory());
-  }''', "cra::g_extra_parts_factory")
-edit("chrome/browser/chrome_browser_main.cc", '#include "chrome/browser/chrome_browser_main.h"\n',
-     '#include "chrome/browser/chrome_browser_main.h"\n\n#include "chrome/browser/cra_engine_hooks.h"\n',
-     '#include "chrome/browser/cra_engine_hooks.h"')
-mac = "chrome/browser/chrome_browser_main_mac.mm"
-edit(mac, '#include "chrome/browser/chrome_browser_main_mac.h"\n',
-     '#include "chrome/browser/chrome_browser_main_mac.h"\n\n#include "chrome/browser/cra_engine_hooks.h"\n',
-     '#include "chrome/browser/cra_engine_hooks.h"')
-edit(mac, '''  // Create the app delegate by requesting the shared AppController.
-  CHECK_EQ(nil, NSApp.delegate);''', '''  // Cra's app keeps its own delegate and main menu.
-  if (cra::g_embedder_owns_app) {
-    return content::RESULT_CODE_NORMAL_EXIT;
-  }
-
-  // Create the app delegate by requesting the shared AppController.
-  CHECK_EQ(nil, NSApp.delegate);''', "cra::g_embedder_owns_app) {\n    return")
-edit(mac, '''void ChromeBrowserMainPartsMac::DidEndMainMessageLoop() {
-  [AppController.sharedController didEndMainMessageLoop];''', '''void ChromeBrowserMainPartsMac::DidEndMainMessageLoop() {
-  if (cra::g_embedder_owns_app) {
-    return;
-  }
-  [AppController.sharedController didEndMainMessageLoop];''', "if (cra::g_embedder_owns_app) {\n    return;\n  }\n  [AppController")
-edit("chrome/app/framework.exports", "_ChromeMain\n", "_ChromeMain\n_CraEngineMain\n", "_CraEngineMain")
-# framework.order wants _ChromeMain last among the functions.
-edit("chrome/app/framework.order", "\n_ChromeMain\n", "\n_CraEngineMain\n_ChromeMain\n", "_CraEngineMain")
-# The bridge's Objective-C classes (CraCEF.h), which Cra's app links against: data, after every function.
-classes = ["CraApplication", "CraBrowser", "CraCEFRuntime", "CraDownloadInfo", "CraSSLStatus"]
-objc = "".join(f"_OBJC_CLASS_$_{c}\n_OBJC_METACLASS_$_{c}\n" for c in classes)
-edit("chrome/app/framework.exports", "_CraEngineMain\n", "_CraEngineMain\n" + objc, "_OBJC_CLASS_$_CraBrowser")
-edit("chrome/app/framework.order", "\n_ChromeMain\n", "\n_ChromeMain\n" + objc, "_OBJC_CLASS_$_CraBrowser")
-
-p = f"{src}/chrome/BUILD.gn"
-s = open(p).read()
-if '"//cra:core"' not in s:
-    i = s.index('target(_dll_target_type, "chrome_dll")')
-    anchor = '      "//chrome/common/profiler",\n'
-    j = s.index(anchor, i)
-    s = s[:j + len(anchor)] + '      "//cra:core",\n' + s[j + len(anchor):]
-    open(p, "w").write(s)
-    print("hooked chrome/BUILD.gn")
-EOF

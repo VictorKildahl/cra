@@ -32,6 +32,22 @@ struct BoostTests {
     /// photos kept their pixels under a strong tint), in Arc's own colours: a colorize by lightness between the
     /// two handles' hues (21 Nov 2026). On Cra's Chromium engine the engine draws every colour but images
     /// through it; the stylesheet then leaves the tint out and keeps the other controls.
+    /// On a page Cra shows with WebKit (DRM sites, #1016) nothing draws the colorize around images: WebKit on macOS 26
+    /// has no colour filter that spares pictures (its -apple-color-filter doesn't parse, even with ColorFilterEnabled
+    /// on), and the CSS tint can't be undone on them. So the tint stays the stylesheet's filter there, images
+    /// included, and the boost still recolours the page; only Cra's Chromium engine leaves images alone (#602).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1016"))
+    func onlyTheChromiumEngineDrawsTheTintAroundImages() {
+        #expect(Boost.engineDrawsTint(chromiumEngine: true, webKitPage: false))
+        #expect(!Boost.engineDrawsTint(chromiumEngine: true, webKitPage: true), "a WebKit tab keeps the stylesheet's tint")
+        #expect(!Boost.engineDrawsTint(chromiumEngine: false, webKitPage: false), "so does a CEF build")
+        var b = Boost(host: "netflix.com")
+        b.hue = 0.3
+        b.strength = 0.5
+        #expect(b.stylesheet(engineTints: Boost.engineDrawsTint(chromiumEngine: true, webKitPage: true)).contains("sepia("),
+                "the WebKit tab's page still takes the tint")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/602"))
     func theTintIsArcsColorizeTheEngineDrawsAroundImages() throws {
         var b = Boost(host: "example.com")

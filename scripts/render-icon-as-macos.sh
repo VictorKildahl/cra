@@ -4,7 +4,7 @@
 # 1024, centred). Icon Composer's own renderer (ictool) draws the same file flatter, without the glass shine macOS
 # gives each layer, so pictures of Cra's icon made with it didn't look like the Dock (Victor, 30 Nov 2026).
 #   scripts/render-icon-as-macos.sh <icon dir> <out.png> [size]
-# Default (light) look only: the Dark, Clear and Tinted looks follow the system's setting, which a script can't pick.
+# The exported pictures use the default artwork, including on Macs using dark or tinted app icons.
 set -euo pipefail
 ICON="${1:?usage: scripts/render-icon-as-macos.sh <icon dir> <out.png> [size]}"
 OUT="${2:?usage: scripts/render-icon-as-macos.sh <icon dir> <out.png> [size]}"
@@ -35,26 +35,50 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>$ID</string>
   <key>CFBundleExecutable</key><string>IconRender</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleIconName</key><string>AppIcon</string>
+  <key>CFBundleIconFile</key><string>AppIcon.icns</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
 </dict></plist>
 PLIST
+draw_icon() {
+  swift - "$APP" "$@" <<'SWIFT'
+import AppKit
+
+func draw(_ icon: NSImage, size: Int, to path: String) {
+    icon.size = NSSize(width: size, height: size)
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8, samplesPerPixel: 4,
+                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    NSGraphicsContext.current?.imageInterpolation = .high
+    icon.draw(in: NSRect(x: 0, y: 0, width: size, height: size))
+    NSGraphicsContext.restoreGraphicsState()
+    try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
+}
+
+let args = CommandLine.arguments
+let app = args[1]
+if args[2] == "catalog" {
+    NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
+        guard let artwork = Bundle(path: app)?.image(forResource: "AppIcon") else {
+            FileHandle.standardError.write(Data("No AppIcon in the compiled catalog\n".utf8))
+            exit(1)
+        }
+        draw(artwork, size: 512, to: args[3] + "/icon_512x512.png")
+        draw(artwork, size: 1024, to: args[3] + "/icon_512x512@2x.png")
+    }
+} else {
+    draw(NSWorkspace.shared.icon(forFile: app), size: Int(args[4])!, to: args[3])
+}
+SWIFT
+}
+
+# A catalog-backed app follows the Mac's icon style. Give Finder an ordinary .icns made from
+# the catalog's full-resolution default artwork so it draws its usual grid and shadow for that artwork.
+mkdir "$TMP/AppIcon.iconset"
+draw_icon catalog "$TMP/AppIcon.iconset"
+iconutil -c icns "$TMP/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
+mv "$APP/Contents/Resources/Assets.car" "$TMP/Assets.car"
 codesign --force -s - "$APP" 2> /dev/null
 "$LSREGISTER" -f "$APP"
-
-swift - "$APP" "$OUT" "$SIZE" <<'SWIFT'
-import AppKit
-let args = CommandLine.arguments
-let size = Int(args[3])!
-let icon = NSWorkspace.shared.icon(forFile: args[1])
-icon.size = NSSize(width: size, height: size)
-let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8, samplesPerPixel: 4,
-                           hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-NSGraphicsContext.saveGraphicsState()
-NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-NSGraphicsContext.current?.imageInterpolation = .high
-icon.draw(in: NSRect(x: 0, y: 0, width: size, height: size))
-NSGraphicsContext.restoreGraphicsState()
-try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
-SWIFT
+draw_icon finder "$OUT" "$SIZE"
 [ -s "$OUT" ] || { echo "render-icon-as-macos.sh: macOS drew nothing for $ICON" >&2; exit 1; }

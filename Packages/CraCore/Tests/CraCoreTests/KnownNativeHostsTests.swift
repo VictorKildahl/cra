@@ -61,4 +61,29 @@ struct KnownNativeHostsTests {
         #expect(KnownNativeHosts.manifests(linked: ["com.8bit.bitwarden.json"], exists: both).map(\.file) == ["com.1password.1password.json"])
         #expect(Set(KnownNativeHosts.manifests(linked: [], exists: both).map(\.file)) == ["com.1password.1password.json", "com.8bit.bitwarden.json"])
     }
+
+    static let adGuardHelper = "/Applications/Adguard.app/Contents/MacOS/adguard-nm"
+
+    /// AdGuard for Mac writes its manifest only into the folders of the browsers in its own list, and files Arc under
+    /// Chrome's folder, so an import from Arc (or no import) left Cra without it: the Browser Assistant's
+    /// `connectNative` found no host and the popup said "AdGuard is not installed or configured incorrectly". With
+    /// AdGuard installed Cra writes the manifest AdGuard 2.20.3 writes for Chrome: its `adguard-nm` and the Browser
+    /// Assistant's three Chrome extension ids, the Web Store's fbohpolgemkbfphodcfgnpjcmedcjhpn among them.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1009"))
+    func adGuardInstalledGetsItsManifestWithoutAnImport() throws {
+        let written = KnownNativeHosts.manifests(linked: [], exists: { $0 == Self.adGuardHelper })
+        #expect(written.map(\.file) == ["com.adguard.browser_extension_host.nm.json"])
+        let data = try #require(written.first?.data)
+        let manifest = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(manifest["name"] as? String == "com.adguard.browser_extension_host.nm")
+        #expect(manifest["description"] as? String == "AdGuard Native message connector")
+        #expect(manifest["path"] as? String == Self.adGuardHelper)
+        #expect(manifest["type"] as? String == "stdio")
+        #expect(manifest["allowed_origins"] as? [String] == [
+            "chrome-extension://calilkfbhgibagenlbchfbiafnacldki/", "chrome-extension://hhaeiccdiaojoofohjiennalnphobkaf/",
+            "chrome-extension://fbohpolgemkbfphodcfgnpjcmedcjhpn/",
+        ])
+        // Linked from a browser that has it (an import from Chrome), or the person's own copy: that one stays.
+        #expect(KnownNativeHosts.manifests(linked: ["com.adguard.browser_extension_host.nm.json"], exists: { $0 == Self.adGuardHelper }).isEmpty)
+    }
 }

@@ -2020,7 +2020,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func archivePage() {
         // A Peek is a look at a link, not a page to keep.
         guard hasPage, !promoted, !isPeek else { return }
-        store.archiveLittleWindowPage(url: currentURL, title: browser?.currentTitle ?? state.title)
+        store.archiveLittleWindowPage(url: currentURL, title: browser?.currentTitle ?? state.title, profile: state.profileID)
         if let favicon, let key = FaviconKey.key(for: currentURL) { app.favicons.store(favicon, forKey: key) }
         promoted = true  // archived once; a later close must not archive again
     }
@@ -2031,6 +2031,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         if handleCapture(action: id) { return true }
         // A shortcut for a Peek button presses it as a click would, and the action runs at once (#385).
         if isPeek, !closingPeek, let control = PeekControl.pressed(byAction: id) { controls?.pressFromKey(control) }
+        // ⌃Tab in a Peek is its browser window's: Arc switches tabs and parks the Peek (#1026).
+        if PeekBrowserWindowActions.goesToBrowserWindow(id, isPeek: isPeek) { return false }
         switch id {
         // ⌘W on the card fades it out, as Esc does (#337). With the bar open over the page, ⌘W closes
         // the bar as Esc does and the window stays (#497); ⇧⌘W still closes the window.

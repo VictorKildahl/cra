@@ -20,6 +20,7 @@ page-activate.patch
 extension-tab-activate.patch
 extension-window-focus.patch
 cra-hidden-pages-tabs-query.patch
+cra-shown-pages-tabs-discard.patch
 extension-popup-no-popout-wait.patch
 translate-ui.patch
 cra-prefs.patch
@@ -91,3 +92,4 @@ extension-shared-storage.patch
 extension-shared-remove-hint.patch
 cra-page-host-tab-strip.patch
 cra-allocator-zone-fallback.patch
+cra-service-worker-bfcache-evict.patch

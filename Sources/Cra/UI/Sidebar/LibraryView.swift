@@ -537,7 +537,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             }
             // Read again whenever the page shows, a search changes or the folders change; the scan is
             // cheap, off the main thread, and reads only the folders ticked.
-            MediaScanner.shared.rescan(store.settings.mediaFolders)
+            // The search goes into the scan, so it finds what is older than the newest 500 too.
+            MediaScanner.shared.rescan(store.settings.mediaFolders, query: query, hidden: Set(store.settings.mediaHidden))
             if mediaHiddenObserver == nil {
                 mediaHiddenObserver = NotificationCenter.default.addObserver(forName: MediaPreviewController.hidden, object: nil, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { if self?.page == .media { self?.reload() } }
@@ -546,8 +547,9 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             let all = MediaScanner.shared.files
             let shown = MediaLibrary.shown(all, query: query, hidden: Set(store.settings.mediaHidden))
             out = MediaLibrary.rows(shown).map { .media($0) }
-            empty.show(symbol: "photo.on.rectangle", title: all.isEmpty ? "Nothing here yet!" : "No matches",
-                       detail: all.isEmpty ? "Screenshots, pictures and videos in the folders you show appear here." : nil)
+            let state = MediaLibrary.emptyState(scanned: all, query: query)
+            empty.show(symbol: "photo.on.rectangle", title: state.title,
+                       detail: state.explains ? "Screenshots, pictures and videos in the folders you show appear here." : nil)
         case .downloads:
             // Running, failed and cancelled downloads too, as in the tray (#245).
             let all = DownloadHistory.shared.library(query: "", incognito: incognito)
@@ -939,6 +941,13 @@ extension LibraryListView: NSMenuDelegate {
         guard rows.indices.contains(row) else { return }
         switch rows[row] {
         case .header, .media, .easels: break
+        case .boost(let b) where BuiltInBoosts.isBuiltIn(b.id):
+            // Cra's own Boosts (BuiltInBoosts) keep their name and stay: turning one off is all there is.
+            MenuItems.add(menu, b.enabled ? "Turn Off" : "Turn On") {
+                guard var current = BoostStore.shared.boost(b.id) else { return }
+                current.enabled.toggle()
+                BoostStore.shared.update(current)
+            }
         case .boost(let b):
             // Arc 1.172.1: Rename (in place) and Delete.
             let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? BoostRowCell

@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Fixture app</title>
+<!-- A web app as Linear loads: its name for a title until its script has the issue, then, ?after=<ms> after the
+     load event, ?slug=<words> moves the address to a longer one with history.replaceState (Linear's issue address
+     gains its title that way) and, ?gap=<ms> later, the title becomes ?title=<text>. ?first=title sets the title
+     first and moves the address ?gap=<ms> after. -->
+<p>Fixture app</p>
+<script>
+  const query = new URLSearchParams(location.search);
+  const gap = Number(query.get('gap') || 0);
+  const move = () => { if (query.get('slug')) history.replaceState(null, '', location.pathname + location.search + '&at=' + query.get('slug')); };
+  const title = () => { document.title = query.get('title') || 'Fixture app issue'; };
+  const [one, two] = query.get('first') === 'title' ? [title, move] : [move, title];
+  addEventListener('load', () => setTimeout(() => { one(); setTimeout(two, gap); }, Number(query.get('after') || 0)));
+</script>

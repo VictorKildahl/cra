@@ -41,4 +41,33 @@ import Testing
         let clamped = NowPlayingTint.themeFill(ground: (r: 1.4, g: -0.2, b: 0.5), dark: true)
         #expect(clamped.r == 1 && abs(clamped.g - 0.13) < 1e-9)
     }
+
+    /// Ady on Discord, 30 Nov 2026: under the translucent sidebar the player was an opaque grey, with Arc's colours
+    /// as with the space's. There the card is glass whatever the tint: over whatever is behind the window it draws
+    /// exactly the sidebar's own layers (the glass backdrop's dim and lift, the space's colour at its opacity) with
+    /// a lighter white than a selected tab's on top.
+    @Test func translucentSidebarMakesThePlayerGlass() throws {
+        let teal = (r: 0.1, g: 0.6, b: 0.55)
+        #expect(NowPlayingTint.glassOverlay(sidebarGlass: false, colour: teal, colourAlpha: 0.3, dark: true,
+                                            reduceTransparency: false) == nil)
+        for dark in [true, false] {
+            let o = try #require(NowPlayingTint.glassOverlay(sidebarGlass: true, colour: teal, colourAlpha: 0.3,
+                                                             dark: dark, reduceTransparency: false))
+            #expect(o.a < 1)   // what is behind the window shows through
+            let w = NowPlayingTint.glassWhite(dark: dark)
+            #expect(w > 0 && w < NowPlayingTint.selectedWhite(dark: dark))
+            let g = dark ? SidebarGlass.dark : SidebarGlass.light
+            for behind in [0.0, 0.5, 1.0] {
+                func on(_ x: Double, _ c: Double, _ a: Double) -> Double { c * a + x * (1 - a) }
+                func sidebar(_ c: Double) -> Double { on(on(on(behind, 0, g.dim), 1, g.liftBottom), c, 0.3) }
+                let want = (on(sidebar(teal.r), 1, w), on(sidebar(teal.g), 1, w), on(sidebar(teal.b), 1, w))
+                let got = (on(behind, o.r, o.a), on(behind, o.g, o.a), on(behind, o.b, o.a))
+                #expect(abs(got.0 - want.0) < 1e-9 && abs(got.1 - want.1) < 1e-9 && abs(got.2 - want.2) < 1e-9)
+            }
+        }
+        // Reduce transparency: the glass is flat, and so is the card.
+        let flat = try #require(NowPlayingTint.glassOverlay(sidebarGlass: true, colour: teal, colourAlpha: 0.3,
+                                                            dark: true, reduceTransparency: true))
+        #expect(flat.a == 1)
+    }
 }

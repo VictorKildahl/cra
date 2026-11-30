@@ -297,6 +297,25 @@ final class ShellView: NSView {
         return tint.count == 2 ? [tint[0], blur, tint[1]] : [blur]
     }
 
+    /// The blurred capture of what is behind the window, as the sidebar's backdrop draws it; nil without
+    /// CABackdropLayer or CAFilter (or with CRA_FLAGS asking for the material). The now-playing cards under the
+    /// translucent sidebar make their own (NowPlayingFillView).
+    static func makeBehindWindowCapture() -> CALayer? {
+        guard FeatureFlags.current.backdrop == .layer,
+              let cls = NSClassFromString("CABackdropLayer") as? CALayer.Type,
+              case let filters = makeBackdropFilters(), !filters.isEmpty else { return nil }
+        let b = cls.init()
+        b.filters = filters
+        b.setValue(backdropScale, forKey: "scale")
+        b.setValue(true, forKey: "windowServerAware")
+        b.setValue("NSCGSWindowBehindWindowCaptureBackdropGroup", forKey: "groupName")
+        // While the window server rebuilds the capture (activation, a Space switch) the
+        // layer showed the stale, unblurred backdrop: the window behind, sharp (GitHub
+        // #83). NSVisualEffectView's own layer allows a substitute colour for that time.
+        if b.responds(to: NSSelectorFromString("setAllowsSubstituteColor:")) { b.setValue(true, forKey: "allowsSubstituteColor") }
+        return b
+    }
+
     /// The hudWindow material's filters on its desktop tint: SDR normalize, saturate 1.6.
     static func makeTintFilters() -> [NSObject] {
         guard let cls = NSClassFromString("CAFilter") as? NSObject.Type else { return [] }
@@ -396,18 +415,7 @@ final class ShellView: NSView {
         // The window server only keeps a behind-window capture live for a layer that is
         // window-server aware in AppKit's capture group (NSVisualEffectView's own settings);
         // without them the blur showed only while the window was redrawing (GitHub #37).
-        if FeatureFlags.current.backdrop == .layer,
-           let cls = NSClassFromString("CABackdropLayer") as? CALayer.Type,
-           case let filters = ShellView.makeBackdropFilters(), !filters.isEmpty {
-            let b = cls.init()
-            b.filters = filters
-            b.setValue(ShellView.backdropScale, forKey: "scale")
-            b.setValue(true, forKey: "windowServerAware")
-            b.setValue("NSCGSWindowBehindWindowCaptureBackdropGroup", forKey: "groupName")
-            // While the window server rebuilds the capture (activation, a Space switch) the
-            // layer showed the stale, unblurred backdrop: the window behind, sharp (GitHub
-            // #83). NSVisualEffectView's own layer allows a substitute colour for that time.
-            if b.responds(to: NSSelectorFromString("setAllowsSubstituteColor:")) { b.setValue(true, forKey: "allowsSubstituteColor") }
+        if let b = ShellView.makeBehindWindowCapture() {
             backdropHost.layer?.addSublayer(b)
             backdropLayer = b
             // AppKit's tint carries the material's colour filters, not the blur (hudWindow). Bare,
@@ -1583,12 +1591,3 @@ final class ResizeHandleView: NSView {
 }
 
 
-/// Thin vertical grab area on the DevTools divider.
-final class DevToolsResizeHandle: NSView {
-    var onDrag: ((CGFloat) -> Void)?
-    override var mouseDownCanMoveWindow: Bool { false }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
-    override func mouseDragged(with event: NSEvent) { onDrag?(event.deltaX) }
-    override func hitTest(_ point: NSPoint) -> NSView? { bounds.contains(convert(point, from: superview)) ? self : nil }
-}

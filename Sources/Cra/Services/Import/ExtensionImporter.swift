@@ -147,7 +147,24 @@ enum ExtensionImporter {
     /// size: AppKit draws whichever file suits the screen. One 16 px file drawn on a Retina screen
     /// was twice its size and blurred (GitHub #349).
     static func icon(manifest: [String: Any], folder: URL, points: Int) -> NSImage? {
-        guard let icons = manifest["icons"] as? [String: String] else { return nil }
+        (manifest["icons"] as? [String: String]).flatMap { icon($0, folder: folder, points: points) }
+    }
+
+    /// The action's (action, browser_action or page_action) `default_icon`: a path or {size: path}.
+    static func actionIcons(manifest: [String: Any]) -> [String: String]? {
+        let action = (manifest["action"] ?? manifest["browser_action"] ?? manifest["page_action"]) as? [String: Any]
+        return action?["default_icon"] as? [String: String] ?? (action?["default_icon"] as? String).map { ["16": $0] }
+    }
+
+    /// The logo Settings ▸ Extensions draws before the name, at ExtensionIcons.settingsPoints: the manifest's icons,
+    /// as chrome://extensions shows them, else the action's.
+    static func logo(manifest: [String: Any], folder: URL) -> NSImage? {
+        let icons = ExtensionIcons.logo(manifest: manifest["icons"] as? [String: String], action: actionIcons(manifest: manifest))
+        return icons.isEmpty ? nil : icon(icons, folder: folder, points: ExtensionIcons.settingsPoints)
+    }
+
+    /// `icons` (pixel size → file) drawn at `points`, with the files for 1x and 2x screens.
+    static func icon(_ icons: [String: String], folder: URL, points: Int) -> NSImage? {
         var image: NSImage?
         for file in ExtensionIcons.files(icons, points: points) {
             guard let loaded = NSImage(contentsOf: folder.appendingPathComponent(file)) else { continue }

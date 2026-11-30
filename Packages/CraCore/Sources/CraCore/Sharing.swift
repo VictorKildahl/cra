@@ -182,13 +182,13 @@ public struct UsageStats: Codable, Equatable, Sendable {
 
     /// Lists, folders, sites and one-time marks: never in a report. Sharing itself is always on
     /// when a report goes out. `autoHideToolbar`, `autoHideLittleWindowToolbar`, `autoHidePeekToolbar`,
-    /// `commandBarSiteColor`, `sidebarSide`, `edgeToEdgeRoundedCorners`, `pageMargin`, `translucentSidebar`, `nowPlayingTint`, `nowPlayingStyle`, `sidebarDensity`, `folderCards` and `groupCommandClickedLinks` are here because a feature Arc never had adds nothing to what a report says (CONTRIBUTING.md).
+    /// `commandBarSiteColor`, `sidebarSide`, `edgeToEdgeRoundedCorners`, `pageMargin`, `translucentSidebar`, `nowPlayingTint`, `nowPlayingStyle`, `sidebarDensity`, `tabHeight`, `tabTextSize`, `showSpaceHeader`, `folderCards`, `groupCommandClickedLinks` and `switchTabsFromBehind` are here because a feature Arc never had adds nothing to what a report says (CONTRIBUTING.md).
     public static let unreportedSettings: Set<String> = [
         "developerHosts", "disabledDefaultDeveloperHosts", "ignoreCacheHosts", "autoPictureInPictureSites", "keepActiveSites", "linkRoutes", "mediaFolders", "mediaHidden",
         "downloadLocations", "newDocumentApps", "profileAutoArchive", "hasSeenImportPrompt", "toolbarDefaultMigrated", "newTabButtonDefaultMigrated", "commandBarScopeMigrated",
         "autoArchiveDays", "shareUsageStats", "askedToShare", "autoHideToolbar", "autoHideLittleWindowToolbar", "autoHidePeekToolbar",
         "commandBarSiteColor", "sidebarSide", "customBlocklists", "disabledCustomBlocklists", "strictListsVersion", "edgeToEdgeRoundedCorners", "pageMargin", "translucentSidebar", "nowPlayingTint",
-        "nowPlayingStyle", "sidebarDensity", "folderCards", "groupCommandClickedLinks",
+        "nowPlayingStyle", "sidebarDensity", "tabHeight", "tabTextSize", "showSpaceHeader", "folderCards", "groupCommandClickedLinks", "switchTabsFromBehind",
     ]
 
     public static func changedSettings(_ settings: AppSettings) -> [String: String] {

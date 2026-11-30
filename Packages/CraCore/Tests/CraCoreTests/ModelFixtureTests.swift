@@ -305,6 +305,19 @@ struct ModelFixtureTests {
         #expect(!loaded.isRefused(folder: "aeblfdkhhhdcdjpifhhbdiojplfjncoa", inProfile: "Profile 9"))
     }
 
+    /// boosts.json holds the user's own Boosts, and disabled-built-in-boosts.json the ids of the Boosts built into Cra
+    /// that are turned off. A built-in itself is never saved, so each Cra brings its own version of it; an id no Cra
+    /// builds in any more is dropped. A Boost saved before the small wheel handle moved keeps Arc's eighth turn.
+    @Test func boostsLoadAsRecorded() throws {
+        let (saved, recordedSaved) = try Self.load("boosts.json", as: [Boost].self)
+        let (off, recordedOff) = try Self.load("disabled-built-in-boosts.json", as: [UUID].self)
+        let boosts = BuiltInBoosts.merged(saved, off: Set(off))
+        #expect(BuiltInBoosts.saved(boosts) == recordedSaved)
+        #expect(BuiltInBoosts.off(in: boosts) == recordedOff)
+        #expect(try Self.roundTrips(BuiltInBoosts.saved(boosts)))
+        #expect(boosts.first { $0.id == BuiltInBoosts.webStore.id }?.enabled == false)
+    }
+
     /// shared-extensions.json (discussion #595): the shared extensions, the profiles each was taken out of, and the
     /// uninstalls a profile still owes.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))

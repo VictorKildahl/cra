@@ -15,6 +15,8 @@ final class TabRuntime {
     /// The page's document runs the filter lists' procedural hiding (#845).
     var hasProceduralHiding = false
     var progress: Double = 0
+    /// Whether a title the page sets now goes in its history entry (HistoryTitle).
+    var historyTitle = HistoryTitle()
     /// The toolbar's colour as read off the page (ToolbarSampler), "" until read.
     var themeColor: String = ""
     /// The page finished a load that hasn't been read for the toolbar yet: it loaded behind,
@@ -1378,6 +1380,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, didChangeTitle title: String) {
         guard let id = tabID(of: browser) else { return }
         store.updateTab(id, title: title)
+        // A title set while the page loads or just after (Linear's issue, put in by its script) goes in its visit.
+        if !browser.isIncognito, let rt = runtimes[id], rt.historyTitle.takes(at: clock.now) {
+            store.retitleVisit(url: rt.historyTitle.visit ?? browser.currentURL, title: title)
+        }
         delegate?.browserManagerDidUpdate(id)
     }
 
@@ -1787,6 +1793,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let id = tabID(of: browser) else { return }
         if loading, findOwner?.tabID == id { stopFinding(false) }
         if loading {
+            runtimes[id]?.historyTitle.started()
             runtimes[id]?.navigationRevision &+= 1
             invalidateAskOnPageDocument(for: id)
         }
@@ -1814,6 +1821,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, didChangeCommittedLoad committed: Bool) {
         if committed { AppLinkPrompt.pageLoaded(browser) }
         guard let id = tabID(of: browser) else { return }
+        // Another page starts (not the page's own address moving): its titles wait for its own visit.
+        if !committed { runtimes[id]?.historyTitle.leaves() }
         // Start-up phases: firstPageShown, then the page's navigation committed, then loaded.
         if committed, id == visibleTabID { Perf.phase("firstPageCommitted") }
         if committed {
@@ -1908,7 +1917,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// which draws every colour but the page's images through them, as in Arc (#602); WebKit and CEF pages keep the
     /// stylesheet's filter.
     func applyBoost(to browser: CraBrowser, clearing: Bool = true) {
-        let engineTints = EngineFramework.isChromiumEngine && !(browser is WebKitBrowser)
+        let engineTints = Boost.engineDrawsTint(chromiumEngine: EngineFramework.isChromiumEngine, webKitPage: browser is WebKitBrowser)
         let boost = Self.boostFor?(browser.currentURL, engineTints)
         // A new document has nothing adopted: no call unless there is a boost to put on it.
         guard boost != nil || clearing else { return }
@@ -2011,6 +2020,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // CEF ends the load of the page a discard just closed: nothing loaded, and nothing was visited (#214).
         guard let id = tabID(of: browser), runtimes[id]?.discarded != true else { return }
         log(id, "loaded \(site(url, id, browser)) (HTTP \(statusCode))")
+        runtimes[id]?.historyTitle.finished(at: clock.now, visit: url)
         if statusCode != 0 { runtimes[id]?.extensionPageRetries = 0 }
         watchProtectedVideo(id, browser)
         watchWidevineFailure(id, browser)

@@ -170,7 +170,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
         let store = app.store
         SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar
-        SidebarDensitySetting.current = store.settings.sidebarDensity
+        SidebarDensitySetting.current = store.settings.tabSize
         let palette = focusedSpace.theme.palette
         let statusBubble = StatusBubbleView(overlay: overlay)
         self.statusBubble = statusBubble
@@ -690,8 +690,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let space = focusedSpace
         // Every palette reads the setting; the store's change reaches the windows here (SidebarGlassSetting).
         if SidebarGlassSetting.shared.isOn != store.settings.translucentSidebar { SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar }
-        if SidebarDensitySetting.current != store.settings.sidebarDensity {
-            SidebarDensitySetting.current = store.settings.sidebarDensity
+        if SidebarDensitySetting.current != store.settings.tabSize {
+            SidebarDensitySetting.current = store.settings.tabSize
             SpaceListView.densityChanged()
             FavoritesGridView.densityChanged()
             NowPlayingIslandCardView.densityChanged()
@@ -788,6 +788,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         pagesShownForSpace = focusedSpaceID
         if overlay.findVisible { syncAskOnPage() } else { askOnPage.service.refresh() }
+        // Chrome keeps an extension's side panel opened for one tab to that tab: it hides when
+        // another tab comes to the front and comes back with its tab.
+        sidePanel.followSelectedTab()
         shell.layoutContentChildren()
         // After browsers.show: the bar finds on the page now in front (showFindBar does). Typing stays with the page.
         if findReturns { showFindBar(focus: false) }
@@ -866,6 +869,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// `cra://debug?dragEnd`: a drag of a row of this window's list let go at a screen point
     /// with nothing taking it, as a drag out of the sidebar ends (#219).
     func testDragEnded(_ id: UUID, at screenPoint: NSPoint) {
+        // A favorite's drag ends on its tile (#1005).
+        func tile(in v: NSView) -> FavoriteTileView? {
+            if let t = v as? FavoriteTileView, t.itemID == id, !t.isHiddenOrHasHiddenAncestor { return t }
+            return v.subviews.lazy.compactMap { tile(in: $0) }.first
+        }
+        if store.isFavorite(id) {
+            guard let t = window?.contentView.flatMap(tile(in:)) else { CraLog.note("dragEnd: no favorite tile"); return }
+            return t.dragEnded(at: screenPoint, operation: [])
+        }
         func list(in v: NSView) -> SpaceListView? {
             if let l = v as? SpaceListView, l.spaceID == focusedSpaceID { return l }
             return v.subviews.lazy.compactMap { list(in: $0) }.first
@@ -3835,7 +3847,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                                               popupAwaitedUntil: self?.floatingSidebarPopupHold)
             if keep.popupArrived { self?.floatingSidebarPopupHold = nil }
             // And while a swipe is bringing the Library in under it.
+            // And while ⌘E's Site Control Center is on its way, until it opens from the sidebar (#995).
             return keep.staysOut(now: Date()) || self?.sidebarPresentation.mayRetract == false || self?.hiddenLibrary != nil
+                || self?.siteControlsComing == true
         }
         f.didAttachPanel = { [weak self] in
             // Keep the find bar above the floating sidebar.
@@ -5034,7 +5048,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// `cra://debug?switcher=state`: the open switcher's selected card (#696).
-    func debugTabSwitcherState() { CraLog.note("tab switcher state: " + tabSwitcher.debugState) }
+    func debugTabSwitcherState() {
+        // overPeek=1: the switcher's panel is in front of this window's Peek on screen, so ⌃Tab in a Peek shows it
+        // (#1026). In the window server's order: NSApp.orderedWindows leaves both out.
+        let onScreen = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+            .compactMap { $0[kCGWindowNumber as String] as? Int }
+        let over = peeks.compactMap(\.window).first.map { peek in
+            (onScreen.firstIndex(of: tabSwitcherPanel.windowNumber) ?? .max) < (onScreen.firstIndex(of: peek.windowNumber) ?? .max)
+                ? " overPeek=1" : " overPeek=0"
+        } ?? ""
+        CraLog.note("tab switcher state: " + tabSwitcher.debugState + (tabSwitcher.isOpen ? over : ""))
+    }
 
     /// Selects a split pane and brings the shell along at once (refresh otherwise runs on the next
     /// turn), so the focused card, the visible page and the profile are that pane's when the
@@ -5054,7 +5078,29 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Control Center with its first extension ringed, the next one on each press, and the ringed one's popup when
     /// ⌘ is let go. From the command bar (no ⌘ held) it opens or closes the Site Control Center as its button does.
     func openExtensions(commandHeld: Bool, isPickerKey: @escaping (NSEvent) -> Bool) {
-        switch ExtensionPicker.press(commandHeld: commandHeld, picking: siteControlCenter.isPicking) {
+        let press = ExtensionPicker.press(commandHeld: commandHeld, picking: siteControlCenter.isPicking)
+        // With the sidebar hidden and no toolbar's sliders to hang from, the sidebar slides out first, as at the window's
+        // edge, and stays while the Site Control Center is open (FloatingSidebarKeepOut); ⌘E did nothing (#995).
+        let toolbarSliders = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.siteControlsButtonFrameOnScreen() != nil
+        if let floating = floatingSidebar, ExtensionPicker.revealsSidebar(press: press, open: siteControlCenter.isShown, toolbarSliders: toolbarSliders,
+                                                                         sidebarShown: sidebarVisible, contentFullscreen: shell.contentFullscreen) {
+            siteControlsComing = true
+            floating.show(why: "Open Extensions") { [weak self] in
+                self?.siteControlsComing = false
+                self?.openExtensions(press, isPickerKey: isPickerKey)
+            }
+            // Not out after all (the slide gave way): it may go again.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.siteControlsComing = false }
+            return
+        }
+        openExtensions(press, isPickerKey: isPickerKey)
+    }
+
+    /// ⌘E slid the hidden sidebar out and the Site Control Center opens from it once it is there (#995).
+    private var siteControlsComing = false
+
+    private func openExtensions(_ press: ExtensionPicker.Press, isPickerKey: @escaping (NSEvent) -> Bool) {
+        switch press {
         case .step: siteControlCenter.step()
         case .toggle: showSiteControlsFromTheirButton()
         case .openPicking:
@@ -6801,7 +6847,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         isPutAway = true
         TidyDownloadsService.shared.cancel(window: windowID)
         dismissTransientUI()
-        sidePanel.hide()
+        sidePanel.closeAll()
         for p in peeks { p.closeWindow() }
         browsers.closeAll()
         guard let window else { return }
@@ -6859,7 +6905,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         isTornDown = true
         endOffScreenWait()
         dismissTransientUI()
-        sidePanel.hide()
+        sidePanel.closeAll()
         for p in peeks { p.closeWindow() }
         // A page another window shows behind its blurred stand-in moves there with its history
         // and state; closed with this window, that window loaded it again from scratch.

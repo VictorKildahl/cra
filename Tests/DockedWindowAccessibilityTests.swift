@@ -33,6 +33,7 @@ enum DockedWindowAccessibilityTests {
         movingADockedWindowMovesTheBrowser(browser: browser, page: page)
         detachedWindowIsAWindowAgain(browser: browser, page: page, deep: deep)
         attachingNoWindowIsHarmless(browser: browser)
+        unseenWindowIsNoWindowManagersWindow()
 
         print("Docked window accessibility: \(checks) checks passed")
     }
@@ -124,6 +125,42 @@ enum DockedWindowAccessibilityTests {
         let before = browser.childWindows?.count ?? 0
         attach(browser, sel, nil, NSWindow.OrderingMode.above.rawValue)
         expect((browser.childWindows?.count ?? 0) == before, "attaching no window leaves the children as they were")
+    }
+
+    // promise: #1008
+    /// Chrome's window for a page's DevTools stays on screen at alpha 0 once Cra has its frontend, on no parent. It
+    /// answered as an AXDialog, so yabai took it for a window and set its opacity (normal_window_opacity 0.90) through
+    /// the window server, and the empty Chrome window showed behind Cra's. A window Cra keeps unseen answers
+    /// AXUnknown, which yabai leaves alone; one that only fades in, or is shown again, keeps AppKit's answer.
+    @MainActor
+    private static func unseenWindowIsNoWindowManagersWindow() {
+        // Titled, as Chrome's window is (a borderless one already answers AXUnknown), and never ordered in: a titled
+        // window would come onto the display.
+        let devTools = unshown([.titled, .closable, .resizable])
+        let appKit = value(devTools, .subrole) as? String
+        expect(appKit == NSAccessibility.Subrole.dialog.rawValue, "AppKit answers AXDialog for it, as for Chrome's DevTools window")
+        devTools.alphaValue = 0
+        devTools.ignoresMouseEvents = true
+        expect(value(devTools, .subrole) as? String == NSAccessibility.Subrole.unknown.rawValue,
+               "a window kept unseen (alpha 0, no mouse) answers AXUnknown, which yabai doesn't take for a window")
+        expect(devTools.accessibilitySubrole() == .unknown, "and its getter says the same")
+        expect(value(devTools, .role) as? String == NSAccessibility.Role.window.rawValue, "it is still an AXWindow")
+
+        let fading = unshown([.titled, .closable, .resizable])
+        fading.alphaValue = 0
+        expect(value(fading, .subrole) as? String == appKit, "a window fading in (alpha 0, takes the mouse) keeps its subrole")
+
+        devTools.alphaValue = 1
+        devTools.ignoresMouseEvents = false
+        expect(value(devTools, .subrole) as? String == appKit, "shown again (Chrome's own DevTools window) it is a window again")
+    }
+
+    @MainActor
+    private static func unshown(_ style: NSWindow.StyleMask) -> NSWindow {
+        let w = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 600, height: 400), styleMask: style,
+                         backing: .buffered, defer: true)
+        w.isReleasedWhenClosed = false
+        return w
     }
 
     // MARK: - The questions the accessibility server asks

@@ -1,0 +1,25 @@
+# promise: crash-sw-postmessage-bfcache
+# A site's service worker answering a page that has gone on and sits in the back/forward cache, when another of the
+# site's workers controls that page (an update being installed, a worker for another part of the site). Chrome takes
+# the page out of the cache for it, and took it out of the answering worker's list of cached pages, which never had
+# it: a CHECK, and a 0.1.60 crash report on the main thread under ServiceWorkerVersion::PostMessageToClient. The page
+# now leaves the list of the worker that controls it (cra-service-worker-bfcache-evict.patch).
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+# Without the late answer the page comes back from the cache, so the cache holds a page its worker controls here.
+cra://open?url=${ORIGIN}/sw-bfcache/a/page.html%3Fround%3D1
+wait 2
+expect-log GET /sw-bfcache/ready\?round=1&controlled=true
+expect-log GET /sw-bfcache/away\?round=1
+wait 5
+expect-log GET /sw-bfcache/shown\?round=1&persisted=true&type=navigate
+# The other worker answers while the page is in the cache: the page is taken out, and comes back loaded again.
+cra://open?url=${ORIGIN}/sw-bfcache/a/page.html%3Fround%3D2%26post%3D1
+wait 2
+expect-log GET /sw-bfcache/ready\?round=2&controlled=true
+expect-log GET /sw-bfcache/away\?round=2
+wait 2
+expect-log GET /sw-bfcache/posted\?round=2
+wait 4
+expect-log GET /sw-bfcache/shown\?round=2&persisted=false&type=back_forward
+reject-log GET /sw-bfcache/failed
