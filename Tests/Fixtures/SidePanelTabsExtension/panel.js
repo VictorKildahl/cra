@@ -7,6 +7,17 @@ const openedFor = Number(new URLSearchParams(location.search).get('tabId'));
 let activated = 'none';
 var answer = 'pending';
 
+// panel.html?…&wait=1: Cra's question about this page, chrome.sidePanel.getOptions({}) asked once
+// it has loaded, gets no answer while the page lives, so the next page loads while it waits and
+// the question fails as this page goes. `asked` says whether Cra has asked.
+var asked = 'no';
+if (new URLSearchParams(location.search).has('wait')) {
+  chrome.sidePanel.getOptions = () => {
+    asked = 'waits';
+    return new Promise(() => {});
+  };
+}
+
 function tabName(tab) {
   if (!tab) return 'none';
   const url = tab.url || tab.pendingUrl || '';

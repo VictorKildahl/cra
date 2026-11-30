@@ -274,6 +274,49 @@ struct ExtensionSidePanelTests {
         #expect(panels[.window] == Self.shown())
     }
 
+    /// The page of a tab's panel loads another URL (setOptions with a new path, then open) while
+    /// Cra's question about its first page, chrome.sidePanel.getOptions({}), still waits. The late
+    /// answer is about a page that has gone, and it changes nothing, also a failed one (nil), as the
+    /// old page going away under the question gives. It was applied to the new page, and a failed
+    /// answer moved the tab's panel to the window.
+    @Test func anAnswerFromAnEarlierLoadChangesNothing() throws {
+        var panels = ExtensionSidePanels()
+        _ = panels.apply(Self.claudeOpen(7), tab: Self.first)
+        let asked = try #require(panels.load(in: .tab(Self.first)))
+        let next = Self.request(.open, id: Self.claude, url: "chrome-extension://\(Self.claude)/sidepanel.html?tabId=7&step=2")
+        #expect(panels.apply(next, tab: Self.first) == .show(.tab(Self.first), Self.shown(Self.claude, url: next.url)))
+        #expect(panels.settle(.tab(Self.first), load: asked, options: nil) == .stale)
+        let namesNext = ExtensionSidePanelOptions(path: "sidepanel.html?tabId=7&step=2", enabled: true)
+        #expect(panels.settle(.tab(Self.first), load: asked, options: namesNext) == .stale)
+        #expect(panels.shownSlot(for: Self.second) == nil)
+        #expect(panels[.tab(Self.first)] == Self.shown(Self.claude, url: next.url))
+        // The answer from the page there now counts: one for no tab elsewhere keeps it with its
+        // tab, and a failed one is the window's, as before.
+        let now = try #require(panels.load(in: .tab(Self.first)))
+        #expect(panels.settle(.tab(Self.first), load: now, options: ExtensionSidePanelOptions(path: nil, enabled: true)) == .tab)
+        #expect(panels.settle(.tab(Self.first), load: now, options: nil) == .window)
+        #expect(panels.shownSlot(for: Self.second) == .window)
+        #expect(panels[.window] == Self.shown(Self.claude, url: next.url))
+    }
+
+    /// A tab's panel closed and opened again is a new load: the closed page's answer changes
+    /// nothing. The window's panel is never settled.
+    @Test func aReopenedPanelIsANewLoad() throws {
+        var panels = ExtensionSidePanels()
+        _ = panels.apply(Self.claudeOpen(7), tab: Self.first)
+        let closed = try #require(panels.load(in: .tab(Self.first)))
+        _ = panels.apply(Self.request(.close, id: Self.claude), tab: Self.first)
+        #expect(panels.load(in: .tab(Self.first)) == nil)
+        _ = panels.apply(Self.claudeOpen(7), tab: Self.first)
+        #expect(panels.load(in: .tab(Self.first)) != closed)
+        #expect(panels.settle(.tab(Self.first), load: closed, options: nil) == .stale)
+        #expect(panels[.tab(Self.first)] != nil)
+        _ = panels.apply(Self.request(.open), tab: nil)
+        let window = try #require(panels.load(in: .window))
+        #expect(panels.settle(.window, load: window, options: nil) == .stale)
+        #expect(panels[.window] == Self.shown())
+    }
+
     @Test func aClosedTabsPanelIsRemoved() {
         var panels = ExtensionSidePanels()
         _ = panels.apply(Self.claudeOpen(7), tab: Self.first)

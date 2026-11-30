@@ -295,8 +295,10 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
     /// MetaMask's manifest page. Otherwise the extension set it for that tab (setOptions with a
     /// tabId, as Claude in Chrome does) and it stays with the tab. Chromium's sidePanelRequested
     /// names no such difference. A question that fails is the window's (isWindowWide); one that
-    /// never comes back leaves the panel with its tab.
+    /// never comes back leaves the panel with its tab. The question carries the page's load, and
+    /// an answer that comes back after the page has loaded another URL changes nothing (settle).
     private func settle(_ page: Page, in slot: ExtensionSidePanelSlot) {
+        guard let load = panels.load(in: slot) else { return }
         page.unsettled = false
         let script = "chrome.sidePanel.getOptions({}).then(o => JSON.stringify({path: o.path ?? null, enabled: o.enabled ?? null}))"
         guard let data = try? JSONSerialization.data(withJSONObject: ["expression": script, "returnByValue": true, "awaitPromise": true]),
@@ -306,17 +308,22 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
             let answer = (object?["result"] as? [String: Any])?["value"] as? String
             DispatchQueue.main.async {
                 guard let self, let page, self.pages[slot] === page else { return }
-                self.settled(page, in: slot, options: ExtensionSidePanelOptions(answer: answer))
+                self.settled(page, in: slot, load: load, options: ExtensionSidePanelOptions(answer: answer))
             }
         }
     }
 
-    private func settled(_ page: Page, in slot: ExtensionSidePanelSlot, options: ExtensionSidePanelOptions?) {
-        guard slot != .window, let state = panels[slot] else { return }
-        let windowWide = state.isWindowWide(options)
-        CraLog.note("side panel of \(page.extensionID) is for \(windowWide ? "every tab" : "its tab")")
-        guard windowWide else { return }
-        panels.moveToWindow(from: slot)
+    private func settled(_ page: Page, in slot: ExtensionSidePanelSlot, load: Int, options: ExtensionSidePanelOptions?) {
+        switch panels.settle(slot, load: load, options: options) {
+        case .stale:
+            CraLog.note("side panel of \(page.extensionID) answers for an earlier page")
+            return
+        case .tab:
+            CraLog.note("side panel of \(page.extensionID) is for its tab")
+            return
+        case .window:
+            CraLog.note("side panel of \(page.extensionID) is for every tab")
+        }
         let shown = shownSlot == slot
         closePage(.window)
         pages[.window] = pages.removeValue(forKey: slot)

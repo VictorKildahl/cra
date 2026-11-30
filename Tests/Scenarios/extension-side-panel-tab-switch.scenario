@@ -13,6 +13,10 @@
 # A button that toggles the panel (openPanelOnActionClick, as MetaMask's), clicked in the second
 # pane while the first pane's panel is on screen, closes that panel. It saw no panel in the second
 # pane and opened a second one there: "report('toggled')" evaluated in it.
+# A tab's panel whose page loads another page while Cra's question about the first one
+# (chrome.sidePanel.getOptions({}), asked once the page has loaded) still waits stays with its tab.
+# The question failed as the first page went, and that late answer moved the panel to the window:
+# on another tab, "report('away')" evaluated in it.
 # A pinned tab's panel goes with its page: ⌘W on the pinned tab (Close and Keep Pinned) unloads the
 # page and keeps the row. The panel page stayed alive out of sight and came back with the pinned
 # tab: "report('reopened')" evaluated in it.
@@ -82,6 +86,29 @@ cra://debug?sidePanel=close
 expect-log side panel hides ${SIDE_PANEL_TABS_EXTENSION_ID}$
 cra://action/separateFromSplit
 wait 1
+cra://debug?selectTab=n=first
+wait 1
+cra://open?url=${PAGE}?n=late
+wait 2
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+cra://debug?sidePanelJS=asked
+expect-log side panel evaluates asked to waits
+cra://debug?extensionAction=${SIDE_PANEL_TABS_EXTENSION_ID}
+wait 2
+expect-log side panel of ${SIDE_PANEL_TABS_EXTENSION_ID} answers for an earlier page
+reject-log side panel of ${SIDE_PANEL_TABS_EXTENSION_ID} is for every tab
+cra://debug?sidePanelJS=report('late')
+wait 1
+cra://debug?sidePanelJS=answer
+expect-log side panel evaluates answer to late for=late current=late last=late
+cra://debug?selectTab=n=first
+wait 1
+cra://debug?sidePanelJS=report('away')
+expect-log side panel evaluates report\('away'\): no panel
+cra://debug?selectTab=n=late
+wait 1
+cra://debug?sidePanel=close
 cra://debug?selectTab=n=first
 wait 1
 cra://open?url=${PAGE}?n=pinned
