@@ -266,6 +266,8 @@ final class SidebarActions {
     /// The Library in the sidebar: open it on a page, leave it, restore an archived tab from it.
     var showLibrary: (LibraryPage) -> Void = { _ in }
     var closeLibrary: () -> Void = {}
+    /// The Library's gift button: Share Cra with a Friend, as a sheet on this window.
+    var shareCra: () -> Void = {}
     var restoreArchived: (UUID) -> Void = { _ in }
     var resetPinnedTab: (UUID) -> Void = { _ in }
     /// Arc's "Share this tab instead" on a row (TabSharing): the call shares that tab, which shows.

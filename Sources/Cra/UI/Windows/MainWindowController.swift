@@ -503,6 +503,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.toggleLibrary = { [weak self] in self?.toggleLibrary() }
         sidebarActions.showLibrary = { [weak self] page in self?.showLibrary(page) }
         sidebarActions.closeLibrary = { [weak self] in self?.leaveLibrary() }
+        sidebarActions.shareCra = { [weak self] in self?.showShareCra() }
         sidebarActions.restoreArchived = { [weak self] id in
             guard let self else { return }
             _ = self.store.restoreArchived(id)
@@ -3807,6 +3808,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             shell.animateSidebar(visible: shell.sidebarVisible, floating: false, fullscreen: shell.contentFullscreen, width: width, duration: 0.1)
         }
         currentBrowser?.setFocused(true)
+    }
+
+    /// The Library's gift button (Arc's opens "Share Arc with a friend"): Settings' Share Cra with a Friend sheet, on
+    /// this window, with the Library left open under it.
+    func showShareCra() {
+        guard let window else { return }
+        let shown = DialogPanel.present(over: window) { close in ShareCraSheet(close: close) }
+        CraLog.note("share cra sheet: \(shown ? "opens on the window" : "not shown, a sheet is already up")")
     }
 
     /// Arc's floating sidebar lives in its own panel above the page windows (see FloatingSidebarController).

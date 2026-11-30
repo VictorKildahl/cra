@@ -2748,6 +2748,8 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   leave. Opening it from a hidden sidebar shows the sidebar until it closes. Unlike Arc's quick slide-and-fade, the
   button and ⇧⌘L slide the Library in and out on the swipe's spring when the sidebar is docked (Victor, 2 Nov 2026;
   see "Swiping into the Library" below); a second press mid-slide turns it around at its current speed.
+  The gift button at x 73 (`LibraryRailTile.giftFrame`) opens Settings' Share Cra with a Friend sheet on the window
+  (`MainWindowController.showShareCra`, scenario library-gift).
 
 ## A tab open in two windows (Arc 1.170, 27 Oct 2026, Swift metadata)
 

@@ -1,0 +1,25 @@
+# The Library's gift button sits right of its back arrow, as Arc's (Arc 1.170: the arrow 32×32 at x 8, 8 pt above the
+# bottom, the gift at x 73), drawn as the arrow is, with the tip "Share Cra with a friend". Its click opens Settings'
+# Share Cra with a Friend sheet on the browser window, as Arc's opens "Share Arc with a friend", and leaves the Library
+# open under it. A second press while the sheet is up opens no second one.
+
+cra://action/openLibrary
+wait 1.5
+cra://debug?windowState=before
+expect-log window state before: main0 .* sheet=0
+cra://debug?libraryGift=1
+expect-log library gift: pressed gift "Share Cra with a friend" at 73,[0-9]+ 32x32, back arrow at 8,[0-9]+ 32x32
+expect-log share cra sheet: opens on the window
+wait 1
+cra://debug?windowState=shared
+expect-log window state shared: main0 .* sheet=1
+cra://debug?libraryGift=1
+expect-log share cra sheet: not shown, a sheet is already up
+
+# Closed as Escape would: the window has no sheet again, and the Library is still there.
+cra://debug?endSheets=1
+wait 1
+cra://debug?windowState=closed
+expect-log window state closed: main0 .* sheet=0
+cra://debug?libraryBack=1
+expect-log library back arrow: pressed
