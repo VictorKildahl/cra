@@ -71,4 +71,37 @@ import Testing
         let (name, items, tab) = Self.fileCases[i]
         #expect(SidebarLinkDrop.tab(from: items) == tab, "\(name)")
     }
+
+    /// Selected text let go on the tab list searches for it with the default engine, as in Arc; an address in
+    /// the text still opens as itself, and nothing else becomes a search.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/926"))
+    func droppedTextSearchesForIt() {
+        let search: (String) -> String = { "https://search.test/?q=" + $0 }
+        func drop(_ items: [SidebarLinkDrop.Item]) -> String? { SidebarLinkDrop.tab(from: items, search: search)?.url }
+        #expect(drop([.init(text: "Lagrange point")]) == "https://search.test/?q=Lagrange point")
+        // Lines and runs of spaces from a page's selection: one search.
+        #expect(drop([.init(text: "  Lagrange\n\tpoint  ")]) == "https://search.test/?q=Lagrange point")
+        // An address in the text opens as itself, with its scheme or without, as the address bar reads it.
+        #expect(drop([.init(text: "https://example.com/news")]) == "https://example.com/news")
+        #expect(drop([.init(text: "example.com/news")]) == "https://example.com/news")
+        // Not a search: blank text, other kinds of address, a file or a URL that isn't a web page's.
+        #expect(drop([.init(text: " \n ")]) == nil)
+        #expect(drop([.init(text: "file:///etc/hosts")]) == nil)
+        #expect(drop([.init(text: "javascript:alert(1)")]) == nil)
+        #expect(drop([.init(text: "notes.zip", file: "file:///Users/me/notes.zip")]) == nil)
+        #expect(drop([.init(url: "mailto:me@example.com", text: "me@example.com")]) == nil)
+        // Without a search engine (the old call), text opens nothing.
+        #expect(SidebarLinkDrop.tab(from: [.init(text: "Lagrange point")]) == nil)
+        // Very long selections are cut to 512 characters.
+        #expect(drop([.init(text: String(repeating: "a ", count: 600))])?.count == "https://search.test/?q=".count + 512)
+    }
+
+    /// A typed path opens its file (#900), but dropped text never opens a file: text that reads as a
+    /// path is searched for, as before.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/900"))
+    func droppedPathTextIsSearchedNotOpened() {
+        let search: (String) -> String = { "https://search.test/?q=" + $0 }
+        #expect(SidebarLinkDrop.tab(from: [.init(text: "/r/swift")], search: search)?.url == "https://search.test/?q=/r/swift")
+        #expect(SidebarLinkDrop.tab(from: [.init(text: "~/notes/a b.html")], search: search)?.url == "https://search.test/?q=~/notes/a b.html")
+    }
 }

@@ -95,8 +95,13 @@ After writing its manifest a Mac removes what `Easels/` holds that the manifest 
 can't list its data folder's `Easels/`, or can't read an easel file it has no other copy of, writes no bundle, and
 Settings names what it can't read. A
 watcher on the data folder's `Easels/` writes a change within seconds, as for the sidebar.
+The iPhone pins into a Space without writing the bundle: each phone keeps its own `phone-pins-<device>.json` in the
+folder, requests to pin or unpin (`PhonePins` in CraCore, #829). A Mac whose sidebar holds the folder's latest carries
+out the requests it hasn't handled at each look (`PhonePins.plan`, `SidebarStore.applyPhonePins`), remembers them in
+`sync.json` and lists them in its next manifest (`phonePins`), written at once when the folder's manifest doesn't list
+them yet. A pinned tab takes the request's id, so two Macs that carry out the same request make one tab.
 `cra://debug?sync=<label>` logs what the last look found. `sync.json` in the data
-folder holds the location and the last bundle written or applied. To try it on one Mac, run a second instance on another
+folder holds the location, the last bundle written or applied and the phone requests handled. To try it on one Mac, run a second instance on another
 `CRA_DATA_DIR` with `CRA_SYNC_DEVICE=<name>` (a Mac is known in the folder by a hash of its
 hardware UUID, which two instances share);
 `CRA_SYNC_ICLOUD_DIR=<folder>` makes both treat that folder as the iCloud container.
@@ -282,7 +287,7 @@ thread), `perfReport=<path>` (the recorder's perf.json now), `systemAppearance=l
 (the appearance Auto space themes follow, without changing the Mac's), `themeEditor=1` (Edit
 Theme Color… for the focused space), `toolbar=out|in|sample|focus|blur|at:<x>,<y>|<label>` (the floating toolbar of Settings ▸ Tabs ▸ "Hide the toolbar until you need it": put it out or in, look at the pointer once, put the keyboard focus on its first button as Tab does with Full Keyboard Access or take it away, or say what a pointer at that point from the window's top left is to it, then log `toolbar <command>: floats=… out=… inset=… page=… hangs=… focus=…`; `littleToolbar=` takes the same for a Little Window's or Peek's bar, and `away` for one pointer sample off its bar), `findBar=<label>` (whether the find bar shows and how far its panel is from the focused page's top and trailing edges: `findBar <label>: visible=… top=… trailing=… size=…`), `littleFind=<label>` (the newest Little Window's or Peek's own find bar, #577: `little find <label>: visible=… top=… trailing=… child=… focused=… count=… active=… query=…`; `littleFindQuery=<text>` types into it, `key=…&target=littleFind` sends it a key), `littleRow=<text in an address>&typed=<text>` (the newest Little Window's ⌘L bar types `typed`, logs the row for that page, `little row <text>: kind=history|tab|archived trailing=…`, and picks it, #599), `littleKey=<n>` (the nth Little Window, oldest first, picked as Mission Control or App Exposé picks one: brought forward, made key, its page focused, #581), `littleOrder=<label>` (Cra's browser and Little Windows front to back as the window server has them: `little order <label>: little1 little0 main0`), `littleActivation=<label>` (whether the newest Little Window is a non-activating panel, its style and AppKit's own flag, and the kind of Space it is on: `little activation <label>: nonactivating=0 prevents=0 space=desktop`, #581), `appActivated=1` (AppKit's didBecomeActive, as when Cra comes forward; a background copy is refused the real thing), `sidebarShown=<label>` (whether the window shows its sidebar,
 and the View menu's Hide/Show Sidebar row: its title and the key it answers to, an App Shortcut's
-when one names it), `relaunch=1`, `quit=1`, and `nowPlaying=state|toggle|next|previous|pip|dismiss` (the sidebar player's
+when one names it), `sidebarDensity=arc|compact` (Settings ▸ Tabs ▸ "Compact tabs" switched, Discussions #637), `sidebarRowMetrics=<label>` (two tabs one under the other in the shown list and its first favorite tile as drawn: `sidebar rows <label>: row=… pitch=… corner=… tile=<w>x<h>`), `relaunch=1`, `quit=1`, and `nowPlaying=state|toggle|next|previous|pip|dismiss` (the sidebar player's
 newest card, then a `Cra nowPlaying[<label>] <host> playing=… prev=… next=… video=… pip=…` line per card
 on stdout; `&label=` tells checks apart).
 

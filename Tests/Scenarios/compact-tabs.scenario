@@ -1,0 +1,29 @@
+# promise: #637
+# Settings ▸ Tabs ▸ "Compact tabs" (Discussions #637, not in Arc): off, the rows are Arc's 40 pt on a 41 pt pitch
+# with 10 pt corners and the favorite tiles 47 pt tall. Switched on while Cra runs, every row and tile takes
+# Compact's 32 pt on a 33 pt pitch, 8 pt corners and 36 pt tiles at once, with no relaunch; after a relaunch it is
+# still on, and switched off the list goes back to Arc's sizes.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=home
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/favoriteTab
+wait 1
+cra://open?url=${PAGE}?n=one
+cra://open?url=${PAGE}?n=two
+cra://open?url=${PAGE}?n=three
+wait 2
+cra://debug?sidebarRowMetrics=arc
+expect-log sidebar rows arc: row=40 pitch=41 corner=10 tile=[0-9]+x47
+cra://debug?sidebarDensity=compact
+wait 1
+cra://debug?sidebarRowMetrics=compact
+expect-log sidebar rows compact: row=32 pitch=33 corner=8 tile=[0-9]+x36
+relaunch
+wait 3
+cra://debug?sidebarRowMetrics=relaunched
+expect-log sidebar rows relaunched: row=32 pitch=33 corner=8 tile=[0-9]+x36
+cra://debug?sidebarDensity=arc
+wait 1
+cra://debug?sidebarRowMetrics=back
+expect-log sidebar rows back: row=40 pitch=41 corner=10 tile=[0-9]+x47

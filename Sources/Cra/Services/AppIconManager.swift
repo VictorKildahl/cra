@@ -24,6 +24,7 @@ final class AppIconManager {
     /// Segments, then Arc's own icon set in Arc's order (its AppIcon cases: original, candy, hologram, neon,
     /// flutedGlass, schoolbook, colorful, and the canary and Early Birds channel icons), redrawn around Cra's C
     /// by Provok (github.com/mat-up/cra-icons, MIT; sources in brand/arc-icons), then Cra's earlier alternates.
+    /// Original is Gilad's, with the white border round the C like Segments (resources/AppIcon-Original.icon, PR #935).
     static let presets = [
         Option(id: defaultID, name: "Segments"),
         Option(id: "original", name: "Original"),

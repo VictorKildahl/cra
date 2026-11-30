@@ -36,10 +36,14 @@ public struct SyncManifest: Codable, Equatable {
     /// The `parentIDs` whose easels the writing Mac had (SyncHistory.easelIDs): only those are a base for its
     /// easels. A bundle an older Cra applied or wrote vouches for none. Missing: no easel base, nothing deleted.
     public var easelParentIDs: [UUID]?
+    /// The iPhone's pin requests the writing Mac handled, and those the manifests it read listed (PhonePins), by id
+    /// string → when: a phone drops a request listed here, and another Mac doesn't carry it out again. Missing in a
+    /// bundle from an older Cra.
+    public var phonePins: [String: Date]?
 
     public init(version: Int = SyncManifest.currentVersion, device: String, deviceID: String, writtenAt: Date, files: [String: String],
                 id: UUID? = nil, parentIDs: [UUID]? = nil, autoArchived: [UUID: Date]? = nil, easels: [String: String]? = nil,
-                easelParentIDs: [UUID]? = nil) {
+                easelParentIDs: [UUID]? = nil, phonePins: [UUID: Date]? = nil) {
         self.version = version
         self.device = device
         self.deviceID = deviceID
@@ -50,6 +54,7 @@ public struct SyncManifest: Codable, Equatable {
         self.autoArchived = autoArchived.map { Dictionary(uniqueKeysWithValues: $0.map { ($0.key.uuidString, $0.value) }) }
         self.easels = easels
         self.easelParentIDs = easelParentIDs
+        self.phonePins = phonePins.map { Dictionary(uniqueKeysWithValues: $0.map { ($0.key.uuidString, $0.value) }) }
     }
 
     /// `autoArchived` by id.
@@ -123,7 +128,7 @@ public enum SettingsSync {
     public static func shouldApply(remote: SyncManifest, lastApplied: SyncManifest?, deviceID: String) -> Bool {
         if remote.deviceID == deviceID { return false }
         if remote.version > SyncManifest.currentVersion { return false }
-        if let last = lastApplied, remote.writtenAt <= last.writtenAt { return false }
+        if let last = lastApplied, remote.writtenAt.isAtOrBefore(last.writtenAt) { return false }
         return true
     }
 

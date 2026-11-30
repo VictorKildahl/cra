@@ -38,6 +38,11 @@ enum DownloadRowMenu {
         }
     }
 
+    /// Library ▸ Downloads' line under a finished file: its kind and the site it came from (#898).
+    static func libraryDetail(for e: DownloadHistory.Entry) -> String {
+        DownloadRow.libraryDetail(kind: kind(of: e.name), whereFroms: DownloadHistory.shared.whereFroms(for: e.path))
+    }
+
     /// The kind Arc names a file by, from its extension's type.
     static func kind(of name: String) -> DownloadMenu.Kind? {
         guard let type = UTType(filenameExtension: (name as NSString).pathExtension) else { return nil }

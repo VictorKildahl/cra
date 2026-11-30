@@ -1,4 +1,5 @@
 import CraCore
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -38,6 +39,8 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.validate(name: "page_drag", arguments: ["tabId": "id", "ref": "r1", "targetSelector": "#drop"]))
         #expect(!MCPProtocol.validate(name: "page_drag", arguments: ["tabId": "id", "selector": "#a", "targetSelector": ""]))
         #expect(!MCPProtocol.validate(name: "page_drag", arguments: ["tabId": "id", "selector": "#a", "targetSelector": String(repeating: "a", count: 2049)]))
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "ref": "r1"]) == "page_drag needs targetSelector, or a path.")
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "targetSelector": "#drop"]) == "page_drag needs a target: ref or selector.")
         #expect(MCPProtocol.validate(name: "download_status", arguments: ["tabId": "id", "downloadId": "d"]))
         #expect(!MCPProtocol.validate(name: "download_cancel", arguments: ["tabId": "id"]))
     }
@@ -121,5 +124,21 @@ struct MCPProtocolTests {
         let result = MCPProtocol.result(id: 3, value: MCPProtocol.content("Failure", failed: true))
         #expect((result["result"] as? [String: Any])?["isError"] as? Bool == true)
         #expect(JSONSerialization.isValidJSONObject(MCPProtocol.tools))
+    }
+
+    @Test func dragPaths() {
+        let stroke: [[String: Any]] = [["x": 10, "y": 20], ["x": 30.5, "y": 40], ["x": 60, "y": 45]]
+        #expect(MCPProtocol.validate(name: "page_drag", arguments: ["tabId": "id", "path": stroke, "humanize": true]))
+        #expect(MCPProtocol.dragPath(stroke) == [CGPoint(x: 10, y: 20), CGPoint(x: 30.5, y: 40), CGPoint(x: 60, y: 45)])
+        let tooLong = Array(repeating: ["x": 1, "y": 1] as [String: Any], count: MCPProtocol.dragPathLimit + 1)
+        for bad: Any in [[["x": 1, "y": 1]], tooLong, [["x": 1, "y": 1], ["x": -1, "y": 2]], [["x": 1, "y": 1], ["x": 2]],
+                         [["x": 1, "y": 1], ["x": true, "y": 2]], [["x": 1, "y": 1], ["x": 2, "y": 2, "z": 3]], ["a", "b"]] {
+            #expect(MCPProtocol.dragPath(bad) == nil)
+            #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "path": bad])?.hasPrefix("path must be") == true)
+        }
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "path": stroke, "ref": "r1"]) == "path replaces ref, selector and targetSelector: give one or the other.")
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "path": stroke, "targetSelector": "#drop"]) == "path replaces ref, selector and targetSelector: give one or the other.")
+        let schema = MCPProtocol.tools.first { $0["name"] as? String == "page_drag" }?["inputSchema"] as? [String: Any]
+        #expect(schema?["required"] as? [String] == ["tabId"])
     }
 }

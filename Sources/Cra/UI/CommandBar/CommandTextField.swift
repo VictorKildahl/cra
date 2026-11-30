@@ -166,6 +166,12 @@ final class CommandTextField {
             guard !suppressChange, let field else { return }
             let text = field.stringValue
             let deleting = text.count < lastTyped.count || (pendingCompletion != nil && text == lastTyped)
+            // Space typed (not pasted) after a keyword scopes the bar to its engine (#944).
+            let typedSpace = NSApp.currentEvent.map { $0.type == .keyDown && $0.charactersIgnoringModifiers == " " } ?? false
+            if controller.enterScopeBySpace(before: lastTyped, after: text, typed: typedSpace) {
+                pendingCompletion = nil
+                return
+            }
             undo?.adopt(field.currentEditor())
             undo?.typed(from: lastTyped, to: text)
             lastTyped = text

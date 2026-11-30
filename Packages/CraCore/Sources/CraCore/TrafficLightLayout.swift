@@ -15,4 +15,15 @@ public enum TrafficLightLayout {
         guard let first = system.first else { return [] }
         return system.map { leading + $0 - first }
     }
+
+    /// The pitch AppKit gives an app linked on the SDK of the macOS it runs on: 23 pt from macOS 26 (the glass
+    /// buttons), 20 pt before.
+    public static func systemPitch(macOSMajor: Int) -> Double { macOSMajor >= 26 ? 23 : 20 }
+
+    /// Whether the buttons AppKit drew are that macOS's own. AppKit picks them by the SDK a binary records: 0.1.59
+    /// recorded SDK 14.0 (Xcode 27.2's `swift build`) and got macOS 14's flat buttons, 20 pt apart, on macOS 26
+    /// (GitHub #876). `pitch` is the gap between the close and minimize buttons' left edges.
+    public static func isCurrentLook(pitch: Double, macOSMajor: Int) -> Bool {
+        abs(pitch - systemPitch(macOSMajor: macOSMajor)) < 0.5
+    }
 }

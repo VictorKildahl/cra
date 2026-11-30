@@ -185,11 +185,16 @@ enum TestGesture {
         return event(e, at: point)
     }
 
-    /// Two fingers on the trackpad that don't move: a continuous scroll with no deltas.
-    static func trackpadScroll(_ phase: TrackpadPhase, at point: NSPoint) -> NSEvent? {
-        guard let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: 0, wheel3: 0) else { return nil }
+    /// Two fingers on the trackpad: a continuous scroll, by `dx, dy` points (none: they rest). With
+    /// `momentum` (CGMomentumScrollPhase: 1 begins, 2 goes on, 3 ends) it is the scroll the trackpad
+    /// sends on after a flick, which has no phase of its own.
+    static func trackpadScroll(_ phase: TrackpadPhase?, dx: Double = 0, dy: Double = 0, momentum: Int64 = 0, at point: NSPoint) -> NSEvent? {
+        guard let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(dy), wheel2: Int32(dx), wheel3: 0) else { return nil }
         e.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-        e.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase.rawValue)
+        e.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase?.rawValue ?? 0)
+        e.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+        e.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: dy)
+        e.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: dx)
         return event(e, at: point)
     }
 

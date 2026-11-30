@@ -7,7 +7,12 @@ import CraCEF
     let title: String
     private(set) var completion: ((NSApplication.ModalResponse) -> Void)?
     var isUp: Bool { completion != nil }
-    init(title: String, actions: [DialogAction]) { self.title = title }
+    init(title: String, actions: [DialogAction], question: String? = nil, symbol: String = "") { self.title = title }
+    /// The prompt from the site controls (#943), recorded as the card is.
+    var onEnd: (() -> Void)?
+    func present(from anchor: NSRect, in window: NSWindow, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+        present(over: window, completion: completion)
+    }
     func present(over window: NSWindow, completion: @escaping (NSApplication.ModalResponse) -> Void) {
         self.completion = completion
         Self.presented.append(self)
@@ -23,6 +28,9 @@ import CraCEF
     func answer(_ response: NSApplication.ModalResponse) {
         let done = completion
         completion = nil
+        let ended = onEnd
+        onEnd = nil
+        ended?()
         done?(response)
     }
 }
@@ -70,8 +78,10 @@ enum TestRoot { case today }
         var littleWindowOnOptionCommandClick = false
         /// Settings ▸ Links ▸ a middle click in a split adds a pane (#498), off by default.
         var splitMiddleClickAddsPane = false
-        /// Settings ▸ Links ▸ "Open background tabs below the current tab" (#532), on by default as in Arc.
-        var backgroundTabsBelowCurrent = true
+        /// Settings ▸ Links ▸ "Open background tabs below the current tab" (#532), off by default.
+        var backgroundTabsBelowCurrent = false
+        /// Settings ▸ Tabs ▸ "New tabs at the top", on by default.
+        var newTabsAtTop = true
         /// Settings ▸ Tabs ▸ "Always keep these sites active" (#458), by host; AppSettings matches subdomains.
         var keepActiveHosts: Set<String> = []
         /// Settings ▸ Tabs ▸ "Player with artwork" (Discussion #761): only the island reads what plays.
@@ -111,7 +121,9 @@ enum TestRoot { case today }
     func profileDirectoryName(item: UUID) -> String { "Default" }
     func profileID(item: UUID) -> UUID? { nil }
     var itemSpaces: [UUID: UUID] = [:]
-    func spaceID(ofItem id: UUID) -> UUID? { itemSpaces[id] }
+    /// Favorites every space shares (#154): as SidebarStore's, one is in the window's space.
+    var sharedFavoriteItems: Set<UUID> = []
+    func spaceID(ofItem id: UUID) -> UUID? { sharedFavoriteItems.contains(id) ? focusedSpace : itemSpaces[id] }
     var selectedTabPerSpace: [UUID: UUID] = [:]
     func splitContaining(_ id: UUID) -> TestItem? {
         guard let p = items[id]?.parentID, let parent = items[p], parent.isSplit else { return nil }

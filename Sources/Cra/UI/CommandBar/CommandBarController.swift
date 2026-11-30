@@ -209,6 +209,16 @@ final class CommandBarController {
         return true
     }
 
+    /// Space typed after a search engine's keyword (`before`, now `after`): scope the bar to that engine, as Chromium's
+    /// omnibox does (#944). Backspace on the empty field gives back the keyword with its space.
+    func enterScopeBySpace(before: String, after: String, typed: Bool) -> Bool {
+        guard scope == nil, let site = engine.spaceScope(before: before, after: after, typed: typed) else { return false }
+        scopeTyped = after
+        scope = .site(site)
+        pushFieldText("")
+        return true
+    }
+
     /// ⌥⌘G with ChatGPT in the Command Bar on (#828): the bar, just opened, scoped to ChatGPT, as Arc's is.
     func openScoped(to site: SiteSearch) {
         scopeTyped = ""

@@ -137,6 +137,17 @@ final class SpaceListView: NSView, NSDraggingSource {
         for l in all.allObjects where l.ui === ui { l.hoverAt(nil) }
     }
 
+    /// Settings ▸ Tabs ▸ "Compact tabs" changed (Discussions #637): every list lays its rows out
+    /// again and draws them afresh, since a row keeps the corner it was made with.
+    static func densityChanged() {
+        for l in all.allObjects {
+            l.views.values.forEach(l.retire)
+            l.views = [:]
+            l.laidOutWidth = -1
+            l.relayoutIfResized()
+        }
+    }
+
     static func refreshHover(for ui: SidebarUIState) {
         for l in all.allObjects where l.ui === ui { l.refreshHover() }
     }
@@ -903,6 +914,23 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
+    /// Scenarios (cra://debug?sidebarRowMetrics=<label>, Discussions #637): two tabs one under the other in the
+    /// shown list, as "row=<height> pitch=<top to top> corner=<the row's>", so Compact tabs is measured on
+    /// the rows drawn, not on the constants. Nil without two such rows.
+    static func debugRowMetrics(ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let w = l.window, w.isVisible, !l.isHiddenOrHasHiddenAncestor else { continue }
+            let rows = l.rows
+            for (a, b) in zip(rows, rows.dropFirst()) {
+                guard case .item(let id) = a.key, case .item = b.key, a.parent == b.parent, b.index == a.index + 1,
+                      let view = l.views[.item(id)] else { continue }
+                return String(format: "row=%.0f pitch=%.0f corner=%.0f", a.frame.height, abs(b.frame.minY - a.frame.minY),
+                              view.layer?.cornerRadius ?? -1)
+            }
+        }
+        return nil
+    }
+
     static func debugRowPoint(_ itemID: UUID, ui: SidebarUIState) -> NSPoint? {
         for l in all.allObjects where l.ui === ui {
             guard let row = l.views[.item(itemID)], let w = row.window, w.isVisible, !row.isHiddenOrHasHiddenAncestor,
@@ -1314,12 +1342,14 @@ final class SpaceListView: NSView, NSDraggingSource {
         return tab
     }
 
+    /// The tab a drag would open; selected text searches with the default engine, as in Arc (#926).
     static func link(on pb: NSPasteboard) -> SidebarLinkDrop.Tab? {
         guard pb.availableType(from: [.craSidebarItem]) == nil else { return nil }
+        let engine = (NSApp.delegate as? AppDelegate)?.engine
         return SidebarLinkDrop.tab(from: (pb.pasteboardItems ?? []).map {
             SidebarLinkDrop.Item(url: $0.string(forType: .URL), name: $0.string(forType: .urlName), text: $0.string(forType: .string),
                                  file: $0.string(forType: .fileURL))
-        })
+        }, search: engine.map { e in { e.searchURL($0) } })
     }
 
     /// `cra://debug?dropLink`: where a link is let go, in the list's coordinates: on the upper

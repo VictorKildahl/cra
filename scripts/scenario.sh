@@ -277,11 +277,17 @@ fi
 # ${PAGE} is on 127.0.0.1, which starts in Developer Mode as in Arc (#228). Runs start with it
 # turned off, as after ⌃D, so pages show the normal bar; a seeded settings.json that names
 # disabledDefaultDeveloperHosts keeps its own.
+# Auto-archive starts off too: a seeded tab's date is fixed and the clock isn't, so twelve hours after a
+# scenario was written the launch's archive pass took its Today tabs and their rows were gone
+# (split-without-panes, sidebar-option-click-split). A settings.json that names autoArchive,
+# autoArchiveEnabled or profileAutoArchive keeps its own.
 if [ -f "$DATA/settings.json" ]; then
   python3 -I -c '
 import json, sys
 p = sys.argv[1]; s = json.load(open(p))
 s.setdefault("disabledDefaultDeveloperHosts", ["127.0.0.1"])
+if not {"autoArchive", "autoArchiveEnabled", "profileAutoArchive"} & s.keys():
+    s["autoArchiveEnabled"] = False
 json.dump(s, open(p, "w"))' "$DATA/settings.json"
 fi
 
@@ -507,6 +513,8 @@ BASELINE=""
 
 # shellcheck source=scenario-line.sh
 source "$ROOT/scripts/scenario-line.sh"
+# shellcheck source=scenario-stalls.sh
+source "$ROOT/scripts/scenario-stalls.sh"
 echo "$NAME (pid $PID, logs in ${OUT#$ROOT/})"
 while IFS= read -r raw || [ -n "$raw" ]; do
   line="$(scenario_line "$raw")" || continue
@@ -681,13 +689,8 @@ if alive; then
 else
   problem "Cra is not running at the end"
 fi
-# Stalls after a snapshot command are the snapshot being drawn, not the app.
-read -r launch maxstall over50 over16 < <(cat "$OUT/hitch.earlier" "$HITCH" 2>/dev/null | awk '$2 == "relaunch" { started = 0 }
-  $2 == "mark" { started = 1; shooting = ($3 ~ /snapshot=/) }
-  $2 == "stall" && shooting { next }
-  $2 == "stall" && !started { if ($3 > l) l = $3 }
-  $2 == "stall" && started { if ($3 > m) m = $3; if ($3 > 50) n++; if ($3 > 16) f++ }
-  END { printf "%d %d %d %d\n", l, m, n, f }' || echo "0 0 0 0")
+# Start-up, then what counts from the first command (scenario-stalls.sh).
+read -r launch maxstall over50 over16 < <(cat "$OUT/hitch.earlier" "$HITCH" 2>/dev/null | scenario_stalls || echo "0 0 0 0")
 echo "  stalls: start-up ${launch} ms (budget ${LAUNCHSTALL}); then longest ${maxstall} ms, ${over50} over 50 ms (budget ${MAXSTALL} ms, ${STALLS50})"
 [ "${launch:-0}" -le "$LAUNCHSTALL" ] || budget_problem "a ${launch} ms main-thread stall at start-up, budget ${LAUNCHSTALL} ms"
 [ "${maxstall:-0}" -le "$MAXSTALL" ] || budget_problem "a ${maxstall} ms main-thread stall, budget ${MAXSTALL} ms"

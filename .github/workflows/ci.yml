@@ -98,6 +98,15 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios \
             CODE_SIGNING_ALLOWED=NO build | tail -20
 
+      - name: The app icon follows the Home Screen's Light, Dark and Tinted styles
+        # From iOS/Cra/Resources/AppIcon.icon (GitHub #952): actool compiles one icon stack per style.
+        run: |
+          info="$(xcrun assetutil --info build/ios/Build/Products/Debug-iphonesimulator/Cra.app/Assets.car)"
+          for style in UIAppearanceLight UIAppearanceDark ISAppearanceTintable; do
+            python3 -c 'import json, sys; sys.exit(not any(a.get("Name") == "AppIcon" and a.get("AssetType") == "IconImageStack" and a.get("Appearance") == sys.argv[1] for a in json.loads(sys.stdin.read())[1:]))' "$style" <<< "$info" ||
+              { echo "Assets.car has no AppIcon stack for $style"; exit 1; }
+          done
+
   build:
     name: Build Cra.app
     # Same runner as release.yml, so CI builds what ships.

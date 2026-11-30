@@ -17,9 +17,17 @@ import CraCore
 /// The card sits in a borderless child panel of the page's window, so it shows over a page that
 /// lives in a window of its own too, and it follows the page when the window or the page moves.
 @MainActor
-final class PermissionPopover: NSObject {
+final class PermissionPopover: NSObject, NSPopoverDelegate {
     let title: String
     let actions: DialogActions
+    /// Arc's question and badge symbol for the popover from the site controls (#943).
+    private let question: String?
+    private let symbol: String
+    private var popover: NSPopover?
+    private(set) var prompt: PermissionPromptView?
+    private var anchor = NSRect.zero
+    /// Runs once the prompt is down, whichever way (#943: the sidebar field lets go of its buttons).
+    var onEnd: (() -> Void)?
     private var completion: ((NSApplication.ModalResponse) -> Void)?
     private var panel: NSPanel?
     private weak var page: NSView?
@@ -35,9 +43,44 @@ final class PermissionPopover: NSObject {
     /// The cards up, for scenarios and for ordering the window's child panels.
     private static let showing = NSHashTable<PermissionPopover>.weakObjects()
 
-    init(title: String, actions: [DialogAction]) {
+    init(title: String, actions: [DialogAction], question: String? = nil, symbol: String = "hand.raised.fill") {
         self.title = title
         self.actions = DialogActions(actions)
+        self.question = question
+        self.symbol = symbol
+    }
+
+    /// Arc 1.174 in a browser window (#943): the prompt hangs from the address field's site controls (`anchor`, on
+    /// screen), in AppKit's popover with its arrow, and leaves the window key; the card stays for a page without
+    /// them (a Little Window, a hidden sidebar). `completion` as for the card.
+    func present(from anchor: NSRect, in window: NSWindow, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+        guard let content = window.contentView else { completion(.abort); return }
+        self.completion = completion
+        self.anchor = anchor
+        let view = PermissionPromptView(question: question ?? title, symbol: symbol, actions: actions.buttons) { [weak self] index in
+            self?.finish(index)
+        }
+        prompt = view
+        let controller = NSViewController()
+        controller.view = view
+        let p = NSPopover()
+        p.contentViewController = controller
+        p.contentSize = view.fittingSize
+        p.behavior = .applicationDefined
+        p.delegate = self
+        popover = p
+        page = content
+        let rect = content.convert(window.convertFromScreen(anchor), from: nil)
+        p.show(relativeTo: rect, of: content, preferredEdge: content.isFlipped ? .maxY : .minY)
+        Self.showing.add(self)
+        // The card's line too: what was asked, whichever way (scenarios and web-features read it).
+        CraLog.note("permission card: \(title)")
+        CraLog.note("permission popover: \(question ?? title)")
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        // AppKit took it down (its window closed): unanswered.
+        if popover != nil { end(.abort) }
     }
 
     var isUp: Bool { completion != nil }
@@ -97,6 +140,14 @@ final class PermissionPopover: NSObject {
         for o in observers { NotificationCenter.default.removeObserver(o) }
         observers = []
         Self.showing.remove(self)
+        let ended = onEnd
+        onEnd = nil
+        ended?()
+        if let p = popover {
+            popover = nil
+            p.delegate = nil
+            p.close()
+        }
         if let panel {
             panel.parent?.removeChildWindow(panel)
             panel.orderOut(nil)
@@ -132,9 +183,20 @@ final class PermissionPopover: NSObject {
     /// `cra://debug?permissionCard[=<button>]`: the card up (its question, size and where it sits
     /// on its page), after pressing the named button when one is given.
     static func debug(press button: String?) -> String {
-        guard let up = showing.allObjects.first, let card = up.card, let page = up.page, let panel = up.panel else {
-            return "permission card: none"
+        guard let up = showing.allObjects.first else { return "permission card: none" }
+        if let popover = up.popover, let prompt = up.prompt {
+            // Where it hangs: its arrow's side and how far its middle is from the site controls' middle.
+            let frame = prompt.window.map { $0.convertToScreen(prompt.convert(prompt.bounds, to: nil)) } ?? .zero
+            let side = frame.maxY <= up.anchor.minY + 1 ? "under" : "beside"
+            let line = "permission card: popover: \(up.question ?? up.title) (\(Int(prompt.frame.width))x\(Int(prompt.frame.height)) "
+                + "\(side) the site controls, \(Int(abs(frame.midX - up.anchor.midX))) pt off their middle; "
+                + "key window \(NSApp.keyWindow === prompt.window ? "the popover" : "unchanged"); shown \(popover.isShown ? 1 : 0))"
+            guard let button else { return line }
+            guard let i = up.actions.buttons.firstIndex(where: { $0.title == button }) else { return line + "; no button \(button)" }
+            up.finish(i)
+            return line + "; pressed \(button)"
         }
+        guard let card = up.card, let page = up.page, let panel = up.panel else { return "permission card: none" }
         let pageOnScreen = page.window.map { $0.convertToScreen(page.convert(page.bounds, to: nil)) } ?? .zero
         let cardOnScreen = panel.convertToScreen(card.frame)
         let at = "\(Int(cardOnScreen.minX - pageOnScreen.minX)),\(Int(pageOnScreen.maxY - cardOnScreen.maxY))"

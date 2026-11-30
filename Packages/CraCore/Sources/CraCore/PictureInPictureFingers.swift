@@ -1,5 +1,5 @@
-/// Which two-finger gesture has the Picture in Picture window: a swipe, which moves it and throws
-/// it into a corner, or a pinch, which resizes it (#534, #573).
+/// Which two-finger gesture has the Picture in Picture window: a swipe, which moves it (and a flick
+/// throws it into a corner), or a pinch, which resizes it (#534, #573).
 ///
 /// A trackpad says that two fingers are down before it knows what they will do. At touch-down a
 /// scroll with the phase "may begin" comes (and a magnify with it, which Chromium skips too), and
@@ -30,7 +30,7 @@ public struct PictureInPictureFingers: Sendable, Equatable {
         case startSwipe
         /// The swipe goes on (and begins, if the fingers moved without a touch-down first).
         case swipe
-        /// The fingers lifted from a swipe: the window is thrown.
+        /// The fingers lifted from a swipe: the window rests there, or is thrown if they flicked.
         case endSwipe
         /// A pinch takes the window. `fromSwipe`: resting fingers had it for a swipe that never
         /// moved it, which ends without a throw.

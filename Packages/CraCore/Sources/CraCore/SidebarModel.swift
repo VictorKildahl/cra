@@ -591,6 +591,9 @@ public struct AppSettings: Codable, Equatable {
     /// Arc's `disabledDefaultHosts`: local servers start in Developer Mode, and ⌃D on one
     /// records its host here (#228).
     public var disabledDefaultDeveloperHosts: Set<String> = []
+    /// Arc's per-site Refresh (Ignore Cache) (#942): picked in Developer Mode's ⌄ menu, ↻ and ⌘R then reload the
+    /// site's pages from the network, and ↻ shows a second arrowhead. Picking Reload there puts the site back.
+    public var ignoreCacheHosts: Set<String> = []
     /// Host pages in Chrome-style windows: Chrome extensions and Chrome's own
     /// DevTools docking. Needs a restart to change.
     public var chromeEngine: Bool = true
@@ -801,6 +804,8 @@ public struct AppSettings: Codable, Equatable {
     public var nowPlayingTint: NowPlayingTint = .arc
     /// Discussion #761, not in Arc: the now-playing player's look (NowPlayingStyle). Arc's cards by default.
     public var nowPlayingStyle: NowPlayingStyle = .arc
+    /// Discussions #637, not in Arc: the sidebar's rows closer together (SidebarDensity). Arc's by default.
+    public var sidebarDensity: SidebarDensity = .arc
     /// GitHub #464, not in Arc: the sidebar docks on the window's right (SidebarSide). Left is Arc's.
     public var sidebarSide: SidebarSide = .left
     /// GitHub #91, Settings ▸ Performance: Cra records its own performance on this Mac (stalls,
@@ -898,6 +903,14 @@ public struct AppSettings: Codable, Equatable {
             developerHosts.remove(k)
             if on { disabledDefaultDeveloperHosts.insert(k) } else { disabledDefaultDeveloperHosts.remove(k) }
         } else if on { developerHosts.remove(k) } else { developerHosts.insert(k) }
+    }
+    /// Whether ↻ and ⌘R reload this page's site ignoring the cache (#942).
+    public func refreshesIgnoringCache(url: String) -> Bool {
+        AppSettings.siteKey(for: url).map(ignoreCacheHosts.contains) ?? false
+    }
+    public mutating func setRefreshIgnoresCache(_ on: Bool, url: String) {
+        guard let k = AppSettings.siteKey(for: url) else { return }
+        if on { ignoreCacheHosts.insert(k) } else { ignoreCacheHosts.remove(k) }
     }
     /// Whether leaving a video tab on this page's site opens Picture in Picture.
     public func allowsAutoPictureInPicture(url: String) -> Bool {
@@ -1058,6 +1071,7 @@ extension AppSettings {
         hasSeenImportPrompt = try c.decodeIfPresent(Bool.self, forKey: .hasSeenImportPrompt) ?? false
         developerHosts = try c.decodeIfPresent(Set<String>.self, forKey: .developerHosts) ?? []
         disabledDefaultDeveloperHosts = try c.decodeIfPresent(Set<String>.self, forKey: .disabledDefaultDeveloperHosts) ?? []
+        ignoreCacheHosts = try c.decodeIfPresent(Set<String>.self, forKey: .ignoreCacheHosts) ?? []
         chromeEngine = try c.decodeIfPresent(Bool.self, forKey: .chromeEngine) ?? true
         autoPictureInPicture = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPicture) ?? true
         autoPictureInPictureSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .autoPictureInPictureSites)) ?? [:]
@@ -1146,6 +1160,7 @@ extension AppSettings {
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc
         nowPlayingStyle = (try? c.decodeIfPresent(NowPlayingStyle.self, forKey: .nowPlayingStyle)) ?? .arc
+        sidebarDensity = (try? c.decodeIfPresent(SidebarDensity.self, forKey: .sidebarDensity)) ?? .arc
         sidebarSide = (try? c.decodeIfPresent(SidebarSide.self, forKey: .sidebarSide)) ?? .left
         perfRecording = try c.decodeIfPresent(Bool.self, forKey: .perfRecording) ?? Self.perfRecordingDefault
         perfHidesSiteNames = try c.decodeIfPresent(Bool.self, forKey: .perfHidesSiteNames) ?? false

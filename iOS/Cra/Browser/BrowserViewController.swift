@@ -243,9 +243,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         }
         // Without the covered strip as scroll room the last of the page lines up with the safe
         // area's edge, under the bar, and cannot be scrolled above it.
+        // While the keyboard is up over the shown page, its part of the page is scroll room too, so a page that
+        // doesn't scroll (Gemini's app shell) can still be moved up to show the field being typed into (#949).
         let scroll = page.webView.scrollView
         let safe = view.safeAreaInsets
-        let content = UIEdgeInsets(top: 0, left: safe.left, bottom: covered, right: safe.right)
+        let keyboardTop = page === shownPage && !isSearching && keyboardHeight > safe.bottom
+            ? view.bounds.height - keyboardHeight : nil
+        let bottom = MobileKeyboard.pageBottomInset(barCovers: covered, pageBottom: page.webView.frame.maxY, keyboardTop: keyboardTop)
+        let content = UIEdgeInsets(top: 0, left: safe.left, bottom: bottom, right: safe.right)
         if scroll.contentInset != content {
             scroll.contentInset = content
         }
@@ -436,6 +441,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         Self.saveFakeShareForTest()
         center.addObserver(self, selector: #selector(performLaunchAction), name: LaunchAction.notification, object: nil)
         center.addObserver(self, selector: #selector(faviconsChanged), name: FaviconStore.didChange, object: nil)
+        center.addObserver(self, selector: #selector(syncedSidebarChanged), name: SyncedSidebar.changed, object: nil)
 
         ContentBlocker.shared.prepare()
         BlockLists.shared.set(addresses: settings.value.customBlocklists)
@@ -2147,6 +2153,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         dropBlockTip()
         let menu = PageMenuView(state: menuState(for: page))
         menu.delegate = self
+        menu.pinMenuProvider = { [weak self] in self?.pinMenu() }
+        // The Mac's Spaces for the Pin tile's menu, when they haven't been read yet this run.
+        SyncedSidebar.readAhead()
         let host = SheetHost(content: menu, cornerRadius: MobilePageMenu.cornerRadius) { [weak menu] safeBottom, width in
             MobilePageMenu.height(displayOptionsOpen: menu?.displayOptionsOpen ?? false, width: width, safeBottom: safeBottom)
         }
@@ -2165,6 +2174,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
                              zoom: Double(page.webView.pageZoom), isDesktopSite: page.wantsDesktopSite,
                              canSummarize: BrowseForMe.isOffered, blockedCount: page.blockedCount,
                              isFavorite: page.webView.url.map { favorites.value.contains($0.absoluteString) } ?? false,
+                             pinMenu: pinMenuModel(for: page),
                              isTranslated: page.isTranslated, isReader: readerView != nil)
     }
 
@@ -2211,6 +2221,63 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         }
     }
 
+    /// The pin menu for the page on the Mac's sidebar as the phone shows it, when the Spaces are on the phone.
+    func pinMenuModel(for page: WebPage) -> MobilePinMenu? {
+        guard let mac = SyncedSidebar.mac, let address = page.webView.url.map({ CleanURL.withoutTrackers($0.absoluteString) }) else { return nil }
+        return MobilePinMenu.menu(for: address, in: mac.shown)
+    }
+
+    /// Arc Search's pin menu (April 2024): "Favorite in App"; "Pin to Space:" and a row per Space, its icon at the right;
+    /// "Pin to Folder…" and the Spaces' folders. A checked row unpins the page there.
+    func pinMenu() -> UIMenu? {
+        guard let page = shownPage, let address = shareableAddress, let model = pinMenuModel(for: page) else { return nil }
+        let title = page.webView.title ?? ""
+        let isFavorite = page.webView.url.map { favorites.value.contains($0.absoluteString) } ?? false
+        let favorite = UIAction(title: MobilePinMenu.favoriteTitle, image: UIImage(systemName: "iphone"), state: isFavorite ? .on : .off) { [weak self] _ in
+            self?.pageMenuToggleFavorite()
+        }
+        func pin(spaceID: UUID, folderID: UUID?, existing: UUID?) {
+            SyncedSidebar.togglePin(url: address, title: title, spaceID: spaceID, folderID: folderID, existing: existing)
+        }
+        let spaces = model.spaces.map { row in
+            UIAction(title: row.title, image: Self.spaceIcon(emoji: row.emoji, symbol: row.symbol), state: row.pinnedTab == nil ? .off : .on) { _ in
+                pin(spaceID: row.id, folderID: nil, existing: row.pinnedTab)
+            }
+        }
+        var children: [UIMenuElement] = [favorite, UIMenu(title: MobilePinMenu.spacesTitle, options: .displayInline, children: spaces)]
+        if !model.folders.isEmpty {
+            func actions(_ group: MobilePinMenu.SpaceFolders) -> [UIMenuElement] {
+                group.folders.map { folder in
+                    UIAction(title: folder.title, image: UIImage(systemName: "folder"), state: folder.pinnedTab == nil ? .off : .on) { _ in
+                        pin(spaceID: folder.spaceID, folderID: folder.id, existing: folder.pinnedTab)
+                    }
+                }
+            }
+            let inside: [UIMenuElement] = model.spaces.count == 1
+                ? actions(model.folders[0])
+                : model.folders.map { UIMenu(title: $0.space.title, image: Self.spaceIcon(emoji: $0.space.emoji, symbol: $0.space.symbol), children: actions($0)) }
+            children.append(UIMenu(title: MobilePinMenu.foldersTitle, image: UIImage(systemName: "folder"), children: inside))
+        }
+        return UIMenu(children: children)
+    }
+
+    /// A Space's emoji drawn as a menu image, or its symbol.
+    static func spaceIcon(emoji: String, symbol: String?) -> UIImage? {
+        guard !emoji.isEmpty else { return UIImage(systemName: symbol ?? "square.grid.2x2") ?? UIImage(systemName: "square.grid.2x2") }
+        let size = CGSize(width: 22, height: 22)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            let text = NSAttributedString(string: emoji, attributes: [.font: UIFont.systemFont(ofSize: 18)])
+            let bounds = text.boundingRect(with: size, options: [.usesLineFragmentOrigin], context: nil)
+            text.draw(at: CGPoint(x: (size.width - bounds.width) / 2, y: (size.height - bounds.height) / 2))
+        }.withRenderingMode(.alwaysOriginal)
+    }
+
+    /// A read of the Mac's sidebar, or a pin: the Pin tile's menu follows, and a link saved to a Space is pinned.
+    @objc func syncedSidebarChanged() {
+        refreshMenu()
+        takeSharedLinks()
+    }
+
     func pageMenuToggleFavorite() {
         guard let page = shownPage, let address = shareableAddress else { return }
         favorites.toggle(url: address, title: page.webView.title ?? "")
@@ -2226,7 +2293,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
                 page.webView.findInteraction?.presentFindNavigator(showingReplace: false)
             }
         case .pin:
-            // Arc Search pins to a Space; on the phone Cra keeps it with "Favorite in App".
+            // With the Mac's Spaces the tile opens Arc Search's pin menu instead (pinMenu()); without, it is
+            // "Favorite in App".
+            guard menuView?.state.pinMenu == nil else { return }
             pageMenuToggleFavorite()
         case .share:
             guard let address = shareableAddress, let url = URL(string: address) else { return }

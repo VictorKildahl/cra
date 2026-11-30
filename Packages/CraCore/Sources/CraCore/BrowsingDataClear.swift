@@ -23,7 +23,7 @@ public enum BrowsingDataClear {
         public func contains(_ date: Date) -> Bool {
             switch self {
             case .allTime: return true
-            case .since(let d): return date >= d
+            case .since(let d): return date.isAtOrAfter(d)
             case .before(let d): return date < d
             }
         }

@@ -1,0 +1,14 @@
+# promise: #942
+# In developer mode the bar's glyph is a lock over https and an "i" over anything else, as Arc's, and a click on it
+# opens the Site Control Center from the glyph (giladgd, #942 and #944: Cra drew a globe that did nothing of its own).
+budget rss=700 stalls50=10   # turning developer mode on stalls (a reload)
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=dev
+wait 3
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?developerGlyph=http
+expect-log developer glyph http: info$
+wait 2
+cra://debug?siteControlsRead=after
+expect-log site controls arrow after: .* window=[1-9]

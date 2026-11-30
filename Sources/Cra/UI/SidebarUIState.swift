@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 final class SidebarUIState {
     /// The browser window this sidebar belongs to (its space and open tab, see WindowSession).
     @ObservationIgnored var windowID = UUID()
+    /// The window is incognito: its downloads tray and Library list only its own downloads (#899).
+    @ObservationIgnored var isIncognito = false
     /// The tab whose last click in the sidebar went back to its pinned page from its favicon: the
     /// second press of that double-click does nothing (#345). Kept per window: held on the row
     /// view, it was gone by the second press of a real double-click.
@@ -233,6 +235,9 @@ final class SidebarActions {
     /// (#416). The tab is a split pane's, or nil for the one in front.
     var showBackForwardMenu: (UUID?, BackForwardMenu.Direction, NSView) -> Void = { _, _, _ in }
     var reload: () -> Void = {}
+    /// Whether the focused page's site refreshes ignoring the cache, and picking it in Developer Mode's ⌄ menu (#942).
+    var refreshIgnoresCache: () -> Bool = { false }
+    var setRefreshIgnoresCache: (Bool) -> Void = { _ in }
     var editSpace: (Space?) -> Void = { _ in }
     /// Move to ▸ New Space… on picked tabs: the new space sheet, and the tabs go to the space it makes.
     var newSpaceWith: ([UUID]) -> Void = { _ in }
@@ -284,6 +289,8 @@ final class SidebarActions {
     var runExtension: (String) -> Void = { _ in }
     /// Toolbar Extensions button: the extensions menu, under the pointer.
     var showExtensionsMenu: () -> Void = {}
+    /// The developer bar's puzzle piece: Arc's Extensions popover under it, for the pane (#944).
+    var showDeveloperExtensions: (UUID?, NSRect?) -> Void = { _, _ in }
     /// Arc's translate popover for a tab (#310), hung under its button (screen rect).
     var showTranslate: (UUID, NSRect?) -> Void = { _, _ in }
     /// The blocked pop-ups menu for a tab, hung from the button's frame on screen (#357).

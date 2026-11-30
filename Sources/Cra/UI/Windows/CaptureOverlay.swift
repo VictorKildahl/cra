@@ -3,6 +3,7 @@ import AudioToolbox
 import CoreImage
 import CraCEF
 import QuartzCore
+import os
 import UniformTypeIdentifiers
 
 /// Arc's Capture (⇧⌘2, the camera in the Site Control Center), measured on Arc 1.171 (offline Arc,
@@ -46,11 +47,19 @@ final class CaptureOverlay {
     /// Called once, when the overlay goes away; with the action and the capture's PNG if one was chosen.
     var onFinish: ((Action?, Data?) -> Void)?
 
-    /// `pageRect`: the page on screen; `shot`: the page's pixels, top-left first.
-    init(over window: NSWindow, pageRect: NSRect, shot: CGImage, browser: CraBrowser) {
+    /// How many overlays were built and the longest the main thread spent building one, for
+    /// cra://debug?captureOverlays= (the easel scenario keeps it under a frame's worth of stall).
+    private(set) static var built = (count: 0, slowest: 0.0)
+
+    static func noteBuilt(seconds: Double) {
+        built = (built.count + 1, max(built.slowest, seconds))
+    }
+
+    /// `pageRect`: the page on screen; `pixels`: the page's pixels, top-left first, and their grey copy.
+    init(over window: NSWindow, pageRect: NSRect, pixels: CapturePixels, browser: CraBrowser) {
         parent = window
         panel = CapturePanel(contentRect: pageRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        view = CaptureView(frame: NSRect(origin: .zero, size: pageRect.size), shot: shot, browser: browser, scale: window.backingScaleFactor)
+        view = CaptureView(frame: NSRect(origin: .zero, size: pageRect.size), pixels: pixels, browser: browser, scale: window.backingScaleFactor)
         panel.contentView = view
         view.finish = { [weak self] action, png in self?.finish(action, png) }
         panel.onResignKey = { [weak self] in
@@ -152,6 +161,76 @@ struct CaptureMenuColors {
     }
 }
 
+// MARK: - The page's pixels
+
+/// A page screenshot ready for the capture mode: its pixels decoded, and the grey copy the mode shows around the lens.
+/// Both are made on a queue of their own. On the main thread, decoding a page-sized PNG and greying it took 45–110 ms
+/// each time the mode opened (2124 × 1720 px, 29 Nov 2026), and again at each refresh while the page scrolled under it.
+struct CapturePixels: @unchecked Sendable {
+    let image: CGImage
+    let grey: CGImage?
+
+    /// Makes them from Page.captureScreenshot's reply away from the main thread and hands them back on it; nil when
+    /// the reply holds no picture.
+    static func prepare(_ shot: String?, then done: @escaping @MainActor (CapturePixels?) -> Void) {
+        pending.withLock { $0 += 1 }
+        queue.async {
+            let pixels = make(shot)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { done(pixels) }
+                pending.withLock { $0 -= 1 }
+            }
+        }
+    }
+
+    /// Preparations not yet handed back: the capture harness waits for none before it looks for the overlay.
+    static let pending = OSAllocatedUnfairLock(initialState: 0)
+
+    nonisolated static func make(_ shot: String?) -> CapturePixels? {
+        guard let shot, let o = try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any],
+              let b64 = o["data"] as? String, let png = Data(base64Encoded: b64),
+              let source = CGImageSourceCreateWithData(png as CFData, nil),
+              let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let image = drawable(decoded)
+        else { return nil }
+        return CapturePixels(image: image, grey: dimmed(image))
+    }
+
+    /// The image in the layout Core Animation draws from (32-bit BGRX). A PNG decodes lazily and as RGBX, so its layer
+    /// decoded and converted all 3.6 million pixels on the main thread at its first commit, 14–37 ms. No alpha: a
+    /// screenshot has none, and the capture's PNG stays as it was.
+    nonisolated private static func drawable(_ image: CGImage) -> CGImage? {
+        let space = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return nil }
+        context.interpolationQuality = .none
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage()
+    }
+
+    private static let queue = DispatchQueue(label: "app.cra.capture-pixels", qos: .userInitiated)
+    // No working colour space: the matrix applies to the stored values, as Arc's does. One context for every capture.
+    private static let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+
+    /// Greyscale by Rec. 601 luma in the image's own (gamma) values, times `CaptureStyle.dim`, which
+    /// is what Arc shows (243,241,235 → 181; 212,73,76 → 86; 79,155,143 → 98).
+    nonisolated private static func dimmed(_ image: CGImage) -> CGImage? {
+        let k = CaptureStyle.dim
+        let filter = CIFilter(name: "CIColorMatrix")!
+        filter.setValue(CIImage(cgImage: image), forKey: kCIInputImageKey)
+        let row = CIVector(x: 0.299 * k, y: 0.587 * k, z: 0.114 * k, w: 0)
+        filter.setValue(row, forKey: "inputRVector")
+        filter.setValue(row, forKey: "inputGVector")
+        filter.setValue(row, forKey: "inputBVector")
+        filter.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+        guard let out = filter.outputImage else { return nil }
+        return context.createCGImage(out, from: CGRect(x: 0, y: 0, width: image.width, height: image.height),
+                                     format: .BGRA8, colorSpace: image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!)
+    }
+}
+
 // MARK: - The page, the lens and the pointer
 
 @MainActor
@@ -211,15 +290,15 @@ final class CaptureView: NSView {
     /// While a choice made in the menu is being carried out, losing the keys isn't a cancel.
     private(set) var isSettled = true
 
-    init(frame: NSRect, shot: CGImage, browser: CraBrowser, scale: CGFloat) {
-        self.shot = shot
+    init(frame: NSRect, pixels: CapturePixels, browser: CraBrowser, scale: CGFloat) {
+        self.shot = pixels.image
         self.browser = browser
         self.scale = scale
         super.init(frame: frame)
         wantsLayer = true
         let root = layer!
         root.backgroundColor = NSColor.black.cgColor
-        let grey = Self.dimmed(shot)
+        let grey = pixels.grey
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for l in [colourLayer, greyFull, greyHoled] {
@@ -294,24 +373,6 @@ final class CaptureView: NSView {
         link = nil
         settleRefresh?.cancel()
         settleRefresh = nil
-    }
-
-    /// Greyscale by Rec. 601 luma in the image's own (gamma) values, times `CaptureStyle.dim`, which
-    /// is what Arc shows (243,241,235 → 181; 212,73,76 → 86; 79,155,143 → 98).
-    private static func dimmed(_ image: CGImage) -> CGImage? {
-        let k = CaptureStyle.dim
-        let filter = CIFilter(name: "CIColorMatrix")!
-        filter.setValue(CIImage(cgImage: image), forKey: kCIInputImageKey)
-        let row = CIVector(x: 0.299 * k, y: 0.587 * k, z: 0.114 * k, w: 0)
-        filter.setValue(row, forKey: "inputRVector")
-        filter.setValue(row, forKey: "inputGVector")
-        filter.setValue(row, forKey: "inputBVector")
-        filter.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
-        guard let out = filter.outputImage else { return nil }
-        // No working colour space: the matrix applies to the stored values, as Arc's does.
-        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
-        return context.createCGImage(out, from: CGRect(x: 0, y: 0, width: image.width, height: image.height),
-                                     format: .RGBA8, colorSpace: image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!)
     }
 
     // MARK: Pointer
@@ -431,10 +492,10 @@ final class CaptureView: NSView {
         if refreshing { refreshAgain = true; return }
         refreshing = true
         browser.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"png","captureBeyondViewport":false,"optimizeForSpeed":true}"#) { [weak self] shot, _ in
-            DispatchQueue.main.async {
+            CapturePixels.prepare(shot) { [weak self] pixels in
                 guard let self else { return }
                 self.refreshing = false
-                if case .selecting = self.mode, let image = MainWindowController.screenshotImage(shot) { self.show(image) }
+                if case .selecting = self.mode, let pixels { self.show(pixels) }
                 if self.refreshAgain {
                     self.refreshAgain = false
                     self.refreshShot()
@@ -443,12 +504,12 @@ final class CaptureView: NSView {
         }
     }
 
-    private func show(_ image: CGImage) {
-        shot = image
-        let grey = Self.dimmed(image)
+    private func show(_ pixels: CapturePixels) {
+        shot = pixels.image
+        let grey = pixels.grey
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        colourLayer.contents = image
+        colourLayer.contents = pixels.image
         greyFull.contents = grey
         greyHoled.contents = grey
         CATransaction.commit()

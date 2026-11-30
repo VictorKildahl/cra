@@ -31,6 +31,31 @@ public enum DownloadRow {
         }
     }
 
+    /// Library ▸ Downloads: a finished file's line, as Arc's Library writes it: its kind and the site it came
+    /// from ("Movie from pixabay.com", "Disk Image from superlogical.com"), "Download" for a file of no kind
+    /// Arc names, and the kind alone when the addresses name no site (Arc 1.174.3, files from *.localhost).
+    /// Cra wrote how long ago it finished there, which read "in 0 seconds" as one finished (#898).
+    /// `whereFroms`: the file's kMDItemWhereFroms, which Chromium writes and Arc reads: the download's
+    /// address, then the page it was on.
+    public static func libraryDetail(kind: DownloadMenu.Kind?, whereFroms: [String]) -> String {
+        let name = kind?.name ?? "Download"
+        guard let site = whereFroms.lazy.compactMap({ URL(string: $0)?.host }).compactMap(site(ofHost:)).first else { return name }
+        return name + " from " + site
+    }
+
+    /// The site a host belongs to: its last two labels, or three under a country's "co.", "com." and the
+    /// like (cdn.pixabay.com → pixabay.com). Nil for an address, localhost and a name with no dot.
+    public static func site(ofHost host: String) -> String? {
+        let host = host.lowercased()
+        let labels = host.split(separator: ".")
+        guard labels.count >= 2, let top = labels.last, top != "localhost", !top.allSatisfy(\.isNumber),
+              !host.contains(":") else { return nil }
+        let second = labels[labels.count - 2]
+        let generic: Set<Substring> = ["co", "com", "net", "org", "gov", "edu", "ac", "ne", "or", "go"]
+        let keep = top.count == 2 && generic.contains(second) && labels.count >= 3 ? 3 : 2
+        return labels.suffix(keep).joined(separator: ".")
+    }
+
     /// Bytes per second from two progress reports; nil until there is a span to measure.
     public static func speed(fromBytes a: Int64, at t0: Date, toBytes b: Int64, at t1: Date) -> Double? {
         let dt = t1.timeIntervalSince(t0)

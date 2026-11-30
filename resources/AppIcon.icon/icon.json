@@ -5,8 +5,8 @@
   ],
   "fill": {
     "linear-gradient": [
-      "gray:1.00000,1.00000",
-      "display-p3:0.91373,0.91373,0.91373,1.00000"
+      "srgb:0.94902,0.89020,0.76863,1.00000",
+      "srgb:0.90980,0.82745,0.66667,1.00000"
     ],
     "orientation": {
       "start": {
@@ -225,6 +225,43 @@
               0
             ]
           }
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.96471,0.76471,0.29020,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "linear-gradient": [
+                  "extended-gray:0.75000,1.00000",
+                  "extended-gray:0.50000,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 1,
+                    "y": 0.5
+                  },
+                  "stop": {
+                    "x": 0,
+                    "y": 0.5
+                  }
+                }
+              }
+            }
+          ],
+          "image-name": "cra-4.svg",
+          "name": "cra-4",
+          "position": {
+            "scale": 4,
+            "translation-in-points": [
+              -5,
+              0
+            ]
+          }
         }
       ],
       "name": "3",
@@ -275,78 +312,49 @@
       }
     },
     {
-      "blur-material": 0.48,
+      "blur-material": 0.5,
+      "hidden": false,
       "layers": [
         {
           "fill-specializations": [
             {
               "value": {
-                "solid": "srgb:0.96471,0.76471,0.29020,1.00000"
+                "solid": "gray:1.00000,0.64000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "gray:0.14214,0.64000"
               }
             },
             {
               "appearance": "tinted",
               "value": {
-                "linear-gradient": [
-                  "extended-gray:0.75000,1.00000",
-                  "extended-gray:0.50000,1.00000"
-                ],
-                "orientation": {
-                  "start": {
-                    "x": 1,
-                    "y": 0.5
-                  },
-                  "stop": {
-                    "x": 0,
-                    "y": 0.5
-                  }
-                }
+                "solid": "gray:0.27865,0.64000"
               }
             }
           ],
-          "image-name": "cra-4.svg",
-          "name": "cra-4",
-          "position": {
-            "scale": 4,
-            "translation-in-points": [
-              -5,
-              0
-            ]
-          }
+          "glass": true,
+          "hidden": false,
+          "image-name": "cra.bubble.3.svg",
+          "name": "bubble",
+          "position-specializations": [
+            {
+              "idiom": "square",
+              "value": {
+                "scale": 15.6,
+                "translation-in-points": [
+                  -12,
+                  0
+                ]
+              }
+            }
+          ]
         }
       ],
-      "name": "4",
-      "position-specializations": [
-        {
-          "value": {
-            "scale": 4,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          }
-        },
-        {
-          "idiom": "square",
-          "value": {
-            "scale": 3.9,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          }
-        },
-        {
-          "idiom": "watchOS",
-          "value": {
-            "scale": 4,
-            "translation-in-points": [
-              -24,
-              0
-            ]
-          }
-        }
-      ],
+      "name": "bubble",
+      "opacity": 1,
       "refractivity": {
         "depth": 0,
         "enabled": true,
@@ -354,7 +362,7 @@
       },
       "shadow": {
         "kind": "layer-color",
-        "opacity": 0.32
+        "opacity": 0.24
       },
       "specular": "inside",
       "translucency": {

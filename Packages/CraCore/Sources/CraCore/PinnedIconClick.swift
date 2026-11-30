@@ -1,3 +1,5 @@
+import Foundation
+
 /// What a click on the favicon of a pinned tab's sidebar row does (Arc's icon region, GitHub #139).
 /// Away from its pinned page, a click there goes back and, with ⌘, moves the page out to a new
 /// Today tab first. A double-click there goes back too (#345): its first click already did, so
@@ -21,4 +23,9 @@ public enum PinnedIconClick: Equatable, Sendable {
     }
 
     public var wentBack: Bool { self == .backToPinnedPage || self == .separateFromPinnedTab }
+
+    /// The pointer on the icon of a pinned tab away from its page slides the title up and fades in "Back to Pinned
+    /// URL" under it (#189), and back as it leaves. Arc does it in about 0.08–0.1 s each way (giladgd's recording,
+    /// #944: the title's 7 pt travel over 5–6 frames at 60 fps); Cra took 0.16.
+    public static let hoverSubtitleSlide: TimeInterval = 0.1
 }

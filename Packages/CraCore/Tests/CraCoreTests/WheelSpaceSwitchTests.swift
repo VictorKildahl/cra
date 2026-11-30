@@ -110,4 +110,50 @@ struct WheelSpaceSwitchTests {
         #expect(W.menuTarget(step: -1, index: 0, count: 1, inLibrary: false, libraryAllowed: true) == .openLibrary, "one space still has its Library")
         #expect(W.menuTarget(step: 1, index: 0, count: 1, inLibrary: false, libraryAllowed: true) == nil, "nowhere to go")
     }
+
+    /// Shift + wheel pages whether macOS hands it over turned sideways (macOS 26) or with its vertical lines and
+    /// Shift held (macOS 15, #925); without Shift a vertical wheel only scrolls the list.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/925"))
+    func shiftWheelPagesWhetherOrNotMacOSTurnedItSideways() {
+        // A sideways wheel, or Shift + wheel macOS already turned sideways.
+        #expect(WheelSpaceSwitch.pagingDelta(dx: -3, dy: 0, shift: false) == -3)
+        #expect(WheelSpaceSwitch.pagingDelta(dx: -3, dy: 0, shift: true) == -3)
+        // Shift + wheel left vertical: its lines page, as the turned-sideways event would.
+        #expect(WheelSpaceSwitch.pagingDelta(dx: 0, dy: -10, shift: true) == -10)
+        // Turned sideways with the vertical delta kept as well: the sideways one.
+        #expect(WheelSpaceSwitch.pagingDelta(dx: -3, dy: -3, shift: true) == -3)
+        // A plain vertical wheel scrolls the list; so does nothing at all.
+        #expect(WheelSpaceSwitch.pagingDelta(dx: 0, dy: -10, shift: false) == nil)
+        #expect(WheelSpaceSwitch.pagingDelta(dx: 0, dy: 0, shift: true) == nil)
+        // A 10-line flick of it switches, as a sideways one does.
+        var wheel = WheelSpaceSwitch()
+        #expect(wheel.step(dx: WheelSpaceSwitch.pagingDelta(dx: 0, dy: -10, shift: true)!, inverted: false, at: 1) == 1)
+    }
+
+    /// Smoothing tools (Vorssaint, Mos) send a side wheel's notch as small precise events with no gesture phase
+    /// (#746). Those page by AppKit's line equivalent (`deltaX`); a trackpad's or Magic Mouse's phased events stay
+    /// the swipe's, and a smoothed vertical wheel scrolls the list.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/746"))
+    func aSmoothedSideWheelPagesInLines() {
+        func lines(precise: Bool = true, phased: Bool = false, dx: CGFloat, dy: CGFloat = 0, lineDX: CGFloat = 0,
+                   shift: Bool = false) -> CGFloat? {
+            WheelSpaceSwitch.sidebarLines(precise: precise, phased: phased, scrollingDX: dx, scrollingDY: dy,
+                                          lineDX: lineDX, shift: shift)
+        }
+        // A smoothed sideways notch: its line equivalent, in its direction.
+        #expect(lines(dx: -5, lineDX: -0.5) == -0.5)
+        #expect(lines(dx: 5, lineDX: 0.5) == 0.5)
+        // Three such frames add up to a switch, as a flick of a plain wheel does.
+        var wheel = WheelSpaceSwitch()
+        let steps = (0..<3).map { wheel.step(dx: lines(dx: -5, lineDX: -0.5) ?? 0, inverted: false, at: 1 + Double($0) * 0.01) }
+        #expect(steps == [0, 0, 1])
+        // A trackpad or Magic Mouse swipe (phased, or its momentum) stays the swipe's.
+        #expect(lines(phased: true, dx: -5, lineDX: -0.5) == nil)
+        // A smoothed vertical wheel scrolls the list.
+        #expect(lines(dx: 0, dy: 5, lineDX: 0) == nil)
+        // A plain wheel keeps its rule (#93, #925).
+        #expect(lines(precise: false, dx: 2) == 2)
+        #expect(lines(precise: false, dx: 0, dy: -2) == nil)
+        #expect(lines(precise: false, dx: 0, dy: -2, shift: true) == -2)
+    }
 }

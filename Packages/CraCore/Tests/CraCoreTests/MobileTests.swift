@@ -2364,6 +2364,38 @@ struct MobileShareInboxTests {
         #expect(MobileShareInbox.Destination.favorites.label == "iPhone Favorites")
     }
 
+    /// #829, as Arc Search: the picker also lists the Mac's Spaces, and a link saved to one waits for the app to pin it
+    /// there. It carries `.tabs` for an app from before Spaces, the picker starts on that Space next time, and on the
+    /// phone's last place once the Mac no longer has it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829")) func aLinkCanGoToOneOfTheMacsSpaces() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let work = MobileShareInbox.MacSpace(id: UUID(), title: "Work", emoji: "", symbol: "briefcase")
+        var inbox = MobileShareInbox()
+        inbox.macSpaces = [work]
+        inbox.save(url: "https://a.example/", title: "A", to: .favorites, at: now)
+        inbox.save(url: "https://a.example/", title: "A", to: .space(work.id), at: now)
+        inbox.save(url: "https://a.example/", title: "A again", to: .space(work.id), at: now)
+        #expect(inbox.items.map(\.place) == [.phone(.favorites), .space(work.id)] && inbox.items[1].title == "A again",
+                "once per place, a Space being a place of its own")
+        #expect(inbox.items[1].destination == .tabs)
+        #expect(inbox.lastPlace == .space(work.id))
+        inbox.macSpaces = []
+        #expect(inbox.lastPlace == .phone(.favorites), "a Space the Mac no longer has")
+
+        let toSpaces = inbox.take { $0.spaceID != nil }
+        #expect(toSpaces.map(\.url) == ["https://a.example/"] && inbox.items.map(\.place) == [.phone(.favorites)])
+
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        inbox.macSpaces = [work]
+        inbox.save(url: "https://b.example/", title: "B", to: .space(work.id), at: now)
+        #expect(try decoder.decode(MobileShareInbox.self, from: encoder.encode(inbox)) == inbox)
+        // An inbox an older build wrote: no Spaces, nothing to a Space.
+        let older = #"{"items":[{"url":"https://c.example/","title":"C","destination":"favorites","savedAt":"2026-11-20T10:00:00Z"}],"lastDestination":"favorites"}"#
+        let read = try decoder.decode(MobileShareInbox.self, from: Data(older.utf8))
+        #expect(read.items.map(\.place) == [.phone(.favorites)] && read.macSpaces.isEmpty && read.lastPlace == .phone(.favorites))
+    }
+
     /// A saved link joins the row behind what is on screen.
     @Test func aSavedLinkJoinsTheRowWithoutTakingTheScreen() {
         let now = Date(timeIntervalSince1970: 0)
@@ -3045,5 +3077,13 @@ struct MobileSideInsetsTests {
             == MobileTabCarousel.position(start: 1, translation: -100, count: 4, in: size))
         #expect(MobileTabCarousel.restingIndex(position: 1.2, velocity: -900, count: 4, in: size, sideInsets: sides)
             == MobileTabCarousel.restingIndex(position: 1.2, velocity: -900, count: 4, in: size))
+    }
+}
+
+struct MobileTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/900"))
+    func filePathsStaySearchesOnTheIPhone() {
+        #expect(MobileSuggestions.destination(forTyped: "/Users/me/a.html", engine: .google).hasPrefix("https://www.google.com/search?q="))
+        #expect(MobileSuggestions.rows(typed: "/Users/me/a.html", completions: []).first?.kind == .search)
     }
 }

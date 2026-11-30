@@ -68,6 +68,61 @@ struct FloatingSidebarGeometryTests {
         #expect(FloatingSidebarGeometry.revealOvershoot(sidebarWidth: 150) < 2.5, "a narrow one swings its own 1.54 %")
     }
 
+    /// At a page margin narrower than Arc's 5 pt (Ideas #366) the sidebar rests on the page card's edge. It
+    /// rested 5 pt in whatever the margin: at 4 pt a 1 pt strip of the page showed between the window's rim
+    /// and the sidebar, at 1 pt a 4 pt one. From 5 pt up, and where the card fills the window, it is Arc's.
+    @Test(arguments: [(1.0, 1.0), (2, 2), (4, 4), (5, 5), (6, 5), (10, 5), (0, 1), (.nan, 5)])
+    func itRestsOnTheCardsEdgeAtANarrowMargin(margin: Double, rest: Double) {
+        #expect(FloatingSidebarGeometry.rest(pageMargin: margin, fillsWindow: false) == CGFloat(rest),
+                "no strip of the page between the window's rim and the floating sidebar at a \(margin) pt margin")
+        #expect(FloatingSidebarGeometry.rest(pageMargin: margin, fillsWindow: true) == 5, "edge to edge and full screen: Arc's 5 pt")
+    }
+
+    /// The page card's corner never shows round the sidebar's: at a narrow margin the card's corners follow
+    /// the window's (8 pt at 4 pt in a 12 pt window corner) and the sidebar's 12 pt cut inside them, a wedge of
+    /// the page in each corner. Every point of the card's corner arc lies under the sidebar, at every margin
+    /// and both window corners (12 pt up to macOS 15, 16 pt on macOS 26); at Arc's margin it is Arc's 12 pt.
+    @Test(arguments: [12.0, 16.0])
+    func thePageCardsCornerStaysUnderIt(windowRadius: Double) {
+        for margin in stride(from: 1.0, through: 10, by: 1) {
+            let inset = CGFloat(PageMargin.inset(margin: margin, fillsWindow: false))
+            let card = CGFloat(PageMargin.cardRadius(margin: margin, windowRadius: windowRadius, base: 6))
+            let rest = FloatingSidebarGeometry.rest(pageMargin: margin, fillsWindow: false)
+            let corner = FloatingSidebarGeometry.cornerRadius(rest: rest, cardInset: inset, cardRadius: card)
+            #expect(corner >= 6 && corner == corner.rounded(), "margin \(margin): \(corner)")
+            if rest == inset {
+                #expect(corner == card, "standing on the card's edge its corners are the card's at a \(margin) pt margin (window corner \(windowRadius)): \(corner), not \(card)")
+            } else {
+                #expect(corner <= 12, "inside the card's edge it is never rounder than Arc's 12 pt (margin \(margin)): \(corner)")
+            }
+            // The sidebar's corner arc stays inside the window's own rounded outline, which clips it.
+            for step in 0...90 {
+                let a = Double(step) * .pi / 180
+                let x = rest + corner - corner * CGFloat(cos(a)), y = rest + corner - corner * CGFloat(sin(a))
+                let w = CGFloat(windowRadius), dx = w - x, dy = w - y
+                let inside = dx <= 0 || dy <= 0 || (dx * dx + dy * dy).squareRoot() <= w + 0.001
+                #expect(inside, "the sidebar's corner cut off by the window's at a \(margin) pt margin (window corner \(windowRadius), sidebar corner \(corner), \(step)°)")
+            }
+            // The card's corner arc, from the window's corner: centre (inset + card) in both ways.
+            for step in 0...90 {
+                let a = Double(step) * .pi / 180
+                let x = inset + card - card * CGFloat(cos(a)), y = inset + card - card * CGFloat(sin(a))
+                // Under the sidebar: inside its edges, and inside its corner's arc where that applies.
+                let dx = rest + corner - x, dy = rest + corner - y
+                let under = x >= rest - 0.001 && y >= rest - 0.001 && (dx <= 0 || dy <= 0 || (dx * dx + dy * dy).squareRoot() <= corner + 0.001)
+                #expect(under, "a wedge of the page shows round the floating sidebar's corner at a \(margin) pt margin (window corner \(windowRadius), sidebar corner \(corner), \(step)°)")
+            }
+        }
+        let arc = FloatingSidebarGeometry.cornerRadius(rest: 5, cardInset: 10, cardRadius: 6)
+        #expect(arc == 12 && FloatingSidebarGeometry.cornerRadius == 12, "Arc's margin: Arc's 12 pt")
+        #expect(FloatingSidebarGeometry.cornerRadius(rest: 4, cardInset: 4, cardRadius: 8) == 8, "on the card's edge it is the card's own")
+        #expect(FloatingSidebarGeometry.cornerRadius(rest: 1, cardInset: 1, cardRadius: 15) == 15,
+                "in a 16 pt window corner at 1 pt too: the card's 15, not Arc's squarer 12 reaching past it into the rim")
+        #expect(FloatingSidebarGeometry.cornerRadius(rest: 3, cardInset: 3, cardRadius: 13) == 13, "and at 3 pt the card's 13")
+        #expect(FloatingSidebarGeometry.cornerRadius(rest: 5, cardInset: 0, cardRadius: 0) == 12, "a card that fills the window: Arc's")
+        #expect(FloatingSidebarGeometry.cornerRadius(rest: 5, cardInset: 0, cardRadius: 16) == 12, "and with Rounded corners (#582)")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"))
     func theSpringIsArcsUpToArcsTravelAndDampedMorePastIt() {
         #expect(FloatingSidebarSpring.reveal(travel: 269) == .arc)

@@ -59,6 +59,13 @@ final class TabRuntime {
     var hiddenFrameReleasedFor: Date?
     /// When the page last started or stopped playing sound; tab sleeping waits as long after it.
     var audibleAt: Date?
+    /// The 2 s a page of Chrome's framework stays audible after it goes quiet, kept here because the framework
+    /// says its sound as it is (BrowserManager.holdAudible), and the wait for them to end.
+    var audibleHold = AudibleHold()
+    var audibleQuiet: ScheduledWork?
+    /// The page is playing sound or stopped less than 2 s ago, as Chrome's tab speaker has it: what the tab's
+    /// speaker, tab sleeping and the player read.
+    var isAudible: Bool { browser.isAudible || audibleHold.audible }
     /// Immediate sound state for music notes; the speaker's audible state has a 2 s hold.
     var soundPlaying = false
     /// The sidebar player's card from the page's media session (#411), on an engine that reports it.
@@ -212,6 +219,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private(set) var sleptTabs: Set<UUID> = []
     /// Split view: the view a tab's Alloy-hosted Chromium view should live in.
     var paneHost: ((UUID) -> NSView?)?
+    /// The address field's site controls on screen when `tabID` is the tab in front and they show (the toolbar's or
+    /// the sidebar's): a permission prompt hangs from them, as in Arc (#943). Nil leaves it to the card.
+    var siteControlsAnchor: ((UUID) -> NSRect?)?
+    /// Holds the address field's buttons out while a prompt hangs from its site controls (true), lets go (false).
+    var holdSiteControls: ((Bool) -> Void)?
     /// The browser window this manager shows pages in (tabs it opens are selected there).
     var windowID: UUID?
     /// A tab's live page held by another window's manager, handed over (see `release`).
@@ -359,6 +371,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             // A slept or restored page's toolbar keeps its colour while it loads (Arc).
             rt.themeColor = t.themeColor ?? ""
         }
+        // A live page can arrive playing (a Little Window made a tab, a page handed over by a window that closes):
+        // a page of Chrome's framework then went quiet at its first pause with nothing held, and its speaker went
+        // at once. Its hold starts playing, so that pause holds 2 s as any other. A page made here is never audible.
+        if browser.reportsMediaSession, browser.isAudible { _ = rt.audibleHold.setPlaying(true) }
         add(rt)
         return rt
     }
@@ -374,6 +390,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // CEF creates the page window inside CraBrowser's init, before the tab is known here,
         // so didCreateHostWindow could not place it: a background tab's window stayed shown.
         if rt.browser.hostWindow != nil { delegate?.browserManagerPageWindowsChanged(focus: false) }
+        // A page of Chrome's framework that went quiet less than 2 s ago in the window it left: the rest of its
+        // wait runs here, or its speaker stayed on and tab sleeping passed it over. The hold began at audibleAt.
+        if rt.browser.reportsMediaSession, rt.audibleHold.holding {
+            let since = rt.audibleAt.map { clock.now.timeIntervalSince($0) } ?? AudibleHold.quiet
+            waitOutQuiet(rt, for: AudibleHold.quietLeft(after: since))
+        }
     }
 
     /// Gives up a tab's live page so another window can show it. Its DevTools close:
@@ -400,6 +422,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         rt.historyWork = nil
         rt.playerCardRemoval?.cancel()
         rt.playerCardRemoval = nil
+        // Its wait for the 2 s of quiet to end is this window's; the window it arrives in runs the rest (add).
+        rt.audibleQuiet?.cancel()
+        rt.audibleQuiet = nil
         if rt.browser.hasDevTools { rt.browser.closeDevTools() }
         devToolsViews[tabID] = nil
         devToolsPlaceholders[tabID] = nil
@@ -713,7 +738,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             let b = rt.browser
             return RetainedPageBudget.Page(id: rt.tabID, discarded: rt.discarded, hiddenAt: rt.hiddenAt,
                                            visible: visibleTabIDs.contains(rt.tabID),
-                                           busy: b.isAudible || b.isInPictureInPicture || b.isCapturingMedia || b.isLoading || b.hasDevTools)
+                                           busy: rt.isAudible || b.isInPictureInPicture || b.isCapturingMedia || b.isLoading || b.hasDevTools)
         }
         let ids = RetainedPageBudget.unloads(pages, budget: budget, limit: limit)
         guard !ids.isEmpty else { return 0 }
@@ -766,7 +791,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 continue
             }
             rt.sleepHold = nil
-            guard rt.sleepProbeAfter.map({ $0 <= now }) ?? true else {
+            guard rt.sleepProbeAfter.map({ $0.isAtOrBefore(now) }) ?? true else {
                 waiting += 1
                 continue
             }
@@ -995,7 +1020,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         return TabSleepPolicy.hold(.init(discarded: rt.discarded, hiddenAt: rt.hiddenAt, audibleAt: rt.audibleAt,
                                          visible: visibleTabIDs.contains(rt.tabID), created: b.isCreated, closed: b.isClosed,
                                          loading: b.isLoading, pictureInPicture: b.isInPictureInPicture,
-                                         capturing: b.isCapturingMedia, audible: b.isAudible, devTools: b.hasDevTools),
+                                         capturing: b.isCapturingMedia, audible: rt.isAudible, devTools: b.hasDevTools),
                                    before: cutoff)
     }
 
@@ -1152,7 +1177,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 guard let self, let rt, self.runtimes[tabID] === rt else { return }
                 let answer = Self.jsonObject(result) ?? [:]
                 if answer["asked"] as? Bool == true {
-                    self.log(tabID, "asks the page for Picture in Picture")
+                    // Chrome's own setting for the site: allow, so its overlay doesn't ask again over the window (#943).
+                    self.log(tabID, "asks the page for Picture in Picture (Chrome's setting: \(answer["chromeSetting"] as? String ?? "-"))")
                     rt.sessionPictureInPictureAt = asked
                     // Back on the tab before Chromium answered.
                     if !rt.pendingAutoPictureInPicture { self.returnToTab(rt) }
@@ -1203,8 +1229,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 // A WebKit page's own fullscreen window covers this one: that is the video on
                 // screen, not out of sight. Asked then, WebKit's Picture in Picture got stuck in its
                 // transition and never opened for that video again.
-                if rt.browser.isAudible || rt.browser.isCapturingMedia, !PageEngines.isInOwnFullscreen(rt.browser) {
-                    leaveTab(id, video: rt.browser.isAudible)
+                if rt.isAudible || rt.browser.isCapturingMedia, !PageEngines.isInOwnFullscreen(rt.browser) {
+                    leaveTab(id, video: rt.isAudible)
                 }
             } else if rt.autoPictureInPicture || rt.pendingAutoPictureInPicture || rt.sessionPictureInPictureAt != nil {
                 returnToTab(rt)
@@ -1346,8 +1372,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     func browser(_ browser: CraBrowser, didChangeAudible audible: Bool) {
-        guard let id = tabID(of: browser) else { return }
-        runtimes[id]?.audibleAt = clock.now
+        guard let id = tabID(of: browser), let rt = runtimes[id] else { return }
+        rt.audibleAt = clock.now
+        holdAudible(rt, audible: audible)
         // The media session makes and plays the card where the engine reports it (#411).
         if let np = nowPlaying, !browser.reportsMediaSession {
             if np.entries.contains(where: { $0.id == id }) {
@@ -1358,6 +1385,32 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if audible { refreshMediaControls(id) }
         }
         delegate?.browserManagerDidUpdate(id)
+    }
+
+    /// Chrome's framework says a page's sound as it is (WebContentsObserver::OnAudioStateChanged; the 2 s a tab's
+    /// speaker stays are Chrome's tab strip's own, its RecentlyAudibleHelper), so a video of someone talking
+    /// blinked the speaker in its row on and off with every pause. Its 2 s are kept here: the tab goes quiet 2 s
+    /// after its page did, unless the sound came back first. The bridge on CEF and a WebKit page hold their own;
+    /// Chrome's framework is the engine that reports the media session.
+    private func holdAudible(_ rt: TabRuntime, audible: Bool) {
+        guard rt.browser.reportsMediaSession else { return }
+        rt.audibleQuiet?.cancel()
+        rt.audibleQuiet = nil
+        guard rt.audibleHold.setPlaying(audible) == .holdThenQuiet else { return }
+        waitOutQuiet(rt, for: AudibleHold.quiet)
+    }
+
+    /// The tab goes quiet once `delay` has passed, unless sound comes back first: 2 s as its page goes quiet, what
+    /// is left of them where it arrives in a hold from another window (`add`), the one it left having stopped its
+    /// wait (`release`).
+    private func waitOutQuiet(_ rt: TabRuntime, for delay: TimeInterval) {
+        rt.audibleQuiet?.cancel()
+        let id = rt.tabID
+        rt.audibleQuiet = clock.after(delay) { [weak self, weak rt] in
+            guard let self, let rt, self.runtimes[id] === rt else { return }
+            rt.audibleQuiet = nil
+            if rt.audibleHold.quietEnded() { self.delegate?.browserManagerDidUpdate(id) }
+        }
     }
 
     /// Music notes follow sound immediately; the speaker and player cards keep the audible hold.
@@ -1379,7 +1432,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let resumesCard = followsSound && playing && nowPlaying?.entries.contains(where: { $0.id == id && !$0.playing }) == true
         if resumesCard { nowPlaying?.update(id) { $0.playing = true } }
         // A ding made no card (#411); media starting within its hold has no audible edge of its own.
-        let startsCard = followsSound && playing && browser.isAudible && !browser.hasUncontrollableSound
+        let startsCard = followsSound && playing && rt.isAudible && !browser.hasUncontrollableSound
             && nowPlaying?.entries.contains(where: { $0.id == id }) == false
         if startsCard {
             nowPlaying?.entries.append(.init(id: id, playing: true))
@@ -1571,7 +1624,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let np = nowPlaying else { return }
         for entry in np.entries {
             guard let rt = runtimes[entry.id], !rt.discarded else { np.remove(entry.id); continue }
-            let audible = rt.browser.isAudible
+            let audible = rt.isAudible
             np.update(entry.id) { $0.playing = audible }
             if audible { refreshMediaControls(entry.id) }
         }
@@ -1694,7 +1747,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         runtimes[id]?.navigationRevision &+= 1
         invalidateAskOnPageDocument(for: id)
         // A quiet page that navigates leaves the player; a playlist moving on keeps its card.
-        if !browser.isAudible { nowPlaying?.remove(id) }
+        if runtimes[id]?.isAudible != true { nowPlaying?.remove(id) }
         // Our own error page is a data: URL; keep the real address in the model.
         if url.hasPrefix("data:text/html;base64,") { return }
         if let runtime = runtimes[id] { restyleCommittedPage(runtime, url: url) }
@@ -2192,18 +2245,33 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
+    /// The space Air Traffic Control sends a link from `source`'s page to (#868), nil where it opens in
+    /// `source`'s own: no route, or a page in an incognito or Blank Window. `sourceSpace` is the space
+    /// `source` is in; nil reads it now (`openLinkTab`'s `sourceSpace` says when that is too late).
+    func linkRouteSpace(_ url: String, from source: UUID?, sourceSpace: UUID? = nil) -> UUID? {
+        let space = sourceSpace ?? source.flatMap { store.spaceID(ofItem: $0) } ?? store.focusedSpaceID(window: windowID)
+        let incognito = source.flatMap { runtimes[$0]?.browser.isIncognito ?? store.isIncognito(item: $0) } ?? false
+        let standalone = incognito || store.isStandalone(window: windowID) || store.isStandalone(space: space)
+        return store.settings.space(forLinkURL: url, currentSpaceID: space, isStandalone: standalone,
+                                    spaceAvailable: { self.isRouteSpaceAvailable($0) })
+    }
+
     /// A link that asks for a new tab, from `source`'s page or from a Peek over it (#202): a
     /// Today tab in `source`'s space, else the window's (or an ATC space route, #868).
-    func openLinkTab(_ url: String, from source: UUID?, inBackground background: Bool) {
+    /// `afterEarlierLinks` places it below `source` after the tabs `source` opened before, as for
+    /// the blocked pop-ups opened together (BlockedPopups.openings); nil does that for a tab behind
+    /// the page with "Open background tabs below the current tab" on (#532). `sourceSpace` is the space
+    /// `source` is in, read before tabs opened together with this one moved the window: a favorite shared
+    /// by every space (#154) is in the window's space. Nil reads it now.
+    func openLinkTab(_ url: String, from source: UUID?, inBackground background: Bool, afterEarlierLinks: Bool? = nil,
+                     sourceSpace: UUID? = nil) {
         // cra:// is Cra's scripting scheme (DevTools Protocol, key presses); a page must not drive it.
         if url.lowercased().hasPrefix("cra:") { return }
-        let sourceSpace = source.flatMap { store.spaceID(ofItem: $0) }
+        let sourceSpace = sourceSpace ?? source.flatMap { store.spaceID(ofItem: $0) }
         let effectiveSourceSpace = sourceSpace ?? store.focusedSpaceID(window: windowID)
         let sourceIncognito = source.flatMap { runtimes[$0]?.browser.isIncognito ?? store.isIncognito(item: $0) } ?? false
         let standalone = sourceIncognito || store.isStandalone(window: windowID) || store.isStandalone(space: effectiveSourceSpace)
-        let targetSpace = store.settings.space(forLinkURL: url, currentSpaceID: effectiveSourceSpace,
-                                               isStandalone: standalone, spaceAvailable: { self.isRouteSpaceAvailable($0) })
-        if let targetSpace {
+        if let targetSpace = linkRouteSpace(url, from: source, sourceSpace: effectiveSourceSpace) {
             let tab = store.createTab(url: url, in: targetSpace, select: !background,
                                       parent: nil, index: nil, window: windowID, referrer: source)
             if background {
@@ -2218,7 +2286,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // after the tabs `source` opened before (#532). Back on the new tab, with no page behind,
         // closes it and shows `source` again (#273).
         let slot = source.flatMap {
-            store.linkTabSlot(below: $0, afterEarlierLinks: background && store.settings.backgroundTabsBelowCurrent)
+            store.linkTabSlot(below: $0, afterEarlierLinks: afterEarlierLinks ?? (background && store.settings.backgroundTabsBelowCurrent))
         }
         let tab = store.createTab(url: url, in: sourceSpace, select: !background,
                                   parent: slot?.parent, index: slot?.index, window: windowID, referrer: source)
@@ -2692,15 +2760,18 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         dropPermissions(.withdrawn) { $0.browser === browser }
     }
 
-    /// Arc's permission card (#371) in the top left corner of the tab's page: it leaves the page
-    /// and the window usable, where Cra's sheet blocked the whole window until it was answered.
+    /// Arc 1.174's prompt hanging from the address field's site controls (#943), or where they don't show, Arc's
+    /// card (#371) in the top left corner of the tab's page: both leave the page and the window usable, where Cra's
+    /// sheet blocked the whole window until it was answered.
     private func askPermission(_ request: PermissionRequest) {
         let alert = PermissionPopover(title: PermissionPrompt.message(origin: request.origin, kinds: request.kinds),
-                                      actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)])
-        guard container.window != nil else { request.completion(false); return }
+                                      actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)],
+                                      question: PermissionPrompt.question(origin: request.origin, kinds: request.kinds),
+                                      symbol: PermissionPrompt.symbol(kinds: request.kinds))
+        guard let window = container.window else { request.completion(false); return }
         permissionSheet = (request, alert)
         let page = paneHost?(request.tabID) ?? container
-        alert.present(relativeTo: page.bounds, of: page) { [weak self] resp in
+        let answered: (NSApplication.ModalResponse) -> Void = { [weak self] resp in
             // A card Cra took down (the request was withdrawn, its tab went behind) answers nothing.
             guard let self, self.permissionSheet?.dialog === alert else { return }
             self.permissionSheet = nil
@@ -2718,6 +2789,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             CraLog.note(PermissionAsk.outcomeLine(origin: request.logName, kinds: request.kinds, outcome: allowed ? .allowed : .blocked))
             request.completion(allowed)
             self.askNextPermission()
+        }
+        if siteControlsAnchor?(request.tabID) != nil {
+            holdSiteControls?(true)
+            alert.onEnd = { [weak self] in self?.holdSiteControls?(false) }
+            // Asked again once the field has its buttons out, so the arrow points at the sliders.
+            container.window?.contentView?.layoutSubtreeIfNeeded()
+            alert.present(from: siteControlsAnchor?(request.tabID) ?? .zero, in: window, completion: answered)
+        } else {
+            alert.present(relativeTo: page.bounds, of: page, completion: answered)
         }
     }
 

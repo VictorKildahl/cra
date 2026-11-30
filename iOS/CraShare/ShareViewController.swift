@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// "Cra" in other apps' share sheets: Arc Search's "Saved" screen, measured from TidBITS'
 /// April 2024 screenshot. A heart with a check, "Saved", a picker of where the link goes (it
-/// remembers the last place), and Done. Done keeps the link in the App Group's inbox for the app;
+/// remembers the last place): the phone's tabs and favorites, and the Mac's Spaces the app last read (#829), and Done. Done keeps the link in the App Group's inbox for the app;
 /// swiping the sheet down leaves without saving, as in Arc Search.
 final class ShareViewController: UIViewController, UIAdaptivePresentationControllerDelegate {
     private let backdrop = SavedBackdropView()
@@ -16,7 +16,9 @@ final class ShareViewController: UIViewController, UIAdaptivePresentationControl
 
     private var link: URL?
     private var linkTitle = ""
-    private var destination: MobileShareInbox.Destination = .tabs
+    private var place: MobileShareInbox.Place = .phone(.tabs)
+    /// The Mac's Spaces as the app last read them.
+    private var spaces: [MobileShareInbox.MacSpace] = []
 
     private var inboxFolder: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: MobileShareInbox.appGroup)
@@ -57,8 +59,9 @@ final class ShareViewController: UIViewController, UIAdaptivePresentationControl
         doneButton.addTarget(self, action: #selector(doneTapped), for: .touchUpInside)
         view.addSubview(doneButton)
 
-        if let folder = inboxFolder {
-            destination = MobileShareInbox.update(in: folder) { (inbox: inout MobileShareInbox) in inbox.lastDestination } ?? .tabs
+        if let folder = inboxFolder, let inbox = MobileShareInbox.update(in: folder, { (inbox: inout MobileShareInbox) in inbox }) {
+            place = inbox.lastPlace
+            spaces = inbox.macSpaces
         }
         updatePicker()
         loadLink()
@@ -84,17 +87,29 @@ final class ShareViewController: UIViewController, UIAdaptivePresentationControl
 
     /// The capsule: the place's glyph and name with up and down chevrons; a tap lists the places.
     private func updatePicker() {
+        let label: String
+        let image: UIImage?
+        switch place {
+        case .phone(let destination):
+            label = destination.label
+            image = UIImage(systemName: destination.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
+        case .space(let id):
+            let space = spaces.first { $0.id == id }
+            label = space?.title ?? "Space"
+            image = space.map { Self.icon(for: $0) } ?? nil
+        }
         var config = UIButton.Configuration.filled()
         config.baseBackgroundColor = UIColor.white.withAlphaComponent(0.18)
         config.baseForegroundColor = .white
         config.cornerStyle = .capsule
-        config.image = UIImage(systemName: destination.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
+        config.image = image
         config.imagePadding = 12
-        config.attributedTitle = AttributedString(destination.label, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 18, weight: .semibold)]))
+        config.attributedTitle = AttributedString(label, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 18, weight: .semibold)]))
+        config.titleLineBreakMode = .byTruncatingTail
         config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 44)
         picker.configuration = config
         picker.contentHorizontalAlignment = .leading
-        picker.accessibilityValue = destination.label
+        picker.accessibilityValue = label
         if picker.viewWithTag(7) == nil {
             let chevrons = UIImageView(image: UIImage(systemName: "chevron.up.chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)))
             chevrons.tintColor = .white
@@ -106,12 +121,33 @@ final class ShareViewController: UIViewController, UIAdaptivePresentationControl
                 chevrons.centerYAnchor.constraint(equalTo: picker.centerYAnchor),
             ])
         }
-        picker.menu = UIMenu(children: MobileShareInbox.Destination.allCases.map { place in
-            UIAction(title: place.label, image: UIImage(systemName: place.symbol), state: place == destination ? .on : .off) { [weak self] _ in
-                self?.destination = place
-                self?.updatePicker()
-            }
-        })
+        let phone = MobileShareInbox.Destination.allCases.map { destination in
+            action(destination.label, UIImage(systemName: destination.symbol), .phone(destination))
+        }
+        var children: [UIMenuElement] = [UIMenu(options: .displayInline, children: phone)]
+        if !spaces.isEmpty {
+            children.append(UIMenu(title: MobilePinMenu.spacesTitle, options: .displayInline,
+                                   children: spaces.map { action($0.title, Self.icon(for: $0), .space($0.id)) }))
+        }
+        picker.menu = UIMenu(children: children)
+    }
+
+    private func action(_ title: String, _ image: UIImage?, _ choice: MobileShareInbox.Place) -> UIAction {
+        UIAction(title: title, image: image, state: choice == place ? .on : .off) { [weak self] _ in
+            self?.place = choice
+            self?.updatePicker()
+        }
+    }
+
+    /// A Space's emoji drawn as an image, or its symbol.
+    private static func icon(for space: MobileShareInbox.MacSpace) -> UIImage? {
+        guard !space.emoji.isEmpty else { return UIImage(systemName: space.symbol ?? "square.grid.2x2") ?? UIImage(systemName: "square.grid.2x2") }
+        let size = CGSize(width: 22, height: 22)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            let text = NSAttributedString(string: space.emoji, attributes: [.font: UIFont.systemFont(ofSize: 18)])
+            let bounds = text.boundingRect(with: size, options: [.usesLineFragmentOrigin], context: nil)
+            text.draw(at: CGPoint(x: (size.width - bounds.width) / 2, y: (size.height - bounds.height) / 2))
+        }.withRenderingMode(.alwaysOriginal)
     }
 
     /// The shared page: a URL item, with the host app's title for it when there is one.
@@ -131,7 +167,7 @@ final class ShareViewController: UIViewController, UIAdaptivePresentationControl
     @objc private func doneTapped() {
         if let link, let folder = inboxFolder {
             let title = linkTitle
-            let place = destination
+            let place = place
             MobileShareInbox.update(in: folder) { (inbox: inout MobileShareInbox) in
                 inbox.save(url: link.absoluteString, title: title, to: place, at: Date())
             }

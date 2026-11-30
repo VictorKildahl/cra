@@ -1,10 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// A two-finger swipe on the Picture in Picture window (Arc: the window follows the fingers and
-/// is thrown into a corner of the screen when they lift). Arc keeps the window either at a frame
-/// the user dragged it to (`absolute`) or in one of the screen's four corners (`screen`), which is
-/// where a swipe leaves it. Points, frames and velocities are AppKit screen coordinates: origin at
+/// A two-finger swipe on the Picture in Picture window (Arc: the window follows the fingers; let
+/// go with the fingers still it stays there, flicked it is thrown into a corner of the screen,
+/// #886). Arc keeps the window either at a frame the user left it at (`absolute`) or in one of the
+/// screen's four corners (`screen`). Points, frames and velocities are AppKit screen coordinates: origin at
 /// the bottom left, y going up.
 public struct PictureInPictureThrow: Sendable {
     public enum Corner: String, Sendable, Equatable, CaseIterable {
@@ -133,6 +133,27 @@ public struct PictureInPictureThrow: Sendable {
         case (true, true): return .bottomLeft
         case (false, true): return .bottomRight
         }
+    }
+
+    /// How soon after the fingers' lift the trackpad's momentum begins when they flicked: it starts
+    /// straight away, within a frame or two.
+    public static let momentumWait: Double = 0.1
+
+    /// Whether a momentum scroll beginning at `time` is the flick of a lift at `lifted`. Arc 1.174.3
+    /// (measured 29 Nov 2026 with phased scrolls on its window, #886) throws the window into a
+    /// corner only after a flick, which the trackpad follows with momentum: moved and let go with
+    /// the fingers still, it stays where they left it, however fast it moved before they stopped.
+    public static func isFlick(momentumAt time: Double, liftedAt lifted: Double) -> Bool {
+        time >= lifted && time - lifted <= momentumWait
+    }
+
+    /// Where a window the fingers let go of at `frame`, with no flick, comes to rest: there, at
+    /// `size`, kept `margin` inside `visible` as Arc keeps it (it stopped 10 pt from the screen's
+    /// right edge and under the menu bar). A window bigger than `visible` keeps its top left in.
+    public static func rest(_ frame: CGRect, size: CGSize, visible: CGRect, margin: CGFloat) -> CGRect {
+        let x = max(visible.minX + margin, min(frame.midX - size.width / 2, visible.maxX - margin - size.width))
+        let y = min(max(frame.midY - size.height / 2, visible.minY + margin), visible.maxY - margin - size.height)
+        return CGRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
     }
 
     /// A window of `size` in `corner` of `visible`, `margin` in from both edges (Arc: 10 pt,

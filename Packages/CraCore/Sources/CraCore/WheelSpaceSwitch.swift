@@ -44,6 +44,31 @@ public struct WheelSpaceSwitch: Sendable {
         return step
     }
 
+    /// The lines a mouse wheel event (not a trackpad's) pages by over the sidebar, nil for one that scrolls the
+    /// list. A sideways wheel pages by its horizontal delta. Shift + wheel pages too: macOS 26 hands it to the app
+    /// already turned sideways, but a reporter on macOS 15 saw Shift + wheel do nothing while the event carried
+    /// Shift and its vertical lines (#925), so with Shift held the vertical lines page as well, the same way a
+    /// turned-sideways event would.
+    public static func pagingDelta(dx: CGFloat, dy: CGFloat, shift: Bool) -> CGFloat? {
+        if abs(dx) > abs(dy) { return dx }
+        guard shift else { return nil }
+        if dx != 0 { return dx }
+        return dy != 0 ? dy : nil
+    }
+
+    /// The lines a scroll event pages by over the sidebar, nil for one that scrolls the list or belongs to a swipe.
+    /// A plain wheel's `scrollingDX`/`scrollingDY` are lines and page by `pagingDelta`. Smoothing tools (Vorssaint,
+    /// Mos) send a side wheel's notch as small precise events with no gesture phase (#746), which Cra used to leave to
+    /// the trackpad's swipe, so the side wheel did nothing over the sidebar: a sideways one pages by `lineDX`
+    /// (AppKit's `deltaX`, its line equivalent), so its frames add up like a plain wheel's flick. A `phased` event
+    /// (a gesture or momentum phase: a trackpad or Magic Mouse) is the swipe's.
+    public static func sidebarLines(precise: Bool, phased: Bool, scrollingDX: CGFloat, scrollingDY: CGFloat,
+                                    lineDX: CGFloat, shift: Bool) -> CGFloat? {
+        guard !phased else { return nil }
+        guard precise else { return pagingDelta(dx: scrollingDX, dy: scrollingDY, shift: shift) }
+        return abs(scrollingDX) > abs(scrollingDY) ? lineDX : nil
+    }
+
     /// Where a wheel step goes, the Library being the page before the first space as in a swipe.
     public enum Target: Equatable, Sendable {
         case space(Int)

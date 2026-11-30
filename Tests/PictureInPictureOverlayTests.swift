@@ -19,6 +19,9 @@ enum PictureInPictureOverlayTests {
         aPinchAfterRestingFingersResizes()
         aPinchTheAppIsHandedResizes()
         restingFingersThatDontPinchLeaveTheWindow()
+        playbackKeysGoToTheVideo()
+        hardwareArrowsSeek()
+        aSwipeLetGoStaysAndAFlickGoesToACorner()
         print("Picture in Picture overlay: \(checks) checks passed")
     }
 
@@ -102,6 +105,106 @@ enum PictureInPictureOverlayTests {
         send(scroll(.cancelled), to: overlay)
         expect(target.frame == start, "resting fingers leave the window: \(start) → \(target.frame)")
         expect(remembered() == nil, "and keep nothing")
+        close(target, overlay)
+    }
+
+    // promise: #886
+    /// Arc's playback keys in a selected Picture in Picture window: ← and → skip 15 s back and ahead, Space plays or
+    /// pauses. With a modifier, or any other key, the key isn't the video's. A press with Cra in front only gives the
+    /// overlay the keyboard: it doesn't start bringing Cra forward. The overlay never takes the keyboard on its own.
+    @MainActor
+    private static func playbackKeysGoToTheVideo() {
+        let (target, overlay) = pip()
+        var did: [String] = []
+        PictureInPictureChrome.shared.actions = PictureInPictureActions(
+            backToTab: { did.append("back") }, togglePlayback: { did.append("toggle") },
+            skip: { did.append("skip \(Int($0))") }, close: { did.append("close") })
+        func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: overlay.windowNumber,
+                             context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!
+        }
+        expect(overlay.controls.handlePlaybackKey(key(123)), "← is the video's")
+        expect(overlay.controls.handlePlaybackKey(key(124)), "→ is the video's")
+        expect(overlay.controls.handlePlaybackKey(key(49)), "Space is the video's")
+        expect(did == ["skip -15", "skip 15", "toggle"], "← skips back 15 s, → ahead 15 s, Space plays or pauses: \(did)")
+        did = []
+        expect(!overlay.controls.handlePlaybackKey(key(123, .command)), "⌘← isn't the video's")
+        expect(!overlay.controls.handlePlaybackKey(key(49, .shift)), "⇧Space isn't the video's")
+        expect(!overlay.controls.handlePlaybackKey(key(0)), "A isn't the video's")
+        expect(did.isEmpty, "and none of them does anything to it: \(did)")
+        expect(!overlay.canBecomeKey, "the overlay doesn't take the keyboard on its own: showing PiP leaves the page key")
+        overlay.takePlaybackFocus()
+        expect(overlay.canBecomeKey == overlay.isKeyWindow, "after a press it may stay key while it is, and no longer once it isn't")
+        let chrome = PictureInPictureChrome.shared
+        chrome.pressed(on: overlay, craActive: true)
+        expect(!chrome.isInFrontForWindow, "a press with Cra in front doesn't start bringing Cra forward (#741)")
+        chrome.actions = nil
+        close(target, overlay)
+    }
+
+    // promise: #886
+    /// macOS marks arrow keys with keypad and function flags even when no shortcut modifier is held.
+    @MainActor
+    private static func hardwareArrowsSeek() {
+        let controls = PictureInPictureControlsView(frame: .zero)
+        let chrome = PictureInPictureChrome.shared
+        var skips: [Double] = []
+        chrome.actions = PictureInPictureActions(backToTab: {}, togglePlayback: {}, skip: { skips.append($0) }, close: {})
+        defer { chrome.actions = nil }
+        for code: CGKeyCode in [123, 124] {
+            guard let key = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) else { return expect(false, "a hardware arrow event") }
+            key.flags = [.maskNumericPad, .maskSecondaryFn]
+            guard let event = NSEvent(cgEvent: key) else { return expect(false, "AppKit reads the hardware arrow") }
+            expect(controls.handlePlaybackKey(event), "a hardware arrow controls the video")
+        }
+        expect(skips == [-15, 15], "hardware arrows seek by 15 seconds in either direction")
+    }
+
+    /// Two fingers move the window; let go with them still, it rests where they left it, as Arc's
+    /// does. Flicked (the trackpad's momentum begins as they lift), it flies into the corner it was
+    /// heading for. Before #886 every lift threw it into a corner. (The window only moves on the
+    /// display link, which isn't run here: the flight's target is where the lift sends it.)
+    // promise: #886
+    @MainActor
+    private static func aSwipeLetGoStaysAndAFlickGoesToACorner() {
+        let (target, overlay) = pip()
+        forget()
+        guard let view = overlay.contentView as? PictureInPictureOverlayView else { return expect(false, "the overlay's view") }
+        let start = target.frame
+        // The fingers rest on the window's middle: events at that point on screen, where the window follows them
+        // from (`PictureInPictureThrow`'s pointer, which keeps the window on screen), handed to its view. A point in
+        // the window's own coordinates read as a screen position put the pointer near the Dock on a small screen,
+        // and the swipe stopped there (CI, 30 Nov).
+        let onScreen = overlay.convertPoint(toScreen: middle(of: overlay))
+        func gesture(_ phase: Phase?, dx: Double = 0, dy: Double = 0, momentum: Int64 = 0) -> NSEvent? {
+            TestGesture.trackpadScroll(phase, dx: dx, dy: dy, momentum: momentum, at: onScreen)
+        }
+        func hand(_ e: NSEvent?) {
+            guard let e else { return expect(false, "AppKit reads the scroll") }
+            view.scrollWheel(with: e)
+        }
+        // Synthesized scrolls aren't inverted from the device: the window goes against the deltas.
+        func swipe() {
+            guard let touch = gesture(.mayBegin), let at = touch.cgEvent?.location else { return expect(false, "AppKit reads the touch") }
+            let top = NSScreen.screens.first?.frame.maxY ?? 0
+            expect(NSPoint(x: at.x, y: top - at.y) == onScreen, "the fingers rest on the middle of the PiP window: \(at)")
+            hand(touch)
+            hand(gesture(.began))
+            for _ in 0..<5 { hand(gesture(.changed, dx: -30, dy: -20)) }
+            hand(gesture(.ended))
+        }
+        swipe()
+        expect(view.flightTarget == CGPoint(x: start.minX + 150, y: start.minY - 100),
+               "let go, it rests where the fingers left it: \(start.origin) → \(String(describing: view.flightTarget))")
+        swipe()
+        // AppKit's sendEvent drops a made-up momentum scroll that no window-server gesture leads to;
+        // a trackpad's reaches the view under the pointer, which is where it is handed here.
+        guard let momentum = gesture(nil, dx: -30, dy: -20, momentum: 1) else { return expect(false, "AppKit reads the momentum") }
+        expect(momentum.momentumPhase == .began, "the momentum begins: \(momentum.momentumPhase)")
+        view.scrollWheel(with: momentum)
+        let v = NSScreen.main?.visibleFrame ?? .zero
+        expect(view.flightTarget == CGPoint(x: v.maxX - 10 - start.width, y: v.minY + 10),
+               "flicked right and down, it flies into the bottom right corner: \(String(describing: view.flightTarget))")
         close(target, overlay)
     }
 

@@ -1,10 +1,6 @@
-# promise: #574
-# A page's alert, confirm and prompt show over the page and take an answer: in the window's page, in a
-# space on another profile, and in a Little Window. Chrome hangs them on the hidden Browser window that
-# holds a profile's pages, a 1 pt strip along the top of Cra's window since 0.1.49 (#346); #574 asked
-# whether they survived it. They did on engine -25: this keeps them there (the split's own pane is
-# page-dialog-split's). Every Cra page has a DevTools session (Cra's page scripts), so Chrome never holds
-# one back for not being its front tab: confirm() in a second profile's space asks too.
+# promise: #574 #951
+# A page's alert, confirm and prompt attach to the Cra window that owns the page.
+# A second profile and a Little Window must each receive their own dialog and answer.
 budget rss=1000 stalls50=30
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
@@ -14,12 +10,13 @@ cra://open?url=${ORIGIN}/dialogs.html?n=main&space=A0000000-0000-0000-0000-00000
 expect-log GET /dialogs.html\?n=main
 wait 2
 
-# alert(): over the page, in front, and OK lets the page go on.
+# alert(): the sheet identifies the requesting site, shows its message, and OK resumes the page.
 cra://debug?cdp=Runtime.evaluate&params={"expression":"ask('alert')"}
 expect-log "value":"alert asked"
 wait 1
 cra://debug?pageDialogs=alert
-expect-log page dialog alert: chrome [0-9]+x[0-9]+ at=page front=1 text=.*Alert from the page.* buttons=OK
+expect-log page dialog alert: alert [0-9]+x[0-9]+ at=page front=1 text=.*Alert from the page.* buttons=OK fields=0 .*sheet=1
+expect-log page dialog alert: .*text=.*127\.0\.0\.1:[0-9]+ says.* buttons=
 cra://debug?pageDialogs=alert-answered&press=OK
 expect-log page dialogs alert-answered: pressed OK
 wait 1
@@ -32,7 +29,7 @@ expect-log page dialogs alert-gone: n=0
 cra://debug?cdp=Runtime.evaluate&params={"expression":"ask('confirm')"}
 wait 1
 cra://debug?pageDialogs=confirm
-expect-log page dialog confirm: chrome [0-9]+x[0-9]+ at=page front=1 text=.*Delete this page\?.* buttons=.*Cancel
+expect-log page dialog confirm: alert [0-9]+x[0-9]+ at=page front=1 text=.*Delete this page\?.* buttons=.*Cancel.* fields=0 .*sheet=1
 cra://debug?pageDialogs=confirm-cancel&press=Cancel
 expect-log page dialogs confirm-cancel: pressed Cancel
 wait 1
@@ -44,25 +41,32 @@ wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'said '+said.join(',')"}
 expect-log "value":"said alert:undefined,confirm:false,confirm:true"
 
-# prompt(): a field with the page's default; OK answers it, a typed answer replaces it.
+# prompt(): accept an edited value, accept the supplied default, and cancel an edited value.
 cra://debug?cdp=Runtime.evaluate&params={"expression":"ask('prompt')"}
 wait 1
 cra://debug?pageDialogs=prompt
-expect-log page dialog prompt: chrome [0-9]+x[0-9]+ at=page front=1 .*buttons=Cancel.OK fields=1
+expect-log page dialog prompt: alert [0-9]+x[0-9]+ at=page front=1 text=.*Your name\?.* buttons=.* fields=1 .*sheet=1
 cra://debug?pageDialogs=prompt-typed&fill=Grace&press=OK
 expect-log page dialogs prompt-typed: filled 1 of 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"ask('prompt')"}
 wait 1
+cra://debug?pageDialogs=prompt-default&press=OK
+expect-log page dialogs prompt-default: pressed OK
+cra://debug?cdp=Runtime.evaluate&params={"expression":"ask('prompt')"}
+wait 1
+cra://debug?pageDialogs=prompt-cancel&fill=Discarded&press=Cancel
+expect-log page dialogs prompt-cancel: pressed Cancel
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'said '+said.slice(3).join(',')"}
-expect-log "value":"said prompt:Grace"
+expect-log "value":"said prompt:Grace,prompt:Ada,prompt:null"
 
-# A space on another profile (Random, on Hobbies): its own hidden Browser, the same dialogs.
+# A page in the Random space on the Hobbies profile can show and answer its own sheet.
 cra://open?url=${ORIGIN}/dialogs.html?n=hobbies&space=A0000000-0000-0000-0000-000000000002
 expect-log GET /dialogs.html\?n=hobbies
 wait 2
 cra://debug?cdp=Runtime.evaluate&params={"expression":"ask('confirm')"}
 wait 1
 cra://debug?pageDialogs=hobbies
-expect-log page dialog hobbies: chrome [0-9]+x[0-9]+ at=page front=1 text=.*Delete this page\?
+expect-log page dialog hobbies: alert [0-9]+x[0-9]+ at=page front=1 text=.*Delete this page\?.*sheet=1
 cra://debug?pageDialogs=hobbies-ok&press=OK
 wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'hobbies said '+said.join(',')"}
@@ -77,9 +81,13 @@ wait 2
 cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"ask('alert')"}
 wait 1
 cra://debug?target=little&pageDialogs=little
-expect-log page dialog little: chrome [0-9]+x[0-9]+ at=page front=1 text=.*Alert from the page
+expect-log page dialog little: alert [0-9]+x[0-9]+ at=page front=1 text=.*Alert from the page.*sheet=1
+# The same OK button is visible in the global readout, but the main page cannot answer it.
+cra://debug?pageDialogs=main-while-little&press=OK
+expect-log page dialogs main-while-little: no button OK
 cra://debug?target=little&pageDialogs=little-ok&press=OK
 wait 1
 cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'little said '+said.join(',')"}
 expect-log "value":"little said alert:undefined"
-reject-log fault:
+# A logged fault starts with its own word. The label "prompt-default:" also ends in "fault:".
+reject-log (^|[^[:alnum:]_])fault:
