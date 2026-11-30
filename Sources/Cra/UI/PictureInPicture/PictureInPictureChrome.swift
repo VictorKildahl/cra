@@ -137,10 +137,7 @@ final class PictureInPictureChrome {
         overlay.controls.isPlaying = isPlaying
         overlay.controls.address = address
         overlay.controls.setTime(position: time.position, duration: time.duration)
-        window.addChildWindow(overlay, ordered: .above)
-        overlay.orderFront(nil)
-        // The size style() gave the window is Cra's, for when Chromium cuts it down later.
-        (overlay.contentView as? PictureInPictureOverlayView)?.undoChromiumCap()
+        attach(overlay, to: window, failures: 0)
         let center = NotificationCenter.default
         let id = ObjectIdentifier(window)
         observers[id].map { $0.forEach(center.removeObserver) }   // Chromium shows the same window again for the next video
@@ -162,6 +159,46 @@ final class PictureInPictureChrome {
             },
         ]
         watchApp()
+    }
+
+    /// The overlay goes on as the window's child. AppKit can throw while it orders the two in, as a macOS 27.0 beta's
+    /// remote view did and Cra quit (crash-pip-attach-exception): caught, it's tried again, and if AppKit keeps
+    /// throwing (PictureInPictureAttach) Chromium gets its window back with its own controls.
+    private func attach(_ overlay: PictureInPictureOverlay, to window: NSWindow, failures: Int) {
+        // Closed, or Chromium showed the window again for another video, while this waited.
+        guard overlays[ObjectIdentifier(window)] === overlay, failures == 0 || window.isVisible else { return }
+        armAttachThrow(overlay)
+        guard let thrown = craAttachChildWindow(window, overlay, ordered: .above) else {
+            // The size style() gave the window is Cra's, for when Chromium cuts it down later.
+            (overlay.contentView as? PictureInPictureOverlayView)?.undoChromiumCap()
+            return
+        }
+        let failures = failures + 1
+        switch PictureInPictureAttach.afterFailure(failures) {
+        case .retry(let after):
+            CraLog.note("pip: AppKit threw laying the overlay on (\(failures)): \(thrown)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self, weak overlay, weak window] in
+                guard let self, let overlay, let window else { return }
+                self.attach(overlay, to: window, failures: failures)
+            }
+        case .giveBack:
+            CraLog.note("pip: AppKit threw laying the overlay on \(failures) times; Chromium's window keeps its own controls: \(thrown)")
+            giveBack(window, from: overlay)
+        }
+    }
+
+    /// Chromium's window as it was before Cra's overlay: it takes the pointer and the key, so its own controls work.
+    private func giveBack(_ window: NSWindow, from overlay: PictureInPictureOverlay) {
+        let id = ObjectIdentifier(window)
+        window.removeChildWindow(overlay)
+        overlay.orderOut(nil)
+        overlays[id] = nil
+        observers.removeValue(forKey: id)?.forEach(NotificationCenter.default.removeObserver)
+        ChromiumPictureInPictureSeal.unseal(window)
+        window.ignoresMouseEvents = false
+        if window.responds(to: NSSelectorFromString("setPreventKeyWindow:")) {
+            window.setValue(false, forKey: "preventKeyWindow")
+        }
     }
 
     /// Only the overlay takes the pointer, and Chromium's window is never key: a key PiP window
@@ -271,7 +308,7 @@ final class PictureInPictureChrome {
         let shown = overlays.values.compactMap { o in o.parent.map { (o, $0) } }
         guard !shown.isEmpty else { return "windows=0" }
         return "windows=\(shown.count) " + shown.map { o, w in
-            "key=\(w.isKeyWindow ? 1 : 0) appKey=\(NSApp.keyWindow === w ? 1 : 0) mouse=\(w.ignoresMouseEvents ? 0 : 1) preventKey=\(Self.preventsKey(w) ? 1 : 0) chrome=\(Self.chromeButtonsShown(in: w)) hover=\(Self.hoverTracking(w).count) heard=\(Self.chromiumHearsPointer(w)) width=\(Int(w.frame.width)) share=\(Self.share(of: w)) \(o.controls.readout) frame=\(Int(w.frame.minX)),\(Int(w.frame.minY)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: NSScreen.screens.map(Self.display)) == nil ? 1 : 0)"
+            "key=\(w.isKeyWindow ? 1 : 0) appKey=\(NSApp.keyWindow === w ? 1 : 0) mouse=\(w.ignoresMouseEvents ? 0 : 1) preventKey=\(Self.preventsKey(w) ? 1 : 0) chrome=\(Self.chromeButtonsShown(in: w)) hover=\(Self.hoverTracking(w).count) heard=\(Self.chromiumHearsPointer(w)) width=\(Int(w.frame.width)) share=\(Self.share(of: w)) \(o.controls.readout) frame=\(Int(w.frame.minX)),\(Int(w.frame.minY)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: NSScreen.screens.map(Self.display)) == nil ? 1 : 0) overlay=\(o.isVisible ? 1 : 0)"
         }.joined(separator: " | ")
     }
 
@@ -421,6 +458,32 @@ final class PictureInPictureChrome {
     /// own code can leave it open to that. `space`: `preventKeyWindow` back to NO by a Space change,
     /// as NativeWidgetMacNSWindow does after `orderFrontKeepWindowKeyState`; `force`: cleared and
     /// made key at once, standing in for a path not known yet.
+    /// `cra://debug?pipAttachThrows=<n>`: the next `n` overlays throw while AppKit orders them on screen, as a
+    /// macOS 27.0 beta's remote view did (crash-pip-attach-exception): from an observer of the notification AppKit
+    /// posts inside `addChildWindow(_:ordered:)` before the window shows.
+    private var attachThrows = 0
+    func debugAttachThrows(_ count: Int) { attachThrows = max(count, 0) }
+
+    private var attachThrowObserver: NSObjectProtocol?
+
+    private func armAttachThrow(_ overlay: NSWindow) {
+        disarmAttachThrow()
+        guard attachThrows > 0 else { return }
+        attachThrows -= 1
+        // Posted on the main thread, inside the attach.
+        attachThrowObserver = NotificationCenter.default.addObserver(forName: NSNotification.Name("_NSWindowWillBecomeVisible"),
+                                                                     object: overlay, queue: nil) { _ in
+            MainActor.assumeIsolated { PictureInPictureChrome.shared.disarmAttachThrow() }
+            NSException(name: .internalInconsistencyException, reason: "pipAttachThrows: a view threw as its window showed",
+                        userInfo: nil).raise()
+        }
+    }
+
+    private func disarmAttachThrow() {
+        attachThrowObserver.map(NotificationCenter.default.removeObserver)
+        attachThrowObserver = nil
+    }
+
     func debugTakeKey(_ how: String) {
         for o in overlays.values {
             guard let w = o.parent else { continue }

@@ -23,6 +23,9 @@ enum ChromiumPictureInPictureSeal {
 
     static func isSealed(_ window: NSWindow) -> Bool { sealed.contains(window) }
 
+    /// Chromium's window takes its input again: Cra's overlay couldn't go on over it (crash-pip-attach-exception).
+    static func unseal(_ window: NSWindow) { sealed.remove(window) }
+
     static func seal(_ window: NSWindow) {
         guard !sealed.contains(window) else { return }
         // `type(of:)` asks the object (-class), which is Chromium's class even under a KVO subclass.

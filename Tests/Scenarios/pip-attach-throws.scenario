@@ -1,0 +1,26 @@
+# On a macOS 27.0 beta a remote view (ViewBridge's NSRemoteView) threw while AppKit ordered Cra's PiP overlay on over
+# Chromium's window, the exception left addChildWindow(_:ordered:) and Cra quit. The hook throws at the same place,
+# from the notification AppKit posts inside the attach before the overlay shows. Twice: Cra stays up, attaches the
+# overlay again and PiP has Arc's controls. Then every time: Chromium gets its window back, with its own controls.
+# promise: crash-pip-attach-exception
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 2
+cra://debug?pipAttachThrows=2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').requestPictureInPicture().then(()=>'pip:open')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:open"
+wait 2
+expect-log pip: AppKit threw laying the overlay on \(1\)
+expect-log pip: AppKit threw laying the overlay on \(2\)
+wait 1
+cra://debug?pip=retried
+expect-log Cra pip retried: windows=1 key=0 appKey=0 mouse=0 preventKey=1 .* overlay=1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitPictureInPicture().then(()=>'pip:closed')","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:closed"
+wait 1
+cra://debug?pipAttachThrows=99
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').requestPictureInPicture().then(()=>'pip:again')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:again"
+wait 4
+expect-log pip: AppKit threw laying the overlay on 8 times; Chromium's window keeps its own controls
+cra://debug?pipAttachThrows=0

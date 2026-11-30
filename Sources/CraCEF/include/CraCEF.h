@@ -768,4 +768,11 @@ CRA_EXPORT @interface CraApplication : CRA_APPLICATION_SUPERCLASS
 @property (class, readonly) NSInteger backgroundActivations;
 @end
 
+/// `[parent addChildWindow:child ordered:place]` and `[child orderFront:nil]`, with an Objective-C exception AppKit
+/// raises while it orders the windows caught: on a macOS 27.0 beta a remote view threw there as Cra's Picture in
+/// Picture overlay went on, and Cra quit (crash-pip-attach-exception). Swift can't catch it. Returns the exception's
+/// name and reason, or nil when nothing threw. Implemented next to each engine's bridge (ChromiumEngine.m, CraCEF.mm).
+FOUNDATION_EXTERN NSString *_Nullable CraAttachChildWindow(NSWindow *parent, NSWindow *child, NSWindowOrderingMode place)
+    NS_SWIFT_NAME(craAttachChildWindow(_:_:ordered:));
+
 NS_ASSUME_NONNULL_END

@@ -2164,6 +2164,9 @@ crash-mcp-bridge-closed-stderr Tests/MCPTransportTests.swift::bridgeWithoutStder
 crash-page-closed-while-loading Tests/Scenarios/page-closes-while-loading.scenario  315477abf178
 crash-perf-counter-overflow Packages/CraCore/Tests/CraCoreTests/PerfSessionTests.swift::hugeCountersSaturateInsteadOfOverflowing  03ac411a6675
 crash-perf-counter-overflow Packages/CraCore/Tests/CraCoreTests/PerfStateTests.swift::historyFootprintSaturatesInsteadOfOverflowing  2a8c526e26ad
+crash-pip-attach-exception Packages/CraCore/Tests/CraCoreTests/PictureInPictureAttachTests.swift::aThrowIsTriedAgainSoon  0d856a06fa79
+crash-pip-attach-exception Packages/CraCore/Tests/CraCoreTests/PictureInPictureAttachTests.swift::chromiumGetsItsWindowBackAfterAboutThreeSeconds  e391e826f9bd
+crash-pip-attach-exception Tests/Scenarios/pip-attach-throws.scenario  b6af58f1abbb
 crash-sign-in-dialog-tab-closed Tests/Scenarios/page-dialog-sign-in-tab-closed.scenario  d3ee757e488c
 crash-tab-close-animation Tests/Scenarios/tabs-close-together.scenario  82e6d5bc01b4
 crash-tab-group-closed-window Tests/Scenarios/engine-tab-group-closed-window.scenario  14b438f2b3b0
