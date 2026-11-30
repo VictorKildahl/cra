@@ -959,6 +959,13 @@ extension LibraryListView: NSMenuDelegate {
         guard rows.indices.contains(row) else { return }
         switch rows[row] {
         case .header, .media, .easels: break
+        case .boost(let b) where BuiltInBoosts.isBuiltIn(b.id):
+            // Cra's own Boosts (BuiltInBoosts) keep their name and stay: turning one off is all there is.
+            MenuItems.add(menu, b.enabled ? "Turn Off" : "Turn On") {
+                guard var current = BoostStore.shared.boost(b.id) else { return }
+                current.enabled.toggle()
+                BoostStore.shared.update(current)
+            }
         case .boost(let b):
             // Arc 1.172.1: Rename (in place) and Delete.
             let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? BoostRowCell
