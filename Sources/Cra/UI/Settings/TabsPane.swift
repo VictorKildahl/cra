@@ -137,6 +137,11 @@ struct TabsPane: View {
                 SettingsToggleRow("Reopen tabs from this Space only",
                                   detail: "Restore Last Closed Tab (⇧⌘T) brings back the tab you closed last in the Space you’re in, instead of switching to another Space.",
                                   isOn: $store.settings.reopenClosedTabCurrentSpaceOnly)
+                SettingsCardDivider()
+                // GitHub #1015, not in Arc: Arc's first click from behind another app only brings it forward (PageFirstClick).
+                SettingsToggleRow("Switch tabs from behind other apps",
+                                  detail: "While another app is in front, one click on a tab in the sidebar brings Cra forward and opens that tab. Off, as in Arc, that click only brings Cra forward and the next one opens the tab.",
+                                  isOn: $store.settings.switchTabsFromBehind)
             }
 
             SettingsHeader("Memory").padding(.top, 20)

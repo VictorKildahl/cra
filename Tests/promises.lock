@@ -2213,6 +2213,8 @@
 #1008  Tests/Scenarios/devtools-hidden-window-ax.scenario  4a7c074dc975
 #1009  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::adGuardInstalledGetsItsManifestWithoutAnImport  bd457ae2e17a
 #1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::aSidebarRowIgnoresTheClickThatBroughtCraForward  83113951cf39
+#1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::switchingFromBehindIsASettingThatTakesEveryClick  da97c3d3b931
+#1015  Tests/Scenarios/sidebar-row-click-behind-setting.scenario  5576a140bd05
 #1015  Tests/Scenarios/sidebar-row-click-behind.scenario  90e1844374ab
 #1016  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::onlyTheChromiumEngineDrawsTheTintAroundImages  9ae380d1c9b1
 #1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::picksAlreadyThereStay  dc01c6823bda

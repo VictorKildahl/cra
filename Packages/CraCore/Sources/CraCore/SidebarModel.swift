@@ -649,6 +649,10 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
+    /// Settings ▸ Tabs ▸ "Switch tabs from behind other apps", Cra's own, not in Arc (GitHub #1015), off by default: the
+    /// click on a sidebar row that brings Cra forward from behind another app opens the row too
+    /// (`PageFirstClick.sidebarRowTakesClick`). Arc's only brings it forward.
+    public var switchTabsFromBehind: Bool = false
     /// Settings ▸ Links ▸ "Open background tabs below the current tab" (GitHub #532), off by default: a tab a
     /// link opens behind the page (⌘-click, middle click) goes right below the tab it came from in Today,
     /// after the ones that tab opened before (`LinkTabPlacement`), instead of where new tabs go.
@@ -1138,6 +1142,7 @@ extension AppSettings {
         splitMiddleClickAddsPane = try c.decodeIfPresent(Bool.self, forKey: .splitMiddleClickAddsPane) ?? false
         groupCommandClickedLinks = try c.decodeIfPresent(Bool.self, forKey: .groupCommandClickedLinks) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
+        switchTabsFromBehind = try c.decodeIfPresent(Bool.self, forKey: .switchTabsFromBehind) ?? false
         backgroundTabsBelowCurrent = try c.decodeIfPresent(Bool.self, forKey: .backgroundTabsBelowCurrent) ?? false
         folderPreviews = try c.decodeIfPresent(Bool.self, forKey: .folderPreviews) ?? true
         hapticFeedbackOnReorder = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnReorder) ?? true

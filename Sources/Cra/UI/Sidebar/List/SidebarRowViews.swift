@@ -203,13 +203,23 @@ enum SidebarText {
 
 extension NSTextField {
     static func sidebarLabel(size: CGFloat, weight: NSFont.Weight = .regular) -> NSTextField {
-        let l = NSTextField(labelWithString: "")
+        let l = SidebarLabel(labelWithString: "")
         l.font = .systemFont(ofSize: size, weight: weight)
         l.lineBreakMode = .byTruncatingTail
         l.usesSingleLineMode = true
         l.maximumNumberOfLines = 1
         l.cell?.truncatesLastVisibleLine = true
         return l
+    }
+}
+
+/// A row's name or subtitle. AppKit asks the view under the pointer whether it takes the click that brings Cra forward,
+/// and that is often the label: it answers as the row it sits on does (#1015).
+final class SidebarLabel: NSTextField {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        var view = superview
+        while let v = view, !(v is SidebarRowView) { view = v.superview }
+        return view?.acceptsFirstMouse(for: event) ?? super.acceptsFirstMouse(for: event)
     }
 }
 
@@ -679,6 +689,12 @@ class SidebarRowView: NSView {
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+    /// Settings ▸ Tabs ▸ "Switch tabs from behind other apps" (#1015): on, the row hears the click that brings Cra
+    /// forward however macOS orders the two, so that click opens it every time. Off (Arc's), AppKit keeps it.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        PageFirstClick.sidebarRowTakesFirstMouse(switchFromBehind: switchesFromBehind)
+    }
+    var switchesFromBehind: Bool { list?.store.settings.switchTabsFromBehind ?? false }
 
     func hoverChanged() { refreshBackground() }
     /// The row's resting fill (hover, selection).
@@ -805,7 +821,10 @@ class SidebarRowView: NSView {
         FavoritePreviewCard.shared.cancel(self)
         // The click that brought Cra forward from behind another app only does that, as Arc's does (#1015). macOS made
         // Cra active before or after handing it over, so it switched the tab on most such clicks and not on others.
-        if event.type == .leftMouseDown, PageFirstClickPatch.broughtCraForward(event) {
+        // Settings ▸ Tabs ▸ "Switch tabs from behind other apps" opens the row on that click too.
+        if event.type == .leftMouseDown,
+           !PageFirstClick.sidebarRowTakesClick(broughtCraForward: PageFirstClickPatch.broughtCraForward(event),
+                                                switchFromBehind: switchesFromBehind) {
             press = nil
             return
         }

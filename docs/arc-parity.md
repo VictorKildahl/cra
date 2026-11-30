@@ -127,6 +127,11 @@ makes an open folder "Group N" in that tab's place with the tab and then the lin
 it go to its end. Down to one tab it goes away and that tab is back in its place; renamed, it stays. Unlike other
 folders it lives in Today, as Dia's do (`LinkGroupFolder`, `SidebarItem.linkGroup`, scenario link-group-command-click).
 
+Cra's own, not in Arc (GitHub #1015, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Switch tabs from behind other apps", off by
+default, lets the click on a sidebar row that brings Cra forward from behind another app open that row too, every time
+(the row takes the first mouse, `PageFirstClick.sidebarRowTakesClick`). Off, Cra does what Arc 1.174.3 does: that click
+only brings Cra forward and the next one switches (scenarios sidebar-row-click-behind and -setting).
+
 Cra's own, not in Arc (GitHub #971, after Dia, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Open folders on cards", off by
 default, puts an open folder and its rows on a rounded card in Dia 1.58.1's own colours (white 12 % on dark spaces,
 black 7 % on light ones, a 10 % hairline edge, no shadow, 10 pt corners, measured on a running Dia 30 Nov 2026); a folder
