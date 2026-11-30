@@ -2212,6 +2212,10 @@
 #1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::aSidebarRowIgnoresTheClickThatBroughtCraForward  83113951cf39
 #1015  Tests/Scenarios/sidebar-row-click-behind.scenario  90e1844374ab
 #1016  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::onlyTheChromiumEngineDrawsTheTintAroundImages  9ae380d1c9b1
+#1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aDownwardGestureStaysWithTheList  8786d8af59ee
+#1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aMouseWheelGoesEventByEvent  675b3bff94a9
+#1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aSidewaysGestureGoesOnWholeMomentumIncluded  fd707a25ad66
+#1022  Tests/Scenarios/spaces-strip-swipe.scenario  c3fc5ef8ee5a
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

@@ -3992,6 +3992,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 store.setExpanded(id, f[1] == "1")
                 return
             }
+            // spacesStripSwipe=<label>: a sideways trackpad swipe over the first card's list on Library ▸ Spaces, with
+            // the events a real one has that move more down than across, handed to the list as AppKit hands them
+            // (#1022): "spaces strip swipe <label>: own=<events the list kept> up=<sent on to the row> moved=<pt>".
+            if let label = dict["spacesStripSwipe"] {
+                func find<T: NSView>(_ v: NSView, _ t: T.Type) -> T? { (v as? T) ?? v.subviews.lazy.compactMap { find($0, t) }.first }
+                guard let root = main.window?.contentView, let strip = find(root, SpacesStripScrollView.self),
+                      let list = strip.documentView.flatMap({ find($0, SidebarListScrollView.self) }) else {
+                    CraLog.note("spaces strip swipe \(label): no cards"); return
+                }
+                let before = strip.contentView.bounds.origin.x
+                SidebarListScrollView.debugRoutes = (0, 0)
+                // CG's phases: began 1, changed 2, ended 4, may begin 128; momentum: begin 1, continue 2, end 3.
+                let steps: [(dx: Int32, dy: Int32, phase: Int64, momentum: Int64)] = [
+                    (0, 0, 128, 0), (-6, 1, 1, 0), (-8, 0, 2, 0), (-1, 2, 2, 0), (-9, 1, 2, 0), (0, 1, 2, 0), (-7, 0, 2, 0),
+                    (0, 0, 4, 0), (-6, 0, 0, 1), (-3, 0, 0, 2), (-1, 2, 0, 2), (0, 0, 0, 3),
+                ]
+                for s in steps {
+                    guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: s.dy, wheel2: s.dx, wheel3: 0)
+                    else { continue }
+                    cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                    cg.setIntegerValueField(CGEventField(rawValue: 99)!, value: s.phase)
+                    cg.setIntegerValueField(CGEventField(rawValue: 123)!, value: s.momentum)
+                    cg.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: Int64(s.dy))
+                    cg.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(s.dx))
+                    if let e = NSEvent(cgEvent: cg) { list.scrollWheel(with: e) }
+                }
+                let r = SidebarListScrollView.debugRoutes
+                CraLog.note("spaces strip swipe \(label): own=\(r.own) up=\(r.up) moved=\(Int(strip.contentView.bounds.origin.x - before))")
+                return
+            }
             // collapsePinned=1 collapses the focused space's pinned tabs, 0 expands them (a header click).
             if let v = dict["collapsePinned"] {
                 let sid = store.focusedSpaceID

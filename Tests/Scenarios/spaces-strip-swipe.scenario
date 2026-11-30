@@ -1,0 +1,11 @@
+# promise: #1022
+# Library ▸ Spaces: a sideways trackpad swipe over a card's list goes whole to the cards' row, its events that move
+# more down than across and its momentum too. Decided event by event, the list kept those (3 of the 9 events that move
+# here) and the row scrolled in jerks over the cards, smoothly above and below them.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://action/manageSpaces
+wait 2
+cra://debug?spacesStripSwipe=whole
+expect-log spaces strip swipe whole: own=[01] up=1[01] moved=
+reject-log spaces strip swipe whole: no cards
