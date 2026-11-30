@@ -21,20 +21,25 @@ public enum NowPlayingTint: String, Codable, Sendable, CaseIterable {
     }
 
     /// Under Settings ▸ Tabs ▸ "Translucent sidebar" (SidebarGlass) the sidebar shows what is behind the window,
-    /// and an opaque card estimated over SidebarGlass.ground read as a grey slab on it (Ady on Discord, 30 Nov
-    /// 2026). There a `.theme` card is glass as well: its own capture of what is behind the window, under the
-    /// sidebar's own recipe at the cards' height (the backdrop's dim and lift, the space's bottom colour at the
-    /// sidebar's opacity) and a selected tab's white, so it is the sidebar under a selected row wherever the
-    /// window is. A capture only sees behind the window, never the tab rows or the cards stacked behind it, so the
-    /// card needs no opaque fill to hide them. Nil keeps the opaque fill: Arc's colours, no translucent sidebar.
-    public static func glassOverlay(tint: NowPlayingTint, sidebarGlass: Bool, colour c: (r: Double, g: Double, b: Double),
+    /// and an opaque card (Arc's near-black or near-white, or the space's colour estimated over
+    /// SidebarGlass.ground) read as a grey slab on it (Ady on Discord, 30 Nov 2026). There every card is glass,
+    /// whichever tint is chosen, since Arc has no translucent sidebar for its colours to match: its own capture
+    /// of what is behind the window, under the sidebar's own recipe at the cards' height (the backdrop's dim and
+    /// lift, the space's bottom colour at the sidebar's opacity) and `glassWhite`, so it is the sidebar a shade
+    /// lighter wherever the window is. A capture only sees behind the window, never the tab rows or the cards
+    /// stacked behind it, so the card needs no opaque fill to hide them. Nil keeps the opaque fill: no
+    /// translucent sidebar.
+    public static func glassOverlay(sidebarGlass: Bool, colour c: (r: Double, g: Double, b: Double),
                                     colourAlpha: Double, dark: Bool, reduceTransparency: Bool)
         -> (r: Double, g: Double, b: Double, a: Double)? {
-        guard tint == .theme, sidebarGlass else { return nil }
+        guard sidebarGlass else { return nil }
         let backdrop = SidebarGlass.backdrop(dark: dark, fullscreen: false, reduceTransparency: reduceTransparency, tintAvailable: false)
-        let w = selectedWhite(dark: dark)
-        return over([(0, 0, 0, backdrop.dim), (1, 1, 1, backdrop.liftBottom), (c.r, c.g, c.b, colourAlpha), (1, 1, 1, w)])
+        return over([(0, 0, 0, backdrop.dim), (1, 1, 1, backdrop.liftBottom), (c.r, c.g, c.b, colourAlpha), (1, 1, 1, glassWhite(dark: dark))])
     }
+
+    /// The white a glass card lays over the sidebar: about half a selected tab's (7 % dark, 40 % light; Victor,
+    /// 30 Nov 2026: a selected row's 13 % read as grey over the glass), enough to read as a card without greying it.
+    public static func glassWhite(dark: Bool) -> Double { dark ? 0.07 : 0.4 }
 
     /// Solid layers laid one over the next (source over), as one colour and its opacity.
     static func over(_ layers: [(Double, Double, Double, Double)]) -> (r: Double, g: Double, b: Double, a: Double) {

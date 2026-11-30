@@ -1,20 +1,22 @@
 import AppKit
 
 /// A now-playing card's ground, under everything else in it. Usually the card's opaque fill
-/// (NowPlayingColors.fill). Under Settings ▸ Tabs ▸ "Translucent sidebar" with "Player in the space's colour"
+/// (NowPlayingColors.fill). Under Settings ▸ Tabs ▸ "Translucent sidebar", whatever the player's tint
 /// (NowPlayingTint.glassOverlay, Ady on Discord, 30 Nov 2026), its own capture of what is behind the window
 /// (the sidebar's, ShellView.makeBehindWindowCapture) under one colour that is the sidebar's layers and a
-/// selected tab's white together, so the card is the translucent sidebar under a selected row and changes
+/// little white together, so the card is the translucent sidebar a shade lighter and changes
 /// with whatever is behind the window. The capture never sees the tab rows or the cards behind this one.
 /// Full screen has nothing behind the window to capture (the sidebar draws the desktop's tint there instead),
 /// so the card keeps its fill there, as it does where the capture can't be made.
-/// The capture and the colour are views sized with the card, so its open and fold animations carry them.
+/// The capture is a sublayer as in ShellView (made a view's own backing layer, AppKit's settings undid its blur
+/// and the page behind the window showed through nearly sharp), kept far larger than the card, which clips it,
+/// so the open and fold animations never uncover it; the colour is a view sized with the card.
 @MainActor
 final class NowPlayingFillView: NSView {
     var colors: NowPlayingColors { didSet { refresh() } }
     /// Whether the card shows the glass now (cra://debug's card readout).
     private(set) var isGlass = false
-    private var capture: NowPlayingCaptureView?
+    private var capture: CALayer?
     private var captureUnavailable = false
     private let overlay = NSView()
 
@@ -48,18 +50,29 @@ final class NowPlayingFillView: NSView {
 
     @objc private func fullScreenChanged() { refresh() }
 
-    private func makeCapture() -> NowPlayingCaptureView? {
+    private func makeCapture() -> CALayer? {
         if let capture { return capture }
-        guard !captureUnavailable else { return nil }
-        guard let c = NowPlayingCaptureView(capture: ShellView.makeBehindWindowCapture()) else {
+        guard !captureUnavailable, let layer else { return nil }
+        guard let c = ShellView.makeBehindWindowCapture() else {
             captureUnavailable = true
             return nil
         }
-        c.frame = bounds
-        c.autoresizingMask = [.width, .height]
-        addSubview(c, positioned: .below, relativeTo: overlay)
+        c.actions = ["bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+        layer.insertSublayer(c, at: 0)
         capture = c
+        placeCapture()
         return c
+    }
+
+    /// Anchored at the card's bottom left and well past its top and right, which the card's corners clip.
+    private func placeCapture() {
+        guard let capture else { return }
+        let frame = NSRect(x: 0, y: 0, width: max(bounds.width, 1) + 400, height: max(bounds.height, 1) + 800)
+        guard capture.frame != frame else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        capture.frame = frame
+        CATransaction.commit()
     }
 
     private func refresh() {
@@ -85,23 +98,6 @@ final class NowPlayingFillView: NSView {
     override func layout() {
         super.layout()
         if overlay.frame != bounds { overlay.frame = bounds }
-        if let capture, capture.frame != bounds { capture.frame = bounds }
+        placeCapture()
     }
-}
-
-/// A view whose own layer is the behind-window capture, so it is resized (and animated) as a view.
-private final class NowPlayingCaptureView: NSView {
-    private let capture: CALayer
-
-    init?(capture c: CALayer?) {
-        guard let c else { return nil }
-        capture = c
-        super.init(frame: .zero)
-        wantsLayer = true
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func makeBackingLayer() -> CALayer { capture }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
