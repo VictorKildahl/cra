@@ -28,7 +28,7 @@ expect-log Cra pip smallest: windows=1 .* width=(22[2-6]|28[3-7]) .* onScreen=1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitPictureInPicture().then(()=>'pip:closed')","awaitPromise":true,"userGesture":true}
 expect-log Cra cdp Runtime.evaluate .*"value":"pip:closed"
 wait 1
-cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').requestPictureInPicture().then(()=>'pip:again')","awaitPromise":true,"userGesture":true}
+cra://debug?cdp=Runtime.evaluate&params={"expression":"v.requestPictureInPicture().then(win=>{ window.pinchWindow = win; return 'pip:again' })","awaitPromise":true,"userGesture":true}
 expect-log Cra cdp Runtime.evaluate .*"value":"pip:again"
 wait 1
 cra://debug?pip=again
@@ -36,4 +36,10 @@ expect-log Cra pip again: windows=1 .* width=(22[2-6]|28[3-7]) .* onScreen=1
 cra://debug?pipPinch=1,1,1,1
 wait 1
 cra://debug?pip=largest
-expect-log Cra pip largest: windows=1 .* share=0\.(9[0-9]|8[5-9]) .* onScreen=1
+expect-log Cra pip largest: windows=1 .* onScreen=1
+# The limiting dimension leaves 10 pt on each side, whether the video fills the width or the height.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'limiting gap: ' + Math.min(screen.availWidth - pinchWindow.width, screen.availHeight - pinchWindow.height)"}
+expect-log Cra cdp Runtime.evaluate .*"value":"limiting gap: (19|20|21)"
+# The remembered minimum is rounded to whole points (285 × 160 for this 16:9 video).
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'aspect difference: ' + Math.abs(pinchWindow.width / pinchWindow.height - v.videoWidth / v.videoHeight).toFixed(2)"}
+expect-log Cra cdp Runtime.evaluate .*"value":"aspect difference: 0\.00"
