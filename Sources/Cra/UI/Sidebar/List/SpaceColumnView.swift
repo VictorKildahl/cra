@@ -185,6 +185,9 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         dropBand.actions = ["bounds": NSNull(), "position": NSNull(), "backgroundColor": NSNull(), "hidden": NSNull()]
         dropBand.isHidden = true
         layer?.insertSublayer(dropBand, at: 0)
+        // The band reaches past the header's 8 pt insets to the column's edges.
+        clipsToBounds = false
+        layer?.masksToBounds = false
         registerForDraggedTypes([.craSidebarItem])
         sync()
     }
@@ -292,6 +295,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         layer?.backgroundColor = (lit && !dropTargeted ? fill : .clear).cgColor
         // The drop band: white 0.32 measured on a light theme; dark themes weren't measured (Cra's hover white 0.1 there).
         dropBand.isHidden = !dropTargeted
+        if dropTargeted { placeDropBand() }
         dropBand.backgroundColor = NSColor.white.withAlphaComponent(colors.isDark ? 0.1 : 0.32).cgColor
         needsLayout = true
     }
