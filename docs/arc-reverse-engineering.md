@@ -4953,6 +4953,13 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
 - Cra (#224, STRENCH0): `AppDialog` + `DialogPanel` (a real sheet via beginSheet) replace NSAlert and the
   borderless DialogOverlayWindow; checked against these captures on the same display, within ~1 pt and a few
   levels of colour. Arc's quit capture was taken with its command bar open; that doesn't change the sheet.
+- [O] Light mode (#990, 30 Nov 2026, the reporter's 2x capture of Arc's Quit sheet with the Mac in Light mode): the sheet is
+  light, so the 7 Nov captures were Dark mode only. Card #FAFBFF (= `PopoverBackground`'s light value, whose dark value is
+  the dark card's #161C2F, in ARCUI and ARCClients_BaseAssets), title #191B1F, button titles #171717; Cancel and "Quit,
+  and don't ask again" #FFFFFF with a 1 pt #DBDBDB edge and a 1.5 pt #E2E2E2 lip; ESC key #E5E5E5, letters #727272; Quit
+  unchanged (#3239FB, key #464DFB edged #6B71FE) on a #3438B2 lip. Cra: `DialogPalette` (CraCore) for the app's appearance
+  on AppDialog's sheets; body text, disabled buttons, Delete's lip, the name field and the older sheet's checkbox are
+  derived there (no capture). The profile dialogs and Edit Pinned URL stay dark until measured.
 
 ## A tab dropped on a folder (Arc 1.172.1, 9 Nov 2026, #266, offline Arc on a fake home, real HID drag, AX + saved sidebar)
 - [O] Setup: one space, a closed pinned folder holding Alpha, Bravo, Charlie, Today tabs Xray and Delta, none open. A real

@@ -9,6 +9,9 @@ enum DialogTests {
     static func main() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
+        // The sheets take the app's appearance (#990): the checks below were measured on Arc's dark one, so they run
+        // in Dark mode whatever the Mac (or CI's runner) is set to; checkLightSheet switches to Light itself.
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         for style in [DialogButton.Style.primary, .accent, .destructive] {
             let tint = NSColor(style.hoverTint).usingColorSpace(.sRGB)!
             expect(tint.redComponent == 0 && tint.greenComponent == 0 && tint.blueComponent == 0,
@@ -21,6 +24,7 @@ enum DialogTests {
         checkEaselDeletion()
         checkKeyBadges()
         checkReturnGlyphAtEveryScale()
+        checkLightSheet()
         let parent = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         parent.isReleasedWhenClosed = false
@@ -293,6 +297,57 @@ enum DialogTests {
                        "the ↩ sits in the middle of its \(badge?.width ?? 28) pt key at \(displayScale)x, not \(dx) pt across and \(dy) pt down")
             }
         }
+    }
+
+    // promise: #990
+    /// With the app in Light mode the Quit sheet is Arc's light one (the reporter's 2x capture of Arc, 30 Nov 2026): a
+    /// #FAFBFF card, Cancel white with a light grey ESC key (#E5E5E5), and Quit still blue. Cra drew it dark navy (#161C2F)
+    /// in both appearances. Back in Dark mode, the same sheet is dark again.
+    @MainActor
+    private static func checkLightSheet() {
+        func render() -> NSBitmapImageRep {
+            let window = AppDialog(title: "Quit Cra?", actions: [DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)],
+                                   icon: .application, buttonSpacing: 49.5, buttonOutset: 10.5).prepareWindow()
+            window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+            guard let view = window.contentView else { fatalError("Dialog content missing") }
+            // As checkKeyBadges draws it: the window's sRGB into a plain RGB bitmap, read as raw components.
+            view.window?.colorSpace = .sRGB
+            view.layoutSubtreeIfNeeded()
+            guard let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2), pixelsHigh: Int(view.bounds.height * 2),
+                                               bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                               bytesPerRow: 0, bitsPerPixel: 0) else { fatalError("Dialog bitmap missing") }
+            image.size = view.bounds.size
+            view.cacheDisplay(in: view.bounds, to: image)
+            window.close()
+            return image
+        }
+        func count(_ image: NSBitmapImageRep, _ hex: (Int, Int, Int)) -> Int {
+            var n = 0
+            for y in 0..<image.pixelsHigh { for x in 0..<image.pixelsWide {
+                guard let c = image.colorAt(x: x, y: y) else { continue }
+                if abs(c.redComponent * 255 - CGFloat(hex.0)) < 3 && abs(c.greenComponent * 255 - CGFloat(hex.1)) < 3
+                    && abs(c.blueComponent * 255 - CGFloat(hex.2)) < 3 { n += 1 }
+            } }
+            return n
+        }
+        NSApp.appearance = NSAppearance(named: .aqua)
+        let light = render()
+        // The card's empty top right, clear of the icon, the title and the sheet's edge.
+        func cardColor(_ image: NSBitmapImageRep) -> NSColor {
+            image.colorAt(x: image.pixelsWide * 4 / 5, y: image.pixelsHigh / 6)!
+        }
+        let card = cardColor(light)
+        expect(abs(card.redComponent * 255 - 0xFA) < 3 && abs(card.greenComponent * 255 - 0xFB) < 3 && abs(card.blueComponent * 255 - 0xFF) < 3,
+               "in Light mode the sheet's card is Arc's #FAFBFF, not \(card)")
+        let pixels = light.pixelsWide * light.pixelsHigh / 1000
+        expect(count(light, (0xE5, 0xE5, 0xE5)) > pixels, "in Light mode Cancel's ESC key is Arc's light grey #E5E5E5")
+        expect(count(light, (0x32, 0x39, 0xFB)) > pixels, "in Light mode Quit stays Arc's blue")
+        expect(count(light, (0x16, 0x1C, 0x2F)) == 0, "nothing of the dark card is left in Light mode")
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        let dark = render()
+        let darkCard = cardColor(dark)
+        expect(abs(darkCard.redComponent * 255 - 0x16) < 3 && abs(darkCard.greenComponent * 255 - 0x1C) < 3 && abs(darkCard.blueComponent * 255 - 0x2F) < 3,
+               "in Dark mode the sheet keeps Arc's dark card #161C2F, not \(darkCard)")
     }
 
     // promise: #356

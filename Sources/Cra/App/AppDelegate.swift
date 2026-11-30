@@ -3981,6 +3981,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 moveBlankWindow(main, toSpace: store.spaceOrder[n - 1])
                 return
             }
+            // dialogLook=<label>: shows the Quit sheet over the front window, logs the colours it took and takes it down
+            // again (hold=1 leaves it up). #990: Arc's light sheet in Light mode, its dark one in Dark.
+            if let label = dict["dialogLook"] {
+                guard let window = main.window else { CraLog.note("dialog look \(label): no window"); return }
+                let dialog = AppDialog(title: "Quit Cra?", actions: [DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)],
+                                       icon: .application, buttonSpacing: 45.5)
+                dialog.present(over: window) { _ in }
+                CraLog.note("dialog look \(label): \(dialog.debugLook)")
+                if dict["hold"] != "1" { dialog.close() }
+                return
+            }
             // answerDialog=<button>: presses that button of the open dialog sheet and logs its title and
             // what the button copied (#356: the share warning before a link is copied).
             if let button = dict["answerDialog"] {
