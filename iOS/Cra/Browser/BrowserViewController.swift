@@ -117,6 +117,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     var warmPage: WebPage?
     var menuHost: SheetHost?
     var menuView: PageMenuView?
+    /// The page menu grown out of the bar (`SheetHost.growsFromBarTop`): how far its top has risen above the bar and
+    /// how open it is, which the bar carries as it does the new tab drawer. None while the menu is away.
+    var menuCarry: (rise: CGFloat, openness: CGFloat)?
+    /// For the page menu's UI test (`-CraTraceNewTabDrawer`): how it last went back into the bar.
+    let menuCloseTraceView = UIView()
+    /// The page dimmed under the bar while the page menu is up, so the bar's rounded top carrying the menu isn't.
+    let menuDim = UIView()
     /// Arc Search's blocker notices (`BlockerNotices.swift`): the one-time tip, and the question
     /// after a page was restored without blockers, with the tab that was restored.
     var blockTip: BlockTipView?
@@ -390,6 +397,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
                      label: "New Tab Drawer")
         installTrace(newTabDrawerDragTraceView, flag: "CraTraceNewTabDrawer", id: "new-tab-drawer-drag-trace",
                      label: "New Tab Drawer Drag")
+        installTrace(menuCloseTraceView, flag: "CraTraceNewTabDrawer", id: "menu-close-trace", label: "Menu Close", value: "none")
         installTrace(pageSwipeTraceView, flag: "CraTracePageSwipe", id: "page-swipe-trace")
         installTrace(tabOpenTraceView, flag: "CraTraceTabOpen", id: "tab-open-trace", label: "Tab Open", value: "none")
         installTrace(growTraceView, flag: "CraTraceTabOpen", id: "grow-trace", label: "Grow", value: "none")
@@ -409,6 +417,12 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         barReveal.accessibilityIdentifier = "bar-reveal"
         barReveal.accessibilityLabel = "Show Bottom Bar"
         view.addSubview(bar)
+        menuDim.frame = view.bounds
+        menuDim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        menuDim.backgroundColor = SheetHost.dimColour
+        menuDim.alpha = 0
+        menuDim.isUserInteractionEnabled = false
+        view.insertSubview(menuDim, belowSubview: bar)
         // The strip is the bar's own visible part when it is closed: it has to catch taps over it.
         view.addSubview(barReveal)
 
@@ -800,15 +814,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         sheet.openness = isSearching ? pulledSheetHold?.openness ?? 1 : pulled ?? 0
         // Grown out of the pill, the bar itself carries the drawer: its material and colour reach
         // the drawer's top edge, and its tabs, menu and plus ride that edge.
-        bar.drawerRise = drawer.growsFromBar ? max(0, bar.frame.minY - sheet.frame.minY) : 0
+        // The page menu, grown out of the bar the same way, keeps where it has the bar.
+        bar.drawerRise = drawer.growsFromBar ? max(0, bar.frame.minY - sheet.frame.minY) : menuCarry?.rise ?? 0
         // Square at the bar, the sheet's radius only once the drawer is fully open.
-        bar.drawerOpenness = drawer.growsFromBar ? drawerProgress : 0
+        bar.drawerOpenness = drawer.growsFromBar ? drawerProgress : menuCarry?.openness ?? 0
         let fieldOpenness = drawer.fieldOpenness(isSearching: isSearching, pulled: pulled)
         sheet.fieldOpenness = fieldOpenness
         sheet.listOpenness = drawer.listOpenness(fieldOpenness: fieldOpenness, drawerProgress: drawerProgress)
-        if newTabDrawerTraceView.superview != nil {
-            newTabDrawerTraceView.accessibilityValue = newTabDrawerTrace()
-        }
+        traceNewTabDrawer()
         dismissArea.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(0, top))
         logo.alpha = emptyHome.showsLogo ? 1 : 0
         dotField.alpha = emptyHome.showsDots ? 1 : 0
@@ -939,18 +952,22 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // The drawer's incognito is only for the search: back to the shown tab's own state.
         restoreBarIncognito()
         bar.pillVisibility = 1
-        // The drawer is gone with the sheet: the bar is only the bar again.
+        // The drawer is gone with the sheet: the bar is only the bar again, unless it is carrying the page menu.
+        if menuCarry == nil { settleBarDrawer() }
+        drawer = MobileNewTabDrawer()
+        applyDrawerChrome()
+        // The settled bar, for `-CraTraceNewTabDrawer`: no layout follows to write it.
+        traceNewTabDrawer()
+    }
+
+    /// The bar with nothing grown out of it: its own material, top edge and controls.
+    private func settleBarDrawer() {
+        bar.drawerHeld = false
         bar.drawerAppearance = 0
         bar.drawerRise = 0
         bar.drawerOpenness = 0
         bar.drawerActive = false
         bar.drawerLetGo = false
-        drawer = MobileNewTabDrawer()
-        applyDrawerChrome()
-        // The settled bar, for `-CraTraceNewTabDrawer`: no layout follows to write it.
-        if newTabDrawerTraceView.superview != nil {
-            newTabDrawerTraceView.accessibilityValue = newTabDrawerTrace()
-        }
     }
 
     /// The bar's material takes the new tab drawer's colour as soon as the drawer starts, over a
@@ -960,6 +977,12 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // dark appearance's own fill as the drawer colour comes in (or back on close).
         drawer.showsMaterial = showing
         applyDrawerChrome()
+        setBarDrawerColour(showing)
+    }
+
+    /// The bar takes the drawer's colour as a drawer, or the page menu, starts out of it, and its own as it starts
+    /// back.
+    private func setBarDrawerColour(_ showing: Bool) {
         if showing { bar.drawerActive = true }
         bar.drawerLetGo = !showing
         UIView.animate(withDuration: MobileNewTabDrawer.materialFade, delay: 0,
@@ -983,6 +1006,12 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func setBarIncognito(_ incognito: Bool) {
         bar.isIncognito = incognito
         applyDrawerChrome()
+    }
+
+    /// Writes `newTabDrawerTrace` for `-CraTraceNewTabDrawer`; nothing to do without the trace element.
+    func traceNewTabDrawer() {
+        guard newTabDrawerTraceView.superview != nil else { return }
+        newTabDrawerTraceView.accessibilityValue = newTabDrawerTrace()
     }
 
     /// For the new tab drawer's UI test: where the bar has grown to, whether the plus has become
@@ -2177,13 +2206,55 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let host = SheetHost(content: menu, cornerRadius: MobilePageMenu.cornerRadius) { [weak menu] safeBottom, width in
             MobilePageMenu.height(displayOptionsOpen: menu?.displayOptionsOpen ?? false, width: width, safeBottom: safeBottom)
         }
+        // It grows out of the bar as the new tab drawer does, the bar's material carrying it (asked for on 30 Nov
+        // 2026; Arc Search's rises from the screen's edge over the bar).
+        host.growsFromBarTop = { [weak self] in self?.bar.frame.minY ?? 0 }
+        // Its address capsule grows out of the plus, which waits hidden under it, and folds back into it.
+        bar.pillVisibility = 0
+        host.carry = { [weak self] top, openness, held in self?.carryMenu(top: top, openness: openness, held: held) }
+        host.willDismiss = { [weak self] _ in self?.setBarDrawerColour(false) }
         host.onDismiss = { [weak self] in
-            self?.menuHost = nil
-            self?.menuView = nil
+            guard let self else { return }
+            // Closed all the way, the capsule is drawn as the plus: the plus takes its place in the same frame. Gone at
+            // once for Edit Address, the search sheet has the plus.
+            let folded = (menuCarry?.openness ?? 1) <= 0
+            menuHost = nil
+            menuView = nil
+            menuCarry = nil
+            settleBarDrawer()
+            menuDim.alpha = 0
+            if !isSearching { bar.pillVisibility = 1 }
+            if menuCloseTraceView.superview != nil {
+                menuCloseTraceView.accessibilityValue = folded ? "capsule into the plus" : "gone at once"
+            }
+            traceNewTabDrawer()
         }
         menuHost = host
         menuView = menu
+        setBarDrawerColour(true)
         host.present(in: view)
+    }
+
+    /// The page menu's top at `top`, `openness` of the way open: the bar's material and rounded top edge reach it,
+    /// its controls leave as it rises, and the page dims under the bar. Its address capsule is that far from the plus,
+    /// measured from the menu's top so it rides it; while a finger holds the menu it stays the capsule, and the bar's
+    /// buttons stay away, until let go (asked for on 30 Nov 2026). Called inside the menu's own animations.
+    private func carryMenu(top: CGFloat, openness: CGFloat, held: Bool) {
+        let carry = (rise: max(0, bar.frame.minY - top), openness: openness)
+        menuCarry = carry
+        bar.drawerRise = carry.rise
+        bar.drawerOpenness = carry.openness
+        bar.drawerHeld = held
+        bar.layoutIfNeeded()
+        menuDim.alpha = openness
+        if let menuView, let panel = menuHost?.panel {
+            // The plus where the bar rests it, whatever the drawer's rise, measured from the bar's top as the menu's
+            // top is from its own.
+            let pill = bar.pillFrame.offsetBy(dx: bar.frame.minX - panel.frame.minX, dy: 0)
+            menuView.setFold(towards: bar.pill, at: pill, morph: held ? 1 : openness, shown: openness)
+        }
+        traceNewTabDrawer()
+        if held { traceNewTabDrawerDrag() }
     }
 
     func menuState(for page: WebPage) -> PageMenuState {

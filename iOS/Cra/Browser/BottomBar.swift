@@ -53,6 +53,13 @@ final class BottomBar: UIView {
         }
     }
 
+    /// A finger holds what has grown out of the bar (the page menu dragged down): the tabs and menu
+    /// buttons stay away however low it comes, and come back only once it is let go (asked for on
+    /// 30 Nov 2026).
+    var drawerHeld = false {
+        didSet { if drawerHeld != oldValue { applyFade() } }
+    }
+
     /// 1 with the drawer's material and edge in, 0 with the bar's own.
     var drawerAppearance: CGFloat = 0 {
         didSet { if drawerAppearance != oldValue { applyDrawer() } }
@@ -277,7 +284,7 @@ final class BottomBar: UIView {
         let fade = 1 - collapseProgress
         // The drawer's own fade is the whole story while it is out; `visible` covers the address
         // editor, where the sheet is not the bar and the bar's controls still leave with it.
-        let sideVisible = drawerActive ? MobileNewTabDrawer.controlsOpacity(reach: drawerRise) : visible
+        let sideVisible = drawerActive ? (drawerHeld ? 0 : MobileNewTabDrawer.controlsOpacity(reach: drawerRise)) : visible
         let tabs = mode == .tabs
         tabsButton.alpha = (tabs ? 0 : sideVisible) * fade
         menuButton.alpha = (tabs ? 0 : sideVisible) * fade
@@ -293,7 +300,7 @@ final class BottomBar: UIView {
         // back, not a half-faded button. The side buttons also let go as soon as the drawer starts
         // to rise: they are on their way out, and the drag owns the finger.
         let live = visible > 0.01 && collapseProgress < 0.01
-        let sideLive = live && drawerRise <= 0.01
+        let sideLive = live && drawerRise <= 0.01 && !drawerHeld
         [tabsButton, menuButton, spacesButton, settingsButton].forEach { $0.isUserInteractionEnabled = sideLive }
         pill.isUserInteractionEnabled = live
     }
@@ -469,6 +476,10 @@ final class BarButton: UIControl {
     var chrome: Chrome = .bar {
         didSet { if chrome != oldValue { applyColors() } }
     }
+
+    /// The glyph and its ink as drawn now, for something that turns into this button.
+    var glyphImage: UIImage? { glyph.image }
+    var glyphInk: UIColor? { glyph.tintColor }
 
     var glyphAlpha: CGFloat {
         get { glyph.alpha }
