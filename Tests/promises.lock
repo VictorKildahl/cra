@@ -2061,6 +2061,8 @@
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theBorderRoundTheCIsDrawnByMacOS  80dc0f903180
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theBorderStandsOutOnSandAndGrey  dfd808d44070
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconGridTests.swift::theOriginalTileIsGiladsOnTheGrid  9d0995a125bd
+#938   Packages/CraCore/Tests/CraCoreTests/ExtensionCopyRemovalsTests.swift::emptyEntryAfterLoadingMeansRemoval  05bc174a88cc
+#938   Tests/ExtensionStoreMigrationTests.swift::removedCopyWithEmptyEntry  cbc54150c851
 #939   Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::aPinchZoomsAPageThatForbidsIt  693ff765019b
 #939   iOS/CraUITests/PageGestureTests.swift::testAPinchZoomsAPageThatForbidsZooming  36bc8956ffcd
 #942   Packages/CraCore/Tests/CraCoreTests/IgnoreCacheRefreshTests.swift::ignoringTheCacheSticksToTheSite  e5f4b17ec9de

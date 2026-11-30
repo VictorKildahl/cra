@@ -195,6 +195,21 @@ enum ExtensionStoreMigrationTests {
         }
     }
 
+    // promise: #938
+    static func removedCopyWithEmptyEntry() throws {
+        try run("removed-import-with-empty-settings") { install in
+            try install.liveSettings([install.id: ["location": 8, "path": install.copy.path]])
+            let store = ExtensionStore()
+
+            // After Remove, Chromium kept Windscribe's ID with an empty dictionary in Default.
+            try install.liveSettings([install.id: [String: Any]()])
+            store.reload()
+
+            check(ExtensionStore.loadList().paths.isEmpty,
+                  "an uninstalled imported copy with an empty settings entry stays gone at the next launch")
+        }
+    }
+
     /// An incognito window lists, pins and runs only the extensions its profile allows in incognito
     /// (chrome://extensions ▸ Allow in Incognito, `incognito` in extensions.settings), as Chrome's toolbar
     /// does for an off-the-record profile. Cra listed every turned-on one there, and those did nothing.
@@ -381,6 +396,7 @@ enum ExtensionStoreMigrationTests {
     static func main() throws {
         try sharedExtensions()
         try removedCopiesStayRemoved()
+        try removedCopyWithEmptyEntry()
         try pinnedComeOnlyFromAnImportedBrowser()
 
         try run("live-reload") { install in
