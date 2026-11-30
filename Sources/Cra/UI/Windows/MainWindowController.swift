@@ -870,6 +870,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// `cra://debug?dragEnd`: a drag of a row of this window's list let go at a screen point
     /// with nothing taking it, as a drag out of the sidebar ends (#219).
     func testDragEnded(_ id: UUID, at screenPoint: NSPoint) {
+        // A favorite's drag ends on its tile (#1005).
+        func tile(in v: NSView) -> FavoriteTileView? {
+            if let t = v as? FavoriteTileView, t.itemID == id, !t.isHiddenOrHasHiddenAncestor { return t }
+            return v.subviews.lazy.compactMap { tile(in: $0) }.first
+        }
+        if store.isFavorite(id) {
+            guard let t = window?.contentView.flatMap(tile(in:)) else { CraLog.note("dragEnd: no favorite tile"); return }
+            return t.dragEnded(at: screenPoint, operation: [])
+        }
         func list(in v: NSView) -> SpaceListView? {
             if let l = v as? SpaceListView, l.spaceID == focusedSpaceID { return l }
             return v.subviews.lazy.compactMap { list(in: $0) }.first

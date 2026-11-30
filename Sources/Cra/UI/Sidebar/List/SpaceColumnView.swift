@@ -1827,10 +1827,27 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
     }
 
+    /// Outside every Cra window a favorite doesn't slide back to its tile: let go, it opens there (#1005).
+    func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        let back = SpaceListView.isOverAppWindow(screenPoint)
+        if session.animatesToStartingPositionsOnCancelOrFail != back { session.animatesToStartingPositionsOnCancelOrFail = back }
+    }
+
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        dragEnded(at: screenPoint, operation: operation)
+    }
+
+    /// The tile's drag is over (`cra://debug?dragEnd` ends one the same way). Let go outside every Cra window where
+    /// nothing took it, the favorite stays and a new Blank Window there opens its page, as Arc's does (#1005, TabTearOff).
+    func dragEnded(at screenPoint: NSPoint, operation: NSDragOperation) {
         grid?.ui.draggingID = nil
         if grid?.ui.listDrop != nil { grid?.ui.listDrop = nil }
         grid?.favoriteDragEnded()
+        guard let grid else { return }
+        if TabTearOff.tearsOff(isTab: grid.store.item(itemID)?.isTab == true, incognito: grid.store.isIncognito(item: itemID),
+                               dropAccepted: !operation.isEmpty, overAppWindow: SpaceListView.isOverAppWindow(screenPoint)) {
+            grid.actions.tearOffTab(itemID, screenPoint)
+        }
     }
 
     // MARK: Menu

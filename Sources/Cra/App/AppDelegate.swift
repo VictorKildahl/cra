@@ -4148,6 +4148,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], folder: true)
                 return
             }
+            // favoritesIn=<label>: "favorites in <label>: <url>|<url> …", every space's favorites in the store, whichever
+            // window is in front (#1005: a favorite dragged out stays).
+            if let label = dict["favoritesIn"] {
+                let urls = store.orderedSpaces.flatMap { store.tabs(under: $0.favoritesContainerID) }.compactMap { $0.tab?.savedURL ?? $0.tab?.url }
+                CraLog.note("favorites in \(label): \(urls.isEmpty ? "none" : urls.joined(separator: "|"))")
+                return
+            }
             // favoriteMenu=<n>[&label=][&run=<row>]: the n-th favorite tile's menu, see testFavoriteMenu (#387); run=- reads the lists only.
             if let n = dict["favoriteMenu"].flatMap(Int.init) {
                 main.testFavoriteMenu(tile: n, label: dict["label"] ?? "\(n)", run: dict["run"])
@@ -4186,7 +4193,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // CI runners' 1024×768 screen).
             if let text = dict["dragEnd"], let screen = main.window?.screen ?? NSScreen.main {
                 let space = main.focusedSpace
-                let tab = (store.tabs(under: space.pinnedContainerID) + store.tabs(under: space.todayContainerID))
+                let tab = (store.tabs(under: space.pinnedContainerID) + store.tabs(under: space.todayContainerID)
+                           + store.tabs(under: space.favoritesContainerID))
                     .first { $0.tab?.url.contains(text) == true }
                 guard let tab else { CraLog.note("dragEnd: no tab with \(text)"); return }
                 var point: NSPoint?
