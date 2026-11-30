@@ -95,6 +95,17 @@ enum PageScript {
       const channel = '\(channel)video', topFrame = window === top, players = new Set(), frames = new Set();
       let playing = false, notify;
       const changed = () => { if (notify) notify(); };
+      // Top holds playing sources. Other documents track their own frame windows so removal can reach top.
+      const pruneFrames = () => {
+        const before = frames.size;
+        for (const frame of frames) if (frame.closed) frames.delete(frame);
+        return frames.size !== before;
+      };
+      const framesRemoved = () => {
+        if (!pruneFrames()) return;
+        if (!topFrame) top.postMessage({channel, prune: true}, '*');
+        else if (!frames.size && !playing) changed();
+      };
       const report = () => {
         const now = players.size > 0;
         if (now === playing) return;
@@ -119,6 +130,8 @@ enum PageScript {
       };
       const visit = element => {
         if (element instanceof HTMLVideoElement) read(element);
+        if (!topFrame && (element instanceof HTMLIFrameElement || element instanceof HTMLFrameElement) && element.contentWindow)
+          frames.add(element.contentWindow);
         const shadow = element.shadowRoot;
         if (shadow) { observe(shadow); scan(shadow); }
       };
@@ -141,6 +154,7 @@ enum PageScript {
         }
         if (removed) for (const player of players) if (!onPage(player)) players.delete(player);
         report();
+        if (removed) framesRemoved();
       });
       addEventListener('\(channel)s', e => {
         const shadow = e.composedPath()[0]?.shadowRoot;
@@ -153,8 +167,13 @@ enum PageScript {
       addEventListener('pageshow', e => { if (e.persisted) { scan(document); report(); } });
       if (!topFrame) return;
       addEventListener('message', e => {
-        if (!e.isTrusted || !e.source || e.source === window || e.data?.channel !== channel ||
-            typeof e.data.playing !== 'boolean') return;
+        if (!e.isTrusted || !e.source || e.source === window || e.data?.channel !== channel) return;
+        if (e.data.prune === true && e.source.top === window) {
+          e.stopImmediatePropagation();
+          framesRemoved();
+          return;
+        }
+        if (typeof e.data.playing !== 'boolean') return;
         if (e.data.playing ? e.source.top !== window : !frames.has(e.source)) return;
         e.stopImmediatePropagation();
         if (e.data.playing) frames.add(e.source); else frames.delete(e.source);
@@ -164,7 +183,7 @@ enum PageScript {
         video.cancel?.();
         video.cancel = () => resolve('');
         notify = () => {
-          for (const frame of frames) if (frame.closed) frames.delete(frame);
+          pruneFrames();
           const state = playing || frames.size ? 'playing' : 'idle';
           if (state === previous) return;
           notify = video.cancel = undefined;

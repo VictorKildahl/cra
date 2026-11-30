@@ -2215,6 +2215,7 @@
 #1007  Tests/BrowserManagerLifecycleTests.swift::visibleVideoPlaybackCase  bc4c326db2ec
 #1007  Tests/Scenarios/little-window-playing-video.scenario  33ffe435f871
 #1007  Tests/Scenarios/little-window-promoted-video.scenario  04208b0f0958
+#1007  Tests/Scenarios/little-window-removed-frame.scenario  349aaca7e6c2
 #1007  Tests/Scenarios/little-window-video-elements.scenario  865008f426ec
 #1008  Packages/CraCore/Tests/CraCoreTests/WindowManagersTests.swift::aWindowKeptOutOfSightIsNoWindowForYabai  6c44e4b3f74d
 #1008  Tests/DockedWindowAccessibilityTests.swift::unseenWindowIsNoWindowManagersWindow  9776f8f447a7
