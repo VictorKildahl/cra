@@ -1,6 +1,6 @@
 # A space can search its own engine (GitHub #306): typed text in the command bar goes to the space's
 # engine, and a space without one searches the default, as before. The space menu's Search Engine
-# submenu and Edit Space's picker set it; here the debug hook does, by keyword.
+# submenu and the New Space sheet's picker set it; here the debug hook does, by keyword.
 # promise: #306
 budget rss=700 stalls50=10
 home

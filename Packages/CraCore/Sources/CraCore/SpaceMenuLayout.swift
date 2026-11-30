@@ -10,7 +10,7 @@ public enum SpaceMenuLayout {
         case changeIcon, rename, editTheme, setProfile, searchEngine
         case newFolder, liveFolders
         case export
-        case manageSpaces, hideSpaceHeader
+        case manageSpaces, hideSpaceHeader, showSpaceHeader
         case delete
     }
 
@@ -20,26 +20,30 @@ public enum SpaceMenuLayout {
     }
 
     /// The menu's groups, a separator between two. Arc offers Hide Space Header only while there
-    /// is one space; Show Space Header brings it back. An incognito window's space (#413) has no
-    /// profile to set (its pages all load in one off-the-record context), no Live Folders, no
-    /// Export (its tabs never move into a saved space) and none of what the window's Spaces menu
-    /// turns off there: Manage Spaces…, Hide Space Header, Delete Space.
-    public static func sections(spaceCount: Int, incognito: Bool = false) -> [[Item]] {
+    /// is one space. Arc 1.176.0 opens this menu from the sidebar's empty part as well (captured
+    /// 30 Nov 2026), the only place left to open it from while the header is hidden: there Show
+    /// Space Header takes Hide's place (Arc's strings call the two one toggle), and Change Space
+    /// Icon… goes, as no icon is on screen for its popover to point at. An incognito window's space
+    /// (#413) has no profile to set (its pages all load in one off-the-record context), no Live
+    /// Folders, no Export (its tabs never move into a saved space) and none of what the window's
+    /// Spaces menu turns off there: Manage Spaces…, Hide Space Header, Delete Space.
+    public static func sections(spaceCount: Int, incognito: Bool = false, headerHidden: Bool = false) -> [[Item]] {
         if incognito { return [[.changeIcon, .rename, .editTheme, .searchEngine], [.newFolder]] }
+        let look: [Item] = [.changeIcon, .rename, .editTheme, .setProfile, .searchEngine]
         return [
-            [.changeIcon, .rename, .editTheme, .setProfile, .searchEngine],
+            headerHidden ? look.filter { $0 != .changeIcon } : look,
             [.newFolder, .liveFolders],
             [.export],
-            spaceCount == 1 ? [.manageSpaces, .hideSpaceHeader] : [.manageSpaces],
+            spaceCount == 1 ? [.manageSpaces, headerHidden ? .showSpaceHeader : .hideSpaceHeader] : [.manageSpaces],
             [.delete],
         ]
     }
 
     /// Whether choosing `item` opens the space first. From the dock on a space that isn't open,
     /// Arc switches to it for Edit Theme Color… (the editor previews on the sidebar). Cra also
-    /// switches for Rename Space…, which renames in the header (Arc does nothing there), and New
-    /// Folder, whose name field is in the space's list. Change Space Icon… points at the clicked
-    /// icon and leaves the open space open, as in Arc.
+    /// switches for Rename Space…, so its dialog renames the space in view (Arc does nothing
+    /// there), and New Folder, whose name field is in the space's list. Change Space Icon… points
+    /// at the clicked icon and leaves the open space open, as in Arc.
     public static func opensSpaceFirst(_ item: Item, from origin: Origin, spaceIsOpen: Bool) -> Bool {
         guard origin == .dock, !spaceIsOpen else { return false }
         switch item {

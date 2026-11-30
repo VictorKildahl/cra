@@ -473,10 +473,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             b.isLoading ? b.stopLoading() : b.reload()
             peek?.focusPage()
         }
-        // A new space is made in the sidebar (Arc's Create a Space page); an existing one keeps the sheet.
-        sidebarActions.editSpace = { [weak self] s in
-            if let s { self?.showSpaceEditor(space: s) } else { self?.beginSpaceCreation() }
-        }
+        // A new space is made in the sidebar (Arc's Create a Space page).
+        sidebarActions.newSpace = { [weak self] in self?.beginSpaceCreation() }
         sidebarActions.cancelSpaceCreation = { [weak self] in self?.cancelSpaceCreation() }
         sidebarActions.commitSpaceCreation = { [weak self] in self?.commitSpaceCreation() }
         sidebarActions.chooseCreationTheme = { [weak self] row in self?.showCreationThemeEditor(beside: row) }
@@ -493,6 +491,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
         sidebarActions.changeSpaceIcon = { [weak self] s, anchor in self?.showSpaceIconPicker(space: s, anchor: anchor) }
+        sidebarActions.renameSpace = { [weak self] s in self?.showRenameSpaceDialog(space: s) }
         sidebarActions.editSpaceTheme = { [weak self] s in self?.showSpaceStyleEditor(space: s) }
         sidebarActions.editSpaceThemeBeside = { [weak self] s, card in self?.showSpaceStyleEditor(space: s, beside: card) }
         sidebarActions.newProfile = { [weak self] id in self?.showNewProfileDialog(forSpace: id) }
@@ -1021,6 +1020,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         window?.contentView.map(collect)
         guard let menu = headers.first?.makeSpaceMenu() else { CraLog.note("space menu \(label): no header"); return }
         CraLog.note("space menu \(label): \(Self.menuReadout(menu))")
+    }
+
+    /// `cra://debug?listMenu=<label>`: logs the menu a right-click on the open space's list opens under its rows,
+    /// rows as menuReadout writes them. `run` picks the row with that title (Rename Space… opens its dialog).
+    func testListMenu(label: String, run: String?) {
+        var lists: [SpaceListView] = []
+        func collect(_ v: NSView) {
+            if let l = v as? SpaceListView, l.spaceID == focusedSpaceID, !l.isHiddenOrHasHiddenAncestor { lists.append(l) }
+            v.subviews.forEach(collect)
+        }
+        window?.contentView.map(collect)
+        guard let menu = lists.first?.listMenu() else { CraLog.note("list menu \(label): no list"); return }
+        CraLog.note("list menu \(label): \(Self.menuReadout(menu))")
+        guard let run, let index = menu.items.firstIndex(where: { $0.title == run }) else { return }
+        menu.performActionForItem(at: index)
     }
 
     /// `cra://debug?favoriteMenu=<n>`: logs the menu a right-click on the n-th favorite tile opens
@@ -4561,7 +4575,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             (shell.sidebarHost as? SidebarView)?.focusSpaceCreationName()
             return
         }
-        guard !isStandalone, window != nil else { return showSpaceEditor(space: nil, created: created) }
+        guard !isStandalone, window != nil else { return showSpaceEditor(created: created) }
         if sidebarUI.libraryPage != nil { closeLibrary() }
         commandBar.close()
         let origin = focusedSpaceID
@@ -6361,46 +6375,33 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     // MARK: Sheets
 
-    /// `created` runs with a new space's id once Save made it (Move to ▸ New Space…, #356).
-    func showSpaceEditor(space: Space?, created: ((UUID) -> Void)? = nil) {
+    /// The New Space sheet, for a window with no spaces of its own to put Arc's Create a Space page in (an
+    /// incognito or Blank Window). An existing space is edited from its menu, as in Arc. `created` runs with the
+    /// new space's id once Create Space made it (Move to ▸ New Space…, #356).
+    func showSpaceEditor(created: ((UUID) -> Void)? = nil) {
         guard let window else { return }
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 651, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         // Arc's New Space starts on the profile of the space it was opened from.
-        let initialProfile = space == nil && !isStandalone ? SpaceProfiles.forNewSpace(from: store.focusedSpace, profiles: store.profiles) : nil
+        let initialProfile = !isStandalone ? SpaceProfiles.forNewSpace(from: store.focusedSpace, profiles: store.profiles) : nil
         let store = self.store
-        let profilePath = space.flatMap { store.profilePath(space: $0.id) } ?? store.profilePath(profile: initialProfile)
+        let profilePath = store.profilePath(profile: initialProfile)
         let defaultEngine = SearchEngines.shared.defaultEngine(profilePath: profilePath, legacy: store.settings.searchEngine)
         let engines = ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: profilePath))
-        let view = SpaceEditorView(existing: space, profiles: store.profiles, defaultProfileName: store.profileName(nil), initialProfile: initialProfile, searchEngines: engines,
+        let view = SpaceEditorView(profiles: store.profiles, defaultProfileName: store.profileName(nil), initialProfile: initialProfile, searchEngines: engines,
                                    defaultEngineName: defaultEngine.name, onSave: { [weak panel] title, icon, theme, profile, newName, searchEngine in
-            let id: UUID
-            if let sid = space?.id, var s = store.space(sid) {
-                s.rename(to: title); s.icon = icon; s.theme = theme
-                store.updateSpace(s)
-                id = s.id
-            } else {
-                id = store.createSpace(title: title, emoji: icon.emoji, symbol: icon.symbol, iconImage: icon.image, theme: theme).id
-            }
+            let id = store.createSpace(title: title, emoji: icon.emoji, symbol: icon.symbol, iconImage: icon.image, theme: theme).id
             switch profile {
             case .existing(let p): store.setProfile(p, forSpace: id)
             case .new: store.setProfile(store.createProfile(name: newName).id, forSpace: id)
             }
             store.setSearchEngine(searchEngine, forSpace: id)
             if let panel { window.endSheet(panel) }
-            if space == nil { created?(id) }
-        }, onCancel: { [weak panel] in if let panel { window.endSheet(panel) } }, onPreview: { theme in
-            // A new space has nothing to draw on yet; the sheet's own preview shows it.
-            if let sid = space?.id { store.previewTheme(theme, forSpace: sid) }
-        })
+            created?(id)
+        }, onCancel: { [weak panel] in if let panel { window.endSheet(panel) } })
         panel.contentView = NSHostingView(rootView: view)
         spaceEditor = panel
-        CraLog.note("space editor opens: \(space == nil ? "a new space" : "an existing space")")
-        window.beginSheet(panel) { [weak self] _ in
-            // Closed without Save (Cancel, Escape, cra://dismiss): the stored theme comes back.
-            // Save already wrote it, so this does nothing then.
-            if let sid = space?.id { store.endThemePreview(forSpace: sid, keep: false) }
-            self?.spaceEditor = nil
-        }
+        CraLog.note("space editor opens: a new space")
+        window.beginSheet(panel) { [weak self] _ in self?.spaceEditor = nil }
     }
 
     /// Dia-style import window (UI/Onboarding): browser, spaces, extensions, progress.

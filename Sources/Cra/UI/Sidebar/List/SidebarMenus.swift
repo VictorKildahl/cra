@@ -578,34 +578,10 @@ enum SidebarMenus {
 
     // MARK: The list
 
-    static func spaceList(_ list: SpaceListView) -> NSMenu {
-        let store = list.store, actions = list.actions
-        let space = list.spaceID
-        let menu = menu()
-        // Arc's sidebar menu starts with the space's look, as the header's does (#170).
-        if let s = store.space(space) {
-            if let header = list.header, !store.hidesSpaceHeader(space) {
-                add(menu, "Change Space Icon…") { [weak header] in if let header { actions.changeSpaceIcon(s, header) } }
-                add(menu, "Rename Space…") { [weak header] in header?.beginRename() }
-            }
-            add(menu, "Edit Theme Color…") { actions.editSpaceTheme(s) }
-            menu.addItem(.separator())
-        }
-        add(menu, action: "newTab", "New Tab") { actions.openCommandBar(.newTab) }
-        add(menu, action: "newFolder") { actions.performAction("newFolder") }
-        let liveFolders = submenu(menu, "Live Folders")
-        addLiveFolderPlugins(to: liveFolders, space: space, store: store, window: list.window)
-        menu.addItem(.separator())
-        if let s = store.space(space), !store.children(of: s.todayContainerID).isEmpty {
-            add(menu, action: "clearToday") { store.clearToday(space, playing: list.ui.audibleTabIDs) }
-        }
-        if let s = store.space(space) {
-            add(menu, action: "editSpace") { actions.editSpace(s) }
-        }
-        // With the header hidden (one space), its menu items live here.
-        if store.hidesSpaceHeader(space) {
-            add(menu, "Show Space Header") { store.settings.showSpaceHeaderOnSingleSpace = true }
-        }
-        return menu
+    /// A right-click on the list's empty part opens the header's menu, row for row, as in Arc 1.176.0 (captured
+    /// 30 Nov 2026); its Rename Space… opens Arc's dialog rather than the header's field. With one space and the
+    /// header hidden it is the header's menu still, offering Show Space Header (SpaceMenuLayout).
+    static func spaceList(_ list: SpaceListView) -> NSMenu? {
+        list.header?.makeSpaceMenu(renamesInPlace: false)
     }
 }

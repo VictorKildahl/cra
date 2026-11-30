@@ -4026,6 +4026,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 // tick=1: its checkbox ticked first ("Always allow", "Never show me this again", #785).
                 if dict["tick"] == "1" { dialog.isSuppressed = true }
+                // input=<text>: typed into its field first, in place of what it held (Rename Space…).
+                if let text = dict["input"] { dialog.input = text }
                 let copied = MainWindowController.probeClipboard { dialog.select(index) }
                 CraLog.note("dialog \(dialog.title) answered \(button): \(copied)")
                 return
@@ -4045,6 +4047,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // showing that page, without the command bar's keys (#412).
             if let url = dict["incognitoWindow"] {
                 openLink(url, in: .incognito, space: nil, fromIncognito: false)
+                return
+            }
+            // dialogField=<label>: the open dialog's title, its field's text and whether all of it is selected (Rename Space…).
+            if let label = dict["dialogField"] {
+                guard let dialog = AppDialog.presented, dialog.isShowing else { CraLog.note("dialog field \(label): no dialog"); return }
+                CraLog.note("dialog field \(label): \(dialog.debugField)")
+                return
+            }
+            // listMenu=<label>[&run=<row>]: the open space's menu from its list's empty part, see testListMenu.
+            if let label = dict["listMenu"] {
+                main.testListMenu(label: label, run: dict["run"])
                 return
             }
             // spaceMenu=<label>[&window=incognito]: the open space's header menu in the window in use,
@@ -4348,7 +4361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "closeSplitPane", "separateFromSplit", "flipSplitOrientation", "expandSplitPane":
             return store.selectedTabID.flatMap { store.splitContaining($0) } != nil
         case "addSplitView": return store.selectedTabID != nil
-        case "editSpace", "deleteSpace", "nextSpace", "previousSpace", "manageSpaces", "changeProfile": return !main.isStandalone
+        case "editTheme", "renameSpace", "deleteSpace", "nextSpace", "previousSpace", "manageSpaces", "changeProfile": return !main.isStandalone
         // A Blank Window has no favorites or pinned section to put a tab in (Arc).
         case "favoriteTab", "newFolder", "resetTab": return !main.isBlank
         case let id? where LiveFolderPluginStore.shared.entry(forCommand: id) != nil: return !main.isStandalone
@@ -4856,7 +4869,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard !main.isIncognito,
                   let doc = store.settings.newDocumentApp(profileID: store.profileID(space: main.focusedSpaceID)) else { break }
             _ = store.createTab(url: doc.url, select: true, window: main.windowID)
-        case "editSpace": if !main.isStandalone { main.showSpaceEditor(space: store.focusedSpace) }
+        // From the menu bar or the command bar the theme editor grows from its middle, not from where the click was.
+        case "editTheme": if !main.isStandalone { main.showSpaceStyleEditor(space: store.focusedSpace, click: nil) }
+        case "renameSpace": if !main.isStandalone { main.showRenameSpaceDialog(space: store.focusedSpace) }
         case "changeProfile": if !main.isStandalone { main.showChangeProfileDialog(forSpace: store.focusedSpace.id) }
         case "deleteSpace": if !main.isStandalone { confirmDeleteSpace(store.focusedSpace) }
         case "manageSpaces": if !main.isStandalone { main.showManageSpaces() }

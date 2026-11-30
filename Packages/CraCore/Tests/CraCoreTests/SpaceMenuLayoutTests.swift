@@ -32,6 +32,21 @@ struct SpaceMenuLayoutTests {
         }
     }
 
+    /// Arc 1.176.0 opens the header's menu from the sidebar's empty part too (captured 30 Nov 2026). With one
+    /// space and its header hidden that is the only way to it: Show Space Header takes Hide Space Header's place,
+    /// and Change Space Icon… goes, with no icon on screen for its popover to point at. Rename Space… stays: from
+    /// there it opens a dialog, which needs no header.
+    @Test func hiddenHeaderMenuOffersTheHeaderBack() {
+        #expect(SpaceMenuLayout.sections(spaceCount: 1, headerHidden: true) == [
+            [.rename, .editTheme, .setProfile, .searchEngine],
+            [.newFolder, .liveFolders],
+            [.export],
+            [.manageSpaces, .showSpaceHeader],
+            [.delete],
+        ])
+        #expect(SpaceMenuLayout.sections(spaceCount: 1, headerHidden: false) == SpaceMenuLayout.sections(spaceCount: 1))
+    }
+
     /// From the dock on another space, Edit Theme Color…, Rename Space… and New Folder open that
     /// space first; Change Space Icon… points at the icon and the open space stays open.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/339"))

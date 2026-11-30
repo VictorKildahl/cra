@@ -952,7 +952,7 @@
 #471   Packages/CraCore/Tests/CraCoreTests/SpacesMenuCompositionTests.swift::navigationContainsEveryRealSpaceInOrder  8685c1bac8c8
 #471   Tests/Scenarios/spaces-menu-keys.scenario  e64b4304c942
 #471   Tests/Scenarios/spaces-menu-long-name.scenario  ed10d7719926
-#471   Tests/Scenarios/spaces-menu-rows.scenario  2f97a92f3d0c
+#471   Tests/Scenarios/spaces-menu-rows.scenario  e2e409a60bb3
 #472   Tests/Scenarios/space-switch-chrome-hidden.scenario  b643853d7bba
 #476   Tests/Scenarios/engine-host-closes-profile-stays.scenario  1ad6493ef44f
 #478   Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theDarkHueIsTheSmallHandle  8643a1494974
