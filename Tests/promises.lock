@@ -2058,8 +2058,10 @@
 #925   Tests/PolicyTests.swift::sidebarShiftWheel  6da9bcabfa26
 #926   Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedTextSearchesForIt  6435defc3b6d
 #926   Tests/Scenarios/drop-text-search.scenario  562d6e4cfee8
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::segmentsIsSolidWithTheLogosOverlaps  fc9442196a6e
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theBorderRoundTheCIsDrawnByMacOS  80dc0f903180
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theBorderStandsOutOnSandAndGrey  dfd808d44070
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theCIsTheOldSizeInASolidWhiteBorder  c24bc12f4fa5
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconGridTests.swift::theOriginalTileIsGiladsOnTheGrid  9d0995a125bd
 #938   Packages/CraCore/Tests/CraCoreTests/ExtensionCopyRemovalsTests.swift::emptyEntryAfterLoadingMeansRemoval  05bc174a88cc
 #938   Tests/ExtensionStoreMigrationTests.swift::removedCopyWithEmptyEntry  cbc54150c851
