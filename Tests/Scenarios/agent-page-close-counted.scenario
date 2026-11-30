@@ -1,0 +1,17 @@
+# promise: #984
+# A page nobody sees (an agent's windowless tab from MCP, an Easel's live page, Instant Links' search) is
+# closed and let go by its owner in the same moment. The engine deletes the page a turn later, and its
+# observer reached a page object already gone, so the engine went on counting the page as open: every
+# agent tab_close left liveBrowsers one higher, and mcp_extended.py's waits for the count to come back
+# never ended. CEF counted a page gone when it closed, whoever still held it. Here the count drops by
+# the one page, for a plain page and for one with a beforeunload handler (its unload runs first).
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=file://${FIXTURES}/Pages/page.html?n=user
+expect-log loaded file:
+# Cra makes a spare page 1 s after the last page (SparePages); let it be made before counting.
+wait 3
+cra://debug?agentPageClose=plain&url=file://${FIXTURES}/Pages/page.html?n=agent
+expect-log Cra agent page plain: loaded=1 open=[0-9]+ after=[0-9]+ gone=1
+cra://debug?agentPageClose=unload&url=file://${FIXTURES}/Pages/page.html?n=agent-unload%26beforeunload=1
+expect-log Cra agent page unload: loaded=1 open=[0-9]+ after=[0-9]+ gone=1

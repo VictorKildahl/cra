@@ -4088,6 +4088,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                                     x: Double(dict["x"] ?? "") ?? 0.5, y: Double(dict["y"] ?? "") ?? 0.5)
                 return
             }
+            // agentPageClose=<label>&url=<address>: a page nobody sees (MCP's windowless tab, an Easel's live page,
+            // Instant Links' search) opened, loaded, then closed and let go at once, as their owners do; 6 s later
+            // (past the engine's 5 s give-up on a page's unload) whether the engine counts it gone (#984).
+            if let label = dict["agentPageClose"], let url = dict["url"] {
+                var page: CraBrowser? = CraBrowser(agentURL: url, profilePath: nil)
+                func poll(_ tries: Int) {
+                    guard let p = page else { return }
+                    let loaded = p.isCreated && p.hasCommittedLoad && !p.isLoading
+                    guard loaded || tries >= 100 else {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { poll(tries + 1) }
+                        return
+                    }
+                    let open = CraCEFRuntime.liveBrowserCount()
+                    p.close()
+                    page = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                        let after = CraCEFRuntime.liveBrowserCount()
+                        NSLog("Cra agent page %@: loaded=%d open=%ld after=%ld gone=%d", label, loaded, open, after, after == open - 1)
+                    }
+                }
+                poll(0)
+                return
+            }
             if dict["windows"] != nil {
                 for w in NSApp.windows {
                     let line = "Cra windows: \(w.windowController.map { String(describing: type(of: $0)) } ?? "-") '\(w.title)' frame=\(NSStringFromRect(w.frame)) parent=\(w.parent.map { NSStringFromRect($0.frame) } ?? "-") visible=\(w.isVisible) key=\(w.isKeyWindow) mask=\(w.styleMask.rawValue) class=\(NSStringFromClass(type(of: w))) children=\(w.childWindows?.count ?? 0) contentView=\(w.contentView.map { NSStringFromClass(type(of: $0)) } ?? "-")"
