@@ -789,6 +789,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         pagesShownForSpace = focusedSpaceID
         if overlay.findVisible { syncAskOnPage() } else { askOnPage.service.refresh() }
+        // Chrome keeps an extension's side panel opened for one tab to that tab: it hides when
+        // another tab comes to the front and comes back with its tab.
+        sidePanel.followSelectedTab()
         shell.layoutContentChildren()
         // After browsers.show: the bar finds on the page now in front (showFindBar does). Typing stays with the page.
         if findReturns { showFindBar(focus: false) }
@@ -6824,7 +6827,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         isPutAway = true
         TidyDownloadsService.shared.cancel(window: windowID)
         dismissTransientUI()
-        sidePanel.hide()
+        sidePanel.closeAll()
         for p in peeks { p.closeWindow() }
         browsers.closeAll()
         guard let window else { return }
@@ -6882,7 +6885,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         isTornDown = true
         endOffScreenWait()
         dismissTransientUI()
-        sidePanel.hide()
+        sidePanel.closeAll()
         for p in peeks { p.closeWindow() }
         // A page another window shows behind its blurred stand-in moves there with its history
         // and state; closed with this window, that window loaded it again from scratch.

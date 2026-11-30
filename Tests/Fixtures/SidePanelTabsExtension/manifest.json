@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Side Panel Tabs Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: like Claude in Chrome, its toolbar button opens a side panel for the tab it was clicked in, and the panel says which tab chrome.tabs.query and tabs.onActivated name as the user's.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4vofmz18DJ1l2uvlqeYpLX3RjSbE9ka8GaPb6jCQJ/nzpkfTgKWubGbGRS7BhQFEQ4txi3ix0hvoiopOGN0//AE5yZxECFrwZjy/Du5kMsKijUlhjDmqUgNlx6K8T5FPVy62nGgtil0jUz4KsfxVbe00TvkkhsG6B2oc8vLxw9xPLbxFhIWlzIkOcmirOzsjGtq8ZBT4MxHQfsVTbSayyHcrNJBuZjtoW/jXGFucKBIlSfX2OsWTlzkNIazqioYr9yBB9IjlQM2kL3NHwTOPeh6UIxwaeH8EiehAtp1dPteQ2cAhhcvB8TsrEAT3hz+zfBfDc0YExxdfWJWJVUBD9QIDAQAB",
+  "permissions": ["sidePanel", "tabs"],
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_title": "Cra Side Panel Tabs Fixture" }
+}
