@@ -16,4 +16,15 @@ struct PageFirstClickTests {
         #expect(PageFirstClick.reachesPage(craIsActive: true, clickedAt: 105, activatedAt: nil, chromiumAnswer: true))
         #expect(!PageFirstClick.reachesPage(craIsActive: true, clickedAt: 105, activatedAt: 100, chromiumAnswer: false))
     }
+
+    /// A sidebar tab clicked while another app is in front: Arc 1.17x (offline copy, real clicks, 30 Nov 2026, Finder in
+    /// front) only came forward, 6 clicks out of 6, and switched on the next click. Cra switched on most such clicks
+    /// and not on others, as macOS made Cra active before or after handing the click over (#1015).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1015")) func aSidebarRowIgnoresTheClickThatBroughtCraForward() {
+        #expect(PageFirstClick.broughtCraForward(craIsActive: false, clickedAt: 100, activatedAt: nil), "still in the background")
+        #expect(PageFirstClick.broughtCraForward(craIsActive: true, clickedAt: 100.00, activatedAt: 100.01), "activated by it")
+        #expect(PageFirstClick.broughtCraForward(craIsActive: true, clickedAt: 100.03, activatedAt: 100.00), "within the slack")
+        #expect(!PageFirstClick.broughtCraForward(craIsActive: true, clickedAt: 105, activatedAt: 100), "the next click switches")
+        #expect(!PageFirstClick.broughtCraForward(craIsActive: true, clickedAt: 105, activatedAt: nil))
+    }
 }

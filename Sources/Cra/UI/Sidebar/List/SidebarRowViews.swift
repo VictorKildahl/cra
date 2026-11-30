@@ -803,6 +803,12 @@ class SidebarRowView: NSView {
     override func mouseDown(with event: NSEvent) {
         // A pinned tab's Previews card goes at once, as a favorite's does.
         FavoritePreviewCard.shared.cancel(self)
+        // The click that brought Cra forward from behind another app only does that, as Arc's does (#1015). macOS made
+        // Cra active before or after handing it over, so it switched the tab on most such clicks and not on others.
+        if event.type == .leftMouseDown, PageFirstClickPatch.broughtCraForward(event) {
+            press = nil
+            return
+        }
         let point = convert(event.locationInWindow, from: nil)
         press = (event, point)
         if SidebarRowPress.pushesIn(pressRow, clickCount: event.clickCount) { push(in: true) }

@@ -2209,6 +2209,8 @@
 #1008  Tests/DockedWindowAccessibilityTests.swift::unseenWindowIsNoWindowManagersWindow  9776f8f447a7
 #1008  Tests/Scenarios/devtools-hidden-window-ax.scenario  4a7c074dc975
 #1009  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::adGuardInstalledGetsItsManifestWithoutAnImport  bd457ae2e17a
+#1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::aSidebarRowIgnoresTheClickThatBroughtCraForward  83113951cf39
+#1015  Tests/Scenarios/sidebar-row-click-behind.scenario  90e1844374ab
 #1016  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::onlyTheChromiumEngineDrawsTheTintAroundImages  9ae380d1c9b1
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
