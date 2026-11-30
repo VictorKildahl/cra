@@ -146,10 +146,10 @@ private final class SpaceManagerCard: NSView {
     private let symbol = NSImageView()
     private let title = NSTextField.sidebarLabel(size: 13, weight: .semibold)
     private let list: SpaceListView
-    private lazy var brush = SidebarGlyphButton(symbol: "paintbrush.pointed.fill", size: 26, iconSize: 13, help: "Edit Theme Color",
-                                                colors: colors) { [weak self] in
+    private lazy var brush: SidebarGlyphButton = SidebarGlyphButton(symbol: "paintbrush.pointed.fill", size: 26, iconSize: 13,
+                                                                    help: "Edit Theme Color", colors: colors) { [weak self] in
         guard let self, let s = self.store.space(self.spaceID) else { return }
-        self.actions.editSpaceThemeBeside(s, self)
+        self.actions.editSpaceThemeBeside(s, self, self.brush)
     }
     /// Dragging it carries the card along the row; where it is let go is the space's new place.
     private let move = SpaceMoveHandle()
