@@ -2,8 +2,13 @@ import Foundation
 
 /// Remove in chrome://extensions for an extension Cra loads from a folder in Extensions/ (an import
 /// from Arc, Dia or Chrome, or Add Unpacked Extension…). Chromium loads those with --load-extension
-/// (location 8, COMMAND_LINE). Uninstalling clears the profile's settings entry but leaves the
-/// folder on disk. A reload, a switch or a Web Store install over the copy keeps a populated entry.
+/// (location 8, COMMAND_LINE), and its uninstall only clears the extension's entry in the
+/// profile's extensions.settings; the next launch loaded the folder again, so such an extension
+/// could be turned off (Chromium keeps that switch) but not removed. A copy a profile loaded this
+/// session whose entry has left that profile's live settings, or is left as an empty dictionary
+/// (as after removing an unpacked copy kept after a Web Store refusal, #938), was removed there: it
+/// stops loading in that profile. A reload, a switch or an install over it (the Web Store's, #203)
+/// keeps a populated entry.
 public struct ExtensionCopyRemovals: Sendable {
     /// Location 8 in Chromium's extensions.settings: --load-extension.
     public static let commandLineLocation = 8
