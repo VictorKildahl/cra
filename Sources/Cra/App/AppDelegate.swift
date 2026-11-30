@@ -2860,6 +2860,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 for _ in 0..<abs(n) { bar.moveSelection(by: n < 0 ? -1 : 1) }
                 return
             }
+            // commandBarHold=1: the command bar's requests for search suggestions wait for commandBarAnswer; nothing goes
+            // to the search engine.
+            if dict["commandBarHold"] != nil { SearchSuggestions.debugHeld = true; return }
+            // commandBarAnswer=<a>,<b>,…[&for=<text>]: the held request for what is typed (or for <text>) gets that
+            // answer now, as a late one from the network.
+            if let answer = dict["commandBarAnswer"] {
+                let delivered = main.commandBar.debugSearchAnswer(answer.split(separator: ",").map(String.init), for: dict["for"])
+                CraLog.note("command bar answer for \(dict["for"] ?? main.commandBar.query): \(delivered ? "in" : "none waiting")")
+                return
+            }
             if let label = dict["commandBarShown"] {
                 CraLog.note("command bar shown \(label): \(main.debugCommandBarShown)")
                 return
@@ -2868,6 +2878,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // key equivalents first). A debug readout, so the browser window isn't raised over the bar first.
             if dict["commandBarDeleteKey"] != nil {
                 main.debugCommandBarKey(characters: "\u{7f}", keyCode: 51, modifiers: [.command, .option])
+                return
+            }
+            // commandBarDeleteRow=<text>: the ✕ on the open bar's row whose address holds <text>, as its click calls it
+            // (no window server); "command bar deleted <text>: yes|no".
+            if let text = dict["commandBarDeleteRow"] {
+                let bar = main.commandBar
+                let i = bar.result.items.firstIndex { $0.url?.contains(text) == true }
+                CraLog.note("command bar deleted \(text): \(i.map { bar.delete(row: $0) } == true ? "yes" : "no")")
                 return
             }
             // commandBarDelete=<text> (#779): the open bar's row whose address holds <text> selected, then "command bar

@@ -1,0 +1,66 @@
+# Typed "herbaty", the user saw "herbaty czas" among the search engine's suggestions (the bar holds the previous
+# keystroke's while the new answer loads), pressed ↓ towards it, and the engine's answer for "herbaty" came in without
+# it: the bar listed again, the selection went back to the top row and "herbaty czas" was gone (30 Nov 2026). Once the
+# arrows move the selection, a late answer changes no row (CraCore CommandBarRelist), as in Chrome's omnibox and
+# Firefox's address bar; the next keystroke lists afresh, and an answer for older text never shows.
+# The engine is never asked: commandBarHold keeps each request waiting for commandBarAnswer, and no host resolves, so
+# Return's search goes nowhere either.
+arg --host-resolver-rules=MAP * ~NOTFOUND
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": true}
+wait 2
+cra://debug?commandBarHold=1
+cra://commandbar?query=herbat
+wait 1
+cra://debug?commandBarAnswer=herbaty,herbaty%20owocowe,herbaty%20sklep,herbaty%20czas
+expect-log command bar answer for herbat: in
+wait 1
+# "y": the answer for "herbaty" is out; "herbat"'s holds the bar.
+cra://commandbar?query=herbaty
+wait 1
+cra://debug?commandBarRows=typed
+expect-log Cra command bar rows typed: open=1 mode=newTab selected=0 \S+ \| \S+owocowe\S* \| \S+sklep\S* \| \S+czas\S*( |$)
+# One ↓, heading for "herbaty czas" two rows below.
+cra://debug?commandBarMove=1
+wait 1
+cra://debug?commandBarRows=arrowed
+expect-log Cra command bar rows arrowed: open=1 mode=newTab selected=1 \S+ \| \S+owocowe\S* \| \S+sklep\S* \| \S+czas\S*( |$)
+# The late answer, without "herbaty czas": every row stays where it is.
+cra://debug?commandBarAnswer=herbaty%20zielone,herbaty%20sklep,herbaty%20owocowe
+expect-log command bar answer for herbaty: in
+wait 1
+cra://debug?commandBarRows=late
+expect-log Cra command bar rows late: open=1 mode=newTab selected=1 \S+ \| \S+owocowe\S* \| \S+sklep\S* \| \S+czas\S*( |$)
+reject-log Cra command bar rows late: .*zielone
+# ↓ ↓ and Return: "herbaty czas" is searched.
+cra://debug?commandBarMove=2
+wait 1
+cra://debug?commandBarRows=picked
+expect-log Cra command bar rows picked: open=1 mode=newTab selected=3
+cra://debug?commandBarReturn=czas
+expect-log command bar return czas: pressed
+wait 1
+cra://debug?selectedTab=czas
+expect-log selected tab czas: \S*herbaty(%20|\+)czas
+# Another keystroke lists afresh, and the answer for the text before it never shows.
+cra://commandbar?query=herbaty
+wait 1
+cra://debug?commandBarAnswer=herbaty%20zielone,herbaty%20owocowe
+expect-log command bar answer for herbaty: in
+wait 1
+cra://debug?commandBarMove=1
+wait 1
+cra://commandbar?query=herbaty%20z
+wait 1
+cra://debug?commandBarRows=unfrozen
+expect-log Cra command bar rows unfrozen: open=1 mode=newTab selected=0 \S+ \| \S+zielone
+cra://commandbar?query=herbaty%20zi
+wait 1
+cra://debug?commandBarAnswer=herbaty%20zapach&for=herbaty%20z
+expect-log command bar answer for herbaty z: in
+wait 1
+cra://debug?commandBarAnswer=herbaty%20zimowe&for=herbaty%20zi
+expect-log command bar answer for herbaty zi: in
+wait 1
+cra://debug?commandBarRows=newest
+expect-log Cra command bar rows newest: open=1 mode=newTab selected=0 .*zimowe
+reject-log Cra command bar rows (unfrozen|newest): .*zapach

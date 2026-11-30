@@ -437,6 +437,11 @@ final class SuggestionEngine {
         remote.fetch(query, engine: searchEngine, done: done)
     }
 
+    /// cra://debug?commandBarAnswer: the search engine's answer for `rawQuery` arrives now, to the request held for it.
+    func debugSearchAnswer(for rawQuery: String, texts: [String]) -> Bool {
+        remote.debugAnswer(rawQuery.trimmingCharacters(in: .whitespaces), texts: texts)
+    }
+
     /// Asks the bar's profile's Chromium history about `rawQuery` (#730); `done` runs when its answer is in,
     /// to list again. Not in an incognito window, which suggests nothing from the normal profile.
     func fetchHistory(for rawQuery: String, spaceShown: UUID? = nil, done: @escaping @MainActor () -> Void) {

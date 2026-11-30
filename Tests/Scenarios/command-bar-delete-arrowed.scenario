@@ -1,0 +1,25 @@
+# A row the arrows picked, deleted (its ✕; ⌥⌘⌫ deletes the selected one) while they hold the list
+# (command-bar-late-suggestions): only that page's row leaves, the others stay where they were, and the row that
+# moves into its place is selected (CraCore CommandBarRelist). The fixture's Chromium History has the two haystack
+# pages; nothing goes through the window server.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+profile ${FIXTURES}/HistoryProfile
+cra://open?url=${PAGE}?n=start
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://commandbar?query=haystack
+wait 2
+cra://debug?commandBarRows=before
+expect-log Cra command bar rows before: open=1 mode=newTab selected=0 \S+ \| \S*haystack-ancient\S* \| \S*haystack-recent\S*( |$)
+# ↓ onto haystack-ancient, then its ✕: haystack-recent moves into its place and is selected.
+cra://debug?commandBarMove=1
+wait 1
+cra://debug?commandBarRows=arrowed
+expect-log Cra command bar rows arrowed: open=1 mode=newTab selected=1 \S+ \| \S*haystack-ancient\S* \| \S*haystack-recent\S*( |$)
+cra://debug?commandBarDeleteRow=haystack-ancient
+expect-log command bar deleted haystack-ancient: yes
+wait 1
+cra://debug?commandBarRows=deleted
+expect-log Cra command bar rows deleted: open=1 mode=newTab selected=1 \S+ \| \S*haystack-recent\S*( |$)
+reject-log Cra command bar rows deleted: .*haystack-ancient
