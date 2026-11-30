@@ -3186,6 +3186,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("library shown \(label): \(main.sidebarUI.libraryPage?.rawValue ?? "closed")")
                 return
             }
+            // themeEditorShown=<label>: whether the theme editor (Edit Theme Color…) is open on the front window.
+            if let label = dict["themeEditorShown"] {
+                CraLog.note("theme editor shown \(label): \(main.window?.childWindows?.contains { $0 is StyleEditorPanel } == true ? "yes" : "no")")
+                return
+            }
             // commandBarRows=<label>: the open command bar's rows, top to bottom, each as kind:address
             // (the title when it has none), so a scenario reads which tabs ⌘T found (#307), with its
             // mode and the selected row (#379, #382). An open Little Window's or Peek's bar gets a line
@@ -4352,6 +4357,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // glyphs=<View[,n]>: the sidebar glyph buttons in that view (as `snapshot` finds it), each as
             // its symbol and tip: a live folder's key or warning (#521). press=1 then clicks the first.
+            // click=1 clicks the first at its middle through the event queue, as clickAt's click, so the
+            // app's mouse-down monitors see it as well (a Spaces card's brush with its theme editor open).
             if let spec = dict["glyphs"] {
                 var buttons: [SidebarGlyphButton] = []
                 func walk(_ v: NSView) {
@@ -4361,6 +4368,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if let view = ViewSnapshot.find(spec, in: main.window) { walk(view) }
                 CraLog.note("Cra glyphs \(spec): \(buttons.map(\.debugReadout).joined(separator: " | "))")
                 if dict["press"] == "1" { buttons.first?.action() }
+                if dict["click"] == "1", let b = buttons.first, let w = b.window {
+                    let r = b.convert(b.bounds, to: nil)
+                    TestGesture.click(at: NSPoint(x: r.midX, y: r.midY), in: w)
+                }
                 return
             }
             // What the command bar would list for the text (rows, the Tab scope, the search), without opening it.
