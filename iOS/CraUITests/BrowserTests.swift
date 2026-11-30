@@ -124,10 +124,13 @@ class BrowserTestCase: XCTestCase {
             XCTAssertTrue(sheet.frame.insetBy(dx: -40, dy: -40).intersects(button.frame),
                           "the share popover is attached to its source button")
         }
-        // Phone sheets also expose a dismiss region; only a Popover owns an outside tap.
-        let popover = app.popovers.containing(.other, identifier: "ActivityListView").firstMatch
+        // Phone sheets also expose a dismiss region; only a Popover owns an outside tap. On iOS 27 the iPhone's share
+        // sheet is a popover too (a floating card with no close button that ignores a drag), and its
+        // `ActivityListView` sits outside the popover's subtree, so the popover is found by itself. The tap keeps
+        // clear of the status bar, which doesn't pass it on to the popover's dismiss region.
+        let popover = app.popovers.firstMatch
         if popover.exists && !sheet.frame.isEmpty {
-            let bounds = window.frame.insetBy(dx: 20, dy: 40)
+            let bounds = window.frame.insetBy(dx: 20, dy: 120)
             let points = [CGPoint(x: bounds.midX, y: bounds.minY), CGPoint(x: bounds.midX, y: bounds.maxY),
                           CGPoint(x: bounds.minX, y: bounds.midY), CGPoint(x: bounds.maxX, y: bounds.midY)]
             guard let outside = points.first(where: { !sheet.frame.contains($0) }) else {
