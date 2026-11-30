@@ -2068,6 +2068,7 @@
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theBorderStandsOutOnSandAndGrey  dfd808d44070
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theCIsTheOldSizeInASolidWhiteBorder  c24bc12f4fa5
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconGridTests.swift::theOriginalTileIsGiladsOnTheGrid  9d0995a125bd
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconGridTests.swift::theTilesAreTheIconsAsMacOSDrawsThem  9fbeec1864dc
 #938   Packages/CraCore/Tests/CraCoreTests/ExtensionCopyRemovalsTests.swift::emptyEntryAfterLoadingMeansRemoval  05bc174a88cc
 #938   Tests/ExtensionStoreMigrationTests.swift::removedCopyWithEmptyEntry  cbc54150c851
 #939   Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::aPinchZoomsAPageThatForbidsIt  693ff765019b
