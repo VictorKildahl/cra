@@ -54,15 +54,16 @@ extension MainWindowController {
     }
 
     /// Edit Theme Color…: Arc's editor in a panel against the sidebar's edge at the window's top.
-    func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil) {
-        showSpaceStyleEditor(space: space, beside: anchor, click: StyleEditorPanel.clickPoint())
+    func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, opener: NSView? = nil) {
+        showSpaceStyleEditor(space: space, beside: anchor, opener: opener, click: StyleEditorPanel.clickPoint())
     }
 
     /// Every change shows in the space at once but is written only when the editor closes, as in
     /// Arc (offline Arc 1.171: StorableSidebar.json changed on Escape, not on the swatch press).
     /// It grows and fades in from where it was opened, the page behind it blurred under its card (#942): from the
     /// height of the click on screen, or the middle of the card when opened with the keyboard.
-    func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, click: NSPoint?) {
+    /// A click on `opener`, the button that opened it, only closes it again.
+    func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, opener: NSView? = nil, click: NSPoint?) {
         guard let window else { return }
         if let open = window.childWindows?.first(where: { $0 is StyleEditorPanel }) { open.close() }
         let store = self.store, id = space.id
@@ -77,7 +78,7 @@ extension MainWindowController {
         let x = (anchor.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)).maxX } }
             ?? window.frame.minX + (shell.sidebarVisible ? shell.sidebarWidth : 0)).rounded()
         let frame = NSRect(x: x, y: window.frame.maxY - size.height, width: size.width, height: size.height)
-        let panel = StyleEditorPanel(contentRect: frame) {
+        let panel = StyleEditorPanel(contentRect: frame, opener: opener) {
             store.endThemePreview(forSpace: id, keep: true)
         }
         // The card is see-through now, so its shadow is drawn only outside it.
@@ -224,15 +225,19 @@ final class StyleEditorRevealView: NSView {
 
 /// The theme editor's window: borderless and see-through around its card. Escape, a click anywhere
 /// else in the app, the app going to the background or the browser window closing closes it and
-/// keeps the change, as Arc's editor does.
+/// keeps the change, as Arc's editor does. A click on the button that opened it only closes it
+/// (ThemeEditorClick).
 final class StyleEditorPanel: NSPanel {
     private var monitor: Any?
     private var resignObserver: Any?
     private var parentObserver: Any?
     private var onClose: (() -> Void)?
+    /// The button that opened it (a Spaces page card's brush); nil for a menu row or a command.
+    private weak var opener: NSView?
 
-    init(contentRect: NSRect, onClose: @escaping () -> Void) {
+    init(contentRect: NSRect, opener: NSView? = nil, onClose: @escaping () -> Void) {
         self.onClose = onClose
+        self.opener = opener
         super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
@@ -246,8 +251,25 @@ final class StyleEditorPanel: NSPanel {
                 self.close()
                 return nil
             }
-            if e.window !== self { self.close() }
-            return e
+            // On the shown part of the brush only: the cards scroll, and one scrolled under the rail is not clicked.
+            let onOpener = self.opener?.shows(e) ?? false
+            switch ThemeEditorClick.outcome(inEditor: e.window === self, onOpener: onOpener, leftButton: e.type == .leftMouseDown) {
+            case .keep:
+                return e
+            case .close:
+                self.close()
+                return e
+            case .closeOnly:
+                self.close()
+                // The button acts on mouse-up: eat that one too, or it opens the editor again.
+                var up: Any?
+                up = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { _ in
+                    if let m = up { NSEvent.removeMonitor(m) }
+                    up = nil
+                    return nil
+                }
+                return nil
+            }
         }
         resignObserver = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil,
                                                                 queue: .main) { [weak self] _ in
