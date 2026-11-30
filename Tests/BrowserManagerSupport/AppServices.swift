@@ -146,7 +146,13 @@ enum TestRoot { case today }
     func rootContainer(of: UUID) -> TestRoot? { nil }
     /// The slot below a link's source tab (#532); CraCore's LinkTabPlacementTests pin where it is.
     struct LinkSlot { let parent: UUID; let index: Int }
-    func linkTabSlot(below source: UUID, afterEarlierLinks: Bool) -> LinkSlot? { nil }
+    /// The slots asked for, in order, each answered with `linkSlot` (nil: where new tabs go).
+    var linkSlotRequests: [(source: UUID, afterEarlierLinks: Bool)] = []
+    var linkSlot: LinkSlot?
+    func linkTabSlot(below source: UUID, afterEarlierLinks: Bool) -> LinkSlot? {
+        linkSlotRequests.append((source, afterEarlierLinks))
+        return linkSlot
+    }
     func updateTab(_ id: UUID, url: String? = nil, title: String? = nil) {
         if let url { items[id]?.tab?.url = url }
         if let title { items[id]?.tab?.savedTitle = title }
@@ -193,6 +199,8 @@ enum TestRoot { case today }
         selectedTabPerSpace[sid] = id
         movedTabs.append((id, sid, true))
     }
+    /// Where each tab was created: the parent and index it was given (nil, nil: where new tabs go).
+    var createdAt: [UUID: (parent: UUID?, index: Int?)] = [:]
     @discardableResult
     func createTab(url: String, in space: UUID? = nil, select: Bool = false,
                    parent: UUID? = nil, index: Int? = nil, window: UUID? = nil, referrer: UUID? = nil) -> TestItem {
@@ -201,6 +209,7 @@ enum TestRoot { case today }
         let previous = selectedTabPerSpace[sid]
         let item = TestItem(id: UUID(), tab: TestTab(url: url, activeTabBeforeCreationID: previous))
         items[item.id] = item
+        createdAt[item.id] = (parent, index)
         itemSpaces[item.id] = sid
         if select {
             focusedSpace = sid

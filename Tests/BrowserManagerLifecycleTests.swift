@@ -281,6 +281,7 @@ enum BrowserManagerLifecycleTests {
         await protectedVideoCase()
         await widevineFailureCase()
         await backgroundTabToastCase()
+        backgroundTabsBelowCurrentCase()
         linkRouteCase()
         backgroundPageStartsHiddenCase()
         pageHistoryCase()
@@ -701,6 +702,57 @@ enum BrowserManagerLifecycleTests {
         expect(observer.backgroundTabs.count == 2, "a tab opened in front is no background tab")
         manager.browser(page, requestsNewTabWithURL: "cra://action/nextTab", inBackground: true)
         expect(observer.backgroundTabs.count == 2, "a cra:// link opens nothing, so nothing is said")
+        manager.closeAll()
+    }
+
+    // promise: #532
+    /// Settings ▸ Links ▸ "Open background tabs below the current tab" decides where a link's background tab goes,
+    /// read at each click, and off by default (Victor, 18 and 30 Nov 2026; PR #953 asked for Arc's on). Off, a
+    /// ⌘-click or middle click (Chromium's new page) goes where new tabs go, and Open Link in New Tab straight
+    /// under its page. On, both go below the page after the tabs it opened before. A tab opened in front
+    /// (⇧⌘-click) goes where new tabs go either way.
+    @MainActor
+    private static func backgroundTabsBelowCurrentCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let source = store.createTab(url: "https://example.test/source").id
+        manager.show(source, focus: false)
+        let page = manager.runtime(for: source)!.browser
+        let below = SidebarStore.LinkSlot(parent: UUID(), index: 3)
+        store.linkSlot = below
+        func opened(_ url: String) -> (parent: UUID?, index: Int?)? {
+            store.items.values.first { $0.tab?.url == url }.flatMap { store.createdAt[$0.id] }
+        }
+        expect(!store.settings.backgroundTabsBelowCurrent, "off by default, as Victor asked")
+
+        _ = manager.browser(page, popupHostForURL: "https://example.test/off-click", inBackground: true)
+        expect(store.linkSlotRequests.isEmpty && opened("https://example.test/off-click").map { $0.parent == nil && $0.index == nil } == true,
+               "off: a ⌘-clicked link's tab goes where new tabs go")
+        manager.browser(page, requestsNewTabWithURL: "https://example.test/off-menu", inBackground: true)
+        expect(store.linkSlotRequests.last.map { $0.source == source && !$0.afterEarlierLinks } == true,
+               "off: Open Link in New Tab goes straight under its page, as before #532")
+
+        store.settings.backgroundTabsBelowCurrent = true
+        store.linkSlotRequests = []
+        _ = manager.browser(page, popupHostForURL: "https://example.test/on-click", inBackground: true)
+        expect(store.linkSlotRequests.count == 1 && store.linkSlotRequests[0].source == source && store.linkSlotRequests[0].afterEarlierLinks,
+               "on: a ⌘-clicked link asks for the slot below its page, after the tabs it opened before")
+        expect(opened("https://example.test/on-click").map { $0.parent == below.parent && $0.index == below.index } == true,
+               "on: the ⌘-clicked link's tab is created in that slot")
+        manager.browser(page, requestsNewTabWithURL: "https://example.test/on-menu", inBackground: true)
+        expect(store.linkSlotRequests.last.map { $0.afterEarlierLinks } == true
+               && opened("https://example.test/on-menu").map { $0.parent == below.parent && $0.index == below.index } == true,
+               "on: Open Link in New Tab behind the page lines up after the earlier links too")
+
+        store.linkSlotRequests = []
+        _ = manager.browser(page, popupHostForURL: "https://example.test/front", inBackground: false)
+        expect(store.linkSlotRequests.isEmpty && opened("https://example.test/front").map { $0.parent == nil } == true,
+               "a tab opened in front goes where new tabs go, with the setting on too")
+
+        store.settings.backgroundTabsBelowCurrent = false
+        _ = manager.browser(page, popupHostForURL: "https://example.test/off-again", inBackground: true)
+        expect(store.linkSlotRequests.isEmpty && opened("https://example.test/off-again").map { $0.parent == nil } == true,
+               "turned off again, the next ⌘-click follows it")
         manager.closeAll()
     }
 
