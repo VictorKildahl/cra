@@ -2212,6 +2212,7 @@
 #1008  Tests/DockedWindowAccessibilityTests.swift::unseenWindowIsNoWindowManagersWindow  9776f8f447a7
 #1008  Tests/Scenarios/devtools-hidden-window-ax.scenario  4a7c074dc975
 #1009  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::adGuardInstalledGetsItsManifestWithoutAnImport  bd457ae2e17a
+#1010  Tests/Scenarios/canvas-undo-page-first.scenario  0f3f7e9eadad
 #1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::aSidebarRowIgnoresTheClickThatBroughtCraForward  83113951cf39
 #1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::switchingFromBehindIsASettingThatTakesEveryClick  da97c3d3b931
 #1015  Tests/Scenarios/sidebar-row-click-behind-setting.scenario  5576a140bd05

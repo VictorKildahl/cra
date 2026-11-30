@@ -128,8 +128,10 @@ enum TestGesture {
     /// page's own handlers and OnKeyEvent see it as they see a typed one (who gets a shortcut, #374).
     /// The page's view is found under `roots` (Chromium's own window when Chrome hosts the page), else
     /// it is `window`'s first responder (an embedded page that has the keyboard).
+    /// `throughApp`: through the application's sendEvent:, its key monitors first, as a typed key comes in to
+    /// a page in Cra's own window (⌘Z's undo close is decided there, #1010).
     static func pageKey(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags, in roots: [NSView], window: NSWindow?,
-                        fromKeyboard: Bool = false) {
+                        fromKeyboard: Bool = false, throughApp: Bool = false) {
         func isPage(_ v: NSView) -> Bool { NSStringFromClass(type(of: v)) == "RenderWidgetHostViewCocoa" }
         func pageView(_ v: NSView) -> NSView? { isPage(v) ? v : v.subviews.lazy.compactMap(pageView).first }
         let focused = (window?.firstResponder as? NSView).flatMap { isPage($0) ? $0 : nil }
@@ -142,7 +144,7 @@ enum TestGesture {
             guard let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
                                            windowNumber: target.windowNumber, context: nil, characters: characters,
                                            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode) else { return }
-            target.sendEvent(asTyped(e, fromKeyboard: fromKeyboard))
+            if throughApp { NSApp.sendEvent(asTyped(e, fromKeyboard: fromKeyboard)) } else { target.sendEvent(asTyped(e, fromKeyboard: fromKeyboard)) }
         }
     }
 

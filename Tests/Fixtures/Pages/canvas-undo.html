@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Canvas undo</title>
+<style>html, body { margin: 0; height: 100%; } canvas { display: block; width: 100%; height: 100%; background: #eef; outline: none; }</style>
+<canvas id="canvas" tabindex="0"></canvas>
+<script>
+  // A canvas app's own undo, as Figma, Excalidraw or tldraw have it: a focused canvas, not a text field, that
+  // takes ⌘Z for itself (preventDefault). ?plain leaves the press alone, as a page without an undo does.
+  // Each ⌘Z the page sees goes into its address as undos=<n>, where browserWindows reads it (GitHub #1010).
+  const query = new URLSearchParams(location.search);
+  const keeps = !query.has('plain');
+  let undos = 0;
+  addEventListener('keydown', e => {
+    if (!e.metaKey || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+    undos += 1;
+    if (keeps) e.preventDefault();
+    query.set('undos', undos);
+    history.replaceState(null, '', '?' + query);
+  });
+  document.getElementById('canvas').focus();
+</script>
