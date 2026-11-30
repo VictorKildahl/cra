@@ -61,4 +61,61 @@ struct KnownNativeHostsTests {
         #expect(KnownNativeHosts.manifests(linked: ["com.8bit.bitwarden.json"], exists: both).map(\.file) == ["com.1password.1password.json"])
         #expect(Set(KnownNativeHosts.manifests(linked: [], exists: both).map(\.file)) == ["com.1password.1password.json", "com.8bit.bitwarden.json"])
     }
+
+    static let home = "/Users/someone"
+    static let claudeHost = "/Users/someone/.claude/chrome/chrome-native-host"
+
+    /// Claude Code installs the host of the Claude in Chrome extension only into the browsers it knows (Chrome, Brave,
+    /// Arc, Edge, Chromium, Vivaldi, Opera), so with nothing imported the extension found no Claude Code. Its helper
+    /// is a script in the person's home folder, so Cra looks for it in the home folder it is given and writes the
+    /// manifest Claude Code writes for Chrome.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
+    func claudeCodeInstalledGetsItsManifestWithoutAnImport() throws {
+        let written = KnownNativeHosts.manifests(linked: [], exists: { $0 == Self.claudeHost }, localAgents: true, home: Self.home)
+        #expect(written.map(\.file) == ["com.anthropic.claude_code_browser_extension.json"])
+        let data = try #require(written.first?.data)
+        let manifest = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(manifest["name"] as? String == "com.anthropic.claude_code_browser_extension")
+        #expect(manifest["description"] as? String == "Claude Code Browser Extension Native Host")
+        #expect(manifest["path"] as? String == Self.claudeHost)
+        #expect(manifest["type"] as? String == "stdio")
+        #expect(manifest["allowed_origins"] as? [String] == ["chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/"])
+    }
+
+    /// The helper is looked for in the home folder given and no other; a Claude manifest already linked (from an
+    /// imported Chrome, or the person's own copy) stays.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
+    func claudeCodesHelperIsLookedForInThatHomeAndALinkedOneStays() {
+        let exists: (String) -> Bool = { $0 == Self.claudeHost }
+        #expect(KnownNativeHosts.manifests(linked: [], exists: exists, localAgents: true, home: "/Users/other").isEmpty)
+        #expect(KnownNativeHosts.manifests(linked: ["com.anthropic.claude_code_browser_extension.json"], exists: exists, localAgents: true, home: Self.home).isEmpty)
+    }
+
+    static let allThree: (String) -> Bool = { [helper, bitwardenProxy, claudeHost].contains($0) }
+
+    /// Claude Code drives the browser through the Claude in Chrome extension, so Cra writes its manifest only while
+    /// Settings ▸ Advanced ▸ Allow local agents to control Cra is on, the switch that keeps Cra's own agent access off
+    /// (docs/mcp.md). Off, which is the default, there is no Claude manifest; 1Password and Bitwarden need no setting.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
+    func claudeCodeOnlyWhileLocalAgentsAreAllowedPasswordManagersEitherWay() {
+        let passwordManagers: Set = ["com.1password.1password.json", "com.8bit.bitwarden.json"]
+        let off = KnownNativeHosts.manifests(linked: [], exists: Self.allThree, localAgents: false, home: Self.home)
+        #expect(Set(off.map(\.file)) == passwordManagers)
+        let byDefault = KnownNativeHosts.manifests(linked: [], exists: Self.allThree, home: Self.home)
+        #expect(Set(byDefault.map(\.file)) == passwordManagers)
+        let on = KnownNativeHosts.manifests(linked: [], exists: Self.allThree, localAgents: true, home: Self.home)
+        #expect(Set(on.map(\.file)) == passwordManagers.union(["com.anthropic.claude_code_browser_extension.json"]))
+        #expect(KnownNativeHosts.claudeCode.needsLocalAgents)
+        #expect(!KnownNativeHosts.onePassword.needsLocalAgents && !KnownNativeHosts.bitwarden.needsLocalAgents)
+    }
+
+    /// A manifest already in Cra's folder, linked from an imported browser or the person's own file, is never written
+    /// over, with the setting on or off: Claude Code's, 1Password's and Bitwarden's alike.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
+    func aLinkedManifestStaysWithLocalAgentsOnOrOff() {
+        let linked: Set = ["com.anthropic.claude_code_browser_extension.json", "com.1password.1password.json", "com.8bit.bitwarden.json"]
+        for localAgents in [false, true] {
+            #expect(KnownNativeHosts.manifests(linked: linked, exists: Self.allThree, localAgents: localAgents, home: Self.home).isEmpty)
+        }
+    }
 }

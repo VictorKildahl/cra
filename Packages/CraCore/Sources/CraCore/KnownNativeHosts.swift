@@ -11,9 +11,13 @@ public enum KnownNativeHosts {
         /// The host's name, which the extension passes to `connectNative`; the manifest is `<name>.json`.
         public let name: String
         public let description: String
-        /// The helper, as the app installs it; the first one that exists goes in the manifest.
+        /// The helper, as the app installs it; the first one that exists goes in the manifest. A path that starts with
+        /// `~/` is in the person's home folder, the `home` that `manifests` is given.
         public let paths: [String]
         public let allowedOrigins: [String]
+        /// The app drives the browser through its extension, as an agent does through Cra's MCP: its manifest is written
+        /// only while Settings ▸ Advanced ▸ Allow local agents to control Cra is on.
+        public var needsLocalAgents = false
 
         public var fileName: String { name + ".json" }
 
@@ -49,13 +53,26 @@ public enum KnownNativeHosts {
             "chrome-extension://jbkfoedolllekgbhcbcoahefnbanhhlh/", "chrome-extension://ccnckbpmaceehanjmeomladnmlffdjgn/",
         ])
 
-    public static let all: [Host] = [onePassword, bitwarden]
+    /// Claude Code, from the manifest it writes for Chrome, Brave, Arc, Edge, Chromium, Vivaldi and Opera (30 Nov
+    /// 2026): its `chrome-native-host` script in `~/.claude/chrome`, and the Claude in Chrome extension. Without it the
+    /// extension can't reach Claude Code (#920). Claude Code then works in the browser's pages, so only with local
+    /// agents allowed.
+    public static let claudeCode = Host(
+        name: "com.anthropic.claude_code_browser_extension", description: "Claude Code Browser Extension Native Host",
+        paths: ["~/.claude/chrome/chrome-native-host"],
+        allowedOrigins: ["chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/"], needsLocalAgents: true)
+
+    public static let all: [Host] = [onePassword, bitwarden, claudeCode]
 
     /// The manifests Cra writes: each known host whose helper `exists`, unless `linked` (the file names already in
-    /// Cra's NativeMessagingHosts folder: linked from a browser, or the person's own) has it. File name → contents.
-    public static func manifests(linked: Set<String>, exists: (String) -> Bool, hosts: [Host] = all) -> [(file: String, data: Data)] {
+    /// Cra's NativeMessagingHosts folder: linked from a browser, or the person's own) has it, or it needs `localAgents`
+    /// (Allow local agents to control Cra) and that is off. A `~/` path is looked for in `home`. File name → contents.
+    public static func manifests(linked: Set<String>, exists: (String) -> Bool, localAgents: Bool = false,
+                                 home: String = NSHomeDirectory(), hosts: [Host] = all) -> [(file: String, data: Data)] {
         hosts.compactMap { host in
-            guard !linked.contains(host.fileName), let path = host.paths.first(where: exists) else { return nil }
+            let paths = host.paths.map { $0.hasPrefix("~/") ? (home as NSString).appendingPathComponent(String($0.dropFirst(2))) : $0 }
+            guard !linked.contains(host.fileName), localAgents || !host.needsLocalAgents,
+                  let path = paths.first(where: exists) else { return nil }
             return (host.fileName, host.manifest(path: path))
         }
     }

@@ -12,8 +12,10 @@ import Foundation
 /// imported from (imported-browsers.json), never from a browser's folder Cra wasn't
 /// asked to read: macOS can keep Chrome's and Brave's folders from other apps, and
 /// reading them at launch showed "Data Access Blocked" on Cra's first launch (#757).
-/// For apps that install only into browsers they know (1Password, Bitwarden), Cra writes
-/// the manifest itself when the app is installed and no browser's was linked (#847, #920).
+/// For apps that install only into browsers they know (1Password, Bitwarden, Claude Code), Cra
+/// writes the manifest itself when the app is installed and no browser's was linked (#847, #920);
+/// Claude Code's only while Allow local agents to control Cra is on, and MCPServer links again
+/// when that changes.
 enum NativeMessagingHosts {
     static func link(into profileRoot: URL) {
         let fm = FileManager.default
@@ -37,11 +39,18 @@ enum NativeMessagingHosts {
             }
         }
 
-        // Apps that install their manifest only into browsers they know (1Password, Bitwarden): with the app installed and no
-        // browser's manifest linked above, Cra writes it into its own folder and links that (KnownNativeHosts, #847).
+        // Apps that install their manifest only into browsers they know (1Password, Bitwarden, Claude Code): with the app
+        // installed and no browser's manifest linked above, Cra writes it into its own folder and links that
+        // (KnownNativeHosts, #847). Claude Code's helper is looked for in this user's home folder, and only while
+        // Settings ▸ Advanced ▸ Allow local agents to control Cra is on (MCPServer saves it); off, Cra's own copy goes
+        // (its link went with the others above).
         let linked = Set((try? fm.contentsOfDirectory(atPath: dest.path)) ?? [])
         let known = AppPaths.file("KnownNativeHosts")
-        for manifest in KnownNativeHosts.manifests(linked: linked, exists: { fm.isExecutableFile(atPath: $0) }) {
+        let localAgents = UserDefaults.standard.bool(forKey: "mcpEnabled")
+        for host in KnownNativeHosts.all where host.needsLocalAgents && !localAgents {
+            try? fm.removeItem(at: known.appendingPathComponent(host.fileName))
+        }
+        for manifest in KnownNativeHosts.manifests(linked: linked, exists: { fm.isExecutableFile(atPath: $0) }, localAgents: localAgents) {
             try? fm.createDirectory(at: known, withIntermediateDirectories: true)
             let file = known.appendingPathComponent(manifest.file)
             if (try? Data(contentsOf: file)) != manifest.data { try? manifest.data.write(to: file, options: .atomic) }

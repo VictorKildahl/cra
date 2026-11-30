@@ -89,10 +89,13 @@ final class MCPServer {
 
     func setEnabled(_ value: Bool) {
         stop()
+        let wasEnabled = UserDefaults.standard.bool(forKey: "mcpEnabled")
         // Command-line overrides are process-local (also used by isolated scenarios).
         if UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["mcpEnabled"] == nil {
             UserDefaults.standard.set(value, forKey: "mcpEnabled")
         }
+        // Claude Code's native messaging host is linked only while this is on (KnownNativeHosts.claudeCode).
+        if UserDefaults.standard.bool(forKey: "mcpEnabled") != wasEnabled { NativeMessagingHosts.link(into: AppPaths.chromiumCache) }
         guard value else { return }
         do {
             let endpoint = try MCPListener(path: path)

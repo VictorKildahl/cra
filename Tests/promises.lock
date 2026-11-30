@@ -2038,8 +2038,12 @@
 #909   Packages/CraCore/Tests/CraCoreTests/FaviconKeyTests.swift::aPinnedSheetsTabDoesNotTakeTheIconOfDocsOpenedLater  babf1d8e86db
 #909   Packages/CraCore/Tests/CraCoreTests/FaviconKeyTests.swift::appsOnOneAddressKeepTheirOwnIcons  7a3b4a0c90ba
 #918   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::bitwardenInstalledGetsItsManifestWithoutAnImport  cbe1dd4ce306
+#920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::aLinkedManifestStaysWithLocalAgentsOnOrOff  1399e177c7de
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::bitwardenInstalledGetsItsManifestWithoutAnImport  cbe1dd4ce306
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::bitwardenLinkedStaysAndBothAppsGetTheirs  7ec816df90a9
+#920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodeInstalledGetsItsManifestWithoutAnImport  6caa569dbb35
+#920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodeOnlyWhileLocalAgentsAreAllowedPasswordManagersEitherWay  819fdaa445b1
+#920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::claudeCodesHelperIsLookedForInThatHomeAndALinkedOneStays  343b8d0acb91
 #921   Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aPageOpenedHereIsKeptWhenTheOtherMacOnlyLookedAtTheTab  79f7bc51ef84
 #921   Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aSplitBothMacsLeftOnePaneGivesItsTabBack  1daf3cd95a71
 #921   Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aSplitMadeHereKeepsItsPanesWhenTheOtherMacLookedAtThem  f953f4d12842
