@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 final class SidebarUIState {
     /// The browser window this sidebar belongs to (its space and open tab, see WindowSession).
     @ObservationIgnored var windowID = UUID()
+    /// The tab whose tooltip carries "Double-click to rename" in this window (Arc's renameHintItemID, #944).
+    @ObservationIgnored var renameHintItemID: UUID?
     /// The window is incognito: its downloads tray and Library list only its own downloads (#899).
     @ObservationIgnored var isIncognito = false
     /// The tab whose last click in the sidebar went back to its pinned page from its favicon: the

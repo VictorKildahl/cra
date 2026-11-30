@@ -30,6 +30,16 @@ public enum ArcSpaceIcon {
         ("skull", "theatermasks.fill"), ("receipt", "scroll.fill"), ("thumbsUp", "hand.thumbsup.fill"), ("train", "tram.fill"),
     ]
 
+    /// Arc's planet, pizza and skull have no SF Symbol. A space keeps the stand-in's name from `picker`, which older Cra
+    /// and the iPhone draw, and the Mac draws Arc's own Ionicons glyph for it, as Arc does (giladgd, #944). Keyed by the
+    /// stand-in, valued by Arc's icon name.
+    public static let ioniconStandIns: [String: String] = [
+        "globe.americas.fill": "planet", "birthday.cake.fill": "pizza", "theatermasks.fill": "skull",
+    ]
+
+    /// Arc's icon name for a stored space symbol the Mac draws from Ionicons, nil for an SF Symbol.
+    public static func ionicon(forSymbol name: String) -> String? { ioniconStandIns[name] }
+
     /// `SymbolIconType` names past the picker's 56. Arc's github, linear and figma are brand marks
     /// with no SF Symbol, so they are left to `fallback`.
     static let extra = ["rss": "dot.radiowaves.up.forward", "search": "magnifyingglass"]

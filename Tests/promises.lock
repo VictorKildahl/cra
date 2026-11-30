@@ -2072,6 +2072,7 @@
 #943   Packages/CraCore/Tests/CraCoreTests/PermissionPromptTests.swift::thePopoverAsksArcsQuestion  a44d95cbe707
 #943   Tests/Scenarios/meet-auto-picture-in-picture.scenario  02afda5e787c
 #943   Tests/Scenarios/permission-card.scenario  d076698da3d8
+#944   Packages/CraCore/Tests/CraCoreTests/ArcSpaceIconTests.swift::arcsGlyphsWithoutAnSFSymbolAreDrawnFromIonicons  597708f69472
 #944   Packages/CraCore/Tests/CraCoreTests/ChromePageAddressTests.swift::chromeTypedFindsWhatShowsAsCra  a9d734ee4651
 #944   Packages/CraCore/Tests/CraCoreTests/ChromePageAddressTests.swift::chromiumPagesShowAsCra  c664402358f9
 #944   Packages/CraCore/Tests/CraCoreTests/ChromePageAddressTests.swift::typedCraOpensTheChromiumPage  ecb31ea38621
@@ -2094,6 +2095,7 @@
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::theButtonsMoveAgainstTheCardWithoutScaling  ad7ad6196d00
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::theFingersDirectionNotTheScrolls  3e6c629fddb3
 #944   Packages/CraCore/Tests/CraCoreTests/PinnedIconClickTests.swift::theBackToPinnedSubtitleSlidesAsFastAsArcs  5834c290237c
+#944   Packages/CraCore/Tests/CraCoreTests/TabTooltipTests.swift::oneTabPerWindowCarriesTheRenameHintOnEveryHover  584dcefb686b
 #944   Tests/Scenarios/command-bar-keyword-space.scenario  50021460a316
 #944   Tests/Scenarios/cra-chrome-pages.scenario  d2f5f436951c
 #944   Tests/Scenarios/developer-extensions.scenario  6790970619b9
@@ -2102,6 +2104,8 @@
 #944   Tests/Scenarios/peek-reopen-from-pointer.scenario  4c3296d6386d
 #944   Tests/Scenarios/peek-swipe-dismiss.scenario  361d009de723
 #944   Tests/Scenarios/rename-selection.scenario  407e8d16962f
+#944   Tests/Scenarios/space-icons-ionicons.scenario  671d1df14535
+#944   Tests/Scenarios/tab-tooltip-rename-hint.scenario  387c8091179a
 #944   Tests/Scenarios/tooltip-pointed-corner.scenario  00fbf3a472ae
 #947   Tests/Scenarios/page-first-click.scenario  eb7dfd91f94c
 #948   iOS/CraUITests/SearchFieldTests.swift::testTypedTextStandsOutFromTheField  295e0a5872f4

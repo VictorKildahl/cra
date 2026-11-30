@@ -353,7 +353,7 @@ private struct SidebarPreview: View {
                 }
                 HStack(spacing: 6) {
                     if let symbol = space.symbol {
-                        Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(p.textSecondary)
+                        SpaceSymbolImage(name: symbol, size: 11).foregroundStyle(p.textSecondary)
                     } else {
                         Text(space.emoji).font(.system(size: 12))
                     }

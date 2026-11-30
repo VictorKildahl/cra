@@ -1733,7 +1733,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     var markLabel: String {
         switch mark {
         case .emoji(let e): return e
-        case .symbol(let s): return s
+        // Arc's Ionicons glyph drawn for its stand-in (#944): "globe.americas.fill=planet".
+        case .symbol(let s): return ArcSpaceIcon.ionicon(forSymbol: s).map { "\(s)=\(symbol.image?.accessibilityDescription == $0 ? $0 : "missing")" } ?? s
         case .image: return "image"
         case .dot(let d): return "dot\(Int(d))"
         }
@@ -1826,7 +1827,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private func showSymbol(_ name: String?) {
         guard symbolName != name else { return }
         symbolName = name
-        symbol.image = name.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+        // Arc's planet, pizza and skull come from Ionicons (#944); an SF Symbol takes the view's configuration.
+        symbol.image = name.flatMap { IoniconSpaceGlyph.image(forSymbol: $0, pointSize: 11) ?? NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         symbol.isHidden = name == nil
         if symbol.superview == nil { symbol.imageScaling = .scaleNone; emojiHolder.addSubview(symbol) }
     }

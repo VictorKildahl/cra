@@ -140,8 +140,7 @@ struct SpaceSymbolGrid: View {
         ScrollView {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(31), spacing: 0), count: 8), spacing: 0) {
                 ForEach(Self.symbols, id: \.self) { name in
-                    Image(systemName: name)
-                        .font(.system(size: 13, weight: .medium))
+                    SpaceSymbolImage(name: name, size: 13, weight: .medium)
                         .foregroundStyle(.primary)
                         .frame(width: 31, height: 31)
                         .background(

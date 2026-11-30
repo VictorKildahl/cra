@@ -3747,7 +3747,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // tooltipRow=<url part>: that tab row's tip, as the pointer resting on it shows it (#944).
             if let part = dict["tooltipRow"] {
-                if let row = main.debugTabRow(part) { _ = ArcTooltipController.shared.debugShow(for: row) }
+                if let row = main.debugTabRow(part) {
+                    _ = ArcTooltipController.shared.debugShow(for: row)
+                    // A tab's tip: what it reads, how long it waits and whether it waits after another tip (#944).
+                    CraLog.note("tab tip \(part): \(ArcTooltipController.shared.debugText) delay=\(row.idleDelay) waits=\(row.alwaysWaits ? 1 : 0)")
+                }
                 return
             }
             if let t = dict["tooltip"], let content = main.window?.contentView {

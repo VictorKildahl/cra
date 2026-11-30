@@ -72,7 +72,7 @@ enum SpaceIconImage {
     /// emoji of that size covers.
     static func glyph(for space: Space, points: CGFloat, weight: NSFont.Weight = .medium) -> NSImage? {
         if let data = space.iconImage, !data.isEmpty { return image(data, points: (points * 1.25).rounded()) }
-        return space.symbol.flatMap { SidebarSymbols.image($0, size: points, weight: weight) }
+        return space.symbol.flatMap { SidebarSymbols.spaceImage($0, size: points, weight: weight) }
     }
 
     /// Choose Image…: a sheet-less open panel; `completion` gets the bytes, or nothing on cancel.

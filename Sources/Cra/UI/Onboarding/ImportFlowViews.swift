@@ -217,7 +217,7 @@ private struct SpacesStep: View {
                                       toggle: { model.toggleSpace(i) }) {
                             // An Icon-tab glyph (Arc, Ardia, Yab) shows as its symbol, else the emoji.
                             Group {
-                                if let symbol = sp.symbol { Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(c.body) }
+                                if let symbol = sp.symbol { SpaceSymbolImage(name: symbol, size: 15).foregroundStyle(c.body) }
                                 else { Text(sp.emoji).font(.system(size: 18)) }
                             }
                             .frame(width: 24)

@@ -66,7 +66,10 @@ final class ArcTooltipController {
     }
 
     private func startTip(for view: any ArcTooltipTarget) {
-        if panel != nil || Date().timeIntervalSince(lastHiddenAt) < Self.warmWindow {
+        if view.alwaysWaits {
+            // A tab's tip waits whatever was up before it: the last tab's goes as the pointer leaves it (#944).
+            if panel != nil { hide() }
+        } else if panel != nil || Date().timeIntervalSince(lastHiddenAt) < Self.warmWindow {
             show(for: view)
             return
         }
@@ -131,6 +134,9 @@ final class ArcTooltipController {
     var debugShown: Bool { panel != nil }
     /// Testing: the shown tip's pointed corner (#944), "none" for a tip with every corner round.
     var debugPointing: String { (panel?.contentView as? ArcTooltipLabel)?.pointing.map { "\($0)" } ?? "none" }
+
+    /// Testing: what the shown tip reads (#944), "none" without one.
+    var debugText: String { (panel?.contentView as? ArcTooltipLabel)?.debugText ?? "none" }
 
     /// Testing: `target`'s own tip, without a pointer, and its size once shown.
     func debugShow(for target: any ArcTooltipTarget) -> NSSize {
@@ -255,12 +261,15 @@ protocol ArcTooltipTarget: AnyObject {
     var badge: String? { get }
     /// How long the pointer rests before the tip shows.
     var idleDelay: TimeInterval { get }
+    /// Waits its delay even when another tip was just up (Arc's tab tips, #944); other controls' tips show at once then.
+    var alwaysWaits: Bool { get }
     var placement: ArcTooltipPlacement { get }
 }
 
 extension ArcTooltipTarget {
     var badge: String? { nil }
     var idleDelay: TimeInterval { ArcTooltipController.idleDelay }
+    var alwaysWaits: Bool { false }
     var placement: ArcTooltipPlacement { .corner }
 }
 
@@ -440,6 +449,8 @@ final class ArcTooltipLabel: NSView {
 
     private let title = NSTextField(wrappingLabelWithString: "")
     private let sub = NSTextField.sidebarLabel(size: 11)
+    /// What it reads, for scenarios: the title, then " / " and the subtitle when it has one.
+    var debugText: String { title.stringValue + (sub.superview == nil ? "" : " / " + sub.stringValue) }
     private var caps: [NSView] = []
     private var pill: ProfilePill?
     private let multiline: Bool

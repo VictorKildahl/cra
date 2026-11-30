@@ -50,6 +50,11 @@ enum SidebarSymbols {
     /// Arc's ↻ for a site that refreshes ignoring the cache (#942): the arrow with a second head behind its own.
     static let ignoreCacheReload = "cra.arrow.clockwise.ignoringCache"
 
+    /// A space's icon glyph: Arc's Ionicons planet, pizza or skull for their SF Symbol stand-ins (#944), else `image`.
+    static func spaceImage(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
+        IoniconSpaceGlyph.image(forSymbol: name, pointSize: size) ?? image(name, size: size, weight: weight)
+    }
+
     static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
         if name == ignoreCacheReload { return ignoreCacheReloadImage(size: size, weight: weight) }
         return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
@@ -1607,18 +1612,23 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     override func tooltipTarget(at point: NSPoint) -> (any ArcTooltipTarget)? { self }
 
-    // ArcTooltipTarget: the title by the pointer; like Arc (didShowRenameHint),
-    // "Double-click to rename" rides along once.
+    // ArcTooltipTarget: the title by the pointer, and on the window's rename-hint tab "Double-click to rename" under it,
+    // hover after hover (Arc's renameHintItemID, TabTooltip; #944). Tab tips always wait their delay.
     var text: String { model.map { $0.editing ? "" : $0.title } ?? "" }
     var keys: [String] { [] }
     var followsCursor: Bool { true }
-    var subtitle: String? {
-        UserDefaults.standard.bool(forKey: "didShowRenameHint") || model?.customTitle != false ? nil : "Double-click to rename"
+    var alwaysWaits: Bool { true }
+    var idleDelay: TimeInterval { TabTooltip.delay }
+    private var renameHint: (shows: Bool, hintItem: UUID?)? {
+        guard let m = model, let ui = list?.ui else { return nil }
+        return TabTooltip.renameHint(for: m.id, renamed: m.customTitle != false, windowHintItem: ui.renameHintItemID)
     }
+    var subtitle: String? { renameHint?.shows == true ? TabTooltip.renameHintText : nil }
     var optionText: String? { nil }
     var onShow: (() -> Void)? {
         { [weak self] in
-            if self?.model?.customTitle == false { UserDefaults.standard.set(true, forKey: "didShowRenameHint") }
+            guard let self, let hint = self.renameHint else { return }
+            self.list?.ui.renameHintItemID = hint.hintItem
         }
     }
     var screenFrame: NSRect { window?.convertToScreen(convert(bounds, to: nil)) ?? .zero }
