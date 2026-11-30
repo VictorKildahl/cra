@@ -849,7 +849,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             openLittleWindow(url: url, space: openableSpace(space), fromOtherApp: true)
             return
         case .space(let id) where store.space(id) != nil:
-            store.createTab(url: url, in: id, select: true)
+            let target = useNormalWindow(forSpace: id)
+            store.createTab(url: url, in: id, select: true, window: target.windowID)
         case .space, .mostRecentSpace:
             let tab = store.createTab(url: url, select: true)
             main.browsers.beginRedirectRouting(for: tab.id, space: store.focusedSpaceID(window: main.windowID))

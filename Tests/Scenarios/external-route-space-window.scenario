@@ -1,0 +1,23 @@
+# promise: #1006
+# Leave Work open and use Home last. A link routed from another app should bring Work
+# forward with the new tab, leaving Home on the page it was showing.
+budget rss=900 stalls50=30
+pace 0.5
+profile ${FIXTURES}/TwoProfiles
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"linkRoutes":[{"id":"E0000000-0000-0000-0000-000000000001","match":"contains","text":"n=routed","destination":{"space":{"_0":"A0000000-0000-0000-0000-000000000002"}}}]}
+
+cra://open?space=A0000000-0000-0000-0000-000000000002&url=${PAGE}?n=work
+wait 1
+cra://action/newWindow
+wait 1
+cra://open?space=A0000000-0000-0000-0000-000000000001&url=${PAGE}?n=home
+wait 1
+cra://debug?browserWindows=beforeRoute
+expect-log Cra browser windows beforeRoute: kind=normal space=Home .*open=\S*n=home .*active=1
+expect-log Cra browser windows beforeRoute: kind=normal space=Work .*open=\S*n=work .*active=0
+
+cra://debug?externalURL=${PAGE}?n=routed
+wait 1
+cra://debug?browserWindows=afterRoute
+expect-log Cra browser windows afterRoute: kind=normal space=Work .*open=\S*n=routed .*active=1
+expect-log Cra browser windows afterRoute: kind=normal space=Home .*open=\S*n=home .*active=0
