@@ -1885,6 +1885,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("space header \(label): \(header) icons=\(SpaceDockView.debugIconCount(ui: main.sidebarUI) ?? -1)")
                 return
             }
+            // spaceHeaderLook=<label>: "space header look <label>: name=<x> box= chevron= fill= more= field=", the shown
+            // space's header as drawn (SpaceHeaderView.debugLook).
+            if let label = dict["spaceHeaderLook"] {
+                let look = (ViewSnapshot.find("SpaceHeaderView", in: main.window) as? SpaceHeaderView)?.debugLook ?? "none"
+                CraLog.note("space header look \(label): \(look)")
+                return
+            }
             // sidebarRowMetrics=<label>: "sidebar rows <label>: row=<h> pitch=<p> corner=<r> tile=<w>x<h> text=<title pt>",
             // the shown list's tab rows, favorite tiles and tab titles as drawn (Discussions #637).
             if let label = dict["sidebarRowMetrics"] {
@@ -2501,6 +2508,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 case let pill as SidebarURLPill: pill.debugHover()
                 case let tile as FavoriteTileView: tile.debugHover()
                 case let cell as SpaceCellView: (cell.superview as? SpaceDockView)?.debugHover(cell)
+                case let header as SpaceHeaderView: header.debugHover()
                 default: CraLog.note("hover: no visible \(spec)")
                 }
                 return

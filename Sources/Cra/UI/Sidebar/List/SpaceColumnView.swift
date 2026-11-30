@@ -136,9 +136,13 @@ final class SpaceColumnView: NSView {
 /// right-click open the same space menu at the pointer. Collapsed, the chevron points right. Arc keeps
 /// it in the icon's place while collapsed; Cra shows the icon at rest and the chevron only on hover
 /// (X DM, 4 Nov), except for a space without an icon, where the chevron is all that shows the state.
+/// Arc 1.176.0 (Toni's captures, 1 Dec 2026) does the same, a double-click on the name only collapses
+/// and expands, and a space with nothing pinned has nothing to collapse: one click on its name renames
+/// it in place, and the pointer on it shows only the ••• (SpaceHeaderLook).
 /// A Blank Window's header, Arc 1.172 2x captures (6 Nov): the name's glyphs 16.5 pt from the
 /// window's edge, "Move to…" (grey, 11 pt medium, 49 pt wide) ending 25.5 pt from the sidebar's
-/// edge. The offsets are fitted on Cra's own captures of the same points.
+/// edge. The offsets are fitted on Cra's own captures of the same points. Arc 1.176.0 puts a space's
+/// name there too while the space has no icon and no chevron shows (about 17 pt in, 30 Nov, 1 Dec).
 enum BlankHeader {
     static let titleX: CGFloat = 16.5 - 10 + 1.5
     static let moveToEnd: CGFloat = 25.5 - 10.5
@@ -182,6 +186,8 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     private var dropTargeted = false { didSet { if dropTargeted != oldValue { refresh() } } }
     private let dropBand = CALayer()
     private var collapsed = false
+    /// The space has something pinned, which the header collapses; with nothing pinned it renames.
+    private var hasPinned = false
     private var colors = SidebarColors()
     private var syncQueued = false
     /// The column lays out again when Arc's single-space mode hides or shows the header.
@@ -252,6 +258,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
             blank = space.standaloneWindowID != nil
             colors = SidebarColors(space.theme.palette)
             collapsed = store.isPinnedCollapsed(spaceID)
+            hasPinned = store.item(space.pinnedContainerID)?.children.isEmpty == false
             hide = store.hidesSpaceHeader(spaceID)
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -269,13 +276,12 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     }
 
     private func refresh() {
-        let lit = hovering || menuOpen || renameField != nil || dropTargeted
+        let look = self.look, lit = look.lit
         title.textColor = colors.sectionTitle
         done.textColor = colors.textTertiary
         chevron.contentTintColor = colors.textSecondary
         more.tint = colors.textSecondary
-        let hasIcon = !(emoji.stringValue.isEmpty && symbol.image == nil)
-        let showsChevron = lit || (collapsed && !hasIcon)
+        let showsChevron = look.showsChevron
         chevron.alphaValue = showsChevron ? 1 : 0
         emoji.alphaValue = showsChevron ? 0 : 1
         symbol.alphaValue = showsChevron ? 0 : 1
@@ -295,12 +301,18 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         }
         // Arc's dark header fill is white 0.10, a little lighter than its rows' (1 Nov).
         let fill = colors.isDark ? NSColor.white.withAlphaComponent(0.1) : colors.hoverFill
-        layer?.backgroundColor = (lit && !dropTargeted ? fill : .clear).cgColor
+        layer?.backgroundColor = (look.showsFill && !dropTargeted ? fill : .clear).cgColor
         // The drop band: white 0.32 measured on a light theme; dark themes weren't measured (Cra's hover white 0.1 there).
         dropBand.isHidden = !dropTargeted
         if dropTargeted { placeDropBand() }
         dropBand.backgroundColor = NSColor.white.withAlphaComponent(colors.isDark ? 0.1 : 0.32).cgColor
         needsLayout = true
+    }
+
+    /// A drag over the collapsed name lights the header as the pointer does: the band shows the chevron (#1014).
+    private var look: SpaceHeaderLook {
+        SpaceHeaderLook(hasIcon: !(emoji.stringValue.isEmpty && symbol.image == nil), hasPinned: hasPinned,
+                        collapsed: collapsed, lit: hovering || menuOpen || renameField != nil || dropTargeted)
     }
 
     /// Arc points the chevron down while the pinned tabs show and right while they are collapsed,
@@ -313,10 +325,23 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     /// For the harness: the chevron's resting angle in radians and where it turns about (its layer's centre).
     var debugChevronTurn: CGFloat { chevron.angle }
 
+    /// `cra://debug?hover=SpaceHeaderView`: hovered as if the pointer were on it, until it moves.
+    func debugHover() { hovering = true }
+
+    /// `cra://debug?spaceHeaderLook=`: where the name's glyphs start, whether the icon's box, the chevron, a
+    /// row fill, the ••• and the name field show.
+    var debugLook: String {
+        let fill = (layer?.backgroundColor?.alpha ?? 0) > 0
+        return String(format: "name=%g box=%d chevron=%d fill=%d more=%d field=%d", title.frame.minX + SidebarText.inset,
+                      look.showsIconBox ? 1 : 0, chevron.alphaValue > 0 ? 1 : 0, fill ? 1 : 0, more.isHidden ? 0 : 1,
+                      renameField == nil ? 0 : 1)
+    }
+
     /// Arc 1.171, 2x captures (1 Nov): a 14.5 pt emoji centred in the icon's 26 pt box 5 pt in (its
     /// line box sits 0.75 pt low), the chevron (13 pt semibold) in the icon's place, the name (13 pt
     /// semibold) 36 pt in, the ••• (24 pt fill in a 26 pt frame) centred 18.5 pt from the trailing edge.
-    /// The name stops 2 pt before that frame, or 8.5 pt from the edge while the button is hidden.
+    /// The name stops 2 pt before that frame, or 8.5 pt from the edge while the button is hidden. With
+    /// nothing in the icon's box (no icon and no chevron) the name starts where a Blank Window's does.
     override func layout() {
         super.layout()
         let h = bounds.height, w = bounds.width
@@ -337,7 +362,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         moveTo.frame = NSRect(x: w - BlankHeader.moveToEnd - mw + SidebarText.inset, y: (h - mh) / 2, width: mw, height: mh)
         let glyphs = moveTo.frame.insetBy(dx: SidebarText.inset, dy: 0)
         moveToPill.frame = NSRect(x: glyphs.minX - 11, y: (h - 27.5) / 2, width: glyphs.width + 23.5, height: 27.5)
-        let x: CGFloat = blank ? BlankHeader.titleX : 36
+        let x: CGFloat = blank || !look.showsIconBox ? BlankHeader.titleX : 36
         let end = blank ? (moveTo.isHidden ? w - 8.5 : moveTo.frame.minX - 6)
             : renameField != nil ? done.frame.minX - 6 : (more.isHidden ? w - 8.5 : w - 18.5 - 13 - 2)
         let th = title.intrinsicContentSize.height
@@ -423,24 +448,16 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
             if done.frame.insetBy(dx: -6, dy: -6).contains(p) { commitRename() }
             return
         }
-        // The pair's first click toggled here only if it came within the double-click interval (the
-        // first could have been the •••'s, which keeps its clicks).
-        let firstToggled = toggledAt.map { event.timestamp - $0 <= NSEvent.doubleClickInterval } ?? false
-        switch ToggleRowClick.action(clickCount: event.clickCount, onName: p.x >= iconRect.maxX, firstClickToggled: firstToggled) {
+        // Each click of a double-click collapses or expands. With nothing pinned the first opens the field, and
+        // the second lands in it.
+        switch look.click {
         case .toggle:
             store.togglePinnedCollapsed(spaceID)
-            toggledAt = event.timestamp
-        case .rename(let undoToggle):
-            toggledAt = nil
-            if undoToggle { store.togglePinnedCollapsed(spaceID) }
-            CraLog.note("space header double-click: rename\(undoToggle ? ", pinned tabs put back" : "")")
+        case .rename:
+            CraLog.note("space header click: rename")
             beginRename()
         }
     }
-
-    /// When this header's last click collapsed or expanded the pinned tabs, for a double-click's
-    /// second click to put them back.
-    private var toggledAt: TimeInterval?
 
     override func menu(for event: NSEvent) -> NSMenu? {
         renameField == nil ? makeSpaceMenu() : nil
