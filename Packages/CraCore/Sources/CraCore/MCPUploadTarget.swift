@@ -58,6 +58,10 @@ public enum MCPUploadTarget {
         }
     }
 
+    public static func selectionConfirmed(requested: Int, changeEvents: Int, filesAtChange: Int) -> Bool {
+        changeEvents > 0 && filesAtChange == requested
+    }
+
     public static func choose(_ around: Surroundings) -> Choice {
         if around.isFileInput { return .itself }
         if around.labelsFileInput { return .label }

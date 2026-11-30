@@ -241,6 +241,8 @@ same-site iframes work too, and so does x/y from `page_screenshot`, which takes 
 refused (`MCPUploadTarget` decides). 16 MiB a file,
 64 MiB a tab. Copies stay until their tab closes, its page is replaced, or MCP stops, so the page
 can still read its File objects; after a crash they go the next time MCP starts.
+The selection is confirmed by the trusted change event and the files the input held at that moment,
+so a page that clears its input after reading it (GitHub's comment box) still reports success.
 
 `page_download` fetches an HTTP(S) URL through a windowless page's session and returns a
 `downloadId` to poll with `download_status`. One at a time per page, at most 64 MiB, 60 seconds
