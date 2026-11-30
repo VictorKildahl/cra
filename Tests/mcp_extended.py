@@ -324,7 +324,8 @@ try:
     # A label has no ref of its own (only its text row): point at it in a screenshot instead.
     shot=json.loads(client.tool('page_screenshot',{'tabId':shadow})['result']['content'][1]['text'])
     box=js(client,shadow,'(r=>[r.x+r.width/2,r.y+r.height/2])(document.querySelector("#banner").shadowRoot.querySelector("label").getBoundingClientRect())')
-    check('screenshot pixels are CSS pixels here',shot['width']==1280)
+    check('screenshot pixels are CSS pixels here','(CSS pixels)' in shot['coordinates']
+          and [shot['width'],shot['height']]==js(client,shadow,'[document.documentElement.clientWidth,document.documentElement.clientHeight]'))
     value(client.tool('page_upload',{'tabId':shadow,'x':box[0],'y':box[1],'paths':[str(files[0])]}))
     check('label in a shadow root, by x/y, selects its own control of two',shown('#banner-result')=='trusted sample.txt'
           and js(client,shadow,'document.querySelector("#banner").shadowRoot.querySelector("#banner-extra").files.length')==0)
@@ -354,7 +355,7 @@ try:
     check('download follows redirect and shares HttpOnly session',done['status']=='completed' and all('mcp_fixture=session' in c for c in download_cookies))
     output=Path(done['path'])
     check('download content exact',output.read_bytes()==b'Cra authenticated sample\n')
-    check('download filename cannot escape private directory',output.name=='download' and output.is_relative_to(profile/'mcp-transfers'))
+    check('download filename cannot escape private directory',output.name=='download' and output.resolve().is_relative_to((profile/'mcp-transfers').resolve()))
     check('download file and folder are private',output.stat().st_mode&0o777==0o600 and output.parent.stat().st_mode&0o777==0o700)
     fail('foreign download ID refused',client.tool('download_status',{'tabId':agent,'downloadId':'00000000-0000-0000-0000-000000000000'}))
     slow=value(client.tool('page_download',{'tabId':agent,'url':url+'/download/slow'}))
