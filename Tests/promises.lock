@@ -2100,6 +2100,8 @@
 #964   Tests/Scenarios/page-zoom-no-chrome-bubble.scenario  888a6cfa5611
 #974   Packages/CraCore/Tests/CraCoreTests/CommandBarScoreTests.swift::unicodeScoresAsStringsDo  9237776a566f
 #976   Packages/CraCore/Tests/CraCoreTests/MCPUploadTargetTests.swift::selectionIsConfirmedAtTheTrustedChange  f3d3a10b025c
+#979   Tests/Scenarios/arc-import-split.scenario  c65ea27b7806
+#979   Tests/StoreTests.swift::arcSplitViewsImportAsSplits  1fc3af6dc341
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
