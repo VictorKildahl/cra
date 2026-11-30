@@ -435,6 +435,10 @@ built release app with a test profile. Note anything that fails in the release's
   and Claude works in it: no "Claude isn't available on this page" and no "Can't reach Claude
   in Chrome". The scenario covers what the extension checks, but only an account gets past
   claude.ai's sign-in.
+- **PR #996:** with Claude's panel open on one tab, switch to another tab: the panel goes, and
+  comes back as it was when the first tab returns. A second tab opens its own panel. MetaMask's
+  panel stays on every tab. extension-side-panel-tab-switch covers this with a stand-in
+  extension; only the real one shows what Claude in Chrome sets up.
 
 ### Profiles, privacy, media and the engine
 
