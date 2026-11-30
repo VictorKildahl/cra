@@ -2142,6 +2142,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // extensionLogos=<label>: the logo Settings ▸ Extensions draws before each extension's name, its size in
+            // points and its files' pixel widths ("none": the puzzle piece).
+            if let label = dict["extensionLogos"] {
+                ExtensionStore.shared.reload()
+                for e in ExtensionStore.shared.entries {
+                    let logo = e.logo.map { "\(Int($0.size.width))x\(Int($0.size.height)) \($0.representations.map { String($0.pixelsWide) }.joined(separator: ","))px" }
+                    CraLog.note("extension logo \(label): \(e.extensionID) \(logo ?? "none")")
+                }
+                return
+            }
             // shareExtension=<id>[&profile=<folder>&included=0|1], stopSharing=<id>, removeShared=<id>: what Settings ▸
             // Extensions does for a shared extension, past its confirmations (discussion #595).
             if let id = dict["shareExtension"] {
