@@ -30,6 +30,34 @@ struct CommandBarProfileScopeTests {
         #expect(CommandBarProfileScope.suggests(archivedFrom: nil, on: work) && CommandBarProfileScope.suggests(archivedFrom: nil, on: nil))
     }
 
+    /// A Little Window's archived page is suggested on the profile its page was on, not in every
+    /// profile's bar; a tab closed in a space still follows its space's profile, and a Little Window's
+    /// archived before Cra kept its profile is suggested everywhere, as before.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1019"))
+    func aLittleWindowsArchivedPageIsSuggestedOnItsProfileOnly() throws {
+        let space = UUID(uuidString: "A0000000-0000-0000-0000-000000000002")!
+        func archived(space: UUID? = nil, littleWindow profile: UUID?? = nil) -> ArchivedItem {
+            ArchivedItem(archivedAt: Date(timeIntervalSince1970: 0), reason: .manual, sourceSpaceID: space, wasPinned: false,
+                         item: .tab("https://example.com/", title: "Example", parent: nil), fromLittleWindow: space == nil ? true : nil,
+                         littleWindowProfile: profile.map(CommandBarProfileScope.key))
+        }
+        func suggests(_ entry: ArchivedItem, on profile: UUID?) -> Bool {
+            CommandBarProfileScope.suggests(entry, on: profile) { $0 == space ? self.work : nil }
+        }
+
+        #expect(suggests(archived(littleWindow: .some(work)), on: work))
+        #expect(!suggests(archived(littleWindow: .some(work)), on: nil), "Work's Little Window page isn't Default's")
+        #expect(suggests(archived(littleWindow: .some(nil)), on: nil))
+        #expect(!suggests(archived(littleWindow: .some(nil)), on: work), "Default's Little Window page isn't Work's")
+        #expect(suggests(archived(space: space), on: work) && !suggests(archived(space: space), on: nil), "a space's tab: its profile's")
+        #expect(suggests(archived(), on: work) && suggests(archived(), on: nil), "archived before its profile was kept: everywhere")
+
+        let entry = archived(littleWindow: .some(work))
+        #expect(try JSONDecoder().decode(ArchivedItem.self, from: JSONEncoder().encode(entry)) == entry)
+        #expect(!String(decoding: try JSONEncoder().encode(archived()), as: UTF8.self).contains("littleWindowProfile"),
+                "an entry without it saves as before")
+    }
+
     /// A visit adds its profile once; history.json from before #609 loads with none and saves as it was.
     @Test func visitsAddTheirProfileAndOldFilesStayTheSame() throws {
         var e = entry(nil)

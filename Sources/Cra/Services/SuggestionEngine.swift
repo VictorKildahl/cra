@@ -325,9 +325,10 @@ final class SuggestionEngine {
         return i
     }
 
-    /// An archived tab is suggested on the profile of the space it was closed in (#609).
+    /// An archived tab is suggested on the profile of the space it was closed in (#609), a Little
+    /// Window's on the profile its page was on (#1019).
     private func suggests(_ entry: ArchivedItem, on profile: UUID?) -> Bool {
-        CommandBarProfileScope.suggests(archivedFrom: entry.sourceSpaceID.map { store.profileID(space: $0) }, on: profile)
+        CommandBarProfileScope.suggests(entry, on: profile) { store.profileID(space: $0) }
     }
 
     /// Which opening of the bar an index is for: one built for an earlier opening is dropped.

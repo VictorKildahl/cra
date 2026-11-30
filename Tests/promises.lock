@@ -2221,6 +2221,8 @@
 #1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::pinningTakesEveryPickInOrder  ee3679797c70
 #1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::unpinningTakesEveryPickBottomFirst  71056d6879f5
 #1018  Tests/Scenarios/pin-picked-tabs.scenario  b9d5091e413f
+#1019  Packages/CraCore/Tests/CraCoreTests/CommandBarProfileScopeTests.swift::aLittleWindowsArchivedPageIsSuggestedOnItsProfileOnly  8ae76a2b973f
+#1019  Tests/StoreTests.swift::littleWindowArchiveKeepsItsProfile  13e2aa2d7354
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aDownwardGestureStaysWithTheList  8786d8af59ee
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aMouseWheelGoesEventByEvent  675b3bff94a9
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aSidewaysGestureGoesOnWholeMomentumIncluded  fd707a25ad66

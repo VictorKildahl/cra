@@ -95,6 +95,7 @@ enum StoreTests {
         gitLabProfileChangeKeepsNavigatedPages()
         stampsUseTheClock()
         visitsRememberTheirProfile()
+        littleWindowArchiveKeepsItsProfile()
         historyFromBeforeProfilesTakesThemFromChromium()
         persistenceFaults()
         incognitoStaysOffDisk()
@@ -2496,7 +2497,7 @@ enum StoreTests {
         expect(split?.split?.timeLastActiveAt == clock.now, "a new split is stamped with the clock")
         store.recordVisit(url: "https://example.com/a", title: "A", profile: nil)
         expect(store.history["https://example.com/a"]?.lastVisit == clock.now, "history visits use the clock")
-        store.archiveLittleWindowPage(url: "https://example.com/little", title: "Little")
+        store.archiveLittleWindowPage(url: "https://example.com/little", title: "Little", profile: nil)
         expect(store.archive.first?.archivedAt == clock.now, "a Little Window's page is archived at the clock's time")
         let incognito = store.addIncognitoWindow(frame: nil)
         expect(incognito.focusedSpaceID.flatMap { store.spaces[$0] }?.createdAt == clock.now, "an incognito space is made at the clock's time")
@@ -2522,6 +2523,24 @@ enum StoreTests {
         expect(suggested(nil) == ["https://example.com/home", "https://example.com/both"], "Default's bar: \(suggested(nil))")
         expect(store.history["https://example.com/both"]?.profiles == ["default", work.id.uuidString], "each profile once, in visit order")
         expect(store.history["https://example.com/both"]?.visitCount == 3, "visits still count across profiles")
+    }
+
+    // promise: #1019
+    /// A Little Window's archived page keeps the profile its page was on, so only that profile's ⌘T
+    /// suggests it; before, it had no space and every profile's bar offered it.
+    @MainActor
+    private static func littleWindowArchiveKeepsItsProfile() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let work = store.createProfile(name: "Work")
+        store.archiveLittleWindowPage(url: "https://example.com/work-little", title: "Work", profile: work.id)
+        store.archiveLittleWindowPage(url: "https://example.com/home-little", title: "Home", profile: nil)
+        let suggested = { (profile: UUID?) in
+            Set(store.archive.filter { CommandBarProfileScope.suggests($0, on: profile) { store.profileID(space: $0) } }
+                .compactMap { $0.item.tab?.url })
+        }
+        expect(suggested(work.id) == ["https://example.com/work-little"], "Work's bar: \(suggested(work.id))")
+        expect(suggested(nil) == ["https://example.com/home-little"], "Default's bar: \(suggested(nil))")
+        expect(store.archive.allSatisfy { $0.sourceSpaceID == nil && $0.fromLittleWindow == true }, "still a Little Window's, restored in the focused space")
     }
 
     // promise: #729
