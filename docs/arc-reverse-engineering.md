@@ -539,7 +539,10 @@ No decompiler, so property names and types are observed; the algorithms are infe
   `onDidBegin/EndSplitViewInteractivePaneEditingWith(.dragAndDrop)`.
 - [O] Sidebar side: dragging a tab over another tab's left/right half (`SidebarDropTargetRegion = left|right`,
   `TabSplitViewPosition = left|right`) shows `SplitDragPreviewView` (title, favicon, "tab info" and "empty"
-  background containers) after `splitDropTargetDelaySatisfied`; dropping makes a split item. Flags:
+  background containers) after `splitDropTargetDelaySatisfied`; dropping makes a split item. #942: the wait is
+  "1-2 seconds" by the reporter (his recording never holds long enough to show it); Cra takes 1 s
+  (SidebarSplitHold), and the row's halves reorder until then. The same recording: Arc's dragged row keeps the
+  row's size (title 317 px against 317) where Cra's shrank to 83 %: AppKit shrinks a drag's `.icon` image component to 200 pt once the pointer leaves its source view (SidebarDragImage). Flags:
   `drag-to-combine-tabs-into-split-enabled`, `sidebar-drag-to-split-preview-ui-enabled`, `win-drag-to-split-enabled`.
   Onboarding copy: "Drag a tab from your sidebar into the middle of the screen to create a Split View."
 
@@ -5243,9 +5246,14 @@ screen on a click.
   6 pt from the field's top, the line at 23 pt); the tab list starts 2 pt under it.
 - [?] Not observed: the URL line's pixels, hover and narrow title; the translated state and the toasts (offline Arc
   fails with a network error and shows nothing); Options' anchor; light mode.
+- [M] #942's screenshots (Arc 1.17x, lemonde.fr, dark mode, 1x, by pixel): the field stays 36 pt with the line; the
+  address's baseline 14 pt from its top in the secondary ink (173 on 51: 60 %), the line's at 30 pt in 80 % ink
+  (214 on 51), underlined 1 pt under the baseline on hover only, same ink. A translated page's line says
+  "Translated"; its popover says "Translated from French." with Options and "Use Original". Options' menu is the one
+  measured above. The page menu (jd.com): Back, Forward, Reload | Save As…, Print…, Cast…, Translate to English.
 - Cra: PageTranslation (CraCore) on the state Chromium sends as "Cra.translate" and the Cra.getTranslateState /
   translatePage / revertTranslation / neverTranslateSite methods (translate-ui.patch, freezing-vote.patch);
-  ToolbarComposition's `.translate`; TranslatePopover; SidebarURLPill's line (the field 42 pt tall with it). SDK 26
+  ToolbarComposition's `.translate`; TranslatePopover; SidebarURLPill's line (the field 36 pt tall with it, TranslateURLLine, #942). SDK 26
   draws NSPopover as light glass, so the body is filled to Arc's material; the arrow stays the system's (full-size
   content clipped the body's edges). Chromium
   offers translation only with a Google API key (release builds' CRA_GOOGLE_API_KEY); dev builds show no button.

@@ -83,6 +83,19 @@ public struct PageTranslation: Equatable, Sendable {
     /// A site on the never-translate list has none, as in Arc (its `translateNeverHosts`).
     public var offersTranslation: Bool { (available || step == .offer) && !neverSite || translated || pending }
 
+    /// The line under the address in the sidebar's URL field (the toolbar hidden), nil while the
+    /// page offers nothing. Arc 1.17x, from #942's screenshots: "Translation Available" while the
+    /// page can be translated, "Translated" once it is (Arc's narrow-sidebar title is "Translate").
+    public func urlLine(narrow: Bool) -> String? {
+        guard offersTranslation else { return nil }
+        if translated { return "Translated" }
+        return narrow ? "Translate" : "Translation Available"
+    }
+
+    /// The popover's raised button: Translate, or Arc's "Use Original" on a translated page (#942's
+    /// screenshot of Arc's popover; Cra said "Show Original").
+    public var primaryButton: String { translated ? "Use Original" : "Translate" }
+
     /// The language the popover's Translate button translates to.
     public var translateTarget: String { target.isEmpty ? "en" : target }
 
@@ -147,3 +160,25 @@ public struct PageTranslation: Equatable, Sendable {
         }
     }
 }
+
+/// How the sidebar's URL field shows the translate line (Arc 1.17x, #942: the reporter's 1x
+/// screenshots of lemonde.fr, dark mode, measured by pixel). The field keeps its 36 pt: the address
+/// moves up to a baseline 14 pt from the field's top, in the field's secondary ink (173 on 51, 60 %
+/// white), and the line's baseline sits at 30 pt, in 80 % ink (214 on 51), underlined (1 pt under the
+/// baseline) while the pointer is on it. Cra drew the field 42 pt tall with the address in the
+/// primary ink and the line in the secondary.
+public enum TranslateURLLine {
+    public static let fieldHeight: Double = 36
+    public static let addressBaseline: Double = 14
+    public static let lineBaseline: Double = 30
+    /// The address's ink while the line shows: the field's secondary ink.
+    public static let addressIsSecondary = true
+    /// The line's ink, as a share of full ink (white in dark mode).
+    public static let lineInk: Double = 0.8
+    /// The line is underlined only on hover; its colour stays.
+    public static func underlined(hovering: Bool) -> Bool { hovering }
+    /// The line's popover hangs from the whole field, its body as wide as the field (236 pt from 1 pt
+    /// in, in #942's screenshot), not from the line.
+    public static let popoverHangsFromField = true
+}
+

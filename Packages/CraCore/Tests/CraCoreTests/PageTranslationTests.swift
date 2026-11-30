@@ -62,3 +62,34 @@ struct PageTranslationTests {
         #expect(s.otherLanguages == ["zh-CN", "da", "de"])
     }
 }
+
+/// The sidebar URL field's translate line and the popover's button, as in #942's Arc screenshots.
+struct TranslateURLLineTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func lineSaysTranslatedOnceTranslated() {
+        #expect(PageTranslation(source: "fr", available: true).urlLine(narrow: false) == "Translation Available")
+        #expect(PageTranslation(source: "fr", available: true).urlLine(narrow: true) == "Translate")
+        #expect(PageTranslation(source: "fr", current: "en", available: true, translated: true).urlLine(narrow: false) == "Translated")
+        #expect(PageTranslation(source: "fr", current: "en", translated: true).urlLine(narrow: true) == "Translated")
+        #expect(PageTranslation(source: "en", current: "en").urlLine(narrow: false) == nil)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func translatedPopoverOffersUseOriginal() {
+        #expect(PageTranslation(source: "fr", available: true).primaryButton == "Translate")
+        #expect(PageTranslation(source: "fr", current: "en", translated: true).primaryButton == "Use Original")
+    }
+
+    /// The field keeps its height; the address goes up and dims, the line takes the brighter ink.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func fieldKeepsItsHeight() {
+        #expect(TranslateURLLine.fieldHeight == 36)
+        #expect(TranslateURLLine.addressBaseline == 14)
+        #expect(TranslateURLLine.lineBaseline == 30)
+        #expect(TranslateURLLine.addressIsSecondary)
+        #expect(TranslateURLLine.lineInk == 0.8)
+        #expect(TranslateURLLine.underlined(hovering: true))
+        #expect(!TranslateURLLine.underlined(hovering: false))
+        #expect(TranslateURLLine.popoverHangsFromField)
+    }
+}

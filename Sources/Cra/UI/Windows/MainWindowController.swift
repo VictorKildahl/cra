@@ -4747,7 +4747,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// come with the first one opened on the page.
     func showTranslate(_ id: UUID, from anchor: NSRect?) {
         guard let window, let content = window.contentView, let rt = browsers.runtime(for: id), let state = rt.translation,
-              let anchor = anchor ?? (shell.sidebarHost as? SidebarView)?.translateFrameOnScreen else { return }
+              let anchor = anchor ?? (shell.sidebarHost as? SidebarView)?.translatePopoverAnchorOnScreen else { return }
         let rect = content.convert(window.convertFromScreen(anchor), from: nil)
         var actions = TranslateActions()
         actions.translate = { [weak self] target in self?.browsers.translatePage(id, to: target) }
@@ -5278,7 +5278,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// Scenario hooks (#310). "line": the sidebar URL field's translate line ("translate line:
-    /// Translation Available", or "none"). "open": a press on it (or on the toolbar's button), then
+    /// Translation Available", or "none"). "layout": the field with it (#942). "open": a press on it (or on the toolbar's button), then
     /// "translate popover: <prompt> | <buttons>". "press:<title>": a press on a popover button.
     /// "menu": the Options menu's items.
     func debugTranslate(_ step: String) {
@@ -5286,10 +5286,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         switch step {
         case "line":
             CraLog.note("translate line: " + (sidebar?.debugTranslateLine ?? "none"))
+        case "layout":
+            // #942: the field keeps 36 pt, the address dims and moves up, the line underlines on hover.
+            guard let sidebar, let layout = sidebar.debugTranslateLayout else { return CraLog.note("translate layout: none") }
+            let underline = (sidebar.debugTranslateHover(false) ? "rest" : "") + (sidebar.debugTranslateHover(true) ? "hover" : "")
+            _ = sidebar.debugTranslateHover(false)
+            CraLog.note("translate layout: \(layout) underline=\(underline.isEmpty ? "none" : underline)")
         case "open":
             guard let id = browsers.visibleTabID else { return CraLog.note("translate popover: no tab") }
             let toolbar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.buttonFrameOnScreen("translate")
-            showTranslate(id, from: toolbar ?? sidebar?.translateFrameOnScreen)
+            let anchor = toolbar ?? sidebar?.translatePopoverAnchorOnScreen
+            // #942: from the sidebar, under the whole URL field.
+            let place = toolbar != nil ? "toolbar" : anchor != nil && anchor == sidebar?.urlFieldFrameOnScreen ? "url field" : anchor == nil ? "none" : "line"
+            CraLog.note("translate anchor: \(place)")
+            showTranslate(id, from: anchor)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 guard let v = self?.translatePopover.content, self?.translatePopover.isShown == true else {
                     return CraLog.note("translate popover: not shown")
