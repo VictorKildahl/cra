@@ -1,5 +1,6 @@
 import CoreGraphics
 import CraCore
+import Foundation
 import Testing
 
 /// A page closed so that it may ask "Leave site?" first, as Arc's Peek does (GitHub #944).
@@ -95,5 +96,20 @@ struct PageCloseQuestionTests {
         let middle = CGRect(x: area.midX - dot / 2, y: area.midY - dot / 2, width: dot, height: dot)
         #expect(PeekCloseQuestion.returnSource(pointer: CGPoint(x: 100, y: 500), area: area) == middle)
         #expect(PeekCloseQuestion.returnSource(pointer: nil, area: area) == middle)
+    }
+}
+
+/// The pages a tab close asks (GitHub #944).
+struct TabCloseQuestionTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    func aClosedTabAsksThePagesItEnds() {
+        let a = UUID(), b = UUID(), c = UUID()
+        // A Today tab: its own page, when it has one.
+        #expect(TabCloseQuestion.pages(tab: a, pinned: false, unloads: false, panes: [a], loaded: { _ in true }) == [a])
+        #expect(TabCloseQuestion.pages(tab: a, pinned: false, unloads: false, panes: [a], loaded: { _ in false }).isEmpty)
+        // A pinned split that unloads: each loaded pane.
+        #expect(TabCloseQuestion.pages(tab: a, pinned: true, unloads: true, panes: [a, b, c], loaded: { $0 != b }) == [a, c])
+        // A Favorite only deselected keeps its page: nothing to ask.
+        #expect(TabCloseQuestion.pages(tab: a, pinned: true, unloads: false, panes: [a], loaded: { _ in true }).isEmpty)
     }
 }

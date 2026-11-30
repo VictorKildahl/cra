@@ -1663,7 +1663,7 @@
 #703   Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aTabSwitchOpensItAndASpaceSwitchDoesNot  7e042eea0fad
 #703   Tests/Scenarios/pip-space-switch.scenario  5f312b1e5a8e
 #704   Packages/CraCore/Tests/CraCoreTests/SharedBoostTests.swift::theCSSTheSiteShowsLeavesTheTintToTheEngine  0cd8f7e4da8a
-#705   Tests/Scenarios/site-saves-on-close.scenario  585a47e8abeb
+#705   Tests/Scenarios/site-saves-on-close.scenario  f3ae1a1138a4
 #705   Tests/Scenarios/site-storage-after-close.scenario  66e22ff47082
 #706   Tests/Scenarios/peek-sidebar-address-expand.scenario  82ca5b49ff0e
 #707   Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::theMenuKeysReachTheLibraryLikeASwipe  f8e7fa428732
@@ -2115,6 +2115,7 @@
 #944   Packages/CraCore/Tests/CraCoreTests/KeywordSpaceTests.swift::spaceAfterAKeywordTypedInFullScopesTheBar  27e229c0cc7f
 #944   Packages/CraCore/Tests/CraCoreTests/KeywordSpaceTests.swift::spaceDoesNothingElse  750db86c4761
 #944   Packages/CraCore/Tests/CraCoreTests/KeywordSpaceTests.swift::theSettingIsOnUntilTabAloneIsPicked  613cf6bcf10e
+#944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::aClosedTabAsksThePagesItEnds  6d3d84483d49
 #944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::aPageThatNeverAnswersIsClosedOutright  a8e2c9888bdd
 #944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::aPageWithoutAQuestionClosesAtOnce  fcba437521e5
 #944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::aPeekTheUserClosesAsksItsPage  84894f021ac8
@@ -2146,6 +2147,7 @@
 #944   Tests/Scenarios/quit-leave-site.scenario  323bc496a28d
 #944   Tests/Scenarios/rename-selection.scenario  407e8d16962f
 #944   Tests/Scenarios/space-icons-ionicons.scenario  671d1df14535
+#944   Tests/Scenarios/tab-leave-site.scenario  7eceed50cac2
 #944   Tests/Scenarios/tab-tooltip-rename-hint.scenario  387c8091179a
 #944   Tests/Scenarios/tooltip-pointed-corner.scenario  00fbf3a472ae
 #947   Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::insideCraChromiumDecides  e84d6295f115

@@ -134,6 +134,8 @@ open class CraBrowser {
     public func togglePictureInPicturePlayback() {}
     public func skipPictureInPicture(by seconds: Double) {}
     public func seekPictureInPicture(to seconds: Double) {}
+    /// The page's own protocol events (PageCloseAsk listens for its dialog's).
+    public var devToolsEventHandler: ((String, String) -> Void)?
     public private(set) var lastParams = ""
     public func sendDevToolsMethod(_ method: String, params: String, completion: @escaping (String?, String?) -> Void) {
         lastParams = params

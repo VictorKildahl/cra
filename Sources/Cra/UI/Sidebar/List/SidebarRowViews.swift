@@ -1434,7 +1434,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
                         self.bounce()
                         list.actions.closeTab(id)
                     } else {
-                        list.store.archiveTab(id, reason: .manual)
+                        list.actions.archiveTab(id)
                     }
                     list.ui.multiSelection.remove(id)
                 }

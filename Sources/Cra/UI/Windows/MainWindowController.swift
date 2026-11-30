@@ -435,8 +435,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.openAddressPanel = { [weak self] mode in
             if mode == .editURL, let peek = self?.sidebarPeek { peek.openCommandBar() } else { self?.openCommandBar(mode, fromSidebarAddress: true) }
         }
-        sidebarActions.closeTab = { [weak self] id in self?.closeTab(id) }
-        sidebarActions.closeTabFromItsMenu = { [weak self] id in self?.closeTab(id, fromItsMenu: true) }
+        sidebarActions.closeTab = { [weak self] id in self?.closeTab(id, asking: true) }
+        sidebarActions.closeTabFromItsMenu = { [weak self] id in self?.closeTab(id, fromItsMenu: true, asking: true) }
+        sidebarActions.archiveTab = { [weak self] id in self?.archiveTabAsking(id) }
         sidebarActions.moveBlankWindow = { [weak self] space in
             guard let self else { return }
             self.app.moveBlankWindow(self, toSpace: space)
@@ -3167,7 +3168,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let open = selectedTabID
         for id in ids.filter({ $0 != open }) + ids.filter({ $0 == open }) {
             if action == .keep || !store.isPinned(id) {
-                closeTab(id)
+                closeTab(id, asking: true)
             } else {
                 // A pinned split goes as one, as it closes as one.
                 for p in store.paneTabIDs(for: id) { store.archiveTab(p, reason: .manual) }
@@ -3331,8 +3332,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Today tabs are archived. Pinned tabs and favorites stay; they unload
     /// and return to their pinned page (Arc's close-on-pinned behaviour). A Favorite is only deselected, unless
     /// `fromItsMenu` (its right-click menu's Close Tab) or its page is making sound, as in Arc (#740, #803).
-    func closeTab(_ id: UUID, fromItsMenu: Bool = false) {
+    ///
+    /// `asking` (the user's ⌘W, the row's ✕, a menu's Close Tab): a page that wants to keep the user is asked
+    /// first, Chrome's "Leave site?", as in Arc (measured 30 Nov 2026, Arc 1.174): the tab stays until Leave, and
+    /// Cancel keeps it and shows it (#944). Its beforeunload, pagehide and unload run either way, so a site that
+    /// writes its sign-in back as it goes stays signed in (#705). A page with nothing to ask closes at once.
+    /// Archiving, auto-archive, a space or window closing, quitting, agents and AppleScript never ask.
+    func closeTab(_ id: UUID, fromItsMenu: Bool = false, asking: Bool = false) {
         guard let item = store.item(id), item.isTab else { return }
+        if asking, askPagesBeforeClosing(pagesClosing(id, fromItsMenu: fromItsMenu), then: { [weak self] in
+            self?.closeTab(id, fromItsMenu: fromItsMenu)
+        }) { return }
         if store.isPinned(id) {
             let panes = store.paneTabIDs(for: id)
             let wasSelected = selectedTabID.map(panes.contains) ?? false
@@ -3368,6 +3378,53 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if wasSelected { store.selectTab(store.closeSuccessor(ofPinned: id, window: windowID), window: windowID) }
         } else {
             store.archiveTab(id, reason: .manual)
+        }
+    }
+
+    /// The tabs whose pages `closeTab(id)` would close: a Today tab's, or a pinned tab's panes when it unloads
+    /// (a Favorite ⌘W only deselects keeps its page). Only pages that are loaded.
+    private func pagesClosing(_ id: UUID, fromItsMenu: Bool) -> [UUID] {
+        let pinned = store.isPinned(id)
+        let panes = pinned ? store.paneTabIDs(for: id) : [id]
+        let audible = panes.contains { app.runtime(for: $0)?.isAudible == true }
+        let away = panes.contains { p in store.item(p)?.tab.map { !$0.savedURL.isEmpty && $0.url != $0.savedURL } ?? false }
+        let unloads = pinned && CloseSuccessor.pinnedClose(isFavorite: store.isFavorite(id), fromItsMenu: fromItsMenu,
+                                                           audible: audible, awayFromPinnedPage: away) == .unloadToPinnedPage
+        return TabCloseQuestion.pages(tab: id, pinned: pinned, unloads: unloads, panes: panes, loaded: { self.app.runtime(for: $0) != nil })
+    }
+
+    /// The row's ✕ on a tab it archives (#944): its page is asked first, as for ⌘W.
+    func archiveTabAsking(_ id: UUID) {
+        let pages = app.runtime(for: id) == nil ? [] : [id]
+        if askPagesBeforeClosing(pages, then: { [weak self] in self?.store.archiveTab(id, reason: .manual) }) { return }
+        store.archiveTab(id, reason: .manual)
+    }
+
+    /// Asks `pages` one after another whether they may go (BrowserManager.askBeforeClosing, #944); `close` runs once
+    /// every one has let its page go. Cancel on one stops there: its tab stays and is shown. False when there was no
+    /// page to ask: the caller closes at once. True also when the first page is already being asked (a second ⌘W
+    /// before "Leave site?" is up): the first question's answer closes it.
+    @discardableResult
+    private func askPagesBeforeClosing(_ pages: [UUID], then close: @escaping () -> Void) -> Bool {
+        guard let page = pages.first else { return false }
+        let rest = Array(pages.dropFirst())
+        guard let manager = app.mainWindows.first(where: { $0.browsers.runtime(for: page) != nil })?.browsers else {
+            return askPagesBeforeClosing(rest, then: close)
+        }
+        let start = manager.askBeforeClosing(page) { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .stayed:
+                CraLog.note("close tab: the page asked, Cancel keeps the tab")
+                if self.store.item(page) != nil { self.store.selectTab(page, window: self.windowID) }
+            case .closed, .forced:
+                if !self.askPagesBeforeClosing(rest, then: close) { close() }
+            }
+        }
+        switch start {
+        case .asking: return true
+        case .alreadyAsking: return true
+        case .noPage: return askPagesBeforeClosing(rest, then: close)
         }
     }
 
@@ -3833,7 +3890,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 store.archiveTab(id, reason: .manual)
             } else {
                 let open = selectedTabID
-                for t in group.filter({ $0 != open }) + group.filter({ $0 == open }) { closeTab(t) }
+                for t in group.filter({ $0 != open }) + group.filter({ $0 == open }) { closeTab(t, asking: true) }
                 sidebarUI.multiSelection.subtract(group)
             }
         }

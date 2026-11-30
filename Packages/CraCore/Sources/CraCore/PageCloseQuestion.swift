@@ -129,3 +129,14 @@ public enum PeekCloseQuestion {
     /// The dot it grows out of (the first frame of Arc's, about 4 pt).
     public static let returnDot: CGFloat = 4
 }
+
+/// A tab the user closes (⌘W, the row's ✕, a menu's Close Tab or Archive Tab) asks its page first when the page
+/// wants to keep the user, as Arc 1.174's ⌘W does (measured 30 Nov 2026: its "Leave site?" sheet, and the tab stays
+/// until OK; GitHub #944). The pages asked are the ones the close ends: a Today tab's own, a pinned tab's panes when
+/// it unloads, none when a Favorite is only deselected and keeps its page. Only pages that are loaded are asked.
+public enum TabCloseQuestion {
+    public static func pages(tab: UUID, pinned: Bool, unloads: Bool, panes: [UUID], loaded: (UUID) -> Bool) -> [UUID] {
+        if !pinned { return loaded(tab) ? [tab] : [] }
+        return unloads ? panes.filter(loaded) : []
+    }
+}
