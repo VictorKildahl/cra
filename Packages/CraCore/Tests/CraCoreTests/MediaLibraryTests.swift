@@ -78,4 +78,14 @@ struct MediaLibraryTests {
         #expect(MediaLibrary.Action.allCases.filter(\.startsGroup) == [.sendMessage, .showInFinder, .hide])
         #expect(MediaLibrary.isVideo("/x/clip.MOV"))
     }
+
+    /// The scan applies the search (PR #1030), so a search that finds nothing scans nothing: that's "No matches", not
+    /// the empty folders' "Nothing here yet!".
+    @Test func aSearchThatFindsNothingSaysNoMatches() {
+        #expect(MediaLibrary.emptyState(scanned: [], query: "").title == "Nothing here yet!")
+        #expect(MediaLibrary.emptyState(scanned: [], query: "").explains)
+        #expect(MediaLibrary.emptyState(scanned: [], query: "holiday").title == "No matches")
+        #expect(!MediaLibrary.emptyState(scanned: [], query: "holiday").explains)
+        #expect(MediaLibrary.emptyState(scanned: [], query: "  ").title == "Nothing here yet!")
+    }
 }

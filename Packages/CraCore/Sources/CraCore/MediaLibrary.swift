@@ -111,6 +111,12 @@ public enum MediaLibrary {
         static func newer(_ a: File, _ b: File) -> Bool { a.date != b.date ? a.date > b.date : a.path < b.path }
     }
 
+    /// The Media page with no tile: "Nothing here yet!" with a hint while the folders hold nothing, "No matches" while a
+    /// search finds nothing. The scan applies the search itself (Newest), so an empty scan alone doesn't say which.
+    public static func emptyState(scanned: [File], query: String) -> (title: String, explains: Bool) {
+        scanned.isEmpty && query.trimmingCharacters(in: .whitespaces).isEmpty ? ("Nothing here yet!", true) : ("No matches", false)
+    }
+
     /// Two to a row, as Arc's grid lays them out.
     public static func rows(_ files: [File]) -> [[File]] {
         stride(from: 0, to: files.count, by: 2).map { Array(files[$0..<min($0 + 2, files.count)]) }
