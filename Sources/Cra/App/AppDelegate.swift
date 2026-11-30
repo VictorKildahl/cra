@@ -214,6 +214,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         PageWindowStart.install()
         PageHostWindows.install()
+        // A click on a page while another app is in front only brings Cra forward, as in Arc (#947).
+        PageFirstClickPatch.install()
         CraCEFRuntime.setStrayPageHandler { [weak self] url, profile in
             Task { @MainActor in
                 guard let self, !dropsStartUpPage(url) else { return }
@@ -2551,8 +2553,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // pageFirstMouse=<label>: whether the current tab's page takes the click that brings a background Cra window
-            // forward (acceptsFirstMouse). It does, as in Arc 1.174.3: a click on a link in a Cra window behind another
-            // app's opens the link and brings Cra forward in one go (#947).
+            // forward (acceptsFirstMouse). With another app in front it doesn't, as in Arc 1.174.3: that click only
+            // brings Cra forward (PageFirstClick, #947).
             if let label = dict["pageFirstMouse"] {
                 let b = main.currentBrowser
                 let root = b?.hostWindow.flatMap { EmbeddedPages.pageViews(of: $0)?.last ?? $0.contentView } ?? b?.containerView

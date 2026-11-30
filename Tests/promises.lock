@@ -2144,7 +2144,9 @@
 #944   Tests/Scenarios/space-icons-ionicons.scenario  671d1df14535
 #944   Tests/Scenarios/tab-tooltip-rename-hint.scenario  387c8091179a
 #944   Tests/Scenarios/tooltip-pointed-corner.scenario  00fbf3a472ae
-#947   Tests/Scenarios/page-first-click.scenario  eb7dfd91f94c
+#947   Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::insideCraChromiumDecides  e84d6295f115
+#947   Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::theClickThatBringsCraForwardOnlyDoesThat  d47b737399db
+#947   Tests/Scenarios/page-first-click.scenario  c06db6c87417
 #948   iOS/CraUITests/SearchFieldTests.swift::testTypedTextStandsOutFromTheField  295e0a5872f4
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::googleAIModeHasNoBrowseSwitch  078b9e4aaac0
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::thePageHasScrollRoomForTheKeyboard  f2bd40077b2b

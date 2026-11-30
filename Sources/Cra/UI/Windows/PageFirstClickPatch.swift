@@ -1,0 +1,37 @@
+import AppKit
+import ObjectiveC
+
+/// PageFirstClick's AppKit side (the rule is CraCore's): Chromium's page view (RenderWidgetHostViewCocoa) gets
+/// `acceptsFirstMouse:` replaced once, so the click that brings Cra forward from behind another app only does that, as
+/// in Arc (#947). Any other click gets Chromium's own answer.
+@MainActor
+enum PageFirstClickPatch {
+    private static var installed = false
+    /// When Cra last became active, on the uptime clock NSEvent.timestamp uses.
+    nonisolated(unsafe) private static var activatedAt: Double?
+    private typealias FirstMouseIMP = @convention(c) (AnyObject, Selector, NSEvent?) -> Bool
+
+    static func install() {
+        guard !installed else { return }
+        installed = true
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: nil) { _ in
+            activatedAt = ProcessInfo.processInfo.systemUptime
+        }
+        let sel = #selector(NSView.acceptsFirstMouse(for:))
+        guard let cls = NSClassFromString("RenderWidgetHostViewCocoa"), let method = class_getInstanceMethod(cls, sel),
+              let types = method_getTypeEncoding(method) else {
+            return CraLog.note("page first click: no RenderWidgetHostViewCocoa to answer for")
+        }
+        let chromium = unsafeBitCast(method_getImplementation(method), to: FirstMouseIMP.self)
+        let block: @convention(block) (AnyObject, NSEvent?) -> Bool = { view, event in
+            let answer = chromium(view, sel, event)
+            guard Thread.isMainThread else { return answer }
+            return MainActor.assumeIsolated {
+                PageFirstClick.reachesPage(craIsActive: NSApp.isActive, clickedAt: event?.timestamp, activatedAt: activatedAt,
+                                           chromiumAnswer: answer)
+            }
+        }
+        // Replaces the class's own, or adds one over the inherited (whose code `chromium` holds).
+        class_replaceMethod(cls, sel, imp_implementationWithBlock(block), types)
+    }
+}
