@@ -2084,6 +2084,14 @@
 #944   Packages/CraCore/Tests/CraCoreTests/KeywordSpaceTests.swift::spaceAfterAKeywordTypedInFullScopesTheBar  27e229c0cc7f
 #944   Packages/CraCore/Tests/CraCoreTests/KeywordSpaceTests.swift::spaceDoesNothingElse  750db86c4761
 #944   Packages/CraCore/Tests/CraCoreTests/KeywordSpaceTests.swift::theSettingIsOnUntilTabAloneIsPicked  613cf6bcf10e
+#944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::aPageThatNeverAnswersIsClosedOutright  a8e2c9888bdd
+#944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::aPageWithoutAQuestionClosesAtOnce  fcba437521e5
+#944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::aPeekTheUserClosesAsksItsPage  84894f021ac8
+#944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::cancelGrowsThePeekBackOutOfThePointer  34c6a84dc95d
+#944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::cancelKeepsThePage  8bcf962c807d
+#944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::leaveClosesThePage  416910ddd689
+#944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::otherDialogsAreNotTheQuestion  516fe0f1145c
+#944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::readsTheProtocolsDialogEvents  11054d4f1713
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::aReopenedPeekClosesShrinkingBackToIt  895b0185f240
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::aReopenedPeekGrowsFromThePointer  b2c44e808f46
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::fingersRightShrinkTheCardAndSlideItRight  ed7cdfe13af9
@@ -2101,8 +2109,10 @@
 #944   Tests/Scenarios/developer-extensions.scenario  6790970619b9
 #944   Tests/Scenarios/extension-popup-frame.scenario  f19513f358dd
 #944   Tests/Scenarios/peek-badge-hover.scenario  951b7782faf0
+#944   Tests/Scenarios/peek-leave-site.scenario  9fbedc33a5bf
 #944   Tests/Scenarios/peek-reopen-from-pointer.scenario  4c3296d6386d
 #944   Tests/Scenarios/peek-swipe-dismiss.scenario  361d009de723
+#944   Tests/Scenarios/quit-leave-site.scenario  323bc496a28d
 #944   Tests/Scenarios/rename-selection.scenario  407e8d16962f
 #944   Tests/Scenarios/space-icons-ionicons.scenario  671d1df14535
 #944   Tests/Scenarios/tab-tooltip-rename-hint.scenario  387c8091179a
