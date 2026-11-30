@@ -48,6 +48,19 @@ struct DialogPaletteTests {
         #expect(hex(light.body) == hex(light.card.mixed(with: .black, 0.7)))
     }
 
+    /// The install sheet's arrow is Arc's measured #575B6B, the title ink at 28 % over the dark card, and Dia's box is 5 %
+    /// of the ink over the card (#998). Light mode takes the same mixes over its own card.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/998"))
+    func theInstallSheetsArrowAndBoxAreMixesOfTheInk() {
+        let dark = DialogPalette(dark: true), light = DialogPalette(dark: false)
+        #expect(hex(dark.arrow) == "#575B6B")
+        let darkArrow = dark.card.mixed(with: dark.title, 0.28)
+        #expect(abs(darkArrow.r - dark.arrow.r) * 255 <= 2 && abs(darkArrow.g - dark.arrow.g) * 255 <= 2 && abs(darkArrow.b - dark.arrow.b) * 255 <= 2)
+        #expect(hex(dark.listFill) == "#222739")
+        #expect(hex(light.arrow) == hex(light.card.mixed(with: light.title, 0.28)))
+        #expect(hex(light.listFill) == "#EFF0F4")
+    }
+
     /// The blue default button and the red Delete look the same in both appearances, only their lips differ.
     @Test func defaultButtonsKeepTheirColours() {
         let dark = DialogPalette(dark: true), light = DialogPalette(dark: false)

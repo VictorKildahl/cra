@@ -5027,6 +5027,29 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
   on AppDialog's sheets; body text, disabled buttons, Delete's lip, the name field and the older sheet's checkbox are
   derived there (no capture). The profile dialogs and Edit Pinned URL stay dark until measured.
 
+## Extension install dialog (Arc 1.176.0 and Dia, 30 Nov 2026, #998, 2x screenshots of each, Dark mode)
+- [O] Arc asks in its own Dialogs card, not Chromium's prompt: "Add the “Snake” extension to Arc?", then "This extension
+  requires no special permissions.", Cancel `ESC` and a blue Add Extension `↩`. Sheet 450 × 243 pt edge to edge, card
+  #161C2F, the same buttons as Quit (Cancel #302F60, 109 pt; Add Extension 146 pt, ending 26.5 pt from the card's edge).
+  Below, distances are from the sheet's outer edge; the card's own edge, which the Quit entry above measures from, is 1 pt in.
+- [O] Over the title, a row: Arc's app icon with its art 62 pt across from 38 pt in and 38 pt down (Quit's art is 50.5 pt),
+  a left arrow 25.5 × 20.5 pt with a ~2.25 pt round stroke in #575B6B (the title ink at 28 % over the card) 18.5 pt to its
+  right, then the extension's icon (Snake's art 47 pt, as a 62 pt square shows a Chrome 128 px icon's middle 96 px), all
+  centred on one line. Title caps 120 pt down, the line's caps 149 pt, buttons from 178.5 pt. Sizes are read off a
+  screenshot, to about half a point.
+- [O] Dia (its install sheet for Claude, 2x capture): "Add “Claude” to Dia?", then "It can:" and the permissions as
+  bullets in a box 12 pt under the title's baseline: fill #272727 on the #1C1C1C card (5 % white), ~8 pt corners, ~13 pt
+  text on a 20 pt pitch, the heading 11 pt in with its caps 12.5 pt down, the bullets 18.5 pt in and their text 27 pt,
+  the last line's descenders 7.5 pt above the box's bottom, the buttons 24.5 pt under it.
+- [U] Arc's install sheet with permissions (Snake asks for none), Light mode, and how long Arc keeps Add Extension off.
+- Cra (#998, part one): Victor picked Arc's sheet with Dia's box ("Please do a match of both"). `ExtensionInstallAsk` and
+  `ExtensionInstallDialogText` (CraCore) hold the prompt and its words, `ExtensionInstallPrompts` shows it on
+  `AppDialog` (`.extensionInstall` icon row, `DialogListBox`), Add Extension off for Chromium's 0.5 s. Drawn in a release
+  build (`cra://debug?snapshot=`): the sheet's size, the title, the line and the buttons' rows within half a point of Arc's,
+  the icon row within one point, Add Extension 2.5 pt wider than Arc's (the shared `DialogButton`); the box matches Dia's
+  figures within half a point. The engine doesn't hand Swift its prompt yet, so Chromium's own prompt still shows;
+  `cra://debug?extensionInstallAsk=` draws Cra's.
+
 ## A tab dropped on a folder (Arc 1.172.1, 9 Nov 2026, #266, offline Arc on a fake home, real HID drag, AX + saved sidebar)
 - [O] Setup: one space, a closed pinned folder holding Alpha, Bravo, Charlie, Today tabs Xray and Delta, none open. A real
   drag (cliclick, 10 steps) took Xray onto the middle of the folder's row and held it there 2.5 s before letting go.

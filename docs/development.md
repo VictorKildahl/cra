@@ -363,6 +363,13 @@ selected-row fill), plan (format/searches/counts), opened, fellback, and Today's
 with nothing taking it, the way a drag out of the sidebar ends: outside every Cra window it opens
 in a new Blank Window (`&at=x,y` picks the point, from the screen's top left).
 `cra://debug?blankMoveTo=<n>` picks the nth space in the Blank Window's "Move to…".
+`cra://debug?extensionInstallAsk=<name>` offers Cra's extension install sheet (#998) a made-up prompt, built as the
+engine's dictionary (`ExtensionInstallAsk.Key`) and shown over the front window by `ExtensionInstallPrompts.offer`:
+`&lines=<line>|<line>` are what it can do, `&type=<kind>` and `&extras=<a>,<b>` try a prompt that stays Chromium's,
+and `&icon=<png>` is the extension's icon. It logs `extension install asked <name>: <state>` (or `left to Chromium`),
+and `extension install <name> answered true|false` once `cra://debug?answerDialog=Add Extension` (or `Cancel`) answers.
+`cra://debug?extensionInstall=<label>` logs the sheet up now: its title, Arc's line or `heading=It can: lines=<n>`,
+`add=on|off` (off for the first half second), its frame and `onScreen=`, or `none`.
 `cra://debug?browserWindows=<label>` logs each browser window's kind (normal, blank, incognito),
 space, tabs, open tab and frame; cra.log gets the kinds and counts only.
 
