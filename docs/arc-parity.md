@@ -597,6 +597,10 @@ intensity slider dragged end to end (CraCore `SpaceStyleControls`; the app's `Wa
   ~0.21 s, ghosting as it goes, over the window dimmed by about half. A 46 pt header: ✕, ‹ ›, the name
   and its age, then ⋯ and "Open in Preview ↗"; the picture fits 15 pt inside, over a blurred copy of
   itself. Cra: CraCore MediaPreview, Esc/← →/Space, ⋯ = Open, Show in Finder, Copy, Move to Trash.
+- Esc leaves the Library on every page as its back arrow does (Arc's `LibraryCloseSource.escape`, from its code;
+  not tried live). Cra: CraCore `LibraryEscape`; an Esc that reached the window or that the page left alone leaves,
+  and a rename, a field being edited, an Easel canvas, a menu, a popover, a sheet or a dialog keeps its own.
+  Before, Esc did nothing on Spaces or on any page picked after it. Scenario library-escape-closes.
 - No ⋯ beside the search on Media and Boosts; the first item starts 15 pt (a media tile) or 10.5 pt
   (a boost's card) under the search field.
 - Easels page: the media grid's tiles, two to a row, newest first, no day headers and no ⋯; each a light

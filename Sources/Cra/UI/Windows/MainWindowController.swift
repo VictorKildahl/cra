@@ -2782,7 +2782,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if app.runExtensionCommandBeforePage(event) { return true }
         return app.handleReservedKey(event)
     }
-    func browserManagerHandleUnhandledKey(_ event: NSEvent) -> Bool { app.handleUnhandledKey(event) }
+    func browserManagerHandleUnhandledKey(_ event: NSEvent) -> Bool {
+        // An Esc the page didn't use leaves the Library, as it leaves a Peek (#520); one the page keeps stays its own.
+        if escapeLeavesLibrary(event, from: "the page left it alone") { return true }
+        return app.handleUnhandledKey(event)
+    }
     /// A page took the keyboard focus. Split view: clicking into another pane focuses it (Arc: focusedContentID follows
     /// the click); its toolbar gets the options button and shortcuts act on it. Not while the ⌘T bar is open (#923):
     /// see PageFocusSelection. A hidden page asking for focus: the Picture in Picture window's "back to tab" button.
