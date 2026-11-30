@@ -724,7 +724,9 @@ final class FloatingSidebarController {
 
     /// `why`, for cra.log: what brought it out (#679 asks what brought it back after a swipe out of the
     /// Library on a reporter's Mac, where no test made it come back).
-    func show(why: String = "asked") {
+    /// `then`: once it is out (at once when it already is), e.g. to hang a popover from it (#995); not when it can't come out.
+    func show(why: String = "asked", then: (() -> Void)? = nil) {
+        if isShown, sidebarHidden() { then?(); return }
         guard !isShown, sidebarHidden() else { return }
         CraLog.note("floating sidebar out: \(why)")
         // Not staged by the pointer's wait (a scripted or remote reveal): stage now, a beat before the
@@ -746,6 +748,7 @@ final class FloatingSidebarController {
         slide(shown: true, entering: tucked) { [weak self] in
             guard let self, self.transitionGeneration == generation, self.isShown else { return }
             self.setRevealRoom(0)
+            then?()
         }
     }
 

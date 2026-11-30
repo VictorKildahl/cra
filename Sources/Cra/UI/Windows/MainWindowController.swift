@@ -3821,7 +3821,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                                               popupAwaitedUntil: self?.floatingSidebarPopupHold)
             if keep.popupArrived { self?.floatingSidebarPopupHold = nil }
             // And while a swipe is bringing the Library in under it.
+            // And while ⌘E's Site Control Center is on its way, until it opens from the sidebar (#995).
             return keep.staysOut(now: Date()) || self?.sidebarPresentation.mayRetract == false || self?.hiddenLibrary != nil
+                || self?.siteControlsComing == true
         }
         f.didAttachPanel = { [weak self] in
             // Keep the find bar above the floating sidebar.
@@ -5040,7 +5042,29 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Control Center with its first extension ringed, the next one on each press, and the ringed one's popup when
     /// ⌘ is let go. From the command bar (no ⌘ held) it opens or closes the Site Control Center as its button does.
     func openExtensions(commandHeld: Bool, isPickerKey: @escaping (NSEvent) -> Bool) {
-        switch ExtensionPicker.press(commandHeld: commandHeld, picking: siteControlCenter.isPicking) {
+        let press = ExtensionPicker.press(commandHeld: commandHeld, picking: siteControlCenter.isPicking)
+        // With the sidebar hidden and no toolbar's sliders to hang from, the sidebar slides out first, as at the window's
+        // edge, and stays while the Site Control Center is open (FloatingSidebarKeepOut); ⌘E did nothing (#995).
+        let toolbarSliders = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.siteControlsButtonFrameOnScreen() != nil
+        if let floating = floatingSidebar, ExtensionPicker.revealsSidebar(press: press, open: siteControlCenter.isShown, toolbarSliders: toolbarSliders,
+                                                                         sidebarShown: sidebarVisible, contentFullscreen: shell.contentFullscreen) {
+            siteControlsComing = true
+            floating.show(why: "Open Extensions") { [weak self] in
+                self?.siteControlsComing = false
+                self?.openExtensions(press, isPickerKey: isPickerKey)
+            }
+            // Not out after all (the slide gave way): it may go again.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.siteControlsComing = false }
+            return
+        }
+        openExtensions(press, isPickerKey: isPickerKey)
+    }
+
+    /// ⌘E slid the hidden sidebar out and the Site Control Center opens from it once it is there (#995).
+    private var siteControlsComing = false
+
+    private func openExtensions(_ press: ExtensionPicker.Press, isPickerKey: @escaping (NSEvent) -> Bool) {
+        switch press {
         case .step: siteControlCenter.step()
         case .toggle: showSiteControlsFromTheirButton()
         case .openPicking:

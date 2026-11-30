@@ -1,0 +1,32 @@
+# promise: #995
+# ⌘E with the sidebar hidden and no toolbar: the sidebar slides out as at the window's edge and the Site Control Center
+# opens from its address field, with ⌘ held as Arc's picker (first extension ringed); the sidebar stays out while it is
+# open. Cra's ⌘E found no sliders to hang from and did nothing. From the command bar (no ⌘) it opens the same way.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+pace 0.5
+cra://debug?installExtension=${FIXTURES}/Extension
+relaunch
+cra://open?url=${PAGE}?n=hidden
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/toggleSidebar
+wait 1.5
+
+# ⌘E, ⌘ held: out it comes, the picker rings the first extension.
+cra://debug?key=e,14,1048576
+expect-log floating sidebar out: Open Extensions
+wait 1.5
+cra://debug?siteControlsRead=picker
+expect-log site controls picked picker: Cra Scenario Fixture$
+cra://debug?key=%1B,53,0
+wait 1
+
+# From the command bar's action (no ⌘): it opens as the sliders button does.
+cra://debug?floatingSidebar=0
+wait 1
+cra://action/openExtensions
+wait 1.5
+cra://debug?siteControlsRead=plain
+expect-log site controls: actions=
+cra://debug?floatingSidebar=state-plain
+expect-log floating sidebar plain: out$
