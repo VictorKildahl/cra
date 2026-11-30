@@ -40,28 +40,28 @@ final class DownloadHistory {
     @ObservationIgnored private(set) var lastEnded: Date?
 
     /// The hover list: newest downloads, oldest first: files still on disk, and running, failed
-    /// or cancelled ones.
-    var recent: [Listed] {
-        DownloadList.tray(entries: entries, live: live, screenshots: screenshots, limit: Self.listLimit) {
+    /// or cancelled ones. An incognito window's lists only its own, a normal window's none of them (#899).
+    func recent(incognito: Bool = false) -> [Listed] {
+        DownloadList.tray(entries: entries, live: live, screenshots: screenshots, limit: Self.listLimit, incognito: incognito) {
             FileManager.default.fileExists(atPath: $0)
         }
     }
 
     /// Library ▸ Downloads: every download, newest first, running ones included (#245).
-    func library(query: String) -> [Listed] {
-        DownloadList.library(entries: entries, live: live, query: query) { FileManager.default.fileExists(atPath: $0) }
+    func library(query: String, incognito: Bool = false) -> [Listed] {
+        DownloadList.library(entries: entries, live: live, query: query, incognito: incognito) { FileManager.default.fileExists(atPath: $0) }
     }
 
     /// Running or paused: quitting would cancel it.
     var hasRunningDownloads: Bool { live.contains(where: \.running) }
 
     /// The ring on the Library button: the running downloads' progress together (#272).
-    var progress: Double? { DownloadList.progress(live) }
+    func progress(incognito: Bool = false) -> Double? { DownloadList.progress(live.filter { $0.incognito == incognito }) }
 
     /// Chromium's report on a download: running ones update their row, a finished one leaves for
     /// `add(path:)`, a failed or cancelled one stays listed for this session.
     func report(id: UInt32, name: String, path: String, received: Int64, total: Int64, percent: Int,
-                complete: Bool, cancelled: Bool, failed: Bool, paused: Bool = false, now: Date = Date()) {
+                complete: Bool, cancelled: Bool, failed: Bool, paused: Bool = false, incognito: Bool = false, now: Date = Date()) {
         if complete {
             if live.contains(where: { $0.id == id }) { lastEnded = now }
             live.removeAll { $0.id == id }
@@ -70,6 +70,7 @@ final class DownloadHistory {
         if (failed || cancelled), live.first(where: { $0.id == id })?.running ?? true { lastEnded = now }
         var l = live.first { $0.id == id } ?? Live(id: id, name: name, path: path, started: now, received: received, total: total,
                                                     percent: percent, updated: now)
+        l.incognito = incognito
         if l.sampleAt == .distantPast {
             (l.sampleBytes, l.sampleAt) = (received, now)
         } else if let speed = DownloadRow.speed(fromBytes: l.sampleBytes, at: l.sampleAt, toBytes: received, at: now) {
@@ -111,7 +112,7 @@ final class DownloadHistory {
             hideScreenshot(e.path)
         case .finished(let e):
             entries.removeAll { $0.id == e.id }
-            file.save(entries)
+            file.save(DownloadList.saved(entries))
         case .live(let l):
             live.removeAll { $0.id == l.id }
         }
@@ -134,12 +135,13 @@ final class DownloadHistory {
     func isScreenshot(_ e: Entry) -> Bool { screenshots.contains { $0.id == e.id } }
 
     @discardableResult
-    func add(path: String, profile: String? = nil) -> Entry {
-        let entry = Entry(id: UUID(), path: path, date: Date(), profile: profile)
+    /// An incognito download is listed for this session only, in incognito windows, and never saved (#899).
+    func add(path: String, profile: String? = nil, incognito: Bool = false) -> Entry {
+        let entry = Entry(id: UUID(), path: path, date: Date(), profile: profile, incognito: incognito)
         entries.append(entry)
         if entries.count > 200 { entries.removeFirst(entries.count - 200) }
         whereFroms[path] = nil
-        file.save(entries)
+        file.save(DownloadList.saved(entries))
         return entry
     }
 
@@ -148,7 +150,7 @@ final class DownloadHistory {
         guard let i = entries.lastIndex(where: { $0.path == old && (id == nil || $0.id == id) }) else { return }
         entries[i].path = new
         thumbnails[new] = thumbnails.removeValue(forKey: old)
-        file.save(entries)
+        file.save(DownloadList.saved(entries))
     }
 
     /// Where a file came from, as Chromium leaves it on the file (kMDItemWhereFroms: the download's address,

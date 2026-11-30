@@ -1994,6 +1994,7 @@
 #886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::aWindowLetGoMidScreenStaysThere  2804b7b41e3b
 #886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::aWindowLetGoPastTheEdgeRestsInside  c9302b204dcc
 #886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::onlyMomentumRightAfterTheLiftIsAFlick  2f21d9c5bce6
+#886   Tests/PictureInPictureOverlayTests.swift::aSwipeLetGoStaysAndAFlickGoesToACorner  8e437d8aa891
 #886   Tests/PictureInPictureOverlayTests.swift::hardwareArrowsSeek  a572da35ffa0
 #886   Tests/PictureInPictureOverlayTests.swift::playbackKeysGoToTheVideo  9beb720edb2d
 #886   Tests/Scenarios/pip-playback-keys.scenario  0d369c6594b3
@@ -2011,6 +2012,9 @@
 #898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::libraryNamesTheKindAndTheSite  46144d0d6814
 #898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::libraryWithoutAKindOrASite  4e14ab086c68
 #898   Tests/Scenarios/download-library-kind-site.scenario  4551446f6ce6
+#899   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::incognitoDownloadsAreNeverSaved  820772f70163
+#899   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::incognitoDownloadsStayInIncognitoWindows  0f2318080ad7
+#899   Tests/Scenarios/download-incognito-stays.scenario  48bd18230ba8
 #900   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::filePathsStaySearchesOnTheIPhone  276578e52b48
 #900   Packages/CraCore/Tests/CraCoreTests/SidebarAddressEditTests.swift::aFilePathLoadsInTheSidebarAddressField  989f6ad3bdd7
 #900   Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedPathTextIsSearchedNotOpened  ed27248650df
@@ -2092,6 +2096,7 @@
 #954   Tests/Scenarios/blank-window-profile.scenario  3955690f9049
 #954   Tests/StoreTests.swift::blankWindowKeepsItsSpacesProfile  2c02bf68b38b
 #957   Tests/StoreTests.swift::syncWaitsForTheFolderOffTheMainThread  1fc6136bd0db
+#964   Tests/Scenarios/page-zoom-no-chrome-bubble.scenario  888a6cfa5611
 #974   Packages/CraCore/Tests/CraCoreTests/CommandBarScoreTests.swift::unicodeScoresAsStringsDo  9237776a566f
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b

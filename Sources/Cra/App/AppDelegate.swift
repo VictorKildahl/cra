@@ -1682,6 +1682,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("keys \(label): \(kind), to \(to)\(NSApp.isActive ? "" : " (Cra inactive)")")
                 return
             }
+            // zoomBubble=<label>: whether Chrome's own zoom bubble is up over the focused page (#964).
+            if let label = dict["zoomBubble"] {
+                CraLog.note("zoom bubble \(label): chrome=\(main.currentBrowser?.chromeZoomBubbleShowing() == true ? 1 : 0)")
+                return
+            }
             if dict["zoomLevel"] != nil {
                 let keys = main.window?.firstResponder.map { NSStringFromClass(type(of: $0)) } ?? "nothing"
                 CraLog.note("zoom level \(main.currentBrowser?.zoomLevel() ?? .nan), keys go to \(keys)")
@@ -3295,7 +3300,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // libraryDownloads=<label>: Library ▸ Downloads' finished rows, newest first, as "name: line under it" (#898).
             if let label = dict["libraryDownloads"] {
-                let rows = DownloadHistory.shared.library(query: "").compactMap { row -> String? in
+                // &incognito=1: an incognito window's list (#899).
+                let rows = DownloadHistory.shared.library(query: "", incognito: dict["incognito"] == "1").compactMap { row -> String? in
                     guard case .finished(let e) = row else { return nil }
                     return e.name + ": " + DownloadRowMenu.libraryDetail(for: e)
                 }
@@ -3304,7 +3310,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // downloadsList=<label>: the hover list's rows, oldest first, screenshots marked (Arc's Library button).
             if let label = dict["downloadsList"] {
-                let rows = DownloadHistory.shared.recent.map { row -> String in
+                let rows = DownloadHistory.shared.recent().map { row -> String in
                     if case .finished(let e) = row, DownloadHistory.shared.isScreenshot(e) { return "screenshot:" + row.name }
                     return row.name
                 }
@@ -3321,7 +3327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             if let label = dict["downloadState"] {
                 let rows = DownloadHistory.shared.live.map { DownloadRow.subtitle($0.row, now: Date()) }
-                let progress = DownloadHistory.shared.progress.map { String(format: "%.3f", $0) } ?? "none"
+                let progress = DownloadHistory.shared.progress().map { String(format: "%.3f", $0) } ?? "none"
                 // finished: downloads reported finished in this launch, across windows (an old one from the
                 // profile's history must not be one).
                 let finished = mainWindows.reduce(0) { $0 + $1.finishedDownloadCount }

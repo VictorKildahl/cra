@@ -139,6 +139,7 @@
 #include "components/find_in_page/find_tab_helper.h"
 #include "components/find_in_page/find_types.h"
 #include "components/zoom/zoom_controller.h"
+#include "chrome/browser/ui/views/location_bar/zoom_bubble_coordinator.h"
 #include "components/download/public/common/download_item.h"
 #include "content/public/browser/download_item_utils.h"
 #include "extensions/browser/webstore_installer.h"
@@ -2595,6 +2596,11 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   contents->SetUserData(&kPageEntry, std::make_unique<PageEntry>(contents));
   PagesByContents()[contents] = self;
   _isCreated = YES;
+  // Cra shows its own zoom toast, as Arc does (#856). Chrome's zoom bubble (its "110%  −  +  Reset") also came up
+  // beside it on every zoom: its page host window has no location bar to hang it from (#964).
+  if (auto* zoom = zoom::ZoomController::FromWebContents(contents)) {
+    zoom->SetShowsNotificationBubble(false);
+  }
   if (_audioMuted || _isAgent) {
     // As the user's mute (the tab's speaker): Chrome's sound setting leaves it on across navigations.
     SetTabAudioMuted(contents, true, TabMutedReason::kAudioIndicator, std::string());
@@ -3557,8 +3563,16 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
 }
 - (void)setZoomLevel:(double)level {
   if (auto* zoom = _contents ? zoom::ZoomController::FromWebContents(_contents) : nullptr) {
+    // Also here, for a page whose zoom controller came after contentsCreated: (#964).
+    zoom->SetShowsNotificationBubble(false);
     zoom->SetZoomLevel(level);
   }
+}
+// Whether Chrome's own zoom bubble is up over this page's host window (#964), for cra://debug?zoomBubble=.
+- (BOOL)chromeZoomBubbleShowing {
+  PageHost* host = _contents ? HostOf(_contents) : nullptr;
+  auto* coordinator = host ? ZoomBubbleCoordinator::From(host->browser()) : nullptr;
+  return coordinator && coordinator->IsShowing();
 }
 - (void)findText:(NSString*)text
          forward:(BOOL)forward

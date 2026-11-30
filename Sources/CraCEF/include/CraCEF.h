@@ -373,6 +373,8 @@ CRA_EXPORT @interface CraBrowser : NSObject
 - (void)closeDevTools;
 - (double)zoomLevel;
 - (void)setZoomLevel:(double)level;
+/// Chrome's own zoom bubble is up over the page (it never should be: Cra shows its zoom toast, #964).
+- (BOOL)chromeZoomBubbleShowing;
 /// A fresh generation restarts native Find; next/previous keep the same generation.
 - (void)findText:(NSString *)text forward:(BOOL)forward matchCase:(BOOL)matchCase findNext:(BOOL)findNext
     generation:(NSUUID *)generation quote:(BOOL)quote;
