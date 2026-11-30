@@ -1,0 +1,21 @@
+# promise: #1024
+# With websites dark, a page Cra has never shown gets the canvas's colour on its bar while it loads, not Arc's white:
+# a new tab on a dark Mac flashed a white strip over the black canvas until the load ended (a deviation from Arc,
+# asked for in #1024). Once loaded the bar takes the page's colour, as before; a light canvas keeps Arc's white.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://action/appearanceDark
+wait 1
+cra://open?url=${PAGE}?n=slow%26delay=5
+wait 2
+cra://debug?toolbarColor=loading
+expect-log toolbar colour loading: bar=000000$
+wait 6
+cra://debug?toolbarColor=loaded
+expect-log toolbar colour loaded: bar=FFFFFF$
+cra://action/appearanceLight
+wait 1
+cra://open?url=${PAGE}?n=slowlight%26delay=5
+wait 2
+cra://debug?toolbarColor=lightloading
+expect-log toolbar colour lightloading: bar=white$
+cra://action/appearanceAutomatic
