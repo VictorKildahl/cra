@@ -1214,6 +1214,10 @@ Duplicate pressed over AX, StorableSidebar.json read after each.
   Not captured: Rename Space… from the header's own menu in 1.176, and Arc's menu while the header is hidden.
   Cra (SpaceMenu, SpaceRenameDialog): the list's menu is the header's; Rename Space… there, from the top bar, the
   dock, the Library and Spaces ▸ Rename Space opens that dialog; the header's own menu renames in place.
+- [O] Arc 1.176.0, 30 Nov 2026: a card's ••• on the Library's Spaces page opens the same menu without Manage
+  Spaces… and its separator: … Share Space…, Export “TEST” into Folder ▸ | Delete Space.
+  Cra (SpaceMenuLayout, origin `.library`): the cards leave it out too; the header's, the list's, the top bar's
+  and the dock's menus keep it.
 - [O] Change Space Icon…: an NSPopover (298 × 298 window, 272 pt content) under the icon, arrow up: Emoji | Icon
   segmented (105 × 23) and a trash button; a 254 × 27 search field; an 8-wide grid on a 31 pt pitch opening on
   the current emoji's row, the current emoji on a 27.5 pt tile; a hairline and 8 category glyphs. The Icon tab

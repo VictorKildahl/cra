@@ -471,7 +471,7 @@ enum SpaceMenu {
         let m = NSMenu()
         m.autoenablesItems = false
         let sections = SpaceMenuLayout.sections(spaceCount: store.orderedSpaces.count, incognito: store.isIncognito(space: id),
-                                                headerHidden: store.hidesSpaceHeader(id))
+                                                headerHidden: store.hidesSpaceHeader(id), from: origin)
         for (i, section) in sections.enumerated() {
             if i > 0 { m.addItem(.separator()) }
             for item in section {

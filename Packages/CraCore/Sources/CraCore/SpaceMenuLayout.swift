@@ -26,17 +26,22 @@ public enum SpaceMenuLayout {
     /// Icon… goes, as no icon is on screen for its popover to point at. An incognito window's space
     /// (#413) has no profile to set (its pages all load in one off-the-record context), no Live
     /// Folders, no Export (its tabs never move into a saved space) and none of what the window's
-    /// Spaces menu turns off there: Manage Spaces…, Hide Space Header, Delete Space.
-    public static func sections(spaceCount: Int, incognito: Bool = false, headerHidden: Bool = false) -> [[Item]] {
+    /// Spaces menu turns off there: Manage Spaces…, Hide Space Header, Delete Space. A card's menu in
+    /// the Spaces manager (`.library`) leaves out Manage Spaces…, the page it is already on, and with
+    /// more than one space the separator that only that row needs, as Arc 1.176.0's does (30 Nov 2026).
+    public static func sections(spaceCount: Int, incognito: Bool = false, headerHidden: Bool = false,
+                                from origin: Origin = .header) -> [[Item]] {
         if incognito { return [[.changeIcon, .rename, .editTheme, .searchEngine], [.newFolder]] }
         let look: [Item] = [.changeIcon, .rename, .editTheme, .setProfile, .searchEngine]
+        var spaces: [Item] = origin == .library ? [] : [.manageSpaces]
+        if spaceCount == 1 { spaces.append(headerHidden ? .showSpaceHeader : .hideSpaceHeader) }
         return [
             headerHidden ? look.filter { $0 != .changeIcon } : look,
             [.newFolder, .liveFolders],
             [.export],
-            spaceCount == 1 ? [.manageSpaces, headerHidden ? .showSpaceHeader : .hideSpaceHeader] : [.manageSpaces],
+            spaces,
             [.delete],
-        ]
+        ].filter { !$0.isEmpty }
     }
 
     /// Whether choosing `item` opens the space first. From the dock on a space that isn't open,
