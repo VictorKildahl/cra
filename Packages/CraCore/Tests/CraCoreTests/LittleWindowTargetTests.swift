@@ -39,6 +39,22 @@ struct LittleWindowTargetTests {
         #expect(t.space(lastUsed: personal) == personal)
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1007"))
+    func aRememberedSpaceIsAutomaticUntilPickedOrDeleted() {
+        var target = LittleWindowTarget(remembered: work)
+        #expect(target.picked == nil)
+        #expect(target.space(lastUsed: personal) == work)
+
+        var deleted = target
+        deleted.forget { $0 != work }
+        #expect(deleted.space(lastUsed: personal) == personal)
+
+        target.pick(random)
+        #expect(target.space(lastUsed: personal) == random)
+        target.forget { $0 != random }
+        #expect(target.space(lastUsed: personal) == personal)
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1007"), arguments: [false, true])
     func playingVideoYieldsToTheFrontmostWindowOnItsProfile(defaultProfile: Bool) {
         let profile = defaultProfile ? nil : UUID()

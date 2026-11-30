@@ -279,7 +279,9 @@ final class ExtensionActions {
     private var liveTabs: () -> [(tab: UUID, browser: CraBrowser)] = { [] }
     private var watchingActions = false
     /// Page target → Cra tab: Chromium names the tab an action change is for by its page.
-    private var tabsByPageTarget: [String: UUID] = [:]
+    private var tabsByPageTarget: [String: UUID] = [:] {
+        didSet { installVideoFrameObservers(under: tabsByPageTarget.keys) }
+    }
     /// Page targets that were no Cra page when last looked up (Chrome's own pages).
     private var foreignPageTargets: Set<String> = []
     private var updatesAwaitingTabs: [ExtensionActionUpdate] = []
@@ -326,10 +328,10 @@ final class ExtensionActions {
         resolvingPageTargets = true
         Task {
             let targets = await ExtensionPageTargets.resolve(liveTabs: liveTabs) { browser in
-                await self.pageTargetID(for: browser)
+                let info = try? await self.pageCall(browser, "Target.getTargetInfo")
+                return (info?["targetInfo"] as? [String: Any])?["targetId"] as? String
             }
             tabsByPageTarget = targets.live
-            installVideoFrameObservers(under: tabsByPageTarget.keys)
             resolvingPageTargets = false
             let waiting = updatesAwaitingTabs
             updatesAwaitingTabs = []

@@ -249,10 +249,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     private var slowResponse = SlowResponseNotice()
     private var slowResponseShown = false
     private var slowResponseCheck: ScheduledWork?
-    /// A space requested by cra://open, an Air Traffic Control rule or this window's command bar (#316).
     private var target: LittleWindowTarget
-    /// An automatic destination for an external link whose site has a saved profile.
-    private var rememberedSpace: UUID?
     /// The link the window opened, or the address typed into its empty card, before redirects: what a
     /// profile change loads again while the page is still on that entry (CraCore LittleProfileChange).
     /// Nil for a popup host and for an address typed over a page, which goes on from its entry.
@@ -299,10 +296,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // (a Peek: the space of the window it covers; a cra://open: the space it names; a link to a
         // site whose profile was picked in a Little Window: a space on that profile).
         let lastUsed = app.store.focusedSpaceID(window: app.store.lastNormalWindowID)
-        rememberedSpace = parent == nil && space == nil && opener == nil && fromTab == nil
+        let rememberedSpace = parent == nil && space == nil && opener == nil && fromTab == nil
             ? url.flatMap { app.store.prefs.siteProfiles.space(for: $0, lastUsed: lastUsed, in: app.store.orderedSpaces) } : nil
-        target = LittleWindowTarget(requested: parent == nil ? space : nil)
-        state = LittleWindowState(targetSpaceID: parent?.focusedSpaceID ?? target.space(lastUsed: rememberedSpace ?? lastUsed))
+        target = LittleWindowTarget(requested: parent == nil ? space : nil, remembered: rememberedSpace)
+        state = LittleWindowState(targetSpaceID: parent?.focusedSpaceID ?? target.space(lastUsed: lastUsed))
         commandBar = CommandBarController(engine: app.engine, store: app.store)
         let size = app.store.prefs.littleWindowSize.map { NSSizeFromString($0) }
             .flatMap { $0 == LittleMetrics.legacyDefaultSize ? nil : $0 }
@@ -1672,7 +1669,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             if isPeek || store.isIncognito(space: id) {
                 store.focusSpace(id)
             } else {
-                rememberedSpace = nil
                 target.pick(id)
             }
             refreshTarget()
@@ -1887,8 +1883,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     @discardableResult
     func refreshTarget() -> MainWindowController? {
         target.forget { store.space($0) != nil }
-        if let rememberedSpace, store.space(rememberedSpace) == nil { self.rememberedSpace = nil }
-        let preferred = target.space(lastUsed: rememberedSpace ?? store.focusedSpaceID(window: store.lastNormalWindowID))
+        let preferred = target.space(lastUsed: store.focusedSpaceID(window: store.lastNormalWindowID))
         let alternate = !isPeek && target.picked == nil ? alternativeWindow(for: preferred) : nil
         let id = peekParent?.focusedSpaceID ?? alternate?.focusedSpaceID ?? preferred
         if state.targetSpaceID != id { state.targetSpaceID = id }
