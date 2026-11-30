@@ -2379,6 +2379,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         let tab = store.createTab(url: url, in: sourceSpace, select: !background,
                                   parent: slot?.parent, index: slot?.index, window: windowID, referrer: source)
+        if background, !standalone, grouped == nil, let source { store.linkOpenedUngrouped(tab.id, from: source) }
         if !standalone {
             beginRedirectRouting(for: tab.id, space: effectiveSourceSpace)
         }
@@ -2435,6 +2436,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             ? source.flatMap { store.linkTabSlot(below: $0, afterEarlierLinks: true) } : nil)
         let tab = store.createTab(url: url, in: sourceSpace, select: !background, parent: slot?.parent, index: slot?.index,
                                   window: windowID, referrer: source)
+        if background, !standalone, grouped == nil, let source { store.linkOpenedUngrouped(tab.id, from: source) }
         if !standalone {
             beginRedirectRouting(for: tab.id, space: effectiveSourceSpace)
         }

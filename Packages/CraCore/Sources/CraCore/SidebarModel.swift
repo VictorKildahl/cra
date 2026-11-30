@@ -204,6 +204,9 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     /// goes away by itself when one tab is left in it, and renaming it keeps it for good. Saved only when set, so a
     /// Cra that predates it reads the folder as a plain one.
     public var linkGroup: Bool? = nil
+    /// The pinned tab or favorite whose ⌘-clicked links a link group holds (#999): it stays where it is, so its later
+    /// links find their group by this. nil for a group a Today tab started (that tab is in it). Saved only when set.
+    public var linkGroupSource: UUID? = nil
 
     public init(id: UUID, parentID: UUID?, title: String?, children: [UUID], isUnread: Bool, createdAt: Date, data: ItemData,
                 folderIcon: FolderIconStyle? = nil, folderSymbol: FolderSymbol? = nil, liveFolder: LiveFolderData? = nil, tabGroup: Bool? = nil) {
@@ -221,7 +224,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, liveFolder, pluginFolder, tabGroup, linkGroup
+        case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource
     }
 
     public init(from decoder: Decoder) throws {
@@ -239,6 +242,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
             ?? c.decodeIfPresent(LiveFolderData.self, forKey: .liveFolder)
         tabGroup = try c.decodeIfPresent(Bool.self, forKey: .tabGroup)
         linkGroup = try c.decodeIfPresent(Bool.self, forKey: .linkGroup)
+        linkGroupSource = try c.decodeIfPresent(UUID.self, forKey: .linkGroupSource)
     }
 
     /// A folder from a plugin with no GitHub or GitLab source of its own (Jira, an installed plugin)
@@ -258,6 +262,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         try c.encodeIfPresent(liveFolder, forKey: liveFolder?.source == .plugin ? .pluginFolder : .liveFolder)
         try c.encodeIfPresent(tabGroup, forKey: .tabGroup)
         try c.encodeIfPresent(linkGroup, forKey: .linkGroup)
+        try c.encodeIfPresent(linkGroupSource, forKey: .linkGroupSource)
     }
 
     public var tab: TabData? {

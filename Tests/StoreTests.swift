@@ -125,6 +125,7 @@ enum StoreTests {
         try arcItemListedTwice()
         try arcLiveFolderImportsLive()
         linkGroupsFormAndGo()
+        pinnedLinkGroupsGather()
         try arcSplitViewsImportAsSplits()
         try arcSpaceWithoutAnIconImportsAsADot()
         try arcSpaceIconTabGlyphImports()
@@ -2856,7 +2857,7 @@ enum StoreTests {
     /// Settings ▸ Links ▸ "Group links you ⌘-click" (after Dia 1.58.1): a link ⌘-clicked in a loose Today tab makes a
     /// "Group N" folder in that tab's place, open, with the tab and then the link's in it; more links from it go to
     /// its end. A move inside the group keeps it; down to one tab, it goes and that tab is back in its place. A group
-    /// someone renames stays. Off, or from a pinned tab, nothing is grouped.
+    /// someone renames stays. Off, nothing is grouped (a pinned tab's links: pinnedLinkGroupsGather).
     @MainActor
     private static func linkGroupsFormAndGo() {
         let store = AppComposition(clock: ManualScheduler()).store
@@ -2899,8 +2900,76 @@ enum StoreTests {
         expect(store.item(kept)?.title == "Research" && store.item(kept)?.isLinkGroup == false && store.item(kept)?.children == [source.id],
                "a renamed group stays when its links go")
 
-        let pinned = store.createTab(url: "https://pinned.example/", pinned: true, select: false)
-        expect(store.linkGroupSlot(for: pinned.id) == nil, "a pinned tab's links aren't grouped")
+        expect(store.integrityProblems().isEmpty, "the sidebar stays sound")
+    }
+
+    // promise: #999
+    /// brady-sewall on #999: links ⌘-clicked in a pinned tab or a favorite (a pinned YouTube, say) group in Today the way
+    /// Dia 1.58.2 does it, and the pinned tab or favorite stays where it is. The first link opens loose where new tabs go;
+    /// the second makes "Group N" in its place with both; later ones go to the group's end, also after a relaunch. The
+    /// group goes at one tab like any other, and the next link starts over with a loose tab. Off, nothing is grouped.
+    @MainActor
+    private static func pinnedLinkGroupsGather() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.focusedSpace
+        store.settings.newTabsAtTop = true
+        let loose = store.createTab(url: "https://loose.example/", select: false)
+        let youtube = store.createTab(url: "https://youtube.example/", pinned: true, select: false)
+        let mail = store.createTab(url: "https://mail.example/", select: false, parent: space.favoritesContainerID)
+        // What BrowserManager does with a ⌘-click: the group's slot, or where new tabs go and then tell the store.
+        func click(from tab: UUID, _ url: String) -> SidebarItem {
+            if let slot = store.linkGroupSlot(for: tab) {
+                return store.createTab(url: url, select: false, parent: slot.parent, index: slot.index, referrer: tab)
+            }
+            let opened = store.createTab(url: url, select: false, referrer: tab)
+            store.linkOpenedUngrouped(opened.id, from: tab)
+            return opened
+        }
+        func today() -> [UUID] { store.children(of: space.todayContainerID).map(\.id) }
+        let base = today()
+        expect(base.first == loose.id, "Today starts with the loose tab on top")
+        let off1 = click(from: youtube.id, "https://youtube.example/off1"), off2 = click(from: youtube.id, "https://youtube.example/off2")
+        expect(today() == [off2.id, off1.id] + base, "off, a pinned tab's links aren't grouped")
+        store.archiveTab(off1.id, reason: .manual)
+        store.archiveTab(off2.id, reason: .manual)
+
+        store.settings.groupCommandClickedLinks = true
+        let pinnedBefore = store.children(of: space.pinnedContainerID).map(\.id)
+        let v1 = click(from: youtube.id, "https://youtube.example/v1")
+        expect(today() == [v1.id] + base, "the first link opens loose at the top of Today")
+        let v2 = click(from: youtube.id, "https://youtube.example/v2")
+        guard let groupID = store.item(v1.id)?.parentID, let group = store.item(groupID), group.isLinkGroup else {
+            return expect(false, "the second link gathers the first into a link group")
+        }
+        expect(today() == [groupID] + base, "the group is in the first link's place")
+        expect(group.title == "Group 1" && store.isExpanded(groupID) && group.children == [v1.id, v2.id], "named Group 1, open, both links")
+        expect(store.children(of: space.pinnedContainerID).map(\.id) == pinnedBefore, "the pinned tab stays where it was")
+        let v3 = click(from: youtube.id, "https://youtube.example/v3")
+        expect(store.item(groupID)?.children == [v1.id, v2.id, v3.id], "a third link joins the group's end")
+
+        let m1 = click(from: mail.id, "https://mail.example/m1"), m2 = click(from: mail.id, "https://mail.example/m2")
+        let mailGroup = store.item(m1.id)?.parentID
+        expect(mailGroup != nil && mailGroup != groupID && store.item(m2.id)?.parentID == mailGroup
+               && mailGroup.flatMap(store.item)?.title == "Group 2", "a favorite's links make a group of their own")
+        expect(store.item(mail.id)?.parentID == space.favoritesContainerID, "the favorite stays a favorite")
+
+        // A relaunch: the next link still finds its group.
+        store.saveAll()
+        let restored = AppComposition(clock: ManualScheduler()).store
+        let slot = restored.linkGroupSlot(for: youtube.id)
+        expect(slot?.parent == groupID && slot?.index == 3, "after a relaunch the next link joins the same group")
+
+        let groupAt = today().firstIndex(of: groupID)
+        store.archiveTab(v3.id, reason: .manual)
+        store.archiveTab(v2.id, reason: .manual)
+        expect(store.item(groupID) == nil && groupAt != nil && today().firstIndex(of: v1.id) == groupAt,
+               "down to one tab, the group goes and that tab is back in its place")
+        let v4 = click(from: youtube.id, "https://youtube.example/v4")
+        expect(store.item(v4.id)?.parentID == space.todayContainerID && store.item(v1.id)?.parentID == space.todayContainerID,
+               "the next link starts over loose; the tab left over isn't gathered")
+        let v5 = click(from: youtube.id, "https://youtube.example/v5")
+        expect(store.item(v4.id)?.parentID == store.item(v5.id)?.parentID && store.item(v5.id)?.parentID.flatMap(store.item)?.title == "Group 1",
+               "and the one after gathers it into a new Group 1")
         expect(store.integrityProblems().isEmpty, "the sidebar stays sound")
     }
 

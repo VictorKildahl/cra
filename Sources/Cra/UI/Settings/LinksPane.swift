@@ -108,7 +108,7 @@ struct LinksPane: View {
                         SettingsCardDivider()
                         // Not in Arc, off by default: Dia's "⌘-clicking links creates tab groups" (LinkGroupFolder).
                         SettingsSwitchRow("Group links you ⌘-click",
-                                          detail: "⌘-clicking or middle-clicking a link in a Today tab puts that tab and the new one in a folder, and more links from it join the folder. Once only one tab is left, the folder goes away. Rename the folder to keep it.",
+                                          detail: "⌘-clicking or middle-clicking a link in a Today tab puts that tab and the new one in a folder, and more links from it join the folder. From a pinned tab or a favorite, which stays where it is, the second link puts the first and itself in a folder in Today. Once only one tab is left, the folder goes away. Rename the folder to keep it.",
                                           isOn: $store.settings.groupCommandClickedLinks) { SettingsArt.groupCommandClickedLinks }
                     }
 
