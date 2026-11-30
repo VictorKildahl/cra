@@ -3103,6 +3103,7 @@ static BOOL g_makingSpare = NO;
 
 - (double)zoomLevel { return _browser ? _browser->GetHost()->GetZoomLevel() : 0; }
 - (void)setZoomLevel:(double)level { if (_browser) _browser->GetHost()->SetZoomLevel(level); }
+- (BOOL)chromeZoomBubbleShowing { return NO; }
 
 - (void)findText:(NSString*)text forward:(BOOL)forward matchCase:(BOOL)matchCase findNext:(BOOL)findNext
     generation:(NSUUID*)generation quote:(BOOL)quote {

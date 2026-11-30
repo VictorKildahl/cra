@@ -1682,6 +1682,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("keys \(label): \(kind), to \(to)\(NSApp.isActive ? "" : " (Cra inactive)")")
                 return
             }
+            // zoomBubble=<label>: whether Chrome's own zoom bubble is up over the focused page (#964).
+            if let label = dict["zoomBubble"] {
+                CraLog.note("zoom bubble \(label): chrome=\(main.currentBrowser?.chromeZoomBubbleShowing() == true ? 1 : 0)")
+                return
+            }
             if dict["zoomLevel"] != nil {
                 let keys = main.window?.firstResponder.map { NSStringFromClass(type(of: $0)) } ?? "nothing"
                 CraLog.note("zoom level \(main.currentBrowser?.zoomLevel() ?? .nan), keys go to \(keys)")

@@ -1,0 +1,23 @@
+# promise: #964
+# Zooming a page shows Cra's toast, as Arc 1.174.3 does (#856), and nothing else. Chrome's own zoom bubble
+# ("110%  −  +  Reset") came up beside the toast on every ⌘+ and ⌘−: Chrome hangs it from the location bar
+# of the page's browser window, which Cra's page host doesn't have (GitHub #964, 0xJeu).
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+pace 0.3
+
+cra://open?url=${PAGE}?n=zoom-bubble
+expect-log GET /page\.html\?n=zoom-bubble
+wait 2
+cra://action/zoomIn
+cra://debug?toastShown=in
+expect-log toast shown in: yes '110%'
+cra://debug?zoomBubble=in
+expect-log zoom bubble in: chrome=0
+cra://action/zoomOut
+cra://action/zoomOut
+cra://debug?zoomBubble=out
+expect-log zoom bubble out: chrome=0
+cra://action/resetZoom
+cra://debug?zoomBubble=reset
+expect-log zoom bubble reset: chrome=0
