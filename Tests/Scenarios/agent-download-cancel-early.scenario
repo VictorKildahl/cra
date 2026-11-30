@@ -1,0 +1,14 @@
+# promise: #985
+# An agent (MCP's windowless tab) cancels its page_download before the server has answered. The cancel came while
+# the download had no ID yet, so when Chromium then made the download item, the engine took it for someone else's:
+# it cancelled it without telling the page, and the page never became free to download again (download_status's
+# canStartNext stayed false, every next page_download was refused until the 60 s timeout closed the tab). Here the
+# answer comes 1 s late; the download is cancelled at once and reported cancelled, and the page can start the next.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/page.html?n=user
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?agentDownloadCancelEarly=early&url=${ORIGIN}/page.html?n=agent&file=${ORIGIN}/page.html?n=file%26delay=1
+expect-log GET /page.html\?n=file&delay=1
+expect-log Cra agent download early: started=1 canStartNext=1 reported=cancelled

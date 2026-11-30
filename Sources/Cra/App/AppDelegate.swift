@@ -4088,6 +4088,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                                     x: Double(dict["x"] ?? "") ?? 0.5, y: Double(dict["y"] ?? "") ?? 0.5)
                 return
             }
+            // agentDownloadCancelEarly=<label>&url=<page>&file=<address>: an agent page (MCP's windowless tab) starts a
+            // download as page_download does and cancels it at once, before the server has answered, as download_cancel
+            // can; 6 s later whether the page can start another (canStartNext) and what the download reported (#985).
+            if let label = dict["agentDownloadCancelEarly"], let url = dict["url"], let target = dict["file"] {
+                var page: CraBrowser? = CraBrowser(agentURL: url, profilePath: nil)
+                var states: [String] = []
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("cra-agent-download-\(UUID().uuidString)")
+                func poll(_ tries: Int) {
+                    guard let p = page else { return }
+                    let loaded = p.isCreated && p.hasCommittedLoad && !p.isLoading
+                    guard loaded || tries >= 100 else {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { poll(tries + 1) }
+                        return
+                    }
+                    let started = p.startAgentDownload(target, path: file.path) { info in
+                        states.append(info.state == .cancelled ? "cancelled" : info.state == .complete ? "complete" : info.state == .interrupted ? "interrupted" : "progress")
+                    }
+                    p.cancelAgentDownload()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                        let ready = page?.agentDownloadReady == true
+                        NSLog("Cra agent download %@: started=%d canStartNext=%d reported=%@", label, started, ready, states.last ?? "-")
+                        page?.close()
+                        page = nil
+                        try? FileManager.default.removeItem(at: file)
+                    }
+                }
+                poll(0)
+                return
+            }
             // agentPageClose=<label>&url=<address>: a page nobody sees (MCP's windowless tab, an Easel's live page,
             // Instant Links' search) opened, loaded, then closed and let go at once, as their owners do; 6 s later
             // (past the engine's 5 s give-up on a page's unload) whether the engine counts it gone (#984).

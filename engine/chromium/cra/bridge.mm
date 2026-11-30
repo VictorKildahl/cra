@@ -3374,11 +3374,19 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
          item->GetOriginalUrl() == _agentDownloadURL && (!_agentDownloadID || _agentDownloadID == item->GetId());
 }
 
+// Whether a download is the one this agent page asked for, cancelled or not: a cancel that came before Chromium made
+// the item (the server hadn't answered yet) leaves it this page's to cancel and report, or the page never became free
+// to start the next one (#985).
+- (bool)agentDownloadIsOurs:(download::DownloadItem*)item {
+  return _agentDownloadActive && !_agentFinishedDownloads.count(item->GetId()) &&
+         (_agentDownloadID ? _agentDownloadID == item->GetId() : item->GetOriginalUrl() == _agentDownloadURL);
+}
+
 - (void)agentDownloadItem:(download::DownloadItem*)item {
   if (_agentFinishedDownloads.count(item->GetId())) {
     return;
   }
-  if (![self agentDownloadTakes:item] && !(_agentDownloadID && _agentDownloadID == item->GetId())) {
+  if (![self agentDownloadTakes:item] && ![self agentDownloadIsOurs:item]) {
     if (item->GetState() == download::DownloadItem::IN_PROGRESS) {
       item->Cancel(/*user_cancel=*/false);
     }
