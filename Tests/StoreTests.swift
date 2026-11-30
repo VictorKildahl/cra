@@ -95,6 +95,7 @@ enum StoreTests {
         gitLabProfileChangeKeepsNavigatedPages()
         stampsUseTheClock()
         visitsRememberTheirProfile()
+        littleWindowArchiveKeepsItsProfile()
         historyFromBeforeProfilesTakesThemFromChromium()
         persistenceFaults()
         incognitoStaysOffDisk()
@@ -2496,11 +2497,35 @@ enum StoreTests {
         expect(split?.split?.timeLastActiveAt == clock.now, "a new split is stamped with the clock")
         store.recordVisit(url: "https://example.com/a", title: "A", profile: nil)
         expect(store.history["https://example.com/a"]?.lastVisit == clock.now, "history visits use the clock")
-        store.archiveLittleWindowPage(url: "https://example.com/little", title: "Little")
+        store.archiveLittleWindowPage(url: "https://example.com/little", title: "Little", profile: nil)
         expect(store.archive.first?.archivedAt == clock.now, "a Little Window's page is archived at the clock's time")
         let incognito = store.addIncognitoWindow(frame: nil)
         expect(incognito.focusedSpaceID.flatMap { store.spaces[$0] }?.createdAt == clock.now, "an incognito space is made at the clock's time")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #1019
+    /// A Little Window's archived page keeps the profile it was on, so another profile's ⌘T doesn't suggest it; one
+    /// archived before Cra kept it is still suggested everywhere. Tabs closed in a space go by that space's profile.
+    @MainActor
+    private static func littleWindowArchiveKeepsItsProfile() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let work = store.createProfile(name: "Work")
+        store.archiveLittleWindowPage(url: "https://example.com/work-little", title: "Work little", profile: work.id)
+        store.archiveLittleWindowPage(url: "https://example.com/home-little", title: "Home little", profile: nil)
+        store.appendArchived(ArchivedItem(archivedAt: Date(timeIntervalSince1970: 1_700_000_000), reason: .manual, sourceSpaceID: nil,
+                                          wasPinned: false, item: SidebarItem.tab("https://example.com/old-little", title: "Old", parent: nil),
+                                          fromLittleWindow: true))
+        func suggested(_ profile: UUID?) -> Set<String> {
+            Set(store.archive.filter { CommandBarProfileScope.suggests($0, spaceProfile: { store.profileID(space: $0) }, on: profile) }
+                .compactMap { $0.item.tab?.url })
+        }
+        expect(store.archive.first { $0.item.tab?.url == "https://example.com/work-little" }?.sourceProfile == work.id.uuidString,
+               "the Little Window's profile is kept on its entry")
+        expect(suggested(work.id) == ["https://example.com/work-little", "https://example.com/old-little"], "Work's bar: \(suggested(work.id))")
+        expect(suggested(nil) == ["https://example.com/home-little", "https://example.com/old-little"], "Default's bar: \(suggested(nil))")
+        let fresh = store.createProfile(name: "Fresh")
+        expect(suggested(fresh.id) == ["https://example.com/old-little"], "a new profile gets none of the others' Little Window pages")
     }
 
     // promise: #609

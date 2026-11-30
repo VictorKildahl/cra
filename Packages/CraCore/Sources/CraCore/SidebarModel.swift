@@ -462,9 +462,13 @@ public struct ArchivedItem: Codable, Identifiable, Equatable {
     /// Its place in that folder, or right in Today or Pinned when it had no folder (⇧⌘T puts
     /// it back there; Arc 1.176.0 does so in Today). An older Cra wrote it for a folder only.
     public var sourceIndex: Int? = nil
+    /// The profile a Little Window's page was on (CommandBarProfileScope.key), which has no space to tell it (#1019):
+    /// the command bar suggests it on that profile only. nil for a tab closed in a space, and for a Little Window's
+    /// page archived before Cra kept it, which is suggested everywhere as before.
+    public var sourceProfile: String? = nil
 
     public init(archivedAt: Date, reason: ArchiveReason, sourceSpaceID: UUID?, wasPinned: Bool, item: SidebarItem,
-                fromLittleWindow: Bool? = nil, sourceFolderID: UUID? = nil, sourceIndex: Int? = nil) {
+                fromLittleWindow: Bool? = nil, sourceFolderID: UUID? = nil, sourceIndex: Int? = nil, sourceProfile: String? = nil) {
         self.archivedAt = archivedAt
         self.reason = reason
         self.sourceSpaceID = sourceSpaceID
@@ -473,6 +477,7 @@ public struct ArchivedItem: Codable, Identifiable, Equatable {
         self.fromLittleWindow = fromLittleWindow
         self.sourceFolderID = sourceFolderID
         self.sourceIndex = sourceIndex
+        self.sourceProfile = sourceProfile
     }
 }
 
