@@ -120,6 +120,7 @@ enum StoreTests {
         try arcSpacesWithoutAThemeShareOneDefault()
         try arcItemListedTwice()
         try arcLiveFolderImportsLive()
+        linkGroupsFormAndGo()
         try arcSplitViewsImportAsSplits()
         try arcSpaceWithoutAnIconImportsAsADot()
         try arcSpaceIconTabGlyphImports()
@@ -2718,6 +2719,58 @@ enum StoreTests {
         expect(pinnedPanes.map(\.tab?.url) == ["https://example.com/left", "https://example.com/right"]
                && pinned.first?.split?.orientation == .horizontal, "a pinned split keeps its panes side by side")
         expect(store.integrityProblems().isEmpty, "the imported splits keep the sidebar sound")
+    }
+
+    // promise: #999
+    /// Settings ▸ Links ▸ "Group links you ⌘-click" (after Dia 1.58.1): a link ⌘-clicked in a loose Today tab makes a
+    /// "Group N" folder in that tab's place, open, with the tab and then the link's in it; more links from it go to
+    /// its end. A move inside the group keeps it; down to one tab, it goes and that tab is back in its place. A group
+    /// someone renames stays. Off, or from a pinned tab, nothing is grouped.
+    @MainActor
+    private static func linkGroupsFormAndGo() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.focusedSpace
+        let a = store.createTab(url: "https://a.example/", select: false)
+        let source = store.createTab(url: "https://source.example/", select: false)
+        expect(store.linkGroupSlot(for: source.id) == nil, "off, a ⌘-clicked link isn't grouped")
+        store.settings.groupCommandClickedLinks = true
+        let before = store.children(of: space.todayContainerID).map(\.id)
+        let at = before.firstIndex(of: source.id) ?? -1
+        func click(from tab: UUID, _ url: String) -> SidebarItem? {
+            guard let slot = store.linkGroupSlot(for: tab) else { return nil }
+            return store.createTab(url: url, select: false, parent: slot.parent, index: slot.index, referrer: tab)
+        }
+        guard let l1 = click(from: source.id, "https://one.example/") else { return expect(false, "a Today tab's link is grouped") }
+        let today = store.children(of: space.todayContainerID)
+        guard today.indices.contains(at), let group = Optional(today[at]), group.isLinkGroup else {
+            return expect(false, "the group is in the tab's place in Today")
+        }
+        expect(group.title == "Group 1" && store.isExpanded(group.id), "named Group 1 and open")
+        expect(group.children == [source.id, l1.id], "the tab, then its link's tab")
+        expect(today.contains { $0.id == a.id } && !today.contains { $0.id == source.id }, "the other tabs stay where they were")
+        guard let l2 = click(from: source.id, "https://two.example/") else { return expect(false, "a second link is grouped") }
+        expect(store.item(group.id)?.children == [source.id, l1.id, l2.id], "a second link goes to the group's end")
+        store.moveItem(l2.id, to: group.id, index: 0)
+        expect(store.item(group.id)?.children == [l2.id, source.id, l1.id], "a move inside the group keeps it")
+        store.archiveTab(l1.id, reason: .manual)
+        expect(store.item(group.id)?.isLinkGroup == true, "with two tabs left it stays")
+        store.archiveTab(l2.id, reason: .manual)
+        expect(store.item(group.id) == nil, "down to one tab, the group goes")
+        expect(store.children(of: space.todayContainerID).map(\.id) == before, "and the tab is back in its place")
+
+        // Renamed, it's a folder to keep.
+        guard let l3 = click(from: source.id, "https://three.example/"), let kept = store.item(source.id)?.parentID else {
+            return expect(false, "a new group forms")
+        }
+        expect(store.item(kept)?.title == "Group 1", "Group 1 is free again")
+        store.rename(kept, to: "Research")
+        store.archiveTab(l3.id, reason: .manual)
+        expect(store.item(kept)?.title == "Research" && store.item(kept)?.isLinkGroup == false && store.item(kept)?.children == [source.id],
+               "a renamed group stays when its links go")
+
+        let pinned = store.createTab(url: "https://pinned.example/", pinned: true, select: false)
+        expect(store.linkGroupSlot(for: pinned.id) == nil, "a pinned tab's links aren't grouped")
+        expect(store.integrityProblems().isEmpty, "the sidebar stays sound")
     }
 
     // promise: #215

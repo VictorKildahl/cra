@@ -2181,6 +2181,8 @@
 #990   Packages/CraCore/Tests/CraCoreTests/DialogPaletteTests.swift::inLightModeTheSheetIsArcsLightOne  8c5903cd8ba3
 #990   Tests/DialogTests.swift::checkLightSheet  5b4fdfc2235e
 #990   Tests/Scenarios/dialog-appearance.scenario  57efbadca448
+#999   Tests/Scenarios/link-group-command-click.scenario  d79a1e4a9bea
+#999   Tests/StoreTests.swift::linkGroupsFormAndGo  7e609909aa2f
 #1002  Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::pageZoomLaysThePageOutAgain  c15e882900a9
 #1002  iOS/CraUITests/PageZoomTests.swift::testAZoomedPageIsLaidOutAgainWhenTurned  9a539a81ba03
 #1002  iOS/CraUITests/PageZoomTests.swift::testZoomingOutLaysThePageOutWider  d535641d699f

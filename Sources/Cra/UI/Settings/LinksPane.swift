@@ -95,6 +95,11 @@ struct LinksPane: View {
                         SettingsToggleRow("Open background tabs below the current tab",
                                           detail: "A link you ⌘-click or middle-click opens right below the tab you’re reading, in the order you open them, instead of with your other new tabs. Links from pinned tabs and favorites still open with your new tabs.",
                                           isOn: $store.settings.backgroundTabsBelowCurrent)
+                        SettingsCardDivider()
+                        // Not in Arc, off by default: Dia's "⌘-clicking links creates tab groups" (LinkGroupFolder).
+                        SettingsToggleRow("Group links you ⌘-click",
+                                          detail: "⌘-clicking or middle-clicking a link in a Today tab puts that tab and the new one in a folder, and more links from it join the folder. Once only one tab is left, the folder goes away. Rename the folder to keep it.",
+                                          isOn: $store.settings.groupCommandClickedLinks)
                     }
 
                     // Not in Arc (GitHub #498): both off by default, a split holds Arc's four panes and a middle

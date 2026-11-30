@@ -264,6 +264,7 @@ final class SidebarStore {
     }
 
     private func touch() {
+        dissolveLinkGroups()
         pruneEmptyGroups()
         revision &+= 1
         save()
@@ -901,6 +902,8 @@ final class SidebarStore {
         guard var it = items[id] else { return }
         let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines)
         it.title = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        // A link group someone names is theirs to keep: it stays when its tabs go (LinkGroupFolder).
+        if it.isLinkGroup, it.title != nil { it.linkGroup = nil }
         items[id] = it
         touch()
     }
@@ -1193,6 +1196,56 @@ final class SidebarStore {
         guard let it = items[id], let p = it.parentID, var parent = items[p] else { return }
         parent.children.removeAll { $0 == id }
         items[p] = parent
+        // Checked once the change is done (touch): a move inside the group detaches and puts back.
+        if parent.isLinkGroup { linkGroupsToCheck.insert(p) }
+    }
+
+    /// Link groups that lost a row since the last change.
+    private var linkGroupsToCheck: Set<UUID> = []
+
+    /// A link group down to one tab or none goes, and that tab takes its place (LinkGroupFolder, after Dia).
+    private func dissolveLinkGroups() {
+        guard !linkGroupsToCheck.isEmpty else { return }
+        let ids = linkGroupsToCheck
+        linkGroupsToCheck = []
+        for id in ids {
+            guard let group = items[id], LinkGroupFolder.dissolves(group), let p = group.parentID, var parent = items[p],
+                  let at = parent.children.firstIndex(of: id) else { continue }
+            parent.children.remove(at: at)
+            parent.children.insert(contentsOf: group.children, at: at)
+            items[p] = parent
+            for c in group.children { items[c]?.parentID = p }
+            items[id] = nil
+            prefs.expandedFolders.remove(id)
+        }
+    }
+
+    /// Settings ▸ Links ▸ "Group links you ⌘-click" (after Dia, LinkGroupFolder): where the tab of a link ⌘-clicked in
+    /// `source` goes, the group made first when `source` is a loose Today tab (open, `source` in it, still the tab
+    /// shown); nil when the link isn't grouped. The caller adds the tab, so the new group never stands with one tab.
+    func linkGroupSlot(for source: UUID) -> LinkTabPlacement.Slot? {
+        guard settings.groupCommandClickedLinks, let sid = spaceID(ofItem: source), !isIncognito(space: sid) else { return nil }
+        let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
+        switch LinkGroupFolder.plan(source: source, item: { self.items[$0] }, folderTitles: titles) {
+        case .none:
+            return nil
+        case .append(let folder, let index):
+            return LinkTabPlacement.Slot(parent: folder, index: index)
+        case .group(let parentID, let index, let name):
+            var group = SidebarItem.folder(name, parent: parentID)
+            group.linkGroup = true
+            group.children = [source]
+            items[group.id] = group
+            guard var parent = items[parentID] else { return nil }
+            parent.children.removeAll { $0 == source }
+            parent.children.insert(group.id, at: min(index, parent.children.count))
+            items[parentID] = parent
+            items[source]?.parentID = group.id
+            prefs.expandedFolders.insert(group.id)
+            // Should the link's tab never come, the next change takes the group away again.
+            linkGroupsToCheck.insert(group.id)
+            return LinkTabPlacement.Slot(parent: group.id, index: 1)
+        }
     }
 
     private func isDescendant(_ candidate: UUID, of ancestor: UUID) -> Bool {
@@ -1251,7 +1304,8 @@ final class SidebarStore {
         let wasPinned = fromParent.map { if case .pinned? = rootContainerKind($0) { return true } else { return false } } ?? false
         let previousAskProfiles = askProfileOwnership(of: it.isTab ? [id] : tabs(under: id).map(\.id))
         defer { notifyAskProfileChanges(previousAskProfiles) }
-        if it.isFolder, !it.isTabGroup, case .today? = rootContainerKind(newParent) {
+        // A link group lives in Today as Dia's do (LinkGroupFolder); any other folder dropped there unpacks.
+        if it.isFolder, !it.isTabGroup, !it.isLinkGroup, case .today? = rootContainerKind(newParent) {
             // Unpack: move the folder's tabs instead.
             let kids = it.children
             detach(id)
