@@ -2653,6 +2653,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 docked += " panel=\(main.browsers.visibleRuntime?.devTools.panel ?? "-")"
                 CraLog.note("tab devtools \(label): windows=\(littleWindows.count) open=\(main.currentBrowser?.hasDevTools == true ? 1 : 0)"
                     + (dev.map { " drawn=\(drawn($0.layer) > 0 ? 1 : 0)" } ?? "") + docked)
+                // What Chrome's hidden DevTools windows answer window managers as their AXSubrole: AXUnknown, which yabai
+                // leaves alone. As AppKit's AXDialog yabai set their opacity and the empty window showed (#1008).
+                let subroles = hidden.map { ($0.accessibilityAttributeValue(.subrole) as? String) ?? "none" }
+                CraLog.note("tab devtools \(label) chrome subroles: \(subroles.isEmpty ? "-" : subroles.joined(separator: ","))")
                 return
             }
             if let label = dict["littleShown"] {

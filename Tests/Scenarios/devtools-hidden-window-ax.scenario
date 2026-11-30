@@ -1,0 +1,14 @@
+# Chrome's window for a page's DevTools stays on screen at alpha 0 once Cra has the frontend in its own window. It
+# answered window managers as an AXDialog, so yabai (window_opacity on) set its opacity to normal_window_opacity
+# through the window server and the empty "about:blank" Chrome window, with Chrome's toolbar, showed behind Cra's.
+# It answers AXUnknown, which yabai drops and AeroSpace places in no workspace (WindowManagers.keepsOutOfSight).
+# promise: #1008
+budget rss=900 stalls50=40
+cra://open?url=${PAGE}?n=dev
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/devTools
+wait 6
+cra://debug?devToolsShown=open
+expect-log tab devtools open: windows=0 open=1 drawn=1 docked=1
+expect-log tab devtools open chrome subroles: AXUnknown$
+reject-log tab devtools open chrome subroles: .*AXDialog

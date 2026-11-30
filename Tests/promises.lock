@@ -2196,6 +2196,9 @@
 #1002  Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::pageZoomLaysThePageOutAgain  c15e882900a9
 #1002  iOS/CraUITests/PageZoomTests.swift::testAZoomedPageIsLaidOutAgainWhenTurned  9a539a81ba03
 #1002  iOS/CraUITests/PageZoomTests.swift::testZoomingOutLaysThePageOutWider  d535641d699f
+#1008  Packages/CraCore/Tests/CraCoreTests/WindowManagersTests.swift::aWindowKeptOutOfSightIsNoWindowForYabai  6c44e4b3f74d
+#1008  Tests/DockedWindowAccessibilityTests.swift::unseenWindowIsNoWindowManagersWindow  9776f8f447a7
+#1008  Tests/Scenarios/devtools-hidden-window-ax.scenario  4a7c074dc975
 #1009  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::adGuardInstalledGetsItsManifestWithoutAnImport  bd457ae2e17a
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b

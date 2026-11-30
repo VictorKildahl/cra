@@ -38,4 +38,23 @@ public enum WindowManagers {
     public static func workspaceHolds(subrole: String?) -> Bool {
         subrole == "AXStandardWindow" || subrole == "AXDialog" || subrole == "AXFloatingWindow"
     }
+
+    /// Whether yabai takes a window of `role` and `subrole` for a window and sets its opacity (`window_opacity`,
+    /// `normal_window_opacity`) through the window server: yabai 7.1.25 (`window_is_real` in src/window.c) takes a
+    /// standard window, a floating window or a dialog, and drops an AXUnknown one as soon as it sees it
+    /// (`window_manager_create_and_add_window`).
+    public static func yabaiSetsOpacity(role: String?, subrole: String?) -> Bool {
+        role == "AXWindow" && workspaceHolds(subrole: subrole)
+    }
+
+    /// Whether a window is one Cra keeps on screen but never seen: Chrome's window for a page's DevTools once Cra has
+    /// its frontend, a profile's page window, an extension's blank window (alpha 0, ignoring the mouse, docked on no
+    /// window). Window managers leave it out: it answers `unseenSubrole`. A window only fading in takes the mouse.
+    public static func keepsOutOfSight(alpha: Double, ignoresMouse: Bool, docked: Bool) -> Bool {
+        alpha == 0 && ignoresMouse && !docked
+    }
+
+    /// What such a window answers as its AXSubrole. yabai set the DevTools window, an AXDialog, to its 0.90 opacity
+    /// and the empty Chrome window showed behind Cra's (#1008); AeroSpace keeps an AXUnknown window in no workspace.
+    public static let unseenSubrole = "AXUnknown"
 }
