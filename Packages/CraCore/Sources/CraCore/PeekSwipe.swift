@@ -21,6 +21,12 @@ import Foundation
 ///   0.78 … of the way a frame apart), a frame after the fingers' last move.
 /// - let go shrunk (× 0.977, 0.19 s after a flick from rest), the Peek closed into the link it came from, the
 ///   page behind coming back, as any close does.
+///
+/// Victor's own recording of Arc (1728 × 1084 at 1 px per pt, 100 fps, a 1118 × 1059 pt card, 30 Nov 2026, 316
+/// frames shrunk and 69 grown) went deeper: down to × 0.964 without closing, its centre moving 0.91 of the width
+/// lost to the right and 0.90 of the width gained to the left; the rest (the grow, the settle in ~0.17 s, the
+/// buttons under the card, the close into the link) as above. The card follows that recording; the buttons keep
+/// the reporter's, which the second recording couldn't measure cleanly.
 /// How far the fingers travel for the whole shrink isn't in a recording; Cra takes `fullTravel`, and a close
 /// at `closeTravel`, Little Arc's address-bar swipe distance (LittleBarSwipe, #495).
 public struct PeekSwipe: Sendable {
@@ -29,11 +35,11 @@ public struct PeekSwipe: Sendable {
     /// Finger travel to the right a swipe needs when it ends to close the Peek.
     public static let closeTravel: CGFloat = LittleBarSwipe.distance
     /// The card's scale at progress 1 and at −1.
-    public static let shrunkScale: CGFloat = 0.972
+    public static let shrunkScale: CGFloat = 0.964
     public static let grownScale: CGFloat = 1.036
     /// How far the card's centre moves for the width it loses (to the right) or gains (to the left).
-    public static let shrinkShift: CGFloat = 0.71
-    public static let growShift: CGFloat = 0.83
+    public static let shrinkShift: CGFloat = 0.91
+    public static let growShift: CGFloat = 0.90
     /// How far the button column moves the other way, for the card's width change.
     public static let columnShrinkShift: CGFloat = 0.64
     public static let columnGrowShift: CGFloat = 0.78

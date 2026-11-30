@@ -17,10 +17,11 @@ struct PeekSwipeTests {
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func fingersRightShrinkTheCardAndSlideItRight() {
-        // Arc: down to 1254 pt wide, its centre 26 pt right, its vertical centre where it was.
+        // Arc in Victor's recording (100 fps): down to × 0.964, its centre 0.91 of the width it lost to the right (this
+        // card: 1243.6 pt wide, 42.3 pt right), its vertical centre where it was.
         let shrunk = PeekSwipe.card(Self.card, at: 1)
-        #expect(abs(shrunk.width - 1254) <= 1.5)
-        #expect(abs((shrunk.midX - Self.card.midX) - 26) <= 1.5)
+        #expect(abs(shrunk.width - 1243.6) <= 1.5)
+        #expect(abs((shrunk.midX - Self.card.midX) - 42.3) <= 1.5)
         #expect(abs(shrunk.midY - Self.card.midY) < 0.01)
         #expect(abs(shrunk.height / Self.card.height - shrunk.width / Self.card.width) < 0.0001)
         // Halfway, half the way.
@@ -30,18 +31,20 @@ struct PeekSwipeTests {
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func swingingBackPastTheStartGrowsTheCard() {
-        // Arc: up to 1336 pt wide, its centre 37.5 pt left.
+        // Arc: up to 1336 pt wide (the reporter's recording), its centre 0.90 of the width it gained to the left
+        // (Victor's): 41.8 pt.
         let grown = PeekSwipe.card(Self.card, at: -1)
         #expect(abs(grown.width - 1336) <= 1.5)
-        #expect(abs((grown.midX - Self.card.midX) + 37.5) <= 1.5)
+        #expect(abs((grown.midX - Self.card.midX) + 41.8) <= 1.5)
         #expect(abs(grown.midY - Self.card.midY) < 0.01)
         // No further than that.
         #expect(PeekSwipe.card(Self.card, at: -3) == grown)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func theButtonsMoveAgainstTheCardWithoutScaling() {
-        // Arc's Close glyph: 18 pt left with the card shrunk (under it), 35 pt right and 19 up with it grown.
-        let shrunk = PeekSwipe.column(Self.column, card: Self.card, at: 1)
+        // Arc's Close glyph in the reporter's recording: 18 pt left with the card shrunk to × 0.972 (under it), 35 pt
+        // right and 19 up with it grown.
+        let shrunk = PeekSwipe.column(Self.column, card: Self.card, at: (1 - 0.972) / (1 - PeekSwipe.shrunkScale))
         let grown = PeekSwipe.column(Self.column, card: Self.card, at: -1)
         #expect(shrunk.size == Self.column.size && grown.size == Self.column.size)
         #expect(abs((shrunk.minX - Self.column.minX) + 23) <= 5)

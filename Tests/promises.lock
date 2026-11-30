@@ -2126,13 +2126,13 @@
 #944   Packages/CraCore/Tests/CraCoreTests/PageCloseQuestionTests.swift::readsTheProtocolsDialogEvents  11054d4f1713
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::aReopenedPeekClosesShrinkingBackToIt  895b0185f240
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::aReopenedPeekGrowsFromThePointer  b2c44e808f46
-#944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::fingersRightShrinkTheCardAndSlideItRight  ed7cdfe13af9
+#944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::fingersRightShrinkTheCardAndSlideItRight  b3e3f920c931
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::itSettlesBackOnArcsCurve  e262a96fc26f
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::letGoFarEnoughRightItCloses  433099075b0d
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::onceHeldItGoesBothWays  d9a6eec588dc
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::onlyFingersToTheRightTakeHold  c767f9c7ad5a
-#944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::swingingBackPastTheStartGrowsTheCard  b8bda3f1e82b
-#944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::theButtonsMoveAgainstTheCardWithoutScaling  ad7ad6196d00
+#944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::swingingBackPastTheStartGrowsTheCard  3dd14eb672a2
+#944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::theButtonsMoveAgainstTheCardWithoutScaling  91c5958ea034
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::theFingersDirectionNotTheScrolls  3e6c629fddb3
 #944   Packages/CraCore/Tests/CraCoreTests/PinnedIconClickTests.swift::theBackToPinnedSubtitleSlidesAsFastAsArcs  5834c290237c
 #944   Packages/CraCore/Tests/CraCoreTests/TabTooltipTests.swift::oneTabPerWindowCarriesTheRenameHintOnEveryHover  584dcefb686b
@@ -2143,7 +2143,7 @@
 #944   Tests/Scenarios/peek-badge-hover.scenario  951b7782faf0
 #944   Tests/Scenarios/peek-leave-site.scenario  9fbedc33a5bf
 #944   Tests/Scenarios/peek-reopen-from-pointer.scenario  4c3296d6386d
-#944   Tests/Scenarios/peek-swipe-dismiss.scenario  361d009de723
+#944   Tests/Scenarios/peek-swipe-dismiss.scenario  bec41a7ac77f
 #944   Tests/Scenarios/quit-leave-site.scenario  323bc496a28d
 #944   Tests/Scenarios/rename-selection.scenario  407e8d16962f
 #944   Tests/Scenarios/space-icons-ionicons.scenario  671d1df14535
