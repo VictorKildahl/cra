@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>away</title>
+<!-- sw-postmessage-bfcache: the page a/page.html goes to; it goes back ?back=<ms> after it loads. -->
+<body style="background: #c63">
+<script>
+  const q = new URLSearchParams(location.search);
+  fetch(`/sw-bfcache/away?round=${q.get("round")}`, { cache: "no-store" });
+  setTimeout(() => history.back(), Number(q.get("back") || 4000));
+</script>

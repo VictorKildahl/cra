@@ -2243,6 +2243,7 @@ crash-pip-attach-exception Tests/PictureInPictureOverlayTests.swift::anAttachTha
 crash-pip-attach-exception Tests/PictureInPictureOverlayTests.swift::anAttachThatThrowsIsTriedAgain  de34fea8ff20
 crash-pip-attach-exception Tests/Scenarios/pip-attach-throws.scenario  b6af58f1abbb
 crash-sign-in-dialog-tab-closed Tests/Scenarios/page-dialog-sign-in-tab-closed.scenario  d3ee757e488c
+crash-sw-postmessage-bfcache Tests/Scenarios/sw-postmessage-bfcache.scenario  fa628b4399d5
 crash-tab-close-animation Tests/Scenarios/tabs-close-together.scenario  82e6d5bc01b4
 crash-tab-group-closed-window Tests/Scenarios/engine-tab-group-closed-window.scenario  14b438f2b3b0
 crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aCardLeavesTheRowByItsIDWhateverLandedBeforeIt  a0adfcb94778

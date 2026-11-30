@@ -409,3 +409,13 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   when shown. The bridge also names `TERMINATION_STATUS_NORMAL_TERMINATION` "normal exit" in `page process ended
   (…)`, which had said "unknown" for every discard. Scenario `extension-discard-shown-page` (fails on -24:
   `discard little: discarded`).
+- 30 Nov 2026: **engine-159.0.8154.45-26**, a site's service worker answering a page in the back/forward cache that
+  another of the site's workers controls no longer crashes Cra (crash-sw-postmessage-bfcache,
+  `cra-service-worker-bfcache-evict.patch`). `PostMessageToClient` evicts a cached client, and
+  `EvictBackForwardCachedControllee` took it out of the answering version's `bfcached_controllee_map_`, which only
+  the client's controller fills: `CHECK_GT(count, 0u)` in `RemoveControlleeFromBackForwardCacheMap` (crbug.com/341322515),
+  on the browser's main thread. The answering worker can be an update being installed or a worker with another scope
+  (`clients.matchAll({includeUncontrolled: true})`, or a message's `source` kept until the page has gone on). The
+  client's controller now evicts it, so its maps and `controllees_to_be_evicted_` stay right for `Uncontrol()`.
+  Scenario `sw-postmessage-bfcache` (crashed on -25 with the 0.1.60 report's frames; the page now comes back loaded
+  again).
