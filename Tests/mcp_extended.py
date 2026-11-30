@@ -385,8 +385,11 @@ try:
     root=value(client.tool('page_download',{'tabId':agent,'url':url}))
     root=terminal(client,agent,root['downloadId'])
     check('origin-only download URL canonicalization',root['status']=='completed')
-    value(client.tool('page_click',{'tabId':agent,'selector':'#alert'}))
-    check('agent JavaScript dialog suppressed without blocking',js(client,agent,'document.querySelector("#dialog-result").textContent')=='Alert dismissed')
+    # A windowless page's dialog waits for the agent, as in any tab (docs/mcp.md): the click says so, page_dialog answers.
+    opened=value(client.tool('page_click',{'tabId':agent,'selector':'#alert'}))
+    check('agent JavaScript dialog reported by the click that opened it',opened.get('status')=='dialog_opened' and opened.get('dialog',{}).get('message')=='Synthetic agent dialog')
+    value(client.tool('page_dialog',{'tabId':agent,'action':'accept'}))
+    check('agent JavaScript dialog answered with page_dialog',eventually(lambda:js(client,agent,'document.querySelector("#dialog-result").textContent')=='Alert dismissed'))
     value(client.tool('page_click',{'tabId':agent,'selector':'#upload'}))
     check('native file chooser cancelled in agent tab',bool(client.call('ping').get('result')=={}))
     check('notification permission initially unset',js(client,normal,'Notification.permission')=='default')
