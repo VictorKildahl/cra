@@ -430,9 +430,11 @@ final class SidebarView: NSView {
     }
 
     /// A swipe's reveal `r` (SidebarUIState.libraryReveal): the Library is the page before the
-    /// first space and the two slide side by side like space pages while the sidebar widens under
-    /// them (LibrarySwipe). Each keeps its own width, so neither lays out again as it moves. Once
-    /// the swipe has landed the window controller has set the page, and the column takes that state.
+    /// first space and slides in over the space's content while the sidebar widens under them
+    /// (LibrarySwipe). The content stays where it is and recedes, shrinking toward the Library's
+    /// width and fading, and shows only past the Library's edge, as Arc's does (#942). Each keeps
+    /// its own width, so neither lays out again as it moves. Once the swipe has landed the window
+    /// controller has set the page, and the column takes that state.
     private func applyLibraryReveal() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -440,6 +442,8 @@ final class SidebarView: NSView {
         guard let r = ui.libraryReveal else {
             layer?.masksToBounds = false
             tabs.setFrameOrigin(.zero)
+            recede(reveal: nil)
+            libraryHost?.railStretch = 0
             if let page = ui.libraryPage {
                 let host = libraryHost ?? makeLibraryHost(page)
                 host.page = page
@@ -467,12 +471,58 @@ final class SidebarView: NSView {
         // Neither page shows outside the column, under the card's inset.
         layer?.masksToBounds = true
         let base = ui.libraryRevealBase, library = ui.libraryRevealWidth
-        host.frame = NSRect(x: LibrarySwipe.libraryX(reveal: r, base: base, library: library), y: 0, width: library, height: bounds.height)
-        // Out to a hidden sidebar (base 0) no tab list follows the Library.
+        let x = LibrarySwipe.libraryX(reveal: r, base: base, library: library)
+        host.frame = NSRect(x: x, y: 0, width: library, height: bounds.height)
+        host.railStretch = LibrarySwipe.railStretch(reveal: r, base: base, library: library)
+        // Out to a hidden sidebar (base 0) there is no tab list under the Library.
         tabs.isHidden = base <= 0
         if base > 0 {
-            tabs.frame = NSRect(x: LibrarySwipe.spaceX(reveal: r, base: base, library: library), y: 0, width: base, height: bounds.height)
+            tabs.frame = NSRect(x: 0, y: 0, width: base, height: bounds.height)
+            recede(reveal: r, under: x + library, library: library)
         }
+    }
+
+    /// Clips the tab list's layer past the Library's edge while a swipe moves the Library over it.
+    private var recedeMask: CALayer?
+
+    /// The space's content under a Library `r` of the way in: shrunk toward the Library's width across and the
+    /// column's middle down, faded, and showing only right of the Library's edge `edge` (LibrarySwipe.contentScale,
+    /// contentAlpha, #942). nil puts it back as it was.
+    private func recede(reveal r: CGFloat?, under edge: CGFloat = 0, library: CGFloat = 0) {
+        guard let layer = tabs.layer else { return }
+        guard let r else {
+            layer.sublayerTransform = CATransform3DIdentity
+            layer.mask = nil
+            recedeMask = nil
+            return
+        }
+        let s = LibrarySwipe.contentScale(reveal: r)
+        let anchor = LibrarySwipe.contentAnchor(library: library, height: tabs.bounds.height)
+        // A sublayer transform works from the layer's middle (FolderPreview): about the anchor from there.
+        let a = CGPoint(x: anchor.x - tabs.bounds.midX, y: anchor.y - tabs.bounds.midY)
+        layer.sublayerTransform = CATransform3DConcat(CATransform3DMakeScale(s, s, 1),
+                                                      CATransform3DMakeTranslation((1 - s) * a.x, (1 - s) * a.y, 0))
+        tabs.alphaValue = LibrarySwipe.contentAlpha(reveal: r)
+        let mask = recedeMask ?? CALayer()
+        mask.backgroundColor = NSColor.black.cgColor
+        let h = tabs.bounds.height
+        // Past the Library's edge, and wide enough for content that shrinks toward a point past the column's.
+        mask.frame = NSRect(x: edge, y: -h, width: 2 * max(library, tabs.bounds.width), height: h * 3)
+        recedeMask = mask
+        if layer.mask !== mask { layer.mask = mask }
+    }
+
+    /// Scenarios (#942): where a swipe has the Library and the space's content, as a debug hook holds it.
+    func debugLibraryReveal() -> String {
+        guard let r = ui.libraryReveal else { return "none" }
+        let t = tabs.layer.map { CATransform3DGetAffineTransform($0.sublayerTransform) } ?? .identity
+        let host = libraryHost
+        // Where the content shows its point (26, 100), a row's corner: through the layer's own transform.
+        let p = CGPoint(x: 26 - tabs.bounds.midX, y: 100 - tabs.bounds.midY).applying(t)
+        return String(format: "reveal %.2f: library x=%d tabs x=%d scale=%.3f alpha=%.2f clip=%d row=(%.1f,%.1f) %@",
+                      Double(r), Int((host?.frame.minX ?? 0).rounded()), Int(tabs.frame.minX.rounded()), Double(t.a),
+                      Double(tabs.alphaValue), Int((recedeMask?.frame.minX ?? -1).rounded()),
+                      Double(p.x + tabs.bounds.midX), Double(p.y + tabs.bounds.midY), host?.railReadout ?? "no library")
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {

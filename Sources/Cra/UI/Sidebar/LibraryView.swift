@@ -2,52 +2,6 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The Library's pages Cra has, in the order of Arc's rail (which also lists Easels and Boosts).
-enum LibraryPage: String, CaseIterable {
-    case media, downloads, easels, spaces, boosts, archive
-
-    var title: String {
-        switch self {
-        case .media: "Media"
-        case .downloads: "Downloads"
-        case .easels: "Easels"
-        case .spaces: "Spaces"
-        case .boosts: "Boosts"
-        case .archive: "Archived Tabs"
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .media: "photo.on.rectangle"
-        case .downloads: "arrow.down.circle"
-        case .easels: "pencil.and.scribble"
-        case .spaces: "square.on.square"
-        case .boosts: "paintbrush.pointed"
-        case .archive: "archivebox"
-        }
-    }
-    /// Its icon on the rail (Cra's own drawing, moving as Arc's does).
-    var railIcon: LibraryRailIcon {
-        switch self {
-        case .media: .media
-        case .downloads: .downloads
-        case .easels: .easels
-        case .spaces: .spaces
-        case .boosts: .boosts
-        case .archive: .archive
-        }
-    }
-    var searchPrompt: String {
-        switch self {
-        case .media: "Search Media…"
-        case .downloads: "Search Downloads…"
-        case .easels: "Search Easels…"
-        case .boosts: "Search Boosts…"
-        default: "Search Archive…"
-        }
-    }
-}
-
 /// Arc's Library: not a window but a mode of the sidebar (WindowState+Library, HomeButton/*),
 /// so it never ends up behind the browser. Measured on Arc 1.170 (window captures + AX tree,
 /// 1728×1084 window, 27 Oct 2026):
@@ -73,7 +27,7 @@ final class LibraryView: NSView {
     private let store: SidebarStore
     private let actions: SidebarActions
     private let favicons: FaviconCache
-    private let rail = LibraryRailView()
+    private let rail: LibraryRailView
     private let list: LibraryListView
     private let ui: SidebarUIState
     /// The Spaces page (Manage Spaces…) shows every space instead of a list.
@@ -90,6 +44,8 @@ final class LibraryView: NSView {
         self.favicons = favicons
         list = LibraryListView(page: page, store: store, actions: actions, favicons: favicons)
         list.incognito = ui.isIncognito
+        // An incognito window's Library has Media, Downloads and Easels only, as Arc's (#942).
+        rail = LibraryRailView(pages: LibraryPage.offered(incognito: ui.isIncognito))
         super.init(frame: .zero)
         rail.onPick = { actions.showLibrary($0) }
         rail.onBack = { actions.closeLibrary() }
@@ -161,6 +117,19 @@ final class LibraryView: NSView {
 
     func focusSearch() { list.focusSearch() }
 
+    /// How far the rail's panel reaches back past the Library's leading edge: past the Library, as a swipe
+    /// rubber-bands, it stays against the column's edge and widens while its buttons go with the pages, as Arc's
+    /// flexes (LibrarySwipe.railStretch, #942).
+    var railStretch: CGFloat {
+        get { rail.stretch }
+        set { rail.stretch = newValue }
+    }
+
+    /// Scenarios (#942): the rail's pages and where its panel starts.
+    var railReadout: String {
+        "pages=\(rail.pages.map(\.rawValue).joined(separator: ",")) wash x=\(Int(rail.washFrame.minX.rounded())) w=\(Int(rail.washFrame.width.rounded()))"
+    }
+
     override func cancelOperation(_ sender: Any?) { actions.closeLibrary() }
 
     override func layout() {
@@ -186,15 +155,20 @@ private final class LibraryRailView: NSView {
     private var buttons: [LibraryRailButton] = []
     private var back: SidebarGlyphButton?
     private var page: LibraryPage = .downloads
+    let pages: [LibraryPage]
+    /// The panel's reach back past the rail's leading edge (LibraryView.railStretch).
+    var stretch: CGFloat = 0 { didSet { if stretch != oldValue { placeWash() } } }
+    var washFrame: NSRect { wash.frame }
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(pages: [LibraryPage]) {
+        self.pages = pages
+        super.init(frame: .zero)
         wantsLayer = true
         wash.startPoint = CGPoint(x: 0, y: 0.5)
         wash.endPoint = CGPoint(x: 1, y: 0.5)
         layer?.addSublayer(wash)
         layer?.addSublayer(hairline)
-        for p in LibraryPage.allCases {
+        for p in pages {
             let b = LibraryRailButton(page: p)
             b.onPress = { [weak self] in self?.onPick(p) }
             b.menuProvider = { [weak self] in self?.pageMenu(p) }
@@ -206,6 +180,16 @@ private final class LibraryRailView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
+
+    /// The wash from `stretch` points before the rail to its hairline: the panel's gradient widens with it.
+    private func placeWash() {
+        let w = LibraryMetrics.rail - 1, h = bounds.height
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        wash.frame = NSRect(x: -stretch, y: 0, width: w + stretch, height: h)
+        hairline.frame = NSRect(x: w, y: 0, width: 1, height: h)
+        CATransaction.commit()
+    }
 
     func show(page: LibraryPage) {
         // A change of page while the rail is on screen is the user's pick, and its icon plays for it.
@@ -244,11 +228,7 @@ private final class LibraryRailView: NSView {
     override func layout() {
         super.layout()
         let w = LibraryMetrics.rail - 1, h = bounds.height
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        wash.frame = NSRect(x: 0, y: 0, width: w, height: h)
-        hairline.frame = NSRect(x: w, y: 0, width: 1, height: h)
-        CATransaction.commit()
+        placeWash()
         // Spacer(minLength: title area), the buttons 20 apart, Spacer, the back arrow 8 pt in.
         // The tiles between the title area and the back arrow; a short window shrinks them and drops their labels.
         let column = LibraryRailTile.column(count: buttons.count, height: h, topInset: CraMetrics.titleAreaHeight, bottomInset: 40)

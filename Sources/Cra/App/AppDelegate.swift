@@ -3781,6 +3781,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 main.debugSpaceSwipe(dx: g[0], steps: Int(g[1]), stall: Int(dict["releaseStall"] ?? "") ?? 0)
                 return
             }
+            // libraryReveal=<reveal>: the Library held that far in from a docked sidebar, and where it, the space's
+            // content and the rail are; libraryReveal=lift lets go (#942). swipeTicks=<label>: the sidebar swipes'
+            // trackpad ticks so far.
+            if let r = dict["libraryReveal"] {
+                main.debugLibraryReveal(CGFloat(Double(r) ?? 0), lift: r == "lift")
+                return
+            }
+            if let label = dict["swipeTicks"] { CraLog.note("swipe ticks \(label): \(SidebarSwipeTick.count)"); return }
             // hiddenLibraryReveal=<0…1>: the Library held that far in from a hidden sidebar, and where
             // it, the page and the floating sidebar are; hiddenLibraryReveal=lift lets go.
             if let r = dict["hiddenLibraryReveal"] {

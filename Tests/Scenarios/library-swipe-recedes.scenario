@@ -1,0 +1,36 @@
+# promise: #942
+# The swipe into the Library as Arc's (#942): the Library slides in over the space's content, which stays put and
+# recedes, shrinking to 0.9 toward the Library's width and fading out a little past halfway (LibrarySwipe.contentScale,
+# contentAlpha); it showed beside the Library before. Past the Library the rail's panel stays against the column's
+# edge and widens, its buttons going with the pages; it moved along before. And the trackpad doesn't tick into the
+# Library or back out, where it did; a swipe on to the next space still ticks.
+budget rss=700 stalls50=10
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=library-recedes
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?swipeTicks=start
+expect-log swipe ticks start: 0$
+# A third of the way in: the content under it, shrunk and fading, clipped at the Library's edge.
+cra://debug?libraryReveal=0.3
+expect-log library reveal 0\.30: library x=-292 tabs x=0 scale=0\.970 alpha=0\.52 clip=125 row=\(37\.7,[0-9.]+\) pages=media,downloads,easels,spaces,boosts,archive wash x=0 w=112
+# Past the Library, rubber-banding: the Library rides the column's edge and its rail's panel reaches back to it.
+cra://debug?libraryReveal=1.2
+expect-log library reveal 1\.20: library x=([1-9][0-9]*) tabs x=0 scale=0\.900 alpha=0\.00 clip=[0-9]+ row=\(65\.1,[0-9.]+\) pages=[a-z,]+ wash x=-\1 w=
+cra://debug?libraryReveal=lift
+wait 1.5
+expect-log library slid in on [1-9][0-9]* frames
+cra://debug?swipeTicks=in
+expect-log swipe ticks in: 0$
+# Back out by a swipe: no tick either.
+cra://debug?swipe=-30,25
+wait 1.5
+expect-log library left in place
+cra://debug?swipeTicks=out
+expect-log swipe ticks out: 0$
+# On to the next space: that still ticks, once.
+cra://debug?swipe=-30,25
+wait 1.5
+cra://debug?swipeTicks=space
+expect-log swipe ticks space: 1$

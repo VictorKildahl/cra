@@ -2068,8 +2068,15 @@
 #939   Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::aPinchZoomsAPageThatForbidsIt  693ff765019b
 #939   iOS/CraUITests/PageGestureTests.swift::testAPinchZoomsAPageThatForbidsZooming  36bc8956ffcd
 #942   Packages/CraCore/Tests/CraCoreTests/IgnoreCacheRefreshTests.swift::ignoringTheCacheSticksToTheSite  e5f4b17ec9de
+#942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::anIncognitoWindowSwipesIntoAThreePageLibrary  b75d9eb85a78
+#942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theLibrarySwipeGivesNoTick  30e6a91c91fe
+#942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theRailFlexesPastTheLibrary  532331991664
+#942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theSpacesContentFadesUnderTheLibrary  2474c72e784a
+#942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theSpacesContentShrinksUnderTheLibrary  b7fce83db26c
 #942   Tests/Scenarios/dev-refresh-ignore-cache.scenario  31d426de9eb8
 #942   Tests/Scenarios/developer-glyph.scenario  7a98e2d43cfd
+#942   Tests/Scenarios/library-swipe-incognito.scenario  acf63de36fcd
+#942   Tests/Scenarios/library-swipe-recedes.scenario  83e2b101e240
 #942   Tests/Scenarios/sidebar-hover-field-buttons.scenario  d573414eb6b9
 #942   Tests/Scenarios/sidebar-top-menus.scenario  8da86e6f6722
 #942   Tests/Scenarios/site-controls-arrow.scenario  86bfdf79ec75

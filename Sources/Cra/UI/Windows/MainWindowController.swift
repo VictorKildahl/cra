@@ -3662,6 +3662,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The Library takes over the sidebar, which widens for its page rail (LibraryView).
     func showLibrary(_ page: LibraryPage) {
         guard hiddenLibrary == nil else { return }
+        let page = offeredLibraryPage(page)
         sidebarUI.lastLibraryPage = page
         let opening = sidebarUI.libraryPage == nil
         let resize = !opening && sidebarUI.libraryPage.map(libraryWidth) != libraryWidth(page)
@@ -3900,7 +3901,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                     self.swipeY += event.scrollingDeltaY
                     guard max(abs(self.swipeX), abs(self.swipeY)) > 6 else { return event }
                     // One space still swipes, in a floating sidebar too.
-                    guard abs(self.swipeX) > abs(self.swipeY) * 1.2, !self.isStandalone,
+                    guard abs(self.swipeX) > abs(self.swipeY) * 1.2, self.swipePages != .none,
                           // At the Spaces page's end a swipe back along the cards scrolls them.
                           !(self.sidebarUI.libraryPage == .spaces && self.swipeX > 0) else {
                         self.swipeAxis = .vertical
@@ -3982,39 +3983,52 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if shell.floatingSidebar || hiddenLibrary != nil {
             // Hidden and out over the page: from the first space the Library comes in docked (Arc).
             if hiddenLibrary != nil || LibrarySwipe.startsFromHiddenSidebar(floatingShown: floatingSidebar?.isShown == true,
-                                                                            onFirstSpace: store.spaceOrder.first == focusedSpaceID) {
+                                                                            onFirstSpace: swipeSpaces.index == 0) {
                 // Its view is made once the fingers head that way (trackLibrarySwipe), not for every swipe.
                 if hiddenLibrary == nil {
-                    sidebarUI.libraryRevealPage = sidebarUI.lastLibraryPage
-                    sidebarUI.libraryRevealWidth = libraryWidth(sidebarUI.lastLibraryPage)
+                    sidebarUI.libraryRevealPage = offeredLibraryPage(sidebarUI.lastLibraryPage)
+                    sidebarUI.libraryRevealWidth = libraryWidth(sidebarUI.libraryRevealPage)
                     sidebarUI.libraryRevealBase = 0
                 }
                 librarySwipeFrom = shown ?? 0
             }
-            swipeHaptics = PageDetentHaptics(page: -Int((librarySwipeFrom ?? 0).rounded()))
+            swipeHaptics = PageDetentHaptics(page: LibrarySwipe.detentPage(reveal: librarySwipeFrom ?? 0))
             return
         }
         guard shell.sidebarVisible || sidebarUI.libraryPage != nil else { return }
         if let page = sidebarUI.libraryPage {
             prepareLibraryReveal(page)
             librarySwipeFrom = shown ?? 1
-        } else if shown != nil || store.spaceOrder.first == focusedSpaceID {
+        } else if shown != nil || swipeSpaces.index == 0 {
             // The Library button slides it in from any space.
             prepareLibraryReveal(sidebarUI.lastLibraryPage)
             librarySwipeFrom = shown ?? 0
         }
-        // The Library is the page before the first space; a swipe picked up in a settle starts
-        // from the page it was nearer.
-        swipeHaptics = PageDetentHaptics(page: -Int((librarySwipeFrom ?? 0).rounded()))
+        // The Library is the page before the first space, but no detent of its own: Arc's swipe into it and
+        // out gives no tick (#942).
+        swipeHaptics = PageDetentHaptics(page: LibrarySwipe.detentPage(reveal: librarySwipeFrom ?? 0))
     }
 
+    /// The spaces a sideways swipe pages between: the window's place among them and how many there are. An
+    /// incognito window has its one space, after its Library (LibrarySwipe.pages, #942).
+    private var swipeSpaces: (index: Int, count: Int) {
+        if swipePages == .libraryOnly { return (0, 1) }
+        return (store.spaceOrder.firstIndex(of: focusedSpaceID) ?? 0, store.spaceOrder.count)
+    }
+    private var swipePages: LibrarySwipe.Pages { LibrarySwipe.pages(incognito: isIncognito, blank: isBlank) }
+
+    /// The page an asked-for Library page is in this window: an incognito window's Library has three (#942).
+    private func offeredLibraryPage(_ page: LibraryPage) -> LibraryPage { LibraryPage.shown(page, incognito: isIncognito) }
+
     private func performSwipeHaptic() {
+        SidebarSwipeTick.count += 1
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
     }
 
     // MARK: Swiping into the Library (LibrarySwipe)
 
     private func prepareLibraryReveal(_ page: LibraryPage) {
+        let page = offeredLibraryPage(page)
         sidebarUI.libraryRevealPage = page
         sidebarUI.libraryRevealWidth = libraryWidth(page)
         // A Library that brought out a hidden sidebar has no tab list beside it to slide back to.
@@ -4033,6 +4047,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     private func prepareHiddenLibraryReveal(_ page: LibraryPage) {
         guard hiddenLibrary == nil, let sidebar = shell.sidebarHost as? SidebarView else { return }
+        let page = offeredLibraryPage(page)
         let width = libraryWidth(page)
         let view = sidebar.makeDetachedLibrary(page)
         shell.addSubview(view, positioned: .below, relativeTo: shell.resizeHandle)
@@ -4106,6 +4121,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             + " page x=\(Int(page.rounded())) floating back=\(floatingSidebar?.retreatReadout ?? 0)")
     }
 
+    /// Scenario hook (#942): the Library held at reveal `r` in a docked sidebar, as a swipe holds it, and where that
+    /// puts it, the space's content and the rail (SidebarView.debugLibraryReveal); `lift` lets go there.
+    func debugLibraryReveal(_ r: CGFloat, lift: Bool) {
+        if lift {
+            guard librarySwipeFrom != nil else { return CraLog.note("library reveal: none to let go") }
+            swipeSamples = []
+            endSpaceSwipe()
+            return
+        }
+        if librarySwipeFrom == nil { beginSpaceSwipe() }
+        guard librarySwipeFrom != nil, hiddenLibrary == nil, !shell.floatingSidebar else {
+            swipeTracking = false
+            return CraLog.note("library reveal: not offered")
+        }
+        setLibraryReveal(r)
+        shell.layoutSubtreeIfNeeded()
+        CraLog.note("library " + ((shell.sidebarHost as? SidebarView)?.debugLibraryReveal() ?? "no sidebar"))
+    }
+
     /// Shows reveal `r`, and like Arc the sidebar widens with it, from its own width to the
     /// Library's, so the Library lands at its width with nothing left to resize.
     private func setLibraryReveal(_ r: CGFloat) {
@@ -4160,7 +4194,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard hiddenLibrary != nil else { return false }
         }
         setLibraryReveal(r)
-        if swipeHaptics.track(position: -r, pages: -1...0) { performSwipeHaptic() }
+        if swipeHaptics.track(position: CGFloat(LibrarySwipe.detentPage(reveal: r)), pages: -1...0) { performSwipeHaptic() }
         return true
     }
 
@@ -4170,7 +4204,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let width = sidebarUI.libraryRevealWidth
         let velocity = LibrarySwipe.velocity(samples: swipeSamples, width: width)
         let target = LibrarySwipe.target(reveal: r, velocity: velocity)
-        if swipeHaptics.land(on: -Int(target.rounded())) { performSwipeHaptic() }
+        if swipeHaptics.land(on: LibrarySwipe.detentPage(reveal: target)) { performSwipeHaptic() }
         settleLibrary(from: r, velocity: velocity, to: target)
     }
 
@@ -4405,8 +4439,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         swipeSamples.append((time, dx))
         swipeSamples.removeAll { time - $0.time > 0.08 }
         if swipeSpent || trackLibrarySwipe() { return }
-        let index = CGFloat(store.spaceOrder.firstIndex(of: focusedSpaceID) ?? 0)
-        let first = -index, last = CGFloat(store.spaceOrder.count - 1) - index
+        let index = CGFloat(swipeSpaces.index)
+        let first = -index, last = CGFloat(swipeSpaces.count - 1) - index
         // Content follows the fingers (natural scrolling: fingers left = next space).
         var pages = max(-1, min(1, -swipeTravel / width))
         // Rubber band past either end, with the resistance curve AppKit scroll views use.
@@ -4676,10 +4710,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let moved = swipeSamples.reduce(0) { $0 + $1.dx }
         // Pages per second; a lone sample carries no timing, so treat it as a slow lift.
         let velocity = span > 0.004 ? -moved / CGFloat(span) / width : 0
-        let index = store.spaceOrder.firstIndex(of: focusedSpaceID) ?? 0
+        let index = swipeSpaces.index
         var step = 0
         if abs(velocity) > 0.8 { step = velocity > 0 ? 1 : -1 } else if abs(pages) > 0.5 { step = pages > 0 ? 1 : -1 }
-        if !(0..<store.spaceOrder.count).contains(index + step) { step = 0 }
+        if !(0..<swipeSpaces.count).contains(index + step) { step = 0 }
         // A flick lands on a page it never dragged past half of: the tick comes now (#260).
         if swipeHaptics.land(on: step) { performSwipeHaptic() }
         let remaining = CGFloat(step) - pages
@@ -7022,4 +7056,10 @@ final class CraWindow: NSWindow {
             }
         }
     }
+}
+
+/// A sidebar swipe's detent tick (performSwipeHaptic). It counts for scenarios, as `SidebarReorderTick` does (#942).
+@MainActor
+enum SidebarSwipeTick {
+    static var count = 0
 }
