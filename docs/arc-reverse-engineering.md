@@ -5846,5 +5846,5 @@ name, then a real drag of Today's D onto the name, captured at 2x while it hover
   (197/186/153). Dark themes not measured.
 - [O live] Let go: D is pinned last (A, B, D), the section stays collapsed, and D, though open (the press opened it),
   isn't listed under the name: Arc's collapsed section lists only its peeked row, set when a pinned tab comes on screen.
-- Cra (#1014): SpaceHeaderView takes the drop (CollapsedPinnedDrop, SidebarStore.pinDropped) and draws the band. Cra's
-  collapsed section lists the open tab's pinned row too (PinnedPeek), so the dropped open tab stays in sight there.
+- Cra (#1014): SpaceHeaderView takes the drop (CollapsedPinnedDrop, SidebarStore.pinDropped) and draws the band; the
+  open tab pinned by the drop isn't listed under the collapsed name until it comes on screen again, as in Arc.

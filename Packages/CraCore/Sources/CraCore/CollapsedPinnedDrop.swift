@@ -1,6 +1,7 @@
 /// A space's name collapses its pinned tabs (Arc's spacesWithCollapsedPinnedSections), and then there was nowhere
 /// to drag a tab to pin it. Arc takes a drop on the name: it darkens while a tab is over it, and the tab let go there
-/// joins the pinned tabs (#1014). The section stays collapsed; the open tab's pinned row stays in sight (PinnedPeek).
+/// joins the pinned tabs (#1014). The section stays collapsed, and an open tab pinned this way isn't listed under the
+/// name until it comes on screen again (Arc's collapsed section lists the pinned row last shown).
 public enum CollapsedPinnedDrop {
     /// Where the dragged row is in its space's sidebar.
     public enum Section: Sendable { case favorites, pinned, today }

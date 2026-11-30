@@ -7721,7 +7721,8 @@ enum StoreTests {
     // promise: #1014
     /// With the pinned tabs collapsed into the space's name, a Today tab dropped on the name joins the pinned tabs, at
     /// the end, as Pin Tab puts it; picked tabs go in together, in their order, a split once. The section stays
-    /// collapsed, and the open tab, now pinned, stays in sight under the name.
+    /// collapsed, and the open tab, pinned while open, isn't listed under the name until it comes on screen again
+    /// (Arc 1.174.3, offline copy, 30 Nov 2026).
     @MainActor
     private static func dropOnCollapsedSpaceNamePins() {
         let store = AppComposition(clock: ManualScheduler()).store
@@ -7739,7 +7740,11 @@ enum StoreTests {
         store.pinDropped([open], in: sid)
         expect(pinnedIDs() == pinned + [open], "a Today tab dropped on the collapsed name is pinned last (#1014)")
         expect(store.isPinnedCollapsed(sid), "the pinned tabs stay collapsed")
-        expect(store.listedPinnedItems(in: space()).map(\.id) == [open], "and the open tab, now pinned, stays in sight")
+        expect(store.listedPinnedItems(in: space()).isEmpty, "and the open tab, pinned while open, isn't listed under the name, as in Arc")
+        let elsewhere = store.createTab(url: "https://example.com/elsewhere", in: sid, select: true).id
+        store.selectTab(open)
+        expect(store.listedPinnedItems(in: space()).map(\.id) == [open], "once it comes on screen again it is")
+        store.selectTab(elsewhere)
 
         guard let split = store.createSplit(with: [b, c]) else { return expect(false, "a split of b and c") }
         store.pinDropped([a, b, c], in: sid)

@@ -2214,6 +2214,10 @@
 #1008  Tests/Scenarios/devtools-hidden-window-ax.scenario  4a7c074dc975
 #1009  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::adGuardInstalledGetsItsManifestWithoutAnImport  bd457ae2e17a
 #1010  Tests/Scenarios/canvas-undo-page-first.scenario  0f3f7e9eadad
+#1014  Packages/CraCore/Tests/CraCoreTests/CollapsedPinnedDropTests.swift::aTodayTabDraggedOntoTheCollapsedNamePins  20f507c3cd01
+#1014  Packages/CraCore/Tests/CraCoreTests/CollapsedPinnedDropTests.swift::picksPinOnceEachInOrder  51c9f15843b4
+#1014  Tests/Scenarios/space-name-drop-pins.scenario  b4e09502f832
+#1014  Tests/StoreTests.swift::dropOnCollapsedSpaceNamePins  921e19f54ae7
 #1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::aSidebarRowIgnoresTheClickThatBroughtCraForward  83113951cf39
 #1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::switchingFromBehindIsASettingThatTakesEveryClick  da97c3d3b931
 #1015  Tests/Scenarios/sidebar-row-click-behind-setting.scenario  5576a140bd05
