@@ -2215,6 +2215,10 @@
 #1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::aSidebarRowIgnoresTheClickThatBroughtCraForward  83113951cf39
 #1015  Tests/Scenarios/sidebar-row-click-behind.scenario  90e1844374ab
 #1016  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::onlyTheChromiumEngineDrawsTheTintAroundImages  9ae380d1c9b1
+#1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::picksAlreadyThereStay  dc01c6823bda
+#1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::pinningTakesEveryPickInOrder  ee3679797c70
+#1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::unpinningTakesEveryPickBottomFirst  71056d6879f5
+#1018  Tests/Scenarios/pin-picked-tabs.scenario  b9d5091e413f
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aDownwardGestureStaysWithTheList  8786d8af59ee
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aMouseWheelGoesEventByEvent  675b3bff94a9
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aSidewaysGestureGoesOnWholeMomentumIncluded  fd707a25ad66

@@ -3697,6 +3697,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // sectionTabs=<label>: "section tabs <label>: pinned=<a>|<b> today=<c>|…", the focused space's Pinned and Today
+            // tabs in order, each by its address's query (or the address), for ⌘D on picked tabs (#1018).
+            if let label = dict["sectionTabs"] {
+                let space = main.focusedSpace
+                func names(_ c: UUID) -> String {
+                    let urls = store.tabs(under: c).compactMap { $0.tab?.savedURL ?? $0.tab?.url }
+                    return urls.isEmpty ? "-" : urls.map { URL(string: $0)?.query ?? $0 }.joined(separator: "|")
+                }
+                CraLog.note("section tabs \(label): pinned=\(names(space.pinnedContainerID)) today=\(names(space.todayContainerID))")
+                return
+            }
             // rowPoint=<id>: "row point: <x> <y>", where scenario.sh's `click row <id> move` rests the real pointer (#743).
             if let r = dict["rowPoint"] {
                 guard let id = UUID(uuidString: r), let p = SpaceListView.debugRowPoint(id, ui: main.sidebarUI) else {
@@ -5096,7 +5107,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "viewBoosts": main.showLibrary(.boosts)
         case "goBack": main.goBack()
         case "goForward": main.currentBrowser?.goForward()
-        case "pinTab": if let c = current, !main.isBlank { store.togglePinned(c) }
+        case "pinTab":
+            // With other tabs picked along with the open one, they all go (#1018).
+            if let c = current, !main.isBlank {
+                let picks = main.sidebarUI.group(for: c, in: store)
+                if picks.count > 1 { store.togglePinned(picks, following: c) } else { store.togglePinned(c) }
+            }
         case "favoriteTab":
             if let c = current, !main.isBlank { store.isFavorite(c) ? store.removeFromFavorites(c) : store.addToFavorites(c) }
         case "joinNextMeeting":

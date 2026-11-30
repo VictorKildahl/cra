@@ -1,0 +1,23 @@
+# promise: #1018
+# Pin/Unpin Tab (⌘D) with several tabs picked by ⇧-click pins every pick, in their order, and ⌘D again unpins them all,
+# back to Today in the same order. Cra pinned only the open tab (the top one) and unpinned only the bottom one.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-27T18:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-27T18:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-27T18:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["B0000000-0000-0000-0000-000000000101","B0000000-0000-0000-0000-000000000103","B0000000-0000-0000-0000-000000000102"],"isUnread":false,"createdAt":"2026-11-27T18:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"B0000000-0000-0000-0000-000000000101","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=left","savedURL":"http://127.0.0.1/page.html?n=left","savedTitle":"Left"}}}},{"id":"B0000000-0000-0000-0000-000000000102","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=right","savedURL":"http://127.0.0.1/page.html?n=right","savedTitle":"Right"}}}},{"id":"B0000000-0000-0000-0000-000000000103","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=middle","savedURL":"http://127.0.0.1/page.html?n=middle","savedTitle":"Middle"}}}}]}
+
+wait 2
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+expect-log click row: Left
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102&mods=131072
+wait 1
+cra://debug?sectionTabs=before
+expect-log section tabs before: pinned=- today=n=left\|n=middle\|n=right$
+cra://action/pinTab
+wait 1
+cra://debug?sectionTabs=pinned
+expect-log section tabs pinned: pinned=n=left\|n=middle\|n=right today=-$
+cra://action/pinTab
+wait 1
+cra://debug?sectionTabs=unpinned
+expect-log section tabs unpinned: pinned=- today=n=left\|n=middle\|n=right$
