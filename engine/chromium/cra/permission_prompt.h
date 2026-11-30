@@ -15,7 +15,9 @@ using PermissionAsker = void (^)(NSString* origin, NSUInteger kinds, void (^answ
 // Chrome dropped the request before the app answered.
 using PermissionWithdrawn = void (^)(void);
 
+// `agent`: an agent's windowless page, whose requests are ignored at once without counting toward the site's embargo.
 std::unique_ptr<permissions::PermissionPrompt> MakePermissionPrompt(permissions::PermissionPrompt::Delegate* delegate,
+                                                                    bool agent,
                                                                     PermissionAsker ask,
                                                                     PermissionWithdrawn withdrawn);
 

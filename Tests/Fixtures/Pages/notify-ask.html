@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Notification asks</title>
+<p>ask(n) asks for notifications n times in a row, each after the last answer; state() says what came back.</p>
+<script>
+let asked = 0;
+const answers = [];
+async function ask(n) {
+  for (let i = 0; i < n; i++) {
+    asked++;
+    answers.push(await Notification.requestPermission());
+  }
+}
+function state() {
+  return `asked=${asked} answers=${answers.join(',') || 'none'} permission=${Notification.permission}`;
+}
+</script>

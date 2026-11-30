@@ -227,7 +227,8 @@ profile (HttpOnly cookies included). It belongs to its connection, closes when t
 does (at most eight at once) and is needed only for `page_download`. It has no extensions, no
 native browser UI and no permission prompts: new media and permission requests, external app
 links and popups are refused, JavaScript dialogs are suppressed and file pickers cancelled
-(use `page_upload`). `tab_show` refuses it.
+(use `page_upload`). A refused permission request settles at once (the page reads `default`) and
+doesn't count against the site in your own tabs. `tab_show` refuses it.
 
 ### Files
 

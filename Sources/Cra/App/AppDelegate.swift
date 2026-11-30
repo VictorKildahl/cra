@@ -354,6 +354,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// AppComposition.tabFreezeAfter; `cra://debug?freezeTabs=` shortens it for a test.
     private var freezeAfter = AppComposition.tabFreezeAfter
+    /// cra://debug?agentPage=: the windowless agent page a scenario opened (#982, #983).
+    private var debugAgentPage: CraBrowser?
 
     /// The last memory-pressure sweep (TabSleepPolicy.sweepsForPressure).
     private var lastPressureSweep: Date?
@@ -1982,6 +1984,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             if let js = dict["pageJS"] { main.currentBrowser?.executeJavaScript(js); return }
+            // agentPage=<url>: a windowless agent page on the front space's profile, as the MCP's tab_open
+            // windowless=true makes (#982, #983); the one before it closes.
+            if let url = dict["agentPage"] {
+                debugAgentPage?.close()
+                debugAgentPage = CraBrowser(agentURL: url, profilePath: store.profilePath(space: store.focusedSpaceID(window: main.windowID)))
+                return
+            }
+            // pageEval=<label>&js=<expression>[&agent=1]: the expression's value in the front tab's page (with
+            // agent=1 the agentPage's), run as from a click: "page eval <label>: <value>".
+            if let label = dict["pageEval"], let js = dict["js"] {
+                guard let page = dict["agent"] == "1" ? debugAgentPage : main.currentBrowser else {
+                    CraLog.note("page eval \(label): no page"); return
+                }
+                let params = (try? JSONSerialization.data(withJSONObject: ["expression": js, "returnByValue": true, "userGesture": true]))
+                    .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+                page.sendDevToolsMethod("Runtime.evaluate", params: params) { result, error in
+                    let value = result.flatMap { $0.data(using: .utf8) }
+                        .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                        .flatMap { ($0["result"] as? [String: Any])?["value"] }
+                    CraLog.note("page eval \(label): \(value.map { "\($0)" } ?? error ?? "none")")
+                }
+                return
+            }
             if let path = dict["installExtension"] {
                 do { try ExtensionStore.shared.add(folder: URL(fileURLWithPath: path, isDirectory: true)) } catch {
                     CraLog.note("scenario: extension not installed: \(error.localizedDescription)")

@@ -1236,7 +1236,7 @@ std::unique_ptr<permissions::PermissionPrompt> MakeCraPrompt(content::WebContent
   }
   CraBrowser* __weak weak = browser;
   return cra::MakePermissionPrompt(
-      delegate,
+      delegate, browser.isAgent,
       ^(NSString* origin, NSUInteger kinds, void (^answer)(BOOL)) {
         CraBrowser* page = weak;
         if (page) {
@@ -3263,6 +3263,16 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   // navigation, and its owner closes it), and Chrome stops when a page is deleted while it tells its observers
   // something (~WebContentsImpl, 0.1.44 crash reports).
   _contents->SetUserData(&kClosingWithoutAsking, std::make_unique<base::SupportsUserData::Data>());
+  // This page stays until its contents go (pageDestroyed): the observer holds it weakly, and a page nobody
+  // sees (MCP's windowless tab, an Easel's live page, Instant Links' search) is let go by its owner as it
+  // closes it, so the page was gone when Chrome deleted the contents and was never counted closed (#984).
+  // Kept past the give-up below, by which time the contents are deleted either way.
+  CraBrowser* closing = self;
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE, base::BindOnce(^{
+        (void)closing;
+      }),
+      kCloseGiveUp + base::Seconds(1));
   Later(base::BindOnce(
       [](base::WeakPtr<content::WebContents> contents) {
         if (!contents) {
