@@ -108,7 +108,7 @@ final class LinkMenuTests: BrowserTestCase {
 
     // promise: #572
     /// "Open in Incognito" opens the link in a new private tab and shows it; it is in the row as a frosted card, no
-    /// picture of its page (since 1 Dec 2026; before, it stayed out of the row).
+    /// picture of its page.
     func testALinkOpensInIncognito() {
         launch(["-CraOpenURL", Self.pageLinking(to: "Private"), "-CraSearch", "NO", "-CraReadCardTitles", "YES"])
         waitForPage("First")
@@ -130,7 +130,7 @@ final class LinkMenuTests: BrowserTestCase {
     // promise: #572
     /// A private tab is the eyes in the search field away (Arc Search's incognito toggle), and a
     /// link on it opens privately too: no "Open in Incognito" (it is already), and its new tab
-    /// is a private card in the row, after the private page's own (since 1 Dec 2026).
+    /// is a private card in the row, after the private page's own.
     func testAPrivateTabsLinksStayPrivate() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
         waitForPage("First")

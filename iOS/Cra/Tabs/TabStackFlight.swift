@@ -160,21 +160,18 @@ final class TabFlightCard: UIView {
             icon.frame = MobileTabStackFlight.headerFrame(header.iconFrame, rowCard: look.frame, size: bounds.size)
             icon.layer.cornerRadius = 4 * scale
             icon.alpha = header.iconAlpha * rowShare
-            // The title as the row sets it, scaled with the card as a whole, so it shrinks rather than truncating more.
-            let place = MobileTabStackFlight.headerFrame(header.titleFrame, rowCard: look.frame, size: bounds.size)
-            title.transform = .identity
-            title.bounds = CGRect(origin: .zero, size: header.titleFrame.size)
-            title.center = CGPoint(x: place.midX, y: place.midY)
-            title.transform = CGAffineTransform(scaleX: scale, y: scale)
-            title.alpha = header.titleAlpha * rowShare
-            if header.subtitle != nil {
-                let at = MobileTabStackFlight.headerFrame(header.subtitleFrame, rowCard: look.frame, size: bounds.size)
-                subtitle.transform = .identity
-                subtitle.bounds = CGRect(origin: .zero, size: header.subtitleFrame.size)
-                subtitle.center = CGPoint(x: at.midX, y: at.midY)
-                subtitle.transform = CGAffineTransform(scaleX: scale, y: scale)
-                subtitle.alpha = title.alpha
+            // The title as the row sets it, scaled with the card as a whole, so it shrinks rather than truncating more;
+            // a private tab's subtitle with it.
+            func place(_ label: UILabel, as row: CGRect) {
+                let at = MobileTabStackFlight.headerFrame(row, rowCard: look.frame, size: bounds.size)
+                label.transform = .identity
+                label.bounds = CGRect(origin: .zero, size: row.size)
+                label.center = CGPoint(x: at.midX, y: at.midY)
+                label.transform = CGAffineTransform(scaleX: scale, y: scale)
+                label.alpha = header.titleAlpha * rowShare
             }
+            place(title, as: header.titleFrame)
+            if header.subtitle != nil { place(subtitle, as: header.subtitleFrame) }
         }
         layer.shadowOpacity = Float(0.12 + 0.06 * rowShare)
         layer.shadowRadius = 2 + 12 * rowShare
@@ -186,14 +183,13 @@ extension UIView {
     private static let frostTag = 0xF205
 
     /// How much a private tab's blur covers this view, 0 not at all: the blur is put over everything in it on first
-    /// use, and follows its size. A private page shows only on screen, blurred everywhere else, crossfading on the way
-    /// (asked for on 1 Dec 2026).
+    /// use, and follows its size. A private page shows only on screen, blurred everywhere else, crossfading on the way.
     var frostAmount: CGFloat {
         get { subviews.first { $0.tag == Self.frostTag }?.alpha ?? 0 }
         set {
             var frost = subviews.first { $0.tag == Self.frostTag }
             if frost == nil, newValue > 0 {
-                let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+                let blur = UIVisualEffectView.frost()
                 blur.tag = Self.frostTag
                 blur.isUserInteractionEnabled = false
                 blur.frame = bounds
@@ -213,6 +209,28 @@ extension UIView {
 
     /// Takes the blur off for good (`frostAmount`).
     func dropFrost() { subviews.filter { $0.tag == Self.frostTag }.forEach { $0.removeFromSuperview() } }
+}
+
+extension UIVisualEffectView {
+    /// The blur a private tab's card is, wherever it shows but on screen.
+    static func frost() -> UIVisualEffectView {
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+        blur.isUserInteractionEnabled = false
+        return blur
+    }
+}
+
+extension UILabel {
+    /// "Incognito" in white, in the middle of a private tab's status band, over its page and on its card.
+    static func incognitoBandWord() -> UILabel {
+        let label = UILabel()
+        label.text = MobileStatusBand.incognitoLabel
+        label.font = .systemFont(ofSize: 12, weight: .semibold)
+        label.textColor = .white
+        label.textAlignment = .center
+        label.isHidden = true
+        return label
+    }
 }
 
 extension TabCardLook {

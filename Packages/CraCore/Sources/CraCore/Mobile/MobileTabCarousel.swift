@@ -14,7 +14,7 @@ public enum MobileTabCarousel {
     public static let cornerRadius: CGFloat = 17
     /// The favicon and title sit this far above a card.
     public static let headerGap: CGFloat = 8.5
-    /// Under a private tab's title in the row, smaller and muted, fading with it (asked for on 1 Dec 2026).
+    /// Under a private tab's title in the row, smaller and muted, fading with it.
     public static let incognitoSubtitle = "Incognito tab"
     /// How far a titled private tab's title goes up so it and its subtitle sit, together, on the favicon's middle.
     public static let subtitleLift: CGFloat = 7.5
@@ -252,25 +252,21 @@ public enum MobileTabCarousel {
         translation < -120 || (translation < -30 && velocity < -700)
     }
 
-    /// How far a card pulled down `translation` goes (asked for on 1 Dec 2026, for the feel of it:
-    /// a pull down does nothing). It follows the finger at first, then less and less, on a rubber
+    /// How far a card pulled down `translation` goes (for the feel of it: a pull down does
+    /// nothing). It follows the finger at first, then less and less, on a rubber
     /// band that never lets it past `pullReach`.
     public static func pulled(translation: CGFloat) -> CGFloat {
         guard translation > 0 else { return 0 }
         return pullReach * (1 - 1 / (translation * pullGive / pullReach + 1))
     }
 
-    /// How long the blur over a private page takes to come off once its card has grown to the
-    /// screen: it grows blurred all the way (asked for on 1 Dec 2026).
-    public static let frostLift: Double = 0.18
-
     /// How far a pulled card could go, however far the finger goes, and how much of the finger's
     /// way it follows as the pull starts.
     public static let pullReach: CGFloat = 220
     public static let pullGive: CGFloat = 0.7
 
-    /// How far sideways a card `distance` places from one pulled down `pulled` moves away from it
-    /// (asked for on 1 Dec 2026): its neighbours a quarter as far as it went down, the next ones a
+    /// How far sideways a card `distance` places from one pulled down `pulled` moves away from it:
+    /// its neighbours a quarter as far as it went down, the next ones a
     /// tenth, the rest not at all.
     public static func pullApart(pulled: CGFloat, distance: Int) -> CGFloat {
         switch abs(distance) {

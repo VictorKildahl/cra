@@ -7,6 +7,8 @@ final class FaviconStore {
     private let directory: URL
     private var memory: [String: UIImage] = [:]
     private var inFlight: Set<String> = []
+    /// Icons fetched for incognito pages only, so kept in memory: written down once a normal page asks for one.
+    private var memoryOnly: Set<String> = []
     private let session: URLSession
     /// Posted when an icon arrives, so the views showing it can redraw.
     static let didChange = Notification.Name("CraFaviconStoreDidChange")
@@ -79,6 +81,10 @@ final class FaviconStore {
     /// when they don't include it.
     /// An incognito page's icon (`keepsOnDisk` false) is kept in memory only, gone when the app is.
     func fetch(for address: String, candidates: [String], keepsOnDisk: Bool = true) {
+        if keepsOnDisk, let key = key(address), memoryOnly.contains(key), let image = memory[key] {
+            memoryOnly.remove(key)
+            try? image.pngData()?.write(to: file(key), options: .atomic)
+        }
         guard let key = key(address), memory[key] == nil, !inFlight.contains(key), let page = URL(string: address),
               page.scheme == "https" || page.scheme == "http" else { return }
         var urls = candidates.compactMap { URL(string: $0, relativeTo: page)?.absoluteURL }
@@ -117,7 +123,11 @@ final class FaviconStore {
                 }
                 self.inFlight.remove(key)
                 self.memory[key] = image
-                if keepsOnDisk { try? image.pngData()?.write(to: self.file(key), options: .atomic) }
+                if keepsOnDisk {
+                    try? image.pngData()?.write(to: self.file(key), options: .atomic)
+                } else {
+                    self.memoryOnly.insert(key)
+                }
                 NotificationCenter.default.post(name: FaviconStore.didChange, object: self)
             }
         }.resume()

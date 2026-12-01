@@ -4,7 +4,7 @@ import Testing
 /// The band behind the status bar over a page (#657).
 struct MobileStatusBandTests {
     /// An incognito tab's band is the incognito bar's dark whatever the page, so its white status bar text and its
-    /// "Incognito" read on it (asked for on 1 Dec 2026).
+    /// "Incognito" read on it.
     @Test func anIncognitoTabsBandIsTheIncognitoBarsDark() {
         let fill = MobileStatusBand.fill(themeColor: "#FFFFFF", underPage: "#FFFFFF", incognito: true)
         #expect(fill == MobileStatusBand.incognitoFill)
@@ -12,6 +12,7 @@ struct MobileStatusBandTests {
         #expect(fill.map(MobileStatusBand.lightContent(fill:)) == true)
         #expect(MobileStatusBand.height(safeTop: 62, incognito: false) == 62)
         #expect(MobileStatusBand.height(safeTop: 62, incognito: true) == 84, "room for its word under the safe area")
+        #expect(MobileStatusBand.incognitoLabelRise == 13, "the word in the strip under the safe area, a little high")
     }
 
     /// The page's theme-color, else its own background; the status bar's text reads on it; it is there

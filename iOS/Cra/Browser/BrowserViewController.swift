@@ -44,8 +44,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     let statusBand = UIView()
     /// Darkens the status band with the page behind the search sheet's dim.
     let statusBandDim = UIView()
-    /// "Incognito" at the bottom of an incognito tab's band, in white (asked for on 1 Dec 2026).
-    let incognitoBandLabel = UILabel()
+    /// "Incognito" in an incognito tab's band, under the status bar.
+    let incognitoBandLabel = UILabel.incognitoBandWord()
     private var statusBandFill: String?
     /// How far the page is pulled below its top, so the status band can grow behind it; nil when
     /// the page is not being pulled.
@@ -380,12 +380,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         statusBand.isUserInteractionEnabled = false
         statusBand.clipsToBounds = true
         pageContainer.addSubview(statusBand)
-        incognitoBandLabel.text = MobileStatusBand.incognitoLabel
-        incognitoBandLabel.font = .systemFont(ofSize: 12, weight: .semibold)
-        incognitoBandLabel.textColor = .white
-        incognitoBandLabel.textAlignment = .center
         incognitoBandLabel.accessibilityIdentifier = "incognito-band"
-        incognitoBandLabel.isHidden = true
         statusBand.addSubview(incognitoBandLabel)
         statusBandDim.backgroundColor = .black
         statusBandDim.alpha = 0
@@ -588,8 +583,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         }
         // An incognito tab says so in the middle of the strip its band has under the safe area.
         let label = incognitoBandLabel.intrinsicContentSize.height
-        let strip = MobileStatusBand.incognitoExtra
-        incognitoBandLabel.frame = CGRect(x: 0, y: max(0, bandHeight - strip + (strip - label) / 2 - 2),
+        incognitoBandLabel.frame = CGRect(x: 0, y: max(0, bandHeight - MobileStatusBand.incognitoLabelRise - label / 2),
                                           width: statusBand.bounds.width, height: label)
         incognitoBandLabel.isHidden = !(page?.isIncognito ?? false)
         if statusBand.isHidden == shown || statusBandFill != fill {
@@ -1590,7 +1584,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// of its picture before that page knows one. A tab with no page yet has only its picture, and
     /// asking must not make the page: the tab row asks about every tab in it.
     func bandColour(for tab: MobileTab) -> UIColor? {
-        if tab.isIncognito { return Palette.color(hex: MobileStatusBand.incognitoFill) }
+        if tab.isIncognito { return Palette.incognitoBar }
         let picture = store.snapshot(tab.id)
         guard let page = store.existingPage(tab.id) else { return picture?.topBandColor() }
         let fill = MobileStatusBand.tabFill(pageFill: bandFill(for: page),
@@ -1693,7 +1687,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     /// No tab is open: the empty home, which is the tab row with no cards, so the tab button has no row to open.
     var showsEmptyHome: Bool {
-        MobileEmptyHome.isHome(tabOnScreen: store.selected != nil, rowTabs: store.switcherTabs.count)
+        MobileEmptyHome.isHome(tabOnScreen: store.selected != nil, rowTabs: store.rowTabs.count)
     }
 
     @objc func showTabs() {
@@ -1730,12 +1724,12 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         switcher.delegate = self
         switcher.bandHeight = view.safeAreaInsets.top
         switcher.pageBottom = pageViewBottom
-        let tabs = store.switcherTabs
+        let tabs = store.rowTabs
         let selected = store.selected?.id
         // The row opens focused on the card behind the page: the one to its left, which is the
         // tab the button's back card shows in the row's usual order. A first card focuses itself.
         let focus = store.switcherFocus?.id
-        // Every page has its card, a private one too (since 1 Dec 2026): it shrinks into it.
+        // Every page has its card, a private one too: it shrinks into it.
         let onRow = store.selected != nil
         // Private tabs have their site's icon too (kept in memory only), and a frosted card at rest.
         switcher.setTabs(
@@ -1820,7 +1814,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // so it grows under its picture (`MobileTabCarousel.growth`).
         let inMemory = store.existingPage(id) != nil
         // Picked from further back, the tab goes to the row's end (#647).
-        let moves = store.switcherTabs.last?.id != id
+        let moves = store.rowTabs.last?.id != id
         store.bringToFront(id)
         guard let tab = store.selected else { return }
         show(tab)
@@ -1877,9 +1871,6 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         } completion: {
             if let live {
                 live.card.end()
-                // A private page's blur comes off once it has landed.
-                fadeAndGrow.enter()
-                live.card.liftFrost { fadeAndGrow.leave() }
                 fadeAndGrow.leave()
             }
             self.pageContainer.isHidden = false

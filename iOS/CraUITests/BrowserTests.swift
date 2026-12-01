@@ -384,7 +384,7 @@ final class TabSwitcherTests: BrowserTestCase {
     }
 
     /// A card pulled down stretches on a rubber band, its neighbours making way, and springs back when let go: only for
-    /// the feel of it, so no tab closes (asked for on 1 Dec 2026).
+    /// the feel of it, so no tab closes.
     func testACardPulledDownSpringsBackAndClosesNothing() {
         openTwoTabs()
         app.buttons["bar-tabs"].tap()
@@ -1735,8 +1735,7 @@ final class StarterQuestionsTests: BrowserTestCase {
 
 final class IncognitoTests: BrowserTestCase {
     /// The mask in the search field turns the sheet incognito; a page opened then has a dark band with "Incognito" in
-    /// it, is a frosted card in the tab row that stays when it is left, and closes without going to the Archive
-    /// (asked for on 1 Dec 2026; before, it stayed out of the row and closed once left).
+    /// it, is a frosted card in the tab row that stays when it is left, and is not archived once it is closed.
     func testAnIncognitoTabIsAFrostedCardInTheRowAndStaysOutOfTheArchive() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraReadCardTitles", "YES"])
         waitForPage("First")

@@ -50,8 +50,7 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
     /// The card that fills the screen at `expansion` 1.
     var expandedID: UUID?
     /// The private page the row was opened from, or the card picked: only its card crossfades between the page and the
-    /// blur, as it shrinks into the row or grows to its page. Every other private card is blurred all the way (asked
-    /// for on 1 Dec 2026).
+    /// blur, as it shrinks into the row or grows to its page. Every other private card is blurred all the way.
     var crossfadeID: UUID?
     /// The status band's height at full size: each card's own band is that, scaled with the card.
     var bandHeight: CGFloat = 0 { didSet { setNeedsLayout() } }
@@ -475,14 +474,14 @@ final class TabCardView: UIView {
     private let clip = UIView()
     private let band = UIView()
     private let picture = UIImageView()
-    /// A private tab's card: no picture of its page, only a blur of what is behind it, in the card's shape (asked for
-    /// on 1 Dec 2026). Grown to its page, it is the page's picture, crossfading to the blur as it shrinks.
-    private let frost = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    /// A private tab's card: no picture of its page, only a blur of what is behind it, in the card's shape. Grown to
+    /// its page, it is the page's picture, crossfading to the blur as it shrinks.
+    private let frost = UIVisualEffectView.frost()
     private(set) var isIncognito = false
     /// The private page's card shrinking from the screen as the row opens: it is the page, fading into the blur.
     var crossfades = false
-    /// "Incognito" in a private card's band, as over its page, so it is there through the grow (asked for on 1 Dec 2026).
-    private let bandWord = UILabel()
+    /// "Incognito" in a private card's band, as over its page, so it is there through the grow.
+    private let bandWord = UILabel.incognitoBandWord()
     private let dimmer = UIView()
     private let icon = UIImageView()
     private let title = UILabel()
@@ -525,7 +524,6 @@ final class TabCardView: UIView {
         clip.backgroundColor = Self.fill
         addSubview(clip)
         frost.isHidden = true
-        frost.isUserInteractionEnabled = false
         clip.addSubview(frost)
         picture.contentMode = .scaleToFill
         clip.addSubview(picture)
@@ -534,11 +532,6 @@ final class TabCardView: UIView {
         clip.addSubview(dimmer)
         band.isHidden = true
         clip.insertSubview(band, belowSubview: dimmer)
-        bandWord.text = MobileStatusBand.incognitoLabel
-        bandWord.font = .systemFont(ofSize: 12, weight: .semibold)
-        bandWord.textColor = .white
-        bandWord.textAlignment = .center
-        bandWord.isHidden = true
         clip.insertSubview(bandWord, aboveSubview: band)
         // The favicon keeps its own shape, round or see-through, unclipped; the corners round
         // only the plain square that stands in while there is none.
@@ -619,7 +612,7 @@ final class TabCardView: UIView {
         let word = bandWord.intrinsicContentSize
         bandWord.bounds = CGRect(origin: .zero, size: CGSize(width: screen.width, height: word.height))
         bandWord.transform = CGAffineTransform(scaleX: max(shrink, 0.001), y: max(shrink, 0.001))
-        bandWord.center = CGPoint(x: frame.width / 2, y: cardBand - (MobileStatusBand.incognitoExtra / 2 + 2) * shrink)
+        bandWord.center = CGPoint(x: frame.width / 2, y: cardBand - MobileStatusBand.incognitoLabelRise * shrink)
         frost.alpha = frosted
         frost.frame = clip.bounds
         dimmer.frame = clip.bounds
@@ -686,7 +679,7 @@ final class LivePageCard {
     let overlayPicture = UIImageView()
     private let overlayDim = UIView()
     /// Over a private page as it grows: it comes into focus only as it reaches the screen.
-    private let overlayFrost = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    private let overlayFrost = UIVisualEffectView.frost()
     private let mask = UIView()
     private let maskCard = UIView()
     private let maskArea = UIView()
@@ -735,22 +728,8 @@ final class LivePageCard {
     /// It may run on past the grow; `done` follows it.
     func fadePicture(over duration: TimeInterval, done: @escaping () -> Void) {
         overlayPicture.fadeOut(over: duration) {
-            // A private page's blur stays to the grow's end (`end`).
+            // A private page's blur, still clearing as it grows, stays with the grow's front view to its end.
             if self.overlayFrost.alpha < 0.01 { self.overlay.removeFromSuperview() }
-            done()
-        }
-    }
-
-    /// Whether a blur still lies over the page: a private one, grown blurred (`TabCardView.crossfades`).
-    var isFrosted: Bool { overlayFrost.alpha > 0.01 }
-
-    /// The page is in place: a blur over it fades off quickly (`MobileTabCarousel.frostLift`), then `done`.
-    func liftFrost(done: @escaping () -> Void) {
-        guard isFrosted else { return done() }
-        UIView.animate(withDuration: MobileTabCarousel.frostLift, delay: 0, options: [.curveEaseOut]) {
-            self.overlayFrost.alpha = 0
-        } completion: { _ in
-            self.overlay.removeFromSuperview()
             done()
         }
     }

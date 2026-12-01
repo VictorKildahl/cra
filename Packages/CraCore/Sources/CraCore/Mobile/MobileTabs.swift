@@ -223,14 +223,11 @@ extension MobileTabsDocument {
         archived.removeAll { ids.contains($0.id) }
     }
 
-    /// The tab row's tabs: every open tab, incognito ones too (asked for on 1 Dec 2026; before,
-    /// Arc Search's way, an incognito tab stayed out of the row and closed once left, #572). An
+    /// The tab row's tabs, which the tab switcher shows: every open tab, incognito ones too, unlike
+    /// Arc Search, which keeps them out of the row and closes one once it is left (#572). An
     /// incognito tab stays open until it is closed, and only while the app runs: it is never
-    /// written down, so quitting the app or restarting the phone closes it.
+    /// written down (`forDisk`), so quitting the app or restarting the phone closes it.
     public var rowTabs: [MobileTab] { tabs }
-
-    /// What the tab switcher shows: the row.
-    public var switcherTabs: [MobileTab] { rowTabs }
 
     /// What `tabs.json` keeps: incognito tabs are never written down, so they close when the app is
     /// quit or the phone restarts. With the tab on screen one of them, the newest tab left is.
@@ -276,7 +273,7 @@ extension MobileTabsDocument {
     /// the bar) focuses its own card, as does the first. With no page on screen the newest card
     /// is focused.
     public var switcherFocus: MobileTab? {
-        let cards = switcherTabs
+        let cards = rowTabs
         guard let selected, let index = cards.firstIndex(where: { $0.id == selected }) else { return cards.last }
         return cards[index == cards.count - 1 ? max(0, index - 1) : index]
     }

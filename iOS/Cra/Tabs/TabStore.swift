@@ -78,11 +78,8 @@ final class TabStore {
         changed()
     }
 
-    /// The tab row's tabs: incognito tabs are never in it.
+    /// The tab row's tabs, which the tab switcher shows: every open tab, incognito ones too.
     var rowTabs: [MobileTab] { document.rowTabs }
-
-    /// The tab switcher's cards: the row, and on a private page the private tabs waiting unseen.
-    var switcherTabs: [MobileTab] { document.switcherTabs }
 
     /// Where a flick up on the tab button goes: the tab in front in the button.
     var previousTab: MobileTab? { document.previousTab }

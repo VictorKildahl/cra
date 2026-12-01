@@ -28,8 +28,7 @@ struct MobileLinkMenuTests {
     }
 
     /// A private tab opened in the background joins the tab row like any tab and stays there,
-    /// seen or not, private browsing left or not (asked for on 1 Dec 2026; before, it waited
-    /// unseen only while the private session went on, and closed with it).
+    /// seen or not, private browsing left or not.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/572")) func aPrivateBackgroundTabStaysInTheRow() {
         let normal = MobileTab(url: "https://normal.example/", lastActive: .distantPast)
         let secret = MobileTab(url: "https://secret.example/", lastActive: .distantPast, isIncognito: true)
@@ -39,10 +38,10 @@ struct MobileLinkMenuTests {
         document.addInBackground(first)
         document.addInBackground(second)
         #expect(document.selected == secret.id)
-        #expect(document.switcherTabs.map(\.id) == [normal.id, secret.id, first.id, second.id])
+        #expect(document.rowTabs.map(\.id) == [normal.id, secret.id, first.id, second.id])
         document.select(first.id, now: .distantFuture)
         document.select(normal.id, now: .distantFuture)
-        #expect(document.switcherTabs.map(\.id) == [normal.id, secret.id, first.id, second.id])
+        #expect(document.rowTabs.map(\.id) == [normal.id, secret.id, first.id, second.id])
     }
 
     /// A normal tab opened in the background is in the row like any other, private or not.
@@ -51,7 +50,7 @@ struct MobileLinkMenuTests {
         var document = MobileTabsDocument(tabs: [shown], selected: shown.id)
         let later = MobileTab(url: "https://two.example/", lastActive: .distantPast)
         document.addInBackground(later)
-        #expect(document.switcherTabs.map(\.id) == [shown.id, later.id])
+        #expect(document.rowTabs.map(\.id) == [shown.id, later.id])
         #expect(document.rowTabs.map(\.id) == [shown.id, later.id])
     }
 }
