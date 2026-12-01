@@ -85,8 +85,14 @@ final class BoostEditorController {
             panel.sendEvent(e)
         }
         // A step every 30 ms, as a hand's drag arrives: SwiftUI reads a gesture between turns of the run loop.
-        let steps: [(NSEvent.EventType, CGFloat, CGFloat)] = [(.leftMouseDown, 0, 0)]
-            + (1...8).map { (.leftMouseDragged, 5 * CGFloat($0), 3.75 * CGFloat($0)) } + [(.leftMouseUp, 40, 30)]
+        typealias Step = (NSEvent.EventType, CGFloat, CGFloat)
+        let down: Step = (.leftMouseDown, 0, 0)
+        let drags: [Step] = (1...8).map { (i: Int) -> Step in
+            let k = CGFloat(i)
+            return (NSEvent.EventType.leftMouseDragged, 5 * k, 3.75 * k)
+        }
+        let up: Step = (.leftMouseUp, 40, 30)
+        let steps = [down] + drags + [up]
         for (i, step) in steps.enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.03 * Double(i)) { post(step.0, step.1, step.2) }
         }
