@@ -4,6 +4,17 @@ import Foundation
 import Testing
 
 struct MCPProtocolTests {
+    /// A page_upload click that opened alert() still turns chooser interception off (#1058 review).
+    @Test func cleanupPassesAnOpenDialog() {
+        #expect(MCPProtocol.passesOpenDialog("Page.handleJavaScriptDialog", cleanup: false))
+        #expect(MCPProtocol.passesOpenDialog("Page.setInterceptFileChooserDialog", cleanup: true))
+        // Turning it on is input, which waits for the dialog like every other call.
+        #expect(!MCPProtocol.passesOpenDialog("Page.setInterceptFileChooserDialog", cleanup: false))
+        for method in ["Runtime.evaluate", "Input.dispatchMouseEvent", "DOM.setFileInputFiles"] {
+            #expect(!MCPProtocol.passesOpenDialog(method, cleanup: true))
+        }
+    }
+
     @Test func toolArguments() {
         #expect(MCPProtocol.validate(name: "tabs_list", arguments: [:]))
         #expect(!MCPProtocol.validate(name: "tabs_list", arguments: ["extra": "x"]))

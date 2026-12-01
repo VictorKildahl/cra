@@ -335,9 +335,39 @@ try:
     check('label selects its file input',shown('#light-result')=='trusted other.txt')
     value(client.tool('page_upload',{'tabId':shadow,'ref':shadow_ref('Drag and drop or browse your device',1),'paths':[str(files[1])]}))
     check('dropzone in a same-site iframe selects natively',shown('#frame-result',True)=='trusted other.txt')
+    # Put a top-page sentinel at the frame-local point a mistaken chooser click would use.
+    js(client,shadow,'''(() => {
+      const r=document.querySelector('#frame').contentDocument.querySelector('#frame-late-button').getBoundingClientRect();
+      const sentinel=document.createElement('button'); sentinel.id='frame-click-sentinel'; sentinel.textContent='No click';
+      Object.assign(sentinel.style,{position:'fixed',left:r.x+'px',top:r.y+'px',width:r.width+'px',height:r.height+'px',zIndex:9999});
+      sentinel.onclick=()=>sentinel.textContent='clicked'; document.body.append(sentinel);
+    })()''')
+    fail('button-only uploader in a frame refused',client.tool('page_upload',{'tabId':shadow,'ref':shadow_ref('Browse late frame files',1),'paths':[str(files[0])]}))
+    check('refused frame chooser did not click the top page',shown('#frame-click-sentinel')=='No click')
+    js(client,shadow,'document.querySelector("#frame-click-sentinel").remove()')
     fail('two inputs behind one button refused',client.tool('page_upload',{'tabId':shadow,'ref':shadow_ref('Browse either'),'paths':[str(files[0])]}))
     fail('text field near no uploader refused',client.tool('page_upload',{'tabId':shadow,'selector':'#note','paths':[str(files[0])]}))
     fail('plain text refused',client.tool('page_upload',{'tabId':shadow,'selector':'#plain-text','paths':[str(files[0])]}))
+    # A button that makes its input only on click (github.com's comment uploader): its chooser gets the files.
+    result=value(client.tool('page_upload',{'tabId':shadow,'selector':'#late-button','paths':[str(f) for f in files]}))
+    check('button that opens a file chooser on click gets the files',shown('#late-result')=='trusted sample.txt,other.txt'
+          and result['fileInput']=='The file chooser this button opened.' and result['status']=='completed'
+          and [f['name'] for f in result['files']]==['sample.txt','other.txt'] and result['trustedEvents']['change']>0)
+    fail('link that would open a chooser refused',client.tool('page_upload',{'tabId':shadow,'selector':'#late-link','paths':[str(files[0])]}))
+    check('refused link received no click',shown('#late-link-result')=='No click')
+    fail('chooser whose change never reaches Cra reports failure',client.tool('page_upload',{'tabId':shadow,'selector':'#silent-late-button','paths':[str(files[0])]}))
+    fail('form submit button refused',client.tool('page_upload',{'tabId':shadow,'selector':'#form-submit','paths':[str(files[0])]}))
+    check('refused form button did not submit',shown('#form-result')=='No submit')
+    submit_box=js(client,shadow,'(r=>[r.x+r.width/2,r.y+r.height/2])(document.querySelector("#shadow-submit").shadowRoot.querySelector("button").getBoundingClientRect())')
+    fail('shadow component submit button by x/y refused',client.tool('page_upload',{'tabId':shadow,'x':submit_box[0],'y':submit_box[1],'paths':[str(files[0])]}))
+    check('refused shadow form button did not submit',shown('#form-result')=='No submit')
+    fail('button that opens no file chooser refused',client.tool('page_upload',{'tabId':shadow,'selector':'#idle-button','paths':[str(files[0])]}))
+    # A button whose click opens alert(): the call says so, and its cleanup still ends interception (#1058 review).
+    asked=value(client.tool('page_upload',{'tabId':shadow,'selector':'#alert-late-button','paths':[str(files[0])]}))
+    check('button that opens a dialog instead of a chooser reports it',asked.get('status')=='dialog_opened')
+    value(client.tool('page_dialog',{'tabId':shadow,'action':'accept'}))
+    again=value(client.tool('page_upload',{'tabId':shadow,'selector':'#late-button','paths':[str(files[1])]}))
+    check('chooser upload works after the dialog',again['status']=='completed' and eventually(lambda:shown('#late-result')=='trusted other.txt'))
     check('the frame is on screen',js(client,shadow,'document.querySelector("#frame").getBoundingClientRect().bottom')<800)
     fail('x/y over a frame refused',client.tool('page_upload',{'tabId':shadow,'x':box[0],'y':js(client,shadow,'(r=>r.y+20)(document.querySelector("#frame").getBoundingClientRect())'),'paths':[str(files[0])]}))
     value(client.tool('tab_close',{'tabId':shadow}))

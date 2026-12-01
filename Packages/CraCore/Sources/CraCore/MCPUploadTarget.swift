@@ -8,7 +8,9 @@ import Foundation
 /// target may be the input itself, a label for it, an element holding exactly one, or an
 /// element of a shadow component that holds exactly one. Plain-DOM neighbours don't count: a
 /// text field next to a form's file input is still refused, and an input it can't tell apart
-/// from another is never guessed.
+/// from another is never guessed. A button with no input around it (GitHub's "Paste, drop, or
+/// click to add files", 29 Nov 2026) makes its input only when clicked: page_upload clicks it and
+/// fills the file chooser the page then opens.
 public enum MCPUploadTarget {
     /// What MCPInput's inspection saw around the target.
     public struct Surroundings: Equatable, Sendable {
@@ -24,14 +26,20 @@ public enum MCPUploadTarget {
         /// root it is in, or the host it is slotted into, then the ones around that, up to the
         /// document (which isn't one).
         public var components: [Int]
+        /// The target is a `<button>` or has role=button: it may open a file chooser when clicked.
+        public var isButton: Bool
+        /// A form owner makes a submit or reset button unsafe to click while finding an uploader.
+        public var submitsForm: Bool
 
         public init(isFileInput: Bool = false, labelsFileInput: Bool = false, isOtherField: Bool = false,
-                    inside: Int = 0, components: [Int] = []) {
+                    inside: Int = 0, components: [Int] = [], isButton: Bool = false, submitsForm: Bool = false) {
             self.isFileInput = isFileInput
             self.labelsFileInput = labelsFileInput
             self.isOtherField = isOtherField
             self.inside = inside
             self.components = components
+            self.isButton = isButton
+            self.submitsForm = submitsForm
         }
     }
 
@@ -44,6 +52,8 @@ public enum MCPUploadTarget {
         case inside
         /// The one file input of the nth component around the target (an index of `components`).
         case component(Int)
+        /// No input yet, but the target is a button: click it and fill the file chooser it opens.
+        case chooser
         /// No input, or more than one: the message says what to pass instead.
         case refused(String)
 
@@ -53,6 +63,7 @@ public enum MCPUploadTarget {
             case .label: "label"
             case .inside: "inside"
             case .component: "component"
+            case .chooser: "chooser"
             case .itself, .refused: nil
             }
         }
@@ -76,6 +87,7 @@ public enum MCPUploadTarget {
             if around.components[nearest] == 1 { return .component(nearest) }
             return .refused("This element's component holds \(around.components[nearest]) file inputs, so which one is meant can't be told. Pass a label of one, or a ref or selector inside one uploader.")
         }
+        if around.isButton && !around.submitsForm { return .chooser }
         return .refused("No file input belongs to this element. Pass the file input, or the button, label or drop zone of its uploader (it may sit in the same shadow-root component).")
     }
 }

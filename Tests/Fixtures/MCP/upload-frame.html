@@ -2,5 +2,9 @@
 <body style="font:13px -apple-system,sans-serif">
 <!-- A same-site iframe of shadow-upload.html with the same dropzone component. -->
 <settings-dropzone data-result="frame-result"></settings-dropzone><output id="frame-result">No file</output>
+<span id="frame-late-button" role="button" tabindex="0">Browse late frame files</span>
+<script>document.querySelector("#frame-late-button").onclick = () => {
+  const input = document.createElement("input"); input.type = "file"; input.click();
+};</script>
 <script src="/upload-components.js"></script>
 </body></html>

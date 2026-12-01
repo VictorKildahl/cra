@@ -10,6 +10,14 @@ public enum MCPProtocol {
     public static let readTools: Set<String> = ["tabs_list", "tabs_search", "page_read", "page_snapshot", "page_wait", "page_screenshot", "download_status", "page_console", "page_network", "history_search"]
     /// Input tools whose result says what the action changed (MCPChanges), unless changes=false.
     public static let changeTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_select", "page_drag", "page_upload"]
+
+    /// CDP methods MCPCDP still sends while the page's JavaScript dialog is open. The dialog blocks
+    /// the renderer, so every other call fails at once; these are answered by the browser process.
+    /// Cleanup must turn file-chooser interception off even then: a page_upload click that made the
+    /// page call alert() would otherwise leave the tab swallowing its own file panels (#1058).
+    public static func passesOpenDialog(_ method: String, cleanup: Bool) -> Bool {
+        method == "Page.handleJavaScriptDialog" || cleanup && method == "Page.setInterceptFileChooserDialog"
+    }
     /// Input tools that may act on a point of the last screenshot (x, y) instead of an element.
     /// page_upload takes the element there (a label's text, a drop zone) as its target.
     public static let pointTools: Set<String> = ["page_click", "page_hover", "page_scroll", "page_upload"]

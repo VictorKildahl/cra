@@ -34,6 +34,7 @@ final class MCPInput {
     private var expired = false
     private var dispatched = false
     private var dragIntercepted = false
+    private var choosersIntercepted = false
     private var mouseDown = false
     private var heldKey: [String: Any]?
     private(set) var position: CGPoint
@@ -92,7 +93,7 @@ final class MCPInput {
                     if name == "page_upload" {
                         // A file input has no point to click: find the ref's same-site frame instead.
                         try await prepareInChildFrame()
-                        result = try await upload(arguments["paths"] as! [String])
+                        result = try await upload(arguments["paths"] as! [String], inFrame: true)
                     } else {
                         result = try await atPoint(name, try await referencePoint(), arguments: arguments)
                     }
@@ -974,26 +975,34 @@ final class MCPInput {
           // The shadow components around n, nearest first: the root it is in (then its host's),
           // or a host it is slotted into. The document itself is not one.
           const scopes = [];
-          for (let a = n; scopes.length < 12;) {
+          let submitsForm = false, formAction = false;
+          // A component can submit its outer form even when its inner button has no form owner.
+          for (let a = n; a;) {
+            if (a instanceof HTMLButtonElement && a.form && a.type !== 'button') submitsForm = true;
+            if (a instanceof Element && a.shadowRoot && /^(submit|reset)$/i.test(a.getAttribute('type') || '')) formAction = true;
+            if (a instanceof HTMLFormElement && formAction) submitsForm = true;
             const up = a.parentNode;
             if (!up || up.nodeType === Node.DOCUMENT_NODE) break;
-            if (up instanceof ShadowRoot) { scopes.push(up); a = up.host; continue; }
-            if (up.shadowRoot) scopes.push(up);
+            if (up instanceof ShadowRoot) { if (scopes.length < 12) scopes.push(up); a = up.host; continue; }
+            if (up.shadowRoot && scopes.length < 12) scopes.push(up);
             a = up;
           }
+          const button = n.closest('button,[role="button"]');
           this.uploadCandidates = {label: control, inside: inputs(n), components: scopes.map(inputs)};
           return {isFileInput: isFile(n), labelsFileInput: isFile(control), isOtherField: isField(n) && !isFile(n) || !!control && !isFile(control),
-                  inside: this.uploadCandidates.inside.length, components: this.uploadCandidates.components.map(c => c.length)};
+                  inside: this.uploadCandidates.inside.length, components: this.uploadCandidates.components.map(c => c.length),
+                  isButton: !!button, submitsForm};
         }
         """)
         let seen = (response["result"] as? [String: Any])?["value"] as? [String: Any] ?? [:]
         let choice = MCPUploadTarget.choose(.init(
             isFileInput: seen["isFileInput"] as? Bool == true, labelsFileInput: seen["labelsFileInput"] as? Bool == true,
-            isOtherField: seen["isOtherField"] as? Bool == true, inside: seen["inside"] as? Int ?? 0, components: seen["components"] as? [Int] ?? []))
+            isOtherField: seen["isOtherField"] as? Bool == true, inside: seen["inside"] as? Int ?? 0, components: seen["components"] as? [Int] ?? [],
+            isButton: seen["isButton"] as? Bool == true, submitsForm: seen["submitsForm"] as? Bool == true))
         let level: Int
         switch choice {
         case .refused(let message): throw Failure(message: message)
-        case .itself: return choice
+        case .itself, .chooser: return choice
         case .component(let index): level = index
         case .label, .inside: level = 0
         }
@@ -1011,8 +1020,12 @@ final class MCPInput {
         return choice
     }
 
-    private func upload(_ paths: [String]) async throws -> [String: Any] {
+    private func upload(_ paths: [String], inFrame: Bool = false) async throws -> [String: Any] {
         let choice = try await uploadTarget()
+        if choice == .chooser {
+            guard !inFrame else { throw Failure(message: "That ref is in a frame. Pass the file input of its uploader.") }
+            return try await uploadThroughChooser(paths)
+        }
         guard let node else { throw Failure(message: "Upload target is unavailable.") }
         _ = try await function("""
         function(count) {
@@ -1050,6 +1063,67 @@ final class MCPInput {
             result["fileInput"] = ["label": "The file input this label is for.", "inside": "The file input inside this element.",
                                    "component": "The file input of this element's shadow-root component."][via]
         }
+        return content(result)
+    }
+
+    /// A button that makes its file input only when clicked (GitHub's comment uploader): click it
+    /// with file choosers intercepted, and give the chooser the page opens the files, as a person
+    /// picking them in the open panel would. No chooser within two seconds is refused.
+    private func uploadThroughChooser(_ paths: [String]) async throws -> [String: Any] {
+        guard let stageUploads else { throw Failure(message: "Upload staging is unavailable.") }
+        let id = ObjectIdentifier(browser)
+        MCPPage.fileChoosers[id] = nil
+        choosersIntercepted = true
+        _ = try await call("Page.setInterceptFileChooserDialog", ["enabled": true])
+        // page_upload didn't scroll (an input has no point to click), but this button is clicked.
+        if let node { _ = try await call("DOM.scrollIntoViewIfNeeded", ["objectId": node]) }
+        if let isolatedContext {
+            _ = try? await call("Runtime.evaluate", ["expression": "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))",
+                                                    "awaitPromise": true, "contextId": isolatedContext, "timeout": 500])
+        }
+        _ = try await inspect(editing: false)
+        try await click(editing: false)
+        var chooser: (node: Int, multiple: Bool)?
+        for _ in 0..<40 {
+            if let opened = MCPPage.fileChoosers.removeValue(forKey: id) { chooser = opened; break }
+            try await pause(0.05)
+        }
+        guard let chooser else { throw Failure(message: "Clicking it opened no file chooser. Pass the file input, or the button, label or drop zone of its uploader.") }
+        if paths.count > 1 && !chooser.multiple { throw Failure(message: "This file chooser does not accept multiple files.") }
+        guard let isolatedContext else { throw Failure(message: "No isolated inspection world.") }
+        let resolved = try await call("DOM.resolveNode", ["backendNodeId": chooser.node, "executionContextId": isolatedContext, "objectGroup": group])
+        guard let input = (resolved["object"] as? [String: Any])?["objectId"] as? String else {
+            throw Failure(message: "Upload target is unavailable.")
+        }
+        // Detached inputs never reach the window observer; capture before the page clears its files.
+        _ = try await call("Runtime.callFunctionOn", ["objectId": input, "functionDeclaration": """
+        function() {
+          // A page may reuse its detached input: one listener, whatever the number of calls.
+          if (this.craUploadListener) this.removeEventListener('change', this.craUploadListener, true);
+          this.craUpload = {files: [], counts: {change: 0}};
+          this.craUploadListener = event => {
+            if (!event.isTrusted) return;
+            this.craUpload.counts.change++;
+            this.craUpload.files = Array.from(this.files, f => ({name: f.name, size: f.size}));
+          };
+          this.addEventListener('change', this.craUploadListener, true);
+        }
+        """])
+        let files = try await stageUploads(paths)
+        do { try check() } catch { discardUploads?(files); throw error }
+        // From here a cancellation can hide a successful selection; keep the staged files, as upload() does.
+        _ = try await rawCall("DOM.setFileInputFiles", ["backendNodeId": chooser.node, "files": files])
+        try check()
+        let observed = try await call("Runtime.callFunctionOn", ["objectId": input, "returnByValue": true,
+                                                               "functionDeclaration": "function(){return this.craUpload}"])
+        guard let value = (observed["result"] as? [String: Any])?["value"] as? [String: Any],
+              let files = value["files"] as? [[String: Any]],
+              let counts = value["counts"] as? [String: Int],
+              MCPUploadTarget.selectionConfirmed(requested: paths.count, changeEvents: counts["change"] ?? 0, filesAtChange: files.count) else {
+            throw Failure(message: "Chromium did not confirm the file selection and trusted change event.")
+        }
+        let result: [String: Any] = ["status": "completed", "input": "chromium", "files": files, "trustedEvents": counts,
+                                   "fileInput": "The file chooser this button opened."]
         return content(result)
     }
 
@@ -1184,6 +1258,10 @@ final class MCPInput {
             // Chromium asks for the menu just after the press; keep refusing it a little longer.
             let browser = browser
             Task { @MainActor in try? await Task.sleep(for: .milliseconds(600)); browser.suppressesContextMenu = false }
+        }
+        if choosersIntercepted {
+            _ = try? await rawCall("Page.setInterceptFileChooserDialog", ["enabled": false])
+            MCPPage.fileChoosers.removeValue(forKey: ObjectIdentifier(browser))
         }
         if dragIntercepted {
             _ = try? await rawCall("Input.cancelDragging")

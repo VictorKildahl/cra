@@ -21,14 +21,14 @@ final class MCPCDP {
     func call(_ method: String, _ params: [String: Any] = [:], timeout: Double = 2, cleanup: Bool = false) async throws -> [String: Any] {
         if !cleanup { try check() }
         // An open JavaScript dialog blocks the renderer: fail now rather than after the timeout.
-        let answersDialog = method == "Page.handleJavaScriptDialog"
-        if !answersDialog, let dialog = MCPPage.dialog(of: browser) {
+        let passesDialog = MCPProtocol.passesOpenDialog(method, cleanup: cleanup)
+        if !passesDialog, let dialog = MCPPage.dialog(of: browser) {
             throw Failure(message: MCPPage.dialogMessage(dialog), dialog: dialog)
         }
         let data = try JSONSerialization.data(withJSONObject: params)
         let result: [String: Any] = try await withCheckedThrowingContinuation { continuation in
             let reply = Reply(continuation)
-            if !answersDialog {
+            if !passesDialog {
                 let browser = browser
                 let token = MCPPage.onDialog(browser) { [weak reply] in
                     let dialog = MCPPage.dialog(of: browser) ?? [:]
@@ -137,6 +137,10 @@ final class MCPPage {
 
     static func dialog(of browser: CraBrowser) -> [String: Any]? { dialogs[ObjectIdentifier(browser)] }
 
+    /// The file chooser a page opened while page_upload intercepted choosers (Page.fileChooserOpened),
+    /// by browser: its input's backend node and whether it takes several files. page_upload takes it.
+    static var fileChoosers: [ObjectIdentifier: (node: Int, multiple: Bool)] = [:]
+
     /// Runs `fire` if a dialog opens in `browser` before the returned token is removed.
     static func onDialog(_ browser: CraBrowser, _ fire: @escaping () -> Void) -> UUID {
         let token = UUID()
@@ -175,6 +179,7 @@ final class MCPPage {
         browser.devToolsEventHandler = nil
         Self.dialogs.removeValue(forKey: ObjectIdentifier(browser))
         Self.dialogWaiters.removeValue(forKey: ObjectIdentifier(browser))
+        Self.fileChoosers.removeValue(forKey: ObjectIdentifier(browser))
         guard !browser.isClosed else { return }
         if !browser.isAgent { browser.sendDevToolsMethod("Emulation.setFocusEmulationEnabled", params: #"{"enabled":false}"#) { _, _ in } }
         if !networkUsers.isEmpty { networkUsers.removeAll(); browser.sendDevToolsMethod("Network.disable", params: "{}") { _, _ in } }
@@ -196,6 +201,9 @@ final class MCPPage {
             for fire in waiters.values { fire() }
         case "Page.javascriptDialogClosed":
             Self.dialogs.removeValue(forKey: id)
+        case "Page.fileChooserOpened":
+            guard let object = Self.json(params), let node = object["backendNodeId"] as? Int else { return }
+            Self.fileChoosers[id] = (node, object["mode"] as? String == "selectMultiple")
         case "Network.requestWillBeSent", "Network.responseReceived", "Network.loadingFinished", "Network.loadingFailed":
             if !networkUsers.isEmpty, let object = Self.json(params) { networkEvent(method, object) }
         case "Runtime.consoleAPICalled" where capturingConsole:

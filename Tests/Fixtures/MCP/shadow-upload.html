@@ -11,6 +11,41 @@
 <section><h2>Two inputs</h2><pair-upload id="pair"></pair-upload></section>
 <section><h2>Light label</h2><label id="light-label" for="light-file">Pick a light file</label><input id="light-file" type="file" hidden><output id="light-result">No file</output></section>
 <section><h2>Note</h2><label for="note">A note</label><input id="note" type="text"><p id="plain-text">Plain text that is not an uploader</p></section>
+<!-- Shaped like github.com's comment uploader (29 Nov 2026): the button makes a detached file
+     input only when clicked, opens its chooser, reads the files on change and clears it. -->
+<section><h2>Late input</h2><span id="late-button" role="button" tabindex="0">Paste, drop, or click to add files</span><button id="idle-button" type="button">Does nothing</button><output id="late-result">No file</output>
+<a id="late-link" href="#late-link-clicked">Open files</a><output id="late-link-result">No click</output>
+<span id="silent-late-button" role="button" tabindex="0">Silent chooser</span>
+<span id="alert-late-button" role="button" tabindex="0" onclick="alert('Pick a file first')">Asks first</span>
+<form><submit-upload id="shadow-submit" type="submit"></submit-upload><button id="form-submit">Post comment</button><output id="form-result">No submit</output></form></section>
 <script src="/upload-components.js"></script>
+<script>customElements.define('submit-upload', class extends HTMLElement {
+  connectedCallback() {
+    this.attachShadow({mode: 'open'}).innerHTML = '<button>Post from component</button>';
+    this.shadowRoot.querySelector('button').onclick = () => this.closest('form').requestSubmit();
+  }
+});</script>
+<script>const lateUpload = () => {
+  const input = document.createElement('input'); input.type = 'file'; input.multiple = true;
+  input.addEventListener('change', event => {
+    document.querySelector('#late-result').textContent = (event.isTrusted ? 'trusted ' : 'untrusted ') + Array.from(input.files, f => f.name).join(',');
+    input.value = '';
+  });
+  input.click();
+};
+document.querySelector('#late-button').addEventListener('click', lateUpload);
+document.querySelector('#late-link').addEventListener('click', event => {
+  if (event.isTrusted) document.querySelector('#late-link-result').textContent = 'clicked';
+  lateUpload();
+});
+document.querySelector('#silent-late-button').addEventListener('click', () => {
+  const input = document.createElement('input'); input.type = 'file';
+  input.addEventListener('change', event => event.stopImmediatePropagation(), true);
+  input.click();
+});
+document.querySelector('#form-submit').form.addEventListener('submit', event => {
+  event.preventDefault();
+  document.querySelector('#form-result').textContent = 'submitted';
+});</script>
 <script>report('light-result', document.querySelector('#light-file'));</script>
 </html>
