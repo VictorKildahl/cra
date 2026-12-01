@@ -6595,10 +6595,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         runAfterFullScreen()
     }
     // AppKit can announce an entry and then fail it, as when the window goes back into full screen at launch (#426)
-    // behind a locked screen: the toggle and the lights go back to the window's places.
+    // behind a locked screen: the toggle and the lights go back to the window's places, and a video that took the
+    // window there leaves its full screen too, as in Chrome, rather than fill a window that stayed one.
     func windowDidFailToEnterFullScreen(_ window: NSWindow) {
         updateFullscreenLayout(.didFailToEnter)
         (self.window as? CraWindow)?.fullScreenChanged()
+        if pageFullscreenWindow.windowFailedToEnterFullScreen(), let id = contentFullscreenTab {
+            browsers.runtime(for: id)?.browser.exitFullscreen()
+        }
         runAfterFullScreen()
     }
     func windowDidFailToExitFullScreen(_ window: NSWindow) {
