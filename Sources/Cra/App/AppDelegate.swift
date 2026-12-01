@@ -2930,6 +2930,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("command bar deleted \(text): \(i.map { bar.delete(row: $0) } == true ? "yes" : "no")")
                 return
             }
+            // commandBarTarget=<label>: what Return in the open bar would run, without running it ("command bar target
+            // <label>: <row id> <text> preview=<field text for an arrowed-to row, or ->").
+            if let label = dict["commandBarTarget"] {
+                CraLog.note("command bar target \(label): \(main.commandBar.debugTarget)")
+                return
+            }
             // commandBarDelete=<text> (#779): the open bar's row whose address holds <text> selected, then "command bar
             // delete point: <x> <y>", its ✕ in top-left screen points for scenario.sh's `click bar-delete <text>`, or "none".
             if let text = dict["commandBarDelete"] {
