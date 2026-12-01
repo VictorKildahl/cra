@@ -2280,6 +2280,10 @@
 #1025  Tests/Scenarios/command-bar-release-notes.scenario  dc7c4164360b
 #1026  Packages/CraCore/Tests/CraCoreTests/PeekBrowserWindowActionsTests.swift::aPeekHandsTheRecentTabSwitcherToItsWindow  49df8aae0cc9
 #1026  Tests/Scenarios/peek-ctrl-tab.scenario  9f6f0dd06231
+#1037  Packages/CraCore/Tests/CraCoreTests/PageViewFitTests.swift::aFillingViewIsNoMisfit  6e0189f51b9f
+#1037  Packages/CraCore/Tests/CraCoreTests/PageViewFitTests.swift::aResizedViewIsAMisfit  7afd045ef92c
+#1037  Packages/CraCore/Tests/CraCoreTests/PageViewFitTests.swift::aViewAboveItsContainerIsAMisfit  fbf44759ed39
+#1037  Tests/Scenarios/page-view-fits-card.scenario  ff52c5adc908
 #1040  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::liveFoldersTabGroupsAndTabsAreNot  dcd75a79613d
 #1040  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::nestedFoldersAndOtherSpacesAreOffered  9fd56132d2ff
 #1040  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::rowsReadAsArcsPinTo  63ac35c66a26

@@ -1413,6 +1413,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let js = dict["devtoolsjs"] { main.debugRunInDevTools(js) }
             if dict["embedDump"] != nil { NSLog("%@", main.embeddedPagesDump()); return }
             if dict["pageInsets"] != nil { CraLog.note(main.pageInsetsReadout()); return }
+            // pageView=read: where the front tab's own page view sits in its container ("fills", or how it's off);
+            // pageView=<x>,<y> moves it that far first (y up), as Chromium can leave it, for #1037's scenario.
+            if let v = dict["pageView"] {
+                guard let id = main.browsers.visibleTabID else { CraLog.note("page view: no page"); return }
+                let xy = v.split(separator: ",").compactMap { Double($0) }
+                CraLog.note(main.browsers.debugPageView(id, offset: xy.count == 2 ? CGPoint(x: xy[0], y: xy[1]) : nil))
+                return
+            }
             // pageScale=<factor> pinch-zooms the front tab's page as a trackpad does; pageScale=read:<label> logs its
             // pinch scale and zoom level (GitHub #825: ⌘0 left a pinch in place).
             if let scale = dict["pageScale"] { main.debugPageScale(scale); return }

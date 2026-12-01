@@ -548,6 +548,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 host.addSubview(v)
             }
             v.frame = v.superview?.bounds ?? container.bounds
+            fitPageView(rt)
             v.isHidden = false
             shown.append(id)
         }
@@ -1132,9 +1133,38 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func layoutVisible() {
         for id in visibleTabIDs {
-            guard let v = runtimes[id]?.browser.containerView else { continue }
+            guard let rt = runtimes[id] else { continue }
+            let v = rt.browser.containerView
             v.frame = v.superview?.bounds ?? container.bounds
+            fitPageView(rt)
         }
+    }
+
+    /// The page's own view fills its container again (CraCore PageViewFit). On the Chromium engine it follows the
+    /// container by autoresizing, which keeps any offset Chromium gave it, so a page left higher than its card's page
+    /// area stayed under the toolbar through resizes and tab switches until Cra quit (GitHub #1037). Said in cra.log,
+    /// with where it was, when it had to move.
+    func fitPageView(_ rt: TabRuntime) {
+        guard rt.hostWindow == nil, EngineFramework.isChromiumEngine else { return }
+        let container = rt.browser.containerView
+        for page in container.subviews where NSStringFromClass(type(of: page)) == "WebContentsViewCocoa" {
+            guard let misfit = PageViewFit.misfit(frame: page.frame, container: container.bounds) else { continue }
+            log(rt.tabID, "page view \(misfit), fitted to its card again")
+            page.frame = container.bounds
+        }
+    }
+
+    /// cra://debug?pageViewOffset=<x>,<y>: the front page's own view moved that far in its container (y up), as
+    /// Chromium can leave it, for the scenario that checks Cra puts it back (#1037). nil: where it is now, as
+    /// "page view in its container: …" ("fills" or PageViewFit's misfit).
+    func debugPageView(_ id: UUID, offset: CGPoint?) -> String {
+        guard let rt = runtimes[id] else { return "page view: no page" }
+        let container = rt.browser.containerView
+        guard let page = container.subviews.first(where: { NSStringFromClass(type(of: $0)) == "WebContentsViewCocoa" }) else {
+            return "page view: none in its container"
+        }
+        if let offset { page.frame = container.bounds.offsetBy(dx: offset.x, dy: offset.y) }
+        return "page view in its container: \(PageViewFit.misfit(frame: page.frame, container: container.bounds) ?? "fills \(Int(container.bounds.width))x\(Int(container.bounds.height))")"
     }
 
     func tabID(of browser: CraBrowser) -> UUID? {

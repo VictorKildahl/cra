@@ -1,0 +1,36 @@
+# promise: #1037
+# A page's own view fills its card's page area again whenever Cra lays the page out: when the window resizes and when
+# its tab comes back. On the Chromium engine the view follows Cra's container by autoresizing, which keeps any offset
+# Chromium left it at, so with Edge to edge on the toolbar covered the top of YouTube, its search bar under it, through
+# every resize and tab switch until Cra quit (GitHub #1037, isabhiii, 0.1.60). cra://debug?pageView= moves the view as
+# Chromium can leave it; Cra puts it back and says where it was.
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "edgeToEdgeContent": true}
+pace 0.5
+cra://debug?mainFrame=100,100,1400,880
+cra://open?url=file://${FIXTURES}/Pages/fixed-masthead.html
+expect-log loaded file:
+wait 2
+cra://action/toggleSidebar
+wait 1
+cra://debug?pageView=read
+expect-log page view in its container: fills 1400x848
+
+# 12 pt up: the top of the page under the toolbar, as in the report. A window resize puts it back.
+cra://debug?pageView=0,12
+expect-log page view in its container: at 0,12 1400x848 in 1400x848
+cra://debug?mainFrame=100,100,1200,760
+wait 1
+expect-log page view at 0,12 [0-9]+x[0-9]+ in [0-9]+x[0-9]+, fitted to its card again
+cra://debug?pageView=read
+expect-log page view in its container: fills 1200x728
+
+# Off again, then the tab goes to the back and comes forward: showing it puts it back too.
+cra://debug?pageView=0,7
+expect-log page view in its container: at 0,7 1200x728 in 1200x728
+cra://open?url=${PAGE}?n=other
+expect-log GET /page.html\?n=other
+wait 1
+cra://debug?selectTab=fixed-masthead
+wait 1
+expect-log page view at 0,7 [0-9]+x[0-9]+ in [0-9]+x[0-9]+, fitted to its card again

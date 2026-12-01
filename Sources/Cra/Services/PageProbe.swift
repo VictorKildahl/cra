@@ -9,7 +9,9 @@ import CraCEF
 /// refresh; 0 means Chromium's compositor never asked it to draw. Frames without `painted`
 /// mean they were drawn but never reached the screen (#80). `children` tells a page with
 /// content from an empty body without reading its text, a walk of the whole page (#136), and
-/// `video` is the first video's dropped/total frames so far (getVideoPlaybackQuality).
+/// `video` is the first video's dropped/total frames so far (getVideoPlaybackQuality). `pinch` is the trackpad pinch's
+/// scale and where it has panned to (visualViewport, CSS px): above 1.00 the page's top bar can sit above its view
+/// (#1037).
 @MainActor
 enum PageProbe {
     private static let script = """
@@ -20,6 +22,7 @@ enum PageProbe {
           setTimeout(() => { counting = false;
             done(JSON.stringify({blank: location.href === 'about:blank', ready: document.readyState, visibility: document.visibilityState,
               viewport: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio,
+              pinch: visualViewport ? visualViewport.scale.toFixed(2) + '@' + Math.round(visualViewport.offsetLeft) + ',' + Math.round(visualViewport.offsetTop) : 'none',
               scrollHeight: document.documentElement ? document.documentElement.scrollHeight : 0,
               elements: document.getElementsByTagName('*').length,
               children: document.body ? document.body.childElementCount : -1,
@@ -50,7 +53,7 @@ enum PageProbe {
                     finish("probe failed: \(error ?? "no result")")
                     return
                 }
-                finish(["blank", "ready", "visibility", "viewport", "scrollHeight", "elements", "children", "painted", "frameRate", "video"]
+                finish(["blank", "ready", "pinch", "visibility", "viewport", "scrollHeight", "elements", "children", "painted", "frameRate", "video"]
                     .map { "\($0)=\(fields[$0].map { "\($0)" } ?? "?")" }.joined(separator: " "))
             }
         }
