@@ -26,6 +26,17 @@ public enum PageFirstClick {
         return false
     }
 
+    /// Settings ▸ Tabs ▸ "Switch tabs from behind other apps" (`AppSettings.switchTabsFromBehind`, #1015), Cra's own and
+    /// off by default: the click on a sidebar row that brings Cra forward opens the row too. A row that doesn't take the
+    /// first mouse only hears that click when macOS made Cra active before handing it over, so on, the row takes it.
+    public static func sidebarRowTakesFirstMouse(switchFromBehind: Bool) -> Bool { switchFromBehind }
+
+    /// Whether a sidebar row acts on a click: always while Cra was already in front; the click that brought it forward
+    /// only with "Switch tabs from behind other apps" on (#1015), otherwise only Arc's coming forward.
+    public static func sidebarRowTakesClick(broughtCraForward: Bool, switchFromBehind: Bool) -> Bool {
+        !broughtCraForward || switchFromBehind
+    }
+
     /// `clickedAt`: the click's time (nil when asked without an event). `activatedAt`: when Cra last became active.
     public static func reachesPage(craIsActive: Bool, clickedAt: Double?, activatedAt: Double?, chromiumAnswer: Bool) -> Bool {
         guard craIsActive else { return false }

@@ -1,0 +1,84 @@
+# A row the arrows picked, deleted (its ✕; ⌥⌘⌫ deletes the selected one) while they hold the list
+# (command-bar-late-suggestions): only that page's row leaves, the others stay where they were, and the row that
+# moves into its place is selected (CraCore CommandBarRelist). The fixture's Chromium History has the two haystack
+# pages; nothing goes through the window server.
+# Then a typed site's own row, which supplies the inline completion and leads the list: deleted while the arrows hold
+# the list, its completion goes with it, as a delete before the arrows move gives (CraCore CommandBarRelist.completion).
+# It stayed: the bar completed to the deleted address again and Return on the typed row opened it (Greptile on #1028).
+# typedsite.test is this Mac, so the address typed opens the fixture server's page.
+budget rss=700 stalls50=10
+port 47151
+arg --host-resolver-rules=MAP typedsite.test 127.0.0.1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+profile ${FIXTURES}/HistoryProfile
+cra://open?url=${PAGE}?n=start
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://commandbar?query=haystack
+wait 2
+cra://debug?commandBarRows=before
+expect-log Cra command bar rows before: open=1 mode=newTab selected=0 \S+ \| \S*haystack-ancient\S* \| \S*haystack-recent\S*( |$)
+# ↓ onto haystack-ancient, then its ✕: haystack-recent moves into its place and is selected.
+cra://debug?commandBarMove=1
+wait 1
+cra://debug?commandBarRows=arrowed
+expect-log Cra command bar rows arrowed: open=1 mode=newTab selected=1 \S+ \| \S*haystack-ancient\S* \| \S*haystack-recent\S*( |$)
+cra://debug?commandBarDeleteRow=haystack-ancient
+expect-log command bar deleted haystack-ancient: yes
+wait 1
+cra://debug?commandBarRows=deleted
+expect-log Cra command bar rows deleted: open=1 mode=newTab selected=1 \S+ \| \S*haystack-recent\S*( |$)
+reject-log Cra command bar rows deleted: .*haystack-ancient
+cra://dismiss
+wait 1
+
+# The site's own address typed and entered, its tab gone on to another page (closed, it would be an archived tab, which
+# completes to the site as well): "typedsite" completes to it, its row first.
+cra://commandbar?query=http://typedsite.test:47151/
+wait 1
+cra://debug?commandBarReturn=site
+expect-log command bar return site: pressed
+wait 2
+cra://debug?pageJS=location.href='${ORIGIN}/page.html?n=away1'
+expect-log GET /page\.html\?n=away1
+wait 1
+cra://commandbar?query=typedsite
+wait 2
+cra://debug?commandBarRows=typed
+expect-log Cra command bar rows typed: open=1 mode=newTab selected=0 history:http://typedsite\.test:47151/ \| .* completion=typedsite\.test:47151$
+# Deleted before the arrows move: listed afresh, no completion, and Return runs what was typed.
+cra://debug?commandBarDeleteRow=typedsite.test
+expect-log command bar deleted typedsite.test: yes
+wait 1
+cra://debug?commandBarRows=fresh
+expect-log Cra command bar rows fresh: open=1 mode=newTab selected=0 .* completion=-$
+reject-log Cra command bar rows fresh: .*typedsite\.test
+cra://debug?commandBarTarget=fresh
+expect-log command bar target fresh: typed typedsite preview=-$
+cra://dismiss
+wait 1
+
+# Typed again, then ↓ ↑ back onto its row and deleted while the arrows hold the list: the same.
+cra://commandbar?query=http://typedsite.test:47151/
+wait 1
+cra://debug?commandBarReturn=again
+expect-log command bar return again: pressed
+wait 2
+cra://debug?pageJS=location.href='${ORIGIN}/page.html?n=away2'
+expect-log GET /page\.html\?n=away2
+wait 1
+cra://commandbar?query=typedsite
+wait 2
+cra://debug?commandBarMove=1
+cra://debug?commandBarMove=-1
+wait 1
+cra://debug?commandBarRows=held
+expect-log Cra command bar rows held: open=1 mode=newTab selected=0 history:http://typedsite\.test:47151/ \| .* completion=typedsite\.test:47151$
+cra://debug?commandBarDeleteRow=typedsite.test
+expect-log command bar deleted typedsite.test: yes
+wait 1
+cra://debug?commandBarRows=dropped
+expect-log Cra command bar rows dropped: open=1 mode=newTab selected=0 .* completion=-$
+reject-log Cra command bar rows dropped: .*typedsite\.test
+cra://debug?commandBarTarget=dropped
+expect-log command bar target dropped: typed typedsite preview=-$

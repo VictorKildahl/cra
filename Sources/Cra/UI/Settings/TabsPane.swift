@@ -44,11 +44,18 @@ struct TabsPane: View {
                                   detail: "The + New Tab row sits at the top of the tab list, where you can always reach it.",
                                   isOn: $store.settings.newTabButtonAtTop) { SettingsArt.newTabButtonAtTop }
                 SettingsCardDivider()
-                // Discussions #637, not in Arc: the sidebar's rows closer together (SidebarDensity).
-                SettingsSwitchRow("Compact tabs",
-                                  detail: "Tabs and folders sit closer together, so more of them fit before the sidebar scrolls.",
-                                  isOn: Binding(get: { store.settings.sidebarDensity == .compact },
-                                                set: { store.settings.sidebarDensity = $0 ? .compact : .arc })) { SettingsArt.compactTabs }
+                // Discussions #637 and SherpaScott on Discord, not in Arc: the sidebar's rows and their titles (TabSize).
+                SettingsFeatureRow("Tab height",
+                                   detail: "How tall tabs and folders are in the sidebar, from 28 pt to Arc’s 40 pt. Lower fits more of them before the sidebar scrolls.",
+                                   picture: { SettingsArt.tabSize(store.settings.tabSize) },
+                                   trailing: { SettingsPointsSlider("Tab height", value: $store.settings.tabHeight,
+                                                                    range: TabSize.heightRange, clamp: TabSize.clampedHeight) })
+                SettingsCardDivider()
+                SettingsFeatureRow("Text size",
+                                   detail: "How large the names of tabs and folders are in the sidebar, from 11 pt to Arc’s 14 pt.",
+                                   picture: { SettingsArt.tabSize(store.settings.tabSize) },
+                                   trailing: { SettingsPointsSlider("Text size", value: $store.settings.tabTextSize,
+                                                                    range: TabSize.textRange, clamp: TabSize.clampedText) })
                 SettingsCardDivider()
                 // GitHub #971, not in Arc (Dia has it): open folders on cards (SidebarFolderCards).
                 SettingsSwitchRow("Open folders on cards",
@@ -58,6 +65,11 @@ struct TabsPane: View {
                 SettingsSwitchRow("Colorful favorite outline",
                                   detail: "The open favorite gets a rim in its logo’s colors instead of a plain one.",
                                   isOn: $store.settings.favoriteLogoOutline) { SettingsArt.favoriteLogoOutline }
+                SettingsCardDivider()
+                // Not in Arc (SherpaScott on Discord): no space header at the top of the tabs (SpaceHeaderVisibility).
+                SettingsSwitchRow("Space header",
+                                  detail: "Show the space’s name above your tabs. Off, your tabs start right under your favorites; switch spaces with the icons at the bottom of the sidebar.",
+                                  isOn: $store.settings.showSpaceHeader) { SettingsArt.spaceHeaderAnySpaces }
                 SettingsCardDivider()
                 // Arc's single-space mode ("Hide Space Header" on the space's menu), for people who
                 // don't use spaces.
@@ -73,12 +85,12 @@ struct TabsPane: View {
                 SettingsCardDivider()
                 // Ideas #366, not in Arc: the space's colours thin over a glass (SidebarGlass).
                 SettingsSwitchRow("Translucent sidebar",
-                                  detail: "The sidebar and the window around your pages turn to glass, so what’s behind the window shows through, darkened on a dark theme. The floating sidebar lets the page under it show through.",
+                                  detail: "The sidebar and the window around your pages turn to glass, so what’s behind the window shows through, darkened on a dark theme. The floating sidebar lets the page under it show through, and the now-playing player turns to glass with it.",
                                   isOn: $store.settings.translucentSidebar) { SettingsArt.translucentSidebar }
                 SettingsCardDivider()
                 // Ideas #366, not in Arc: the now-playing cards in the sidebar's colour (NowPlayingTint).
                 SettingsSwitchRow("Player in the space’s colour",
-                                  detail: "The now-playing player at the bottom of the sidebar takes your space’s colour, like a selected tab, instead of Arc’s white or black.",
+                                  detail: "The now-playing player at the bottom of the sidebar takes your space’s colour, like a selected tab, instead of Arc’s white or black. With a translucent sidebar it is glass either way.",
                                   isOn: Binding(get: { store.settings.nowPlayingTint == .theme },
                                                 set: { store.settings.nowPlayingTint = $0 ? .theme : .arc })) { SettingsArt.nowPlayingTint }
                 SettingsCardDivider()
@@ -125,6 +137,11 @@ struct TabsPane: View {
                 SettingsToggleRow("Reopen tabs from this Space only",
                                   detail: "Restore Last Closed Tab (⇧⌘T) brings back the tab you closed last in the Space you’re in, instead of switching to another Space.",
                                   isOn: $store.settings.reopenClosedTabCurrentSpaceOnly)
+                SettingsCardDivider()
+                // GitHub #1015, not in Arc: Arc's first click from behind another app only brings it forward (PageFirstClick).
+                SettingsToggleRow("Switch tabs from behind other apps",
+                                  detail: "While another app is in front, one click on a tab in the sidebar brings Cra forward and opens that tab. Off, as in Arc, that click only brings Cra forward and the next one opens the tab.",
+                                  isOn: $store.settings.switchTabsFromBehind)
             }
 
             SettingsHeader("Memory").padding(.top, 20)

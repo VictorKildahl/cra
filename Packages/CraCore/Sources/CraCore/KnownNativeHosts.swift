@@ -11,11 +11,20 @@ public enum KnownNativeHosts {
         /// The host's name, which the extension passes to `connectNative`; the manifest is `<name>.json`.
         public let name: String
         public let description: String
-        /// The helper, as the app installs it; the first one that exists goes in the manifest.
+        /// The helper, as the app installs it; the first one that exists goes in the manifest. A path that starts with
+        /// `~/` is in the person's home folder, the `home` that `manifests` is given.
         public let paths: [String]
         public let allowedOrigins: [String]
+        /// The app drives the browser through its extension, as an agent does through Cra's MCP: its manifest is written
+        /// only while Settings ▸ Advanced ▸ Allow local agents to control Cra is on.
+        public var needsLocalAgents = false
 
         public var fileName: String { name + ".json" }
+
+        /// `paths`, a `~/` one in `home`.
+        func helperPaths(home: String) -> [String] {
+            paths.map { $0.hasPrefix("~/") ? (home as NSString).appendingPathComponent(String($0.dropFirst(2))) : $0 }
+        }
 
         /// The manifest, as Chromium reads it (and as the app writes it for Chrome), for the helper at `path`.
         public func manifest(path: String) -> Data {
@@ -61,14 +70,51 @@ public enum KnownNativeHosts {
             "chrome-extension://fbohpolgemkbfphodcfgnpjcmedcjhpn/",
         ])
 
-    public static let all: [Host] = [onePassword, bitwarden, adGuard]
+    /// Claude Code, from the manifest it writes for Chrome, Brave, Arc, Edge, Chromium, Vivaldi and Opera (30 Nov
+    /// 2026): its `chrome-native-host` script in `~/.claude/chrome`, and the Claude in Chrome extension. Without it the
+    /// extension can't reach Claude Code (#920). Claude Code then works in the browser's pages, so only with local
+    /// agents allowed.
+    public static let claudeCode = Host(
+        name: "com.anthropic.claude_code_browser_extension", description: "Claude Code Browser Extension Native Host",
+        paths: ["~/.claude/chrome/chrome-native-host"],
+        allowedOrigins: ["chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/"], needsLocalAgents: true)
+
+    public static let all: [Host] = [onePassword, bitwarden, adGuard, claudeCode]
 
     /// The manifests Cra writes: each known host whose helper `exists`, unless `linked` (the file names already in
-    /// Cra's NativeMessagingHosts folder: linked from a browser, or the person's own) has it. File name → contents.
-    public static func manifests(linked: Set<String>, exists: (String) -> Bool, hosts: [Host] = all) -> [(file: String, data: Data)] {
+    /// Cra's NativeMessagingHosts folder: linked from a browser, or the person's own) has it, or it needs `localAgents`
+    /// (Allow local agents to control Cra) and that is off. A `~/` path is looked for in `home`. File name → contents.
+    public static func manifests(linked: Set<String>, exists: (String) -> Bool, localAgents: Bool = false,
+                                 home: String = NSHomeDirectory(), hosts: [Host] = all) -> [(file: String, data: Data)] {
         hosts.compactMap { host in
-            guard !linked.contains(host.fileName), let path = host.paths.first(where: exists) else { return nil }
+            guard !linked.contains(host.fileName), localAgents || !host.needsLocalAgents,
+                  let path = host.helperPaths(home: home).first(where: exists) else { return nil }
             return (host.fileName, host.manifest(path: path))
         }
+    }
+
+    /// The manifests Cra doesn't link from a browser's folder or a system folder while `localAgents` (Allow local agents
+    /// to control Cra) is off: those of a host that needs it. Claude Code writes its manifest into Chrome's, Arc's and
+    /// the other browsers' folders, so after an import from one of them Cra linked it with the setting off, `manifests`
+    /// took it for already linked, and `helpersToEnd` ended nothing while it stayed. A file the person put in Cra's own
+    /// folder is no link and stays.
+    public static func leftOut(localAgents: Bool, hosts: [Host] = all) -> Set<String> {
+        localAgents ? [] : Set(hosts.filter(\.needsLocalAgents).map(\.fileName))
+    }
+
+    /// The helpers to end once Cra has linked again: those of a host that needs `localAgents` while it is off, and whose
+    /// manifest is no longer in Cra's folder (`linked`, as `manifests` takes it). Taking the manifest away only keeps the
+    /// extension from connecting again; the helper Chromium already started keeps its connection, and through it Claude
+    /// Code kept working in Cra's pages. Chromium starts a helper as Cra's child, in the folder of the manifest's `path`
+    /// (NativeProcessLauncher), and it stays there when that path is a script that `exec`s the app, as Claude Code's
+    /// does: `children` are Cra's children with their working folders, and those in such a folder (`realPath` of it,
+    /// as the system reports a working folder) are the helpers. A `~/` path is in `home`.
+    public static func helpersToEnd(children: [(pid: Int32, folder: String)], linked: Set<String>, localAgents: Bool,
+                                    home: String = NSHomeDirectory(), realPath: (String) -> String = { $0 },
+                                    hosts: [Host] = all) -> [Int32] {
+        guard !localAgents else { return [] }
+        let folders = Set(hosts.filter { $0.needsLocalAgents && !linked.contains($0.fileName) }
+            .flatMap { $0.helperPaths(home: home) }.map { realPath(($0 as NSString).deletingLastPathComponent) })
+        return children.filter { folders.contains($0.folder) }.map(\.pid)
     }
 }

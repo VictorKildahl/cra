@@ -127,15 +127,24 @@ makes an open folder "Group N" in that tab's place with the tab and then the lin
 it go to its end. Down to one tab it goes away and that tab is back in its place; renamed, it stays. Unlike other
 folders it lives in Today, as Dia's do (`LinkGroupFolder`, `SidebarItem.linkGroup`, scenario link-group-command-click).
 
+Cra's own, not in Arc (GitHub #1015, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Switch tabs from behind other apps", off by
+default, lets the click on a sidebar row that brings Cra forward from behind another app open that row too, every time
+(the row takes the first mouse, `PageFirstClick.sidebarRowTakesClick`). Off, Cra does what Arc 1.174.3 does: that click
+only brings Cra forward and the next one switches (scenarios sidebar-row-click-behind and -setting).
+
 Cra's own, not in Arc (GitHub #971, after Dia, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Open folders on cards", off by
 default, puts an open folder and its rows on a rounded card in Dia 1.58.1's own colours (white 12 % on dark spaces,
 black 7 % on light ones, a 10 % hairline edge, no shadow, 10 pt corners, measured on a running Dia 30 Nov 2026); a folder
 open inside it gets a card of its own a pad further in (`SidebarFolderCards`). Off, folders stay Arc's flat rows.
 
-Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026): Settings ▸ Tabs ▸ "Compact tabs", off by default, puts tab,
-folder and pinned rows at 32 pt on a 33 pt pitch with 8 pt corners (Arc's 40, 41 and 10) and favorite tiles at 36 pt
-(Arc's 47) in the same columns; every window lays out again when it changes, the sidebar player's corners too
-(`SidebarDensity`, scenario compact-tabs).
+Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026; sliders 30 Nov): Settings ▸ Tabs ▸ "Tab height", 28 to
+Arc's 40 pt in whole points, sets tab, folder and pinned rows on a 1 pt step with a corner a quarter of the row (Arc's
+40, 41 and 10; 0.1.60's Compact tabs switch loads as 32, 33 and 8) and favorite tiles on the line through Arc's 47 and
+compact's 36, in the same columns. "Text size", 11 to Arc's 14 pt, sets those rows' titles. Every window lays out
+again when either moves, the sidebar player's corners too (`TabSize`, scenarios compact-tabs and tab-size).
+"Space header" (on by default, SherpaScott on Discord) hides every space's header at the top of its tabs with any
+number of spaces and keeps the space icons, unlike Arc's single-space mode (`SpaceHeaderVisibility`, scenario
+space-header-off).
 
 ## 5. Animations and styling
 

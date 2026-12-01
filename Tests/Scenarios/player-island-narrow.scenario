@@ -1,0 +1,44 @@
+# Ady on Discord, 30 Nov 2026: at a sidebar showing three favorites a row, the open island put the artwork above
+# the title, and under the translucent sidebar with "Player in the space's colour" the player was an opaque grey.
+# At a 210 pt sidebar the open card keeps the artwork (40 pt) beside the title, with Picture in Picture under close,
+# 138 pt tall. With the translucent sidebar on, the card is glass, in the space's colour and in Arc's alike: an
+# overlay colour under 1 over its own capture of what is behind the window; off again, it is the opaque fill.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island", "nowPlayingTint": "theme"}
+seed windows.json {"sidebarWidth": 210}
+pace 0.5
+
+cra://open?url=${ORIGIN}/now-playing.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"play()"}
+expect-log "value":"song:playing"
+cra://open?url=${PAGE}?n=other
+expect-log GET /page\.html\?n=other
+wait 3
+
+cra://debug?nowPlaying=open&label=open
+wait 1
+cra://debug?nowPlaying=state&label=narrow
+expect-log Cra nowPlaying\[narrow\] card island h=138 open=1 line="Slow Tides.{2}Harbour Lights" .* layout=beside/40/pip-under
+reject-log Cra nowPlaying\[narrow\] card .* glass
+cra://debug?nowPlaying=fold&label=fold
+
+cra://debug?translucentSidebar=on
+wait 1
+cra://debug?nowPlaying=state&label=glass
+expect-log Cra nowPlaying\[glass\] tint=theme fill=#[0-9A-F]{6} glass=#[0-9A-F]{6}@0\.[0-9]{2}
+expect-log Cra nowPlaying\[glass\] card island h=30 open=0 .* fill=#[0-9A-F]{6} glass times=.* layout=beside/40/pip-under
+
+cra://debug?nowPlayingTint=arc
+wait 1
+cra://debug?nowPlaying=state&label=arcglass
+expect-log Cra nowPlaying\[arcglass\] tint=arc fill=#[0-9A-F]{6} glass=#[0-9A-F]{6}@0\.[0-9]{2}
+expect-log Cra nowPlaying\[arcglass\] card island h=30 open=0 .* glass times=
+cra://debug?nowPlayingTint=theme
+
+cra://debug?translucentSidebar=off
+wait 1
+cra://debug?nowPlaying=state&label=opaque
+expect-log Cra nowPlaying\[opaque\] tint=theme fill=#[0-9A-F]{6}$
+reject-log Cra nowPlaying\[opaque\] card .* glass

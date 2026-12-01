@@ -27,4 +27,19 @@ struct PageFirstClickTests {
         #expect(!PageFirstClick.broughtCraForward(craIsActive: true, clickedAt: 105, activatedAt: 100), "the next click switches")
         #expect(!PageFirstClick.broughtCraForward(craIsActive: true, clickedAt: 105, activatedAt: nil))
     }
+
+    /// Settings ▸ Tabs ▸ "Switch tabs from behind other apps" (#1015, Cra's own, off by default): the reporter wanted the
+    /// click that brings Cra forward to open the tab too, every time. On, a row takes that click whether macOS made Cra
+    /// active before or after handing it over (the row takes the first mouse, so it is handed over either way); off,
+    /// Arc's rule above stands.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1015")) func switchingFromBehindIsASettingThatTakesEveryClick() {
+        #expect(!PageFirstClick.sidebarRowTakesFirstMouse(switchFromBehind: false), "off: Arc's, the click only brings Cra forward")
+        #expect(PageFirstClick.sidebarRowTakesFirstMouse(switchFromBehind: true), "on: handed over even before Cra is active")
+        #expect(!PageFirstClick.sidebarRowTakesClick(broughtCraForward: true, switchFromBehind: false))
+        #expect(PageFirstClick.sidebarRowTakesClick(broughtCraForward: true, switchFromBehind: true))
+        #expect(PageFirstClick.sidebarRowTakesClick(broughtCraForward: false, switchFromBehind: false), "Cra in front: every click switches")
+        #expect(PageFirstClick.sidebarRowTakesClick(broughtCraForward: false, switchFromBehind: true))
+        #expect(!AppSettings().switchTabsFromBehind, "off by default, as Arc")
+        #expect(UsageStats.unreportedSettings.contains("switchTabsFromBehind"), "Cra's own: never in a report")
+    }
 }

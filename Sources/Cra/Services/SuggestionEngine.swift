@@ -52,6 +52,9 @@ struct SuggestionResult {
     var items: [Suggestion] = []
     /// Host (or more) to complete the typed text to, e.g. "github.com".
     var inlineCompletion: String?
+    /// The row that supplies `inlineCompletion` (listed first): a held list keeps the completion only while that
+    /// row is listed (CraCore CommandBarRelist.completion).
+    var completionRowID: String?
     /// What Tab scopes the bar to ("Search YouTube  Tab", "Search Tabs  Tab").
     var scope: CommandBarScope?
     var query: String = ""
@@ -172,6 +175,7 @@ final class SuggestionEngine {
         // Arc's MaxSuggestions and shows five, the rest a scroll away (#805).
         result.items = items.prefix(CommandBarRowWindow.maxSuggestions).map(finished)
         result.inlineCompletion = completion?.text
+        result.completionRowID = completion?.candidateID
         result.scope = TabSearchScope.isOffered(by: query) ? .tabs
             : SiteSearch.match(q, completion: completion?.text, keywords: engines.keywords,
                                sites: ChatGPTCommandBar.sites(enabled: store.settings.chatGPTInCommandBar)).map(CommandBarScope.site)
@@ -327,7 +331,7 @@ final class SuggestionEngine {
 
     /// An archived tab is suggested on the profile of the space it was closed in (#609).
     private func suggests(_ entry: ArchivedItem, on profile: UUID?) -> Bool {
-        CommandBarProfileScope.suggests(archivedFrom: entry.sourceSpaceID.map { store.profileID(space: $0) }, on: profile)
+        CommandBarProfileScope.suggests(entry, spaceProfile: { store.profileID(space: $0) }, on: profile)
     }
 
     /// Which opening of the bar an index is for: one built for an earlier opening is dropped.
@@ -435,6 +439,11 @@ final class SuggestionEngine {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         guard store.settings.searchSuggestions, !query.isEmpty, !query.contains("://") else { return }
         remote.fetch(query, engine: searchEngine, done: done)
+    }
+
+    /// cra://debug?commandBarAnswer: the search engine's answer for `rawQuery` arrives now, to the request held for it.
+    func debugSearchAnswer(for rawQuery: String, texts: [String]) -> Bool {
+        remote.debugAnswer(rawQuery.trimmingCharacters(in: .whitespaces), texts: texts)
     }
 
     /// Asks the bar's profile's Chromium history about `rawQuery` (#730); `done` runs when its answer is in,
@@ -627,12 +636,16 @@ final class SuggestionEngine {
                 }
             }
         }
+        // Arc's "Pin to <space> / <folder path>" (#1040): every folder of every space, nested ones too, found by the start
+        // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it).
         if currentTabID != nil {
-            for f in store.children(of: store.focusedSpace.pinnedContainerID) where f.isFolder && !f.isLiveFolder {
-                let name = f.title ?? "Folder"
-                let m = nameScore("Move Tab to Folder \(name)", triggers: [name.lowercased()])
+            let spaces = incognito ? [] : store.orderedSpaces
+            for target in FolderMoveTarget.all(in: spaces, children: { self.store.children(of: $0) }) {
+                let name = target.name.lowercased()
+                let m: Double = name.hasPrefix(q) ? 80
+                    : name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(q) } ? 68 : 0
                 if m > 0 {
-                    out.append((Suggestion(id: "folder:\(f.id)", kind: .moveToFolder(f.id), title: "Move Tab to \(name)",
+                    out.append((Suggestion(id: "folder:\(target.folderID)", kind: .moveToFolder(target.folderID), title: target.title,
                                            subtitle: "Folder", url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5), 0))
                 }
             }

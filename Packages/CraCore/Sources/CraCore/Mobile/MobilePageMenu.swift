@@ -67,6 +67,33 @@ public enum MobilePageMenu {
     public static let footerBottom: CGFloat = 22.3
     public static let cornerRadius: CGFloat = 38
 
+    /// The address capsule on its way between the bar's plus and its own place: its frame, and how
+    /// much of its own controls and of the plus's glyph show.
+    public struct CapsuleFold: Equatable, Sendable {
+        public var frame: CGRect
+        public var controls: CGFloat
+        public var plus: CGFloat
+
+        public init(frame: CGRect, controls: CGFloat, plus: CGFloat) {
+            self.frame = frame
+            self.controls = controls
+            self.plus = plus
+        }
+    }
+
+    /// The capsule `morph` of the way from the bar's plus at `pill` (0) to its own place at `home`
+    /// (1), as the menu grows out of the bar or goes back into it (asked for on 30 Nov 2026). Both
+    /// are measured from the menu's top, so the capsule rides the menu's edge. Its controls show
+    /// only over the second half and the plus's glyph only over the first, so neither is drawn
+    /// squeezed into the other's shape.
+    public static func capsuleFold(home: CGRect, pill: CGRect, morph: CGFloat) -> CapsuleFold {
+        let p = min(1, max(0, morph))
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * p }
+        let frame = CGRect(x: mix(pill.minX, home.minX), y: mix(pill.minY, home.minY),
+                           width: mix(pill.width, home.width), height: mix(pill.height, home.height))
+        return CapsuleFold(frame: frame, controls: max(0, p * 2 - 1), plus: max(0, 1 - p * 2))
+    }
+
     /// A tile's width in a sheet `width` wide.
     public static func tileWidth(in width: CGFloat) -> CGFloat {
         (width - 2 * tileSideInset - 3 * tileSpacing) / 4

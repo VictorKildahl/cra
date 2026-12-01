@@ -1,0 +1,43 @@
+# promise: #1025
+# ⌘T and "whats new", "what's new", "changelog" or "release notes" offers Release Notes, as Arc's command bar did
+# (Arc 1.174.3's MainMenu.nib: the row "Release Notes", action resourcesReleaseNotes, icon clock, keywords
+# "Changelog;Whats new;What's new;arc updates"). Return opens Cra's release notes in a new tab, as Help ▸ Release
+# Notes does.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=start
+wait 2
+cra://commandbar
+wait 1
+cra://debug?key=w,13,0
+cra://debug?key=h,4,0
+cra://debug?key=a,0,0
+cra://debug?key=t,17,0
+cra://debug?key=s,1,0
+cra://debug?key=%20,49,0
+cra://debug?key=n,45,0
+cra://debug?key=e,14,0
+cra://debug?key=w,13,0
+wait 1
+cra://debug?commandBarRows=whatsnew
+expect-log Cra command bar rows whatsnew: open=1 mode=newTab selected=0 other:Release Notes
+cra://dismiss
+wait 0.5
+cra://commandbar
+wait 1
+cra://debug?key=c,8,0
+cra://debug?key=h,4,0
+cra://debug?key=a,0,0
+cra://debug?key=n,45,0
+cra://debug?key=g,5,0
+cra://debug?key=e,14,0
+cra://debug?key=l,37,0
+cra://debug?key=o,31,0
+cra://debug?key=g,5,0
+wait 1
+cra://debug?commandBarRows=changelog
+expect-log Cra command bar rows changelog: open=1 mode=newTab selected=0 other:Release Notes
+cra://debug?key=%0D,36,0
+wait 1.5
+cra://debug?split=opened
+expect-log split opened: panes=none selected=https://crabrowser\.app/release-notes

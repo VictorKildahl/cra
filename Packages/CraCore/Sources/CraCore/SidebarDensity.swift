@@ -1,20 +1,72 @@
 import CoreGraphics
 
-/// Discussions #637, not in Arc: how close the sidebar's rows sit. `.arc` is Arc 1.168's own,
-/// measured at 2x (CraMetrics): a 40 pt row 1 pt under the one above it, a 41 pt pitch.
-/// `.compact` keeps the favicon and title and gives up the air round them, so about a quarter
-/// more tabs fit on a 13-inch screen. Yab's Compact (Prefs.swift, `Density`) takes its rows from
-/// 41 to 32 pt; Cra's 32 pt row on the same 1 pt step lands on a 33 pt pitch, 80 % of Arc's.
+/// Discussions #637, not in Arc: the "Compact tabs" switch Cra 0.1.60 shipped, still written to settings.json
+/// (`sidebarDensity`) so an older Cra reading a newer file keeps the rows close. The Tab height slider
+/// (`TabSize`) replaced the switch: `.compact` loads as its 32 pt, `.arc` as Arc's 40.
 public enum SidebarDensity: String, Codable, Sendable, CaseIterable {
     case arc
     case compact
 
+    /// The tab height this switch stood for. Yab's Compact (Prefs.swift, `Density`) takes its rows from 41 to
+    /// 32 pt; Cra's 32 pt row on the same 1 pt step lands on a 33 pt pitch, 80 % of Arc's.
+    public var tabHeight: Double { self == .compact ? 32 : TabSize.arcHeight }
+
+    /// What an older Cra should draw for a tab height: anything under Arc's is its compact.
+    public init(tabHeight: Double) {
+        self = TabSize.clampedHeight(tabHeight) < TabSize.arcHeight ? .compact : .arc
+    }
+
+    public var rowHeight: CGFloat { TabSize(height: tabHeight).rowHeight }
+    public var rowSpacing: CGFloat { TabSize(height: tabHeight).rowSpacing }
+    public var rowCorner: CGFloat { TabSize(height: tabHeight).rowCorner }
+    public func height(rows: Int) -> CGFloat { TabSize(height: tabHeight).height(rows: rows) }
+}
+
+/// Settings ▸ Tabs ▸ Tab height and Text size (Discussions #637 and SherpaScott on Discord, 30 Nov 2026; not in
+/// Arc): how tall the sidebar's rows are and how large their titles, each a slider in whole points that ends at
+/// Arc's own (a 40 pt row 1 pt under the one above it, a 14 pt title, measured from Arc 1.168 at 2x).
+///
+/// Every pair fits: the tallest title, 14 pt, takes about 17 pt of line and the favicon 16, so even a 28 pt row
+/// keeps 5 pt of air round both. The row's corner and the favorite tiles follow the height.
+public struct TabSize: Equatable, Sendable {
+    /// Arc's row and title.
+    public static let arcHeight: Double = 40
+    public static let arcText: Double = 14
+    public static let arc = TabSize(height: arcHeight, text: arcText)
+    /// What the sliders offer, in whole points.
+    public static let heightRange: ClosedRange<Double> = 28...40
+    public static let textRange: ClosedRange<Double> = 11...14
+
     /// A tab, folder or New Tab row's height.
-    public var rowHeight: CGFloat { self == .compact ? 32 : 40 }
-    /// The gap between two rows.
+    public let rowHeight: CGFloat
+    /// Those rows' titles, in points.
+    public let textSize: CGFloat
+
+    public init(height: Double = TabSize.arcHeight, text: Double = TabSize.arcText) {
+        rowHeight = CGFloat(Self.clampedHeight(height))
+        textSize = CGFloat(Self.clampedText(text))
+    }
+
+    /// A stored height as the sidebar draws it: whole points within `heightRange`; anything unreadable is Arc's.
+    public static func clampedHeight(_ height: Double) -> Double {
+        guard height.isFinite else { return arcHeight }
+        return min(heightRange.upperBound, max(heightRange.lowerBound, height.rounded()))
+    }
+
+    /// A stored text size as the sidebar draws it: whole points within `textRange`; anything unreadable is Arc's.
+    public static func clampedText(_ size: Double) -> Double {
+        guard size.isFinite else { return arcText }
+        return min(textRange.upperBound, max(textRange.lowerBound, size.rounded()))
+    }
+
+    /// The gap between two rows: Arc's 1 pt at every height.
     public var rowSpacing: CGFloat { 1 }
-    /// A row's fill's corner: the same share of its shorter row.
-    public var rowCorner: CGFloat { self == .compact ? 8 : 10 }
+    /// A row's fill's corner, the same share of every height: Arc's 10 at 40, 8 at 32, 7 at 28.
+    public var rowCorner: CGFloat { (rowHeight / 4).rounded() }
+    /// A favorite tile's height: Arc's 47 at 40, 36 at 32 (Yab's Compact takes its pins from 45 to 34), on the
+    /// line through both, so 31 at 28. Shorter, never narrower: the grid keeps Arc's columns.
+    public var tileHeight: CGFloat { (47 - (40 - rowHeight) * 11 / 8).rounded() }
+
     /// Rows from the top of the list to `height` points down, for `rows` rows.
     public func height(rows: Int) -> CGFloat {
         rows <= 0 ? 0 : CGFloat(rows) * rowHeight + CGFloat(rows - 1) * rowSpacing

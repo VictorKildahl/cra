@@ -31,6 +31,12 @@ For any other agent, **Copy MCP Configuration** and add the entry by hand. For C
 
     claude mcp add cra -- "/Applications/Cra.app/Contents/MacOS/Cra" --mcp "$HOME/Library/Application Support/Cra/mcp.sock"
 
+The same setting lets Claude Code reach Cra through the Claude in Chrome extension: only while it
+is on does Cra write that extension's native messaging host for Claude Code, or link the one
+Claude Code installed in a browser you imported from, and turning it off also ends the connection
+the extension already has. A host file you put in Cra's own NativeMessagingHosts folder yourself
+stays.
+
 Keep Cra running. After moving the app or changing profiles, the tiles say **Update**.
 CraDev has its own profile and socket.
 
@@ -268,7 +274,8 @@ exclusive lock keeps a second instance from taking a live socket. 32 clients and
 in flight per client are admitted. An agent session holds its connection for as long as it runs,
 idle or not; past 32, the agent's first request is answered with an error that says Cra is
 full, and the bridge prints the same on stderr and exits 1. A socket path is limited to 104
-bytes, so a data folder deep in the file system can't run MCP (Settings shows the error).
+bytes, so a data folder deep in the file system can't run MCP (Settings shows the error, and
+the setting stays off, so Claude Code's native messaging host isn't linked either).
 
 Turning MCP on lets the agents you allow read your pages and act as you in them. It is not a
 per-site permission system, and Cra doesn't ask before a purchase or a message is sent. Set

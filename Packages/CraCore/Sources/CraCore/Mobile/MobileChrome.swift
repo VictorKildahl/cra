@@ -318,13 +318,14 @@ public enum MobileBottomBar {
         return CGRect(x: 0, y: frames.bar.minY, width: (frames.tabs.maxX + frames.pill.minX) / 2, height: frames.bar.height)
     }
 
-    /// Where a drag up pulls the search sheet out of the pill (#623), as in Arc Search: the pill
-    /// with a thumb's slop either side, the bar's whole height. The rest of the bar's right half
-    /// still drags the tab row up.
+    /// Where a drag up pulls the new tab drawer out of the bar (#623): all of the bar right of the
+    /// tab button's zone (`previousTabZone`), the pill, the menu button and the bar between them,
+    /// its whole height (since 30 Nov 2026; before, the pill alone, as in Arc Search, the rest of
+    /// the bar dragging the tab row up).
     public static func searchPullZone(in size: CGSize, safeBottom: CGFloat) -> CGRect {
         let frames = frames(in: size, safeBottom: safeBottom)
-        let slop: CGFloat = 14
-        return CGRect(x: frames.pill.minX - slop, y: frames.bar.minY, width: frames.pill.width + 2 * slop, height: frames.bar.height)
+        let left = previousTabZone(in: size, safeBottom: safeBottom).maxX
+        return CGRect(x: left, y: frames.bar.minY, width: size.width - left, height: frames.bar.height)
     }
 
     /// Where a tap brings the bar back after scrolling put it away: the home indicator's strip

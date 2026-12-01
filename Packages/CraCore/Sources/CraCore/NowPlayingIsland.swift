@@ -157,14 +157,24 @@ public enum NowPlayingIsland {
 
     /// How the open card fits its width (Victor, 26 Nov 2026: a narrow sidebar squeezed the title to "Big" and
     /// ran the side buttons into the skips). From 220 pt it is laid out as designed: 48 pt artwork with the title
-    /// beside it, three 36 pt buttons 48 pt apart between the tab's icon and the volume button. Narrower, it
-    /// stacks: 40 pt artwork with Picture in Picture and close beside it, the title and artist under it at full
-    /// width, and the buttons row first draws closer (32 pt, 40 apart), then leaves out the tab's icon (the
-    /// artwork goes back to the tab too), and at the very narrowest the volume button.
+    /// beside it, three 36 pt buttons 48 pt apart between the tab's icon and the volume button. Narrower, the
+    /// artwork stays on the left with the title beside it (Ady on Discord, 30 Nov 2026: at a sidebar showing three
+    /// favorites a row the artwork jumped above the title): 40 pt, the title 10 pt after it, Picture in Picture
+    /// under close so the title keeps their width, and the card 6 pt shorter. Only under 160 pt of card, where
+    /// less than 60 pt would be left for the title, does it stack: 40 pt artwork with Picture in Picture and close
+    /// beside it, the title and artist under it at full width. The buttons row first draws closer (32 pt, 40
+    /// apart), then leaves out the tab's icon (the artwork goes back to the tab too), and at the very narrowest
+    /// the volume button.
     public struct OpenLayout: Equatable, Sendable {
         public var stacked: Bool
         public var height: Double
         public var cover: Double
+        /// Where the title starts, from the card's left (beside the artwork; the card's padding when stacked).
+        public var textLeading: Double
+        /// Picture in Picture sits under close instead of left of it.
+        public var pipUnderClose: Bool
+        /// The progress bar's top, from the card's top, beside the artwork (stacked, it follows the text).
+        public var scrubberTop: Double
         public var button: Double
         public var pitch: Double
         public var showsBack: Bool
@@ -174,10 +184,13 @@ public enum NowPlayingIsland {
     }
 
     public static let wideWidth: Double = 220
+    /// Narrower than this the artwork goes above the title.
+    public static let besideWidth: Double = 160
+    static let padding: Double = 12
     static let sideButton: Double = 28, sideMargin: Double = 10, sideGap: Double = 6
 
     public static func openLayout(width w: Double) -> OpenLayout {
-        let stacked = w < wideWidth
+        let wide = w >= wideWidth, stacked = w < besideWidth
         func needs(_ button: Double, _ pitch: Double, back: Bool, volume: Bool) -> Double {
             2 * sideMargin + (back ? sideButton + sideGap : 0) + (volume ? sideButton + sideGap : 0) + 2 * pitch + button
         }
@@ -186,8 +199,11 @@ public enum NowPlayingIsland {
         let pick = options.first { needs($0.0, $0.1, back: $0.2, volume: $0.3) <= w } ?? options[options.count - 1]
         let left = sideMargin + (pick.2 ? sideButton + sideGap : 0)
         let right = w - sideMargin - (pick.3 ? sideButton + sideGap : 0)
-        return OpenLayout(stacked: stacked, height: stacked ? 178 : 144, cover: stacked ? 40 : 48, button: pick.0, pitch: pick.1,
-                          showsBack: pick.2, showsVolume: pick.3, transportCentre: (left + right) / 2)
+        let cover: Double = wide ? 48 : 40
+        return OpenLayout(stacked: stacked, height: wide ? 144 : stacked ? 178 : 138, cover: cover,
+                          textLeading: stacked ? padding : padding + cover + (wide ? padding : 10),
+                          pipUnderClose: !wide && !stacked, scrubberTop: wide ? 66 : 60,
+                          button: pick.0, pitch: pick.1, showsBack: pick.2, showsVolume: pick.3, transportCentre: (left + right) / 2)
     }
 
     /// Seeking needs a position and a finite length (a live stream has neither).

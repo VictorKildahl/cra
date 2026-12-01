@@ -249,9 +249,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     private var slowResponse = SlowResponseNotice()
     private var slowResponseShown = false
     private var slowResponseCheck: ScheduledWork?
-    /// The space "Open in" names (CraCore LittleWindowTarget): the one a cra://open or a route
-    /// named, matching the page's profile, or the one picked in this window's command bar (#316),
-    /// else the window used last's.
     private var target: LittleWindowTarget
     /// The link the window opened, or the address typed into its empty card, before redirects: what a
     /// profile change loads again while the page is still on that entry (CraCore LittleProfileChange).
@@ -299,9 +296,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // (a Peek: the space of the window it covers; a cra://open: the space it names; a link to a
         // site whose profile was picked in a Little Window: a space on that profile).
         let lastUsed = app.store.focusedSpaceID(window: app.store.lastNormalWindowID)
-        let siteSpace = parent == nil && space == nil && opener == nil && fromTab == nil
+        let rememberedSpace = parent == nil && space == nil && opener == nil && fromTab == nil
             ? url.flatMap { app.store.prefs.siteProfiles.space(for: $0, lastUsed: lastUsed, in: app.store.orderedSpaces) } : nil
-        target = LittleWindowTarget(requested: parent == nil ? space ?? siteSpace : nil)
+        target = LittleWindowTarget(requested: parent == nil ? space : nil, remembered: rememberedSpace)
         state = LittleWindowState(targetSpaceID: parent?.focusedSpaceID ?? target.space(lastUsed: lastUsed))
         commandBar = CommandBarController(engine: app.engine, store: app.store)
         let size = app.store.prefs.littleWindowSize.map { NSSizeFromString($0) }
@@ -426,6 +423,11 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         } else {
             let sid = state.targetSpaceID
             state.profileID = app.store.isIncognito(space: sid) ? nil : app.store.profile(app.store.space(sid)?.profileID)?.id
+        }
+        if !isPeek {
+            refreshTarget()
+            NotificationCenter.default.addObserver(self, selector: #selector(videoPlaybackChanged(_:)),
+                                                   name: BrowserManager.visibleVideoPlaybackDidChange, object: nil)
         }
         // Chromium, or WebKit for a DRM service; a popup host takes its opener's engine.
         // Incognito: the off-the-record profile of the tab's, as the incognito window's own pages (#907).
@@ -1254,7 +1256,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { ready(true) }
         if swiped != nil { ready(false); return }
         guard let b = browser, hasPage else { shot = .some(nil); ready(false); return }
-        b.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"jpeg","quality":85,"optimizeForSpeed":true}"#) { result, _ in
+        b.sendDevToolsMethod("Page.captureScreenshot", params: PeekLayout.screenshotParams) { result, _ in
             let image = PeekSource.image(fromScreenshot: result)
             DispatchQueue.main.async {
                 if shot == nil { shot = .some(image) }
@@ -1346,7 +1348,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { make(nil) }
         guard let b = browser, hasPage else { make(nil); return }
-        b.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"jpeg","quality":85,"optimizeForSpeed":true}"#) { result, _ in
+        b.sendDevToolsMethod("Page.captureScreenshot", params: PeekLayout.screenshotParams) { result, _ in
             let image = PeekSource.image(fromScreenshot: result)
             DispatchQueue.main.async { make(image) }
         }
@@ -1489,11 +1491,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
         let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: false, window: parent.windowID)
         if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: !isIncognito) }
-        promoted = true
-        endDevTools(of: b)
-        browser = nil
-        parent.browsers.adopt(b, for: tab.id)
-        window?.close()
+        movePage(b, to: tab.id, in: parent)
         parent.joinSplit(tab.id, with: partner)
     }
 
@@ -1876,13 +1874,35 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     // MARK: Promote / close
 
-    /// Arc's Little Arc names the space of the browser window used last and updates when it
-    /// takes focus again (Arc 1.171: switched in the main window, "Open in" followed; #92),
-    /// until a space is picked in this window (#316).
-    func refreshTarget() {
+    @objc private func videoPlaybackChanged(_ notification: Notification) {
+        if window?.isVisible == true { refreshTarget() }
+    }
+
+    /// A picked space stays put (#316). An automatic link uses the site's remembered space or follows
+    /// the last normal window (#92). If opening there would cover video, it can use an idle window on the page's profile.
+    @discardableResult
+    func refreshTarget() -> MainWindowController? {
         target.forget { store.space($0) != nil }
-        let id = peekParent?.focusedSpaceID ?? target.space(lastUsed: store.focusedSpaceID(window: store.lastNormalWindowID))
+        let preferred = target.space(lastUsed: store.focusedSpaceID(window: store.lastNormalWindowID))
+        let alternate = !isPeek && target.picked == nil ? alternativeWindow(for: preferred) : nil
+        let id = peekParent?.focusedSpaceID ?? alternate?.focusedSpaceID ?? preferred
         if state.targetSpaceID != id { state.targetSpaceID = id }
+        return alternate
+    }
+
+    private func alternativeWindow(for space: UUID) -> MainWindowController? {
+        let windows = app.mainWindows.filter { !$0.isStandalone }
+        guard windows.contains(where: { $0.browsers.isShowingPlayingVideo }) else { return nil }
+        let ordered = NSApp.orderedWindows.compactMap { window in windows.first { $0.window === window } }
+        let preferred = SpaceWindow.window(for: space, windows: ordered.map { ($0.windowID, $0.focusedSpaceID) },
+                                           lastUsed: store.lastNormalWindowID)
+        // A full-screen window can put other open normal windows on another macOS desktop.
+        let ranked = ordered + windows.filter { window in !ordered.contains { $0 === window } }
+        let candidates = ranked.map {
+            (id: $0.windowID, profile: store.profileID(space: $0.focusedSpaceID), hasPlayingVideo: $0.browsers.isShowingPlayingVideo)
+        }
+        let alternate = LittleWindowTarget.alternativeWindow(lastUsed: preferred, profile: state.profileID, windows: candidates)
+        return windows.first { $0.windowID == alternate }
     }
 
     /// The space the "Open in" button names, and Tabs ▸ "Open in <space>" with it (TabsMenu).
@@ -1902,33 +1922,35 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: parent.focusedSpaceID, select: true,
                                       window: parent.windowID)
             if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: false) }
-            promoted = true
             movedToTab = true
-            endDevTools(of: b)
-            browser = nil
-            parent.browsers.adopt(b, for: tab.id)
-            window?.close()
+            movePage(b, to: tab.id, in: parent)
             parent.showWindow(nil)
             parent.window?.makeKeyAndOrderFront(nil)
             return
         }
         app.useNormalWindow()
-        if spaceID == nil { refreshTarget() }
+        let alternate = spaceID == nil ? refreshTarget() : nil
         let wanted = spaceID ?? state.targetSpaceID
         let sid = store.space(wanted) != nil && !store.isIncognito(space: wanted) ? wanted : store.focusedSpaceID
         // Held: closing this window can make another browser window key, which changes app.main.
-        let target = app.useNormalWindow(forSpace: sid)
+        let target = alternate ?? app.useNormalWindow(forSpace: sid)
+        store.activeWindowID = target.windowID
         let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: true, window: target.windowID)
         if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: !isIncognito) }
-        promoted = true
         movedToTab = true
-        endDevTools(of: b)
-        browser = nil
-        target.browsers.adopt(b, for: tab.id)
-        window?.close()
+        movePage(b, to: tab.id, in: target)
         target.showWindow(nil)
         target.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func movePage(_ page: CraBrowser, to tab: UUID, in destination: MainWindowController) {
+        promoted = true
+        endDevTools(of: page)
+        browser = nil
+        destination.browsers.adopt(page, for: tab)
+        ExtensionActions.shared.watchVideoFrames(in: page)
+        window?.close()
     }
 
     // MARK: Profile
@@ -1982,6 +2004,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     private func reload(inProfile id: UUID?) -> String? {
         guard browser != nil else { return nil }
         state.profileID = id
+        refreshTarget()
         let address = LittleProfileChange.address(opened: openedURL, shown: currentURL, wentOn: browser?.canGoBack == true)
         store.prefs.siteProfiles.remember(id, for: address)
         replacePage(at: address)
@@ -2020,7 +2043,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func archivePage() {
         // A Peek is a look at a link, not a page to keep.
         guard hasPage, !promoted, !isPeek else { return }
-        store.archiveLittleWindowPage(url: currentURL, title: browser?.currentTitle ?? state.title)
+        store.archiveLittleWindowPage(url: currentURL, title: browser?.currentTitle ?? state.title, profile: state.profileID)
         if let favicon, let key = FaviconKey.key(for: currentURL) { app.favicons.store(favicon, forKey: key) }
         promoted = true  // archived once; a later close must not archive again
     }
@@ -2031,6 +2054,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         if handleCapture(action: id) { return true }
         // A shortcut for a Peek button presses it as a click would, and the action runs at once (#385).
         if isPeek, !closingPeek, let control = PeekControl.pressed(byAction: id) { controls?.pressFromKey(control) }
+        // ⌃Tab in a Peek is its browser window's: Arc switches tabs and parks the Peek (#1026).
+        if PeekBrowserWindowActions.goesToBrowserWindow(id, isPeek: isPeek) { return false }
         switch id {
         // ⌘W on the card fades it out, as Esc does (#337). With the bar open over the page, ⌘W closes
         // the bar as Esc does and the window stays (#497); ⇧⌘W still closes the window.

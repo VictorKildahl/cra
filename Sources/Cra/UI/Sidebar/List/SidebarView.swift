@@ -252,8 +252,16 @@ final class SidebarView: NSView {
             bannerHost.colors = colors
             let shown = space.theme.shown
             bannerHost.themeColor = shown.accent ?? shown.colors.first
+            // Under the translucent sidebar the player is glass too, whatever its tint: the sidebar's own layers at
+            // its bottom over a capture of what is behind the window (NowPlayingTint.glassOverlay).
+            let glass = SpaceBackground.stops(palette).last.map(\.color).flatMap { c in
+                NowPlayingTint.glassOverlay(sidebarGlass: palette.glass,
+                                            colour: (Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)),
+                                            colourAlpha: Double(c.alphaComponent), dark: palette.isDark,
+                                            reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+            }
             player.setTheme(shown.accent ?? shown.colors.first, dark: palette.isDark, tint: playerLook.tint,
-                            ground: NSColor(palette.playerGround))
+                            ground: NSColor(palette.playerGround), glass: glass)
             libraryHost?.palette = palette
             creationHost?.palette = palette
             newSpacePlus.ink = colors.textPrimary
@@ -1457,6 +1465,12 @@ final class SpaceDockView: NSView {
     /// The new space's item while Arc's Create a Space page is up; not a space of the store's.
     private static let pendingID = UUID()
     private var creating = false
+    private static let all = NSHashTable<SpaceDockView>.weakObjects()
+
+    /// Scenarios (cra://debug?spaceHeader=<label>): how many space icons the window's dock shows.
+    static func debugIconCount(ui: SidebarUIState) -> Int? {
+        all.allObjects.first { $0.ui === ui && $0.window != nil }.map { $0.order.count }
+    }
 
     init(store: SidebarStore, ui: SidebarUIState, actions: SidebarActions) {
         self.store = store
@@ -1466,6 +1480,7 @@ final class SpaceDockView: NSView {
         // Arc 1.172.1: a 32 pt button (sidebarPlusButton) with no tooltip.
         plus = SidebarGlyphButton(symbol: "plus", size: 32, height: 32, iconSize: 14, help: "", colors: SidebarColors(), action: {})
         super.init(frame: .zero)
+        Self.all.add(self)
         plus.setMenuOpen(false)
         plus.action = { [weak self] in self?.toggleCreationMenu() }
         addSubview(library)
@@ -1532,9 +1547,10 @@ final class SpaceDockView: NSView {
             incognito = store.window(ui.windowID).isIncognito
             let f = store.focusedSpaceID(window: ui.windowID)
             focused = f
-            // Arc's single-space mode drops the lone space icon along with the header; incognito and
-            // Blank Windows show no space icons (Arc 1.172 keeps the + in a Blank Window).
-            spaces = store.isStandalone(window: ui.windowID) || store.hidesSpaceHeader(f) ? [] : store.orderedSpaces
+            // Arc's single-space mode drops the lone space icon along with the header (Settings ▸ Tabs ▸ Space
+            // header keeps them: they change space); incognito and Blank Windows show no space icons (Arc 1.172
+            // keeps the + in a Blank Window).
+            spaces = store.isStandalone(window: ui.windowID) || store.hidesSpaceIcons(f) ? [] : store.orderedSpaces
             pending = ui.spaceCreation
         } onChange: { [weak self] in
             Task { @MainActor in

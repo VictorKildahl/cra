@@ -34,3 +34,32 @@ struct ExtensionIconsTests {
         #expect(ExtensionIcons.files(icons, points: 16, scales: [3, 1, 2]) == ["a", "b", "c"])
     }
 }
+
+/// Settings ▸ Extensions puts each extension's logo before its name, as chrome://extensions does: the manifest's
+/// `icons` at 32 pt, not the toolbar's action icon, which can be a grey "inactive" picture (React DevTools).
+struct ExtensionLogoTests {
+    @Test func theManifestIconsComeBeforeTheActionIcon() {
+        let manifest = ["16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png"]
+        let action = ["16": "icons/disabled-16.png", "32": "icons/disabled-32.png"]
+        #expect(ExtensionIcons.logo(manifest: manifest, action: action) == manifest)
+    }
+
+    @Test func anExtensionWithOnlyAnActionIconShowsThat() {
+        let action = ["19": "button.png", "38": "button@2x.png"]
+        #expect(ExtensionIcons.logo(manifest: nil, action: action) == action)
+        // Manifest icons none of whose keys are sizes are no icons, as files(_:points:) reads them.
+        #expect(ExtensionIcons.logo(manifest: ["large": "x.png"], action: action) == action)
+    }
+
+    @Test func noIconsAtAllIsNoLogo() {
+        #expect(ExtensionIcons.logo(manifest: nil, action: nil).isEmpty)
+        #expect(ExtensionIcons.logo(manifest: [:], action: [:]).isEmpty)
+    }
+
+    /// 32 pt takes the 48 px file on a 1x screen and the 128 px one on Retina, never the 16 px one scaled up.
+    @Test func thirtyTwoPointsTakeFilesThatAreBigEnough() {
+        #expect(ExtensionIcons.settingsPoints == 32)
+        let icons = ["16": "16.png", "48": "48.png", "128": "128.png"]
+        #expect(ExtensionIcons.files(icons, points: ExtensionIcons.settingsPoints) == ["48.png", "128.png"])
+    }
+}

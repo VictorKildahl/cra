@@ -17,6 +17,10 @@ public enum MobileSearchMotion {
     /// let go halfway opens.
     public static let settleDuration: TimeInterval = 0.35
 
+    /// How long the keyboard takes to go down, which carries the new tab drawer back into the bar when a tap above
+    /// puts it away (on the keyboard's own curve). The page menu, which has no keyboard, goes the same way.
+    public static let keyboardHideDuration: TimeInterval = 0.25
+
     /// The bar pill's plus while the pill grows into the field: its centre's distance from the field's left end.
     /// It keeps to the leading end, from the pill's middle (closed) to 2 pt in (open), with the placeholder coming
     /// in to its right ("+ Search..."), as in Arc Search. Cra's stayed in the middle, over the placeholder.

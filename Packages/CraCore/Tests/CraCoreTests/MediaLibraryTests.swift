@@ -25,6 +25,72 @@ struct MediaLibraryTests {
         #expect(MediaLibrary.shown(files, query: " SCREEN ").map(\.name) == ["Screenshot 1.png"])
     }
 
+    /// What a scan keeps, fed one file at a time.
+    static func scanned(_ files: [MediaLibrary.File], query: String = "", hidden: Set<String> = [], limit: Int = 500) -> [MediaLibrary.File] {
+        var newest = MediaLibrary.Newest(query: query, hidden: hidden, limit: limit)
+        for f in files where newest.wants(f.path) { newest.add(f) }
+        return newest.files
+    }
+
+    /// A Downloads folder of thousands of pictures (30 Nov 2026): a search finds one older than the newest 500 too.
+    @Test func aSearchFindsAPictureOlderThanTheNewest500() {
+        let many = (0..<600).map { Self.file("/dl/IMG_\($0).png", Double($0)) }
+        let old = Self.file("/dl/passport scan.jpg", 10_000)
+        #expect(Self.scanned(many + [old], query: "passport").map(\.name) == ["passport scan.jpg"])
+    }
+
+    /// Hiding one of the newest 500 lets the next one in.
+    @Test func aHiddenFileMakesRoomForTheNext() {
+        let files = (0..<4).map { Self.file("/d/\($0).png", Double($0)) }
+        #expect(Self.scanned(files, hidden: ["/d/0.png"], limit: 3).map(\.name) == ["1.png", "2.png", "3.png"])
+    }
+
+    /// With no query it keeps what `shown` keeps, in its order: newest first, ties by path, each path once, media only.
+    @Test func theScanKeepsWhatShownKeeps() {
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let files = (0..<50).map { MediaLibrary.File(path: "/d/\(($0 * 37) % 50).\($0 % 3 == 0 ? "txt" : "png")", date: date.addingTimeInterval(Double($0 % 7))) }
+        let twice = files + files.prefix(10)
+        #expect(Self.scanned(twice, limit: 20) == MediaLibrary.shown(twice, query: "", limit: 20))
+        #expect(Self.scanned(twice, query: "1", limit: 5) == MediaLibrary.shown(twice, query: "1", limit: 5))
+    }
+
+    /// Two windows on Media searching different things: each gets its own walk's files, and once both have them the
+    /// asking again that a change brings (each page reloads) settles after one more identical walk each. With one list
+    /// for every window, each walk replaced the other window's files and started its walk again, for ever (Greptile on
+    /// #1030).
+    @Test func twoWindowsSearchingKeepTheirOwnFilesAndSettle() {
+        var scans = MediaLibrary.Scans<String, String>()
+        func walk(_ request: String) -> [MediaLibrary.File] { [Self.file("/d/\(request).png", 1)] }
+        var started = [scans.ask("cats", for: "one"), scans.ask("dogs", for: "two")].compactMap { $0 }
+        #expect(started == ["cats"])
+        var walks = 0
+        while let request = started.first, walks < 20 {
+            started.removeFirst()
+            walks += 1
+            let (changed, next) = scans.finished(walk(request))
+            if let next { started.append(next) }
+            if changed { started += [scans.ask("cats", for: "one"), scans.ask("dogs", for: "two")].compactMap { $0 } }
+        }
+        #expect(walks <= 6)
+        #expect(scans.files(for: "one")?.map(\.name) == ["cats.png"])
+        #expect(scans.files(for: "two")?.map(\.name) == ["dogs.png"])
+    }
+
+    /// A search typed while a walk runs: what was asked for before it, which no page wants now, isn't read.
+    @Test func aWalkNoPageWantsIsSkipped() {
+        var scans = MediaLibrary.Scans<String, String>()
+        #expect(scans.ask("c", for: "one") == "c")
+        #expect(scans.ask("ca", for: "one") == nil)
+        #expect(scans.ask("cat", for: "one") == nil)
+        let cat = [Self.file("/d/cat.png", 1)]
+        #expect(scans.finished([]).next == "cat")
+        #expect(scans.files(for: "one") == nil)
+        #expect(scans.finished(cat) == (true, nil))
+        #expect(scans.files(for: "one") == cat)
+        scans.forget("one")
+        #expect(scans.files(for: "one") == nil && scans.ask("cat", for: "two") == "cat")
+    }
+
     @Test func twoToARow() {
         let files = (0..<5).map { Self.file("/d/\($0).png", Double($0)) }
         #expect(MediaLibrary.rows(files).map(\.count) == [2, 2, 1])
@@ -48,5 +114,15 @@ struct MediaLibraryTests {
                 == ["Copy Image", "Send via iMessage", "AirDrop", "Show in Finder", "Hide from Cra"])
         #expect(MediaLibrary.Action.allCases.filter(\.startsGroup) == [.sendMessage, .showInFinder, .hide])
         #expect(MediaLibrary.isVideo("/x/clip.MOV"))
+    }
+
+    /// The scan applies the search (PR #1030), so a search that finds nothing scans nothing: that's "No matches", not
+    /// the empty folders' "Nothing here yet!".
+    @Test func aSearchThatFindsNothingSaysNoMatches() {
+        #expect(MediaLibrary.emptyState(scanned: [], query: "").title == "Nothing here yet!")
+        #expect(MediaLibrary.emptyState(scanned: [], query: "").explains)
+        #expect(MediaLibrary.emptyState(scanned: [], query: "holiday").title == "No matches")
+        #expect(!MediaLibrary.emptyState(scanned: [], query: "holiday").explains)
+        #expect(MediaLibrary.emptyState(scanned: [], query: "  ").title == "Nothing here yet!")
     }
 }

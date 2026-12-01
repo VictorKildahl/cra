@@ -1,0 +1,4 @@
+[
+  {"id":"E0000000-0000-0000-0000-000000000001","host":"example.com","name":"Quiet Example","enabled":true,"hue":0.6,"strength":0.4,"darkHue":0.2,"invert":false,"contrast":55,"brightness":50,"saturation":50,"font":9,"textScale":1.1,"textCase":"none","zapped":["#ads"],"css":"body { margin: 0 auto; }","js":"document.title = 'Example'"},
+  {"id":"E0000000-0000-0000-0000-000000000002","host":"news.example.org","name":"Before the Small Handle","enabled":false,"hue":0,"strength":0,"invert":true,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"upper","zapped":[],"css":"","js":""}
+]

@@ -1,0 +1,34 @@
+# promise: #1010
+# ⌘Z on a page that has the keyboard goes to the page first, as in Arc 1.174.3 (measured 30 Nov 2026): a
+# canvas app that takes ⌘Z for itself (preventDefault, as Excalidraw does) undoes its own edit and no closed
+# tab comes back; a page that leaves the press alone hands it back, and the tab closed last returns (#21).
+# Reported for Figma on Discord (GitHub #1010). The press comes in through the app's sendEvent: to the page
+# that has the keyboard (app=1), as a typed one does; the page writes each ⌘Z it sees into its address
+# (undos=<n>). Only a key window routes it as typing does (a background copy's key monitor takes it first),
+# so this copy takes the screen.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=closed
+wait 3
+cra://action/closeTab
+wait 1
+
+# A canvas that keeps ⌘Z: its undo runs, the closed tab stays closed.
+cra://open?url=${ORIGIN}/canvas-undo.html
+wait 3
+cra://debug?activate=1
+wait 1
+cra://debug?key=z,6,1048576&page=1&app=1
+wait 1
+cra://debug?browserWindows=kept
+expect-log browser windows kept: kind=normal .*tabs=\[[^] ]*/canvas-undo\.html\?undos=1\] open=
+
+# A page that leaves it: the press comes back, and the tab closed last returns.
+cra://open?url=${ORIGIN}/canvas-undo.html?plain
+wait 3
+cra://debug?key=z,6,1048576&page=1&app=1
+wait 1
+cra://debug?browserWindows=left
+expect-log browser windows left: kind=normal .*tabs=\[[^]]*/canvas-undo\.html\?plain=&undos=1( |\])
+expect-log browser windows left: kind=normal .*tabs=\[[^]]*/page\.html\?n=closed( |\])

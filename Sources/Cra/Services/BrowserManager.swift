@@ -15,6 +15,8 @@ final class TabRuntime {
     /// The page's document runs the filter lists' procedural hiding (#845).
     var hasProceduralHiding = false
     var progress: Double = 0
+    /// Whether a title the page sets now goes in its history entry (HistoryTitle).
+    var historyTitle = HistoryTitle()
     /// The toolbar's colour as read off the page (ToolbarSampler), "" until read.
     var themeColor: String = ""
     /// The page finished a load that hasn't been read for the toolbar yet: it loaded behind,
@@ -68,6 +70,9 @@ final class TabRuntime {
     var isAudible: Bool { browser.isAudible || audibleHold.audible }
     /// Immediate sound state for music notes; the speaker's audible state has a 2 s hold.
     var soundPlaying = false
+    var videoPlaying = false
+    var videoWatchRevision = 0
+    var videoDocumentReady = false
     /// The sidebar player's card from the page's media session (#411), on an engine that reports it.
     var playerCard = PlayerCardSession()
     /// The card's removal after its media session ended, until it runs or is called off.
@@ -215,6 +220,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     var askOnPageDocumentRead: (id: UUID, context: AskOnPageContext)?
     /// Every tab on screen, in pane order (one entry outside split view).
     private(set) var visibleTabIDs: [UUID] = []
+    static let visibleVideoPlaybackDidChange = Notification.Name("CraVisibleVideoPlaybackDidChange")
+    var isShowingPlayingVideo: Bool { visibleTabIDs.contains { runtimes[$0]?.videoPlaying == true } }
+
+    private func reportVideoChange(since previous: Bool) {
+        if previous != isShowingPlayingVideo {
+            NotificationCenter.default.post(name: Self.visibleVideoPlaybackDidChange, object: self)
+        }
+    }
+
     /// Tabs whose page tab sleeping closed and that haven't been shown since.
     private(set) var sleptTabs: Set<UUID> = []
     /// Split view: the view a tab's Alloy-hosted Chromium view should live in.
@@ -362,6 +376,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         browser.containerView.removeFromSuperview()
         browser.delegate = self
         let rt = register(browser: browser, tabID: tabID)
+        rt.videoDocumentReady = browser.isCreated
         log(tabID, "takes over \(origin) page")
         store.updateTab(tabID, url: browser.currentURL, title: browser.currentTitle)
         return rt
@@ -424,7 +439,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func release(_ tabID: UUID) -> TabRuntime? {
         invalidateAskOnPageDocument(for: tabID)
         if findOwner?.tabID == tabID { stopFinding(false) }
+        let wasPlayingVideo = isShowingPlayingVideo
         guard let rt = runtimes.removeValue(forKey: tabID) else { return nil }
+        reportVideoChange(since: wasPlayingVideo)
         nowPlaying?.remove(tabID)
         nowPlaying?.pictureInPicture.remove(tabID)
         byBrowser[ObjectIdentifier(rt.browser)] = nil
@@ -541,7 +558,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 container.addSubview(other.browser.containerView)
             }
         }
+        let wasPlayingVideo = isShowingPlayingVideo
         visibleTabIDs = shown
+        reportVideoChange(since: wasPlayingVideo)
+        for id in shown where !wasVisible.contains(id) {
+            if let rt = runtimes[id], rt.videoDocumentReady { watchVideoPlayback(rt) }
+        }
         if let np = nowPlaying, np.onScreen != Set(shown) { np.onScreen = Set(shown) }
         visibleTabID = focused.flatMap { newSet.contains($0) ? $0 : nil } ?? shown.first
         if visibleTabID != previousFocus {
@@ -1378,6 +1400,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, didChangeTitle title: String) {
         guard let id = tabID(of: browser) else { return }
         store.updateTab(id, title: title)
+        // A title set while the page loads or just after (Linear's issue, put in by its script) goes in its visit.
+        if !browser.isIncognito, let rt = runtimes[id], rt.historyTitle.takes(at: clock.now) {
+            store.retitleVisit(url: rt.historyTitle.visit ?? browser.currentURL, title: title)
+        }
         delegate?.browserManagerDidUpdate(id)
     }
 
@@ -1786,6 +1812,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool) {
         guard let id = tabID(of: browser) else { return }
         if loading, findOwner?.tabID == id { stopFinding(false) }
+        // Any frame's load, as WebContents::IsLoading() reads it; the history title's window ends with it too.
+        if loading { runtimes[id]?.historyTitle.started() } else { runtimes[id]?.historyTitle.stopped() }
         if loading {
             runtimes[id]?.navigationRevision &+= 1
             invalidateAskOnPageDocument(for: id)
@@ -1810,14 +1838,46 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         delegate?.browserManagerDidUpdate(id)
     }
 
+    /// One pending answer per document, settled when a video starts or the last one stops. A
+    /// new document or window takes over its own watch; ordinary browsing has no timer to run.
+    private func watchVideoPlayback(_ rt: TabRuntime) {
+        let browser = rt.browser
+        rt.videoWatchRevision += 1
+        guard visibleTabIDs.contains(rt.tabID), !(browser is NativePage),
+              let scheme = URL(string: browser.currentURL)?.scheme?.lowercased(),
+              ["http", "https", "file"].contains(scheme) else { return }
+        let revision = rt.videoWatchRevision
+        let previous = rt.videoPlaying ? "playing" : "idle"
+        let params = Self.jsonObjectString(["expression": "window.__craVideo?.after?.('\(previous)')",
+                                            "returnByValue": true, "awaitPromise": true])
+        browser.evaluate(inIsolatedWorld: PageScript.world, params: params) { [weak self, weak rt] result, _ in
+            DispatchQueue.main.async {
+                let state = Self.stringResult(result)
+                guard let self, let rt, self.runtimes[rt.tabID] === rt, rt.videoWatchRevision == revision,
+                      state == "playing" || state == "idle" else { return }
+                let wasPlayingVideo = self.isShowingPlayingVideo
+                rt.videoPlaying = state == "playing"
+                self.reportVideoChange(since: wasPlayingVideo)
+                self.watchVideoPlayback(rt)
+            }
+        }
+    }
+
     /// The window's loading bar pulses until the page commits, then sweeps (LoadingIndicator).
     func browser(_ browser: CraBrowser, didChangeCommittedLoad committed: Bool) {
         if committed { AppLinkPrompt.pageLoaded(browser) }
         guard let id = tabID(of: browser) else { return }
+        // Another page starts (not the page's own address moving): its titles wait for its own visit.
+        if !committed { runtimes[id]?.historyTitle.leaves() }
         // Start-up phases: firstPageShown, then the page's navigation committed, then loaded.
         if committed, id == visibleTabID { Perf.phase("firstPageCommitted") }
         if committed {
             if let runtime = runtimes[id] {
+                let wasPlayingVideo = isShowingPlayingVideo
+                runtime.videoPlaying = false
+                runtime.videoDocumentReady = true
+                watchVideoPlayback(runtime)
+                reportVideoChange(since: wasPlayingVideo)
                 runtime.hasElementHidingStyle = false
                 runtime.recoveryOptions = 0
                 runtime.styledSite = Self.styledSite(of: browser.currentURL)
@@ -2011,7 +2071,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // CEF ends the load of the page a discard just closed: nothing loaded, and nothing was visited (#214).
         guard let id = tabID(of: browser), runtimes[id]?.discarded != true else { return }
         log(id, "loaded \(site(url, id, browser)) (HTTP \(statusCode))")
+        runtimes[id]?.historyTitle.finished(at: clock.now, visit: url)
         if statusCode != 0 { runtimes[id]?.extensionPageRetries = 0 }
+        if let rt = runtimes[id] {
+            rt.videoDocumentReady = true
+            watchVideoPlayback(rt)
+        }
         watchProtectedVideo(id, browser)
         watchWidevineFailure(id, browser)
         guard !browser.isIncognito else { return }

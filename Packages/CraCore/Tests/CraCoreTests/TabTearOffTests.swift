@@ -59,4 +59,15 @@ struct TabTearOffTests {
         let f = TabTearOff.frame(size: CGSize(width: 2560, height: 1440), droppedAt: CGPoint(x: 900, y: 500), visible: visible)
         #expect(f == CGRect(x: 20, y: 20, width: 1688, height: 1044))
     }
+
+    /// A Favorite dragged out of every window and let go tears off as a tab's row does, and like a pinned tab it stays
+    /// where it is while the new window opens its page (#1005; SidebarStore.isPinned counts the favorites). A drop that
+    /// something took, or one over a Cra window, leaves it alone.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1005"))
+    func aFavoriteDraggedOutStaysAndOpensACopy() {
+        #expect(TabTearOff.tearsOff(isTab: true, incognito: false, dropAccepted: false, overAppWindow: false))
+        #expect(TabTearOff.copiesTab(pinned: true), "the favorite stays in the grid")
+        #expect(!TabTearOff.tearsOff(isTab: true, incognito: false, dropAccepted: false, overAppWindow: true))
+        #expect(!TabTearOff.tearsOff(isTab: false, incognito: false, dropAccepted: false, overAppWindow: false), "a favorite split stays")
+    }
 }

@@ -51,7 +51,7 @@ final class SearchSuggestions {
         guard cache[key] == nil, let url = engine.suggestURL(query) else { return }
         pending = q
         task = Task { [session, weak self] in
-            let answer = try? await session.data(from: url)
+            let answer = Self.debugHeld ? await self?.debugWait(q) : try? await session.data(from: url)
             guard !Task.isCancelled, let self else { return }
             self.pending = nil
             guard let (data, response) = answer, (response as? HTTPURLResponse)?.statusCode == 200 else {
@@ -66,8 +66,30 @@ final class SearchSuggestions {
         }
     }
 
+    /// cra://debug?commandBarHold: the engine is never asked; each request waits for cra://debug?commandBarAnswer, which
+    /// answers it as the network would, late, in place of the network.
+    static var debugHeld = false
+    private var debugWaiting: [String: [CheckedContinuation<(Data, URLResponse)?, Never>]] = [:]
+
+    private func debugWait(_ q: String) async -> (Data, URLResponse)? {
+        await withCheckedContinuation { debugWaiting[q, default: []].append($0) }
+    }
+
+    /// The held request for `query` gets the answer `texts`; false when none waits. A request a newer keystroke
+    /// cancelled still gets it, and drops it as it would drop the network's.
+    func debugAnswer(_ query: String, texts: [String]) -> Bool {
+        guard let waiting = debugWaiting.removeValue(forKey: query.lowercased()),
+              let data = try? JSONSerialization.data(withJSONObject: [query, texts]),
+              let response = HTTPURLResponse(url: URL(string: "https://suggest.invalid/")!, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else { return false }
+        for c in waiting { c.resume(returning: (data, response)) }
+        return true
+    }
+
     /// The command bar opened or closed.
     func reset() {
+        for c in debugWaiting.values.joined() { c.resume(returning: nil) }
+        debugWaiting = [:]
         task?.cancel()
         task = nil
         pending = nil

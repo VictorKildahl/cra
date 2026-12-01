@@ -224,7 +224,8 @@ final class SiteControlCenterView: NSView {
             for (i, b) in boosts.enumerated() {
                 let row = SiteSettingRow(symbol: BoostGlyph.symbol, title: b.name, subtitle: b.enabled ? "Enabled" : "Disabled", active: b.enabled,
                                          colors: colors, action: { [actions] in actions.toggleBoost(b.id) },
-                                         accessory: { [actions] in actions.editBoost(b.id) })
+                                         // A built-in has no editor: only its switch is kept (BuiltInBoosts).
+                                         accessory: BuiltInBoosts.isBuiltIn(b.id) ? nil : { [actions] in actions.editBoost(b.id) })
                 row.frame = NSRect(x: 0, y: 27 + CGFloat(i) * 43, width: 208, height: 33)
                 section.addSubview(row)
             }

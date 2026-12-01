@@ -7,13 +7,6 @@ final class SearchPullTests: BrowserTestCase {
         app.buttons["bar-search"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     }
 
-    /// The number after `key` in a `-CraTraceNewTabDrawer` trace ("rise 52 field 0.00 ...").
-    private func traceNumber(_ key: String, in trace: String) -> Double? {
-        let parts = trace.split(separator: " ")
-        guard let at = parts.firstIndex(of: Substring(key)), at + 1 < parts.endIndex else { return nil }
-        return Double(parts[at + 1])
-    }
-
     // promise: #623
     /// A drag up from the pill brings the search sheet out under the finger and, let go, opens it
     /// ready to type. Before, it opened the tab row.
@@ -26,6 +19,20 @@ final class SearchPullTests: BrowserTestCase {
         XCTAssertTrue(app.textFields["search-field"].exists)
         XCTAssertFalse(app.buttons["tab-card-0"].exists, "the tab row stayed shut")
         keep("pulled open")
+    }
+
+    // promise: #623
+    /// A drag up from the bar beside the pill, here the menu button, pulls the drawer out as the pill does; the tab
+    /// row only opens from the tab button (since 30 Nov 2026; before, the rest of the bar dragged the tab row up).
+    func testDraggingUpFromTheMenuButtonOpensSearch() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
+        waitForPage("First")
+        app.buttons["bar-menu"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)),
+                   withVelocity: .default, thenHoldForDuration: 0)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the sheet opened with the keyboard")
+        XCTAssertFalse(app.buttons["tab-card-0"].exists, "the tab row stayed shut")
+        XCTAssertFalse(app.buttons["menu-tile-share"].exists, "and the menu")
     }
 
     // promise: #623

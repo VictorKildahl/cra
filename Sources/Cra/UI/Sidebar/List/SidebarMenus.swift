@@ -602,9 +602,9 @@ enum SidebarMenus {
         if let s = store.space(space) {
             add(menu, action: "editSpace") { actions.editSpace(s) }
         }
-        // With the header hidden (one space), its menu items live here.
+        // With the header hidden (one space, or Settings ▸ Tabs ▸ Space header off), its menu items live here.
         if store.hidesSpaceHeader(space) {
-            add(menu, "Show Space Header") { store.settings.showSpaceHeaderOnSingleSpace = true }
+            add(menu, "Show Space Header") { store.showSpaceHeader() }
         }
         return menu
     }

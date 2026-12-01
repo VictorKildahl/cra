@@ -143,11 +143,12 @@ import Testing
         #expect(!wide.stacked && wide.height == 144 && wide.cover == 48)
         #expect(wide.button == 36 && wide.pitch == 48 && wide.showsBack && wide.showsVolume)
         #expect(wide.transportCentre == 126)
+        #expect(wide.textLeading == 72 && !wide.pipUnderClose && wide.scrubberTop == 66)
         let medium = NowPlayingIsland.openLayout(width: 205)
-        #expect(medium.stacked && medium.cover == 40 && medium.height > 144)
+        #expect(!medium.stacked && medium.cover == 40 && medium.height == 138)
         #expect(medium.button == 32 && medium.showsBack && medium.showsVolume)
         let narrow = NowPlayingIsland.openLayout(width: 147)
-        #expect(narrow.stacked && !narrow.showsBack && !narrow.showsVolume)
+        #expect(narrow.stacked && narrow.height > 144 && !narrow.showsBack && !narrow.showsVolume)
         let tiny = NowPlayingIsland.openLayout(width: 100)
         #expect(tiny.button == 28)
         for w in stride(from: 100.0, through: 400, by: 1) {
@@ -155,8 +156,25 @@ import Testing
             let first = l.transportCentre - l.pitch - l.button / 2, last = l.transportCentre + l.pitch + l.button / 2
             let left = l.showsBack ? 10 + 28 + 6 : 10.0, right = w - (l.showsVolume ? 10 + 28 + 6 : 10)
             if w >= 118 { #expect(first >= left - 0.001 && last <= right + 0.001, "width \(w)") }
-            #expect(l.stacked == (w < 220))
+            #expect(l.stacked == (w < 160))
         }
+    }
+
+    /// Ady on Discord, 30 Nov 2026: at a sidebar showing three favorites a row (a card 157–211 pt wide) the open
+    /// card put the artwork above the title. Down to 160 pt it stays on the left with the title beside it, and the
+    /// title keeps at least 60 pt: Picture in Picture goes under close, which ends 8 pt from the right.
+    @Test func artworkStaysBesideTheTitleAtThreeFavoritesARow() {
+        for w in stride(from: 160.0, through: 219, by: 1) {
+            let l = NowPlayingIsland.openLayout(width: w)
+            #expect(!l.stacked && l.cover == 40 && l.pipUnderClose, "width \(w)")
+            #expect(l.textLeading == 12 + 40 + 10)
+            let titleRoom = (w - 8 - 24 - 4) - l.textLeading
+            #expect(titleRoom >= 60, "width \(w)")
+            // The artwork's bottom stays above the progress bar.
+            #expect(12 + l.cover < l.scrubberTop)
+            #expect(l.height - 26 - l.button / 2 > l.scrubberTop + 20 + 12)
+        }
+        #expect(NowPlayingIsland.openLayout(width: 159).stacked)
     }
 
     @Test func titleFallsBackToTheTab() {
