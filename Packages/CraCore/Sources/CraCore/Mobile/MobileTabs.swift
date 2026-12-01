@@ -229,6 +229,12 @@ extension MobileTabsDocument {
     /// closes it.
     public var rowTabs: [MobileTab] { tabs }
 
+    /// The phone's tabs normal search suggests, open and closed, the most recently used first:
+    /// never an incognito one, which the row shows but nothing outside private browsing may.
+    public var suggestedTabs: [MobileTab] {
+        (tabs + archived).filter { !$0.isIncognito }.sorted { $0.lastActive > $1.lastActive }
+    }
+
     /// What `tabs.json` keeps: incognito tabs are never written down, so they close when the app is
     /// quit or the phone restarts. With the tab on screen one of them, the newest tab left is.
     public var forDisk: MobileTabsDocument {

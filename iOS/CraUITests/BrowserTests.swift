@@ -122,6 +122,18 @@ class BrowserTestCase: XCTestCase {
     }
 
     /// Waits until `element` reports `value`: a switch may move its look over a moment.
+    /// Waits until `card` has held still for a frame of XCUITest's polling: a card done moving, rather than a set time.
+    func waitForStillFrame(_ card: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        var last = CGRect.null
+        let still = NSPredicate { _, _ in
+            let now = card.frame
+            defer { last = now }
+            return card.exists && now == last
+        }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: still, evaluatedWith: nil)], timeout: 5), .completed,
+                       "\(card) keeps moving", file: file, line: line)
+    }
+
     func waitForValue(_ value: String, of element: XCUIElement, timeout: TimeInterval = 5,
                       file: StaticString = #filePath, line: UInt = #line) {
         let met = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
@@ -399,18 +411,6 @@ final class TabSwitcherTests: BrowserTestCase {
         waitForStillFrame(pulled)
         XCTAssertEqual(pulled.frame, place, "back in its place")
         XCTAssertTrue(app.buttons["tab-card-1"].exists, "a pull down closes nothing")
-    }
-
-    /// Waits until `card` has held still for a frame of XCUITest's polling.
-    private func waitForStillFrame(_ card: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        var last = CGRect.null
-        let still = NSPredicate { _, _ in
-            let now = card.frame
-            defer { last = now }
-            return card.exists && now == last
-        }
-        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: still, evaluatedWith: nil)], timeout: 5), .completed,
-                       "\(card) keeps moving", file: file, line: line)
     }
 
     /// Throwing a card upwards closes its tab; the last one gone leaves the search sheet.
@@ -1764,17 +1764,17 @@ final class IncognitoTests: BrowserTestCase {
         XCTAssertEqual(app.buttons["tab-card-0"].label, "First")
         XCTAssertEqual(secret.label, "Secret")
         XCTAssertTrue((secret.value as? String ?? "").contains("frosted"), "no picture of the private page")
-        sleep(1)
+        waitForStillFrame(secret)
         keep("incognito card")
         // Brought into focus, it is titled, with "Incognito tab" under the title, faded in with it.
         app.otherElements["tab-switcher"].swipeLeft()
         let subtitled = NSPredicate { _, _ in (secret.value as? String ?? "").contains("subtitled") }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: subtitled, evaluatedWith: nil)], timeout: 3), .completed,
                        "says Incognito tab: \(secret.value ?? "")")
-        sleep(1)
+        waitForStillFrame(secret)
         keep("incognito card in focus")
         app.otherElements["tab-switcher"].swipeRight()
-        sleep(1)
+        waitForStillFrame(app.buttons["tab-card-0"])
         // Left for another tab, it stays.
         app.buttons["tab-card-0"].tap()
         waitForPage("First")
@@ -1783,7 +1783,7 @@ final class IncognitoTests: BrowserTestCase {
         let left = app.buttons.matching(NSPredicate(format: "label == 'Secret'")).firstMatch
         XCTAssertTrue(left.waitForExistence(timeout: 5), "left, it stays in the row")
         // Thrown away, it closes and is not archived.
-        sleep(1)
+        waitForStillFrame(left)
         left.swipeUp(velocity: .fast)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label == 'Secret'")).firstMatch.waitForExistence(timeout: 2))
         app.buttons["bar-settings"].tap()

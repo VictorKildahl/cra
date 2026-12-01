@@ -153,11 +153,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// The page's view height: the shape a tab's picture is taken in, and what a card that opens
     /// becomes. With the page running under the bar it is the screen's edge, not the bar's top,
     /// so a tab comes in with the page's whole bottom and gains nothing on landing.
-    var pageViewHeight: CGFloat { pageViewFrame(top: view.safeAreaInsets.top, barProgress: 1, underBar: true).height }
+    var pageViewHeight: CGFloat { pageViewFrame(top: 0, barProgress: 1, underBar: true).height }
 
     /// The page's view at rest with the bar open: from the status band down to the screen's edge
     /// under the bar, to the bar's top before iOS 26.
-    var restingPageViewFrame: CGRect { pageViewFrame(top: view.safeAreaInsets.top, barProgress: 0, underBar: true) }
+    var restingPageViewFrame: CGRect {
+        pageViewFrame(top: MobileStatusBand.height(safeTop: view.safeAreaInsets.top, incognito: shownPage?.isIncognito ?? false),
+                      barProgress: 0, underBar: true)
+    }
 
     /// The page's view bottom with the bar open (`restingPageViewFrame`).
     var pageViewBottom: CGFloat { restingPageViewFrame.maxY }
@@ -174,11 +177,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// The web view's frame, its bottom at the screen's edge (the page under the bar, down past the
     /// home indicator) or at the bar's top (before iOS 26, or a page the bar never leaves:
     /// `underBar` false). `top` carries a pull or the search sheet's push-back; the height stays
-    /// the resting one, so the view moves rather than reflows.
-    private func pageViewFrame(top: CGFloat, barProgress: CGFloat, underBar: Bool) -> CGRect {
-        let safeTop = view.safeAreaInsets.top
+    /// the resting one, from the bottom of the status band, so the view moves rather than reflows. An
+    /// incognito page's band is taller (`MobileStatusBand.height`), so its view is that much shorter:
+    /// it ends where any page's does. `incognito` is the shown page's unless given.
+    private func pageViewFrame(top: CGFloat, barProgress: CGFloat, underBar: Bool, incognito: Bool? = nil) -> CGRect {
+        let band = MobileStatusBand.height(safeTop: view.safeAreaInsets.top,
+                                           incognito: incognito ?? shownPage?.isIncognito ?? false)
         let bottom = Self.pageRunsUnderBar && underBar ? view.bounds.height : barTopEdge(progress: barProgress)
-        return CGRect(x: 0, y: top, width: view.bounds.width, height: max(0, bottom - safeTop))
+        return CGRect(x: 0, y: top, width: view.bounds.width, height: max(0, bottom - band))
     }
 
     /// Whether `page`'s view runs on under the bar now (`MobileBarCollapse.pageRunsUnder`): on
@@ -208,7 +214,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         if ridesInSwipeCard(page) { return }
         // On iOS 26 the frame holds still as the bar moves; setting it again anyway makes
         // WebKit work out what it shows again, on every frame of the bar's travel.
-        let frame = pageViewFrame(top: webViewTop(), barProgress: barCollapse.progress, underBar: runsUnderBar(page))
+        let frame = pageViewFrame(top: webViewTop(), barProgress: barCollapse.progress, underBar: runsUnderBar(page),
+                                  incognito: page.isIncognito)
         if page.webView.frame != frame { page.webView.frame = frame }
         updatePageInsets(page)
     }
@@ -1320,7 +1327,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// recent, then archived ones.
     private func knownSites() -> [MobileSuggestions.Site] {
         let favoriteSites = favorites.value.sites.map { MobileSuggestions.Site(title: $0.title, url: $0.url) }
-        let tabs = (store.rowTabs + store.archived).sorted { $0.lastActive > $1.lastActive }
+        let tabs = store.document.suggestedTabs
         let mac: [MobileSuggestions.Site]
         if case .spaces(let document) = SyncedSidebar.sheet.opening { mac = MobileSuggestions.macSites(in: document) } else { mac = [] }
         return favoriteSites + tabs.map { MobileSuggestions.Site(title: $0.displayTitle, url: $0.url) } + mac
@@ -1923,7 +1930,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // The shape the tab's picture is taken in (`showTabs`), from the status band's bottom.
         let top = MobileStatusBand.height(safeTop: view.safeAreaInsets.top, incognito: page.isIncognito)
         let shape = CGRect(x: 0, y: top, width: view.bounds.width,
-                           height: pageViewFrame(top: top, barProgress: 1, underBar: true).height)
+                           height: pageViewFrame(top: top, barProgress: 1, underBar: true, incognito: page.isIncognito).height)
         let card = LivePageCard(container: pageContainer, page: shape)
         let front = UIView(frame: view.bounds)
         front.isUserInteractionEnabled = false

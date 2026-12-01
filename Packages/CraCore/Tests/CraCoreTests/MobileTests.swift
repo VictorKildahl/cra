@@ -764,6 +764,19 @@ struct MobileTabsTests {
         #expect(document.tabs.map(\.title) == ["plain"] && document.archived.isEmpty, "closed, it is not archived")
     }
 
+    /// Normal search suggests the phone's open and closed tabs, but never an incognito one, though
+    /// it stays in the row once left.
+    @Test func normalSearchNeverSuggestsAnIncognitoTab() {
+        var document = MobileTabsDocument()
+        let plain = Self.tab("plain", hoursAgo: 2), closed = Self.tab("closed", hoursAgo: 1)
+        let secret = Self.tab("secret", hoursAgo: 0, incognito: true)
+        [plain, closed, secret].forEach { document.open($0) }
+        document.archive(closed.id)
+        document.select(plain.id, now: Self.start)
+        #expect(document.rowTabs.contains { $0.id == secret.id }, "left, the private tab is in the row")
+        #expect(document.suggestedTabs.map(\.title) == ["plain", "closed"], "but never in normal search's suggestions")
+    }
+
     @Test func aSavedDocumentLoadsBack() throws {
         var document = MobileTabsDocument()
         document.open(Self.tab("a", hoursAgo: 1))
