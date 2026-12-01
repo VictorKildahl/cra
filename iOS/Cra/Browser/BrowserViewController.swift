@@ -1351,6 +1351,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func searchSheet(_ sheet: SearchSheet, didPickFavorite site: MobileFavorites.Site) {
         guard !sheetLoadsInShownTab,
               let open = store.document.tabToSwitchTo(forPinned: site.url, incognito: incognitoSearch) else { return go(site.url) }
+        // The page left keeps an up-to-date card, as a new tab's `open` and a closed tab's return take one.
+        captureSnapshot()
         store.bringToFront(open.id)
         guard let tab = store.selected else { return }
         show(tab)
