@@ -2850,8 +2850,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
-            // commandBarPick=<text>: the browser window's open bar commits its first row whose address holds
-            // <text>, as ↩ on that row does (#645); logs the row's kind.
+            // commandBarPick=<text>: the browser window's open bar commits its first row whose address (or, for a row with
+            // none, title: a folder's "Pin to …", #1040) holds <text>, as ↩ on that row does (#645); logs the row's kind.
             // paneFocus=<text>: the shown pane whose address holds <text> tells Cra its page took the keyboard focus,
             // as Chromium does for a page focused in a window in front (#923); logs "page focus …".
             if let text = dict["paneFocus"] {
@@ -2862,7 +2862,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             if let text = dict["commandBarPick"] {
-                guard let row = main.commandBar.result.items.first(where: { $0.url?.contains(text) == true }) else {
+                guard let row = main.commandBar.result.items.first(where: { ($0.url ?? $0.title).contains(text) }) else {
                     CraLog.note("command bar pick \(text): none in \(main.commandBar.result.items.count) rows"); return
                 }
                 if case .switchToTab = row.kind { CraLog.note("command bar pick \(text): tab") } else { CraLog.note("command bar pick \(text): other") }
@@ -3390,6 +3390,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // emptyCard=<label>: the front window's card while no tab is selected, its veil and shadow (#483).
             if let label = dict["emptyCard"] {
                 CraLog.note("empty card \(label): \(main.shell.emptyCardReadout)")
+                return
+            }
+            // itemParent=<text in a tab's address>: "item parent <text>: <space> / <folder path>", where that tab is (#1040).
+            if let text = dict["itemParent"] {
+                guard let id = store.allTabs().first(where: { $0.tab?.url.contains(text) == true })?.id else {
+                    CraLog.note("item parent \(text): none"); return
+                }
+                var path: [String] = []
+                var at = store.item(id)?.parentID
+                while let p = at, let item = store.item(p), item.isFolder { path.insert(item.displayTitle, at: 0); at = item.parentID }
+                let space = store.spaceID(ofItem: id).flatMap { store.space($0)?.title } ?? "?"
+                CraLog.note("item parent \(text): " + ([space] + path).joined(separator: " / "))
                 return
             }
             // selectedTab=<label>: the front window's open tab, by address (⌘1…⌘9 scenarios).

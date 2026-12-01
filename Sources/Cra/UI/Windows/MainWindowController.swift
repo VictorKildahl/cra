@@ -5994,7 +5994,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             let ui = sidebarUI, space = focusedSpaceID
             DispatchQueue.main.async { SpaceListView.jumpToFolder(id, for: ui, space: space) }
         case .moveToFolder(let id):
-            if let t = selectedTabID { store.moveItem(t, to: id, index: nil) }
+            if let t = selectedTabID { store.moveTabToFolder(t, folder: id, window: windowID) }
         }
     }
 

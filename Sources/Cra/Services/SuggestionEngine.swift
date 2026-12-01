@@ -632,12 +632,16 @@ final class SuggestionEngine {
                 }
             }
         }
+        // Arc's "Pin to <space> / <folder path>" (#1040): every folder of every space, nested ones too, found by the start
+        // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it).
         if currentTabID != nil {
-            for f in store.children(of: store.focusedSpace.pinnedContainerID) where f.isFolder && !f.isLiveFolder {
-                let name = f.title ?? "Folder"
-                let m = nameScore("Move Tab to Folder \(name)", triggers: [name.lowercased()])
+            let spaces = incognito ? [] : store.orderedSpaces
+            for target in FolderMoveTarget.all(in: spaces, children: { self.store.children(of: $0) }) {
+                let name = target.name.lowercased()
+                let m: Double = name.hasPrefix(q) ? 80
+                    : name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(q) } ? 68 : 0
                 if m > 0 {
-                    out.append((Suggestion(id: "folder:\(f.id)", kind: .moveToFolder(f.id), title: "Move Tab to \(name)",
+                    out.append((Suggestion(id: "folder:\(target.folderID)", kind: .moveToFolder(target.folderID), title: target.title,
                                            subtitle: "Folder", url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5), 0))
                 }
             }
