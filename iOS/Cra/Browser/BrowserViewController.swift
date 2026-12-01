@@ -126,6 +126,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// The page menu grown out of the bar (`SheetHost.growsFromBarTop`): how far its top has risen above the bar and
     /// how open it is, which the bar carries as it does the new tab drawer. None while the menu is away.
     var menuCarry: (rise: CGFloat, openness: CGFloat)?
+    /// For `-CraTraceLoadingLine`: samples the loading line against the page menu's edge on every frame (`watchMenuEdge`).
+    private var menuEdgeWatch: CADisplayLink?
     /// For the page menu's UI test (`-CraTraceNewTabDrawer`): how it last went back into the bar.
     let menuCloseTraceView = UIView()
     /// The page dimmed under the bar while the page menu is up, so the bar's rounded top carrying the menu isn't.
@@ -2274,6 +2276,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             menuHost = nil
             menuView = nil
             menuCarry = nil
+            menuEdgeWatch?.invalidate()
+            menuEdgeWatch = nil
             settleBarDrawer()
             view.insertSubview(loadingLine, aboveSubview: sheet)
             placeLoadingLine()
@@ -2290,7 +2294,23 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         host.present(in: view)
         // Over the menu, whose top edge it rides.
         view.bringSubviewToFront(loadingLine)
-        loadingLine.drift = 0
+        if loadingLine.isAccessibilityElement {
+            loadingLine.drift = 0
+            menuEdgeWatch?.invalidate()
+            menuEdgeWatch = CADisplayLink(target: self, selector: #selector(watchMenuEdge))
+            menuEdgeWatch?.add(to: .main, forMode: .common)
+        }
+    }
+
+    /// For `-CraTraceLoadingLine`: on every frame the page menu is up, how far the line shown is from the menu's top
+    /// edge shown, mid-animation too, kept at its most (`LoadingLineView.drift`). XCUITest looks only once things have
+    /// settled.
+    @objc private func watchMenuEdge() {
+        guard let host = menuHost, !loadingLine.isHidden else { return }
+        let hostTop = (host.layer.presentation() ?? host.layer).frame.minY
+        let edge = hostTop + (host.panel.layer.presentation() ?? host.panel.layer).frame.minY
+        let line = (loadingLine.layer.presentation() ?? loadingLine.layer).position.y
+        loadingLine.drift = max(loadingLine.drift, abs(line - edge))
     }
 
     /// The page menu's top at `top`, `openness` of the way open: the bar's material and rounded top edge reach it,
@@ -2306,9 +2326,6 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         bar.layoutIfNeeded()
         // The loading line rides the menu's top edge, on its way down after Reload too.
         placeLoadingLine()
-        if loadingLine.isAccessibilityElement {
-            loadingLine.drift = max(loadingLine.drift, abs(loadingLine.center.y - (bar.frame.minY - carry.rise)))
-        }
         menuDim.alpha = openness
         if let menuView, let panel = menuHost?.panel {
             // The plus where the bar rests it, whatever the drawer's rise, measured from the bar's top as the menu's

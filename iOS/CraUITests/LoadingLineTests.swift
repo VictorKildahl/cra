@@ -38,6 +38,27 @@ final class LoadingLineTests: BrowserTestCase {
         waitForValue("hidden 0", of: line)
     }
 
+    /// The phone turned on its side while a page loads: the line keeps its share of the bar, now wider, rather than the
+    /// width it had upright until the load moves on. The trace says `stale` when it is laid out for another width.
+    func testTheLineFollowsTheBarWhenThePhoneTurnsWhileThePageLoads() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTraceLoadingLine", "YES"])
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        waitForPage("First")
+        let line = app.otherElements["loading-line"]
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText(base + "/slow-gold\n")
+        let loading = NSPredicate { _, _ in (line.value as? String ?? "").hasPrefix("loading ") }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: loading, evaluatedWith: nil)], timeout: 3), .completed)
+        // Turned while the server still sleeps on its answer (4 s), so the load's progress doesn't move on meanwhile.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(1)
+        let value = line.value as? String ?? ""
+        XCTAssertTrue(value.hasPrefix("loading "), "still loading: \(value)")
+        XCTAssertFalse(value.contains("stale"), "laid out for the turned bar: \(value)")
+    }
+
     /// The line keeps to the top edge of what has the bar's place: the address drawer opened over a loading page carries
     /// it up, and there it spans only the flat part between the drawer's rounded corners.
     func testTheLineRidesTheAddressDrawersFlatTopEdge() {

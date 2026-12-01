@@ -61,8 +61,16 @@ final class LoadingLineView: UIView {
         CATransaction.setDisableActions(true)
         sweep.frame = sweepFrame
         CATransaction.commit()
-        // A finishing line already runs the full width; the others keep theirs, which animations own.
-        if line.phase != .loading, finishLink == nil { place() }
+        // A finishing line already runs the full width, its run a frame at a time along the bar as it is. A loading one
+        // keeps the width its growth set, unless the bar's width changed under it, as the phone turned: then it takes
+        // its progress's share of the new width at once.
+        if line.phase == .loading, abs(glow.frame.width - line.width(in: bounds.width)) > 0.5 {
+            stopMoving(keepingFadeIn: true)
+            place()
+        } else if line.phase != .loading, finishLink == nil {
+            place()
+        }
+        trace()
     }
 
     /// Another page comes on screen: its load is picked up as it stands, without a transition.
@@ -229,20 +237,22 @@ final class LoadingLineView: UIView {
         CATransaction.commit()
     }
 
-    /// For `-CraTraceLoadingLine`: how far the line has been from the edge it rides while a drawer moved, at most, as
-    /// its page menu opened and closed (`BrowserViewController.carryMenu`); 0 when it kept to it.
+    /// For `-CraTraceLoadingLine`: how far the line shown has been from the page menu's top edge shown, at most, on any
+    /// frame while the menu was up, opening and closing (`BrowserViewController.watchMenuEdge`); 0 when it kept to it.
     var drift: CGFloat = 0 { didSet { trace() } }
     /// For `-CraTraceLoadingLine`: how many runs to the full width the last load started; one, unless an update during
     /// the run started it again from where it was.
     private var runs = 0
 
-    /// For `-CraTraceLoadingLine`: the line's state and width, its drift when it had any, and its runs when a load had
-    /// more than one.
+    /// For `-CraTraceLoadingLine`: the line's state and width, its drift when it had any, its runs when a load had
+    /// more than one, and `stale` when a loading line is laid out at another width than its progress gives along the
+    /// bar as it is now.
     private func trace() {
         guard isAccessibilityElement else { return }
         let drifted = drift > 0.5 ? " drift \(Int(drift.rounded()))" : ""
         let restarted = runs > 1 ? " runs \(runs)" : ""
-        accessibilityValue = "\(line.phase) \(Int(line.width(in: bounds.width).rounded()))" + drifted + restarted
+        let stale = line.phase == .loading && abs(glow.frame.width - line.width(in: bounds.width)) > 0.5 ? " stale" : ""
+        accessibilityValue = "\(line.phase) \(Int(line.width(in: bounds.width).rounded()))" + drifted + restarted + stale
     }
 }
 
