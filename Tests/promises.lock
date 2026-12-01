@@ -2243,6 +2243,9 @@
 #1040  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::rowsReadAsArcsPinTo  63ac35c66a26
 #1040  Tests/Scenarios/command-bar-pin-to-folder.scenario  e0d44ef2948e
 #1040  Tests/StoreTests.swift::moveTabToFolder  65f64c460d50
+#1042  Packages/CraCore/Tests/CraCoreTests/EaselTonesTests.swift::darkKeepsTheEaselAsItWas  3b249661a99a
+#1042  Packages/CraCore/Tests/CraCoreTests/EaselTonesTests.swift::lightIsArcsWhiteEasel  f750c09caa45
+#1042  Tests/Scenarios/easel-appearance.scenario  75072ee97bbc
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
