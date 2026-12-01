@@ -1,7 +1,9 @@
 # On a WebKit page (Safari's engine, docs/protected-media.md) Chrome can't run an extension's action,
 # but an extension with a popup still opens it, in a window of its own: 1Password's, to copy a login
 # into a streaming site (Discord #ideas, 30 Nov). An extension without a popup only acts on the page,
-# so its button stays dimmed there. ${WEBKIT} is the fixture server as a DRM service.
+# so its button stays dimmed there. The Site Control Center keeps its Extensions grid under the
+# Protected Media card, the same way, and ⌘E's picker goes only through the ones that open.
+# ${WEBKIT} is the fixture server as a DRM service.
 budget rss=900 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "autoPictureInPictureSites": {"localhost": false}}
 cra://debug?installExtension=${FIXTURES}/PopupContextExtension
@@ -29,3 +31,37 @@ expect-log pinned buttons webkit: .*${TABS_CREATE_EXTENSION_ID}=off
 cra://debug?extensionAction=${POPUP_CONTEXT_EXTENSION_ID}
 expect-log extension popup page in its own window
 expect-log "GET /page\.html\?n=popup-context-current-
+cra://dismiss
+wait 1
+
+# The Site Control Center: the card, then the grid with the popup's tile on and the other dimmed.
+cra://action/openExtensions
+wait 1
+cra://debug?siteControlsRead=grid
+expect-log site controls extensions grid: Cra Popup Context Fixture=on,Cra Tabs Create Fixture=off card=1
+# The same hook closes it while it shows.
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=closed
+expect-log site controls: closed
+# ⌘E rings the one that opens here, and E again stays on it (the dimmed one is skipped); letting go of ⌘ opens it.
+cra://debug?key=e,14,1048576
+wait 1
+cra://debug?siteControlsRead=picker
+expect-log site controls picked picker: Cra Popup Context Fixture$
+cra://debug?key=e,14,1048576
+wait 0.5
+cra://debug?siteControlsRead=picker-again
+expect-log site controls picked picker-again: Cra Popup Context Fixture$
+cra://debug?flags=0
+expect-log extension picker: runs Cra Popup Context Fixture$
+expect-log extension popup page in its own window
+
+# Back on a Chromium page the grid has no card and both tiles are on.
+cra://open?url=${PAGE}?n=back
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/openExtensions
+wait 1
+cra://debug?siteControlsRead=chromium
+expect-log site controls extensions chromium: Cra Popup Context Fixture=on,Cra Tabs Create Fixture=on card=0

@@ -297,9 +297,12 @@ extension ExtensionStore {
     /// (ExtensionLaunch.runsOnWebKitPage).
     func pinButton(_ id: String, protectedMedia: String?, help: String) -> (help: String, enabled: Bool) {
         guard let service = protectedMedia else { return (help, true) }
-        let runs = entries.first { $0.extensionID == id }.map {
-            ExtensionLaunch.runsOnWebKitPage(.init(id: id, popupPath: $0.popupPath, optionsPath: $0.optionsPath))
-        } ?? false
+        let runs = entries.first { $0.extensionID == id }.map(Self.runsOnWebKitPage) ?? false
         return runs ? (help, true) : (Self.offOnProtectedMedia(service), false)
+    }
+
+    /// Whether the extension does something on a WebKit page: only its popup opens there (ExtensionLaunch).
+    static func runsOnWebKitPage(_ e: Entry) -> Bool {
+        ExtensionLaunch.runsOnWebKitPage(.init(id: e.extensionID, popupPath: e.popupPath, optionsPath: e.optionsPath))
     }
 }
