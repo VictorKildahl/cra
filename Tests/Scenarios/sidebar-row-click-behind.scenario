@@ -1,4 +1,4 @@
-# promise: #1015
+# promise: #1015 #1070
 # A click on a sidebar tab while another app is in front only brings Cra forward, as Arc's does (Arc 1.17x, offline copy,
 # real clicks, 30 Nov 2026: Finder in front, 6 clicks out of 6 left the open tab as it was; the next click switched).
 # macOS made Cra active before or after handing it the click, so Cra switched on most such clicks and not on others.
@@ -56,3 +56,22 @@ click row B0000000-0000-0000-0000-000000000102
 wait 1.5
 cra://debug?split=front
 expect-log split front: panes=none selected=\S*n=two 
+
+# The floating sidebar lives in a nonactivating panel. A click on another tab must still
+# bring its browser window forward, with the same selection rule as the docked sidebar.
+cra://action/toggleSidebar
+cra://debug?floatingSidebar=hold
+cra://debug?windowState=floating
+expect-log window state floating: main0 .* edge=floating .* floating=left
+cra://debug?yieldTo=${COVER}
+wait 1
+cra://debug?littleFocus=beforeFloatingClick
+expect-log little focus beforeFloatingClick: active=0
+click row B0000000-0000-0000-0000-000000000103
+cra://debug?littleFocus=afterFloatingClick
+expect-log little focus afterFloatingClick: active=1 key=main
+cra://debug?split=afterFloatingClick
+expect-log split afterFloatingClick: panes=none selected=\S*n=two
+click row B0000000-0000-0000-0000-000000000103
+cra://debug?split=secondFloatingClick
+expect-log split secondFloatingClick: panes=none selected=\S*n=three

@@ -2261,8 +2261,8 @@
 #1014  Tests/StoreTests.swift::dropOnCollapsedSpaceNamePins  921e19f54ae7
 #1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::aSidebarRowIgnoresTheClickThatBroughtCraForward  83113951cf39
 #1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::switchingFromBehindIsASettingThatTakesEveryClick  2f3ef62ae612
-#1015  Tests/Scenarios/sidebar-row-click-behind-setting.scenario  5576a140bd05
-#1015  Tests/Scenarios/sidebar-row-click-behind.scenario  90e1844374ab
+#1015  Tests/Scenarios/sidebar-row-click-behind-setting.scenario  fa0bc2dd2d75
+#1015  Tests/Scenarios/sidebar-row-click-behind.scenario  2c74e391c788
 #1016  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::onlyTheChromiumEngineDrawsTheTintAroundImages  9ae380d1c9b1
 #1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::picksAlreadyThereStay  dc01c6823bda
 #1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::pinningTakesEveryPickInOrder  ee3679797c70
@@ -2329,6 +2329,8 @@
 #1067  Tests/Scenarios/sidebar-option-drag-copy.scenario  235a2d5bda8b
 #1067  Tests/StoreTests.swift::optionDragCopiesTab  cf6bfa718b9c
 #1067  Tests/TidyTitlesServiceTests.swift::optionDropCopiesTab  3ced10e12f2c
+#1070  Tests/Scenarios/sidebar-row-click-behind-setting.scenario  fa0bc2dd2d75
+#1070  Tests/Scenarios/sidebar-row-click-behind.scenario  2c74e391c788
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

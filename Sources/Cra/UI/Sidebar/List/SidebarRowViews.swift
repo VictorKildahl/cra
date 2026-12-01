@@ -816,6 +816,21 @@ class SidebarRowView: NSView {
     /// A row that acts on the press does so here and returns true; the release then does nothing.
     func pressDown(_ event: NSEvent, at point: NSPoint) -> Bool { false }
 
+    /// A tab in the floating panel receives the click while Cra is still behind the other app.
+    /// Bring its browser forward and apply the same first-click rule as a docked tab (#1070).
+    private func takesSidebarClick(_ event: NSEvent) -> Bool {
+        let activatingClick: Bool
+        if !NSApp.isActive, pressRow == .tab || pressRow == .split,
+           let panel = window as? FloatingSidebarPanel, let browser = panel.parent, !TestGesture.posted(event) {
+            NSApp.activate()
+            browser.makeKeyAndOrderFront(nil)
+            activatingClick = true
+        } else {
+            activatingClick = PageFirstClickPatch.broughtCraForward(event)
+        }
+        return PageFirstClick.sidebarRowTakesClick(broughtCraForward: activatingClick, switchFromBehind: switchesFromBehind)
+    }
+
     // Clicks act on release (SwiftUI's tap), a tab's switch on the press (pressDown); a press that
     // moves 3 pt starts the row's drag.
     override func mouseDown(with event: NSEvent) {
@@ -824,9 +839,7 @@ class SidebarRowView: NSView {
         // The click that brought Cra forward from behind another app only does that, as Arc's does (#1015). macOS made
         // Cra active before or after handing it over, so it switched the tab on most such clicks and not on others.
         // Settings ▸ Tabs ▸ "Switch tabs from behind other apps" opens the row on that click too.
-        if event.type == .leftMouseDown,
-           !PageFirstClick.sidebarRowTakesClick(broughtCraForward: PageFirstClickPatch.broughtCraForward(event),
-                                                switchFromBehind: switchesFromBehind) {
+        if event.type == .leftMouseDown, !takesSidebarClick(event) {
             press = nil
             return
         }
