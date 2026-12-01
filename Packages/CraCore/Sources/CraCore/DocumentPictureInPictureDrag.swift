@@ -37,6 +37,6 @@ public struct DocumentPictureInPictureDrag: Equatable, Sendable {
     /// floating, top-level (Chromium's bubbles and menus are child windows) and not the video
     /// Picture in Picture window Cra dresses as Arc's.
     public static func isDocumentWindow(className: String, floating: Bool, hasParent: Bool, isVideo: Bool) -> Bool {
-        className.hasPrefix("NativeWidgetMac") && floating && !hasParent && !isVideo
+        PictureInPictureWindow.isChromiums(className: className, floating: floating, hasParent: hasParent) && !isVideo
     }
 }

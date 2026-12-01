@@ -85,7 +85,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 else: self.wfile.write(delayed_body if delayed_body else b'Cra authenticated sample\n')
             except (BrokenPipeError, ConnectionResetError): pass
             return
-        page = {'/shadow-upload': 'shadow-upload.html', '/upload-frame': 'upload-frame.html', '/upload-components.js': 'upload-components.js'}.get(self.path, 'transfers.html')
+        page = {'/clearing-upload': 'clearing-upload.html', '/shadow-upload': 'shadow-upload.html', '/upload-frame': 'upload-frame.html', '/upload-components.js': 'upload-components.js'}.get(self.path, 'transfers.html')
         self.send_response(200)
         self.send_header('Content-Type', 'text/javascript' if page.endswith('.js') else 'text/html; charset=utf-8')
         if self.path == '/normal': self.send_header('Set-Cookie', 'mcp_fixture=session; Path=/; HttpOnly; SameSite=Strict')
@@ -242,6 +242,24 @@ try:
     check('HTML drag delivered trusted drop and payload',result['kind']=='html' and result['trustedEvents']['drop']>0 and js(client,agent,'document.querySelector("#drag-result").textContent')=='cra-native-card')
     result=value(client.tool('page_drag',{'tabId':agent,'selector':'#pointer-source','targetSelector':'#pointer-target'}))
     check('pointer drag with native pointer capture',result['kind']=='pointer' and js(client,agent,'document.querySelector("#pointer-result").textContent').startswith('Released '))
+    # A path drag strokes through screenshot points (here CSS pixels: the windowless viewport is 1280 wide).
+    check('screenshot before a path drag',client.tool('page_screenshot',{'tabId':agent})['result']['content'][0]['type']=='image')
+    ends=js(client,agent,'["#pointer-source","#pointer-target"].map(s=>(r=>[r.x+r.width/2,r.y+r.height/2])(document.querySelector(s).getBoundingClientRect()))')
+    before=len(js(client,agent,'transferEvents'))
+    stroke=[{'x':ends[0][0]+(ends[1][0]-ends[0][0])*i/8,'y':ends[0][1]} for i in range(9)]
+    result=value(client.tool('page_drag',{'tabId':agent,'path':stroke}))
+    moves=[e for e in js(client,agent,'transferEvents')[before:] if e['type']=='pointermove' and e['target']=='pointer-source']
+    released=js(client,agent,'document.querySelector("#pointer-result").textContent')
+    check('path drag strokes through every point and releases at the last',result['kind']=='path' and result['points']==9 and len(moves)>=8
+          and all(e['trusted'] for e in moves) and released=='Released '+str(round(ends[1][0]-ends[0][0]))+'px')
+    box=js(client,agent,'(r=>[r.x+r.width/2,r.y+r.height/2])(document.querySelector("#drag-source").getBoundingClientRect())')
+    drops=len([e for e in js(client,agent,'transferEvents') if e['type']=='drop'])
+    fail('path drag on an HTML draggable is refused, not left mid-drag',client.tool('page_drag',{'tabId':agent,'path':[{'x':box[0],'y':box[1]},{'x':box[0]+60,'y':box[1]},{'x':box[0]+120,'y':box[1]}]}))
+    # A two-point path's only move can start the HTML drag, its notification arriving after the move.
+    fail('two-point path drag on an HTML draggable is refused',client.tool('page_drag',{'tabId':agent,'path':[{'x':box[0],'y':box[1]},{'x':box[0]+120,'y':box[1]}]}))
+    check('refused path drag dropped nothing',len([e for e in js(client,agent,'transferEvents') if e['type']=='drop'])==drops)
+    fail('path point outside the viewport refused',client.tool('page_drag',{'tabId':agent,'path':[{'x':10,'y':10},{'x':10,'y':5000}]}))
+    fail('path with a selector refused',client.tool('page_drag',{'tabId':agent,'selector':'#pointer-source','path':stroke}))
     fail('ambiguous drag source refused',client.tool('page_drag',{'tabId':agent,'selector':'.card','targetSelector':'#drop-target'}))
     fail('absent drop target refused',client.tool('page_drag',{'tabId':agent,'selector':'#drag-source','targetSelector':'#absent'}))
     files=[folder/'sample.txt',folder/'other.txt']
@@ -306,7 +324,8 @@ try:
     # A label has no ref of its own (only its text row): point at it in a screenshot instead.
     shot=json.loads(client.tool('page_screenshot',{'tabId':shadow})['result']['content'][1]['text'])
     box=js(client,shadow,'(r=>[r.x+r.width/2,r.y+r.height/2])(document.querySelector("#banner").shadowRoot.querySelector("label").getBoundingClientRect())')
-    check('screenshot pixels are CSS pixels here',shot['width']==1280)
+    check('screenshot pixels are CSS pixels here','(CSS pixels)' in shot['coordinates']
+          and [shot['width'],shot['height']]==js(client,shadow,'[document.documentElement.clientWidth,document.documentElement.clientHeight]'))
     value(client.tool('page_upload',{'tabId':shadow,'x':box[0],'y':box[1],'paths':[str(files[0])]}))
     check('label in a shadow root, by x/y, selects its own control of two',shown('#banner-result')=='trusted sample.txt'
           and js(client,shadow,'document.querySelector("#banner").shadowRoot.querySelector("#banner-extra").files.length')==0)
@@ -322,6 +341,15 @@ try:
     check('the frame is on screen',js(client,shadow,'document.querySelector("#frame").getBoundingClientRect().bottom')<800)
     fail('x/y over a frame refused',client.tool('page_upload',{'tabId':shadow,'x':box[0],'y':js(client,shadow,'(r=>r.y+20)(document.querySelector("#frame").getBoundingClientRect())'),'paths':[str(files[0])]}))
     value(client.tool('tab_close',{'tabId':shadow}))
+    clearing=value(client.tool('tab_open',{'url':url+'/clearing-upload','windowless':True}))['tabId'];ready(client,clearing)
+    result=value(client.tool('page_upload',{'tabId':clearing,'selector':'#clearing-upload','paths':[str(f) for f in files]}))
+    check('upload into an input the page clears after reading it reports success',result['status']=='completed'
+          and len(result['files'])==2 and [f['name'] for f in result['files']]==['sample.txt','other.txt']
+          and result['trustedEvents']['change']>0)
+    check('the page received both files from a trusted change',js(client,clearing,'document.querySelector("#clearing-result").textContent')=='trusted 2 sample.txt,other.txt'
+          and js(client,clearing,'document.querySelector("#clearing-upload").files.length')==0)
+    fail('upload whose change event never reaches Cra is still reported as a failure',client.tool('page_upload',{'tabId':clearing,'selector':'#silent-upload','paths':[str(files[0])]}))
+    value(client.tool('tab_close',{'tabId':clearing}))
     link=folder/'symlink.txt';link.symlink_to(files[0])
     fail('upload symlink refused',client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':[str(link)]}))
     fail('upload directory refused',client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':[str(folder)]}))
@@ -336,7 +364,7 @@ try:
     check('download follows redirect and shares HttpOnly session',done['status']=='completed' and all('mcp_fixture=session' in c for c in download_cookies))
     output=Path(done['path'])
     check('download content exact',output.read_bytes()==b'Cra authenticated sample\n')
-    check('download filename cannot escape private directory',output.name=='download' and output.is_relative_to(profile/'mcp-transfers'))
+    check('download filename cannot escape private directory',output.name=='download' and output.resolve().is_relative_to((profile/'mcp-transfers').resolve()))
     check('download file and folder are private',output.stat().st_mode&0o777==0o600 and output.parent.stat().st_mode&0o777==0o700)
     fail('foreign download ID refused',client.tool('download_status',{'tabId':agent,'downloadId':'00000000-0000-0000-0000-000000000000'}))
     slow=value(client.tool('page_download',{'tabId':agent,'url':url+'/download/slow'}))
@@ -357,8 +385,11 @@ try:
     root=value(client.tool('page_download',{'tabId':agent,'url':url}))
     root=terminal(client,agent,root['downloadId'])
     check('origin-only download URL canonicalization',root['status']=='completed')
-    value(client.tool('page_click',{'tabId':agent,'selector':'#alert'}))
-    check('agent JavaScript dialog suppressed without blocking',js(client,agent,'document.querySelector("#dialog-result").textContent')=='Alert dismissed')
+    # A windowless page's dialog waits for the agent, as in any tab (docs/mcp.md): the click says so, page_dialog answers.
+    opened=value(client.tool('page_click',{'tabId':agent,'selector':'#alert'}))
+    check('agent JavaScript dialog reported by the click that opened it',opened.get('status')=='dialog_opened' and opened.get('dialog',{}).get('message')=='Synthetic agent dialog')
+    value(client.tool('page_dialog',{'tabId':agent,'action':'accept'}))
+    check('agent JavaScript dialog answered with page_dialog',eventually(lambda:js(client,agent,'document.querySelector("#dialog-result").textContent')=='Alert dismissed'))
     value(client.tool('page_click',{'tabId':agent,'selector':'#upload'}))
     check('native file chooser cancelled in agent tab',bool(client.call('ping').get('result')=={}))
     check('notification permission initially unset',js(client,normal,'Notification.permission')=='default')

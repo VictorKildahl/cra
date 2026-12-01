@@ -1,0 +1,19 @@
+# Library ▸ Downloads names a finished file by its kind and the site it came from, as Arc's Library does
+# ("Movie from pixabay.com" for a video served from cdn.pixabay.com). Cra wrote how long ago it finished,
+# which read "in 0 seconds" as it did (GitHub #898). Here a page on www.example.com sends a zip from
+# cdn.example.com (both the fixture server): the row reads "Zip Archive from example.com", from the
+# addresses Chromium leaves on the file (kMDItemWhereFroms), as Arc reads them.
+# promise: #898
+home
+port 47142
+arg --host-resolver-rules=MAP www.example.com 127.0.0.1, MAP cdn.example.com 127.0.0.1
+# Plain http from a named host would wait for Chrome's insecure-download prompt; these two count as secure.
+arg --unsafely-treat-insecure-origin-as-secure=http://www.example.com:47142,http://cdn.example.com:47142
+budget rss=600 stalls50=5
+cra://open?url=http://www.example.com:47142/page.html?n=from
+expect-log loaded www\.example\.com
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='http://cdn.example.com:47142/pack.zip';'going'","userGesture":true}
+expect-log Download finished from a http: address
+wait 1
+cra://debug?libraryDownloads=one
+expect-log library downloads one: pack\.zip: Zip Archive from example\.com$

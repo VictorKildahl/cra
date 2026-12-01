@@ -38,4 +38,53 @@ struct LittleWindowTargetTests {
         t.forget { $0 != random }
         #expect(t.space(lastUsed: personal) == personal)
     }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1007"))
+    func aRememberedSpaceIsAutomaticUntilPickedOrDeleted() {
+        var target = LittleWindowTarget(remembered: work)
+        #expect(target.picked == nil)
+        #expect(target.space(lastUsed: personal) == work)
+
+        var deleted = target
+        deleted.forget { $0 != work }
+        #expect(deleted.space(lastUsed: personal) == personal)
+
+        target.pick(random)
+        #expect(target.space(lastUsed: personal) == random)
+        target.forget { $0 != random }
+        #expect(target.space(lastUsed: personal) == personal)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1007"), arguments: [false, true])
+    func playingVideoYieldsToTheFrontmostWindowOnItsProfile(defaultProfile: Bool) {
+        let profile = defaultProfile ? nil : UUID()
+        let watching = UUID(), front = UUID(), back = UUID()
+        let windows: [(id: UUID, profile: UUID?, hasPlayingVideo: Bool)] = [
+            (UUID(), UUID(), false), (watching, profile, true), (UUID(), profile, true),
+            (front, profile, false), (back, profile, false)
+        ]
+        #expect(LittleWindowTarget.alternativeWindow(lastUsed: watching, profile: profile, windows: windows) == front)
+        #expect(LittleWindowTarget.alternativeWindow(lastUsed: back, profile: profile, windows: windows) == nil)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1007"))
+    func videoStaysWhenOtherWindowsArePlayingOrOnAnotherProfile() {
+        let watching = UUID()
+        let windows: [(id: UUID, profile: UUID?, hasPlayingVideo: Bool)] = [
+            (watching, nil, true), (UUID(), nil, true), (UUID(), UUID(), false)
+        ]
+        #expect(LittleWindowTarget.alternativeWindow(lastUsed: watching, profile: nil, windows: windows) == nil)
+        #expect(LittleWindowTarget.alternativeWindow(lastUsed: watching, profile: nil, windows: [windows[0]]) == nil)
+        #expect(LittleWindowTarget.alternativeWindow(lastUsed: UUID(), profile: nil, windows: windows) == nil)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1007"))
+    func anOpenLittleWindowKeepsItsProfileWhenAnotherWindowTakesFocus() {
+        let watching = UUID(), destination = UUID(), pageProfile = UUID()
+        let windows: [(id: UUID, profile: UUID?, hasPlayingVideo: Bool)] = [
+            (watching, nil, true), (UUID(), nil, false), (destination, pageProfile, false)
+        ]
+        #expect(LittleWindowTarget.alternativeWindow(lastUsed: watching, profile: pageProfile, windows: windows) == destination)
+        #expect(LittleWindowTarget.alternativeWindow(lastUsed: watching, profile: UUID(), windows: windows) == nil)
+    }
 }

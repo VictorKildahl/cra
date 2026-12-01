@@ -1,0 +1,12 @@
+# The bundled RSS Feed live folder (#874) loads in the app next to GitHub, GitLab, Jira and Azure DevOps: its
+# plug-in describes itself in the sandboxed host (its Fetch Interval, Item Limit and Time Range menus pass the
+# manifest checks), its icon resolves, and "New RSS Live Folder" is a command the bar finds. How the plug-in
+# reads RSS 2.0, RDF and Atom, finds a site's feed and fails on a cut-off one is LiveFolderProviderTests.rssFeed.
+budget rss=900
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+wait 2
+cra://commandbar?query=new rss
+wait 1
+cra://debug?commandBarRows=rss
+expect-log Cra command bar rows rss: open=1 .*New RSS Live Folder

@@ -1,0 +1,13 @@
+# promise: #947
+# A click on a page in a Cra window behind another app's only brings Cra forward; the page hears nothing, as in Arc
+# 1.174.3: measured 30 Nov with Finder in front, one click on a link in an Arc page brought Arc forward with no
+# pointerdown, mousedown, mouseup or click on the page and no navigation; the next click opened the link. (A 29 Nov
+# measurement that said otherwise was wrong.) Cra's page view said it takes that first click (acceptsFirstMouse), because
+# Chromium's does while DevTools is attached, so a click meant to bring Cra forward pressed links. This copy runs in the
+# background, so Cra isn't the active app here, as when another app is in front.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=first-click
+expect-log GET /page\.html\?n=first-click
+wait 1
+cra://debug?pageFirstMouse=947
+expect-log page first mouse 947: 0

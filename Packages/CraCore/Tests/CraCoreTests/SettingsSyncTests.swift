@@ -53,6 +53,39 @@ struct SettingsSyncTests {
         #expect(!SettingsSync.shouldApply(remote: other, lastApplied: nil, deviceID: "old-mac"))
     }
 
+    /// Two macOS users on one MacBook, each with its own Cra and the same synced folder (Discord #help, 30 Nov): the
+    /// hardware alone named both, so each took the other's bundle for its own, never applied it and wrote over it, and
+    /// OneDrive kept "settings 2.json" and "sidebar 2.json". The user is part of the ID; the hardware's seed is unchanged.
+    @Test func twoUsersOfOneMacAreTwoMacs() {
+        let hw = "6B29FC40-CA47-1067-B31D-00DD010662DA"
+        #expect(SettingsSync.deviceSeed(hardwareUUID: hw, user: 501) != SettingsSync.deviceSeed(hardwareUUID: hw, user: 502))
+        #expect(SettingsSync.deviceSeed(hardwareUUID: hw, user: 501) == SettingsSync.deviceSeed(hardwareUUID: hw, user: 501))
+        #expect(SettingsSync.legacyDeviceSeed(hardwareUUID: hw) == "cra-sync:\(hw)", "what a bundle from an older Cra names")
+        var work = manifest("MacBook Pro")
+        work.deviceID = "id-work"
+        #expect(!SettingsSync.isOwn(work, deviceID: "id-personal", legacyDeviceID: "id-mbp", lastWritten: nil))
+        #expect(SettingsSync.isOwn(work, deviceID: "id-work", legacyDeviceID: "id-mbp", lastWritten: nil))
+    }
+
+    /// After the update a Mac's last bundle in the folder still names the hardware alone: the very bundle it wrote last is
+    /// its own, any other under that ID is the other macOS user's from before, and is applied like another Mac's.
+    @Test func aBundleUnderTheHardwareIDIsOwnOnlyWhenWrittenLastHere() {
+        var mine = manifest("MacBook Pro", at: 4)
+        mine.deviceID = "id-mbp"
+        mine.id = UUID()
+        #expect(SettingsSync.isOwn(mine, deviceID: "id-personal", legacyDeviceID: "id-mbp", lastWritten: mine))
+        var theirs = mine
+        theirs.id = UUID()
+        theirs.writtenAt = mine.writtenAt.addingTimeInterval(5)
+        #expect(!SettingsSync.isOwn(theirs, deviceID: "id-personal", legacyDeviceID: "id-mbp", lastWritten: mine))
+        #expect(!SettingsSync.isOwn(mine, deviceID: "id-personal", legacyDeviceID: "id-mbp", lastWritten: nil))
+        #expect(!SettingsSync.isOwn(mine, deviceID: "id-personal", legacyDeviceID: nil, lastWritten: mine))
+        var applied = mine
+        applied.deviceID = "id-studio"
+        #expect(!SettingsSync.isOwn(mine, deviceID: "id-personal", legacyDeviceID: "id-mbp", lastWritten: applied),
+                "a bundle applied from elsewhere vouches for nothing")
+    }
+
 
     /// A Blank Window is one Mac's window (Arc's "This Window"): its space and tabs stay there.
     @Test func aBlankWindowsSidebarIsNotSynced() {

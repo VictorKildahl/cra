@@ -1,7 +1,7 @@
 import Foundation
 
 /// The iPhone app's icons: the Mac app's, in its order (Settings ▸ Icon, AppIconManager.presets): Segments, Arc's
-/// own icon set redrawn around Cra's C by Provok (brand/arc-icons), then Cra's earlier alternates.
+/// own icon set redrawn around Cra's C by Provok (brand/arc-icons) with Gilad's Original, then Cra's earlier alternates.
 public enum MobileAppIcon: String, CaseIterable, Identifiable {
     // Cra's own four first: the sheet is one row that scrolls sideways, and the icons onboarding offered stay in
     // reach without scrolling. Arc's set follows in the Mac's order.

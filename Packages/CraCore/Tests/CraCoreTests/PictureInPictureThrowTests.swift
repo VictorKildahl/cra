@@ -197,3 +197,43 @@ struct PictureInPictureThrowTests {
         #expect(p.y >= 10 && p.y <= 600)
     }
 }
+
+/// Let go with the fingers still, the window stays where they left it; only a flick throws it into a
+/// corner, as in Arc 1.174.3 (#886).
+struct PictureInPictureLiftTests {
+    private let visible = CGRect(x: 0, y: 0, width: 1728, height: 1084)
+    private let size = CGSize(width: 509, height: 286)
+
+    /// Arc's window moved to the middle of the screen and let go stayed there (210, 701 from the top left).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/886"))
+    func aWindowLetGoMidScreenStaysThere() {
+        let aim = CGRect(x: 210, y: 97, width: 509, height: 286)
+        #expect(PictureInPictureThrow.rest(aim, size: size, visible: visible, margin: 10) == aim)
+    }
+
+    /// Pushed past the screen's edges, it rests 10 pt inside them, as Arc's stopped at 1209 on a
+    /// 1728 pt screen and 10 pt under the menu bar.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/886"))
+    func aWindowLetGoPastTheEdgeRestsInside() {
+        let past = CGRect(x: 1500, y: 950, width: 509, height: 286)
+        #expect(PictureInPictureThrow.rest(past, size: size, visible: visible, margin: 10) == CGRect(x: 1209, y: 788, width: 509, height: 286))
+        let below = CGRect(x: -80, y: -40, width: 509, height: 286)
+        #expect(PictureInPictureThrow.rest(below, size: size, visible: visible, margin: 10) == CGRect(x: 10, y: 10, width: 509, height: 286))
+    }
+
+    /// Onto another display a window takes that display's share of its width; it rests around the same centre.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/886"))
+    func aResizedWindowKeepsItsCentre() {
+        let aim = CGRect(x: 600, y: 400, width: 509, height: 286)
+        let r = PictureInPictureThrow.rest(aim, size: CGSize(width: 400, height: 225), visible: visible, margin: 10)
+        #expect(r == CGRect(x: 655, y: 431, width: 400, height: 225))
+    }
+
+    /// The trackpad's momentum right after the lift is a flick; momentum long after it is something else.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/886"))
+    func onlyMomentumRightAfterTheLiftIsAFlick() {
+        #expect(PictureInPictureThrow.isFlick(momentumAt: 10.008, liftedAt: 10))
+        #expect(!PictureInPictureThrow.isFlick(momentumAt: 10.5, liftedAt: 10))
+        #expect(!PictureInPictureThrow.isFlick(momentumAt: 9.9, liftedAt: 10))
+    }
+}

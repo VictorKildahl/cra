@@ -1,0 +1,41 @@
+# promise: #907
+# A ⇧-clicked link in an incognito window opens a Peek over it, as in Arc and as in a normal window. Cra used to take no
+# Peek there. The Peek's page is on the incognito window's off-the-record session (it sees the cookie the incognito page
+# set) and keeps nothing: no history entry,
+# and Expand makes it a tab of that incognito window, never of a normal one. Cra's log names an incognito page
+# "(incognito)", so no "loaded 127.0.0.1" may appear.
+budget rss=1200 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+# cra://open always picks a normal window: the address goes into the new incognito window's command bar.
+cra://action/newIncognitoWindow
+wait 3
+cra://commandbar?query=${PAGE}%3Fn%3Dprivate
+wait 1
+cra://debug?commandBarReturn=private
+expect-log command bar return private: pressed
+expect-log GET /page\.html\?n=private
+expect-log loaded \(incognito\) \(HTTP 200\)
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='private=1';const a=document.createElement('a');a.href=location.origin+'/page.html?n=peeked';a.textContent='shift me';a.style='position:fixed;left:0;top:0;width:300px;height:300px;display:block;z-index:99999';document.body.appendChild(a);'link ready'"}
+expect-log link ready
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":50,"y":50,"button":"left","buttons":1,"clickCount":1,"modifiers":8}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":50,"y":50,"button":"left","buttons":0,"clickCount":1,"modifiers":8}
+expect-log GET /page\.html\?n=peeked
+wait 3
+cra://debug?peeks=open
+expect-log Cra peeks open: shown \S+\?n=peeked
+reject-log stray page from incognito
+cra://debug?historyHas=peeked
+expect-log history has peeked: 0$
+# Expand: the page stays in the incognito window.
+cra://debug?peekExpand=plain
+expect-log peek expand plain: selected=\S+\?n=peeked
+wait 2
+cra://debug?selectedTab=expanded
+expect-log selected tab expanded: \S+\?n=peeked in an incognito window$
+# The page sees the cookie the incognito page set before the click: it is on that window's off-the-record session.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'cookie after expand: ['+document.cookie+']'"}
+expect-log cookie after expand: \[private=1\]
+cra://debug?historyHas=peeked
+reject-log history has peeked: [1-9]
+reject-log loaded 127\.0\.0\.1

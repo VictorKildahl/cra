@@ -18,7 +18,10 @@ enum PolicyTests {
     static func main() throws {
         extensionLaunch()
         devToolsToggle()
+        sidebarWheel()
+        sidebarShiftWheel()
         featureFlags()
+        try mediaFolderScan()
         liveScheduler()
         try webHandoff()
         try defaultBrowserPicker()
@@ -26,6 +29,48 @@ enum PolicyTests {
         try iPhoneDefaultBrowser()
         try iPhoneWebContentLoadsHTTP()
         print("Policies: \(checks) checks passed")
+    }
+
+    // promise: #746
+    private static func sidebarWheel() {
+        func event(_ unit: CGScrollEventUnit, x: Int32, y: Int32 = 0, phase: NSEvent.Phase = [],
+                   momentum: Int64 = 0) -> NSEvent {
+            let wheel = CGEvent(scrollWheelEvent2Source: nil, units: unit, wheelCount: 2, wheel1: y, wheel2: x, wheel3: 0)!
+            wheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            wheel.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+            return NSEvent(cgEvent: wheel)!
+        }
+
+        var wheel = WheelSpaceSwitch()
+        // Smoothing divides a side-wheel flick into small, phase-less pixel events.
+        let flick = event(.pixel, x: -5)
+        let steps = (0..<3).compactMap { frame in
+            flick.sidebarWheelLines.map { wheel.step(dx: $0, inverted: false, at: 1 + Double(frame) * 0.01) }
+        }
+        expect(steps == [0, 0, 1], "a smoothed sideways flick accumulates in lines and switches one space")
+        expect(event(.line, x: 2).sidebarWheelLines == 2, "a line wheel keeps its distance and direction")
+        expect(event(.pixel, x: 0, y: 5).sidebarWheelLines == nil, "vertical smoothing scrolls the list")
+        expect(event(.pixel, x: 5, phase: .changed).sidebarWheelLines == nil, "the trackpad swipe owns its phases")
+        expect(event(.pixel, x: 5, momentum: 1).sidebarWheelLines == nil, "momentum cannot start a wheel switch")
+    }
+
+    // promise: #925
+    private static func sidebarShiftWheel() {
+        // Recent macOS versions turn a synthetic Shift wheel sideways before delivery.
+        // Model the line event reported on macOS 15, where the vertical delta was left intact.
+        final class VerticalWheel: NSEvent {
+            var shift = false
+            override var hasPreciseScrollingDeltas: Bool { false }
+            override var scrollingDeltaX: CGFloat { 0 }
+            override var scrollingDeltaY: CGFloat { -2 }
+            override var modifierFlags: NSEvent.ModifierFlags { shift ? .shift : [] }
+            override var phase: NSEvent.Phase { [] }
+            override var momentumPhase: NSEvent.Phase { [] }
+        }
+        let wheel = VerticalWheel()
+        expect(wheel.sidebarWheelLines == nil, "a plain vertical wheel scrolls the list")
+        wheel.shift = true
+        expect(wheel.sidebarWheelLines == -2, "Shift pages even when the wheel stays vertical")
     }
 
     @MainActor
@@ -240,6 +285,58 @@ enum PolicyTests {
         expect(FeatureFlags(parsing: "").sidebarSlide == .live, "the sidebar's slide resizes the page live by default (Arc's)")
         expect(FeatureFlags(parsing: "sidebarSlide=frozen&backdrop=material").sidebarSlide == .frozen, "CRA_FLAGS picks the frozen slide")
         expect(FeatureFlags(parsing: "sidebarSlide=fast").sidebarSlide == .live, "an unknown slide keeps the default")
+    }
+
+    /// Library ▸ Media's walk of a folder (MediaFolderScan): a search finds a picture older than the newest 500, a
+    /// hidden one makes room for the next, and only the top level's pictures and videos count. A search in a Downloads
+    /// folder of thousands of pictures found only what was among its newest 500 (30 Nov 2026).
+    private static func mediaFolderScan() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-media-scan-\(UUID().uuidString)")
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir.appendingPathComponent("inner"), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        func file(_ name: String, minutesAgo: Int) throws -> String {
+            let url = dir.appendingPathComponent(name)
+            try Data().write(to: url)
+            try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000 - Double(minutesAgo) * 60)], ofItemAtPath: url.path)
+            return url.path
+        }
+        for i in 0..<600 { _ = try file(String(format: "shot-%04d.png", i), minutesAgo: i) }
+        _ = try file("old-receipt.png", minutesAgo: 10_000)
+        _ = try file("notes.txt", minutesAgo: 0)
+        _ = try file(".hidden.png", minutesAgo: 0)
+        _ = try file("inner/deep.png", minutesAgo: 0)
+        try fm.createDirectory(at: dir.appendingPathComponent("folder.png"), withIntermediateDirectories: true)
+        var flagged = URL(fileURLWithPath: try file("flagged.png", minutesAgo: 0))
+        var values = URLResourceValues(); values.isHidden = true
+        try flagged.setResourceValues(values)
+        try fm.createSymbolicLink(atPath: dir.appendingPathComponent("link.png").path, withDestinationPath: dir.appendingPathComponent("shot-0000.png").path)
+
+        let all = MediaFolderScan.newest(in: [dir], query: "")
+        expect(all.count == 500 && all.first?.path.hasSuffix("shot-0000.png") == true && all.last?.path.hasSuffix("shot-0499.png") == true,
+               "the Media page holds the folder's newest 500 pictures, newest first")
+        expect(!all.contains { $0.path.hasSuffix("deep.png") || $0.path.hasSuffix(".hidden.png") || $0.path.hasSuffix("folder.png") || $0.name == "flagged.png" || $0.name == "link.png" },
+               "only the top level's visible files are read: no dot file, file flagged hidden, folder or link")
+        // FileManager listed a folder by its real path (/var's files under /private/var); the hidden are remembered by
+        // those paths. Read through a link to the folder, wherever the temporary folder is (Greptile on #1030: a
+        // "/private/" prefix held only for a temporary folder under /var).
+        let link = dir.deletingLastPathComponent().appendingPathComponent(dir.lastPathComponent + "-link")
+        try fm.createSymbolicLink(atPath: link.path, withDestinationPath: dir.path)
+        defer { try? fm.removeItem(at: link) }
+        let resolved = realpath(dir.path, nil)
+        let real = resolved.map { String(cString: $0) + "/" } ?? "?"
+        free(resolved)
+        let viaLink = MediaFolderScan.newest(in: [link], query: "")
+        expect(viaLink.count == 500 && viaLink.allSatisfy { $0.path.hasPrefix(real) } && all.allSatisfy { $0.path.hasPrefix(real) },
+               "paths are the real ones, as FileManager gave them")
+        expect(MediaFolderScan.newest(in: [dir], query: "receipt").map(\.name) == ["old-receipt.png"],
+               "a search finds a picture older than the newest 500")
+        expect(MediaFolderScan.newest(in: [dir], query: "shot-0599").count == 1, "a search finds the oldest shot")
+        let hiding = MediaFolderScan.newest(in: [dir], query: "", hidden: [all[0].path])
+        expect(hiding.count == 500 && hiding.last?.path.hasSuffix("shot-0500.png") == true && hiding.first?.path != all[0].path,
+               "a hidden picture makes room for the next")
+        expect(MediaFolderScan.newest(in: [dir, dir], query: "").count == 500 && Set(MediaFolderScan.newest(in: [dir, dir], query: "").map(\.path)).count == 500,
+               "a folder ticked twice (Screenshots is the Desktop) lists each file once")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

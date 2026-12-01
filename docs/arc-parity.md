@@ -117,9 +117,34 @@ Privacy and Extensions follow Advanced. Tabs, Plugins and Performance have no ta
 | Profiles | "New documents" app (GitHub #375); Search engine, Archive tabs after and Download location are on each profile's card (the engine and the archive time are one setting for all profiles); Privacy, Passwords, Credit Cards, Notifications and Clear Browsing Data done. Every profile can be renamed, Default too (GitHub #666), and Chromium calls it the same: Arc keeps its names in Local State's profile list (`profile.info_cache`), Cra writes each loaded profile's `profile.name` pref, which Chromium copies there (ChromiumProfileNames) |
 | Max | "Automatically enable future Arc Max features" has nothing to enable yet |
 | Shortcuts | (The choice per shortcut of Cra or the website done, GitHub #374: Arc's pop-up and lines with Cra for Arc, saved as `priority` on the action's chords in keybindings.json. Each action starts where Cra had it: the formerly reserved ones Prefer Cra, the rest Prefer Websites, not Arc's own per-action defaults. The menu's order, Prefer Cra / Use Both / Prefer Websites, is Arc's `priority` declaration order from the binary, not seen in Arc's open menu. Use Both: a press the page doesn't hand back within 0.5 s counts as kept, Cra shows "Press ⌘W again to Close Tab" with Arc's "Edit the shortcut" and takes the next press while the toast shows; Arc's toast text is built in code, so that sentence is inferred from its comment "<do something> again to <do action>". A page never keeps Quit, Hide, Hide Others or Minimize (Arc measured for ⌘Q and ⌘M), and keeps ⌃⌘F only to enter full screen, as in Arc (GitHub #480, PR #485)) |
-| Links | ("Open Little Arc when clicking on links with ⌥⌘ held" done, GitHub #373, as "⌥⌘-click opens a Little Window". *Deviation, pending Victor:* off by default where Arc's is on, because since 0.1.38 a ⌘⌥-click opens Split View (#298, Chromium 156's split view click) and the switch takes that click over. The click itself isn't measured in Arc; see `LittleWindowTrigger`); Archive Little Windows after done. Cra's own, not in Arc: "⌘-click Expand opens in the tab" (GitHub #380, off by default as Victor asked, 12 Nov 2026), a ⌘-click on a Peek's Expand loads the page in the tab the Peek came from (`PeekExpand`); Split View's "Middle-click a link in a split to add a pane" and "More than four panes in a split" (GitHub #498, both off by default as Victor asked, 18 Nov 2026; `LinkSplitClick.middleClickAddsPane`, `SplitPaneLimit`) |
+| Links | ("Open Little Arc when clicking on links with ⌥⌘ held" done, GitHub #373, as "⌥⌘-click opens a Little Window". *Deviation, pending Victor:* off by default where Arc's is on, because since 0.1.38 a ⌘⌥-click opens Split View (#298, Chromium 156's split view click) and the switch takes that click over. The click itself isn't measured in Arc; see `LittleWindowTrigger`); Archive Little Windows after done. Cra's own, not in Arc: "⌘-click Expand opens in the tab" (GitHub #380, off by default as Victor asked, 12 Nov 2026), a ⌘-click on a Peek's Expand loads the page in the tab the Peek came from (`PeekExpand`); Split View's "Middle-click a link in a split to add a pane" and "More than four panes in a split" (GitHub #498, both off by default as Victor asked, 18 Nov 2026; `LinkSplitClick.middleClickAddsPane`, `SplitPaneLimit`); "Open background tabs below the current tab" (GitHub #532): with it on, a link opened behind the page (⌘-click, middle click) goes right below it, after the tabs the page opened before (`LinkTabPlacement`), as Arc does. Arc has no such setting: Arc 1.176.0 measured 29 Nov 2026 (PR #953), three ⌘-clicks on a Today tab opened below it in click order. *Deviation, Victor's call (18 and 30 Nov 2026):* off by default, so these tabs go where new tabs go until the user turns it on; both paths read the setting each click (BrowserManager harness `backgroundTabsBelowCurrentCase`) |
 | Advanced | Shared Quotes (arc.net); "Show full URL when Toolbar is enabled", "More Settings…" and "Reset Translated-site Prompts" done (GitHub #373); Export Data (Arc's Markdown of every space and tab) isn't in Cra |
 | Icon | Cra has its own icon picker. The pick shows in the Dock (and the Dock tile plug-in after Cra quits). Unlike Arc's AppIconApplier it never goes on the app itself, so Finder, /Applications and Launchpad keep Cra's own: Finder's custom icon on the bundle breaks the app's signature (GitHub #724; 0.1.54 and 0.1.55 did it as Arc does; AppIconBundle, scenario app-icon-signature) |
+
+Cra's own, not in Arc (GitHub #999, after Dia 1.58.1's "⌘-clicking links creates tab groups", Victor 30 Nov 2026):
+Settings ▸ Links ▸ "Group links you ⌘-click", off by default. A link ⌘-clicked (or middle-clicked) in a loose Today tab
+makes an open folder "Group N" in that tab's place with the tab and then the link's in it; further links from a tab in
+it go to its end. Down to one tab it goes away and that tab is back in its place; renamed, it stays. Unlike other
+folders it lives in Today, as Dia's do (`LinkGroupFolder`, `SidebarItem.linkGroup`, scenario link-group-command-click).
+
+Cra's own, not in Arc (GitHub #1015, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Switch tabs from behind other apps", off by
+default, lets the click on a sidebar row that brings Cra forward from behind another app open that row too, every time
+(the row takes the first mouse, `PageFirstClick.sidebarRowTakesClick`). Off, Cra does what Arc 1.174.3 does: that click
+only brings Cra forward and the next one switches (scenarios sidebar-row-click-behind and -setting).
+
+Cra's own, not in Arc (GitHub #971, after Dia, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Open folders on cards", off by
+default, puts an open folder and its rows on a rounded card in Dia 1.58.1's own colours (white 12 % on dark spaces,
+black 7 % on light ones, a 10 % hairline edge, no shadow, 10 pt corners, measured on a running Dia 30 Nov 2026); a folder
+open inside it gets a card of its own a pad further in (`SidebarFolderCards`). Off, folders stay Arc's flat rows.
+
+Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026; sliders 30 Nov): Settings ▸ Tabs ▸ "Tab height", 28 to
+Arc's 40 pt in whole points, sets tab, folder and pinned rows on a 1 pt step with a corner a quarter of the row (Arc's
+40, 41 and 10; 0.1.60's Compact tabs switch loads as 32, 33 and 8) and favorite tiles on the line through Arc's 47 and
+compact's 36, in the same columns. "Text size", 11 to Arc's 14 pt, sets those rows' titles. Every window lays out
+again when either moves, the sidebar player's corners too (`TabSize`, scenarios compact-tabs and tab-size).
+"Space header" (on by default, SherpaScott on Discord) hides every space's header at the top of its tabs with any
+number of spaces and keeps the space icons, unlike Arc's single-space mode (`SpaceHeaderVisibility`, scenario
+space-header-off).
 
 ## 5. Animations and styling
 
@@ -563,6 +588,13 @@ intensity slider dragged end to end (CraCore `SpaceStyleControls`; the app's `Wa
   (Arc 1.171). Cra: CraCore `PeekAddress`; scenarios peek-sidebar-address and peek-card-bar-with-toolbar.
   Cra's own: #493's "Hide the Peek toolbar until you need it" keeps a bar that slides in either way, and
   while the field shows a Peek it offers only Copy Link (pins and the Site Control Center are the tab's).
+- Swipe to dismiss a Peek (GitHub #944, measured from the reporter's recording of Arc, 30 Nov 2026): two
+  fingers to the right over the page around the card shrink it (to 97.2 %) and slide it right over its
+  buttons, which move left; back left past the start it grows (to 103.6 %). Let go far enough right and it
+  closes into its link from there; otherwise it settles back in 0.19 s. A swipe that starts left does
+  nothing. ⇧⌘T bringing back a Peek grows it from the pointer and closes it back there, shrinking. Cra:
+  CraCore `PeekSwipe`, `PeekLayout.reopenOrigin`; scenarios peek-swipe-dismiss and peek-reopen-from-pointer.
+  The finger travel for the whole shrink (100 pt) and the close (60 pt) aren't in a recording.
 - Media grid: in a 305 pt column the tiles are 132 pt, 12 pt from the left, 16 pt apart, rows 8 pt
   apart; a video has a white ▶ over its picture.
 - Downloads and Archived Tabs: a "Filter" pill (73 × 36 pt) beside the search opens a panel in its

@@ -84,11 +84,20 @@ final class TabStore {
     /// The tab switcher's cards: the row, and on a private page the private tabs waiting unseen.
     var switcherTabs: [MobileTab] { document.switcherTabs }
 
-    /// Where a flick up on the tab button goes: the tab looked at before this one.
+    /// Where a flick up on the tab button goes: the tab in front in the button.
     var previousTab: MobileTab? { document.previousTab }
 
-    /// The two tabs the button's preview shows: the previous one, then the one behind it.
-    var tabsBehindCurrent: [MobileTab] { document.tabsBehindCurrent }
+    /// A flick up on the tab button to `id` (`MobileTabsDocument.flick(to:now:)`).
+    func flick(to id: UUID) {
+        document.flick(to: id, now: now())
+        changed()
+    }
+
+    /// The two tabs the button's preview shows: those to the page's left in the switcher.
+    var buttonPreview: [MobileTab] { document.buttonPreview }
+
+    /// The tab `step` along the row from the page, where a swipe along the bar goes.
+    func rowTab(beside step: Int) -> MobileTab? { document.rowTab(beside: step) }
 
     /// The card the tab row opens focused on: the one to the left of the page on screen.
     var switcherFocus: MobileTab? { document.switcherFocus }
@@ -116,10 +125,11 @@ final class TabStore {
     var archived: [MobileTab] { document.archived }
 
     /// Closes a tab into the archive, as throwing its card away does.
-    func archive(_ id: UUID) {
+    /// `showingLeft`: the tab to its left in the row comes on screen, as closing it by a swipe back does.
+    func archive(_ id: UUID, showingLeft: Bool = false) {
         let wasSelected = document.selected == id
         let opener = liveOpener(of: id)
-        document.archive(id, returningTo: opener?.tabID)
+        document.archive(id, returningTo: opener?.tabID, showingLeft: showingLeft)
         // Back on its opener, whose archive clock restarts as when it is picked.
         if wasSelected, let opener, document.selected == opener.tabID { document.select(opener.tabID, now: now()) }
         if let page = pages[id] { saveHistory(of: page) }
@@ -130,9 +140,9 @@ final class TabStore {
 
     /// The tab that would be on screen once `id` went to the archive: what a swipe back on its first page shows
     /// coming out of the tab button before it lets go.
-    func tabShownAfterArchiving(_ id: UUID) -> MobileTab? {
+    func tabShownAfterArchiving(_ id: UUID, showingLeft: Bool = false) -> MobileTab? {
         var after = document
-        after.archive(id, returningTo: liveOpener(of: id)?.tabID)
+        after.archive(id, returningTo: liveOpener(of: id)?.tabID, showingLeft: showingLeft)
         return after.selectedTab
     }
 

@@ -1,0 +1,18 @@
+# promise: #809
+# An import brings what was typed in the other browser: its History's typed counts land in Cra's history on
+# the profile its spaces landed on, so ⌘T completes a site's name as it did there. The import brought the
+# tabs only, and with a site's deeper pages open and nothing typed in Cra yet, ⌘T completed to one of them
+# (after a Dia import, "youtube" led to a video tab and youtube.com was the fifth row). The made-up Arc
+# profile's History has example.com/ typed 12 times and its Today tab example.com/today/1 once.
+budget rss=900 stalls50=40
+fresh
+wait 3
+cra://import?source=arc
+expect-log imported 2 spaces, [0-9]+ tabs
+expect-log imported 2 typed addresses
+wait 1
+cra://commandbar?query=examp
+wait 1
+cra://debug?commandBarRows=typed
+expect-log Cra command bar rows typed: open=1 mode=newTab selected=0 history:https://example\.com/ \| .* completion=example\.com$
+cra://dismiss

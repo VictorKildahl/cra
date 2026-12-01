@@ -1,0 +1,62 @@
+import CoreGraphics
+import CraCore
+import Foundation
+import Testing
+
+/// The theme editor grows and fades in from where it was opened, as the reporter's recording of Arc on #942 shows;
+/// it appeared at once before.
+struct ThemeEditorRevealTests {
+    /// Arc's card, frame by frame (its height over its own, ~23 ms apart from the first frame it shows): the spring
+    /// from nothing follows it within 0.04, overshoots by under 2 % and rests by half a second.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func itGrowsOnArcsSpring() {
+        // Times from the spring's start (the fit put it 48 ms before the first frame that shows the card).
+        let arc: [(TimeInterval, CGFloat)] = [(0.048, 0.255), (0.076, 0.461), (0.094, 0.596), (0.123, 0.733),
+                                              (0.144, 0.884), (0.168, 0.947), (0.191, 0.967), (0.219, 1.006),
+                                              (0.243, 1.014), (0.271, 1.016), (0.294, 1.014), (0.339, 1.010),
+                                              (0.386, 1.004), (0.476, 1.002), (0.551, 1.0)]
+        for (t, h) in arc { #expect(abs(ThemeEditorReveal.scale(at: t) - h) < 0.04, "at \(t) s") }
+        #expect(ThemeEditorReveal.scale(at: 0) == 0)
+        let peak = stride(from: 0.0, through: 0.6, by: 0.005).map { ThemeEditorReveal.scale(at: $0) }.max()!
+        #expect(peak > 1.005 && peak < 1.025)
+        #expect(abs(ThemeEditorReveal.scale(at: 0.5) - 1) < 0.005)
+    }
+
+    /// It fades in with its size, from nothing, and never past opaque (Arc: 0.29, 0.44, 0.61, 0.74, 0.85 over the
+    /// first five frames).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func itFadesInWithItsSize() {
+        #expect(ThemeEditorReveal.opacity(at: 0) == 0)
+        for (t, o) in [(0.048, 0.29), (0.076, 0.44), (0.094, 0.61), (0.123, 0.74), (0.144, 0.85)] as [(TimeInterval, CGFloat)] {
+            #expect(abs(ThemeEditorReveal.opacity(at: t) - o) < 0.06, "at \(t) s")
+        }
+        #expect(ThemeEditorReveal.opacity(at: 0.27) == 1)
+        // Core Animation's spring is the same one.
+        #expect(abs(ThemeEditorReveal.stiffness - pow(2 * .pi / 0.34, 2)) < 0.001)
+        #expect(abs(ThemeEditorReveal.damping - 4 * .pi * 0.78 / 0.34) < 0.001)
+    }
+
+    /// It grows from its leading edge at the height of the click that opened it, kept on the card; from a key or
+    /// a command, from the card's middle.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func itGrowsFromTheClick() {
+        #expect(ThemeEditorReveal.anchor(click: CGPoint(x: 50, y: 300), cardTop: 12, cardBottom: 515) == CGPoint(x: 0, y: 300))
+        #expect(ThemeEditorReveal.anchor(click: CGPoint(x: 50, y: -40), cardTop: 12, cardBottom: 515) == CGPoint(x: 0, y: 12))
+        #expect(ThemeEditorReveal.anchor(click: CGPoint(x: 50, y: 900), cardTop: 12, cardBottom: 515) == CGPoint(x: 0, y: 515))
+        #expect(ThemeEditorReveal.anchor(click: nil, cardTop: 12, cardBottom: 515) == CGPoint(x: 0, y: 263.5))
+    }
+}
+
+/// The card is see-through, the page behind it blurred under it, as Arc's (#942); it was the space's theme alone.
+struct ThemeEditorCardTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func thePageShowsThroughAsMuchAsArcs() {
+        #expect(abs(ThemeEditorCard.tint - 0.423) < 0.001)
+        // A step of the page under it moves the card 0.3 of that step.
+        let dark = ThemeEditorCard.shade(theme: 56, backdrop: 15), lit = ThemeEditorCard.shade(theme: 56, backdrop: 115)
+        #expect(abs((lit - dark) / 100 - 0.3) < 0.001)
+        // Arc's card over GitHub's dark page (15) read 41–46 below its pad: a mid-grey theme darkened as Cra's is
+        // (0.42 × 132) lands there.
+        #expect(abs(ThemeEditorCard.shade(theme: 0.42 * 132, backdrop: 15) - 43.5) < 2)
+    }
+}

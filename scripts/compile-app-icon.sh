@@ -2,9 +2,10 @@
 # Builds Cra's icon from resources/AppIcon.icon (Gilad's Icon Composer icon, PR #690) into <out>:
 #   Assets.car + partial.plist  the catalog macOS 26 and later draw in the Dark, Clear and Tinted icon styles
 #                               (CFBundleIconName AppIcon; a plain .icns stays as drawn, GitHub #739)
-#   AppIcon.icns                the icon on macOS 14 and 15, the Alerts helper's and the DMG's: Icon Composer's
-#                               Default rendering at 1024 px on Apple's grid (actool's own .icns stops at 256 px)
-#   segments-glass.png          Settings ▸ Icon's Segments tile on macOS 26, 512 px with the tile 412 (GitHub #865)
+#   AppIcon.icns                the icon on macOS 14 and 15, the Alerts helper's and the DMG's: the icon as macOS 26
+#                               draws it in the Dock (scripts/render-icon-as-macos.sh), 1024 px on Apple's grid
+#                               (actool's own .icns stops at 256 px)
+#   segments-glass.png          Settings ▸ Icon's Segments tile on macOS 26, the same picture at 512 px (GitHub #865)
 #   scripts/compile-app-icon.sh <out dir>
 # The icon uses macOS 27 features (refraction, the specular highlight inside each segment) that only Xcode 27's
 # actool and ictool read; Xcode 26's can't open the file. On an older Xcode this builds from a copy without them and
@@ -52,13 +53,17 @@ xcrun --sdk macosx actool "$ICON" --compile "$TMP/actool" --app-icon AppIcon \
   { echo "compile-app-icon.sh: actool made no AppIcon catalog from $ICON" >&2; exit 1; }
 cp "$TMP/actool/Assets.car" "$OUT/Assets.car"
 
-"$ICTOOL" "$ICON" --export-image --output-file "$TMP/full.png" --platform macOS --rendition Default \
-  --width 1024 --height 1024 --scale 1 > /dev/null
-[ -s "$TMP/full.png" ] || { echo "compile-app-icon.sh: ictool rendered nothing from $ICON" >&2; exit 1; }
-
-# Apple's grid: the tile 824 of 1024 px, centred (412 of 512 for the picker's tiles).
-sips -z 824 824 "$TMP/full.png" --out "$TMP/tile.png" > /dev/null
-sips -p 1024 1024 "$TMP/tile.png" --out "$TMP/grid.png" > /dev/null
+# The pictures are the icon as macOS draws it in the Dock, glass shine included, already on Apple's grid (the tile 824
+# of 1024 px, centred; 412 of 512 for the picker's tiles). ictool draws it flatter; it's only the fallback for a Mac
+# that can't draw app icons here (no login session), with a warning.
+if ! scripts/render-icon-as-macos.sh "$ICON" "$TMP/grid.png" 1024 2> "$TMP/render.log"; then
+  echo "compile-app-icon.sh: macOS couldn't draw the icon ($(tr '\n' ' ' < "$TMP/render.log")); its pictures come from ictool, flatter than the Dock" >&2
+  "$ICTOOL" "$ICON" --export-image --output-file "$TMP/full.png" --platform macOS --rendition Default \
+    --width 1024 --height 1024 --scale 1 > /dev/null
+  [ -s "$TMP/full.png" ] || { echo "compile-app-icon.sh: ictool rendered nothing from $ICON" >&2; exit 1; }
+  sips -z 824 824 "$TMP/full.png" --out "$TMP/tile.png" > /dev/null
+  sips -p 1024 1024 "$TMP/tile.png" --out "$TMP/grid.png" > /dev/null
+fi
 mkdir -p "$TMP/AppIcon.iconset"
 for size in 16 32 128 256 512; do
   sips -z "$size" "$size" "$TMP/grid.png" --out "$TMP/AppIcon.iconset/icon_${size}x${size}.png" > /dev/null

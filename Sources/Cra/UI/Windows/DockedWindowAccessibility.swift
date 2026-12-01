@@ -15,6 +15,11 @@ import ObjectiveC
 /// window. Moving or resizing a docked window through accessibility moves or resizes the
 /// top-level window by as much. Sheets and popovers keep their own roles; a window taken off its
 /// parent is a window again.
+///
+/// A window Cra keeps on screen but never seen (Chrome's window for a page's DevTools once Cra has
+/// its frontend: alpha 0, no mouse, docked nowhere) answers AXUnknown as its subrole, so window
+/// managers leave it out. yabai set that window's opacity through the window server and the empty
+/// Chrome window showed behind Cra's (#1008).
 @MainActor
 enum DockedWindowAccessibility {
     private static var installed = false
@@ -23,6 +28,7 @@ enum DockedWindowAccessibility {
     /// The child is optional: other code in the process passes nil (Safari's AutoFill list does),
     /// and a non-optional parameter would crash on it before AppKit could ignore it.
     private typealias AttachIMP = @convention(c) (NSWindow, Selector, NSWindow?, Int) -> Void
+    private typealias AlphaIMP = @convention(c) (NSWindow, Selector, CGFloat) -> Void
 
     /// Patches NSWindow's addChildWindow so every window that gets docked (and its parent)
     /// answers as above from then on, and the application's window list.
@@ -30,6 +36,7 @@ enum DockedWindowAccessibility {
         guard !installed else { return }
         installed = true
         patchAttach()
+        patchHiding()
         patchApplication(type(of: NSApplication.shared))
     }
 
@@ -57,6 +64,23 @@ enum DockedWindowAccessibility {
                 patchWindow(type(of: parent))
                 patchWindow(type(of: child))
             }
+        }
+        method_setImplementation(method, imp_implementationWithBlock(block))
+    }
+
+    /// Patches NSWindow's setAlphaValue so a window that goes to alpha 0 (Chrome's windows Cra keeps
+    /// out of sight, whatever their class) answers as above from then on.
+    private static func patchHiding() {
+        let sel = #selector(setter: NSWindow.alphaValue)
+        guard let method = class_getInstanceMethod(NSWindow.self, sel) else { return }
+        let original = unsafeBitCast(method_getImplementation(method), to: AlphaIMP.self)
+        let block: @convention(block) (NSWindow, CGFloat) -> Void = { window, alpha in
+            original(window, sel, alpha)
+            guard alpha == 0 else { return }
+            let cls: AnyClass = type(of: window)
+            // AppKit sets it on the main thread; code that doesn't gets its class patched there, never a trap.
+            guard Thread.isMainThread else { return DispatchQueue.main.async { patchWindow(cls) } }
+            MainActor.assumeIsolated { patchWindow(cls) }
         }
         method_setImplementation(method, imp_implementationWithBlock(block))
     }
@@ -132,7 +156,12 @@ enum DockedWindowAccessibility {
             let children = (answer as? [AnyObject]) ?? []
             return (children + inside.filter { d in !children.contains { $0 === d } }) as NSArray
         }
-        guard isDocked(w, role: role) else { return answer }
+        let docked = isDocked(w, role: role)
+        if attribute == .subrole, role as? String == NSAccessibility.Role.window.rawValue,
+           WindowManagers.keepsOutOfSight(alpha: Double(w.alphaValue), ignoresMouse: w.ignoresMouseEvents, docked: docked) {
+            return WindowManagers.unseenSubrole as NSString
+        }
+        guard docked else { return answer }
         switch attribute {
         case .role: return NSAccessibility.Role.group.rawValue as NSString
         case .roleDescription: return NSAccessibility.Role.group.description(with: nil) as NSString?

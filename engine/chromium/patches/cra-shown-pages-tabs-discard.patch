@@ -1,0 +1,19 @@
+diff --git a/chrome/browser/extensions/api/tabs/tabs_api.cc b/chrome/browser/extensions/api/tabs/tabs_api.cc
+--- a/chrome/browser/extensions/api/tabs/tabs_api.cc
++++ b/chrome/browser/extensions/api/tabs/tabs_api.cc
+@@ -3170,6 +3170,15 @@
+     TabListInterface* tab_list = TabListInterface::From(browser_window);
+     CHECK(tab_list);
+ 
++    // Cra: every page Cra shows is a tab of the profile's never-shown Browser, and only the focused one is its
++    // active tab, so a tab manager that skips the active tab discarded a Little Window's page beside the main
++    // window, which then stayed white (GitHub #811). A page on screen, even covered, isn't discarded; a hidden
++    // one still is, and loads again when it's shown, as in Chrome.
++    if (contents->GetVisibility() != content::Visibility::HIDDEN) {
++      return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++          tabs_constants::kCannotDiscardTab, base::NumberToString(tab_id))));
++    }
++
+     contents = tab_list->DiscardTab(tab_list->GetTab(tab_index)->GetHandle());
+   } else {
+     // Make sure we only discard tabs from profiles the extension is allowed to

@@ -9,8 +9,6 @@ import SwiftUI
 @Observable
 final class MediaScanner {
     static let shared = MediaScanner()
-    private(set) var files: [MediaLibrary.File] = []
-    @ObservationIgnored private var scanning = false
     @ObservationIgnored private var thumbnails = NSCache<NSString, NSImage>()
 
     static func url(_ folder: MediaLibrary.Folder) -> URL? {
@@ -27,30 +25,36 @@ final class MediaScanner {
         }
     }
 
-    @ObservationIgnored private var pending: [MediaLibrary.Folder]?
+    /// What a scan reads: the folders, and the search and the hidden files it keeps out (MediaLibrary.Newest).
+    struct Request: Hashable, Sendable {
+        var folders: [MediaLibrary.Folder]
+        var query = ""
+        var hidden: Set<String> = []
+    }
+    /// Each Media page's walk and files (MediaLibrary.Scans): a page reads its own, so one window's search leaves
+    /// another's grid alone.
+    @ObservationIgnored private var scans = MediaLibrary.Scans<Request, UUID>()
+    /// Moves when a page's files change; the pages watch it and read theirs with `files(for:)`.
+    private(set) var generation = 0
 
-    func rescan(_ folders: [MediaLibrary.Folder]) {
-        // One scan at a time; the folders asked for meanwhile are read next.
-        guard !scanning else { pending = folders; return }
-        scanning = true
-        let urls = folders.compactMap(Self.url)
+    func rescan(_ folders: [MediaLibrary.Folder], query: String = "", hidden: Set<String> = [], for page: UUID) {
+        if let start = scans.ask(Request(folders: folders, query: query, hidden: hidden), for: page) { scan(start) }
+    }
+
+    func files(for page: UUID) -> [MediaLibrary.File] { scans.files(for: page) ?? [] }
+
+    /// A page gone: its files go too.
+    func forget(_ page: UUID) { scans.forget(page) }
+
+    private func scan(_ request: Request) {
+        // One scan at a time; those asked for meanwhile are read next, once each.
+        let urls = request.folders.compactMap(Self.url)
         Task.detached(priority: .utility) {
-            var found: [MediaLibrary.File] = []
-            let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
-            for dir in urls {
-                let items = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys,
-                                                                          options: [.skipsHiddenFiles])) ?? []
-                for u in items where MediaLibrary.isMedia(u.path) {
-                    let v = try? u.resourceValues(forKeys: Set(keys))
-                    guard v?.isRegularFile == true else { continue }
-                    found.append(.init(path: u.path, date: v?.contentModificationDate ?? .distantPast))
-                }
-            }
-            let result = MediaLibrary.shown(found, query: "")
+            let result = MediaFolderScan.newest(in: urls, query: request.query, hidden: request.hidden)
             await MainActor.run {
-                self.scanning = false
-                if result != self.files { self.files = result }
-                if let next = self.pending { self.pending = nil; self.rescan(next) }
+                let (changed, next) = self.scans.finished(result)
+                if changed { self.generation &+= 1 }
+                if let next { self.scan(next) }
             }
         }
     }

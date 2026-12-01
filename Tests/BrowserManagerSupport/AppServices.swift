@@ -7,7 +7,12 @@ import CraCEF
     let title: String
     private(set) var completion: ((NSApplication.ModalResponse) -> Void)?
     var isUp: Bool { completion != nil }
-    init(title: String, actions: [DialogAction]) { self.title = title }
+    init(title: String, actions: [DialogAction], question: String? = nil, symbol: String = "") { self.title = title }
+    /// The prompt from the site controls (#943), recorded as the card is.
+    var onEnd: (() -> Void)?
+    func present(from anchor: NSRect, in window: NSWindow, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+        present(over: window, completion: completion)
+    }
     func present(over window: NSWindow, completion: @escaping (NSApplication.ModalResponse) -> Void) {
         self.completion = completion
         Self.presented.append(self)
@@ -23,6 +28,9 @@ import CraCEF
     func answer(_ response: NSApplication.ModalResponse) {
         let done = completion
         completion = nil
+        let ended = onEnd
+        onEnd = nil
+        ended?()
         done?(response)
     }
 }
@@ -72,6 +80,8 @@ enum TestRoot { case today }
         var splitMiddleClickAddsPane = false
         /// Settings ▸ Links ▸ "Open background tabs below the current tab" (#532), off by default.
         var backgroundTabsBelowCurrent = false
+        /// Settings ▸ Tabs ▸ "New tabs at the top", on by default.
+        var newTabsAtTop = true
         /// Settings ▸ Tabs ▸ "Always keep these sites active" (#458), by host; AppSettings matches subdomains.
         var keepActiveHosts: Set<String> = []
         /// Settings ▸ Tabs ▸ "Player with artwork" (Discussion #761): only the island reads what plays.
@@ -111,7 +121,9 @@ enum TestRoot { case today }
     func profileDirectoryName(item: UUID) -> String { "Default" }
     func profileID(item: UUID) -> UUID? { nil }
     var itemSpaces: [UUID: UUID] = [:]
-    func spaceID(ofItem id: UUID) -> UUID? { itemSpaces[id] }
+    /// Favorites every space shares (#154): as SidebarStore's, one is in the window's space.
+    var sharedFavoriteItems: Set<UUID> = []
+    func spaceID(ofItem id: UUID) -> UUID? { sharedFavoriteItems.contains(id) ? focusedSpace : itemSpaces[id] }
     var selectedTabPerSpace: [UUID: UUID] = [:]
     func splitContaining(_ id: UUID) -> TestItem? {
         guard let p = items[id]?.parentID, let parent = items[p], parent.isSplit else { return nil }
@@ -134,7 +146,16 @@ enum TestRoot { case today }
     func rootContainer(of: UUID) -> TestRoot? { nil }
     /// The slot below a link's source tab (#532); CraCore's LinkTabPlacementTests pin where it is.
     struct LinkSlot { let parent: UUID; let index: Int }
-    func linkTabSlot(below source: UUID, afterEarlierLinks: Bool) -> LinkSlot? { nil }
+    /// The slots asked for, in order, each answered with `linkSlot` (nil: where new tabs go).
+    var linkSlotRequests: [(source: UUID, afterEarlierLinks: Bool)] = []
+    var linkSlot: LinkSlot?
+    /// Settings ▸ Links ▸ "Group links you ⌘-click" (#999) is off in these tests: no link is grouped.
+    func linkGroupSlot(for source: UUID) -> LinkSlot? { nil }
+
+    func linkTabSlot(below source: UUID, afterEarlierLinks: Bool) -> LinkSlot? {
+        linkSlotRequests.append((source, afterEarlierLinks))
+        return linkSlot
+    }
     func updateTab(_ id: UUID, url: String? = nil, title: String? = nil) {
         if let url { items[id]?.tab?.url = url }
         if let title { items[id]?.tab?.savedTitle = title }
@@ -144,6 +165,9 @@ enum TestRoot { case today }
     /// The URLs a finished load counted as visits, in order.
     var visits: [String] = []
     func recordVisit(url: String, title: String, profile: UUID?) { visits.append(url) }
+    /// The titles a page set while it loaded or just after, by the visit they went to (HistoryTitle, PR #1029).
+    var retitled: [(url: String, title: String)] = []
+    func retitleVisit(url: String, title: String) { retitled.append((url, title)) }
     func clearHistory(_ range: BrowsingDataClear.Range) {}
     /// The tabs selected, in order (Picture in Picture's Back to Tab selects; Minimize doesn't),
     /// and the space each selection asked for (#843).
@@ -181,6 +205,8 @@ enum TestRoot { case today }
         selectedTabPerSpace[sid] = id
         movedTabs.append((id, sid, true))
     }
+    /// Where each tab was created: the parent and index it was given (nil, nil: where new tabs go).
+    var createdAt: [UUID: (parent: UUID?, index: Int?)] = [:]
     @discardableResult
     func createTab(url: String, in space: UUID? = nil, select: Bool = false,
                    parent: UUID? = nil, index: Int? = nil, window: UUID? = nil, referrer: UUID? = nil) -> TestItem {
@@ -189,6 +215,7 @@ enum TestRoot { case today }
         let previous = selectedTabPerSpace[sid]
         let item = TestItem(id: UUID(), tab: TestTab(url: url, activeTabBeforeCreationID: previous))
         items[item.id] = item
+        createdAt[item.id] = (parent, index)
         itemSpaces[item.id] = sid
         if select {
             focusedSpace = sid

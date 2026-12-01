@@ -15,7 +15,7 @@ enum SpaceMenuIcon {
     /// A split's icon (#600) uses it too, `size` being the emoji's point size.
     static func image(emoji: String, symbol: String?, size: CGFloat = 13) -> NSImage? {
         if let symbol, !symbol.isEmpty {
-            let image = SidebarSymbols.image(symbol, size: size)
+            let image = SidebarSymbols.spaceImage(symbol, size: size)
             image?.isTemplate = true
             return image
         }

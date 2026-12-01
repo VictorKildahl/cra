@@ -60,7 +60,8 @@ final class LinkMenuTests: BrowserTestCase {
         XCTAssertTrue(offered, "the image menu offers Save to Photos: \(app.buttons.allElementsBoundByIndex.map(\.label))")
         save.tap()
         for title in ["Allow Access to All Photos", "Allow", "OK"] {
-            let allow = springboard.buttons[title]
+            // iOS 27's prompt can list a title twice; any one of them answers it.
+            let allow = springboard.buttons[title].firstMatch
             if allow.waitForExistence(timeout: 3) { allow.tap(); break }
         }
         sleep(2)

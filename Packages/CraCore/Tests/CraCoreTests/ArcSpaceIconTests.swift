@@ -47,3 +47,23 @@ struct ArcSpaceIconTests {
         #expect(ArcSpaceIcon.icon(["symbol": "no.such.symbol"], symbolExists: { $0 == "leaf.fill" }) == .emoji("🗂️"))
     }
 }
+
+/// Arc's planet, pizza and skull, which have no SF Symbol (GitHub #944).
+struct ArcSpaceIconIoniconTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    func arcsGlyphsWithoutAnSFSymbolAreDrawnFromIonicons() {
+        // Stored as the stand-in in Arc's slot, so older Cra and the iPhone still draw something.
+        #expect(ArcSpaceIcon.symbol(forArcIcon: "planet") == "globe.americas.fill")
+        #expect(ArcSpaceIcon.symbol(forArcIcon: "pizza") == "birthday.cake.fill")
+        #expect(ArcSpaceIcon.symbol(forArcIcon: "skull") == "theatermasks.fill")
+        #expect(ArcSpaceIcon.ionicon(forSymbol: "globe.americas.fill") == "planet")
+        #expect(ArcSpaceIcon.ionicon(forSymbol: "birthday.cake.fill") == "pizza")
+        #expect(ArcSpaceIcon.ionicon(forSymbol: "theatermasks.fill") == "skull")
+        #expect(ArcSpaceIcon.ionicon(forSymbol: "star.fill") == nil)
+        // Every stand-in is one of the picker's Arc slots, and none of Cra's extras.
+        for name in ArcSpaceIcon.ioniconStandIns.keys {
+            #expect(ArcSpaceIcon.picker.contains { $0.symbol == name })
+            #expect(!SpaceIcon.extraPickerSymbols.contains(name))
+        }
+    }
+}

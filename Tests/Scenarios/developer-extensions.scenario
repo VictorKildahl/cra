@@ -1,0 +1,27 @@
+# promise: #944
+# On the developer bar the button before the pinned extensions is Arc's puzzle piece, and it opens Arc's Extensions
+# popover: the page's profile in a pill, then the profile's extensions by name, each with a pin that puts it on the bar
+# or takes it off while the popover stays up (giladgd, #944: Cra's sliders opened the Site Control Center, which in
+# developer mode hangs from the address glyph).
+budget rss=900 stalls50=20   # turning developer mode on stalls (a reload)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?installExtension=${FIXTURES}/Extension
+relaunch
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=devext
+wait 3
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?devExtensions=bar
+expect-log dev extensions bar: symbol=puzzlepiece.extension popover=closed barPins=none$
+cra://debug?devExtensions=open&press=1
+expect-log dev extensions open: pressed=1 symbol=puzzlepiece.extension popover=profile=[^ ]+ rows=[^;]*\(unpinned\) size=250x83 icons=1 barPins=none$
+cra://debug?devExtensions=pin&pin=${EXTENSION_ID}
+expect-log dev extensions pin: pin=1 symbol=puzzlepiece.extension popover=profile=[^ ]+ rows=[^;]*\(pinned\) size=250x83 icons=1 barPins=${EXTENSION_ID}$
+cra://debug?devExtensions=unpin&pin=${EXTENSION_ID}
+expect-log dev extensions unpin: pin=1 symbol=puzzlepiece.extension popover=profile=[^ ]+ rows=[^;]*\(unpinned\) size=250x83 icons=1 barPins=none$
+cra://debug?devExtensions=run&run=${EXTENSION_ID}
+expect-log dev extensions run: run=1 symbol=puzzlepiece.extension popover=closed barPins=none$
+wait 2
+cra://debug?extensionPopup=frame
+expect-log extension popup frame geometry: left=1

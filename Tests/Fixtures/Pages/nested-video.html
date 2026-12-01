@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Nested video</title>
+<body>
+<script>
+  const parentOrigin = new URL(document.referrer).origin;
+  const player = document.createElement('iframe');
+  player.src = 'pause-media.html?child=1';
+  addEventListener('message', event => {
+    if (event.source === player.contentWindow && event.origin === location.origin && event.data?.frame === 'playing') {
+      parent.postMessage({ frame: 'nested-playing' }, parentOrigin);
+    } else if (event.source === parent && event.origin === parentOrigin && event.data === 'remove') {
+      player.remove();
+      const remaining = document.querySelectorAll('iframe').length;
+      parent.postMessage({ frame: [player.isConnected, player.contentWindow === null, remaining].join(',') }, parentOrigin);
+    }
+  });
+  document.body.append(player);
+</script>

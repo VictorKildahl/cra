@@ -1,3 +1,4 @@
+import CraCore
 import XCTest
 
 /// Sideways drags and pinches on a page: what scrolls, what zooms, and what goes Back.
@@ -118,9 +119,42 @@ final class PageGestureTests: BrowserTestCase {
         XCTAssertEqual(rowTitles(), ["First"], "past the page's left end, the drag went Back")
     }
 
+    // promise: #939
+    /// A page whose viewport forbids zooming (`user-scalable=no`, `maximum-scale=1`) still zooms under a pinch, as in
+    /// Safari and Arc Search. Before, on iOS 17 and 18, the web view obeyed the page and the pinch did nothing. iOS 27's
+    /// WebKit zooms such a page anyway, so on its simulator this passes without the fix too; docs/release-checklist.md
+    /// has the iOS 18 check.
+    func testAPinchZoomsAPageThatForbidsZooming() {
+        let rows = (0..<11).map { row in "<tr>" + (0..<5).map { "<td>W\(row * 5 + $0)</td>" }.joined() + "</tr>" }.joined()
+        // A real viewport tag (spaces and quotes escaped): in `<meta/name=viewport/content=…>` the `/` doesn't end the
+        // unquoted name, so the page had no viewport and zoomed without the fix.
+        let locked = "data:text/html,<meta%20name=%22viewport%22%20content=%22width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no%22>"
+            + "<title>Locked</title><h1/style=font-family:-apple-system;padding:24px>Locked</h1>"
+            + "<table/style=width:100%;font-size:40px;line-height:200px>\(rows)</table>"
+        launch(["-CraOpenURL", locked, "-CraSearch", "NO"])
+        waitForPage("Locked")
+        let probe = app.webViews.staticTexts["W27"]
+        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        let normal = probe.frame.width
+
+        app.webViews.firstMatch.pinch(withScale: 3, velocity: 4)
+        sleep(1)
+        keep("pinched")
+        let words = app.webViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'W'")).allElementsBoundByIndex
+        let widest = words.map(\.frame.width).max() ?? 0
+        XCTAssertGreaterThan(widest, normal * 1.5, "the pinch zoomed the page")
+    }
+
     // MARK: What the swipe shows while it goes
 
     private var base: String { ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765" }
+
+    /// Along the bar to the right, to the tab before this one in the row.
+    private func swipeAlongTheBarToTheOlderTab() {
+        let bar = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.95))
+        bar.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)),
+                  withVelocity: .fast, thenHoldForDuration: 0)
+    }
 
     /// The lines of the last swipe's trace (`-CraTracePageSwipe YES`).
     private func swipeTrace() -> [String] {
@@ -178,20 +212,35 @@ final class PageGestureTests: BrowserTestCase {
         keep("back")
     }
 
-    /// Arc Search's Back on a tab's first page: the page shrinks into a card and the tab before it comes out of the
-    /// tab button's front card into one beside it, 20 pt to its left; let go, the tab closes into the archive.
+    /// Closed by a swipe back, a tab in the middle of the row hands the screen to the tab to its left, in front in the
+    /// tab button, not to the one on its right (asked for on Nov 29).
+    func testSwipingBackOnATabInTheMiddleShowsTheTabToItsLeft() {
+        launch(["-CraOpenURL", Self.page("First", color: "gold"), "-CraSearch", "NO", "-CraTracePageSwipe", "YES"])
+        waitForPage("First")
+        openTab(Self.page("Second"), title: "Second")
+        openTab(Self.page("Third"), title: "Third")
+        swipeAlongTheBarToTheOlderTab()
+        waitForPage("Second")
+        drag(fromX: 0.03, toX: 0.97, y: 0.5, settle: true)
+        waitForPage("First")
+        XCTAssertEqual(rowTitles(), ["First", "Third"])
+    }
+
+    /// Arc Search's Back on a tab's first page: the page shrinks into a card from the safe area's top to above the bar,
+    /// its status bar strip squashed away, and the tab before it comes out of the tab button's front card into one
+    /// the same beside it, 20 pt to its left; let go, the tab closes into the archive.
     func testSwipingBackOnAFirstPageBringsTheTabBeforeItOutOfTheTabButton() {
         launch(["-CraOpenURL", Self.page("First", color: "gold"), "-CraSearch", "NO", "-CraTracePageSwipe", "YES"])
         waitForPage("First")
         openTab(Self.page("Second"), title: "Second")
         let button = app.buttons["bar-tabs"].frame
-        // Past where the magnet lets go of a closing tab, the finger 185 pt in.
-        drag(fromX: 0.15, toX: 0.85, y: 0.5, settle: true)
+        // Past where the magnet lets go of a closing tab, the finger about 100 pt in.
+        drag(fromX: 0.03, toX: 0.97, y: 0.5, settle: true)
         waitForPage("First")
         let lines = swipeTrace()
         XCTAssertEqual(lines.first, "closingTab picture kept", "the tab before it came out as its picture: \(lines)")
         let cards = lines.filter { $0.hasPrefix("page ") }.map(numbers)
-        guard let first = cards.first, let last = cards.last, first.count == 6, last.count == 6 else {
+        guard let first = cards.first, let last = cards.last, first.count == 9, last.count == 9 else {
             return XCTFail("no card frames: \(lines)")
         }
         // page, x, y, width, height, finger: small, on the tab button, at first...
@@ -203,8 +252,156 @@ final class PageGestureTests: BrowserTestCase {
         let width = app.windows.firstMatch.frame.width
         XCTAssertEqual(last[3], width - 40, accuracy: 1.5, "the page's card size by the end: \(last)")
         XCTAssertEqual(last[1] + last[3], last[0], accuracy: 1.5, "beside the page's card: \(last)")
+        // Both cards run from the safe area's top, under the status bar, to 20 pt above the bar, rounded 20: the page's
+        // strip under the status bar, whole while the page was held, squashed to nothing. (The bar's top is 12 pt above
+        // the pill, as PageUnderBarTests measures it.)
+        let barTop = app.buttons["bar-search"].frame.minY - 12
+        let strip = first[8]
+        XCTAssertGreaterThan(strip, 20, "the strip whole at first: \(first)")
+        XCTAssertEqual(last[8], 0, accuracy: 0.5, "the strip squashed by the end: \(last)")
+        XCTAssertEqual(last[2], strip, accuracy: 1.5, "the tab's card's top on the safe area's: \(last)")
+        XCTAssertEqual(last[4], barTop - 20 - strip, accuracy: 1.5, "down to 20 pt above the bar: \(last)")
+        XCTAssertEqual(last[6], last[4], accuracy: 1.5, "the page's card as tall, beside it: \(last)")
+        XCTAssertEqual(last[7], 20, accuracy: 1, "rounded as a card: \(last)")
         XCTAssertTrue(lines.contains("went closingTab"))
         XCTAssertEqual(rowTitles(), ["First"], "the swiped tab went to the archive")
+    }
+
+    /// Swiping the other way right after a tab closed brings it back the same way: the page slides, then shrinks into
+    /// its card while the closed tab comes in beside it from the right, the same width, 20 pt from it, under the status
+    /// bar without its strip, tops level once both are cards; let go, it is back.
+    func testSwipingForwardBringsTheClosedTabBackBesideThePage() {
+        launch(["-CraOpenURL", Self.page("First", color: "gold"), "-CraSearch", "NO", "-CraTracePageSwipe", "YES"])
+        waitForPage("First")
+        openTab(Self.page("Second"), title: "Second")
+        drag(fromX: 0.03, toX: 0.97, y: 0.5, settle: true)
+        waitForPage("First")
+        waitForTrace("lifted after ")
+        drag(fromX: 0.97, toX: 0.03, y: 0.5, settle: true)
+        waitForPage("Second")
+        let lines = swipeTrace()
+        XCTAssertEqual(lines.first, "reopeningTab picture kept", "\(lines)")
+        // page, x, y, width, height, finger, the page's height, its rounding, its strip.
+        let cards = lines.filter { $0.hasPrefix("page ") }.map(numbers).filter { $0.count == 9 }
+        guard let first = cards.first, let last = cards.last else { return XCTFail("no card frames: \(lines)") }
+        let width = app.windows.firstMatch.frame.width
+        XCTAssertEqual(first[3], width, accuracy: 1, "the page's width while held: \(first)")
+        XCTAssertEqual(first[2], first[8], accuracy: 1.5, "under the status bar, its strip not there, while held: \(first)")
+        XCTAssertEqual(last[3], width - 40, accuracy: 1.5, "the page's card's size by the end: \(last)")
+        XCTAssertEqual(last[4], last[6], accuracy: 1.5, "as tall as the page's card: \(last)")
+        XCTAssertEqual(last[2], first[8], accuracy: 1.5, "its top on the safe area's, level with the page's card: \(last)")
+        let pageRight = width / 2 + last[0] + (width - 40) / 2
+        XCTAssertEqual(last[1], pageRight + 20, accuracy: 1.5, "20 pt to the right of the page's card: \(last)")
+        XCTAssertTrue(lines.contains("went reopeningTab"), "\(lines)")
+        XCTAssertEqual(rowTitles(), ["First", "Second"], "the closed tab came back")
+    }
+
+    /// A tab with no page yet, after a relaunch, comes in under its picture, which fades off it at once as a card
+    /// picked in the tab row does, a little slower: slowly enough for the page loading under it (0.45 s); a tab whose
+    /// page is in memory fades it quickly (0.18 s). Along the bar, and as a tab closes. Before, the picture stayed until the page drew.
+    func testASwipedInTabFadesItsPictureAsTheTabRowDoes() {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("First", color: "gold"), "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        openTab(Self.page("Second"), title: "Second")
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.terminate()
+
+        app.launchArguments = ["-CraDataDir", data.path, "-CraSearch", "NO", "-CraTracePageSwipe", "YES"]
+        app.launch()
+        waitForPage("Second")
+        // Along the bar to First, which has no page yet.
+        swipeAlongTheBarToTheOlderTab()
+        waitForPage("First")
+        XCTAssertTrue(swipeTrace().contains("picture fades over 0.45 s"), "\(swipeTrace())")
+        // Back on First's first page closes it: Second, whose page is in memory, comes out of the tab button.
+        drag(fromX: 0.03, toX: 0.97, y: 0.5)
+        waitForPage("Second")
+        XCTAssertTrue(swipeTrace().contains("picture fades over 0.18 s"), "\(swipeTrace())")
+    }
+
+    /// An unloaded tab switched to shows black under its picture until its page draws, never WebKit's white canvas:
+    /// here a gold page that takes four seconds to answer, swiped to along the bar after a relaunch, its picture
+    /// fading off well before (asked for on Nov 28).
+    func testAnUnloadedTabShowsBlackUntilItsPageDraws() {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", base + "/slow-gold", "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("Slow Gold")
+        // Not white itself, so only what is under the gold page could be.
+        openTab(Self.page("Second", color: "navy"), title: "Second")
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.terminate()
+
+        app.launchArguments = ["-CraDataDir", data.path, "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("Second")
+        swipeAlongTheBarToTheOlderTab()
+        // The middle of the page, again and again until the page has had time to answer: gold as its picture or
+        // the page itself, black between, never white.
+        let started = Date()
+        var seen: [String] = []
+        while Date().timeIntervalSince(started) < 3 {
+            let c = screenColour(x: 0.5, y: 0.5)
+            seen.append("\(c.r),\(c.g),\(c.b)")
+            if c.r > 230 && c.g > 230 && c.b > 230 { return XCTFail("white showed: \(seen)") }
+        }
+        waitForPage("Slow Gold")
+    }
+
+    /// The tab a swipe brings comes in as its live page laid out under the open bar the tab shows with, even with the
+    /// bar slid away on the page it leaves. Before, it was laid out under the slid-away bar until the swipe ended, its
+    /// bottom controls under the bar as it reopened (#932 review).
+    func testALivePageSwipedInIsLaidOutUnderTheOpenBar() {
+        launch(["-CraOpenURL", Self.page("First", color: "gold"), "-CraSearch", "NO", "-CraTracePageSwipe", "YES"])
+        waitForPage("First")
+        openTab(Self.longPage, title: "Tall")
+        dragThePage(app.webViews.firstMatch, by: -200)
+        XCTAssertTrue(app.buttons["bar-reveal"].waitForExistence(timeout: 5), "the drag down the page put the bar away")
+        drag(fromX: 0.03, toX: 0.97, y: 0.5, settle: true)
+        waitForPage("First")
+        XCTAssertTrue(swipeTrace().contains("live page laid out under an open bar"), "\(swipeTrace())")
+    }
+
+    /// A tab the tab button shows behind comes out of that card leaning as it does, left; one in front leans right.
+    /// Before, every tab's card came out leaning right, so one from behind flipped as it left (#932 review).
+    func testATabFromTheTabButtonsBackCardLeansAsThatCardDoes() {
+        launch(["-CraOpenURL", base + "/source", "-CraSearch", "NO", "-CraTracePageSwipe", "YES"])
+        waitForPage("Popup Source")
+        openTab(Self.page("Second"), title: "Second")
+        // Back along the bar to the opener, which keeps the row's order: the popup opens after Second, so the opener
+        // is the button's back card.
+        swipeAlongTheBarToTheOlderTab()
+        waitForPage("Popup Source")
+        let open = app.webViews.buttons["Open blank popup"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        waitForPage("Blank Popup")
+        // Back on the popup's first page closes it, back to its opener.
+        drag(fromX: 0.03, toX: 0.97, y: 0.5)
+        waitForPage("Popup Source")
+        XCTAssertTrue(swipeTrace().contains("card leans -14°"), "\(swipeTrace())")
+    }
+
+    /// With the bar slid away, the tab's card sweeps out from behind it, where its tab button was; with the bar there,
+    /// it lifts off the button over it.
+    func testTheTabsCardComesFromBehindABarThatSlidAway() {
+        launch(["-CraOpenURL", Self.page("First", color: "gold"), "-CraSearch", "NO", "-CraTracePageSwipe", "YES"])
+        waitForPage("First")
+        openTab(Self.longPage, title: "Tall")
+        drag(fromX: 0.03, toX: 0.12, y: 0.5, settle: true)
+        waitForTrace("back in place")
+        XCTAssertTrue(swipeTrace().contains("card over the bar"), "\(swipeTrace())")
+        dragThePage(app.webViews.firstMatch, by: -200)
+        XCTAssertTrue(app.buttons["bar-reveal"].waitForExistence(timeout: 5), "the drag down the page put the bar away")
+        drag(fromX: 0.03, toX: 0.97, y: 0.5, settle: true)
+        waitForPage("First")
+        XCTAssertTrue(swipeTrace().contains("card behind the bar"), "\(swipeTrace())")
     }
 
     /// Let go while the magnet still holds the page, it settles back, the tab stays and nothing of the swipe stays on
@@ -222,57 +419,48 @@ final class PageGestureTests: BrowserTestCase {
         XCTAssertTrue(lines.contains("went nowhere"), "\(lines)")
         XCTAssertEqual(lines.last, "back in place", "\(lines)")
         XCTAssertFalse(lines.contains { $0.hasPrefix("let go") }, "the magnet still held the page: \(lines)")
+        // Held, the page slides as the whole screen, unscaled and rounded as the display is: no card yet, and the tab
+        // before it stays in the button (page, x, y, width, height, finger, the page's height, its rounding, its strip).
+        let held = lines.filter { $0.hasPrefix("page ") }.map(numbers)
+        XCTAssertFalse(held.isEmpty, "\(lines)")
+        let screen = app.windows.firstMatch.frame
+        let button = app.buttons["bar-tabs"].frame
+        for frame in held {
+            XCTAssertEqual(frame[6], screen.height, accuracy: 1, "the whole screen while held: \(frame)")
+            XCTAssertGreaterThan(frame[7], 30, "rounded as the display while held: \(frame)")
+            XCTAssertLessThan(frame[3], button.width + 20, "the tab's card still in the button: \(frame)")
+        }
         XCTAssertTrue(app.webViews.staticTexts["Second"].isHittable, "the page is back in place")
         XCTAssertEqual(rowTitles(), ["First", "Second"])
     }
 
-    /// Arc Search's quick swipe on a tab's first page: the tab before it comes up out of the tab button at once, and let
-    /// go short of closing, goes back down into it the way it came up while the page's card grows back to the page.
-    /// Before, a quick swipe was held like a slow one, so the tab's card stayed in the button until the finger was
-    /// 185 pt in, and let go short it flew back in a straight line.
-    func testAQuickSwipeLetGoShortBringsTheTabUpAndPutsItBackDown() {
+    /// A quick swipe on a tab's first page is held as a slow one: let go short of where the magnet lets go, the tab's
+    /// card never left the tab button and the page is back in place. Before, a quick finger took the hold off and the
+    /// cards jumped out at once (Arc Search's did; asked for otherwise on Nov 28).
+    func testAQuickSwipeLetGoShortIsHeldAndPutsThePageBack() {
         launch(["-CraOpenURL", Self.page("First", color: "gold"), "-CraSearch", "NO", "-CraTracePageSwipe", "YES"])
         waitForPage("First")
         openTab(Self.page("Second"), title: "Second")
         let button = app.buttons["bar-tabs"].frame
-        // Quick from the edge to 150 pt in, short of where letting go closes the tab (185 pt), held still, let go. (Much
-        // quicker, XCUITest's drag can arrive as one move, which a swipe doesn't start on.)
+        // Quick from the edge to 70 pt in, short of where letting go closes the tab (about 100 pt), held still, let go.
+        // (Much quicker, XCUITest's drag can arrive as one move, which a swipe doesn't start on.)
         let window = app.windows.firstMatch
-        let width = window.frame.width
         let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 150, dy: 0)),
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 70, dy: 0)),
                     withVelocity: XCUIGestureVelocity(rawValue: 1800), thenHoldForDuration: 0.5)
         waitForTrace("back in place")
         let lines = swipeTrace()
         XCTAssertEqual(lines.first, "closingTab picture kept", "\(lines)")
-        XCTAssertTrue(lines.contains { $0.hasPrefix("quick with the finger at ") }, "\(lines)")
-        XCTAssertFalse(lines.contains { $0.hasPrefix("let go") }, "short of where letting go closes the tab: \(lines)")
+        XCTAssertFalse(lines.contains { $0.hasPrefix("let go") }, "held all the way: \(lines)")
         XCTAssertTrue(lines.contains("went nowhere"), "\(lines)")
-
-        // Up: out of the button to the page's card size while the finger was down (page, x, y, width, height, finger).
-        let up = lines.prefix { $0 != "went nowhere" }.filter { $0.hasPrefix("page ") }.map(numbers)
-        XCTAssertGreaterThan(up.map { $0[3] }.max() ?? 0, width - 60, "the tab's card came all the way out: \(lines)")
-        // Down, a frame at a time (how far out, x, y, width, height, the page's travel)...
-        let down = lines.filter { $0.hasPrefix("down ") }.map(numbers)
-        XCTAssertGreaterThan(down.count, 5, "\(lines)")
-        XCTAssertEqual(zip(down, down.dropFirst()).filter { $1[0] > $0[0] + 0.001 }.count, 0, "only ever down: \(down)")
-        func middle(_ card: [CGFloat], at x: Int) -> CGPoint { CGPoint(x: card[x] + card[x + 2] / 2, y: card[x + 1] + card[x + 3] / 2) }
-        // ...into the button...
-        guard let last = down.last else { return XCTFail("no frames on the way down: \(lines)") }
-        let home = middle(last, at: 1)
-        XCTAssertEqual(last[0], 0, "\(lines)")
-        XCTAssertTrue(button.insetBy(dx: -20, dy: -20).contains(home), "into the tab button \(button): \(last)")
-        // ...along the way it came out: its sideways way on the square of how far out it still is, so it comes down the
-        // screen's edge first and into the button after, not on a straight line. All the way out, it is a card's width
-        // and 20 pt to the left of the page's card.
-        var checked = 0
-        for frame in down where frame[0] > 0.2 && frame[0] < 0.8 {
-            let out = width / 2 + frame[5] - (width - 40) - 20
-            XCTAssertEqual(middle(frame, at: 1).x, home.x + (out - home.x) * frame[0] * frame[0], accuracy: 2,
-                           "on the way it came out: \(frame)")
-            checked += 1
+        // page, x, y, width, height, finger, the page's height, its rounding, its strip: the tab's card in the button
+        // all along, and the page the whole screen.
+        let cards = lines.filter { $0.hasPrefix("page ") }.map(numbers).filter { $0.count == 9 }
+        XCTAssertFalse(cards.isEmpty, "\(lines)")
+        for card in cards {
+            XCTAssertLessThan(card[3], button.width + 20, "the tab's card still in the button: \(card)")
+            XCTAssertEqual(card[6], window.frame.height, accuracy: 1, "the page whole: \(card)")
         }
-        XCTAssertGreaterThan(checked, 2, "frames on the way down to check: \(lines)")
         XCTAssertTrue(app.webViews.staticTexts["Second"].isHittable, "the page is back in place")
         XCTAssertEqual(rowTitles(), ["First", "Second"])
     }

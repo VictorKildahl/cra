@@ -1,7 +1,8 @@
 # A tab closed while its DevTools are open, on a page that asks "Leave site?" (a shop
 # with something in its cart). Chromium still ran the page's beforeunload despite the forced
-# close, so the closed page and its window stayed over the next tab. The page must close: its
-# renderer (file://, a process of its own) and DevTools' go, back to the baseline.
+# close, so the closed page and its window stayed over the next tab. ⌘W asks it, as in Arc
+# (#944); after Leave the page must close: its renderer (file://, a process of its own) and
+# DevTools' go, back to the baseline.
 budget rss=600 stalls50=5
 cra://open?url=${PAGE}?n=first
 wait 3
@@ -13,5 +14,8 @@ wait 1
 cra://action/devTools
 wait 4
 cra://action/closeTab
+wait 1.5
+cra://debug?pageDialogs=leave&press=Leave
+expect-log page dialogs leave: pressed Leave
 wait 3
 helpers settle 0

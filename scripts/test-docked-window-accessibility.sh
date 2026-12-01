@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d /tmp/cra-docked-ax-tests.XXXXXX)"
 trap 'rm -rf "$TEST_DIR"' EXIT
 xcrun swiftc -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} Sources/Cra/UI/Windows/DockedWindowAccessibility.swift \
+  Packages/CraCore/Sources/CraCore/WindowManagers.swift \
   Tests/DockedWindowAccessibilityTests.swift \
   -o "$TEST_DIR/docked-ax-tests"
 "$TEST_DIR/docked-ax-tests"

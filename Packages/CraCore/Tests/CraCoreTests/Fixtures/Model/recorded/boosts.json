@@ -1,0 +1,43 @@
+[
+  {
+    "brightness" : 50,
+    "contrast" : 55,
+    "css" : "body { margin: 0 auto; }",
+    "darkHue" : 0.2,
+    "enabled" : true,
+    "font" : 9,
+    "host" : "example.com",
+    "hue" : 0.6,
+    "id" : "E0000000-0000-0000-0000-000000000001",
+    "invert" : false,
+    "js" : "document.title = 'Example'",
+    "name" : "Quiet Example",
+    "saturation" : 50,
+    "strength" : 0.4,
+    "textCase" : "none",
+    "textScale" : 1.1,
+    "zapped" : [
+      "#ads"
+    ]
+  },
+  {
+    "brightness" : 50,
+    "contrast" : 50,
+    "css" : "",
+    "darkHue" : 0.125,
+    "enabled" : false,
+    "host" : "news.example.org",
+    "hue" : 0,
+    "id" : "E0000000-0000-0000-0000-000000000002",
+    "invert" : true,
+    "js" : "",
+    "name" : "Before the Small Handle",
+    "saturation" : 50,
+    "strength" : 0,
+    "textCase" : "upper",
+    "textScale" : 1,
+    "zapped" : [
+
+    ]
+  }
+]

@@ -1,0 +1,11 @@
+# promise: #944
+# Renaming a tab, its selected name shows in the row's own ink at 20 % over the row, as Arc's does, not in the
+# system's accent colour (giladgd, #944). The window's field editor is shared, so the URL field's colours stay its own.
+budget rss=800 stalls50=30
+cra://open?url=${PAGE}?n=rename
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://action/renameTab
+wait 1
+cra://debug?renameSelection=944
+expect-log rename selection 944: ink at 20 %

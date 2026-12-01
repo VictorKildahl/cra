@@ -1,0 +1,46 @@
+# promise: #999
+# Settings ▸ Links ▸ "Group links you ⌘-click" (after Dia 1.58.1, Cra's own, off by default), with real ⌘-clicks on the
+# engine: the first link from a loose Today tab makes "Group 1" in that tab's place, the tab and then the link's in it,
+# and the page stays in front; the second goes to the group's end. Closing the two link tabs leaves the page alone in
+# it, so the group goes and the page is back in Today. The decision is CraCore's (LinkGroupFolderTests).
+budget rss=1200 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": false, "groupCommandClickedLinks": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+expect-log n=other HTTP
+cra://open?url=${PAGE}?n=page
+expect-log n=page HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed l1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l1 HTTP
+wait 1
+cra://debug?todayOrder=one
+expect-log today order one: \S+n=other \| Group 1\{\S+n=page , \S+n=l1\}$
+cra://debug?selectedTab=still
+expect-log selected tab still: \S+n=page$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed l2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l2"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l2 HTTP
+wait 1
+cra://debug?todayOrder=two
+expect-log today order two: \S+n=other \| Group 1\{\S+n=page , \S+n=l1 , \S+n=l2\}$
+
+# The link tabs closed one by one: with one left beside the page the group stays, with the page alone it goes.
+cra://debug?selectTab=n=l2
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?todayOrder=closed1
+expect-log today order closed1: \S+n=other \| Group 1\{\S+n=page , \S+n=l1\}$
+cra://debug?selectTab=n=l1
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?todayOrder=closed2
+expect-log today order closed2: \S+n=other \| \S+n=page$

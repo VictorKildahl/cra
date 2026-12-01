@@ -1,0 +1,30 @@
+# promise: #989
+# A Peek in a window as big as a 5K display's opens as fast as in a small one, grown out of the link's picture.
+# The picture is Chromium's screenshot of the page, which Chromium encodes on Cra's main thread: as a PNG
+# (4124 × 2660 px on a 5K display) it held the main thread so long that the card opened at ~195 ms instead of
+# ~85 ms, and the picture came after the card had stopped waiting for it ("peek: from a link at …, no picture").
+# Now it asks for a JPEG (PeekLayout.screenshotParams, PeekScreenshotTests). The window is as big as the test
+# display lets it be; at least one of three Peeks must grow from the picture, as each waits at most 90 ms.
+budget rss=1200 stalls50=60
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+seed windows.json {"windows": [{"id": "00000000-0000-0000-0000-000000000000", "focusedSpaceID": "A0000000-0000-0000-0000-000000000001", "frame": "{{0, 0}, {2400, 1350}}", "isIncognito": false, "sidebarVisible": true, "selectedTabPerSpace": []}]}
+
+cra://open?url=${ORIGIN}/peek-link-picture.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('l').focus(),String(!!window.open('${ORIGIN}/peek-link-picture.html?n=1'))","userGesture":true}
+expect-log peek: from a link
+wait 1.5
+cra://debug?peekClose=one&attempt=closeButton
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('l').focus(),String(!!window.open('${ORIGIN}/peek-link-picture.html?n=2'))","userGesture":true}
+wait 2.5
+cra://debug?peekClose=two&attempt=closeButton
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('l').focus(),String(!!window.open('${ORIGIN}/peek-link-picture.html?n=3'))","userGesture":true}
+wait 2.5
+expect-log peek: from a link at [0-9]+,[0-9]+ [0-9]+×[0-9]+$
+cra://debug?peekClose=three&attempt=closeButton
+wait 1

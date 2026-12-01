@@ -106,23 +106,42 @@ final class ExtensionSidePanelCard: NSView {
     }
 }
 
-/// One main window's extension side panel: shows, swaps and hides the panel page as extensions
-/// ask (ExtensionSidePanelRequest decides), in its own Cra browser on the asking page's profile.
+/// One main window's extension side panels: shows, swaps and hides the panel pages as extensions
+/// ask, each in its own Cra browser on the asking page's profile. ExtensionSidePanels decides which
+/// panel is for which tabs and which one the card shows for the tab in front.
 @MainActor
 final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDelegate {
     private unowned let app: AppDelegate
     private unowned let shell: ShellView
     private weak var owner: MainWindowController?
     private var mainWindow: NSWindow? { owner?.window }
-    private(set) var state: ExtensionSidePanelState?
-    private var browser: CraBrowser?
-    /// The panel page's own page target, so a request from the panel itself
-    /// (chrome.sidePanel.close() in it) finds this window.
-    private(set) var pageTarget: String?
+    private var panels = ExtensionSidePanels()
+    /// Each panel's page. A tab's panel keeps its page while another tab is in front, as Chrome
+    /// keeps it, so it comes back as it was: Claude in Chrome goes on with its task in it.
+    private var pages: [ExtensionSidePanelSlot: Page] = [:]
+    /// The panel in the card, nil while it shows none.
+    private var shownSlot: ExtensionSidePanelSlot?
+    /// The page in the card.
+    private var browser: CraBrowser? { shownSlot.flatMap { pages[$0]?.browser } }
     /// The page's area in window coordinates, nil while the shell shows no panel.
     private var bodyRect: NSRect?
     /// Page windows already made borderless and adopted (weakly keyed by identity; one per browser).
     private var attachedOnce: Set<ObjectIdentifier> = []
+
+    private final class Page {
+        let browser: CraBrowser
+        let extensionID: String
+        let profile: String
+        /// The panel page's own page target, so a request from the panel itself
+        /// (chrome.sidePanel.close() in it) finds this window and this panel.
+        var target: String?
+
+        init(browser: CraBrowser, state: ExtensionSidePanelState) {
+            self.browser = browser
+            extensionID = state.extensionID
+            profile = state.profile
+        }
+    }
 
     private static let widthKey = "extensionSidePanelWidth"
     static var savedWidth: CGFloat {
@@ -140,61 +159,172 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
         shell.sidePanelHandle.onDrag = { [weak self] dx in self?.resize(by: dx) }
     }
 
-    var isShowing: Bool { state != nil }
+    var isShowing: Bool { shownSlot != nil }
 
-    /// Owns the browser `b` (the panel page).
-    func owns(_ b: CraBrowser) -> Bool { browser === b }
+    /// Owns the browser `b` (a panel page).
+    func owns(_ b: CraBrowser) -> Bool { slot(of: b) != nil }
 
-    /// `profilePath`: the asking page's profile folder (nil = Default), where the panel loads.
-    func handle(_ request: ExtensionSidePanelRequest, profilePath: String?) {
-        switch request.change(from: state) {
+    /// Has the panel page whose page target is `target`.
+    func hasPage(target: String) -> Bool { pages.values.contains { $0.target == target } }
+
+    private func slot(of b: CraBrowser) -> ExtensionSidePanelSlot? { pages.first { $0.value.browser === b }?.key }
+
+    /// `tab`: the tab the request is for (nil: none of this window's, such as the panel page
+    /// itself). `profilePath`: the asking page's profile folder (nil = Default), where the panel loads.
+    func handle(_ request: ExtensionSidePanelRequest, tab: UUID?, profilePath: String?) {
+        let page = pages.first { $0.value.target == request.targetID }?.key
+        switch panels.apply(request, tab: tab, split: tab.map(app.store.paneTabIDs(for:)) ?? [], from: page) {
         case .none: return
-        case .hide: hide()
-        case .show(let wanted): show(wanted, profilePath: profilePath)
+        case .hide(let slot):
+            CraLog.note("side panel hides \(request.extensionID)")
+            closePage(slot)
+        case .show(let slot, let wanted):
+            load(wanted, in: slot, profilePath: profilePath)
+        }
+        sync()
+    }
+
+    /// The tab in front changed (MainWindowController.refresh): a tab's own panel shows only with
+    /// its tab, the window's on every other tab. A tab's panel closes with its tab, and with its
+    /// tab's page: a pinned tab or a Favorite closed with ⌘W keeps its row and unloads its page
+    /// (MainWindowController.closeTab), and its panel came back with the page loaded afresh.
+    func followSelectedTab() {
+        for tab in panels.tabs where app.store.item(tab)?.isTab != true || app.runtime(for: tab) == nil {
+            if let page = pages[.tab(tab)] { CraLog.note("side panel closes \(page.extensionID) with its tab's page") }
+            panels.remove(.tab(tab))
+            closePage(.tab(tab))
+        }
+        let before = shownSlot.flatMap { pages[$0] }
+        sync()
+        let after = shownSlot.flatMap { pages[$0] }
+        guard before !== after else { return }
+        if let before { CraLog.note("side panel hides \(before.extensionID) while another tab is in front") }
+        if let after, let slot = shownSlot {
+            CraLog.note("side panel shows \(after.extensionID) again for \(slot == .window ? "the window" : "its tab")")
         }
     }
 
-    private func show(_ wanted: ExtensionSidePanelState, profilePath: String?) {
-        let sameExtension = state.map { $0.extensionID == wanted.extensionID && $0.profile == wanted.profile } ?? false
-        state = wanted
+    private func load(_ wanted: ExtensionSidePanelState, in slot: ExtensionSidePanelSlot, profilePath: String?) {
         CraLog.note("side panel shows \(wanted.extensionID) in \(wanted.profile)")
-        let entry = ExtensionStore.shared.entries.first { $0.extensionID == wanted.extensionID }
-        shell.sidePanel.show(name: entry?.name ?? "Extension", icon: entry?.icon)
-        if sameExtension, let browser {
-            // Another page of the same panel (chrome.sidePanel.setOptions with a new path).
-            browser.loadURL(wanted.url)
-        } else {
-            closeBrowser()
-            // Not a tab to the extension, as in Chrome (#265).
-            let b = CraBrowser(frame: NSRect(x: 0, y: 0, width: ExtensionSidePanelWidth.initial, height: 600),
-                               extensionSidePanelURL: wanted.url, delegate: self, profilePath: profilePath)
-            browser = b
-            if let host = b.hostWindow { attach(host) } else { place(bodyRect) }
-            Task { [weak self] in await self?.resolvePageTarget(of: b) }
+        if let page = pages[slot], page.extensionID == wanted.extensionID, page.profile == wanted.profile {
+            // Another page of the same panel (chrome.sidePanel.setOptions with a new path). In a
+            // tab's slot it is asked about once it has loaded, as a new panel is.
+            page.browser.loadURL(wanted.url)
+            return
         }
+        closePage(slot)
+        // Not a tab to the extension, as in Chrome (#265).
+        let b = CraBrowser(frame: NSRect(x: 0, y: 0, width: ExtensionSidePanelWidth.initial, height: 600),
+                           extensionSidePanelURL: wanted.url, delegate: self, profilePath: profilePath)
+        let page = Page(browser: b, state: wanted)
+        pages[slot] = page
+        // Out of sight until sync puts it in the card: it may be for a tab not in front.
+        if let host = b.hostWindow { attach(host); conceal(page) }
+        Task { [weak self] in await self?.resolvePageTarget(of: b) }
+    }
+
+    /// Puts the panel for the tab in front (or another pane of its split) in the card; the others'
+    /// pages stay alive out of sight.
+    private func sync() {
+        let tab = owner?.selectedTabID
+        let slot = panels.shownSlot(for: tab, split: tab.map(app.store.paneTabIDs(for:)) ?? [])
+        guard slot != shownSlot else { return }
+        if let old = shownSlot, let page = pages[old] { conceal(page) }
+        shownSlot = slot
+        guard let page = slot.flatMap({ pages[$0] }) else {
+            shell.sidePanelWidth = 0
+            return
+        }
+        let entry = ExtensionStore.shared.entries.first { $0.extensionID == page.extensionID }
+        shell.sidePanel.show(name: entry?.name ?? "Extension", icon: entry?.icon)
+        if let host = page.browser.hostWindow { attach(host) }
+        place(bodyRect)
         shell.sidePanelWidth = Self.savedWidth
     }
 
+    /// The panel on screen closes (its close button, cra://debug?sidePanel=close). The tab in
+    /// front then shows the window's panel, if it has one.
     func hide() {
-        guard let shown = state else { return }
-        CraLog.note("side panel hides \(shown.extensionID)")
-        state = nil
-        closeBrowser()
-        shell.sidePanelWidth = 0
+        guard let slot = shownSlot, let page = pages[slot] else { return }
+        CraLog.note("side panel hides \(page.extensionID)")
+        panels.remove(slot)
+        closePage(slot)
+        sync()
     }
 
-    private func closeBrowser() {
-        pageTarget = nil
-        attachedOnce.removeAll()
-        guard let b = browser else { return }
-        browser = nil
+    /// Every panel closes: the window is put away or closed, and its pages with it.
+    func closeAll() {
+        if let page = shownSlot.flatMap({ pages[$0] }) { CraLog.note("side panel hides \(page.extensionID)") }
+        for slot in Array(pages.keys) {
+            panels.remove(slot)
+            closePage(slot)
+        }
+    }
+
+    private func closePage(_ slot: ExtensionSidePanelSlot) {
+        guard let page = pages.removeValue(forKey: slot) else { return }
+        if shownSlot == slot {
+            shownSlot = nil
+            shell.sidePanelWidth = 0
+        }
+        let b = page.browser
         if b.hostWindow == nil { b.containerView.removeFromSuperview() }
         if let host = b.hostWindow {
+            attachedOnce.remove(ObjectIdentifier(host))
             if let views = EmbeddedPages.pageViews(of: host) { for v in views { v.removeFromSuperview() } }
             host.parent?.removeChildWindow(host)
             host.orderOut(nil)
         }
         b.close()
+    }
+
+    /// Out of sight and alive, as a hidden tab's page is.
+    private func conceal(_ page: Page) {
+        let b = page.browser
+        guard let host = b.hostWindow else { b.containerView.removeFromSuperview(); return }
+        host.contentView?.isHidden = true
+        if let views = EmbeddedPages.pageViews(of: host) { for v in views { v.removeFromSuperview() } }
+        if host.isVisible { host.orderOut(nil) }
+    }
+
+    /// A panel opened for a tab is the window's when the extension's options for no tab
+    /// (chrome.sidePanel.getOptions({}), asked in the panel page once each page of it has loaded,
+    /// ExtensionSidePanels.ask) name this page: MetaMask's manifest page. Otherwise the extension
+    /// set it for that tab (setOptions with a tabId, as Claude in Chrome does) and it stays with the
+    /// tab. Chromium's sidePanelRequested names no such difference. A question that fails is the
+    /// window's (isWindowWide); one that never comes back leaves the panel with its tab. The
+    /// question carries the page's load, and an answer that comes back after the page has loaded
+    /// another URL changes nothing (settle).
+    private func settle(_ page: Page, in slot: ExtensionSidePanelSlot, load: Int) {
+        let script = "chrome.sidePanel.getOptions({}).then(o => JSON.stringify({path: o.path ?? null, enabled: o.enabled ?? null}))"
+        guard let data = try? JSONSerialization.data(withJSONObject: ["expression": script, "returnByValue": true, "awaitPromise": true]),
+              let params = String(data: data, encoding: .utf8) else { return }
+        page.browser.sendDevToolsMethod("Runtime.evaluate", params: params) { [weak self, weak page] result, _ in
+            let object = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            let answer = (object?["result"] as? [String: Any])?["value"] as? String
+            DispatchQueue.main.async {
+                guard let self, let page, self.pages[slot] === page else { return }
+                self.settled(page, in: slot, load: load, options: ExtensionSidePanelOptions(answer: answer))
+            }
+        }
+    }
+
+    private func settled(_ page: Page, in slot: ExtensionSidePanelSlot, load: Int, options: ExtensionSidePanelOptions?) {
+        switch panels.settle(slot, load: load, options: options) {
+        case .stale:
+            CraLog.note("side panel of \(page.extensionID) answers for an earlier page")
+            return
+        case .tab:
+            CraLog.note("side panel of \(page.extensionID) is for its tab")
+            return
+        case .window:
+            CraLog.note("side panel of \(page.extensionID) is for every tab")
+        }
+        let shown = shownSlot == slot
+        closePage(.window)
+        pages[.window] = pages.removeValue(forKey: slot)
+        if shown { shownSlot = .window }
+        sync()
     }
 
     private func resolvePageTarget(of b: CraBrowser) async {
@@ -203,11 +333,11 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
                 cont.resume(returning: result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] })
             }
         }
-        guard browser === b else { return }
-        pageTarget = (info?["targetInfo"] as? [String: Any])?["targetId"] as? String
+        guard let slot = slot(of: b) else { return }
+        pages[slot]?.target = (info?["targetInfo"] as? [String: Any])?["targetId"] as? String
     }
 
-    /// cra://debug?sidePanelJS=: the expression's value in the panel page, to cra.log.
+    /// cra://debug?sidePanelJS=: the expression's value in the panel page on screen, to cra.log.
     func debugEvaluate(_ expression: String) {
         guard let browser,
               let data = try? JSONSerialization.data(withJSONObject: ["expression": expression, "returnByValue": true]),
@@ -315,7 +445,10 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
     func browser(_ browser: CraBrowser, didChangeURL url: String) {}
     func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool) {}
     func browser(_ browser: CraBrowser, didChangeProgress progress: Double) {}
-    func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {}
+    func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
+        guard let slot = slot(of: browser), let page = pages[slot], let load = panels.ask(slot) else { return }
+        settle(page, in: slot, load: load)
+    }
     func browser(_ browser: CraBrowser, didLoadFavicon image: NSImage, forURL iconURL: String) {}
     func browser(_ browser: CraBrowser, didChangeStatusMessage message: String) {}
     func browser(_ browser: CraBrowser, didReportThemeColor hex: String) {}
@@ -336,8 +469,9 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
     func browser(_ browser: CraBrowser, didCreateDevToolsView view: NSView) {}
     func browserDidCloseDevTools(_ browser: CraBrowser) {}
     func browser(_ browser: CraBrowser, didCreateHostWindow window: NSWindow) {
-        guard self.browser === browser else { return }
+        guard let page = slot(of: browser).flatMap({ pages[$0] }) else { return }
         attach(window)
+        if self.browser !== browser { conceal(page) }
     }
     func browser(_ browser: CraBrowser, devToolsPageBounds bounds: NSRect) {}
     func browser(_ browser: CraBrowser, devToolsDocked docked: Bool) {}
@@ -350,18 +484,21 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
     func browserDidReceiveFocus(_ browser: CraBrowser) {}
     /// window.close() in the panel page (MetaMask's "switch to popup view" does it): the panel goes.
     func browserDidClose(_ browser: CraBrowser) {
-        guard self.browser === browser else { return }
+        guard let slot = slot(of: browser) else { return }
         CraLog.note("side panel page closed itself")
-        self.browser = nil
-        state = nil
-        pageTarget = nil
-        attachedOnce.removeAll()
+        pages[slot] = nil
+        panels.remove(slot)
+        if shownSlot == slot {
+            shownSlot = nil
+            shell.sidePanelWidth = 0
+        }
         if browser.hostWindow == nil { browser.containerView.removeFromSuperview() }
         if let host = browser.hostWindow {
+            attachedOnce.remove(ObjectIdentifier(host))
             if let views = EmbeddedPages.pageViews(of: host) { for v in views { v.removeFromSuperview() } }
             host.parent?.removeChildWindow(host)
         }
-        shell.sidePanelWidth = 0
+        sync()
     }
 }
 
@@ -371,10 +508,10 @@ extension ExtensionSidePanelController {
     /// asking page's profile.
     static func route(_ request: ExtensionSidePanelRequest, tab: UUID?, app: AppDelegate) {
         let windows = app.mainWindows
-        let owner = windows.first { $0.sidePanel.pageTarget == request.targetID }
+        let owner = windows.first { $0.sidePanel.hasPage(target: request.targetID) }
             ?? tab.flatMap { id in windows.first { $0.browsers.runtime(for: id) != nil } }
             ?? app.main
-        owner?.sidePanel.handle(request, profilePath: profilePath(request.profile))
+        owner?.sidePanel.handle(request, tab: tab, profilePath: profilePath(request.profile))
     }
 
     /// Chromium's profile folder name as CraBrowser takes it: nil for Default.

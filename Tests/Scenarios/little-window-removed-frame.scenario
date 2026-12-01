@@ -1,0 +1,49 @@
+# promise: #1007
+# Once a playing frame is removed, Little Window offers its idle window again.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"defaultLinkDestination":{"littleWindow":{}}}
+
+cra://open?url=${PAGE}?n=spare
+wait 1
+cra://action/newWindow
+wait 1
+cra://action/newSpace
+wait 1
+cra://debug?spaceCreation=type:Cinema
+cra://debug?spaceCreation=create
+expect-log space creation made "Cinema" on Default
+cra://open?url=${ORIGIN}/pause-media.html
+wait 2
+
+# The muted video plays only inside the frame on the other site.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.playerFrame = document.createElement('iframe'); playerFrame.src = '${WEBKIT}/pause-media.html?child=1'; document.body.append(playerFrame)"}
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"report('before-detach')"}
+expect-log "value":"before-detach song:- loop:paused frame:playing handler:false"
+cra://debug?externalURL=${PAGE}?n=preview
+wait 2
+cra://debug?littleKey=0
+cra://debug?menuRows=Tabs&label=before-detach
+expect-log menu rows before-detach: .*\|Open in Personal\|
+
+# Removing the frame destroys its browsing context while the preview stays open.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"playerFrame.remove(); [playerFrame.isConnected, playerFrame.contentWindow === null, document.querySelectorAll('iframe').length].join(',')"}
+expect-log "value":"false,true,0"
+wait 1
+cra://debug?menuRows=Tabs&label=after-detach
+expect-log menu rows after-detach: .*\|Open in Cinema\|
+
+# The page keeps its outer frame. Only that frame's document loses the nested player.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.outerFrame = document.createElement('iframe'); outerFrame.src = '${WEBKIT}/nested-video.html'; document.body.append(outerFrame)"}
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"report('before-inner-detach')"}
+expect-log "value":"before-inner-detach song:- loop:paused frame:nested-playing handler:false"
+cra://debug?menuRows=Tabs&label=before-inner-detach
+expect-log menu rows before-inner-detach: .*\|Open in Personal\|
+cra://debug?cdp=Runtime.evaluate&params={"expression":"outerFrame.contentWindow.postMessage('remove','${WEBKIT}')"}
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"outerFrame.isConnected ? report('outer-still-connected') : 'outer-gone'"}
+expect-log "value":"outer-still-connected song:- loop:paused frame:false,true,0 handler:false"
+cra://debug?menuRows=Tabs&label=after-inner-detach
+expect-log menu rows after-inner-detach: .*\|Open in Cinema\|

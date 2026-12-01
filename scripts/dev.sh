@@ -70,9 +70,11 @@ build() {
   touch "$STAMP"
   scripts/fetch-cef.sh >/dev/null || return 1
   scripts/fetch-sparkle.sh >/dev/null || return 1
-  swift build -c debug --scratch-path "$SCRATCH" || return 1
+  # Linked like build.sh, so CraDev records this Mac's SDK and gets its windows (#876).
+  source scripts/swift-sdk-args.sh
+  swift build -c debug --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" || return 1
   local bin
-  bin="$(swift build -c debug --scratch-path "$SCRATCH" --show-bin-path)" || return 1
+  bin="$(swift build -c debug --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" --show-bin-path)" || return 1
   stop
   for _ in $(seq 20); do dev_app_running || break; sleep 0.1; done
   if dev_app_running; then

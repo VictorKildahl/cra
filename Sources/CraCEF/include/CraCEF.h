@@ -373,6 +373,8 @@ CRA_EXPORT @interface CraBrowser : NSObject
 - (void)closeDevTools;
 - (double)zoomLevel;
 - (void)setZoomLevel:(double)level;
+/// Chrome's own zoom bubble is up over the page (it never should be: Cra shows its zoom toast, #964).
+- (BOOL)chromeZoomBubbleShowing;
 /// A fresh generation restarts native Find; next/previous keep the same generation.
 - (void)findText:(NSString *)text forward:(BOOL)forward matchCase:(BOOL)matchCase findNext:(BOOL)findNext
     generation:(NSUUID *)generation quote:(BOOL)quote;
@@ -695,6 +697,12 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// Default), as JSON. Chromium writes it to Preferences ~10 s after a change. nil until
 /// that profile has loaded.
 + (nullable NSString *)extensionSettingsForProfile:(nullable NSString *)profilePath;
+/// Tab animations started in the tab strips of the (never shown) windows that hold Cra's pages, since launch
+/// (crash-tab-close-animation: they don't animate).
++ (NSInteger)pageHostTabAnimations;
+/// A system zone's block freed while that zone is out of the zone table, as PartitionAlloc moving its zone first at
+/// load leaves it (crash-allocator-zone-swap-race). Says what happened.
++ (NSString *)debugFreeWhileDefaultZoneMoves;
 /// Shared extensions (GitHub discussion #595): by profile folder name ("Default", "Profile <id>"), the extensions Cra
 /// keeps installed there. Chrome can't remove them then (chrome://extensions has no Remove, chrome.management.uninstall
 /// and the Web Store's "Remove from Chrome" are refused) and chrome://extensions says "Managed by Cra". Replaces the
@@ -759,5 +767,12 @@ CRA_EXPORT @interface CraApplication : CRA_APPLICATION_SUPERCLASS
 /// through (a background test copy counts them, then refuses them all).
 @property (class, readonly) NSInteger backgroundActivations;
 @end
+
+/// `[parent addChildWindow:child ordered:place]` and `[child orderFront:nil]`, with an Objective-C exception AppKit
+/// raises while it orders the windows caught: on a macOS 27.0 beta a remote view threw there as Cra's Picture in
+/// Picture overlay went on, and Cra quit (crash-pip-attach-exception). Swift can't catch it. Returns the exception's
+/// name and reason, or nil when nothing threw. Implemented next to each engine's bridge (ChromiumEngine.m, CraCEF.mm).
+FOUNDATION_EXTERN NSString *_Nullable CraAttachChildWindow(NSWindow *parent, NSWindow *child, NSWindowOrderingMode place)
+    NS_SWIFT_NAME(craAttachChildWindow(_:_:ordered:));
 
 NS_ASSUME_NONNULL_END

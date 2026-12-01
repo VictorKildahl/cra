@@ -44,7 +44,113 @@ struct LiveFolderPluginTests {
         let restored = try JSONDecoder().decode(LiveFolderData.self, from: JSONEncoder().encode(folder))
         #expect(restored == folder)
         #expect(LiveFolderPluginConfiguration.normalizedAddress(" HTTPS://Example.test:443/app/ ") == "https://example.test/app")
+        #expect(LiveFolderPluginConfiguration.normalizedAddress("https://example.test/feed?format=rss") == nil)
+        #expect(LiveFolderPluginConfiguration.normalizedAddress("https://example.test/feed?format=rss", allowQuery: true) == "https://example.test/feed?format=rss")
         #expect(LiveFolderPluginConfiguration.normalizedAddress("https://user:secret@example.test") == nil)
+
+        var snapshot = LiveFolderPluginSnapshot(items: [], state: ["feedURL": "https://example.test/feed.xml"], folderTitle: "Example Feed")
+        snapshot.warning = nil
+        let restoredSnapshot = try JSONDecoder().decode(LiveFolderPluginSnapshot.self, from: JSONEncoder().encode(snapshot))
+        #expect(restoredSnapshot == snapshot)
+
+        let presentationJSON = """
+        {
+          "folderTitle": "RSS Feed",
+          "menuTitle": "RSS Feed",
+          "icon": "icon.svg",
+          "filters": [],
+          "optionGroups": [
+            {
+              "id": "limit",
+              "title": "Item Limit",
+              "choices": [
+                {"id": "5", "title": "5 items"},
+                {"id": "25", "title": "25 items", "enabledByDefault": true}
+              ]
+            }
+          ],
+          "defaultRefreshInterval": 900,
+          "refreshIntervals": [300, 900],
+          "statusMessages": {}
+        }
+        """
+        let presentation = try JSONDecoder().decode(LiveFolderPluginPresentation.self, from: Data(presentationJSON.utf8))
+        try presentation.validate()
+        let config = LiveFolderPluginConfiguration(id: "cra.rss", settings: [:], filters: [], sessionOrigins: [])
+        #expect(config.selectedOption(for: presentation.optionGroups![0]) == "25")
+        var customized = config
+        customized.settings["limit"] = "5"
+        #expect(customized.selectedOption(for: presentation.optionGroups![0]) == "5")
+        try snapshot.validate()
+    }
+
+    @Test func optionGroupsRefreshIntervalsAllowQueryAndSnapshotSettingsAreValidatedAndDecoded() throws {
+        let json = """
+        {
+          "folderTitle": "RSS Feed",
+          "menuTitle": "RSS Feed",
+          "icon": "icon.svg",
+          "filters": [],
+          "optionGroups": [
+            {
+              "id": "order",
+              "title": "Order",
+              "choices": [
+                {"id": "newest", "title": "Newest First"},
+                {"id": "feed", "title": "Feed Order"}
+              ]
+            }
+          ],
+          "defaultRefreshInterval": 900,
+          "refreshIntervals": [300, 900, 3600],
+          "setup": {
+            "key": "feedURL",
+            "title": "Add RSS Feed",
+            "message": "Enter a feed URL",
+            "placeholder": "https://example.com/feed.xml",
+            "defaultValue": "",
+            "invalidTitle": "Invalid URL",
+            "invalidMessage": "Enter an http or https URL.",
+            "allowQuery": true
+          },
+          "statusMessages": {}
+        }
+        """
+        let valid = try JSONDecoder().decode(LiveFolderPluginPresentation.self, from: Data(json.utf8))
+        try valid.validate()
+        #expect(valid.setup?.allowQuery == true)
+        #expect(valid.defaultRefreshInterval == 900)
+        #expect(valid.refreshIntervals == [300, 900, 3600])
+
+        var unknownSetting = LiveFolderPluginConfiguration(id: "cra.rss", settings: ["order": "invalid"], filters: [], sessionOrigins: [])
+        unknownSetting.snapshotSettings = ["limit": "25"]
+        let roundTripped = try JSONDecoder().decode(LiveFolderPluginConfiguration.self, from: JSONEncoder().encode(unknownSetting))
+        #expect(roundTripped.snapshotSettings == ["limit": "25"])
+        #expect(roundTripped.selectedOption(for: valid.optionGroups![0]) == "newest")
+
+        var duplicateGroup = valid
+        duplicateGroup.optionGroups = [valid.optionGroups![0], valid.optionGroups![0]]
+        #expect(throws: LiveFolderPluginError.self) { try duplicateGroup.validate() }
+
+        var duplicateChoice = valid
+        var badChoicesGroup = valid.optionGroups![0]
+        badChoicesGroup.choices = [badChoicesGroup.choices[0], badChoicesGroup.choices[0]]
+        duplicateChoice.optionGroups = [badChoicesGroup]
+        #expect(throws: LiveFolderPluginError.self) { try duplicateChoice.validate() }
+
+        var emptyChoices = valid
+        var emptyGroup = valid.optionGroups![0]
+        emptyGroup.choices = []
+        emptyChoices.optionGroups = [emptyGroup]
+        #expect(throws: LiveFolderPluginError.self) { try emptyChoices.validate() }
+
+        var badDefaultRefresh = valid
+        badDefaultRefresh.defaultRefreshInterval = 0
+        #expect(throws: LiveFolderPluginError.self) { try badDefaultRefresh.validate() }
+
+        var badRefreshList = valid
+        badRefreshList.refreshIntervals = [300, -60]
+        #expect(throws: LiveFolderPluginError.self) { try badRefreshList.validate() }
     }
 
     @Test func sessionRequestsStayOnTheGrantedOrigin() throws {

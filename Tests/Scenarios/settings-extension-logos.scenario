@@ -1,0 +1,18 @@
+# Settings ▸ Extensions draws each extension's logo before its name, as chrome://extensions does: the manifest's icons
+# at 32 pt (the 48 px file on a 1x screen, 128 px on Retina), not the toolbar's action icon (16 and 32 px here, grey);
+# a puzzle piece for one without icons. The choice is ExtensionLogoTests, the loading ExtensionStateTests.
+budget rss=600
+extension ${FIXTURES}/LogoExtension
+extension ${FIXTURES}/Extension
+cra://open?url=${PAGE}?n=logos
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?extensionLogos=shown
+expect-log extension logo shown: [a-p]{32} 32x32 48,128px$
+expect-log extension logo shown: ${EXTENSION_ID} none$
+cra://action/settings
+wait 1
+cra://debug?settingsPane=extensions
+wait 1
+cra://debug?windowState=extensions
+expect-log window state extensions: settings visible=1 front=1 tab=extensions

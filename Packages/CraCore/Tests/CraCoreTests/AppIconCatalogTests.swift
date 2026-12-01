@@ -40,6 +40,120 @@ struct AppIconCatalogTests {
         for group in groups { #expect(group["specular"] as? String == "inside") }
     }
 
+    /// Segments and Original are Gilad's icons with the white border round the C (Victor on PR #935, 28 Nov 2026). As he
+    /// made them, Icon Composer drew the border but the app didn't, for two reasons:
+    /// - The border was a fifth group, and an icon has at most four: actool says "Too many visible groups" and fails the
+    ///   build, though it still writes a catalog. Each icon now shares one group between two segments, picked so the
+    ///   overlaps stay as designed: Original's 1 and 3, which never touch; in Segments the green and yellow, the
+    ///   smallest overlap, where green now covers yellow without the glass between them.
+    /// - Its SVG was an 8-wide stroke on an empty `fill:none` artboard rectangle. ictool draws that as designed, but the
+    ///   icon macOS draws from Assets.car (Finder, the Dock) paints every shape in the layer's fill, so the rectangle
+    ///   filled the whole tile, and clips a layer to its paths' bounds, which cut the stroke's outer half off. The
+    ///   border is now the stroke's outline as one filled path.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theBorderRoundTheCIsDrawnByMacOS() throws {
+        for name in ["AppIcon.icon", "AppIcon-Original.icon"] {
+            let folder = Self.root.appendingPathComponent("resources/\(name)")
+            let json = try Data(contentsOf: folder.appendingPathComponent("icon.json"))
+            let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any], "\(name) is missing")
+            let groups = icon["groups"] as? [[String: Any]] ?? []
+            #expect(groups.count <= 4, "\(name) has \(groups.count) groups; macOS draws at most four")
+            let layers = groups.flatMap { $0["layers"] as? [[String: Any]] ?? [] }
+            let border = layers.first { $0["name"] as? String == "bubble" }
+            #expect(border != nil, "\(name) has no border round the C")
+            #expect(border?["hidden"] as? Bool != true, "\(name)'s border is hidden")
+            for image in layers.compactMap({ $0["image-name"] as? String }) {
+                let svg = try String(contentsOf: folder.appendingPathComponent("Assets/\(image)"), encoding: .utf8)
+                #expect(!svg.contains("fill:none") && !svg.contains("fill=\"none\""), "\(name)/\(image) has an unfilled shape macOS fills")
+                #expect(!svg.contains("stroke:") && !svg.contains("stroke="), "\(name)/\(image) has a stroke macOS cuts off")
+            }
+        }
+    }
+
+    /// On Gilad's white tile the white glass border hardly showed (Victor, 29 Nov 2026), so the light look keeps his icons
+    /// on the tiles Cra had before: Segments on the original logo's sand (#f2e3c4 to #e8d3aa, top to bottom) and
+    /// Original on the grey the old Original's frosted tile showed in Settings (#b8b8b8 to #cbcbcb). Dark, Clear and
+    /// Tinted draw macOS's own tile.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theBorderStandsOutOnSandAndGrey() throws {
+        for (name, top, bottom) in [("AppIcon.icon", "f2e3c4", "e8d3aa"), ("AppIcon-Original.icon", "b8b8b8", "cbcbcb")] {
+            let json = try Data(contentsOf: Self.root.appendingPathComponent("resources/\(name)/icon.json"))
+            let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
+            let fill = try #require(icon["fill"] as? [String: Any], "\(name) has no background")
+            let stops = (fill["linear-gradient"] as? [String] ?? []).map(Self.hex)
+            #expect(stops == [top, bottom], "\(name)'s background is \(stops)")
+            let orientation = fill["orientation"] as? [String: [String: Double]]
+            #expect(orientation?["start"]?["y"] == 1 && orientation?["stop"]?["y"] == 0, "\(name)'s gradient runs top to bottom")
+        }
+    }
+
+    /// Next to the old Original in the Dock (Victor, 30 Nov 2026) Gilad's C was too big and its border not white enough:
+    /// the border was white at 64 % with glass, so the tile showed through. The C, border included, is now the old
+    /// icons' size, 0.66 of the tile's width (every group at 0.88 of Gilad's scale), and the border is opaque white
+    /// like the old sticker edge in the light look; Dark and Tinted keep Gilad's. Under it, a full-strength neutral shadow,
+    /// the closest of Icon Composer's to the old Original's soft shadow straight down (Victor picked it, 30 Nov 2026).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theCIsTheOldSizeInASolidWhiteBorder() throws {
+        for name in ["AppIcon.icon", "AppIcon-Original.icon"] {
+            let json = try Data(contentsOf: Self.root.appendingPathComponent("resources/\(name)/icon.json"))
+            let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
+            let groups = icon["groups"] as? [[String: Any]] ?? []
+            for group in groups where group["name"] as? String != "bubble" {
+                let positions = (group["position-specializations"] as? [[String: Any]] ?? [])
+                    .compactMap { $0["value"] as? [String: Any] }.compactMap { $0["scale"] as? Double }
+                #expect(!positions.isEmpty && positions.allSatisfy { $0 <= 3.52 + 0.001 }, "\(name)'s C is at \(positions)")
+            }
+            let border = try #require(groups.first { $0["name"] as? String == "bubble" }, "\(name) has no border")
+            let layer = try #require((border["layers"] as? [[String: Any]])?.first)
+            let scales = (layer["position-specializations"] as? [[String: Any]] ?? [])
+                .compactMap { ($0["value"] as? [String: Any])?["scale"] as? Double }
+            #expect(!scales.isEmpty && scales.allSatisfy { abs($0 - 13.728) < 0.001 }, "\(name)'s border is at \(scales)")
+            let light = (layer["fill-specializations"] as? [[String: Any]] ?? []).first { $0["appearance"] == nil }
+            #expect((light?["value"] as? [String: Any])?["solid"] as? String == "srgb:1.00000,1.00000,1.00000,1.00000",
+                    "\(name)'s border isn't opaque white")
+            #expect((border["translucency"] as? [String: Any])?["enabled"] as? Bool == false, "\(name)'s border lets the tile through")
+            let shadow = border["shadow"] as? [String: Any]
+            #expect(shadow?["kind"] as? String == "neutral" && shadow?["opacity"] as? Double == 1, "\(name)'s border shadow is \(String(describing: shadow))")
+        }
+    }
+
+    /// In the Dock, Gilad's glass made Segments' C hard to spot (Victor, 30 Nov 2026): each segment was 30 % see-through
+    /// over a frosted blur with a glow of its own colour, so the colours went pale, the edges soft and the overlaps faint.
+    /// Victor picked "J": solid segments with no glow or blur, and the original logo's overlaps, each the exact shape
+    /// where two segments cross, in their colours multiplied (#3b254c, #4a4127, #4c9125) with a glass edge, on top of
+    /// the front segment's group (so the icon keeps four groups). Clear and Tinted draw them clear, so those looks keep
+    /// the plain glass.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func segmentsIsSolidWithTheLogosOverlaps() throws {
+        let json = try Data(contentsOf: Self.root.appendingPathComponent("resources/AppIcon.icon/icon.json"))
+        let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
+        let groups = (icon["groups"] as? [[String: Any]] ?? []).filter { $0["name"] as? String != "bubble" }
+        #expect(groups.count == 3)
+        for group in groups {
+            #expect((group["translucency"] as? [String: Any])?["enabled"] as? Bool == false, "group \(group["name"] ?? "") is see-through")
+            #expect((group["shadow"] as? [String: Any])?["opacity"] as? Double == 0, "group \(group["name"] ?? "") glows")
+            #expect(group["blur-material"] as? Double == 0, "group \(group["name"] ?? "") is frosted")
+        }
+        let expected = ["overlap-12": ("1", "3b254c"), "overlap-23": ("2", "4a4127"), "overlap-34": ("3", "4c9125")]
+        for (layerName, (groupName, colour)) in expected {
+            let group = try #require(groups.first { $0["name"] as? String == groupName })
+            let layers = group["layers"] as? [[String: Any]] ?? []
+            #expect(layers.first?["name"] as? String == layerName, "\(layerName) isn't on top of group \(groupName)")
+            let layer = try #require(layers.first { $0["name"] as? String == layerName })
+            let fills = layer["fill-specializations"] as? [[String: Any]] ?? []
+            let light = fills.first { $0["appearance"] == nil }?["value"] as? [String: Any]
+            #expect((light?["solid"] as? String).map(Self.hex) == colour, "\(layerName) is \(String(describing: light))")
+            let tinted = fills.first { $0["appearance"] as? String == "tinted" }?["value"] as? [String: Any]
+            #expect((tinted?["solid"] as? String)?.hasSuffix(",0.00000") == true, "\(layerName) shows in Clear and Tinted")
+            let svg = try String(contentsOf: Self.root.appendingPathComponent("resources/AppIcon.icon/Assets/\(layer["image-name"] as? String ?? "")"), encoding: .utf8)
+            #expect(svg.contains("<path d=\"M"), "\(layerName) has no shape")
+        }
+    }
+
+    /// "srgb:0.94902,0.89020,0.76863,1.00000" as "f2e3c4".
+    private static func hex(_ colour: String) -> String {
+        let parts = colour.split(separator: ":")
+        guard parts.count == 2, parts[0] == "srgb" else { return colour }
+        return parts[1].split(separator: ",").prefix(3)
+            .map { String(format: "%02x", Int((Double($0) ?? 0) * 255 + 0.5)) }.joined()
+    }
+
     private static func run(_ tool: String, _ arguments: String...) throws -> (status: Int32, output: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)

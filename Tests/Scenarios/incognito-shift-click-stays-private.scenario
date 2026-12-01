@@ -1,0 +1,33 @@
+# promise: #907
+# A ⇧-clicked link in an incognito window stays in incognito. With Settings ▸ Links ▸ Shift-click Peek off (it peeks
+# otherwise, incognito-peek), Chromium opens the link in a window of its own, on the incognito window's
+# off-the-record profile, and Cra opens that page as one of its tabs.
+# On 0.1.58 it went to a normal window, on the normal profile's history and cookies. Now it opens in a new incognito
+# window, as Chrome's ⇧-click does. Cra's log names an incognito page "(incognito)" and a normal one by its host, so no
+# "loaded 127.0.0.1" may appear: nothing in this run opens a normal page.
+budget rss=1200 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekOnShiftClick": false}
+# cra://open always picks a normal window: the address goes into the new incognito window's command bar.
+cra://action/newIncognitoWindow
+wait 3
+cra://commandbar?query=${PAGE}%3Fn%3Dprivate
+wait 1
+cra://debug?commandBarReturn=private
+expect-log command bar return private: pressed
+expect-log GET /page\.html\?n=private
+expect-log loaded \(incognito\) \(HTTP 200\)
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"const a=document.createElement('a');a.href=location.origin+'/page.html?n=shifted';a.textContent='shift me';a.style='position:fixed;left:0;top:0;width:300px;height:300px;display:block;z-index:99999';document.body.appendChild(a);'link ready'"}
+expect-log link ready
+# A page Chromium opens in its own window in Cra's first 10 s is an extension's start-up page, which Cra drops.
+wait 8
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":50,"y":50,"button":"left","buttons":1,"clickCount":1,"modifiers":8}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":50,"y":50,"button":"left","buttons":0,"clickCount":1,"modifiers":8}
+expect-log GET /page\.html\?n=shifted
+wait 3
+expect-log stray page from incognito: new incognito window
+# The window in use is the new incognito one, on the ⇧-clicked page. 0.1.58 showed it in the normal window.
+cra://debug?selectedTab=shifted
+expect-log selected tab shifted: \S+\?n=shifted in an incognito window$
+reject-log selected tab shifted: \S+\?n=shifted$
+reject-log loaded 127\.0\.0\.1

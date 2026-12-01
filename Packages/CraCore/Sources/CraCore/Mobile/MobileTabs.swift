@@ -156,16 +156,35 @@ public struct MobileTabsDocument: Codable, Equatable {
         select(id, now: now)
     }
 
+    /// A flick up on the tab button to `id` (`previousTab`): it goes to the row's end as a tab
+    /// picked does (#647), and the page flicked from goes just before it, so the button shows
+    /// that page in front and the next flick comes back to it, wherever the page was in the row
+    /// (asked for on 29 Nov 2026).
+    public mutating func flick(to id: UUID, now: Date) {
+        let left = selected
+        bringToFront(id, now: now)
+        guard let left, left != id, rowTabs.contains(where: { $0.id == left }),
+              let from = tabs.firstIndex(where: { $0.id == left }) else { return }
+        let page = tabs.remove(at: from)
+        tabs.insert(page, at: tabs.count - 1)
+    }
+
     /// Closes a tab. When it was the one on screen, `opener` takes its place if it is still open
     /// (a popup hands the screen back to the tab that opened it, #647); otherwise the tab after
     /// it, or the one before when it was last.
-    public mutating func close(_ id: UUID, returningTo opener: UUID? = nil) {
+    /// `showingLeft`, the tab on screen closing hands the screen to the tab to its left in the row, the one in front
+    /// in the tab button, as closing it by a swipe back does (asked for on Nov 29); a popup still goes back to its
+    /// opener, and with nothing to its left it is the tab beside as ever.
+    public mutating func close(_ id: UUID, returningTo opener: UUID? = nil, showingLeft: Bool = false) {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let left = showingLeft && selected == id ? rowTab(beside: -1)?.id : nil
         tabs.remove(at: index)
         unseenIncognito.remove(id)
         guard selected == id else { return }
         if let opener, tabs.contains(where: { $0.id == opener }) {
             selected = opener
+        } else if let left {
+            selected = left
         } else {
             selected = tabs.isEmpty ? nil : tabs[min(index, tabs.count - 1)].id
         }
@@ -200,9 +219,9 @@ extension MobileTabsDocument {
     /// Closes a tab into the archive, as a swipe up on its card does. Incognito tabs just close.
     /// A popup on screen hands the screen back to `opener`, the tab that opened it, when that is
     /// still open, as closing it from the page does (#647).
-    public mutating func archive(_ id: UUID, returningTo opener: UUID? = nil) {
+    public mutating func archive(_ id: UUID, returningTo opener: UUID? = nil, showingLeft: Bool = false) {
         guard let tab = tabs.first(where: { $0.id == id }) else { return }
-        close(id, returningTo: opener)
+        close(id, returningTo: opener, showingLeft: showingLeft)
         guard !tab.isIncognito else { return }
         archived.insert(tab, at: 0)
     }
@@ -236,19 +255,34 @@ extension MobileTabsDocument {
         tabs.filter { !$0.isIncognito || ($0.id != selected && unseenIncognito.contains($0.id) && selectedTab?.isIncognito == true) }
     }
 
-    /// Where a flick up on the tab button goes (#537): the row's tab picked most recently before
-    /// the one on screen (`MobileTab.lastPicked`), so a second flick comes back. Arc Search 1.0
-    /// toggled between the current and the previous page this way. Ties go to the newer tab in
-    /// the row.
-    public var previousTab: MobileTab? { tabsBehindCurrent.first }
+    /// Where a flick up on the tab button goes (#537): the tab in front in the button, to the
+    /// page's left in the row (`buttonPreview`), so the flick always brings the tab the button
+    /// shows (since 29 Nov 2026; before, the tab picked last before this one). It goes to the
+    /// row's end with the page it came from just before it (`flick(to:now:)`), in front in the
+    /// button: a second flick comes back, as Arc Search 1.0 toggled.
+    public var previousTab: MobileTab? { buttonPreview.first }
 
-    /// The row's tabs behind the one on screen, most recently picked first, ties to the newer
-    /// tab in the row. The tab button's preview shows the first two, never the page itself.
-    public var tabsBehindCurrent: [MobileTab] {
-        rowTabs.enumerated()
-            .filter { $0.element.id != selected }
-            .sorted { ($0.element.lastPicked, $0.offset) > ($1.element.lastPicked, $1.offset) }
-            .map(\.element)
+    /// What the tab button previews: the two tabs to the left of the page in the tab switcher,
+    /// nearest first, the one in front the tab a swipe right along the bar brings (asked for on
+    /// Nov 28; the flick up still goes to `previousTab`). The page itself never shows; with no
+    /// page from the row on screen, the row's newest two.
+    public var buttonPreview: [MobileTab] {
+        let row = rowTabs
+        guard let index = rowIndexOfSelected(in: row) else { return Array(row.reversed().prefix(2)) }
+        return Array(row[..<index].reversed().prefix(2))
+    }
+
+    /// The tab `step` along the row from the page on screen, the switcher's order (-1 the one to
+    /// its left, 1 to its right), where a swipe along the bar goes: none past either end, or with
+    /// no page from the row on screen.
+    public func rowTab(beside step: Int) -> MobileTab? {
+        let row = rowTabs
+        guard let index = rowIndexOfSelected(in: row), row.indices.contains(index + step) else { return nil }
+        return row[index + step]
+    }
+
+    private func rowIndexOfSelected(in row: [MobileTab]) -> Int? {
+        selected.flatMap { id in row.firstIndex { $0.id == id } }
     }
 
     /// The card the tab row opens focused on: the one behind the page, to its left, when the page

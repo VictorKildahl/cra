@@ -29,7 +29,7 @@ enum ChromeDownloadAnimation {
             w.alphaValue = 0
             w.orderOut(nil)
         }
-        if Date() >= watchUntil {
+        if Date().isAtOrAfter(watchUntil) {
             timer?.invalidate()
             timer = nil
         }

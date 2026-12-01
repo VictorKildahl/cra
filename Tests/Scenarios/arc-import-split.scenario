@@ -1,0 +1,15 @@
+# promise: #979
+# Arc's split views come over as Cra splits, not as a folder named "Split" holding the tabs: the
+# made-up profile's Work space has one in Today (Docs | Tracker, resized to 38/62 in Arc, Tracker
+# focused). Selecting a pane shows both pages side by side at Arc's widths.
+fresh
+wait 3
+cra://import?source=arc
+expect-log imported 2 spaces, [0-9]+ tabs
+cra://debug?windowSize=1200x800
+cra://debug?selectTab=example.com/tracker
+wait 2
+cra://debug?split=imported
+expect-log split imported: panes=https://example.com/docs \| https://example.com/tracker selected=https://example.com/tracker
+cra://debug?paneLengths=imported
+expect-log pane lengths imported: [0-9.]+ \| [0-9.]+ factors=0\.38,0\.62 focused=1 horizontal$

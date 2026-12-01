@@ -1,0 +1,27 @@
+# promise: #920
+# Turning Settings ▸ Advanced ▸ Allow local agents to control Cra off ends the connections the Claude in Chrome
+# extension already has to Claude Code. Taking Claude Code's native messaging manifest away only kept the extension
+# from connecting again: the helper Chromium had started for it kept its connection, so Claude Code went on working in
+# Cra's pages. Here a made-up chrome-native-host in the throwaway home's .claude/chrome stands in for Claude Code's,
+# and a fixture extension with Claude in Chrome's ID connects to it twice and gets each echo. The first helper ends on
+# SIGTERM; the second ignores it. The setting goes off through the switch's own call (MCPServer.setEnabled, in this
+# run only): Cra links again, finds both helpers among its children by their working folder and sends SIGTERM, which
+# ends the first. The SIGKILL 2 s later on the app's clock finds only the second, and ends it. Both ports disconnect,
+# and the next connectNative finds no host. On a build without the kill, no port disconnects.
+home
+home-file ${FIXTURES}/NativeHost/chrome-native-host .claude/chrome/chrome-native-host
+arg -mcpEnabled
+arg YES
+extension ${FIXTURES}/NativeHostExtension
+cra://open?url=${PAGE}?native=first
+expect-log GET /page\.html\?n=native-first-echo-hello
+cra://open?url=${PAGE}?native=stubborn
+expect-log GET /page\.html\?n=native-stubborn-echo-hello
+reject-log n=native-(first|stubborn)-disconnected
+cra://debug?mcpEnabled=off
+expect-log native messaging: ended 2 helper
+expect-log GET /page\.html\?n=native-first-disconnected-Native%20host%20has%20exited
+expect-log native messaging: killed 1 helper
+expect-log GET /page\.html\?n=native-stubborn-disconnected-Native%20host%20has%20exited
+cra://open?url=${PAGE}?native=again
+expect-log GET /page\.html\?n=native-again-disconnected-Specified%20native%20messaging%20host%20not%20found

@@ -104,9 +104,12 @@ extension NowPlayingCard {
 /// palette, so its shades are rebuilt from the theme colour (SpaceTheme.shadedDark).
 /// Settings ▸ Tabs ▸ "Player in the space's colour" (`tint` .theme, Ideas #366, not in Arc): the fill
 /// is the sidebar's own colour under a selected tab's white (NowPlayingTint.themeFill); the rest stays.
+/// Under the translucent sidebar too, `glass` is the colour laid over the card's own capture of what is
+/// behind the window (NowPlayingTint.glassOverlay, NowPlayingFillView), and `fill` stands in where there's none.
 struct NowPlayingColors {
     let isDark: Bool
     private(set) var fill: NSColor
+    private(set) var glass: NSColor?
     let foreground: NSColor
     let title: NSColor
     let hover: NSColor
@@ -115,7 +118,8 @@ struct NowPlayingColors {
     let trackEmpty: NSColor
     let knob: NSColor
 
-    init(themeColor hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil) {
+    init(themeColor hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
+         glass: (r: Double, g: Double, b: Double, a: Double)? = nil) {
         let c = HexColor.components(hex ?? "") ?? (0.5, 0.5, 0.5)
         let (h, s, _) = SpaceTheme.hsb(c.r, c.g, c.b)
         let grey = s < 0.05
@@ -148,6 +152,7 @@ struct NowPlayingColors {
             let f = NowPlayingTint.themeFill(ground: (Double(g.redComponent), Double(g.greenComponent), Double(g.blueComponent)), dark: dark)
             fill = NSColor(srgbRed: f.r, green: f.g, blue: f.b, alpha: 1)
         }
+        self.glass = glass.map { NSColor(srgbRed: $0.r, green: $0.g, blue: $0.b, alpha: $0.a) }
     }
 
     /// The fill as "#RRGGBB", for cra://debug's player readout.
@@ -234,14 +239,21 @@ final class NowPlayingTrayView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     /// The space's theme colour and scheme, for the cards' palette; `tint` and `ground` (the sidebar's
-    /// colour where the cards sit) for the theme-coloured cards (Ideas #366).
-    func setTheme(_ hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil) {
-        colors = NowPlayingColors(themeColor: hex, dark: dark, tint: tint, ground: ground)
+    /// colour where the cards sit) for the theme-coloured cards (Ideas #366), and `glass` for those under the
+    /// translucent sidebar.
+    func setTheme(_ hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
+                  glass: (r: Double, g: Double, b: Double, a: Double)? = nil) {
+        colors = NowPlayingColors(themeColor: hex, dark: dark, tint: tint, ground: ground, glass: glass)
         for var c in cards.values { c.colors = colors }
     }
 
-    /// cra://debug's readout: the cards' fill now ("#RRGGBB").
-    var debugFillHex: String { colors.fillHex }
+    /// cra://debug's readout: the cards' fill now ("#RRGGBB"), and " glass=#RRGGBB@alpha" over a capture of
+    /// what is behind the window.
+    var debugFillHex: String {
+        guard let g = colors.glass?.usingColorSpace(.sRGB) else { return colors.fillHex }
+        return colors.fillHex + String(format: " glass=#%02X%02X%02X@%.2f", Int((g.redComponent * 255).rounded()),
+                                       Int((g.greenComponent * 255).rounded()), Int((g.blueComponent * 255).rounded()), g.alphaComponent)
+    }
 
     private func observe() {
         // A style switch observes again at once (the island also follows the artwork); the observation it
@@ -502,6 +514,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
     /// A resting card behind the front one shows a faint, inert copy of its controls (no buttons,
     /// so it can't take the front card's hover or tooltips).
     private let ghost = NowPlayingGhostRow()
+    private let fill: NowPlayingFillView
     private var model: NowPlayingCardModel?
     private let perform: (NowPlaying.Action) -> Void
     var colors: NowPlayingColors { didSet { applyColors() } }
@@ -540,11 +553,13 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         playPause = button("pause.fill", 13.5, "Pause", .togglePlayback)
         next = button("forward.end.fill", 13.5, "Next Track", .next)
         volume = button("speaker.wave.3.fill", 14, "Adjust Tab Volume", .toggleMute)
+        fill = NowPlayingFillView(colors: colors)
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = NowPlayingMetrics.corner
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
+        addSubview(fill)
         icon.onClick = { perform(.show) }
         _ = ArcTooltipAnchorView.attach(to: icon, help: "Back to Tab")
         // Arc: clicking the title row (titleRowClicked) goes back to the tab.
@@ -566,7 +581,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
     @objc private func titleClicked() { perform(.show) }
 
     private func applyColors() {
-        layer?.backgroundColor = colors.fill.cgColor
+        fill.colors = colors
         title.textColor = colors.title
         icon.placeholder = colors.placeholder
         slider.colors = colors
@@ -606,6 +621,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
 
     override func layout() {
         super.layout()
+        if fill.frame != bounds { fill.frame = bounds }
         let m = NowPlayingMetrics.self
         let w = bounds.width
         let drawer = drawerOpen ? m.drawerHeight : 0

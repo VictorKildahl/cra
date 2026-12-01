@@ -1,5 +1,5 @@
 # promise: #316
-# A space picked in a Little Window stays its own (#316): "Switch to <space>" in its command bar
+# A space picked in a Little Window stays its own (#316): "Focus on <space>" in its command bar
 # changes its "Open in", not the browser window's space, and the browser window's space no longer
 # moves it. Only that window's: the next Little Window opens in the space in use again, so a link
 # from another app doesn't land in a space (and its sign-ins) picked earlier. Air Traffic Control
@@ -19,7 +19,7 @@ expect-log little shown first: windows=1 space=Personal profile=Default
 
 # Picked in the Little Window: "Open in Random", and the browser window stays on Personal.
 cra://debug?littleCommit=random
-expect-log little commit random: Switch to Random
+expect-log little commit random: Focus on Random
 cra://debug?littleShown=picked
 expect-log little shown picked: windows=1 space=Random profile=Default
 cra://debug?themeShown=picked
@@ -27,11 +27,11 @@ expect-log Cra theme shown picked: space=Personal
 
 # Back to Personal from the Little Window, though it is the browser window's space, and to Random again.
 cra://debug?littleCommit=personal
-expect-log little commit personal: Switch to Personal
+expect-log little commit personal: Focus on Personal
 cra://debug?littleShown=back
 expect-log little shown back: windows=1 space=Personal profile=Default
 cra://debug?littleCommit=random
-expect-log little commit random: Switch to Random
+expect-log little commit random: Focus on Random
 
 # The next Little Window opens in the space in use, with its sign-ins; the first keeps Random.
 cra://debug?externalURL=${PAGE}?n=second

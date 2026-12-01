@@ -10,7 +10,6 @@ struct LibrarySwipeTests {
         #expect(LibrarySwipe.reveal(from: 0, travel: 208.5, width: 417) == 0.5)
         #expect(LibrarySwipe.reveal(from: 1, travel: -208.5, width: 417) == 0.5)
         #expect(LibrarySwipe.libraryX(reveal: 0.5, base: 347, library: 417) == -208.5)
-        #expect(LibrarySwipe.spaceX(reveal: 0.5, base: 347, library: 417) == 208.5)
     }
 
     /// Like Arc, the sidebar widens with the reveal and lands at the Library's width.
@@ -213,5 +212,101 @@ struct LibrarySwipeTests {
         }
         #expect(done.map { $0 > 0.25 && $0 < 0.45 } == true)
         #expect(LibrarySwipe.settle(from: 0, velocity: 0, to: 1, at: 0.1) > 0.6)
+    }
+}
+
+/// The swipe into the Library as the reporter's recording of Arc on #942 shows it: the Library slides in over the
+/// space's content, which recedes under it, with no tick on the trackpad; past the Library the rail's panel flexes;
+/// and an incognito window swipes into a Library of its own three pages.
+struct LibrarySwipeContentTests {
+    /// The content shrinks to 0.9 as the Library comes in (Arc: 0.987, 0.981, 0.974 at 13 %, 19 %, 27 %), toward the
+    /// Library's width across and the column's middle down. It slid away beside the Library before.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func theSpacesContentShrinksUnderTheLibrary() {
+        #expect(LibrarySwipe.contentScale(reveal: 0) == 1)
+        #expect(abs(LibrarySwipe.contentScale(reveal: 0.134) - 0.987) < 0.002)
+        #expect(abs(LibrarySwipe.contentScale(reveal: 0.267) - 0.974) < 0.002)
+        #expect(LibrarySwipe.contentScale(reveal: 1) == 0.9)
+        // Not past the Library: the rubber band and a pull the other way leave it as it was.
+        #expect(LibrarySwipe.contentScale(reveal: 1.2) == 0.9)
+        #expect(LibrarySwipe.contentScale(reveal: -0.1) == 1)
+        let anchor = LibrarySwipe.contentAnchor(library: 417, height: 1000)
+        #expect(anchor == CGPoint(x: 417, y: 500))
+        // The anchor stays put; a row near the top left moves in toward it, a little right and down.
+        #expect(LibrarySwipe.contentPoint(anchor, reveal: 0.5, anchor: anchor) == anchor)
+        let row = LibrarySwipe.contentPoint(CGPoint(x: 26, y: 100), reveal: 1, anchor: anchor)
+        #expect(abs(row.x - 65.1) < 0.01 && abs(row.y - 140) < 0.01)
+    }
+
+    /// Its text fades from 5 % of the way in and is gone a little past halfway (Arc: 0.91, 0.84, 0.69, 0.45 at
+    /// 10, 13, 21 and 34 %), the same on the way back out.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func theSpacesContentFadesUnderTheLibrary() {
+        #expect(LibrarySwipe.contentAlpha(reveal: 0) == 1)
+        #expect(LibrarySwipe.contentAlpha(reveal: 0.05) == 1)
+        for (r, arc) in [(0.096, 0.914), (0.134, 0.843), (0.209, 0.693), (0.341, 0.449)] as [(CGFloat, CGFloat)] {
+            #expect(abs(LibrarySwipe.contentAlpha(reveal: r) - arc) < 0.03)
+        }
+        #expect(LibrarySwipe.contentAlpha(reveal: 0.6) == 0)
+        #expect(LibrarySwipe.contentAlpha(reveal: 1) == 0)
+    }
+
+    /// Past the Library the rail's panel stays against the column's edge and widens by the overscroll, its buttons
+    /// going with the pages (Arc: 48 pt of overscroll, the panel's left edge still at 0). On the way in it is the
+    /// Library's own.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func theRailFlexesPastTheLibrary() {
+        #expect(LibrarySwipe.railStretch(reveal: 0.5, base: 347, library: 417) == 0)
+        #expect(LibrarySwipe.railStretch(reveal: 1, base: 347, library: 417) == 0)
+        let past = LibrarySwipe.reveal(from: 1, travel: 300, width: 417)!
+        let x = LibrarySwipe.libraryX(reveal: past, base: 347, library: 417)
+        #expect(x > 0)
+        #expect(LibrarySwipe.railStretch(reveal: past, base: 347, library: 417) == x)
+    }
+
+    /// No tick into the Library or back out, by drag or by flick; a swipe out that goes on to the next space ticks
+    /// there, once. It ticked at the Library before (#260's detent).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func theLibrarySwipeGivesNoTick() {
+        func ticks(_ reveals: [CGFloat], landing: CGFloat, from start: CGFloat, thenSpaces spaces: [CGFloat] = [], landingOn page: Int? = nil) -> Int {
+            var haptics = PageDetentHaptics(page: LibrarySwipe.detentPage(reveal: start))
+            var n = reveals.filter { haptics.track(position: CGFloat(LibrarySwipe.detentPage(reveal: $0)), pages: -1...0) }.count
+            if haptics.land(on: LibrarySwipe.detentPage(reveal: landing)) { n += 1 }
+            n += spaces.filter { haptics.track(position: $0, pages: 0...1) }.count
+            if let page, haptics.land(on: page) { n += 1 }
+            return n
+        }
+        #expect(ticks([0.3, 0.6, 0.9], landing: 1, from: 0) == 0)
+        #expect(ticks([0.2], landing: 1, from: 0) == 0)
+        #expect(ticks([0.8, 0.3], landing: 0, from: 1) == 0)
+        // Out of the Library and on to the next space: one tick, for that space.
+        #expect(ticks([0.6, 0.2], landing: 0, from: 1, thenSpaces: [0.2, 0.6, 0.9], landingOn: 1) == 1)
+    }
+
+    /// An incognito window swipes into its Library as a normal one does, but never onto the normal windows' spaces;
+    /// a Blank Window doesn't swipe. Its Library offers Media, Downloads and Easels only.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func anIncognitoWindowSwipesIntoAThreePageLibrary() {
+        #expect(LibrarySwipe.pages(incognito: false, blank: false) == .spacesAndLibrary)
+        #expect(LibrarySwipe.pages(incognito: true, blank: false) == .libraryOnly)
+        #expect(LibrarySwipe.pages(incognito: false, blank: true) == .none)
+        #expect(LibraryPage.offered(incognito: true) == [.media, .downloads, .easels])
+        #expect(LibraryPage.offered(incognito: false) == LibraryPage.allCases)
+        #expect(LibraryPage.shown(.easels, incognito: true) == .easels)
+        #expect(LibraryPage.shown(.spaces, incognito: true) == .downloads)
+        #expect(LibraryPage.shown(.archive, incognito: true) == .downloads)
+        #expect(LibraryPage.shown(.archive, incognito: false) == .archive)
+    }
+
+    /// Settings' "Swipe between spaces" off (#1003, not in Arc): a sideways swipe over the sidebar pages nothing, in any
+    /// window, so a Magic Mouse's sideways drift can't switch spaces or profiles. On, as before and as in Arc.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1003"))
+    func swipeBetweenSpacesOffPagesNothing() {
+        #expect(LibrarySwipe.pages(incognito: false, blank: false, swipeOff: true) == .none)
+        #expect(LibrarySwipe.pages(incognito: true, blank: false, swipeOff: true) == .none)
+        #expect(LibrarySwipe.pages(incognito: false, blank: false, swipeOff: false) == .spacesAndLibrary)
+        #expect(AppSettings().swipeBetweenSpaces, "on by default, as Arc swipes")
+        let old = try! JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(old.swipeBetweenSpaces, "a settings file from before the switch swipes as it did")
     }
 }

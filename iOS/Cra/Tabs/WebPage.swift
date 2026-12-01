@@ -69,6 +69,19 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
     /// Called when the main frame's document has drawn (`drawnScript`): what a new tab from the search sheet waits
     /// for under its cover (`MobileSheetLeave`).
     var onDrawn: (() -> Void)?
+    /// Whether the page has drawn once (`drawnScript`, or loaded, for a document no script runs in, such as a PDF).
+    /// From then on the view is opaque, so WebKit paints the page's canvas as Safari does: white for a page that sets
+    /// no colours and doesn't opt into dark, dark for one that does. See-through, a plain page's black text sat on the
+    /// app's black background in dark mode.
+    private(set) var hasDrawn = false
+    /// What shows under a page that hasn't drawn yet, and stands in for a tab with no page: black, so a tab switched
+    /// to never flashes white (asked for on Nov 28).
+    static let undrawnCanvas: UIColor = .black
+
+    /// The colour under and around the page: its own canvas once it has drawn, `undrawnCanvas` before.
+    var canvas: UIColor {
+        hasDrawn ? webView.underPageBackgroundColor ?? .systemBackground : Self.undrawnCanvas
+    }
     private(set) var isLoading = false
     private(set) var progress: Double = 0
     /// "Request Desktop Site": applied to every navigation of this tab while it is on.
@@ -91,6 +104,19 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
     var errorPageAddress: URL?
     /// Captured before WebKit opens the link menu; its interaction location is no longer reliable afterwards.
     var linkPressPoint: CGPoint?
+    /// Page Zoom from the page menu, 1 at the page's own size. The page is laid out again at the screen's width divided
+    /// by it, through WebKit's view scale (Safari's page zoom, reached by key as Firefox for iOS does), not `pageZoom`,
+    /// which shrinks the page without laying it out again (`MobilePageZoom.laysPageOutAgain`, #1002).
+    var zoom: Double = 1 {
+        didSet {
+            guard zoom != oldValue else { return }
+            if MobilePageZoom.laysPageOutAgain, webView.responds(to: NSSelectorFromString("_setViewScale:")) {
+                webView.setValue(CGFloat(zoom), forKey: "viewScale")
+            } else {
+                webView.pageZoom = CGFloat(zoom)
+            }
+        }
+    }
 
     init(tab: MobileTab, configuration supplied: WKWebViewConfiguration? = nil, opener: WebPage? = nil) {
         tabID = tab.id
@@ -105,14 +131,14 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.defaultWebpagePreferences.preferredContentMode = .mobile
+        // A pinch zooms every page, one whose viewport forbids it too, as in Safari and Arc Search (#939).
+        configuration.ignoresViewportScaleLimits = MobilePageZoom.ignoresPageScaleLimits
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsLinkPreview = true
-        // Opaque, so WebKit paints the page's canvas as Safari does: white for a page that sets no
-        // colours and doesn't opt into dark, dark for one that does. See-through, a plain page's
-        // black text sat on the app's black background in dark mode.
-        webView.isOpaque = true
-        webView.backgroundColor = .systemBackground
+        // See-through over `undrawnCanvas` until its page first draws (`hasDrawn`), not WebKit's white canvas.
+        webView.isOpaque = false
+        webView.backgroundColor = Self.undrawnCanvas
         // The app sets the page's scroll insets itself (the bar and the safe areas), so the
         // viewport does not change when the page is transformed behind the search sheet.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
@@ -223,6 +249,7 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.name == "craDrawn" {
+            markDrawn()
             onDrawn?()
             return
         }
@@ -230,6 +257,15 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
               ContentBlocker.shared.stops(url: address, onPage: webView.url?.host, with: siteOptions(webView.url?.host)),
               countedHosts.insert(address).inserted else { return }
         blockedCount += 1
+        changed()
+    }
+
+    /// The page drew for the first time: the view turns opaque, its canvas WebKit's own from now on (`hasDrawn`).
+    private func markDrawn() {
+        guard !hasDrawn else { return }
+        hasDrawn = true
+        webView.isOpaque = true
+        webView.backgroundColor = .systemBackground
         changed()
     }
 
@@ -419,6 +455,7 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        markDrawn()
         delegate?.webPage(self, didFinishLoading: true)
     }
 

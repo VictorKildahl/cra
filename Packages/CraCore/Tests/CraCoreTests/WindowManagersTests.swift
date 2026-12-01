@@ -16,4 +16,21 @@ struct WindowManagersTests {
         // A docked page or sidebar window is a group inside its window (#391).
         #expect(!WindowManagers.handles(.init(role: "AXGroup", subrole: nil, canMove: true, canResize: true)))
     }
+
+    /// yabai with `window_opacity on` set the opacity of Chrome's DevTools window, which Cra keeps at alpha 0 once it
+    /// has the frontend, through the window server: it answered AXDialog, and the empty Chrome window with its
+    /// "about:blank" tab showed at 90 % behind Cra's (#1008). Kept out of sight, it answers AXUnknown, which yabai drops.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1008"))
+    func aWindowKeptOutOfSightIsNoWindowForYabai() {
+        #expect(WindowManagers.yabaiSetsOpacity(role: "AXWindow", subrole: "AXDialog"), "the DevTools window as AppKit answers it")
+        #expect(WindowManagers.yabaiSetsOpacity(role: "AXWindow", subrole: "AXStandardWindow"), "Cra's own window is dimmed as any")
+        #expect(WindowManagers.keepsOutOfSight(alpha: 0, ignoresMouse: true, docked: false))
+        #expect(!WindowManagers.yabaiSetsOpacity(role: "AXWindow", subrole: WindowManagers.unseenSubrole))
+        #expect(!WindowManagers.workspaceHolds(subrole: WindowManagers.unseenSubrole), "nor does AeroSpace place it")
+        // A window fading in still takes the mouse; one shown again (Chrome's own DevTools for an extension) is
+        // seen; a docked page window is a group inside Cra's window already (#391).
+        #expect(!WindowManagers.keepsOutOfSight(alpha: 0, ignoresMouse: false, docked: false))
+        #expect(!WindowManagers.keepsOutOfSight(alpha: 1, ignoresMouse: false, docked: false))
+        #expect(!WindowManagers.keepsOutOfSight(alpha: 0, ignoresMouse: true, docked: true))
+    }
 }

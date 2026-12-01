@@ -1,0 +1,66 @@
+# promise: #944
+# A Peek whose page wants to keep the user asks before it goes, as Arc's does (the reporter's recording of Arc
+# 1.174): the Peek closes as always, then Chrome's "Leave site?" comes up for its page. Cancel brings the Peek
+# back as if it never closed, its page as it was; Leave closes it. A Peek with nothing to ask closes at once, as
+# before. Chrome asks only once the user has done something on the page (a click, sent here as DevTools input to
+# the Peek's page alone).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=hub
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/pinTab
+wait 0.5
+
+# Nothing to ask: the Peek and its page go at once, without a dialog.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=quiet'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?peekClose=quiet&attempt=closeButton
+wait 1
+expect-log peek close: the page closed
+cra://debug?pageDialogs=quiet
+expect-log page dialogs quiet: n=0
+cra://debug?peeks=quiet
+expect-log Cra peeks quiet: none$
+
+# Unsaved work, and a click in the page: closing it asks.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=draft'))","userGesture":true}
+wait 1.5
+cra://debug?peeks=draft
+expect-log Cra peeks draft: shown .*n=draft
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"window.marker='kept'; addEventListener('beforeunload', e => { e.preventDefault(); e.returnValue = '' }); 'marked'"}
+expect-log "value":"marked"
+cra://debug?target=little&cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":300,"button":"left","clickCount":1}
+cra://debug?target=little&cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":300,"button":"left","clickCount":1}
+wait 0.5
+cra://debug?peekClose=draft&attempt=closeButton
+wait 1.5
+expect-log peek close: asking the page
+cra://debug?peeks=asking
+expect-log Cra peeks asking: hidden .*n=draft
+cra://debug?pageDialogs=ask&target=little
+expect-log page dialog ask: alert .*buttons=.*Cancel
+# Cancel: the Peek is back, its page as it was.
+cra://debug?pageDialogs=stay&target=little&press=Cancel
+expect-log page dialogs stay: pressed Cancel
+wait 1
+expect-log peek close: Cancel, the Peek comes back
+cra://debug?peeks=back
+expect-log Cra peeks back: shown .*n=draft
+cra://debug?peekClose=back
+expect-log peek close back: open=1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'draft '+window.marker"}
+expect-log "value":"draft kept"
+
+# ⌘W, and Leave: the Peek is gone.
+cra://debug?peekClose=again&attempt=closeShortcut
+wait 1.5
+cra://debug?pageDialogs=leave&target=little&press=Leave
+expect-log page dialogs leave: pressed Leave
+wait 1.5
+cra://debug?peeks=left
+expect-log Cra peeks left: none$
+reject-log fault:

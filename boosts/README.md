@@ -20,6 +20,11 @@ CSS. They never run code. That's the rule whoever writes one:
 Cra runs the same checks (`SharedBoost.problems` in CraCore) before it installs anything, so a
 Boost that breaks a rule won't install, from the gallery or from a link.
 
+Cra also comes with Boosts of its own (`BuiltInBoosts` in CraCore), for what Arc fixed on a site
+with a hidden extension: "Add to Cra" on the Chrome Web Store. They're reviewed with Cra's code,
+may run JavaScript, are on from the start, and can be turned off but not edited or shared. They
+never come from the gallery or a link, so the rules above still hold for every Boost you install.
+
 ## Sending one
 
 The quickest way: make the Boost in Cra (type **New Boost** in the command bar on the site), then

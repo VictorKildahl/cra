@@ -1,0 +1,25 @@
+# promise: #954
+# File ▸ Blank Window takes the profile of the space it was opened from, as Arc 1.174.3 does (discussion #728):
+# from Work, a profile of its own, the window is Work's and its pages see Work's cookies. Cra opened every Blank
+# Window on Default, signed out of what the space was signed in to.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+profile ${FIXTURES}/TwoProfiles
+cra://open?url=${PAGE}?n=work&space=A0000000-0000-0000-0000-000000000002
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=work; path=/'; 'set:'+document.cookie"}
+expect-log Cra cdp Runtime.evaluate .*"value":"set:who=work"
+cra://action/newBlankWindow
+wait 2
+cra://debug?browserWindows=fromWork
+expect-log Cra browser windows fromWork: kind=blank space=This Window .* profile=Profile B0000000-0000-0000-0000-000000000001
+cra://commandbar?query=${PAGE}?n=blank
+wait 1
+cra://debug?commandBarReturn=blank
+wait 2
+cra://debug?browserWindows=loaded
+expect-log Cra browser windows loaded: kind=blank space=This Window listed=0 tabs=\[\S*n=blank\] open=\S*n=blank page=1
+# The same site in the Blank Window: Work's cookie is there, so it is Work's profile.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'cookies:'+document.cookie"}
+expect-log Cra cdp Runtime.evaluate .*"value":"cookies:who=work"

@@ -26,4 +26,13 @@ public struct PageFullscreenWindow: Equatable, Sendable {
 
     /// The window left full screen, however it did.
     public mutating func windowLeftFullScreen() { enteredForPage = false }
+
+    /// AppKit announced the window's entry and then failed it (windowDidFailToEnterFullScreen), so the window is
+    /// still a window. `true`: a page took it there, and leaves its own full screen, as in Chrome. Before this the
+    /// video stayed in its full-screen form filling a window, and the user's own full screen after it was the
+    /// page's: not remembered for the next launch, and gone when a video in it left.
+    public mutating func windowFailedToEnterFullScreen() -> Bool {
+        defer { enteredForPage = false }
+        return enteredForPage
+    }
 }

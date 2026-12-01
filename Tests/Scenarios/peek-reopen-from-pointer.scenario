@@ -1,0 +1,32 @@
+# promise: #944
+# ⇧⌘T bringing back a Peek grows it from the pointer, where the pointer rests in the window, and it closes back
+# into the same place, shrinking; before, it grew from a link that happened to be under the pointer, or from the
+# whole area, and closed out to the area, growing (giladgd on #944, as in Arc). With the pointer outside the
+# window it still grows from the whole area. cra://debug?peekReopen= is ⇧⌘T with the pointer at x, y (fractions
+# of the window, y down); the rule is PeekLayout.reopenOrigin (CraCore, PeekSwipeTests).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?peekClose=first&attempt=closeButton
+expect-log peek close first: open=0
+wait 1
+
+cra://debug?peekReopen=1&x=0.6&y=0.4
+expect-log peek: from the pointer \(reopened\) at \d+,\d+ 20×20
+wait 1.5
+cra://debug?peekClose=reopened&attempt=closeButton
+expect-log peek closes back into the place it grew from
+wait 1
+
+cra://debug?peekReopen=1&x=1.5&y=0.4
+expect-log peek: from the whole area \(reopened, the pointer is outside the window\)
+wait 1.5
+cra://debug?peekClose=outside&attempt=closeButton
+expect-log peek closes out to the area \(it opened from there\)

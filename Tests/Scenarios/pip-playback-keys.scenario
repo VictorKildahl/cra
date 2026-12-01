@@ -1,0 +1,57 @@
+# promise: #886
+# A click selects the video window for playback keys. Every key below goes to AppKit's
+# current key window, including after the user clicks back into the page.
+requires screen
+env CRA_TEST_BACKGROUND=0
+cra://open?url=${ORIGIN}/film.html
+expect-log loaded 127\.0\.0\.1
+cra://debug?activate=1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"at(30).then(()=>v.requestPictureInPicture()).then(()=>'pip open')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip open"
+cra://debug?pip=beforeKeys
+expect-log Cra pip beforeKeys: windows=1
+cra://debug?pipClick=1
+cra://debug?appKey=123
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'left '+v.currentTime"}
+expect-log Cra cdp Runtime.evaluate .*"value":"left 15"
+cra://debug?appKey=124
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'right '+v.currentTime"}
+expect-log Cra cdp Runtime.evaluate .*"value":"right 30"
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"v.play().then(()=>'playing')","userGesture":true,"awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"playing"
+cra://debug?appKey=49
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'paused '+v.paused"}
+expect-log Cra cdp Runtime.evaluate .*"value":"paused true"
+cra://debug?appKey=49
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'resumed '+!v.paused"}
+expect-log Cra cdp Runtime.evaluate .*"value":"resumed true"
+
+# Keep PiP open and the video still while the page receives all three keys.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"v.pause();window.keys=[];onkeydown=e=>{keys.push(e.code);e.preventDefault()};'listening'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"listening"
+click page-top
+cra://debug?appKey=123
+cra://debug?appKey=124
+cra://debug?appKey=49
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[keys.join(','),document.pictureInPictureElement===v,v.paused].join(':')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"ArrowLeft,ArrowRight,Space:true:true"
+
+# Selecting PiP from another app takes the keyboard once Cra comes forward, too.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"at(30)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"at 30"
+cover
+cra://debug?yieldTo=${COVER}
+wait 1
+cra://debug?pipClick=1
+expect-log pip: a press on the window brings Cra forward
+wait 0.5
+cra://debug?appKey=123
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after activation: '+v.currentTime"}
+expect-log Cra cdp Runtime.evaluate .*"value":"after activation: 15"
+cra://debug?appKey=124
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'forward after activation: '+v.currentTime"}
+expect-log Cra cdp Runtime.evaluate .*"value":"forward after activation: 30"
+cra://debug?appKey=49
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'playing after activation: '+!v.paused"}
+expect-log Cra cdp Runtime.evaluate .*"value":"playing after activation: true"

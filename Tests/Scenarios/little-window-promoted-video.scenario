@@ -1,0 +1,44 @@
+# promise: #1007
+# A video started inside a Little Window stays protected when its live page moves into a normal window.
+budget rss=1000 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"defaultLinkDestination":{"littleWindow":{}}}
+
+cra://open?url=${PAGE}?n=spare
+wait 1
+cra://action/newWindow
+wait 1
+cra://action/newSpace
+wait 1
+cra://debug?spaceCreation=type:Studio
+cra://debug?spaceCreation=create
+expect-log space creation made "Studio" on Default
+cra://open?url=${PAGE}?n=studio
+wait 1
+
+# Only the cross-site frame plays. Creating it here ties it to the preview before promotion.
+cra://debug?externalURL=${ORIGIN}/pause-media.html
+wait 2
+cra://debug?littleKey=0
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"const frame = document.createElement('iframe'); frame.src = '${WEBKIT}/pause-media.html?child=1'; document.body.append(frame)"}
+wait 2
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"report('preview')"}
+expect-log "value":"preview song:- loop:paused frame:playing handler:false"
+cra://debug?key=o,31,1048576&page=1&target=little
+wait 2
+cra://debug?browserWindows=promoted
+expect-log Cra browser windows promoted: kind=normal space=Studio .*open=\S*/pause-media.html .*active=1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"frame.isConnected ? report('promoted') : 'detached'"}
+expect-log "value":"promoted song:- loop:paused frame:playing handler:false"
+
+# The next link should open in the idle window while Studio keeps showing the very same player.
+cra://debug?externalURL=${PAGE}?n=next
+wait 2
+cra://debug?littleKey=0
+cra://debug?menuRows=Tabs&label=next
+cra://debug?key=o,31,1048576&page=1&target=little
+wait 2
+cra://debug?browserWindows=next
+expect-log menu rows next: .*\|Open in Personal\|
+expect-log Cra browser windows next: kind=normal space=Personal .*open=\S*n=next .*active=1
+expect-log Cra browser windows next: kind=normal space=Studio .*open=\S*/pause-media.html .*active=0

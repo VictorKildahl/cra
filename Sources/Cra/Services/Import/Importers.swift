@@ -21,6 +21,18 @@ struct ImportedItem {
     /// The source's list a favorite came from, when it isn't its space's (Arc: the Top Apps
     /// container a space shows or borrows). The favorites tile counts each list once.
     var favoritesList: String?
+    /// Arc's split view: `children` are its panes in pane order, and it comes over as a split (#979).
+    /// `isFolder` stays true so counts and icons reach the panes like a folder's tabs.
+    var split: ImportedSplit?
+}
+
+/// Arc's SidebarSplitViewData, by pane index (the panes' Arc ids don't come over).
+struct ImportedSplit: Equatable {
+    var orientation: SplitOrientation = .horizontal
+    /// Each pane's share, in pane order; Arc keeps only the first's on a split never resized.
+    var widthFactors: [Double?] = []
+    /// The pane that had the keyboard (Arc: focusItemID).
+    var focusIndex: Int?
 }
 
 struct ImportedSpace {
@@ -40,6 +52,18 @@ struct ImportedSpace {
     var favoritesList: String?
     /// What the importer left out of this space, listed after the import.
     var skipped: [ImportSkip] = []
+    /// The source profile folder the space's tabs come from, when `profile` doesn't say (Chrome's and
+    /// Dia's spaces land on Default whatever their profile): its History's typed addresses come along (#809).
+    var historyFolder: String? = nil
+
+    /// The source profile folder whose History holds what was typed in this space.
+    var historySource: String { historyFolder ?? profile?.folder ?? "Default" }
+}
+
+/// A source profile whose typed addresses an import brings (#809), and the Cra profile they go on (nil: Default).
+struct ImportHistorySource: Hashable {
+    var folder: String
+    var profile: UUID?
 }
 
 /// A Chromium profile of the source browser: its folder under `User Data` and the name it shows.
@@ -111,7 +135,7 @@ struct ImportPlan {
         return spaces.reduce(count(favorites)) { $0 + count($1.favorites) + count($1.pinned) + count($1.today) }
     }
     var folderCount: Int {
-        func count(_ items: [ImportedItem]) -> Int { items.reduce(0) { $0 + ($1.isFolder ? 1 + count($1.children) : 0) } }
+        func count(_ items: [ImportedItem]) -> Int { items.reduce(0) { $0 + ($1.isFolder ? ($1.split == nil ? 1 : 0) + count($1.children) : 0) } }
         return spaces.reduce(count(favorites)) { $0 + count($1.favorites) + count($1.pinned) + count($1.today) }
     }
 
@@ -262,9 +286,24 @@ enum ArcImporter {
                                     liveFolder: liveFolder(list["automaticLiveFolderData"]))
             }
             if dataDict["splitView"] != nil || dataDict["tabGroup"] != nil {
-                // Flatten split views into their tabs.
-                let kids = childIDs.compactMap(convert)
-                return kids.count == 1 ? kids[0] : ImportedItem(customTitle: custom ?? "Split", pageTitle: "", url: nil, isFolder: true, children: kids, createdAt: created)
+                // A split view comes over as a split of its panes (#979); with one pane left it is that
+                // tab, and a zombie split with none (Arc logs and keeps them) is left out.
+                let panes = childIDs.compactMap { cid in convert(cid).map { (id: cid, item: $0) } }
+                guard panes.count > 1 else { return panes.first?.item }
+                var split = ImportedSplit(widthFactors: Array(repeating: nil, count: panes.count))
+                if let sv = dataDict["splitView"] as? [String: Any] {
+                    if sv["layoutOrientation"] as? String == "vertical" { split.orientation = .vertical }
+                    let factors = sv["itemWidthFactors"] as? [Any] ?? []
+                    var i = 0
+                    while i + 1 < factors.count {
+                        if let pid = factors[i] as? String, let f = (factors[i + 1] as? NSNumber)?.doubleValue,
+                           let at = panes.firstIndex(where: { $0.id == pid }) { split.widthFactors[at] = f }
+                        i += 2
+                    }
+                    split.focusIndex = (sv["focusItemID"] as? String).flatMap { f in panes.firstIndex { $0.id == f } }
+                }
+                return ImportedItem(customTitle: custom, pageTitle: "Split View", url: nil, isFolder: true,
+                                    children: panes.map(\.item), createdAt: created, split: split)
             }
             return nil
         }
@@ -580,6 +619,8 @@ extension SidebarStore {
         var spaces = 0; var tabs = 0; var folders = 0; var archived = 0; var spaceIDs: [UUID] = []
         /// The Cra profile each source profile of an imported space landed in.
         var profiles = ImportProfileMap()
+        /// The source profiles of the imported spaces, each with the Cra profile its typed addresses go on (#809).
+        var historySources: [ImportHistorySource] = []
         /// How much of the plan is in Cra, and what was left out, a tile each.
         var report = ImportReports(tabs: 0, favorites: [], archive: 0, skipped: [])
     }
@@ -633,6 +674,27 @@ extension SidebarStore {
             for it in items {
                 if let live = it.liveFolder {
                     insertLiveFolder(it, live, into: parent, pinned: pinned)
+                } else if let layout = it.split {
+                    // Arc's split (#979): its panes as tabs, then one split of them in their place. Panes
+                    // already here (an earlier import) stay where they are.
+                    var ids: [UUID: Int] = [:]
+                    for (i, pane) in it.children.enumerated() {
+                        guard let url = pane.url, !skip.contains(url) else { continue }
+                        skip.insert(url)
+                        ids[insertTab(pane, into: parent, pinned: pinned)] = i
+                    }
+                    let order = ids.sorted { $0.value < $1.value }.map(\.key)
+                    guard order.count > 1, let split = createSplit(with: order, inPlace: true) else { continue }
+                    if it.customTitle != nil { rename(split.id, to: it.customTitle) }
+                    if var item = self.items[split.id], var data = item.split {
+                        data.orientation = layout.orientation
+                        data.widthFactors = Dictionary(uniqueKeysWithValues: ids.compactMap { id, i in
+                            layout.widthFactors.indices.contains(i) ? layout.widthFactors[i].map { (id, $0) } : nil
+                        })
+                        if let f = layout.focusIndex, let id = ids.first(where: { $0.value == f })?.key { data.focusTabID = id }
+                        item.data = .split(data)
+                        self.items[split.id] = item
+                    }
                 } else if it.isFolder {
                     let name = it.customTitle ?? it.pageTitle
                     // Re-importing must not duplicate folders: reuse one with the same name.
@@ -647,21 +709,27 @@ extension SidebarStore {
                     insert(it.children, into: folder.id, skip: existingURLs(under: folder.id), pinned: pinned)
                 } else if let url = it.url, !skip.contains(url) {
                     skip.insert(url)
-                    var tab = SidebarItem.tab(url, title: it.pageTitle, parent: parent)
-                    tab.title = it.customTitle
-                    tab.createdAt = it.createdAt
-                    // An open tab was alive in the other browser: auto-archive counts from the import,
-                    // not from when the tab was made (Dia keeps tabs for weeks with auto-clean off).
-                    if var t = tab.tab {
-                        t.timeLastActiveAt = pinned ? it.createdAt : clock.now
-                        if self.items[parent]?.isLiveFolder == true { t.liveItemURL = it.liveItemURL }
-                        if let key = ownIconKey(it.faviconPath, url: it.url, tabID: tab.id) { t.faviconKey = key }
-                        tab.data = .tab(t)
-                    }
-                    insertItem(tab, into: parent, at: nil)
-                    result.tabs += 1
+                    insertTab(it, into: parent, pinned: pinned)
                 }
             }
+        }
+
+        @discardableResult
+        func insertTab(_ it: ImportedItem, into parent: UUID, pinned: Bool) -> UUID {
+            var tab = SidebarItem.tab(it.url ?? "", title: it.pageTitle, parent: parent)
+            tab.title = it.customTitle
+            tab.createdAt = it.createdAt
+            // An open tab was alive in the other browser: auto-archive counts from the import,
+            // not from when the tab was made (Dia keeps tabs for weeks with auto-clean off).
+            if var t = tab.tab {
+                t.timeLastActiveAt = pinned ? it.createdAt : clock.now
+                if self.items[parent]?.isLiveFolder == true { t.liveItemURL = it.liveItemURL }
+                if let key = ownIconKey(it.faviconPath, url: it.url, tabID: tab.id) { t.faviconKey = key }
+                tab.data = .tab(t)
+            }
+            insertItem(tab, into: parent, at: nil)
+            result.tabs += 1
+            return tab.id
         }
 
         // A space has one GitHub live folder: importing again fills the one it has.
@@ -711,6 +779,8 @@ extension SidebarStore {
             } else {
                 result.profiles.folders["Default"] = "Default"
             }
+            let history = ImportHistorySource(folder: sp.historySource, profile: self.space(space.id)?.profileID)
+            if !result.historySources.contains(history) { result.historySources.append(history) }
             result.spaces += 1
             result.spaceIDs.append(space.id)
             if imported[sp.title.lowercased()] == nil { imported[sp.title.lowercased()] = space.id }
@@ -766,6 +836,29 @@ extension SidebarStore {
         }
         touchAfterImport()
         return result
+    }
+
+    /// After an import (#809): what was typed in the source browser's profiles (Chromium History's typed
+    /// counts) goes into history.json on the Cra profiles their spaces landed on, so ⌘T completes a site's
+    /// name as it did there. The Histories are read off the main thread; `done` hears how many entries changed.
+    func importTypedHistory(userData: URL, sources: [ImportHistorySource], done: (@MainActor (Int) -> Void)? = nil) {
+        // A folder name read from the other browser's files is only ever one folder under `userData`.
+        let sources = sources.filter { !$0.folder.isEmpty && !$0.folder.contains("/") && $0.folder != "." && $0.folder != ".." }
+        guard !sources.isEmpty else { done?(0); return }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let rows = sources.map { (source: $0, rows: ChromiumImporter.typedHistory(profile: userData.appendingPathComponent($0.folder, isDirectory: true))) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                var changed = 0
+                for (source, rows) in rows {
+                    let entries = ImportedTypedHistory.merging(rows, into: self.history, profile: source.profile)
+                    self.adoptHistory(entries)
+                    changed += entries.count
+                }
+                if changed > 0 { CraLog.note("import: \(changed) typed addresses into history") }
+                done?(changed)
+            }
+        }
     }
 
     /// The Cra profile a source profile becomes: one already there of the same name is reused, so

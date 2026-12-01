@@ -1,4 +1,5 @@
 import AppKit
+import CraCEF
 
 /// The Picture in Picture overlay as the trackpad drives it: the real overlay window and view over
 /// a stand-in for Chromium's window, handed events made the way the window server makes them (a
@@ -19,6 +20,11 @@ enum PictureInPictureOverlayTests {
         aPinchAfterRestingFingersResizes()
         aPinchTheAppIsHandedResizes()
         restingFingersThatDontPinchLeaveTheWindow()
+        playbackKeysGoToTheVideo()
+        hardwareArrowsSeek()
+        aSwipeLetGoStaysAndAFlickGoesToACorner()
+        anAttachThatThrowsIsTriedAgain()
+        anAttachThatKeepsThrowingGivesChromiumItsWindowBack()
         aButtonEventIsQueuedForTheWindow()
         print("Picture in Picture overlay: \(checks) checks passed")
     }
@@ -106,6 +112,106 @@ enum PictureInPictureOverlayTests {
         close(target, overlay)
     }
 
+    // promise: #886
+    /// Arc's playback keys in a selected Picture in Picture window: ← and → skip 15 s back and ahead, Space plays or
+    /// pauses. With a modifier, or any other key, the key isn't the video's. A press with Cra in front only gives the
+    /// overlay the keyboard: it doesn't start bringing Cra forward. The overlay never takes the keyboard on its own.
+    @MainActor
+    private static func playbackKeysGoToTheVideo() {
+        let (target, overlay) = pip()
+        var did: [String] = []
+        PictureInPictureChrome.shared.actions = PictureInPictureActions(
+            backToTab: { did.append("back") }, togglePlayback: { did.append("toggle") },
+            skip: { did.append("skip \(Int($0))") }, close: { did.append("close") })
+        func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: overlay.windowNumber,
+                             context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!
+        }
+        expect(overlay.controls.handlePlaybackKey(key(123)), "← is the video's")
+        expect(overlay.controls.handlePlaybackKey(key(124)), "→ is the video's")
+        expect(overlay.controls.handlePlaybackKey(key(49)), "Space is the video's")
+        expect(did == ["skip -15", "skip 15", "toggle"], "← skips back 15 s, → ahead 15 s, Space plays or pauses: \(did)")
+        did = []
+        expect(!overlay.controls.handlePlaybackKey(key(123, .command)), "⌘← isn't the video's")
+        expect(!overlay.controls.handlePlaybackKey(key(49, .shift)), "⇧Space isn't the video's")
+        expect(!overlay.controls.handlePlaybackKey(key(0)), "A isn't the video's")
+        expect(did.isEmpty, "and none of them does anything to it: \(did)")
+        expect(!overlay.canBecomeKey, "the overlay doesn't take the keyboard on its own: showing PiP leaves the page key")
+        overlay.takePlaybackFocus()
+        expect(overlay.canBecomeKey == overlay.isKeyWindow, "after a press it may stay key while it is, and no longer once it isn't")
+        let chrome = PictureInPictureChrome.shared
+        chrome.pressed(on: overlay, craActive: true)
+        expect(!chrome.isInFrontForWindow, "a press with Cra in front doesn't start bringing Cra forward (#741)")
+        chrome.actions = nil
+        close(target, overlay)
+    }
+
+    // promise: #886
+    /// macOS marks arrow keys with keypad and function flags even when no shortcut modifier is held.
+    @MainActor
+    private static func hardwareArrowsSeek() {
+        let controls = PictureInPictureControlsView(frame: .zero)
+        let chrome = PictureInPictureChrome.shared
+        var skips: [Double] = []
+        chrome.actions = PictureInPictureActions(backToTab: {}, togglePlayback: {}, skip: { skips.append($0) }, close: {})
+        defer { chrome.actions = nil }
+        for code: CGKeyCode in [123, 124] {
+            guard let key = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) else { return expect(false, "a hardware arrow event") }
+            key.flags = [.maskNumericPad, .maskSecondaryFn]
+            guard let event = NSEvent(cgEvent: key) else { return expect(false, "AppKit reads the hardware arrow") }
+            expect(controls.handlePlaybackKey(event), "a hardware arrow controls the video")
+        }
+        expect(skips == [-15, 15], "hardware arrows seek by 15 seconds in either direction")
+    }
+
+    /// Two fingers move the window; let go with them still, it rests where they left it, as Arc's
+    /// does. Flicked (the trackpad's momentum begins as they lift), it flies into the corner it was
+    /// heading for. Before #886 every lift threw it into a corner. (The window only moves on the
+    /// display link, which isn't run here: the flight's target is where the lift sends it.)
+    // promise: #886
+    @MainActor
+    private static func aSwipeLetGoStaysAndAFlickGoesToACorner() {
+        let (target, overlay) = pip()
+        forget()
+        guard let view = overlay.contentView as? PictureInPictureOverlayView else { return expect(false, "the overlay's view") }
+        let start = target.frame
+        // The fingers rest on the window's middle: events at that point on screen, where the window follows them
+        // from (`PictureInPictureThrow`'s pointer, which keeps the window on screen), handed to its view. A point in
+        // the window's own coordinates read as a screen position put the pointer near the Dock on a small screen,
+        // and the swipe stopped there (CI, 30 Nov).
+        let onScreen = overlay.convertPoint(toScreen: middle(of: overlay))
+        func gesture(_ phase: Phase?, dx: Double = 0, dy: Double = 0, momentum: Int64 = 0) -> NSEvent? {
+            TestGesture.trackpadScroll(phase, dx: dx, dy: dy, momentum: momentum, at: onScreen)
+        }
+        func hand(_ e: NSEvent?) {
+            guard let e else { return expect(false, "AppKit reads the scroll") }
+            view.scrollWheel(with: e)
+        }
+        // Synthesized scrolls aren't inverted from the device: the window goes against the deltas.
+        func swipe() {
+            guard let touch = gesture(.mayBegin), let at = touch.cgEvent?.location else { return expect(false, "AppKit reads the touch") }
+            let top = NSScreen.screens.first?.frame.maxY ?? 0
+            expect(NSPoint(x: at.x, y: top - at.y) == onScreen, "the fingers rest on the middle of the PiP window: \(at)")
+            hand(touch)
+            hand(gesture(.began))
+            for _ in 0..<5 { hand(gesture(.changed, dx: -30, dy: -20)) }
+            hand(gesture(.ended))
+        }
+        swipe()
+        expect(view.flightTarget == CGPoint(x: start.minX + 150, y: start.minY - 100),
+               "let go, it rests where the fingers left it: \(start.origin) → \(String(describing: view.flightTarget))")
+        swipe()
+        // AppKit's sendEvent drops a made-up momentum scroll that no window-server gesture leads to;
+        // a trackpad's reaches the view under the pointer, which is where it is handed here.
+        guard let momentum = gesture(nil, dx: -30, dy: -20, momentum: 1) else { return expect(false, "AppKit reads the momentum") }
+        expect(momentum.momentumPhase == .began, "the momentum begins: \(momentum.momentumPhase)")
+        view.scrollWheel(with: momentum)
+        let v = NSScreen.main?.visibleFrame ?? .zero
+        expect(view.flightTarget == CGPoint(x: v.maxX - 10 - start.width, y: v.minY + 10),
+               "flicked right and down, it flies into the bottom right corner: \(String(describing: view.flightTarget))")
+        close(target, overlay)
+    }
+
     // MARK: Helpers
 
     private final class OffscreenWindow: NSWindow {
@@ -116,6 +222,69 @@ enum PictureInPictureOverlayTests {
     /// (pinches keep it inside), with the overlay as its child as the app lays it. AppKit hands a
     /// magnify only to a window that is ordered in, so both are, but fully transparent and
     /// click-through: nothing shows and the pointer goes past them.
+    // promise: crash-pip-attach-exception
+    /// AppKit can throw while it lays the overlay on Chromium's window, as a macOS 27.0 beta's remote view did and Cra
+    /// quit. Caught, the attach is tried again a moment later, and the overlay goes on.
+    @MainActor
+    private static func anAttachThatThrowsIsTriedAgain() {
+        let chrome = PictureInPictureChrome.shared
+        let window = chromiumWindow()
+        craAttachThrowsLeft = 2
+        chrome.videoEntered()
+        let overlay = window.childWindows?.first { $0 is PictureInPictureOverlay }
+        expect(overlay != nil, "the overlay is on Chromium's window")
+        expect(craAttachThrowsLeft == 1, "the first attach threw and Cra is still up: \(craAttachThrowsLeft) throws left")
+        expect(chrome.isVideoWindow(window), "Cra keeps the window while it tries again")
+        spin(until: 2) { craAttachThrowsLeft == 0 && chrome.readout().contains("overlay=1") }
+        expect(craAttachThrowsLeft == 0, "tried again: both throws were used")
+        expect(chrome.readout().contains("overlay=1"), "after two throws the overlay is on screen: \(chrome.readout())")
+        expect(ChromiumPictureInPictureSeal.isSealed(window) && window.ignoresMouseEvents, "Chromium's window stays sealed under the overlay")
+        chrome.videoLeft()
+        window.close()
+    }
+
+    // promise: crash-pip-attach-exception
+    /// If AppKit keeps throwing, Chromium gets its window back: without the overlay, a sealed window could be neither
+    /// moved nor closed, so it takes the pointer and the key again, with Chrome's own controls.
+    @MainActor
+    private static func anAttachThatKeepsThrowingGivesChromiumItsWindowBack() {
+        let chrome = PictureInPictureChrome.shared
+        let window = chromiumWindow()
+        craAttachThrowsLeft = 100
+        chrome.videoEntered()
+        expect(chrome.isVideoWindow(window), "Cra holds the window while it tries again")
+        spin(until: 6) { !chrome.isVideoWindow(window) }
+        expect(!chrome.isVideoWindow(window), "after eight throws Cra lets the window go")
+        expect(window.childWindows?.contains { $0 is PictureInPictureOverlay } != true, "the overlay is off the window")
+        expect(!ChromiumPictureInPictureSeal.isSealed(window), "unsealed")
+        expect(!window.ignoresMouseEvents, "Chromium's window takes the pointer again")
+        craAttachThrowsLeft = 0
+        window.close()
+    }
+
+    /// A stand-in for Chromium's Picture in Picture window, as chromiumWindow() finds it. Its own class, so the seal's
+    /// method swap stays on it.
+    private final class ChromiumStandIn: NSWindow {}
+
+    @MainActor
+    private static func chromiumWindow() -> NSWindow {
+        let v = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1728, height: 1084)
+        let window = ChromiumStandIn(contentRect: NSRect(x: v.midX - 224, y: v.midY - 126, width: 448, height: 252),
+                                     styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.title = "Picture in Picture"
+        window.level = .floating
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        return window
+    }
+
+    @MainActor
+    private static func spin(until seconds: TimeInterval, _ done: () -> Bool) {
+        let end = Date().addingTimeInterval(seconds)
+        while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    }
+
     @MainActor
     private static func pip() -> (NSWindow, PictureInPictureOverlay) {
         let v = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1728, height: 1084)

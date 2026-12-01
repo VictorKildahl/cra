@@ -47,9 +47,44 @@ struct SidebarColors: Equatable {
 }
 
 enum SidebarSymbols {
+    /// Arc's ↻ for a site that refreshes ignoring the cache (#942): the arrow with a second head behind its own.
+    static let ignoreCacheReload = "cra.arrow.clockwise.ignoringCache"
+
+    /// A space's icon glyph: Arc's Ionicons planet, pizza or skull for their SF Symbol stand-ins (#944), else `image`.
+    static func spaceImage(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
+        IoniconSpaceGlyph.image(forSymbol: name, pointSize: size) ?? image(name, size: size, weight: weight)
+    }
+
     static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+        if name == ignoreCacheReload { return ignoreCacheReloadImage(size: size, weight: weight) }
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: size, weight: weight))
+    }
+
+    /// arrow.clockwise with a second chevron behind its head, as Arc's double-headed ↻ (#942). The head's tip sits 75 %
+    /// across and 73 % up the SF Symbol; the second chevron is drawn 27 % further back, its arms 16 % long.
+    private static func ignoreCacheReloadImage(size: CGFloat, weight: NSFont.Weight) -> NSImage? {
+        guard let base = image("arrow.clockwise", size: size, weight: weight) else { return nil }
+        let s = base.size
+        let out = NSImage(size: s, flipped: false) { r in
+            base.draw(in: r)
+            let w = s.width
+            let tip = NSPoint(x: w * (0.75 - 0.27), y: s.height * 0.73)
+            let arm = w * 0.16
+            let p = NSBezierPath()
+            p.move(to: NSPoint(x: tip.x - arm, y: tip.y + arm))
+            p.line(to: tip)
+            p.line(to: NSPoint(x: tip.x - arm, y: tip.y - arm))
+            p.lineWidth = w * 0.085
+            p.lineCapStyle = .round
+            p.lineJoinStyle = .round
+            NSColor.black.setStroke()
+            p.stroke()
+            return true
+        }
+        out.isTemplate = true
+        out.accessibilityDescription = "Refresh (Ignore Cache)"
+        return out
     }
 
     /// The tab row's ✕ (or − for a pinned tab that stays): Arc strokes two 2 pt round-capped lines
@@ -168,13 +203,23 @@ enum SidebarText {
 
 extension NSTextField {
     static func sidebarLabel(size: CGFloat, weight: NSFont.Weight = .regular) -> NSTextField {
-        let l = NSTextField(labelWithString: "")
+        let l = SidebarLabel(labelWithString: "")
         l.font = .systemFont(ofSize: size, weight: weight)
         l.lineBreakMode = .byTruncatingTail
         l.usesSingleLineMode = true
         l.maximumNumberOfLines = 1
         l.cell?.truncatesLastVisibleLine = true
         return l
+    }
+}
+
+/// A row's name or subtitle. AppKit asks the view under the pointer whether it takes the click that brings Cra forward,
+/// and that is often the label: it answers as the row it sits on does (#1015).
+final class SidebarLabel: NSTextField {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        var view = superview
+        while let v = view, !(v is SidebarRowView) { view = v.superview }
+        return view?.acceptsFirstMouse(for: event) ?? super.acceptsFirstMouse(for: event)
     }
 }
 
@@ -585,6 +630,27 @@ extension NSView {
 
 @MainActor
 class SidebarRowView: NSView {
+    /// Arc's selection while a row's name is edited (#944): the row's ink at 20 % over the row, as the URL field's,
+    /// not the system's accent colour. The window's field editor is shared, so its colours go back when the edit ends.
+    private var savedRenameSelection: [NSAttributedString.Key: Any]?
+
+    func themeRenameEditor(_ field: NSTextField) {
+        guard let editor = field.currentEditor() as? NSTextView else { return }
+        if savedRenameSelection == nil { savedRenameSelection = editor.selectedTextAttributes }
+        editor.selectedTextAttributes = Self.renameSelection(ink: colors.textPrimary)
+        editor.insertionPointColor = colors.textPrimary
+    }
+
+    func restoreRenameEditor(_ field: NSTextField) {
+        if let editor = field.currentEditor() as? NSTextView, let saved = savedRenameSelection { editor.selectedTextAttributes = saved }
+        savedRenameSelection = nil
+    }
+
+    /// The selection's colours for a row whose text is `ink`.
+    static func renameSelection(ink: NSColor) -> [NSAttributedString.Key: Any] {
+        [.backgroundColor: ink.withAlphaComponent(0.2), .foregroundColor: ink]
+    }
+
     weak var list: SpaceListView?
     let key: SpaceListView.RowKey
     var colors: SidebarColors
@@ -623,6 +689,12 @@ class SidebarRowView: NSView {
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+    /// Settings ▸ Tabs ▸ "Switch tabs from behind other apps" (#1015): on, the row hears the click that brings Cra
+    /// forward however macOS orders the two, so that click opens it every time. Off (Arc's), AppKit keeps it.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        PageFirstClick.sidebarRowTakesFirstMouse(switchFromBehind: switchesFromBehind)
+    }
+    var switchesFromBehind: Bool { list?.store.settings.switchTabsFromBehind ?? false }
 
     func hoverChanged() { refreshBackground() }
     /// The row's resting fill (hover, selection).
@@ -747,6 +819,15 @@ class SidebarRowView: NSView {
     override func mouseDown(with event: NSEvent) {
         // A pinned tab's Previews card goes at once, as a favorite's does.
         FavoritePreviewCard.shared.cancel(self)
+        // The click that brought Cra forward from behind another app only does that, as Arc's does (#1015). macOS made
+        // Cra active before or after handing it over, so it switched the tab on most such clicks and not on others.
+        // Settings ▸ Tabs ▸ "Switch tabs from behind other apps" opens the row on that click too.
+        if event.type == .leftMouseDown,
+           !PageFirstClick.sidebarRowTakesClick(broughtCraForward: PageFirstClickPatch.broughtCraForward(event),
+                                                switchFromBehind: switchesFromBehind) {
+            press = nil
+            return
+        }
         let point = convert(event.locationInWindow, from: nil)
         press = (event, point)
         if SidebarRowPress.pushesIn(pressRow, clickCount: event.clickCount) { push(in: true) }
@@ -866,7 +947,7 @@ struct TabRowModel: Equatable {
 final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private(set) var model: TabRowModel?
     private let favicon = SidebarFaviconView()
-    private let titleLabel = NSTextField.sidebarLabel(size: 14)
+    private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private let subtitleLabel = NSTextField.sidebarLabel(size: 11)
     private var renameField: NSTextField?
     private var accessories: [NSView] = []
@@ -991,7 +1072,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         let total = TidyTitlesService.sweep
         let fade: CGFloat = 72, speed: CGFloat = 1180
         let start = titleLabel.frame.minX + SidebarText.inset + 20
-        let oldLabel = NSTextField.sidebarLabel(size: 14)
+        let oldLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
         oldLabel.stringValue = old
         oldLabel.textColor = colors.textPrimary
         oldLabel.lineBreakMode = .byClipping
@@ -1130,7 +1211,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// offset on the title's layer that settles to zero, so a relayout mid-way can't fight it.
     private func slideSubtitle(appearing: Bool, titleFrom old: CGPoint?, leavingText: String) {
         layoutSubtreeIfNeeded()
-        let duration = 0.16
+        let duration = PinnedIconClick.hoverSubtitleSlide
         guard window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               let layer = titleLabel.layer, let old else { return }
         let move = CABasicAnimation(keyPath: "position")
@@ -1294,6 +1375,14 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private static let soundGlyphWidth: CGFloat = 17.5
     private var showsSound = false
     private lazy var peekBadge = SidebarFaviconView()
+
+    /// For cra://debug?rowControls: the row's trailing controls left to right, with their x (#944).
+    var debugTrailing: String {
+        let names: [(NSView, String)] = [(peekBadge, "peek"), (closeButton, "close"), (unreadDot, "unread"), (soundButton, "sound"),
+                                         (agentFace, "agent"), (shareInsteadButton, "share")]
+        let shown = names.filter { $0.0.superview != nil && !$0.0.isHidden }.sorted { $0.0.frame.minX < $1.0.frame.minX }
+        return shown.isEmpty ? "none" : shown.map { "\($0.1)@\(Int($0.0.frame.minX))" }.joined(separator: " ")
+    }
     private lazy var agentFace = AgentFaceView()
     private lazy var unreadDot: NSView = {
         let dot = NSView(frame: NSRect(x: 0, y: 0, width: 6, height: 6))
@@ -1341,7 +1430,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             agentFace.show(fill: colors.textPrimary)
             shown.append(agentFace)
         }
-        if let peek = m.peekIcon, !isHovered {
+        // A tab with a Peek open keeps its badge on hover, as Arc's does: the × comes in after it, not in its place (#944).
+        if let peek = m.peekIcon, !m.editing {
             peekBadge.show(peek, flip: false, colors: colors)
             shown.append(peekBadge)
         }
@@ -1369,7 +1459,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
                         self.bounce()
                         list.actions.closeTab(id)
                     } else {
-                        list.store.archiveTab(id, reason: .manual)
+                        list.actions.archiveTab(id)
                     }
                     list.ui.multiSelection.remove(id)
                 }
@@ -1415,7 +1505,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         // The unread dot and a peek badge are centred where the close button shows on hover, which
         // is also under a live folder's refresh button (FolderRowView, Arc lines them up too).
         let trailing = TabRowTrailing.layout(rowWidth: bounds.width, textX: x, controls: accessories.map {
-            TabRowTrailing.Control(width: $0.frame.width, slot: $0 === unreadDot || $0 === peekBadge || $0 === agentFace ? Self.closeSize : nil,
+            TabRowTrailing.Control(width: $0.frame.width,
+                                   slot: $0 === unreadDot || ($0 === peekBadge && !isHovered) || $0 === agentFace ? Self.closeSize : nil,
                                    gapAfter: $0 === shareInsteadButton ? 0 : TabRowTrailing.controlGap)
         })
         for (v, vx) in zip(accessories, trailing.controlX) {
@@ -1448,7 +1539,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
-        f.font = .systemFont(ofSize: 14)
+        f.font = .systemFont(ofSize: CraMetrics.titleSize)
         f.textColor = colors.textPrimary
         f.delegate = self
         f.cell?.isScrollable = true
@@ -1463,6 +1554,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             // it, and a click on a row doesn't: the field showed selected while keys went to the page (#424).
             w.makeKey()
             w.makeFirstResponder(f)
+            self?.themeRenameEditor(f)
         }
     }
 
@@ -1470,6 +1562,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         guard let f = renameField else { return }
         renameField = nil
         f.delegate = nil
+        restoreRenameEditor(f)
         if let w = window, let editor = f.currentEditor(), w.firstResponder === editor { w.makeFirstResponder(nil) }
         f.removeFromSuperview()
         titleLabel.isHidden = false
@@ -1545,18 +1638,23 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     override func tooltipTarget(at point: NSPoint) -> (any ArcTooltipTarget)? { self }
 
-    // ArcTooltipTarget: the title by the pointer; like Arc (didShowRenameHint),
-    // "Double-click to rename" rides along once.
+    // ArcTooltipTarget: the title by the pointer, and on the window's rename-hint tab "Double-click to rename" under it,
+    // hover after hover (Arc's renameHintItemID, TabTooltip; #944). Tab tips always wait their delay.
     var text: String { model.map { $0.editing ? "" : $0.title } ?? "" }
     var keys: [String] { [] }
     var followsCursor: Bool { true }
-    var subtitle: String? {
-        UserDefaults.standard.bool(forKey: "didShowRenameHint") || model?.customTitle != false ? nil : "Double-click to rename"
+    var alwaysWaits: Bool { true }
+    var idleDelay: TimeInterval { TabTooltip.delay }
+    private var renameHint: (shows: Bool, hintItem: UUID?)? {
+        guard let m = model, let ui = list?.ui else { return nil }
+        return TabTooltip.renameHint(for: m.id, renamed: m.customTitle != false, windowHintItem: ui.renameHintItemID)
     }
+    var subtitle: String? { renameHint?.shows == true ? TabTooltip.renameHintText : nil }
     var optionText: String? { nil }
     var onShow: (() -> Void)? {
         { [weak self] in
-            if self?.model?.customTitle == false { UserDefaults.standard.set(true, forKey: "didShowRenameHint") }
+            guard let self, let hint = self.renameHint else { return }
+            self.list?.ui.renameHintItemID = hint.hintItem
         }
     }
     var screenFrame: NSRect { window?.convertToScreen(convert(bounds, to: nil)) ?? .zero }
@@ -1590,7 +1688,7 @@ struct FolderRowModel: Equatable {
 final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     private(set) var model: FolderRowModel?
     private let glyph = FolderGlyphView(frame: NSRect(x: 0, y: 0, width: CraMetrics.favicon, height: 20))
-    private let titleLabel = NSTextField.sidebarLabel(size: 14, weight: .medium)
+    private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize, weight: .medium)
     private var renameField: NSTextField?
     private var accessory: NSView?
 
@@ -1709,7 +1807,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
-        f.font = .systemFont(ofSize: 14, weight: .medium)
+        f.font = .systemFont(ofSize: CraMetrics.titleSize, weight: .medium)
         f.textColor = colors.textPrimary
         f.delegate = self
         f.cell?.isScrollable = true
@@ -1723,6 +1821,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
             // it, and a click on a row doesn't: the field showed selected while keys went to the page (#424).
             w.makeKey()
             w.makeFirstResponder(f)
+            self?.themeRenameEditor(f)
         }
     }
 
@@ -1730,6 +1829,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         guard let f = renameField else { return }
         renameField = nil
         f.delegate = nil
+        restoreRenameEditor(f)
         if let w = window, let editor = f.currentEditor(), w.firstResponder === editor { w.makeFirstResponder(nil) }
         f.removeFromSuperview()
         titleLabel.isHidden = false
@@ -1831,7 +1931,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
     private var focusRing: FocusRingLayer?
     private let countBadge = SplitCountBadgeView()
     private let iconView = NSImageView()
-    private let titleLabel = NSTextField.sidebarLabel(size: 14)
+    private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private var renameField: NSTextField?
     private lazy var closeButton: SidebarGlyphButton = {
         let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: 13, help: "", colors: colors) {}
@@ -2034,7 +2134,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
-        f.font = .systemFont(ofSize: 14)
+        f.font = .systemFont(ofSize: CraMetrics.titleSize)
         f.textColor = colors.textPrimary
         f.delegate = self
         f.cell?.isScrollable = true
@@ -2047,6 +2147,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
             // it, and a click on a row doesn't: the field showed selected while keys went to the page (#424).
             w.makeKey()
             w.makeFirstResponder(f)
+            self?.themeRenameEditor(f)
         }
     }
 
@@ -2054,6 +2155,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         guard let f = renameField else { return }
         renameField = nil
         f.delegate = nil
+        restoreRenameEditor(f)
         if let w = window, let editor = f.currentEditor(), w.firstResponder === editor { w.makeFirstResponder(nil) }
         f.removeFromSuperview()
     }
@@ -2147,7 +2249,7 @@ final class SplitCellView: NSView, ArcTooltipTarget {
     let cellID: UUID
     private weak var row: SplitRowView?
     private let favicon = SidebarFaviconView()
-    private let titleLabel = NSTextField.sidebarLabel(size: 14)
+    private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private let pill = CALayer()
     private var close: SidebarGlyphButton?
     private var title = ""
@@ -2326,7 +2428,7 @@ final class InstantLinksRowView: SidebarRowView {
     private(set) var model: InstantLinksRowModel?
     private let spinner = CALayer()
     private let flower = CAShapeLayer()
-    private let titleLabel = NSTextField.sidebarLabel(size: 14)
+    private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private lazy var closeButton: SidebarGlyphButton = {
         let b = SidebarGlyphButton(symbol: "xmark", size: 24, iconSize: 13, help: "", colors: colors) { [weak self] in
             guard let id = self?.model?.id else { return }
@@ -2464,7 +2566,7 @@ final class InstantLinksRowView: SidebarRowView {
 
 final class NewTabRowView: SidebarRowView {
     private let plus = NSImageView()
-    private let label = NSTextField.sidebarLabel(size: 14)
+    private let label = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     /// Zen's ⌘ + New Tab: the clipboard's text under "Paste and Search", in Arc's 11 pt second line.
     private let preview = NSTextField.sidebarLabel(size: 11)
     private var flagsMonitor: Any?

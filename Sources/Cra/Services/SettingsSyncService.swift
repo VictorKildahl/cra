@@ -27,6 +27,18 @@ final class SettingsSyncService {
         var lastApplied: SyncManifest?
         var lastWritten: SyncManifest?
         var devices: [String] = []
+        /// The iPhone's pin requests this Mac handled, or saw a manifest list, by id string → when (PhonePins).
+        /// Missing in a sync.json from an older Cra.
+        var phonePins: [String: Date]?
+
+        var phonePinsHandled: [UUID: Date] {
+            get {
+                var out: [UUID: Date] = [:]
+                for (k, v) in phonePins ?? [:] { if let id = UUID(uuidString: k) { out[id] = v } }
+                return out
+            }
+            set { phonePins = newValue.isEmpty ? nil : Dictionary(uniqueKeysWithValues: newValue.map { ($0.key.uuidString, $0.value) }) }
+        }
     }
 
     /// What turning sync on leads to: the bundle went up; a bundle from another Mac is there and
@@ -79,9 +91,12 @@ final class SettingsSyncService {
 
     /// This Mac's computer name, which the question on another Mac shows.
     let device: String
-    /// This Mac in a manifest (`SyncManifest.deviceID`): a hash of its hardware UUID, which is
-    /// the same after a reinstall and differs on a Mac Migration Assistant set up from this one.
+    /// This Mac in a manifest (`SyncManifest.deviceID`): a hash of its hardware UUID and the macOS user
+    /// (`SettingsSync.deviceSeed`), which is the same after a reinstall, differs on a Mac Migration Assistant set
+    /// up from this one, and differs between two users of one Mac, who each sync their own Cra.
     let deviceID: String
+    /// What an older Cra named this Mac, the hardware alone: its last bundle in the folder is still this Mac's own.
+    let legacyDeviceID: String?
     /// Whether iCloud (or a provider's File Provider) has a file on disk. Since macOS 14 a file
     /// it has not downloaded keeps its name and reading it waits for the download, so a look
     /// asks for it and comes back instead of reading it on the main thread.
@@ -136,14 +151,18 @@ final class SettingsSyncService {
     /// This Mac's easel folder: `<id>.json` and the pictures in `<id>/`.
     private let easelFolder: URL
 
-    init(store: SidebarStore, clock: Scheduler, device: String? = nil, deviceID: String? = nil, easels: URL = AppPaths.file(SettingsSync.easelsName)) {
+    init(store: SidebarStore, clock: Scheduler, device: String? = nil, deviceID: String? = nil, hardware: (uuid: String, user: UInt32)? = nil,
+         easels: URL = AppPaths.file(SettingsSync.easelsName)) {
         self.store = store
         easelFolder = easels
         self.clock = clock
+        waitsForFolderOffMain = clock is LiveScheduler
         // CRA_SYNC_DEVICE names a test instance (two on one Mac share a computer name and hardware).
         let testDevice = ProcessInfo.processInfo.environment["CRA_SYNC_DEVICE"]
         self.device = device ?? testDevice ?? Host.current().localizedName ?? "Mac"
-        self.deviceID = deviceID ?? testDevice ?? Self.hardwareDeviceID()
+        let machine = hardware ?? (deviceID ?? testDevice == nil ? (Self.hardwareUUID(), getuid()) : nil)
+        self.deviceID = deviceID ?? testDevice ?? machine.map { Self.deviceID(seed: SettingsSync.deviceSeed(hardwareUUID: $0.uuid, user: $0.user)) } ?? ""
+        legacyDeviceID = machine.map { Self.deviceID(seed: SettingsSync.legacyDeviceSeed(hardwareUUID: $0.uuid)) }
         state = stateFile.load(or: { State() })
         location = state.location
         if case .folder(let path)? = state.location { folder = Self.bundleFolder(in: URL(fileURLWithPath: path, isDirectory: true)) }
@@ -170,9 +189,11 @@ final class SettingsSyncService {
             guard shape != writtenShape else { return }
             CraLog.note("sync: a change here, written now rather than at the next look")
             let before = state.lastWritten?.id
-            poll()
-            // The look wrote nothing and waits for nothing: the folder already has this (a write sets it itself).
-            if state.lastWritten?.id == before, !awaitingDownload, pendingChoice == nil, error == nil, picturesRunning == nil { writtenShape = shape }
+            poll { [weak self] in
+                guard let self else { return }
+                // The look wrote nothing and waits for nothing: the folder already has this (a write sets it itself).
+                if state.lastWritten?.id == before, !awaitingDownload, pendingChoice == nil, error == nil, picturesRunning == nil { writtenShape = shape }
+            }
         }
     }
 
@@ -234,17 +255,22 @@ final class SettingsSyncService {
         error = "Sign in to iCloud in System Settings to keep syncing."
     }
 
-    /// A hash of the Mac's hardware UUID, so the sync folder never holds the UUID itself.
-    static func deviceID(hardwareUUID: String) -> String {
-        SHA256.hash(data: Data("cra-sync:\(hardwareUUID)".utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    /// A hash of what names the Mac (`SettingsSync.deviceSeed`), so the sync folder never holds the hardware UUID itself.
+    static func deviceID(seed: String) -> String {
+        SHA256.hash(data: Data(seed.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func hardwareDeviceID() -> String {
+    private static func hardwareUUID() -> String {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
         defer { IOObjectRelease(service) }
         let uuid = IORegistryEntryCreateCFProperty(service, kIOPlatformUUIDKey as CFString, kCFAllocatorDefault, 0)?
             .takeRetainedValue() as? String
-        return deviceID(hardwareUUID: uuid ?? Host.current().localizedName ?? "Mac")
+        return uuid ?? Host.current().localizedName ?? "Mac"
+    }
+
+    /// Whether a manifest in the folder is this Mac's own write (SettingsSync.isOwn).
+    private func isOwn(_ manifest: SyncManifest) -> Bool {
+        SettingsSync.isOwn(manifest, deviceID: deviceID, legacyDeviceID: legacyDeviceID, lastWritten: state.lastWritten)
     }
 
     private static func bundleFolder(inContainer container: URL) -> URL {
@@ -285,7 +311,7 @@ final class SettingsSyncService {
         picturesRunning = nil
         stateFile.saveNow(state)
         switch look(at: target) {
-        case .bundle(let manifest, let bundle) where manifest.deviceID != deviceID:
+        case .bundle(let manifest, let bundle) where !isOwn(manifest):
             pendingChoice = SyncBundleSummary(manifest: manifest, document: bundle.document)
             return .bundleFound(pendingChoice!)
         case .downloading:
@@ -358,7 +384,8 @@ final class SettingsSyncService {
         picturesRunning = nil
         unreadableFiles = [:]
         error = nil
-        state = State(devices: state.devices)
+        // The phone's handled requests stay: sync turned on again must not pin what was unpinned here since.
+        state = State(devices: state.devices, phonePins: state.phonePins)
         stateFile.saveNow(state)
         history = SyncHistory()
         historyFile.saveNow(history)
@@ -380,9 +407,49 @@ final class SettingsSyncService {
     /// writes, or a file gone with nothing on its way, are waited for a little, then this Mac writes
     /// a whole bundle again (#378), unless it hasn't synced here yet and the manifest is another
     /// Mac's; a newer Cra's bundle is never written over.
-    func poll() {
+    func poll(then done: (@MainActor () -> Void)? = nil) {
         // A picture task running looks again when it is done: never a second one.
-        guard let folder, pendingChoice == nil, picturesRunning == nil else { return }
+        guard let folder, pendingChoice == nil, picturesRunning == nil else { done?(); return }
+        guard waitsForFolderOffMain else { pollNow(folder); done?(); return }
+        if let done { afterFolderWait.append(done) }
+        guard waitingForFolder == nil else { return }
+        waitingForFolder = folder
+        Task.detached(priority: .utility) {
+            Self.waitForFolder(folder)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                waitingForFolder = nil
+                let waiting = afterFolderWait
+                afterFolderWait = []
+                if self.folder == folder, pendingChoice == nil, picturesRunning == nil { pollNow(folder) }
+                waiting.forEach { $0() }
+            }
+        }
+    }
+
+    /// A look first waits off the main thread until the folder is free (#957). Another process's claim on it
+    /// (iCloud's file provider while it syncs, a write in progress) made a coordinated read on the main thread
+    /// wait for it: three launch hangs of up to 7.8 s on 0.1.59. The app waits on a utility task, then looks;
+    /// a test host's manual clock looks at once, in step with it.
+    @ObservationIgnored var waitsForFolderOffMain = false
+    @ObservationIgnored private var waitingForFolder: URL?
+    @ObservationIgnored private var afterFolderWait: [@MainActor () -> Void] = []
+
+    /// Returns once no other process writes the folder or any file in it. Another process's claim on a file
+    /// doesn't hold a claim on its folder, so each file is claimed too, all at once. Metadata only: a file iCloud
+    /// hasn't downloaded is waited for by its writer, not downloaded here (the look asks for it).
+    nonisolated static func waitForFolder(_ folder: URL) {
+        var urls = [folder]
+        if let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) {
+            for case let url as URL in files where urls.count < 1000 { urls.append(url) }
+        }
+        let intents = urls.map { NSFileAccessIntent.readingIntent(with: $0, options: .immediatelyAvailableMetadataOnly) }
+        let granted = DispatchSemaphore(value: 0)
+        NSFileCoordinator(filePresenter: nil).coordinate(with: intents, queue: OperationQueue()) { _ in granted.signal() }
+        granted.wait()
+    }
+
+    private func pollNow(_ folder: URL) {
         var gone = false
         let found = look(at: folder)
         switch found {
@@ -420,11 +487,11 @@ final class SettingsSyncService {
             lookedAtBundle()
             if !hasSynced {
                 // The bundle sync was turned on against has arrived: now the user picks.
-                if manifest.deviceID != deviceID {
+                if !isOwn(manifest) {
                     if manifest != failedChoice { pendingChoice = SyncBundleSummary(manifest: manifest, document: bundle.document) }
                     return
                 }
-            } else if SettingsSync.shouldApply(remote: manifest, lastApplied: state.lastApplied, deviceID: deviceID) {
+            } else if !isOwn(manifest), SettingsSync.shouldApply(remote: manifest, lastApplied: state.lastApplied, deviceID: deviceID) {
                 // A later bundle, also one iCloud delivered in parts: applied with no question.
                 do { guard try apply(manifest, bundle, retry: { [weak self] in self?.poll() }) else { return } } catch let changed as BundleChanged {
                     // Its manifest comes last and the watcher looks again then.
@@ -435,6 +502,9 @@ final class SettingsSyncService {
                     return
                 }
             }
+            // The iPhone's pins, once this Mac's sidebar holds the other Mac's latest: a request handled here goes up
+            // in this Mac's next manifest, now if the folder's doesn't list it yet.
+            if hasSynced, carryOutPhonePins(in: folder, listed: manifest) { gone = true }
         case .none:
             // No bundle at all (the Cra folder was deleted, or emptied): this Mac's goes back.
             gone = true
@@ -891,7 +961,8 @@ final class SettingsSyncService {
         let manifest = SyncManifest(device: device, deviceID: deviceID, writtenAt: clock.now, files: files.mapValues(Self.hash),
                                     id: UUID(), parentIDs: parentIDs,
                                     autoArchived: SyncAutoArchive.listed(store.autoArchivedTabs, now: clock.now), easels: written,
-                                    easelParentIDs: easelParentIDs)
+                                    easelParentIDs: easelParentIDs,
+                                    phonePins: state.phonePinsHandled.isEmpty ? nil : state.phonePinsHandled)
         try Self.coordinatedWrite(try Self.encoder.encode(manifest), to: SettingsSync.manifestName, in: folder)
         prune(folder, keeping: written)
         return manifest
@@ -1042,7 +1113,7 @@ final class SettingsSyncService {
         case .mixed, .arriving:
             var files = hashes
             if let manifestData { files[SettingsSync.manifestName] = Self.hash(manifestData) }
-            return .mixed(files, wroteManifest: manifest?.deviceID == deviceID, lacking: state == .arriving)
+            return .mixed(files, wroteManifest: manifest.map(isOwn) ?? false, lacking: state == .arriving)
         case .whole:
             guard let manifest, let bundle else { return .downloading }
             return .bundle(manifest, bundle)
@@ -1435,6 +1506,50 @@ final class SettingsSyncService {
         easelReads += result.reads
         // A picture landed in, or couldn't be read from, an easel's own folder, which the listing's date doesn't cover.
         localEaselsMade?.folderModified = nil
+    }
+
+    // MARK: Pins from the iPhone (PhonePins)
+
+    /// Carries out the requests in the phones' files (`phone-pins-<device>.json`) that this Mac and the folder's manifest
+    /// haven't handled, and remembers them as handled. Whether this Mac handled one the folder's manifest doesn't list
+    /// yet: its bundle then goes up now, so the phone stops asking.
+    private func carryOutPhonePins(in folder: URL, listed manifest: SyncManifest) -> Bool {
+        let before = state.phonePinsHandled
+        let listed = manifest.phonePinsHandled
+        let known = Set(before.keys).union(listed.keys)
+        let waiting = phonePinRequests(in: folder).filter { !known.contains($0.id) }
+        var handled: [UUID] = []
+        if !waiting.isEmpty {
+            let plan = PhonePins.plan(waiting, in: store.document, handled: known, now: clock.now)
+            handled = plan.handled
+            if !plan.steps.isEmpty {
+                CraLog.note("sync: \(plan.steps.count) pins from the iPhone carried out")
+                store.applyPhonePins(plan.steps)
+            }
+        }
+        let list = PhonePins.handledList(before, adding: handled, listed: listed, now: clock.now)
+        if list != before {
+            state.phonePinsHandled = list
+            stateFile.save(state)
+        }
+        return handled.contains { listed[$0] == nil }
+    }
+
+    /// Every phone's requests in the folder. A file iCloud hasn't downloaded is asked for, and read at a later look.
+    private func phonePinRequests(in folder: URL) -> [PhonePins.Request] {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
+        var requests: [PhonePins.Request] = []
+        for name in Set(names.compactMap { PhonePins.isFileName($0) ? $0 : PhonePins.fileName(placeholder: $0) }).sorted() {
+            let url = folder.appendingPathComponent(name)
+            if !names.contains(name) || downloadStatus(url).map({ $0 != .current }) == true {
+                try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+                continue
+            }
+            guard let data = Self.coordinatedRead(name, in: folder), let file = try? Self.decoder.decode(PhonePins.self, from: data),
+                  file.version <= PhonePins.currentVersion else { continue }
+            requests += file.requests
+        }
+        return requests
     }
 
     // MARK: Watching

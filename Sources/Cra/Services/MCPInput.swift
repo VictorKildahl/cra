@@ -74,7 +74,9 @@ final class MCPInput {
         if name == "page_click" { mouseModifiers = (arguments["modifiers"] as? String).flatMap(MCPProtocol.modifierFlags) ?? 0 }
         let result: [String: Any]
         do {
-            if let x = (arguments["x"] as? NSNumber)?.doubleValue, let y = (arguments["y"] as? NSNumber)?.doubleValue {
+            if name == "page_drag", let points = MCPProtocol.dragPath(arguments["path"]) {
+                result = try await stroke(points.map { CGPoint(x: $0.x / screenshotScale, y: $0.y / screenshotScale) })
+            } else if let x = (arguments["x"] as? NSNumber)?.doubleValue, let y = (arguments["y"] as? NSNumber)?.doubleValue {
                 result = try await atPoint(name, CGPoint(x: x / screenshotScale, y: y / screenshotScale), arguments: arguments)
             } else if name == "page_scroll", arguments["ref"] == nil, arguments["selector"] == nil {
                 let metrics = try await call("Page.getLayoutMetrics")
@@ -505,6 +507,9 @@ final class MCPInput {
             if (!target) return;
             if (event.type === 'keydown') state.downKeys.add(event.key);
             state.counts[event.type] = (state.counts[event.type] || 0) + 1;
+            if (event.type === 'change' && state.node instanceof HTMLInputElement && state.node.type === 'file') {
+              state.changeFiles = Array.from(state.node.files, f=>({name:f.name,size:f.size}));
+            }
           };
           for (const type of types) window.addEventListener(type, observe, true);
           state.watch = el => {
@@ -1032,11 +1037,12 @@ final class MCPInput {
         try check()
         let observed = try await function("""
         function() { if (!this.node.isConnected) throw Error('Upload target was replaced. Inspect the page before retrying.');
-          return {files:Array.from(this.node.files, f=>({name:f.name,size:f.size})),counts:this.counts}; }
+          return {files:this.changeFiles || [],counts:this.counts}; }
         """)
         guard let value = (observed["result"] as? [String: Any])?["value"] as? [String: Any],
-              let files = value["files"] as? [[String: Any]], files.count == paths.count,
-              let counts = value["counts"] as? [String: Int], (counts["change"] ?? 0) > 0 else {
+              let files = value["files"] as? [[String: Any]],
+              let counts = value["counts"] as? [String: Int],
+              MCPUploadTarget.selectionConfirmed(requested: paths.count, changeEvents: counts["change"] ?? 0, filesAtChange: files.count) else {
             throw Failure(message: "Chromium did not confirm the file selection and trusted change event.")
         }
         var result: [String: Any] = ["status": "completed", "input": "chromium", "files": files, "trustedEvents": counts]
@@ -1109,6 +1115,69 @@ final class MCPInput {
             return content(["status": "completed", "input": "chromium", "humanized": true, "kind": dragData == nil ? "pointer" : "html", "trustedEvents": counts])
         } catch { await target.cleanup(); throw error }
     }
+
+    /// A page_drag along points (page CSS pixels): the pointer goes to the first, presses, moves
+    /// through each in small steady steps (a stroke, not a glide per point) and releases at the last.
+    /// A native HTML drag isn't a stroke: if one starts, the drag stops and cleanup cancels it.
+    private func stroke(_ points: [CGPoint]) async throws -> [String: Any] {
+        let metrics = try await call("Page.getLayoutMetrics")
+        let viewport = metrics["cssVisualViewport"] as? [String: Any] ?? [:]
+        let width = viewport["clientWidth"] as? Double ?? 0, height = viewport["clientHeight"] as? Double ?? 0
+        guard points.allSatisfy({ $0.x < width && $0.y < height }) else {
+            throw Failure(message: "A path point is outside the viewport (\(Int(width * screenshotScale))×\(Int(height * screenshotScale)) screenshot pixels). Scroll first or take a new screenshot.")
+        }
+        try await prepare(selector: "html", scroll: false)
+        let hit = await describe(points[0])
+        if let frame = hit["frame"] as? String, !Self.isWeb(frame) { throw Self.notWeb }
+        for step in path(to: points[0]) {
+            try await self.step(step)
+            dispatched = true
+            _ = try await call("Input.dispatchMouseEvent", ["type": "mouseMoved", "x": step.point.x, "y": step.point.y, "buttons": 0])
+            position = step.point
+        }
+        browser.interceptedDragData = nil
+        dragIntercepted = true
+        _ = try await call("Input.setInterceptDrags", ["enabled": true])
+        if watching { try await pause(MCPAgentPresence.dwell) }
+        pointer?.pressed()
+        mouseDown = true; dispatched = true
+        _ = try await call("Input.dispatchMouseEvent", ["type": "mousePressed", "x": position.x, "y": position.y, "button": "left", "buttons": 1, "clickCount": 1])
+        func refuseHTMLDrag() async throws {
+            guard let text = browser.interceptedDragData else { return }
+            // End the page's HTML drag where it is, as Chromium would on Escape, so the page isn't left mid-drag.
+            if let data = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] {
+                _ = try? await rawCall("Input.dispatchDragEvent", ["type": "dragCancel", "x": position.x, "y": position.y, "data": data])
+            }
+            _ = try? await rawCall("Input.cancelDragging")
+            _ = try? await rawCall("Input.dispatchMouseEvent", ["type": "mouseReleased", "x": position.x, "y": position.y, "button": "left", "buttons": 0, "clickCount": 1])
+            mouseDown = false
+            throw Failure(message: "The page started an HTML drag, not a stroke, so it was cancelled. Use page_drag with ref/selector and targetSelector.")
+        }
+        for point in points.dropFirst() {
+            pointer?.moved(to: point, duration: Self.strokeStep)
+            if humanize || watching { try await pause(Self.strokeStep) } else { try check() }
+            _ = try await call("Input.dispatchMouseEvent", ["type": "mouseMoved", "x": point.x, "y": point.y, "button": "left", "buttons": 1])
+            position = point
+            try await refuseHTMLDrag()
+        }
+        // As in drag(): the last move can start an HTML drag whose notification arrives just after it.
+        try await pause(0.08)
+        try await refuseHTMLDrag()
+        _ = try await call("Input.dispatchMouseEvent", ["type": "mouseReleased", "x": position.x, "y": position.y, "button": "left", "buttons": 0, "clickCount": 1])
+        mouseDown = false
+        let response = try await function("function(){return this.counts}")
+        let counts = (response["result"] as? [String: Any])?["value"] as? [String: Int] ?? [:]
+        var result: [String: Any] = ["status": "completed", "input": "chromium", "kind": "path", "points": points.count,
+                                     "from": ["x": points[0].x * screenshotScale, "y": points[0].y * screenshotScale],
+                                     "to": ["x": position.x * screenshotScale, "y": position.y * screenshotScale], "target": hit, "trustedEvents": counts]
+        if (counts["mousedown"] ?? 0) == 0 {
+            result["note"] = "The path starts inside a frame, whose events Cra doesn't count. Check the result with page_screenshot."
+        }
+        return content(result)
+    }
+
+    /// A stroke's pause between points when paced or watched: about one frame.
+    private static let strokeStep = 0.016
 
     private func cleanup() async {
         if browser.suppressesContextMenu {

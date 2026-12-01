@@ -310,7 +310,7 @@
       "originatingDevice": "FIXTURE",
       "createdAt": 800000000.0,
       "data": {
-       "splitView": {}
+       "splitView": {"itemWidthFactors": ["work-s1", 0.3835, "work-s2", 0.6165], "layoutOrientation": "horizontal", "focusItemID": "work-s2", "timeLastActiveAt": 800000000.0, "customInfo": null}
       }
      },
      "work-s1",

@@ -121,6 +121,12 @@
 #include "chrome/browser/ui/tabs/tab_muted_utils.h"
 #include "chrome/browser/ui/tab_sharing/tab_sharing_infobar_delegate.h"
 #include "chrome/browser/ui/views/tab_sharing/tab_capture_contents_border_helper.h"
+#include "chrome/browser/ui/views/tabs/cra_page_host_tab_strip.h"
+#include "partition_alloc/buildflags.h"
+#if PA_BUILDFLAG(USE_PARTITION_ALLOC_AS_MALLOC)
+#include "partition_alloc/shim/allocator_shim.h"
+#include "partition_alloc/shim/cra_zone_fallback_apple.h"
+#endif
 #include "components/infobars/content/content_infobar_manager.h"
 #include "components/permissions/cra_permission_tabs.h"
 #include "content/public/browser/cra_live_connection.h"
@@ -133,6 +139,7 @@
 #include "components/find_in_page/find_tab_helper.h"
 #include "components/find_in_page/find_types.h"
 #include "components/zoom/zoom_controller.h"
+#include "chrome/browser/ui/views/location_bar/zoom_bubble_coordinator.h"
 #include "components/download/public/common/download_item.h"
 #include "content/public/browser/download_item_utils.h"
 #include "extensions/browser/webstore_installer.h"
@@ -498,6 +505,11 @@ class PageObserver : public content::WebContentsObserver,
     [owner_ applyCanvasBaseTo:web_contents()];
     const char* what = "unknown";
     switch (status) {
+      // A process Chromium ended itself: a discard (Cra's tab sleep, or an extension's chrome.tabs.discard, #811),
+      // or the page's last frame gone. Said in words, so cra.log tells it from a crash.
+      case base::TERMINATION_STATUS_NORMAL_TERMINATION:
+        what = "normal exit";
+        break;
       case base::TERMINATION_STATUS_ABNORMAL_TERMINATION:
         what = "abnormal termination";
         break;
@@ -1229,7 +1241,7 @@ std::unique_ptr<permissions::PermissionPrompt> MakeCraPrompt(content::WebContent
   }
   CraBrowser* __weak weak = browser;
   return cra::MakePermissionPrompt(
-      delegate,
+      delegate, browser.isAgent,
       ^(NSString* origin, NSUInteger kinds, void (^answer)(BOOL)) {
         CraBrowser* page = weak;
         if (page) {
@@ -2589,6 +2601,11 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   contents->SetUserData(&kPageEntry, std::make_unique<PageEntry>(contents));
   PagesByContents()[contents] = self;
   _isCreated = YES;
+  // Cra shows its own zoom toast, as Arc does (#856). Chrome's zoom bubble (its "110%  −  +  Reset") also came up
+  // beside it on every zoom: its page host window has no location bar to hang it from (#964).
+  if (auto* zoom = zoom::ZoomController::FromWebContents(contents)) {
+    zoom->SetShowsNotificationBubble(false);
+  }
   if (_audioMuted || _isAgent) {
     // As the user's mute (the tab's speaker): Chrome's sound setting leaves it on across navigations.
     SetTabAudioMuted(contents, true, TabMutedReason::kAudioIndicator, std::string());
@@ -3251,6 +3268,16 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   // navigation, and its owner closes it), and Chrome stops when a page is deleted while it tells its observers
   // something (~WebContentsImpl, 0.1.44 crash reports).
   _contents->SetUserData(&kClosingWithoutAsking, std::make_unique<base::SupportsUserData::Data>());
+  // This page stays until its contents go (pageDestroyed): the observer holds it weakly, and a page nobody
+  // sees (MCP's windowless tab, an Easel's live page, Instant Links' search) is let go by its owner as it
+  // closes it, so the page was gone when Chrome deleted the contents and was never counted closed (#984).
+  // Kept past the give-up below, by which time the contents are deleted either way.
+  CraBrowser* closing = self;
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE, base::BindOnce(^{
+        (void)closing;
+      }),
+      kCloseGiveUp + base::Seconds(1));
   Later(base::BindOnce(
       [](base::WeakPtr<content::WebContents> contents) {
         if (!contents) {
@@ -3352,11 +3379,19 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
          item->GetOriginalUrl() == _agentDownloadURL && (!_agentDownloadID || _agentDownloadID == item->GetId());
 }
 
+// Whether a download is the one this agent page asked for, cancelled or not: a cancel that came before Chromium made
+// the item (the server hadn't answered yet) leaves it this page's to cancel and report, or the page never became free
+// to start the next one (#985).
+- (bool)agentDownloadIsOurs:(download::DownloadItem*)item {
+  return _agentDownloadActive && !_agentFinishedDownloads.count(item->GetId()) &&
+         (_agentDownloadID ? _agentDownloadID == item->GetId() : item->GetOriginalUrl() == _agentDownloadURL);
+}
+
 - (void)agentDownloadItem:(download::DownloadItem*)item {
   if (_agentFinishedDownloads.count(item->GetId())) {
     return;
   }
-  if (![self agentDownloadTakes:item] && !(_agentDownloadID && _agentDownloadID == item->GetId())) {
+  if (![self agentDownloadTakes:item] && ![self agentDownloadIsOurs:item]) {
     if (item->GetState() == download::DownloadItem::IN_PROGRESS) {
       item->Cancel(/*user_cancel=*/false);
     }
@@ -3551,8 +3586,16 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
 }
 - (void)setZoomLevel:(double)level {
   if (auto* zoom = _contents ? zoom::ZoomController::FromWebContents(_contents) : nullptr) {
+    // Also here, for a page whose zoom controller came after contentsCreated: (#964).
+    zoom->SetShowsNotificationBubble(false);
     zoom->SetZoomLevel(level);
   }
+}
+// Whether Chrome's own zoom bubble is up over this page's host window (#964), for cra://debug?zoomBubble=.
+- (BOOL)chromeZoomBubbleShowing {
+  PageHost* host = _contents ? HostOf(_contents) : nullptr;
+  auto* coordinator = host ? ZoomBubbleCoordinator::From(host->browser()) : nullptr;
+  return coordinator && coordinator->IsShowing();
 }
 - (void)findText:(NSString*)text
          forward:(BOOL)forward
@@ -4783,6 +4826,26 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 }
 + (void)setSecureDNSChangeHandler:(void (^)(void))handler {
   cra::SetSecureDNSHandler(handler);
+}
+// crash-allocator-zone-swap-race: a free of a system zone's block while that zone is out of the zone table, as when
+// a thread of AppKit's frees one while PartitionAlloc moves its own zone first at load. Chrome's fallback found no
+// zone and CHECKed.
++ (NSString*)debugFreeWhileDefaultZoneMoves {
+#if PA_BUILDFLAG(USE_PARTITION_ALLOC_AS_MALLOC)
+  malloc_zone_t* zone = allocator_shim::CraReplacedDefaultZone();
+  if (!zone) {
+    return @"no replaced zone";
+  }
+  void* block = malloc_zone_malloc(zone, 64);
+  allocator_shim::CraHideZonesForTesting(block);
+  allocator_shim::TryFreeDefaultFallbackToFindZoneAndFree(block);
+  return @"freed";
+#else
+  return @"not PartitionAlloc";
+#endif
+}
++ (NSInteger)pageHostTabAnimations {
+  return cra::PageHostTabAnimations();
 }
 + (NSString*)extensionSettingsForProfile:(NSString*)profilePath {
   return cra::PreferenceJSON([self loadedProfile:profilePath], @"extensions.settings");

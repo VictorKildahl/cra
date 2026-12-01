@@ -27,6 +27,8 @@ struct PageMenuState {
     var canSummarize: Bool
     var blockedCount: Int
     var isFavorite = false
+    /// With the Mac's Spaces on the phone: Arc Search's pin menu for the page (nil: Pin toggles the favorite).
+    var pinMenu: MobilePinMenu?
     var isTranslated = false
     var isReader = false
 }
@@ -34,11 +36,18 @@ struct PageMenuState {
 /// The page menu's content, laid out to `MobilePageMenu` (Arc Search 1.49, Victor's recording).
 final class PageMenuView: UIView {
     weak var delegate: PageMenuDelegate?
+    /// The Pin tile's menu, asked for each time it opens (Arc Search's "Pin to Space:").
+    var pinMenuProvider: (() -> UIMenu?)?
     private(set) var state: PageMenuState
     /// Display Options is open.
     private(set) var displayOptionsOpen = false
 
     private let capsule = UIView()
+    /// The bar's plus glyph, over the capsule while it is, or is becoming, the plus (`setFold`).
+    private let plusGlyph = UIImageView()
+    /// The menu grown out of the bar (`setFold`): the bar's plus, where it sits in this view with the menu closed, how
+    /// far the capsule is from it to its own place, and how far the rest of the menu is in. None: simply open.
+    private var fold: (pill: BarButton, at: CGRect, morph: CGFloat, shown: CGFloat)?
     private let back = UIButton(type: .system)
     private let forward = UIButton(type: .system)
     private let hostLabel = PageMenuAddressLabel()
@@ -64,7 +73,12 @@ final class PageMenuView: UIView {
         capsule.layer.cornerCurve = .continuous
         capsule.layer.borderWidth = 0.5
         capsule.layer.borderColor = Palette.barControlBorder.cgColor
+        // Clipped, so its controls are cut off rather than squeezed as it folds into the bar's plus (`setFold`).
+        capsule.clipsToBounds = true
         addSubview(capsule)
+        plusGlyph.contentMode = .center
+        plusGlyph.alpha = 0
+        capsule.addSubview(plusGlyph)
         configure(back, symbol: "chevron.left", size: 17, weight: .semibold, id: "menu-back", label: "Back", action: #selector(backTapped))
         configure(forward, symbol: "chevron.right", size: 17, weight: .semibold, id: "menu-forward", label: "Forward", action: #selector(forwardTapped))
         configure(link, symbol: "link", size: 17, weight: .medium, id: "menu-copy-link", label: "Copy Link", action: #selector(linkTapped))
@@ -169,7 +183,8 @@ final class PageMenuView: UIView {
         back.tintColor = state.canGoBack ? Palette.glyph : Palette.placeholder
         forward.tintColor = state.canGoForward ? Palette.glyph : Palette.placeholder
         for (tile, view) in tiles where tile == .pin {
-            view.setPinned(state.isFavorite)
+            view.setPinned(state.isFavorite || state.pinMenu?.isPinned == true)
+            view.menuProvider = state.pinMenu == nil ? nil : { [weak self] in self?.pinMenuProvider?() }
         }
         for (row, view) in options {
             switch row {
@@ -197,6 +212,35 @@ final class PageMenuView: UIView {
         setNeedsLayout()
     }
 
+    /// The menu `shown` of the way in, its capsule `morph` of the way from the bar's plus `pill` to its own place,
+    /// the plus sitting at `at` in this view with the menu closed into the bar (`MobilePageMenu.capsuleFold`). At 0 the
+    /// capsule is drawn as the plus is, glass, rim and glyph, so the plus can take its place with nothing changing.
+    func setFold(towards pill: BarButton, at: CGRect, morph: CGFloat, shown: CGFloat) {
+        fold = (pill, at, morph, shown)
+        setNeedsLayout()
+        layoutIfNeeded()
+    }
+
+    private func layOutFold(_ folded: MobilePageMenu.CapsuleFold?) {
+        guard let fold, let folded else { return }
+        for view in subviews where view !== capsule { view.alpha = fold.shown }
+        for view in [back, forward, link, reload, hostLabel] as [UIView] { view.alpha = folded.controls }
+        plusGlyph.bounds = CGRect(origin: .zero, size: fold.at.size)
+        plusGlyph.center = CGPoint(x: capsule.bounds.midX, y: capsule.bounds.midY)
+        plusGlyph.alpha = folded.plus
+        // The plus as the bar draws it now: its ink can change as the bar's colour comes back while the menu closes.
+        plusGlyph.image = fold.pill.glyphImage
+        plusGlyph.tintColor = fold.pill.glyphInk
+        // The capsule's glass and rim turn into the plus's as it folds.
+        let toPill = 1 - min(1, max(0, fold.morph))
+        func mix(_ own: UIColor, _ pill: UIColor?) -> UIColor {
+            own.resolvedColor(with: traitCollection).blended(with: (pill ?? .clear).resolvedColor(with: traitCollection), by: toPill)
+        }
+        capsule.backgroundColor = mix(Palette.barControlFill, fold.pill.backgroundColor)
+        capsule.layer.borderColor = mix(Palette.barControlBorder, fold.pill.layer.borderColor.map(UIColor.init(cgColor:))).cgColor
+        capsule.layer.borderWidth = 0.5 + (fold.pill.layer.borderWidth - 0.5) * toPill
+    }
+
     private func toggleDisplayOptions() {
         displayOptionsOpen.toggle()
         optionsHeader.setOpen(displayOptionsOpen)
@@ -211,16 +255,20 @@ final class PageMenuView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let inset = MobilePageMenu.inset
-        capsule.frame = CGRect(x: inset, y: inset, width: bounds.width - 2 * inset, height: MobilePageMenu.capsuleHeight)
+        let home = CGRect(x: inset, y: inset, width: bounds.width - 2 * inset, height: MobilePageMenu.capsuleHeight)
+        let folded = fold.map { MobilePageMenu.capsuleFold(home: home, pill: $0.at, morph: $0.morph) }
+        capsule.frame = folded?.frame ?? home
         capsule.layer.cornerRadius = capsule.bounds.height / 2
-        // Glyph centres from the recording: 25 and 65 pt from the capsule's left, 65 and 27 from its right.
-        let mid = capsule.bounds.midY, width = capsule.bounds.width
-        back.frame = CGRect(x: 25 - 22, y: mid - 22, width: 44, height: 44)
-        forward.frame = CGRect(x: 65 - 22, y: mid - 22, width: 44, height: 44)
-        link.frame = CGRect(x: width - 65 - 22, y: mid - 22, width: 44, height: 44)
+        // Glyph centres from the recording: 25 and 65 pt from the capsule's left, 65 and 27 from its right. Laid out
+        // for the capsule's own width and centred in it, so folding clips them rather than squeezing them.
+        let mid = capsule.bounds.midY, width = home.width, dx = (capsule.bounds.width - width) / 2
+        back.frame = CGRect(x: dx + 25 - 22, y: mid - 22, width: 44, height: 44)
+        forward.frame = CGRect(x: dx + 65 - 22, y: mid - 22, width: 44, height: 44)
+        link.frame = CGRect(x: dx + width - 65 - 22, y: mid - 22, width: 44, height: 44)
         // The reload glyph reads a touch low in the capsule: its button sits 1 pt higher.
-        reload.frame = CGRect(x: width - 27 - 22, y: mid - 22 - 1, width: 44, height: 44)
-        hostLabel.frame = CGRect(x: 92, y: 0, width: max(0, width - 184), height: capsule.bounds.height)
+        reload.frame = CGRect(x: dx + width - 27 - 22, y: mid - 22 - 1, width: 44, height: 44)
+        hostLabel.frame = CGRect(x: dx + 92, y: 0, width: max(0, width - 184), height: capsule.bounds.height)
+        layOutFold(folded)
 
         let frames = MobilePageMenu.tileFrames(count: tiles.count, width: bounds.width)
         for (index, (_, tile)) in tiles.enumerated() {
@@ -323,7 +371,24 @@ final class PageMenuTile: UIControl {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// Pin shows whether the page is a favorite ("Pinned").
+    /// A menu that opens on a tap instead of the tile's action (the Pin tile with the Mac's Spaces).
+    var menuProvider: (() -> UIMenu?)? {
+        didSet {
+            isContextMenuInteractionEnabled = menuProvider != nil
+            showsMenuAsPrimaryAction = menuProvider != nil
+        }
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                         configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+        guard let menu = menuProvider?() else { return nil }
+        let configuration = UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }
+        // In the order Arc Search lists them, never turned over because the menu opens upward.
+        configuration.preferredMenuElementOrder = .fixed
+        return configuration
+    }
+
+    /// Pin shows whether the page is a favorite or pinned in a Space ("Pinned").
     func setPinned(_ pinned: Bool) {
         icon.image = Self.image(for: tile, pinned: pinned)
         label.text = pinned ? "Pinned" : tile.label

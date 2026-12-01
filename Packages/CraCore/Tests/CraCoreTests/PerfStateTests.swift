@@ -102,12 +102,13 @@ struct PerfStateTests {
     }
 
     /// Tab sleep's discard ends the page's renderer cleanly: Chromium's FastShutdown reports
-    /// NORMAL_TERMINATION, which the engine names "unknown", and Chrome shows no "Aw, Snap!" for it.
-    /// In 0.1.44 a user's outlook.live.com counted as a page crash the second tab sleep discarded it.
+    /// NORMAL_TERMINATION, which the engine named "unknown" and names "normal exit" since #811, and Chrome
+    /// shows no "Aw, Snap!" for it. In 0.1.44 a user's outlook.live.com counted as a page crash the second tab sleep discarded it.
     @Test func aRendererTabSleepEndedIsNoCrash() {
         var s = PerfState()
         s.count(.tabSlept, key: "idle", at: 1)
         s.count(.rendererTerminated, key: "unknown", at: 1, site: "outlook.live.com")
+        s.count(.rendererTerminated, key: "normal exit", at: 1, site: "outlook.live.com")
         #expect(s.counters[.rendererTerminated] == nil)
         #expect(s.events.elements.isEmpty)
         #expect(s.historySample().rendererCrashes == 0)

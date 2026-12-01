@@ -69,4 +69,25 @@ struct CommandBarProfileScopeTests {
         #expect(CommandBarProfileScope.suggests(work, on: self.work) && !CommandBarProfileScope.suggests(work, on: nil))
         #expect(CommandBarProfileScope.attributing(entries, chromiumURLs: [:]).isEmpty, "no profile read: nothing changes")
     }
+
+    /// A Little Window's archived page is suggested on the profile it was on only (#1019); one with no profile recorded
+    /// (archived before Cra kept it) everywhere; a tab closed in a space by that space's profile, as before.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1019"))
+    func aLittleWindowsArchivedPageStaysOnItsProfile() {
+        let work = UUID(), space = UUID()
+        func entry(space s: UUID? = nil, profile: String? = nil) -> ArchivedItem {
+            ArchivedItem(archivedAt: Date(), reason: .manual, sourceSpaceID: s, wasPinned: false,
+                         item: SidebarItem.tab("https://example.com/", title: "", parent: nil), fromLittleWindow: s == nil, sourceProfile: profile)
+        }
+        let spaces: (UUID) -> UUID? = { $0 == space ? work : nil }
+        let little = entry(profile: CommandBarProfileScope.key(work))
+        #expect(CommandBarProfileScope.suggests(little, spaceProfile: spaces, on: work))
+        #expect(!CommandBarProfileScope.suggests(little, spaceProfile: spaces, on: nil), "not on Default")
+        #expect(!CommandBarProfileScope.suggests(little, spaceProfile: spaces, on: UUID()), "nor on a new profile")
+        let onDefault = entry(profile: CommandBarProfileScope.key(nil))
+        #expect(CommandBarProfileScope.suggests(onDefault, spaceProfile: spaces, on: nil) && !CommandBarProfileScope.suggests(onDefault, spaceProfile: spaces, on: work))
+        #expect(CommandBarProfileScope.suggests(entry(), spaceProfile: spaces, on: UUID()), "an older entry: everywhere, as before")
+        let closed = entry(space: space)
+        #expect(CommandBarProfileScope.suggests(closed, spaceProfile: spaces, on: work) && !CommandBarProfileScope.suggests(closed, spaceProfile: spaces, on: nil))
+    }
 }

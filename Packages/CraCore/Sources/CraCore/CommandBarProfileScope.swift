@@ -22,6 +22,15 @@ public enum CommandBarProfileScope {
         guard let source else { return true }
         return source == profile
     }
+
+    /// Whether an archived tab is suggested in a bar on `profile`: by the profile of the space it was closed in
+    /// (`spaceProfile`, for its sourceSpaceID), else by the profile a Little Window recorded for it (#1019), else
+    /// everywhere (a Little Window page archived before Cra kept its profile).
+    public static func suggests(_ entry: ArchivedItem, spaceProfile: (UUID) -> UUID?, on profile: UUID?) -> Bool {
+        if let space = entry.sourceSpaceID { return suggests(archivedFrom: .some(spaceProfile(space)), on: profile) }
+        if let source = entry.sourceProfile { return source == key(profile) }
+        return true
+    }
 }
 
 public extension HistoryEntry {

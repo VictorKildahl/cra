@@ -71,6 +71,105 @@ public enum MediaLibrary {
 
     public static func isVideo(_ path: String) -> Bool { ["mov", "mp4", "m4v"].contains((path as NSString).pathExtension.lowercased()) }
 
+    /// What a scan keeps while it reads the folders one file at a time: the newest `limit` media files whose name
+    /// holds the query, each path once, the hidden left out. The query and the hidden apply to every file read, not
+    /// to the newest 500 after: a search in a Downloads folder of thousands of pictures found only what was among its
+    /// newest 500 (30 Nov 2026). Only a file `wants` takes is worth reading the date of, and nothing grows with the
+    /// folder: a path met twice (Screenshots is often the Desktop) has one date, so it meets itself among the kept.
+    public struct Newest: Sendable {
+        private let needle: String
+        private let hidden: Set<String>
+        private let limit: Int
+        /// Newest first, as `shown` orders them.
+        public private(set) var files: [File] = []
+
+        public init(query: String, hidden: Set<String> = [], limit: Int = 500) {
+            needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+            self.hidden = hidden
+            self.limit = limit
+        }
+
+        /// Whether the file at `path` can be one of them: media, not hidden, its name holding the query.
+        public func wants(_ path: String) -> Bool {
+            isMedia(path) && !hidden.contains(path) && (needle.isEmpty || (path as NSString).lastPathComponent.lowercased().contains(needle))
+        }
+
+        /// A file `wants` took, with its date.
+        public mutating func add(_ file: File) {
+            guard limit > 0 else { return }
+            if files.count == limit, let last = files.last, !Self.newer(file, last) { return }
+            var lo = 0, hi = files.count
+            while lo < hi {
+                let mid = (lo + hi) / 2
+                if Self.newer(files[mid], file) { lo = mid + 1 } else { hi = mid }
+            }
+            if lo < files.count, files[lo].path == file.path { return }
+            files.insert(file, at: lo)
+            if files.count > limit { files.removeLast() }
+        }
+
+        static func newer(_ a: File, _ b: File) -> Bool { a.date != b.date ? a.date > b.date : a.path < b.path }
+    }
+
+    /// The walks behind every window's Media page, one at a time. Each page (`Owner`) asks for its own folders, search
+    /// and hidden (`Request`) and reads only its own files: with one list for every window, one window's search
+    /// replaced another's files, and each change made the other reload and walk again, for ever (Greptile on #1030).
+    /// A page that asks again for what it has gets one more identical walk, which changes nothing, so it stops.
+    public struct Scans<Request: Hashable & Sendable, Owner: Hashable & Sendable>: Sendable {
+        private var wanted: [Owner: Request] = [:]
+        private var results: [Owner: [File]] = [:]
+        private var queue: [Request] = []
+        private var scanning: Request?
+
+        public init() {}
+
+        /// `owner` wants `request` read: the walk to start now, or nil when one runs (it is read after, once).
+        public mutating func ask(_ request: Request, for owner: Owner) -> Request? {
+            wanted[owner] = request
+            guard scanning == nil else {
+                if !queue.contains(request) { queue.append(request) }
+                return nil
+            }
+            scanning = request
+            return request
+        }
+
+        /// The running walk ended: its files go to every page that still wants it. `changed` when a page's files
+        /// changed; `next` is the walk to start, skipping those no page wants any more.
+        public mutating func finished(_ files: [File]) -> (changed: Bool, next: Request?) {
+            guard let done = scanning else { return (false, nil) }
+            scanning = nil
+            var changed = false
+            for (owner, request) in wanted where request == done && results[owner] != files {
+                results[owner] = files
+                changed = true
+            }
+            while !queue.isEmpty {
+                let next = queue.removeFirst()
+                if wanted.values.contains(next) {
+                    scanning = next
+                    return (changed, next)
+                }
+            }
+            return (changed, nil)
+        }
+
+        /// What `owner`'s last walk found, nil before its first.
+        public func files(for owner: Owner) -> [File]? { results[owner] }
+
+        /// A page gone: its request and files go too.
+        public mutating func forget(_ owner: Owner) {
+            wanted[owner] = nil
+            results[owner] = nil
+        }
+    }
+
+    /// The Media page with no tile: "Nothing here yet!" with a hint while the folders hold nothing, "No matches" while a
+    /// search finds nothing. The scan applies the search itself (Newest), so an empty scan alone doesn't say which.
+    public static func emptyState(scanned: [File], query: String) -> (title: String, explains: Bool) {
+        scanned.isEmpty && query.trimmingCharacters(in: .whitespaces).isEmpty ? ("Nothing here yet!", true) : ("No matches", false)
+    }
+
     /// Two to a row, as Arc's grid lays them out.
     public static func rows(_ files: [File]) -> [[File]] {
         stride(from: 0, to: files.count, by: 2).map { Array(files[$0..<min($0 + 2, files.count)]) }

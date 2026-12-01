@@ -136,13 +136,15 @@ public enum PeekLayout {
         return CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h)
     }
 
-    /// One moment of a Peek's motion: the card's frame, the link picture's and the buttons' opacity.
+    /// One moment of a Peek's motion: the card's frame, the link picture's and the buttons' opacity, and
+    /// where the buttons are when they don't ride the card's corner (a swipe moves them on their own, #944).
     public struct Moment: Equatable, Sendable {
         public var frame: CGRect
         public var sourceOpacity: Double
         public var buttonsOpacity: Double
-        public init(frame: CGRect, sourceOpacity: Double, buttonsOpacity: Double) {
-            (self.frame, self.sourceOpacity, self.buttonsOpacity) = (frame, sourceOpacity, buttonsOpacity)
+        public var column: CGRect?
+        public init(frame: CGRect, sourceOpacity: Double, buttonsOpacity: Double, column: CGRect? = nil) {
+            (self.frame, self.sourceOpacity, self.buttonsOpacity, self.column) = (frame, sourceOpacity, buttonsOpacity, column)
         }
     }
 
@@ -231,6 +233,30 @@ public enum PeekLayout {
         let y = min(max(pointer.y - h / 2, page.minY), page.maxY - h)
         return .click(CGRect(x: x, y: y, width: w, height: h))
     }
+
+    /// Where a Peek that ⇧⌘T brings back grows from: a `clickSourceSize` square at the `pointer`, wherever it
+    /// rests in the window (`bounds`, the window's own coordinates, as `pointer`), kept inside it; nil, the whole
+    /// area, with the pointer outside the window. Never a link: the key brought it back, not a click, and a link
+    /// that happens to be under the pointer isn't where it came from. It closes back into the same square,
+    /// shrinking (GitHub #944, giladgd on Arc: "the transition in which the Peek opens should start from the
+    /// current position of the mouse pointer, and closing the peek should have the transition of it shrinking
+    /// down").
+    public static func reopenOrigin(pointer: CGPoint?, in bounds: CGRect) -> Origin? {
+        guard let pointer, bounds.contains(pointer),
+              bounds.width >= clickSourceSize.width, bounds.height >= clickSourceSize.height else { return nil }
+        let w = clickSourceSize.width, h = clickSourceSize.height
+        let x = min(max(pointer.x - w / 2, bounds.minX), bounds.maxX - w)
+        let y = min(max(pointer.y - h / 2, bounds.minY), bounds.maxY - h)
+        return .click(CGRect(x: x, y: y, width: w, height: h))
+    }
+
+    /// What a Peek asks Chromium's Page.captureScreenshot for: the picture of the page it grows out of
+    /// and closes back into. Chromium encodes the picture on its UI thread, Cra's main thread. On a 5K
+    /// display a PNG of the page (4124 × 2660 px) held it ~110 ms and came after the card had stopped
+    /// waiting, so the card opened at ~195 ms instead of ~85 ms and without the link (GitHub #989). A
+    /// JPEG came back in ~75 ms there. No `clip`: Chromium applies one by emulating the viewport,
+    /// which lays the live page out again under the card.
+    public static let screenshotParams = #"{"format":"jpeg","quality":85,"optimizeForSpeed":true}"#
 
     /// The page script that finds the link a Peek opens from: the link under `pointer` (fractions
     /// of the view, y down; nil without one), else the focused one (Return on a link). Both are

@@ -8,10 +8,10 @@ import Observation
 /// tab's address is `easel://<id>`; the easel itself is `Easels/<id>.json` in the data folder, with
 /// its pictures in `Easels/<id>/`.
 final class EaselBrowser: CraBrowser, NativePage {
-    /// Arc's Peek shows the canvas on #0B0B0B, where a tab shows the space's backdrop through it.
-    func usePeekLook() { canvas.layer?.backgroundColor = NSColor(white: 11.0 / 255, alpha: 1).cgColor }
+    /// Arc's Peek shows the canvas on #0B0B0B (white in Light, #1042), where a tab shows the space's backdrop through it.
+    func usePeekLook() { MainActor.assumeIsolated { canvas.peekLook = true } }
     /// In a tab again (Peek's ⤢): the veiled backdrop.
-    func usePageLook() { canvas.layer?.backgroundColor = NSColor(white: 0, alpha: 0.5).cgColor }
+    func usePageLook() { MainActor.assumeIsolated { canvas.peekLook = false } }
 
     nonisolated func owns(_ url: String) -> Bool { url == address }
 
@@ -38,6 +38,8 @@ final class EaselBrowser: CraBrowser, NativePage {
                 guard let self else { return }
                 self.delegate?.browser(self, didChangeTitle: title)
             }
+            // The toolbar above takes the Easel's bar colour for the new appearance (#1042).
+            canvas.onAppearanceChange = { [weak self] in self?.probeBackgroundColor() }
         }
         // Like a page, it reports its address and title a turn later, once the tab holds it.
         DispatchQueue.main.async { [weak self] in
@@ -93,8 +95,9 @@ final class EaselBrowser: CraBrowser, NativePage {
         // Arc's canvas is the window's backdrop under a 50 % black veil (#63614B over a gold
         // space's #C6BE96 sidebar): the card lets the backdrop through, the canvas veils it.
         delegate?.browser?(self, didReportBackgroundColor: "clear")
-        // A dark bar colour, so the toolbar's glyphs and address are light over the veil.
-        delegate?.browser(self, didReportThemeColor: "#1E1E1E")
+        // A dark bar colour, so the toolbar's glyphs and address are light over the veil; in Light a white one over
+        // Arc's white Easel (#1042).
+        delegate?.browser(self, didReportThemeColor: MainActor.assumeIsolated { EaselLook.tones.barColor })
     }
     override func executeJavaScript(_ script: String) {}
     override func evaluate(inIsolatedWorld world: String, params: String, completion: @escaping (String?, String?) -> Void) {
@@ -163,6 +166,9 @@ enum EaselFiles {
         open[id]?.removeAll { $0.canvas == nil || $0.canvas === canvas }
         if open[id]?.isEmpty == true { open[id] = nil }
     }
+
+    /// Every canvas open, for cra://debug?easelLives=.
+    static var allCanvases: [EaselCanvasView] { open.values.flatMap { $0.compactMap(\.canvas) } }
 
     /// Every canvas showing the easel, the one opened last at the end.
     static func canvases(for id: UUID) -> [EaselCanvasView] { open[id]?.compactMap(\.canvas) ?? [] }

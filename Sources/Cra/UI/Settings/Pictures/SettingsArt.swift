@@ -158,6 +158,9 @@ struct ArtTabRow: View {
     var selected = false
     var symbol: String?
     var ink: Color = .black
+    var height: CGFloat = 9
+    /// The title's size against Arc's 14 pt (Settings ▸ Tabs ▸ Text size).
+    var text: CGFloat = 1
 
     var body: some View {
         HStack(spacing: 3) {
@@ -166,10 +169,10 @@ struct ArtTabRow: View {
             } else {
                 RoundedRectangle(cornerRadius: 1.2, style: .continuous).fill(favicon).frame(width: 5, height: 5)
             }
-            Capsule().fill(Color.black.opacity(selected ? 0.35 : 0.22)).frame(width: (width - 14) * title, height: 2.2)
+            Capsule().fill(Color.black.opacity(selected ? 0.35 : 0.22)).frame(width: (width - 14) * title * text, height: 2.2 * text)
         }
         .padding(.horizontal, 3)
-        .frame(width: width, height: 9, alignment: .leading)
+        .frame(width: width, height: height, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(selected ? Color.white : Color.white.opacity(0.001)))
         .artLiftIf(selected)
     }

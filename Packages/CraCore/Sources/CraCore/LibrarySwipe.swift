@@ -49,13 +49,73 @@ public enum LibrarySwipe {
     }
 
     /// Where the Library (at its full width) sits for reveal `r`: in from the left, its right
-    /// edge under the fingers, then riding the sidebar's edge while it rubber-bands. The space
-    /// sits right after it, like the next page.
+    /// edge under the fingers, then riding the sidebar's edge while it rubber-bands. It comes in
+    /// over the space's content, which stays put and recedes (`contentScale`, #942).
     public static func libraryX(reveal r: CGFloat, base: CGFloat, library: CGFloat) -> CGFloat {
         r <= 1 ? (r - 1) * library : sidebarWidth(reveal: r, base: base, library: library) - library
     }
-    public static func spaceX(reveal r: CGFloat, base: CGFloat, library: CGFloat) -> CGFloat {
-        libraryX(reveal: r, base: base, library: library) + library
+
+    // MARK: The space's content under the Library (#942)
+    //
+    // Arc 1.17x, the reporter's recording on #942 (a 262 × 1114 pt crop of the sidebar, ~45 frames a second, read
+    // frame by frame, 30 Nov 2026), checked against Cra's 1 Nov recording of Arc 1.171 (docs/arc-reverse-
+    // engineering.md, "Swiping into the Library"): the Library slides in over the space's content, which stays
+    // where it is and recedes under it. Its rows' pitch falls from 41.0 to 40.4, 40.2 and 39.9 pt as the Library's
+    // edge comes 13 %, 19 % and 27 % of the way in (scale 0.987, 0.981, 0.974: 1 − 0.1 × reveal within 0.003 on
+    // every frame), the point that stays put sitting near the Library's width across and the window's middle
+    // down; its text fades from 5 % of the way in, 0.91, 0.84, 0.69 and 0.45 at 10, 13, 21 and 34 % (the rows'
+    // ink summed over a fixed strip, so the scaling's blur doesn't count), gone a little past halfway. Back out
+    // of the Library the same happens in reverse.
+
+    /// How much the space's content has shrunk at reveal `r`: 0.9 with the Library in.
+    public static func contentScale(reveal r: CGFloat) -> CGFloat { 1 - 0.1 * min(1, max(0, r)) }
+
+    /// The space's content's opacity at reveal `r`: whole until the Library is 5 % in, gone at 57.5 %.
+    public static func contentAlpha(reveal r: CGFloat) -> CGFloat {
+        min(1, max(0, 1 - (r - contentFade.lowerBound) / (contentFade.upperBound - contentFade.lowerBound)))
+    }
+    public static let contentFade: ClosedRange<CGFloat> = 0.05...0.575
+
+    /// The point the space's content shrinks toward, in the sidebar column (y down): the Library's width across,
+    /// the column's middle down.
+    public static func contentAnchor(library: CGFloat, height: CGFloat) -> CGPoint {
+        CGPoint(x: library, y: height / 2)
+    }
+
+    /// Where a point `p` of the space's content shows at reveal `r`, in the same space as `anchor`.
+    public static func contentPoint(_ p: CGPoint, reveal r: CGFloat, anchor: CGPoint) -> CGPoint {
+        let s = contentScale(reveal: r)
+        return CGPoint(x: anchor.x + (p.x - anchor.x) * s, y: anchor.y + (p.y - anchor.y) * s)
+    }
+
+    /// How far the Library's rail stretches back toward the column's leading edge at reveal `r`. Past the Library
+    /// (the rubber band) Arc's rail flexes: its buttons go with the pages, but its panel stays against the window's
+    /// edge and widens, where Cra's went along with them and left a gap (#942, the reporter's second recording: 48 pt
+    /// of overscroll moved the Media label, the grid and the panel's right edge 48 pt and its left edge none).
+    public static func railStretch(reveal r: CGFloat, base: CGFloat, library: CGFloat) -> CGFloat {
+        max(0, libraryX(reveal: r, base: base, library: library))
+    }
+
+    /// The detent page a Library reveal counts as for PageDetentHaptics: the first space's, so the swipe into the
+    /// Library and back out ticks nowhere ("there shouldn't be haptic feedback on the trackpad during that
+    /// gesture", #942), while a swipe that goes on to the next space still ticks there.
+    public static func detentPage(reveal r: CGFloat) -> Int { 0 }
+
+    /// What a sideways swipe over the sidebar pages between in a window.
+    public enum Pages: Equatable, Sendable {
+        /// The spaces, and the Library before the first one.
+        case spacesAndLibrary
+        /// The window's one space and the Library before it: an incognito window, which Arc lets swipe into its
+        /// Library too (#942), never onto the normal windows' spaces.
+        case libraryOnly
+        /// Nothing: a Blank Window, or with Swipe between spaces off (#1003).
+        case none
+    }
+
+    /// `swipeOff`: Settings' "Swipe between spaces" is off (#1003, not in Arc): a sideways swipe over the sidebar pages
+    /// nothing, as in a Blank Window, so a Magic Mouse's sideways drift can't switch spaces or profiles.
+    public static func pages(incognito: Bool, blank: Bool, swipeOff: Bool = false) -> Pages {
+        blank || swipeOff ? .none : incognito ? .libraryOnly : .spacesAndLibrary
     }
 
     // MARK: From a hidden sidebar

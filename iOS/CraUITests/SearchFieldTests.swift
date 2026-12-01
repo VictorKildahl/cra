@@ -104,6 +104,54 @@ final class SearchFieldTests: BrowserTestCase {
         keep("incognito word with text")
     }
 
+    // promise: #948
+    /// What you type stands out from the field in either appearance: in light mode the drawer's frosted field is
+    /// light, and the text was white on it (0.1.3), nearly unreadable while the suggestions below were black.
+    func testTypedTextStandsOutFromTheField() {
+        // The sheet at launch, then the drawer grown out of the bar over a light page and over a dark one.
+        for appearance in ["light", "dark"] {
+            for page in [nil, ("Light", "white"), ("Dark", "black")] as [(String, String)?] {
+                let name = "\(appearance), " + (page.map { "over \($0.0)" } ?? "launch")
+                if let page {
+                    launch(["-CraOpenURL", Self.page(page.0, color: page.1), "-CraSearch", "NO", "-CraAppearance", appearance])
+                    waitForPage(page.0)
+                    let plus = app.buttons["bar-search"]
+                    XCTAssertTrue(plus.waitForExistence(timeout: 5))
+                    plus.tap()
+                } else {
+                    launch(["-CraAppearance", appearance])
+                }
+                let field = app.textFields["search-field"]
+                XCTAssertTrue(field.waitForExistence(timeout: 10))
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+                field.typeText("WWWWWWWWWW")
+                sleep(1)
+                keep("typed text, \(name)")
+                let (fill, ink) = fillAndInk(in: field.frame)
+                XCTAssertGreaterThan(abs(ink - fill), 90, "\(name): the text (\(ink)) stands out from the field (\(fill))")
+            }
+        }
+    }
+
+    /// The field's fill (its commonest brightness) and its text's ink (the brightness furthest from the fill) along
+    /// the middle of `frame`'s left half, where the typed text is.
+    private func fillAndInk(in frame: CGRect) -> (fill: Int, ink: Int) {
+        let shot = XCUIScreen.main.screenshot().image
+        guard let cg = shot.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return (0, 0) }
+        let scale = CGFloat(cg.width) / app.frame.width
+        var values: [Int] = []
+        for y in stride(from: frame.midY - 6, through: frame.midY + 6, by: 1) {
+            for x in stride(from: frame.minX + 4, through: frame.midX, by: 1) {
+                let i = Int(y * scale) * cg.bytesPerRow + Int(x * scale) * (cg.bitsPerPixel / 8)
+                values.append((Int(bytes[i]) + Int(bytes[i + 1]) + Int(bytes[i + 2])) / 3)
+            }
+        }
+        let counts = Dictionary(grouping: values) { $0 / 8 }.mapValues(\.count)
+        let fill = (counts.max { $0.value < $1.value }?.key ?? 0) * 8 + 4
+        let ink = values.max { abs($0 - fill) < abs($1 - fill) } ?? fill
+        return (fill, ink)
+    }
+
     /// How far apart two points of the screen are in brightness, in one screenshot.
     private func contrast(_ first: CGPoint, _ second: CGPoint) -> Int {
         func sample(_ point: CGPoint) -> Int {

@@ -1,0 +1,49 @@
+# promise: #982 #983
+# An agent's windowless page (MCP tab_open windowless=true) asks for notifications. Nobody can answer it, so
+# the request is refused at once and the page reads "default", instead of waiting for good (#983). However
+# often an agent's page asks and moves on, the site isn't blocked in the user's own tab: it read "denied"
+# after a few, though nobody had answered anything (#982, Chrome's embargo counting each unanswered request
+# as ignored when the page navigated).
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/notify-ask.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?agentPage=${ORIGIN}/notify-ask.html
+wait 2
+cra://debug?pageEval=agent-1&agent=1&js=ask(1)
+wait 1
+cra://debug?pageEval=agent-1-state&agent=1&js=state()
+expect-log page eval agent-1-state: asked=1 answers=default permission=default$
+cra://debug?pageEval=agent-1-reload&agent=1&js=location.reload()
+wait 2
+cra://debug?pageEval=agent-2&agent=1&js=ask(1)
+wait 1
+cra://debug?pageEval=agent-2-state&agent=1&js=state()
+expect-log page eval agent-2-state: asked=1 answers=default permission=default$
+cra://debug?pageEval=agent-2-reload&agent=1&js=location.reload()
+wait 2
+cra://debug?pageEval=agent-3&agent=1&js=ask(1)
+wait 1
+cra://debug?pageEval=agent-3-state&agent=1&js=state()
+expect-log page eval agent-3-state: asked=1 answers=default permission=default$
+cra://debug?pageEval=agent-3-reload&agent=1&js=location.reload()
+wait 2
+cra://debug?pageEval=agent-4&agent=1&js=ask(1)
+wait 1
+cra://debug?pageEval=agent-4-state&agent=1&js=state()
+expect-log page eval agent-4-state: asked=1 answers=default permission=default$
+cra://debug?pageEval=agent-4-reload&agent=1&js=location.reload()
+wait 2
+cra://debug?pageEval=agent-5&agent=1&js=ask(1)
+wait 1
+cra://debug?pageEval=agent-5-state&agent=1&js=state()
+expect-log page eval agent-5-state: asked=1 answers=default permission=default$
+cra://debug?pageEval=agent-5-reload&agent=1&js=location.reload()
+wait 2
+# A page that asks again after each answer gets each one.
+cra://debug?pageEval=agent-again&agent=1&js=ask(2)
+wait 1
+cra://debug?pageEval=agent-again-state&agent=1&js=state()
+expect-log page eval agent-again-state: asked=2 answers=default,default permission=default$
+# The user's own tab of the site can still ask.
+cra://debug?pageEval=user&js=state()
+expect-log page eval user: asked=0 answers=none permission=default$

@@ -1,0 +1,54 @@
+# ⇧⌘T (reopenClosedTab) puts a closed Today tab back where it was in the list, as Arc 1.176.0 does, not at the top
+# of Today where new tabs go, and three tabs closed in turn come back in their order. ⌘W archives a Today tab, and
+# the archive keeps its place in Today for the reopen. The store's half, with Pinned, folders, new tabs at the
+# bottom, "Reopen tabs from this Space only" and the Library's restore at the top, is
+# StoreTests.reopenClosedTabWhereItWas.
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=a
+cra://open?url=${PAGE}?n=b
+cra://open?url=${PAGE}?n=c
+cra://open?url=${PAGE}?n=d
+expect-log n=d HTTP
+wait 1
+cra://debug?todayOrder=start
+expect-log today order start: \S+n=d \| \S+n=c \| \S+n=b \| \S+n=a$
+
+# ⌘W on the third tab, then ⇧⌘T: it comes back third, and in front.
+cra://debug?selectTab=n=b
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?todayOrder=closed
+expect-log today order closed: \S+n=d \| \S+n=c \| \S+n=a$
+cra://action/reopenClosedTab
+wait 2
+cra://debug?todayOrder=reopened
+expect-log today order reopened: \S+n=d \| \S+n=c \| \S+n=b \| \S+n=a$
+cra://debug?selectedTab=reopened
+expect-log selected tab reopened: \S+n=b$
+
+# Three closed in turn from different places come back, newest first, each where it was.
+cra://debug?selectTab=n=c
+wait 1
+cra://action/closeTab
+cra://debug?selectTab=n=a
+wait 1
+cra://action/closeTab
+cra://debug?selectTab=n=d
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?todayOrder=three
+expect-log today order three: \S+n=b$
+cra://action/reopenClosedTab
+wait 1
+cra://action/reopenClosedTab
+wait 1
+cra://action/reopenClosedTab
+wait 2
+cra://debug?todayOrder=back
+expect-log today order back: \S+n=d \| \S+n=c \| \S+n=b \| \S+n=a$
+reject-log fault:

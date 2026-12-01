@@ -127,6 +127,26 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
     /// Where `id`'s card is on screen now.
     func cardFrame(for id: UUID) -> CGRect? { views[id]?.cardFrame }
 
+    /// How `id`'s card looks as last laid out, for a stand-in flying to or from it (`TabStackFlight`).
+    func cardLook(for id: UUID) -> TabCardLook? { views[id]?.look }
+
+    /// Hides `id`'s card while a stand-in flies to or from its place, and shows it again.
+    func setCard(_ id: UUID, away: Bool) { views[id]?.alpha = away ? 0 : 1 }
+
+    /// Puts a stand-in for `id`'s card just over it: under the cards to its right, as the card itself is.
+    func insertStandIn(_ standIn: UIView, over id: UUID) {
+        if let card = views[id], card.superview === self { insertSubview(standIn, aboveSubview: card) } else { addSubview(standIn) }
+    }
+
+    /// For the tab row's UI test: whether `standIn` lies over `id`'s card and under every card to its right.
+    func standIn(_ standIn: UIView, liesOver id: UUID) -> Bool {
+        guard let at = subviews.firstIndex(of: standIn), let card = views[id], let own = subviews.firstIndex(of: card),
+              let index = row.cards.firstIndex(of: id) else { return false }
+        return own < at && row.cards[(index + 1)...].allSatisfy { later in
+            views[later].flatMap { subviews.firstIndex(of: $0) }.map { $0 > at } ?? true
+        }
+    }
+
     // MARK: Layout
 
     override func layoutSubviews() {
@@ -150,12 +170,64 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
     /// For the tab row's UI test: whether the strip below the page shows, or is on its way to.
     var bottomFillShows: Bool { bottomFill.alpha > 0 }
 
-    private func layoutCards() {
+    /// Settles the row from a card filling the screen into its place as a wave leftwards from the page's card
+    /// (`MobileMotion.tabRowWaveDelay(at:page:)`): each card on its own `spring`, the page's and those to its right
+    /// at once. `rising`, the cards left of the page's come up from under the screen's bottom edge
+    /// (`MobileMotion.tabRowRise`) and those right of it in from past its right edge (`MobileMotion.tabRowSlideIn`),
+    /// rather than in from their sides, fading in as they set off right of the page's card and close to their places
+    /// left of it (`MobileMotion.tabRowFade`); those `flying` in from the tab button instead are hidden until their
+    /// stand-ins land, so they only rise.
+    func settleInWave(on spring: MobileMotion.Spring, rising: Bool, flying: Set<UUID> = []) {
+        stopSettling()
+        let filling = expansion > 0 ? expandedID : nil
+        expansion = 0
+        let cards = cards
+        // The cards fading in, and how far down each started.
+        var fading: [UUID: CGFloat] = [:]
+        if rising {
+            // Each card but the one filling the screen goes off the screen at once, below it or past its right edge.
+            layoutCards(offScreen: true) { index, place in
+                let card = cards[index]
+                guard card.tabID != filling else { return }
+                UIView.performWithoutAnimation {
+                    place()
+                    if !flying.contains(card.tabID) {
+                        card.alpha = 0
+                        fading[card.tabID] = card.cardFrame.minY
+                    }
+                }
+            }
+        }
+        let page = pageIndex
+        layoutCards { index, place in
+            let card = cards[index], delay = waveDelay(at: index)
+            UIView.animate(spring: spring, delay: delay) { place() }
+            // Laid out, the card has its place: it fades in as it nears it.
+            guard let start = fading[card.tabID] else { return }
+            let fade = MobileMotion.tabRowFade(rise: start - card.cardFrame.minY, rightOfPage: index > page, on: spring)
+            UIView.animate(withDuration: fade.duration, delay: delay + fade.delay, options: [.allowUserInteraction, .curveLinear]) {
+                card.alpha = 1
+            }
+        }
+    }
+
+    /// How long `id`'s card waits before it settles in the wave (`settleInWave`).
+    func waveDelay(for id: UUID) -> TimeInterval { cards.firstIndex { $0.tabID == id }.map(waveDelay(at:)) ?? 0 }
+
+    private func waveDelay(at index: Int) -> TimeInterval { MobileMotion.tabRowWaveDelay(at: index, page: pageIndex) }
+
+    /// Where the wave starts: the page's card (`expandedID`), or with none, the row's last.
+    private var pageIndex: Int { cards.firstIndex { $0.tabID == expandedID } ?? cards.count - 1 }
+
+    /// Lays out every card, each through `each` with its index (at once by default); `offScreen`, each where it comes
+    /// in from as the row opens: under the screen's bottom edge left of the page's card (`MobileMotion.tabRowRise`),
+    /// past its right edge right of it (`MobileMotion.tabRowSlideIn`).
+    private func layoutCards(offScreen: Bool = false, each: (Int, @escaping () -> Void) -> Void = { $1() }) {
         let screen = bounds.size
         guard screen.width > 0 else { return }
         let bottom = pageBottom ?? screen.height
         let expandedIndex = cards.firstIndex { $0.tabID == expandedID }
-        let centring = MobileTabCarousel.endCentring(position: position, count: cards.count)
+        let centring = MobileTabCarousel.endCentring(position: position, count: cards.count), page = pageIndex
         var frames: [(frame: CGRect, placement: MobileTabCarousel.Placement)] = []
         var fills: [CGFloat] = []
         for (index, card) in cards.enumerated() {
@@ -168,6 +240,11 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
                 frame.origin.y -= screen.height
             } else if card === draggedCard {
                 frame.origin.y += draggedOffset
+            }
+            if offScreen, index > page {
+                frame.origin.x += MobileMotion.tabRowSlideIn(cardLeft: frame.minX, screenWidth: screen.width)
+            } else if offScreen {
+                frame.origin.y += MobileMotion.tabRowRise(cardTop: frame.minY, screenHeight: screen.height)
             }
             var fill: CGFloat = 0
             if let expandedIndex, expansion > 0 {
@@ -185,10 +262,14 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
             let (frame, placement) = frames[index]
             // The card in front covers this one's right part: the title stops before it (#816).
             let next = index + 1 < cards.count && !row.isThrown(cards[index + 1].tabID) ? frames[index + 1].frame.minX : nil
-            card.layout(frame: frame, screen: screen, bottom: bottom, bandHeight: bandHeight, fill: fills[index],
-                        dim: placement.dim * (1 - expansion), headerAlpha: 1 - min(1, expansion * 2),
-                        titleAlpha: MobileTabCarousel.titleAlpha(relative: CGFloat(index) - position),
-                        nextCardLeft: next, scale: placement.scale, moving: rowMoves)
+            // What the layout reads, taken as it is now for `each` to run inside an animation.
+            let fill = fills[index], expansion = expansion, position = position, moving = rowMoves, band = bandHeight
+            each(index) {
+                card.layout(frame: frame, screen: screen, bottom: bottom, bandHeight: band, fill: fill,
+                            dim: placement.dim * (1 - expansion), headerAlpha: 1 - min(1, expansion * 2),
+                            titleAlpha: MobileTabCarousel.titleAlpha(relative: CGFloat(index) - position),
+                            nextCardLeft: next, scale: placement.scale, moving: moving)
+            }
         }
     }
 
@@ -343,6 +424,29 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
     }
 }
 
+/// How a tab's card looks, on screen: for a stand-in flying to or from it (`TabFlightCard`).
+struct TabCardLook {
+    var frame: CGRect
+    var cornerRadius: CGFloat
+    var dim: CGFloat = 0
+    var picture: UIImage?
+    /// The favicon and title over a card in the row, as the row draws them: none for a page's card.
+    var header: Header?
+
+    struct Header {
+        var icon: UIImage?
+        var iconFill: UIColor?
+        var iconTint: UIColor
+        var iconFrame: CGRect
+        var iconAlpha: CGFloat
+        var title: String?
+        var titleFont: UIFont
+        var titleColour: UIColor
+        var titleFrame: CGRect
+        var titleAlpha: CGFloat
+    }
+}
+
 /// One tab in the switcher: its page picture in a rounded card with a shadow, and its favicon
 /// and title above.
 final class TabCardView: UIView {
@@ -356,9 +460,18 @@ final class TabCardView: UIView {
     private let title = UILabel()
     /// What dims a card further back in the row, over its picture or its live page.
     static let dimColour = Palette.rgb(0x1a1a3a)
+    /// A card's own colour, under its picture.
+    static let fill = Palette.dynamic(light: .white, dark: Palette.rgb(0x2a2a2e))
     /// The live page that takes this card's place as it grows (`TabSwitcherView.growLive`).
     var live: LivePageCard?
     var pictureImage: UIImage? { picture.image }
+    var look: TabCardLook {
+        TabCardLook(frame: cardFrame, cornerRadius: clip.layer.cornerRadius, dim: dimmer.alpha, picture: picture.image,
+                    header: TabCardLook.Header(icon: icon.image, iconFill: icon.backgroundColor, iconTint: icon.tintColor,
+                                               iconFrame: icon.frame, iconAlpha: icon.alpha, title: title.text,
+                                               titleFont: title.font, titleColour: title.textColor, titleFrame: title.frame,
+                                               titleAlpha: title.alpha))
+    }
     private(set) var cardFrame: CGRect = .zero
     /// The favicon and title above the card, which belong to it for a tap or a throw.
     private(set) var headerFrame: CGRect = .zero
@@ -376,7 +489,7 @@ final class TabCardView: UIView {
         addSubview(shadow)
         clip.clipsToBounds = true
         clip.layer.cornerCurve = .continuous
-        clip.backgroundColor = Palette.dynamic(light: .white, dark: Palette.rgb(0x2a2a2e))
+        clip.backgroundColor = Self.fill
         addSubview(clip)
         picture.contentMode = .scaleToFill
         clip.addSubview(picture)

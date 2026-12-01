@@ -1,0 +1,12 @@
+# promise: #876
+# promise: #950
+# The browser window's traffic lights are the ones this macOS draws for its own apps: the glass buttons, 23 pt apart,
+# on macOS 26 and later. AppKit picks them by the SDK Cra's binary records, and 0.1.59 (built with Xcode 27.2's
+# `swift build`) recorded SDK 14.0, so on macOS 26 it got macOS 14's flat, smaller buttons 20 pt apart (GitHub #876).
+# scripts/build.sh now links with -isysroot and scripts/check-sdk-version.sh fails a build that records another SDK.
+budget rss=600 stalls50=10
+cra://open?url=${PAGE}?n=lights
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?windowButtons=start
+expect-log window buttons start: main0 pitch=[0-9.]+ macOS=[0-9]+ current=yes$

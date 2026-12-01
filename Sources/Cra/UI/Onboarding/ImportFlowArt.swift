@@ -61,7 +61,9 @@ struct ImportArtPanel: View {
                 .animation(.easeInOut(duration: 0.3), value: theme)
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: model.classicLayout)
             case .unlock, .safariExport, .passwordsFile, .credentialsResult:
-                KeyArt(colors: colors, accent: accent(model.previewTheme))
+                // A bookmarks file brings bookmarks only, no passwords (#928).
+                KeyArt(colors: colors, accent: accent(model.previewTheme),
+                       symbol: model.source?.kind == .bookmarksFile ? "bookmark.fill" : "key.fill")
             case .pinnedTabs:
                 WindowMock(theme: theme, colors: colors) {
                     PlaceholderSidebar(theme: theme)
@@ -180,10 +182,11 @@ private struct NeighbourTile: View {
     }
 }
 
-/// The unlock and passwords steps: a key over the same two rings as the badge ring.
+/// The unlock and passwords steps: a key over the same two rings as the badge ring (a bookmark for a bookmarks file).
 private struct KeyArt: View {
     let colors: ImportColors
     let accent: Color
+    var symbol = "key.fill"
     var body: some View {
         ZStack {
             ForEach([118.0, 140.0], id: \.self) { r in
@@ -193,7 +196,7 @@ private struct KeyArt: View {
             Circle().fill(colors.dark ? Color(white: 0.13) : Color(white: 0.97))
                 .frame(width: 132, height: 132)
                 .shadow(color: .black.opacity(colors.dark ? 0.4 : 0.14), radius: 16, y: 6)
-            Image(systemName: "key.fill").font(.system(size: 58, weight: .regular)).foregroundStyle(accent)
+            Image(systemName: symbol).font(.system(size: 58, weight: .regular)).foregroundStyle(accent)
         }
         .frame(width: 477, height: 544)
     }
@@ -353,7 +356,7 @@ private struct SidebarPreview: View {
                 }
                 HStack(spacing: 6) {
                     if let symbol = space.symbol {
-                        Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(p.textSecondary)
+                        SpaceSymbolImage(name: symbol, size: 11).foregroundStyle(p.textSecondary)
                     } else {
                         Text(space.emoji).font(.system(size: 12))
                     }

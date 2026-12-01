@@ -1,0 +1,16 @@
+# promise: #944
+# A tab's tooltip carries "Double-click to rename" as Arc's does: on one tab per window, the first one not renamed whose
+# tip shows, on every hover of it, and on no other tab (Arc's renameHintItemID). Cra showed it once ever, then never.
+# Tab tips always wait their delay, even right after another tab's tip (giladgd, #944).
+budget rss=650 stalls50=12
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=tipa
+expect-log loaded 127\.0\.0\.1
+cra://open?url=${PAGE}?n=tipb
+wait 3
+cra://debug?tooltipRow=n=tipa
+expect-log tab tip n=tipa: [^/]+ / Double-click to rename delay=1.5 waits=1$
+cra://debug?tooltipRow=n=tipb
+expect-log tab tip n=tipb: [^/]+ delay=1.5 waits=1$
+cra://debug?tooltipRow=n=tipa
+expect-log tab tip n=tipa: [^/]+ / Double-click to rename delay=1.5 waits=1$

@@ -25,9 +25,12 @@ public enum CommandBarScore {
             self.url = url
             self.host = host
             bareHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-            titleBytes = Array(title.utf8); urlBytes = Array(url.utf8); hostBytes = Array(host.utf8); bareHostBytes = Array(bareHost.utf8)
             // Printable ASCII only: "\r\n" is one Character to String, two bytes here.
-            ascii = [title, url, host].allSatisfy { $0.utf8.allSatisfy(Self.printable) }
+            let ascii = [title, url, host].allSatisfy { $0.utf8.allSatisfy(Self.printable) }
+            self.ascii = ascii
+            // Other text keeps its bytes in NFC, as `Query` does, so a String match is always a byte match (`unicodeScore`).
+            let bytes = { (s: String) in Array((ascii ? s : s.precomposedStringWithCanonicalMapping).utf8) }
+            titleBytes = bytes(title); urlBytes = bytes(url); hostBytes = bytes(host); bareHostBytes = bytes(bareHost)
             var starts: [Int] = []
             if ascii {
                 var inWord = false
@@ -45,10 +48,32 @@ public enum CommandBarScore {
 
     static func isWordByte(_ b: UInt8) -> Bool { (b >= 0x30 && b <= 0x39) || (b >= 0x61 && b <= 0x7A) || (b >= 0x41 && b <= 0x5A) }
 
+    /// Typed text, prepared once per keystroke rather than once per row.
+    public struct Query: Sendable {
+        public let text: String
+        let ascii: Bool
+        /// NFC, as a key's bytes are.
+        let bytes: [UInt8]
+        /// The words `stringScore` splits it into, with their NFC bytes and whether those are printable ASCII.
+        let tokens: [(text: String, bytes: [UInt8], ascii: Bool)]
+
+        /// `text` already lowercased.
+        public init(_ text: String) {
+            self.text = text
+            let ascii = text.utf8.allSatisfy(Key.printable)
+            self.ascii = ascii
+            let bytes = { (s: String) in Array((ascii ? s : s.precomposedStringWithCanonicalMapping).utf8) }
+            self.bytes = bytes(text)
+            tokens = text.split(separator: " ").map { (String($0), bytes(String($0)), $0.utf8.allSatisfy(Key.printable)) }
+        }
+    }
+
     /// The score for lowercased query `q`: 0 when nothing matches.
-    public static func score(_ q: String, _ key: Key) -> Double {
-        if key.ascii, q.utf8.allSatisfy(Key.printable) { return asciiScore(Array(q.utf8), key) }
-        return stringScore(q, key)
+    public static func score(_ q: String, _ key: Key) -> Double { score(Query(q), key) }
+
+    public static func score(_ query: Query, _ key: Key) -> Double {
+        if key.ascii, query.ascii { return asciiScore(query.bytes, key) }
+        return unicodeScore(query, key)
     }
 
     // MARK: Bytes
@@ -106,7 +131,40 @@ public enum CommandBarScore {
         return max(0, 1 - Double(gaps) / Double(q.count))
     }
 
-    // MARK: Strings (any other text, and the reference for the byte path)
+    // MARK: Any other text
+
+    /// `stringScore`'s answer for text that isn't all ASCII (an accented title or query), without walking Characters
+    /// on rows that can't match: at 5,000 rows a query of a few words took hundreds of milliseconds a keystroke, as
+    /// String's `contains` compares Character by Character. Both sides' bytes are NFC, so a match String finds is
+    /// there in the bytes too: no byte match is no match. A byte match is checked on Characters, as an accent or a
+    /// joined emoji can share bytes with text String doesn't match.
+    static func unicodeScore(_ query: Query, _ key: Key) -> Double {
+        let q = query.text, qb = query.bytes, t = key.title, u = key.url, host = key.host, bareHost = key.bareHost
+        var score = 0.0
+        if query.tokens.count > 1 {
+            let hits = query.tokens.filter { token in
+                // A token with a space byte (a space and a combining mark) may span the join: String decides.
+                guard token.bytes.contains(0x20) || contains(key.titleBytes, token.bytes) || contains(key.urlBytes, token.bytes) else { return false }
+                // ASCII in ASCII text: the bytes are the answer, as on the byte path.
+                if key.ascii, token.ascii { return true }
+                return (t + " " + u).contains(token.text)
+            }.count
+            if hits == query.tokens.count { score = 75 } else if hits > 0 { score = 30 * Double(hits) / Double(query.tokens.count) }
+            if hasPrefix(key.titleBytes, qb), t.hasPrefix(q) { score = 95 }
+            return score
+        }
+        let inTitle = contains(key.titleBytes, qb)
+        if inTitle, t.hasPrefix(q) { score = 100 }
+        else if inTitle, key.words.contains(where: { $0.hasPrefix(q) }) { score = 85 }
+        else if inTitle, t.contains(q) { score = 65 }
+        else if fuzzy(qb, in: key.titleBytes) != nil, let f = fuzzy(q, in: t) { score = 25 + 25 * f }
+        if (contains(key.bareHostBytes, qb) && bareHost.hasPrefix(q)) || (contains(key.hostBytes, qb) && host.hasPrefix(q)) { score = max(score, 95) }
+        else if contains(key.bareHostBytes, qb), bareHost.contains(q) { score = max(score, 70) }
+        else if contains(key.urlBytes, qb), u.contains(q) { score = max(score, 55) }
+        return score
+    }
+
+    // MARK: Strings (the reference for the byte paths)
 
     static func stringScore(_ q: String, _ key: Key) -> Double {
         let t = key.title, u = key.url, host = key.host, bareHost = key.bareHost

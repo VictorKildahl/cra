@@ -12,13 +12,19 @@ public enum DownloadList {
         /// The profile folder it was downloaded in ("Default", "Profile 2"; nil before 8 Nov 2026),
         /// for Arc's Filter ▸ Profiles on Library ▸ Downloads.
         public var profile: String?
+        /// Downloaded in an incognito window: listed only in incognito windows and never written to
+        /// downloads.json, as Chrome keeps incognito downloads out of its history (#899).
+        public var incognito = false
 
-        public init(id: UUID, path: String, date: Date, profile: String? = nil) {
+        public init(id: UUID, path: String, date: Date, profile: String? = nil, incognito: Bool = false) {
             self.id = id
             self.path = path
             self.date = date
             self.profile = profile
+            self.incognito = incognito
         }
+
+        private enum CodingKeys: String, CodingKey { case id, path, date, profile }
 
         public var name: String { (path as NSString).lastPathComponent }
     }
@@ -44,6 +50,8 @@ public enum DownloadList {
         public var updated: Date
         /// When it last received bytes (Chromium reports a stalled one again and again, unchanged).
         public var moved: Date
+        /// From an incognito window: listed only in incognito windows (#899).
+        public var incognito = false
 
         public init(id: UInt32, name: String, path: String, started: Date, received: Int64, total: Int64, percent: Int, updated: Date) {
             self.id = id
@@ -131,23 +139,41 @@ public enum DownloadList {
         }
     }
 
+    /// One entry per file: where several name the same path, the newest, since the file there is that
+    /// download now. A file deleted and then downloaded again to the same name brought its old row back
+    /// beside the new one (#898). The history keeps both: Tidy Downloads may still move the older file
+    /// to its new name and its entry with it.
+    public static func newestPerPath(_ entries: [Entry]) -> [Entry] {
+        var newest: [String: Entry] = [:]
+        for e in entries where newest[e.path].map({ e.date.isAtOrAfter($0.date) }) ?? true { newest[e.path] = e }
+        return entries.filter { newest[$0.path]?.id == $0.id }
+    }
+
+    /// What downloads.json keeps: never an incognito download (#899).
+    public static func saved(_ entries: [Entry]) -> [Entry] { entries.filter { !$0.incognito } }
+
     /// The tray: the newest `limit` downloads, oldest first: files still on disk, and running,
     /// failed or cancelled ones. Screenshots taken lately (`ScreenshotFeed`) take their place among
     /// them by date, as finished files, as Arc's Library button listed them.
-    public static func tray(entries: [Entry], live: [Live], screenshots: [Entry] = [], limit: Int,
+    /// An incognito window lists only incognito downloads, and a normal one none of them (#899).
+    public static func tray(entries: [Entry], live: [Live], screenshots: [Entry] = [], limit: Int, incognito: Bool = false,
                             fileExists: (String) -> Bool) -> [Listed] {
-        let finished = (entries + screenshots).filter { fileExists($0.path) }.map(Listed.finished)
-        return Array((finished + live.map(Listed.live)).sorted { $0.date < $1.date }.suffix(limit))
+        let mine = newestPerPath(entries).filter { $0.incognito == incognito } + (incognito ? [] : screenshots)
+        let finished = mine.filter { fileExists($0.path) }.map(Listed.finished)
+        let running = live.filter { $0.incognito == incognito }.map(Listed.live)
+        return Array((finished + running).sorted { $0.date < $1.date }.suffix(limit))
     }
 
     /// Library ▸ Downloads, newest first, narrowed to names containing `query`: the same rows as the
     /// tray, without its limit. A running download is listed too, with its progress (#245); before,
     /// the page showed only finished files, so the one being downloaded was missing exactly where
     /// people go to look for it.
-    public static func library(entries: [Entry], live: [Live], query: String, fileExists: (String) -> Bool) -> [Listed] {
+    public static func library(entries: [Entry], live: [Live], query: String, incognito: Bool = false,
+                               fileExists: (String) -> Bool) -> [Listed] {
         let needle = query.lowercased().trimmingCharacters(in: .whitespaces)
-        let finished = entries.filter { fileExists($0.path) }.map(Listed.finished)
-        let all = (finished + live.map(Listed.live)).sorted { $0.date > $1.date }
+        let finished = newestPerPath(entries).filter { $0.incognito == incognito && fileExists($0.path) }.map(Listed.finished)
+        let running = live.filter { $0.incognito == incognito }.map(Listed.live)
+        let all = (finished + running).sorted { $0.date > $1.date }
         return needle.isEmpty ? all : all.filter { $0.name.lowercased().contains(needle) }
     }
 }

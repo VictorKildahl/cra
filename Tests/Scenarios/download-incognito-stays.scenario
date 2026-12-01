@@ -1,0 +1,27 @@
+# What is downloaded in an incognito window stays there, as in Chrome: the file lands in Downloads,
+# but no normal window's tray or Library lists it, and it isn't written to downloads.json, so a
+# relaunch forgets it. Cra listed every download in every window and kept them all (GitHub #899).
+# Here an incognito window downloads a zip: the normal list stays empty, the incognito one has it,
+# and after a relaunch neither does. A download in a normal window is listed there as before.
+# promise: #899
+home
+budget rss=700 stalls50=10
+cra://debug?incognitoWindow=${ORIGIN}/pack.zip
+expect-log Download finished from a http: address
+wait 1
+cra://debug?libraryDownloads=normal
+expect-log library downloads normal: $
+cra://debug?libraryDownloads=incognito&incognito=1
+expect-log library downloads incognito: pack\.zip: Zip Archive$
+cra://open?url=${ORIGIN}/pack.zip
+wait 3
+cra://debug?libraryDownloads=both
+expect-log library downloads both: pack \(1\)\.zip: Zip Archive$
+relaunch
+wait 3
+cra://debug?libraryDownloads=after&incognito=1
+expect-log library downloads after: $
+# (The normal tab reopens on its own address after the relaunch and downloads it again: pack (2).zip.)
+cra://debug?libraryDownloads=kept
+expect-log library downloads kept: .*pack \(1\)\.zip: Zip Archive
+reject-log library downloads kept: (.* \| )?pack\.zip:

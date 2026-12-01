@@ -2,23 +2,31 @@ import AppKit
 import SwiftUI
 
 /// Arc's dialog card (measured against Arc 1.172.1's Quit and Delete Space sheets, 7 Nov 2026: #161C2F).
+/// The profile dialogs and Edit Pinned URL still draw on it in both appearances; AppDialog's sheets take
+/// `DialogPalette` for the app's appearance (#990).
 enum DialogTheme {
-    static let card = Color(hex: "#161C2F")
-    static let body = Color(hex: "#B8B9C4")
+    static let card = Color(DialogPalette.dark.card)
+    static let body = Color(DialogPalette.dark.body)
+}
+
+extension EnvironmentValues {
+    /// The colours a dialog's card and buttons draw in: Arc's dark sheet unless the dialog sets the light one (#990).
+    @Entry var dialogPalette = DialogPalette.dark
 }
 
 /// The card a dialog draws on. The sheet it sits in already has macOS's 1 pt light edge, as Arc's does,
 /// so the card draws none of its own.
 struct DialogSurface: ViewModifier {
     var cornerRadius: CGFloat = 24
+    @Environment(\.dialogPalette) private var palette
 
     func body(content: Content) -> some View {
         content
             // No rounder than the sheet it covers: macOS 15's 10 pt sheet showed white in a 16 pt card's corners (#753).
-            .background(DialogTheme.card, in: RoundedRectangle(
+            .background(Color(palette.card), in: RoundedRectangle(
                 cornerRadius: DialogCorner.radius(cornerRadius, macOSMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion),
                 style: .continuous))
-            .environment(\.colorScheme, .dark)
+            .environment(\.colorScheme, palette.isDark ? .dark : .light)
     }
 }
 
@@ -38,6 +46,7 @@ struct DialogButton: View {
     let action: () -> Void
     @State private var hovered = false
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.dialogPalette) private var palette
 
     init(title: String, key: String, enabled: Bool, primary: Bool, action: @escaping () -> Void) {
         self.init(title: title, key: key, enabled: enabled, style: primary ? .primary : .secondary, action: action)
@@ -54,15 +63,19 @@ struct DialogButton: View {
 
     // Destructive (Delete in Arc's Delete Space and Delete Live Folder sheets): fill #E2492C, no lighter rim,
     // key badge #E55B41 edged #E86D56 as captured; the hex values here render to those on Cra's sheets.
-    private var accent: Bool { style == .accent && enabled }
-    private var destructive: Bool { style == .destructive && enabled }
+    // On Arc's dark sheet a disabled default button turns navy; on the light one it keeps its colours, faded (#990).
+    private var accent: Bool { style == .accent && (enabled || !palette.isDark) }
+    private var destructive: Bool { style == .destructive && (enabled || !palette.isDark) }
     private var primary: Bool { style != .secondary }
+    /// A secondary button brightens on Arc's dark sheet and darkens on its light one (#990); the others darken.
+    private var hoverTint: Color { style == .secondary ? Color(palette.secondaryHover) : style.hoverTint }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
                 Text(title).font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(accent || destructive ? .white : enabled ? Color(hex: "#EBEBEF") : Color(hex: "#5B5C7F"))
+                    .foregroundStyle(accent || destructive ? .white : primary ? (enabled ? Color(hex: "#EBEBEF") : Color(hex: "#5B5C7F"))
+                                     : Color(enabled ? palette.label : palette.labelDisabled))
                 if !key.isEmpty {
                     // Arc's Quit sheet (#876): ESC 35 × 20 pt, ↩ 28 × 20 pt with the return glyph in its middle. The
                     // text arrow sat 1.25 pt high, on its font's line rather than in the badge.
@@ -74,10 +87,12 @@ struct DialogButton: View {
                         if key == "↩" { Image(systemName: "return").padding(.leading, displayScale < 2 ? 1 : 0) } else { Text(key) }
                     }
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(destructive ? .white : accent ? Color(hex: "#EDEDFF") : enabled ? Color(hex: "#B7B7DD") : Color(hex: "#5F6193"))
+                        .foregroundStyle(destructive ? .white : accent ? Color(hex: "#EDEDFF")
+                                         : primary ? (enabled ? Color(hex: "#B7B7DD") : Color(hex: "#5F6193"))
+                                         : Color(enabled ? palette.secondaryKey : palette.secondaryKeyDisabled))
                         .frame(minWidth: size.width, maxWidth: badge?.width, minHeight: size.height, maxHeight: size.height)
                         .background(RoundedRectangle(cornerRadius: badge == nil ? 5 : 3, style: .continuous)
-                            .fill(destructive ? Color(hex: "#F74C31") : accent ? Color(hex: "#464DFB") : primary ? Color(hex: enabled ? "#4E4C9A" : "#222469") : Color(hex: "#4E4C77")))
+                            .fill(destructive ? Color(hex: "#F74C31") : accent ? Color(palette.accentBadge) : primary ? Color(hex: enabled ? "#4E4C9A" : "#222469") : Color(palette.secondaryBadge)))
                         .overlay(RoundedRectangle(cornerRadius: badge == nil ? 5 : 3, style: .continuous)
                             .strokeBorder(destructive ? Color(hex: "#FA624C") : accent ? Color(hex: "#6B71FE") : .clear, lineWidth: 1))
                 }
@@ -87,23 +102,29 @@ struct DialogButton: View {
             .frame(height: 37)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(destructive ? Color(hex: "#F53516") : accent ? Color(hex: "#3239FB") : primary ? Color(hex: enabled ? "#3B3C8F" : "#1C1D4C") : Color(hex: "#302F60"))
+                    .fill(destructive ? Color(palette.destructiveFill) : accent ? Color(palette.accentFill)
+                          : primary ? Color(hex: enabled ? "#3B3C8F" : "#1C1D4C") : Color(palette.secondaryFill))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(destructive ? Color(hex: "#F53516") : accent ? Color(hex: "#5B61FD") : primary ? (enabled ? Color(hex: "#6362A9") : .clear) : Color(hex: "#6362A9"), lineWidth: 1)
+                    .strokeBorder(destructive ? Color(palette.destructiveFill) : accent ? Color(palette.accentEdge)
+                                  : primary ? (enabled ? Color(hex: "#6362A9") : .clear) : Color(palette.secondaryEdge), lineWidth: 1)
             )
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     // Arc's default buttons sit on a darker lip, ~1.5 pt below: blue for Quit and Save, a dark
-                    // red for Delete (#41232A in Arc 1.172.1's Delete Space sheet).
-                    .fill(style == .accent ? Color(hex: enabled ? "#2C3475" : "#1D2259") : destructive ? Color(hex: "#41232A") : .clear)
+                    // red for Delete (#41232A in Arc 1.172.1's Delete Space sheet). In Light mode the white ones
+                    // have a grey lip too (#E2E2E2, #990).
+                    .fill(style == .accent ? (accent ? Color(palette.accentLip) : Color(hex: "#1D2259"))
+                          : destructive ? Color(palette.destructiveLip)
+                          : style == .secondary ? palette.secondaryLip.map { Color($0) } ?? .clear : .clear)
                     .offset(y: 1.5)
             )
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(style.hoverTint.opacity(hovered && enabled ? 0.1 : 0))
+                .fill(hoverTint.opacity(hovered && enabled ? (style == .secondary ? palette.secondaryHoverAlpha : 0.1) : 0))
                 .allowsHitTesting(false))
         }
+        .opacity(!enabled && !palette.isDark && style != .secondary ? 0.4 : 1)
         .buttonStyle(.plain)
         .disabled(!enabled)
         .onHover { hovered = $0 }

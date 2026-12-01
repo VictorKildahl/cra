@@ -228,7 +228,7 @@ private struct SpaceProfileIcon: View {
                 if let data = space.iconImage, let image = SpaceIconImage.image(data, points: 34) {
                     Image(nsImage: image)
                 } else if let symbol = space.symbol {
-                    Image(systemName: symbol).font(.system(size: 26, weight: .medium)).foregroundStyle(.white)
+                    SpaceSymbolImage(name: symbol, size: 26, weight: .medium).foregroundStyle(.white)
                 } else {
                     Text(space.emoji.isEmpty ? "🌱" : space.emoji).font(.system(size: 30))
                 }

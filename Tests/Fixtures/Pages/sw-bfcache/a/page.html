@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>service worker page</title>
+<!-- sw-postmessage-bfcache: a page its own service worker (a/sw.js) controls. On its first load it starts a second
+     worker on the same site (b/sw.js, another scope) and, with ?post=1, sends it a message, then goes to away.html,
+     which comes back after a while. The second worker answers this page late, while the page is in the
+     back/forward cache. Every pageshow is reported to the fixture server, with how the page was loaded (navigate, or
+     back_forward when Back loaded it again): GET /sw-bfcache/shown?round=…&persisted=…&type=… -->
+<body style="background: #36c">
+<script>
+  const q = new URLSearchParams(location.search);
+  const round = q.get("round") || "0";
+  const report = (what) => fetch(`/sw-bfcache/${what}`, { cache: "no-store" });
+  const settled = (worker) => worker.state === "activated" ? Promise.resolve() : new Promise((done) =>
+    worker.addEventListener("statechange", () => { if (worker.state === "activated") done(); }));
+
+  const navigation = performance.getEntriesByType("navigation")[0]?.type;
+  addEventListener("pageshow", (e) => { report(`shown?round=${round}&persisted=${e.persisted}&type=${navigation}`); });
+
+  async function start() {
+    if (navigation === "back_forward") return;
+    const sw = navigator.serviceWorker;
+    const own = await sw.register("sw.js", { scope: "./" });
+    if (!sw.controller) await new Promise((done) => sw.addEventListener("controllerchange", done, { once: true }));
+    const other = await sw.register("../b/sw.js", { scope: "../b/" });
+    const worker = other.active || other.waiting || other.installing;
+    await settled(worker);
+    await report(`ready?round=${round}&controlled=${!!sw.controller}`);
+    if (q.get("post") === "1") other.active.postMessage({ round, after: 1500 });
+    location.href = `../away.html?round=${round}&back=4000`;
+  }
+  start().catch((e) => report(`failed?round=${round}&error=${encodeURIComponent(e)}`));
+</script>

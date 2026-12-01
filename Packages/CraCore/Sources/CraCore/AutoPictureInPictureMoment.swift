@@ -6,8 +6,10 @@ import Foundation
 public enum AutoPictureInPictureMoment {
     /// `from`: the space whose pages were on screen; `to`: the space on screen now. Without a space before (the
     /// window's first pages), it's an ordinary switch.
-    public static func opensOnLeaving(from: UUID?, to: UUID?) -> Bool {
+    /// `alsoOnSpaceSwitch`: Settings ▸ Advanced's "Also when you switch spaces" (#1044, not in Arc, off by default): a
+    /// space switch opens it too, for a video that should follow you while you work in another space.
+    public static func opensOnLeaving(from: UUID?, to: UUID?, alsoOnSpaceSwitch: Bool = false) -> Bool {
         guard let from, let to else { return true }
-        return from == to
+        return from == to || alsoOnSpaceSwitch
     }
 }

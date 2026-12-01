@@ -60,6 +60,27 @@ final class SearchEngines {
         return ChromiumSearchEngine(templateURLData: d)
     }
 
+    /// Profiles whose space-trigger choice was looked at this run (#944).
+    private var spaceDefaultChecked: Set<String> = []
+
+    /// Whether Space after a keyword scopes the command bar in this profile, as "Activate keyword shortcuts with" on
+    /// the settings page says. A loaded profile that never picked takes Arc's Tab alone, once (SiteSearch.takesArcSpaceDefault).
+    func spaceTriggers(profilePath: String?) -> Bool {
+        let key = profilePath ?? ""
+        let live = CraCEFRuntime.preference(SiteSearch.spaceTriggersPref, forProfile: profilePath)
+        if live != nil, !spaceDefaultChecked.contains(key) {
+            spaceDefaultChecked.insert(key)
+            let dir = profilePath.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? AppPaths.chromiumCache.appendingPathComponent("Default", isDirectory: true)
+            let file = try? Data(contentsOf: dir.appendingPathComponent("Preferences"))
+            if SiteSearch.takesArcSpaceDefault(livePrefJSON: live, preferencesFile: file),
+               CraCEFRuntime.setPreference(SiteSearch.spaceTriggersPref, json: "false", forProfile: profilePath) {
+                CraLog.note("search engines: keyword shortcuts take Tab alone, as Arc's, in a profile that never picked")
+                return false
+            }
+        }
+        return SiteSearch.spaceTriggers(prefJSON: live)
+    }
+
     /// Every row of the profile's keywords table, as the settings page lists them.
     func keywords(profilePath: String?) -> [ChromiumSearchEngine] {
         let file = keywordsFile(profilePath: profilePath)
@@ -85,7 +106,7 @@ final class SearchEngines {
                 guard let self, source?.isCancelled == false else { return }
                 // Another bar may already have picked up a newer edit.
                 let cachedDate = self.keywordCache[file.path]?.modified ?? .distantPast
-                if cachedDate <= modified {
+                if cachedDate.isAtOrBefore(modified) {
                     self.keywordCache[file.path] = (modified, engines)
                 }
                 onChange()

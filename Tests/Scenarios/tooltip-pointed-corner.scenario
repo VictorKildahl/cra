@@ -1,0 +1,16 @@
+# promise: #944
+# A tab's tip, which hangs by the pointer, has its corner by the pointer nearly square (4 pt) and the others round, as
+# Arc's tab tips (giladgd, #944); a button's tip, off its button's corner, keeps every corner round.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=tip
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?tooltipRow=n=tip
+wait 0.5
+cra://debug?tooltipShown=row
+expect-log tooltip row: shown=1 pointing=topLeading$
+cra://debug?tooltip=Reload%20(⌘R)
+wait 0.5
+cra://debug?tooltipShown=button
+expect-log tooltip button: shown=1 pointing=none$

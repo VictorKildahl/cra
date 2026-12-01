@@ -41,4 +41,23 @@ import Testing
         // A picker is only up while ⌘ is held, but a press that says otherwise still steps rather than closes it.
         #expect(ExtensionPicker.press(commandHeld: false, picking: true) == .step)
     }
+
+    /// With the sidebar hidden and no pane toolbar showing the sliders, ⌘E slides the sidebar out to open the Site Control
+    /// Center from its address field, as reaching the window's edge does; it did nothing before (#995).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/995"))
+    func aHiddenSidebarSlidesOutForTheSiteControls() {
+        for press in [ExtensionPicker.Press.openPicking, .toggle] {
+            #expect(ExtensionPicker.revealsSidebar(press: press, open: false, toolbarSliders: false, sidebarShown: false, contentFullscreen: false))
+        }
+        #expect(!ExtensionPicker.revealsSidebar(press: .toggle, open: false, toolbarSliders: false, sidebarShown: true, contentFullscreen: false),
+                "a shown sidebar has its sliders already")
+        #expect(!ExtensionPicker.revealsSidebar(press: .toggle, open: false, toolbarSliders: true, sidebarShown: false, contentFullscreen: false),
+                "a pane's toolbar shows them")
+        #expect(!ExtensionPicker.revealsSidebar(press: .toggle, open: true, toolbarSliders: false, sidebarShown: false, contentFullscreen: false),
+                "a press that closes it moves nothing")
+        #expect(!ExtensionPicker.revealsSidebar(press: .step, open: true, toolbarSliders: false, sidebarShown: false, contentFullscreen: false),
+                "stepping the picker moves nothing")
+        #expect(!ExtensionPicker.revealsSidebar(press: .openPicking, open: false, toolbarSliders: false, sidebarShown: false, contentFullscreen: true),
+                "a page in full screen keeps the screen")
+    }
 }

@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearing upload</title>
+<input id="clearing-upload" type="file" multiple>
+<output id="clearing-result"></output>
+<input id="silent-upload" type="file">
+<script>
+const input = document.querySelector('#clearing-upload');
+input.addEventListener('change', event => {
+  const files = Array.from(input.files);
+  document.querySelector('#clearing-result').textContent =
+    `${event.isTrusted ? 'trusted' : 'untrusted'} ${files.length} ${files.map(f => f.name).join(',')}`;
+  input.value = '';
+});
+window.addEventListener('change', e => {
+  if (e.target.id === 'silent-upload') e.stopImmediatePropagation();
+}, true);
+</script>

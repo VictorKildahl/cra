@@ -1,0 +1,88 @@
+import CoreGraphics
+
+/// Folder cards (GitHub #971, after Dia), Cra's own and off by default (Settings ▸ Tabs ▸ Sidebar ▸ "Open folders on
+/// cards"): an open folder and everything listed under it sit on a rounded card (Dia's tab group card: a faint fill and
+/// a hairline edge), and a folder open inside it on a card of its own. Arc draws open folders flat.
+///
+/// The plan says, for the sidebar's rows in order, where each card starts and ends, how far in each row sits (a pad
+/// per card it is on) and the room added above a folder that opens a card and below the last row of one, so a card's
+/// edge never touches the row next to it.
+public enum SidebarFolderCards {
+    /// Between a card's edge and the rows on it, on each side, in points.
+    public static let pad: CGFloat = 4
+    /// A card's corner radius at the outside; a card inside another rounds `pad` less, so the curves stay parallel.
+    public static let radius: CGFloat = 10
+
+    public struct Card: Equatable, Sendable {
+        /// The folder's row and the last row on the card.
+        public var first: Int
+        public var last: Int
+        /// 0 for a card on the sidebar, 1 for one on that card, and so on.
+        public var level: Int
+        /// How many pads under `last` the card's bottom edge is: 1, plus one per card inside it ending on the same row.
+        public var bottomPads: Int
+
+        public init(first: Int, last: Int, level: Int, bottomPads: Int) {
+            self.first = first; self.last = last; self.level = level; self.bottomPads = bottomPads
+        }
+
+        public var cornerRadius: CGFloat { max(4, SidebarFolderCards.radius - CGFloat(level) * SidebarFolderCards.pad) }
+    }
+
+    public struct Plan: Equatable, Sendable {
+        public var cards: [Card] = []
+        /// Per row: room added above it, below it, and how far in it sits on each side.
+        public var above: [CGFloat] = []
+        public var below: [CGFloat] = []
+        public var inset: [CGFloat] = []
+
+        public init(cards: [Card] = [], above: [CGFloat] = [], below: [CGFloat] = [], inset: [CGFloat] = []) {
+            self.cards = cards; self.above = above; self.below = below; self.inset = inset
+        }
+    }
+
+    /// `depths[i]`: row i's nesting in the list (0 at the top level), nil for a row that belongs to no folder (the
+    /// divider, New Tab). `open[i]`: row i is a folder whose rows follow it. Rows under a folder are the ones after it
+    /// that are deeper than it. A closed folder's peeked tab is deeper but opens no card.
+    public static func plan(depths: [Int?], open: [Bool]) -> Plan {
+        let n = depths.count
+        var plan = Plan(cards: [], above: Array(repeating: 0, count: n), below: Array(repeating: 0, count: n),
+                        inset: Array(repeating: 0, count: n))
+        var stack: [(first: Int, depth: Int)] = []
+
+        func close(while ends: (Int) -> Bool, at last: Int) {
+            var closed = 0
+            while let top = stack.last, ends(top.depth) {
+                stack.removeLast()
+                closed += 1
+                plan.cards.append(Card(first: top.first, last: last, level: stack.count, bottomPads: closed))
+            }
+            if closed > 0, last >= 0 { plan.below[last] += pad * CGFloat(closed) }
+        }
+
+        for i in 0..<n {
+            guard let d = depths[i] else {
+                close(while: { _ in true }, at: i - 1)
+                continue
+            }
+            close(while: { $0 >= d }, at: i - 1)
+            if i < open.count, open[i] {
+                stack.append((i, d))
+                plan.above[i] += pad
+            }
+            plan.inset[i] = pad * CGFloat(stack.count)
+        }
+        close(while: { _ in true }, at: n - 1)
+        plan.cards.sort { ($0.first, $0.level) < ($1.first, $1.level) }
+        return plan
+    }
+
+    /// A card's frame from its rows' laid-out frames (y down, as the sidebar's list): `area` is the rows' full width.
+    public static func frame(of card: Card, rows: [CGRect], area: CGRect) -> CGRect {
+        guard rows.indices.contains(card.first), rows.indices.contains(card.last) else { return .zero }
+        let x = area.minX + CGFloat(card.level) * pad
+        let top = rows[card.first].minY - pad
+        let bottom = rows[card.last].maxY + CGFloat(card.bottomPads) * pad
+        return CGRect(x: x, y: top, width: max(0, area.width - 2 * CGFloat(card.level) * pad), height: max(0, bottom - top))
+    }
+}

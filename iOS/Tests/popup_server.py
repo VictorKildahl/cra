@@ -13,6 +13,7 @@ import struct
 import zlib
 import ssl
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -126,6 +127,32 @@ function createPasskey() {
             self.page('<title>Tall Fixture</title><h1>Tall Fixture</h1>'
                       '<p><a href="/plain" style="font-size:32px">Short page</a></p>'
                       '<div style="height:4000px"></div>')
+        elif url.path == '/composer':
+            # A chat whose composer is fixed to the bottom of the screen, as Gemini's and Google AI Mode's are,
+            # with its send button in the bottom right corner: typed into, it stays above the keyboard (#949).
+            self.page('<title>Composer</title><h1>Composer</h1><div style="height:3000px"></div>'
+                      '<div style="position:fixed;left:12px;right:12px;bottom:12px;padding:12px;border:1px solid #ccc;'
+                      'border-radius:20px;background:#fff"><textarea aria-label="Prompt" rows="2" '
+                      'style="width:100%;font-size:17px;border:0"></textarea>'
+                      '<div style="text-align:right"><button aria-label="Send" style="width:36px;height:36px;'
+                      'border-radius:18px">&uarr;</button></div></div>')
+        elif url.path in ('/composer-shell', '/composer-vv'):
+            # An app shell as Gemini's: the document doesn't scroll, the chat scrolls inside, the composer ends the
+            # column. /composer-vv also fits the shell to the visual viewport as the keyboard comes and goes (#949).
+            fit = url.path == '/composer-vv'
+            title = 'Shell VV' if fit else 'Shell'
+            self.page('<title>' + title + '</title><style>html,body{height:100%;margin:0;padding:0;overflow:hidden}'
+                      '#app{position:fixed;left:0;right:0;top:0;height:100%;display:flex;flex-direction:column}'
+                      '#chat{flex:1;overflow:auto;padding:24px}'
+                      '#box{margin:12px;padding:12px;border:1px solid #ccc;border-radius:20px}</style>'
+                      '<div id="app"><div id="chat"><h1>' + title + '</h1><div style="height:2000px"></div></div>'
+                      '<div id="box"><textarea aria-label="Prompt" rows="2" style="width:100%;font-size:17px;border:0">'
+                      '</textarea><div style="text-align:right"><button aria-label="Send" style="width:36px;'
+                      'height:36px;border-radius:18px">&uarr;</button></div></div></div>'
+                      + ('<script>const app=document.getElementById("app");function fit(){app.style.height='
+                         'visualViewport.height+"px";app.style.top=visualViewport.offsetTop+"px"}'
+                         'visualViewport.addEventListener("resize",fit);visualViewport.addEventListener("scroll",fit);'
+                         'fit()</script>' if fit else ''))
         elif url.path == '/picture.png':
             self.image(square_png())
         elif url.path == '/icon-shapes':
@@ -163,6 +190,11 @@ function createPasskey() {
         elif url.path == '/swipe-second':
             self.page('<title>Swipe Second</title><style>body{background:#1565c0;color:white}</style>'
                       '<h1>Swipe Second</h1>')
+        elif url.path == '/slow-gold':
+            # A gold page that takes its time to answer (PageGestureTests): a tab switched to shows what is under
+            # its page until then.
+            time.sleep(4)
+            self.page('<title>Slow Gold</title><style>html,body{background:gold}</style><h1>Slow Gold</h1>')
         elif url.path == '/dark-page':
             # No theme-color, a dark background of its own (StatusBandTests, #657).
             self.page('<title>Dark Page</title><style>html,body{background:#123456;color:white}</style>'

@@ -1,0 +1,59 @@
+# promise: #1007
+# A Little Window with an automatic destination leaves the visible video playing in its window.
+# Home and Matinee share a profile. Work has its own profile.
+budget rss=1000 stalls50=30
+pace 0.5
+profile ${FIXTURES}/TwoProfiles
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"defaultLinkDestination":{"littleWindow":{}}}
+
+cra://open?space=A0000000-0000-0000-0000-000000000002&url=${PAGE}?n=work
+wait 1
+cra://action/newWindow
+wait 1
+cra://open?space=A0000000-0000-0000-0000-000000000001&url=${PAGE}?n=home
+wait 1
+cra://action/newWindow
+wait 1
+cra://action/newSpace
+wait 1
+cra://debug?spaceCreation=type:Matinee
+cra://debug?spaceCreation=create
+expect-log space creation made "Matinee" on Default
+cra://open?url=${ORIGIN}/pause-media.html%3Ftab%3Dwatch
+wait 2
+
+# Only the cross-site frame plays, and its video is muted.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"const frame = document.createElement('iframe'); frame.src = '${WEBKIT}/pause-media.html?child=1'; document.body.append(frame); const probe = new BroadcastChannel('playback'); probe.onmessage = () => probe.postMessage(report('after'));"}
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"report('before')"}
+expect-log "value":"before song:- loop:paused frame:playing handler:false"
+cra://debug?browserWindows=before
+expect-log Cra browser windows before: kind=normal space=Matinee .*open=\S*tab=watch .*active=1
+
+cra://debug?externalURL=${PAGE}?n=promoted
+wait 2
+# Pick the preview before interacting with its menu in the background test copy.
+cra://debug?littleKey=0
+cra://debug?front=preview
+expect-log front preview: .*little=little0
+cra://debug?littleShown=watching
+
+# Changing the page’s profile updates the destination shown in the Tabs menu while this window stays open.
+cra://debug?littleProfile=Work
+cra://debug?menuRows=Tabs&label=work-profile
+cra://debug?littleProfile=Default
+cra://debug?menuRows=Tabs&label=default-profile
+wait 2
+cra://debug?key=o,31,1048576&page=1&target=little
+wait 2
+cra://debug?browserWindows=after
+
+# Ask the player from the promoted page so the test never has to refocus the video.
+cra://debug?cdp=Runtime.evaluate&params={"awaitPromise":true,"expression":"new Promise(resolve => { const probe = new BroadcastChannel('playback'); probe.onmessage = e => { probe.close(); resolve(e.data); }; probe.postMessage('status'); })"}
+expect-log little shown watching: windows=1 space=Home profile=Default
+expect-log menu rows work-profile: .*\|Open in Work\|
+expect-log menu rows default-profile: .*\|Open in Home\|
+expect-log Cra browser windows after: kind=normal space=Home .*open=\S*n=promoted .*active=1
+expect-log Cra browser windows after: kind=normal space=Matinee .*open=\S*tab=watch .*active=0
+expect-log Cra browser windows after: kind=normal space=Work .*open=\S*n=work .*active=0
+expect-log "value":"after song:- loop:paused frame:playing handler:false"

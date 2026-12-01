@@ -2,6 +2,13 @@ import CraCore
 import Testing
 
 struct MCPUploadTargetTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/976")) func selectionIsConfirmedAtTheTrustedChange() {
+        #expect(MCPUploadTarget.selectionConfirmed(requested: 2, changeEvents: 1, filesAtChange: 2))
+        #expect(!MCPUploadTarget.selectionConfirmed(requested: 1, changeEvents: 0, filesAtChange: 0))
+        #expect(!MCPUploadTarget.selectionConfirmed(requested: 2, changeEvents: 1, filesAtChange: 0))
+        #expect(!MCPUploadTarget.selectionConfirmed(requested: 2, changeEvents: 1, filesAtChange: 1))
+    }
+
     typealias Around = MCPUploadTarget.Surroundings
 
     @Test func theInputItselfAndItsLabel() {

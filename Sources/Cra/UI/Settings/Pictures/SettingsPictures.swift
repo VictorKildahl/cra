@@ -45,6 +45,45 @@ extension SettingsArt {
         }
     }
 
+    /// Discussions #637: the tabs closer together, more of them in the same sidebar.
+    /// GitHub #971, after Dia: an open folder and its tabs on Dia's card, closed rows flat around it.
+    static var folderCards: some View {
+        let t = ArtTint.sky
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(favicon: red, title: 0.55, height: 7)
+                VStack(alignment: .leading, spacing: 1) {
+                    ArtTabRow(favicon: Color.white.opacity(0.85), width: 42, title: 0.5, symbol: "folder", height: 7)
+                    ArtTabRow(favicon: green, width: 42, title: 0.6, selected: true, height: 7)
+                    ArtTabRow(favicon: yellow, width: 42, title: 0.45, height: 7)
+                }
+                .padding(2)
+                .background(RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(Color.black.opacity(0.07))
+                    .overlay(RoundedRectangle(cornerRadius: 3.5, style: .continuous).stroke(Color.black.opacity(0.1), lineWidth: 0.5)))
+                ArtTabRow(favicon: purple, title: 0.65, height: 7)
+            }
+            .at(18, 3)
+        }
+    }
+
+    /// The sidebar's rows drawn at the Tab height and Text size the sliders set (Discussions #637, TabSize): Arc's
+    /// 40 pt row is 9 of the picture's points, its 14 pt title a 2.2 pt line, so lower rows fit more of them.
+    static func tabSize(_ size: TabSize) -> some View {
+        let t = ArtTint.mint
+        let rows: [(Color, CGFloat)] = [(blue, 0.7), (red, 0.5), (yellow, 0.8), (green, 0.45), (purple, 0.65), (blue, 0.55), (red, 0.6)]
+        let h = size.rowHeight * 9 / 40, text = size.textSize / 14
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(favicon: green, title: 0.6, selected: true, height: h, text: text)
+                ForEach(rows.indices, id: \.self) { i in
+                    ArtTabRow(favicon: rows[i].0, title: rows[i].1, height: h, text: text)
+                }
+            }
+            .clipped()
+            .at(18, 3)
+        }
+    }
+
     /// The open favorite's rim in its logo's colours.
     static var favoriteLogoOutline: some View {
         let t = ArtTint.lemon
@@ -206,6 +245,31 @@ extension SettingsArt {
     }
 
     /// The space's name at the top and its icon at the bottom of the sidebar.
+    /// Settings ▸ Tabs ▸ Space header: the space's name above its tabs, with several spaces' icons at the bottom.
+    static var spaceHeaderAnySpaces: some View {
+        let t = ArtTint.sky
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                HStack(spacing: 3) {
+                    ArtSymbol(name: "briefcase.fill", size: 5.5, color: t.ink, weight: .bold)
+                    Capsule().fill(Color.black.opacity(0.4)).frame(width: 18, height: 2.6)
+                }
+                .padding(.horizontal, 3).frame(height: 9)
+                ArtTabRow(favicon: blue, title: 0.7, selected: true)
+                ArtTabRow(favicon: red, title: 0.5)
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    Spacer()
+                    ArtSymbol(name: "briefcase.fill", size: 5.5, color: t.ink, weight: .bold)
+                    Circle().fill(Color.white.opacity(0.6)).frame(width: 2.5, height: 2.5)
+                    Circle().fill(Color.white.opacity(0.6)).frame(width: 2.5, height: 2.5)
+                    Spacer()
+                }
+            }
+            .at(18, 3)
+        }
+    }
+
     static var spaceHeader: some View {
         let t = ArtTint.mauve
         return ArtCanvas(tint: t) {

@@ -27,4 +27,16 @@ public enum ExtensionIcons {
         }
         return picked
     }
+
+    /// The size Settings ▸ Extensions draws an extension's logo at, before its name.
+    public static let settingsPoints = 32
+
+    /// The icons Settings ▸ Extensions draws: the manifest's `icons`, the logo chrome://extensions shows, else the
+    /// action's `default_icon` for an extension that has only that. The toolbar takes the action icon first, which
+    /// can be a grey "inactive" picture (React DevTools until a page uses React), not the extension's logo.
+    public static func logo(manifest: [String: String]?, action: [String: String]?) -> [String: String] {
+        func hasSizes(_ icons: [String: String]?) -> Bool { icons.map { !files($0, points: 1).isEmpty } ?? false }
+        if hasSizes(manifest), let manifest { return manifest }
+        return hasSizes(action) ? action ?? [:] : [:]
+    }
 }

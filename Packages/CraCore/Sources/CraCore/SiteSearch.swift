@@ -254,6 +254,40 @@ public struct SiteSearch: Equatable, Sendable {
         return offered.first { $0.keyword.lowercased().hasPrefix(t) }.map(SiteSearch.init)
     }
 
+    /// Chromium's pref for "Activate keyword shortcuts with: Space or Tab" on chrome://settings/searchEngines; on until
+    /// the user picks Tab alone.
+    public static let spaceTriggersPref = "omnibox.keyword_space_triggering_enabled"
+
+    /// Space typed at the end of a keyword typed out in full scopes the bar to its engine, as Chromium's omnibox
+    /// does (OmniboxEditModel::ShouldAcceptKeywordAfterInsertingSpaceAtEnd): "yt" then Space searches YouTube with
+    /// a `yt` shortcut, "duckduckgo.com" then Space DuckDuckGo (giladgd, #944: Cra took only Tab). Only Chromium's
+    /// keywords that take Tab do, not a keyword only started, and not a pasted space. Backspace then gives back
+    /// the keyword with its space, so the next Space types one (Chromium's ClearKeyword).
+    public static func spaceMatch(before: String, after: String, typed: Bool, keywords: [ChromiumSearchEngine],
+                                  spaceTriggers: Bool) -> SiteSearch? {
+        guard spaceTriggers, typed, after == before + " " else { return nil }
+        var t = before.lowercased()
+        if t.hasPrefix("www.") { t.removeFirst(4) }
+        guard !t.isEmpty, !t.contains(" ") else { return nil }
+        return keywords.first { $0.takesTab && $0.keyword.lowercased() == t }.map(SiteSearch.init)
+    }
+
+    /// Arc ships its keyword shortcuts on Tab alone (#854); Chromium's default is Space or Tab. A loaded profile whose
+    /// Preferences file holds no choice (`preferencesFile`, as Chromium last wrote it) is set to Arc's, so the settings
+    /// page shows Tab and "Space or Tab" picked there is a choice Cra keeps (#944). False once the file has one, while
+    /// the profile hasn't loaded (`livePrefJSON` nil), or when the file can't be read.
+    public static func takesArcSpaceDefault(livePrefJSON: String?, preferencesFile: Data?) -> Bool {
+        guard livePrefJSON != nil, let preferencesFile,
+              let root = (try? JSONSerialization.jsonObject(with: preferencesFile)) as? [String: Any] else { return false }
+        let omnibox = root["omnibox"] as? [String: Any]
+        return omnibox?["keyword_space_triggering_enabled"] == nil && root["omnibox.keyword_space_triggering_enabled"] == nil
+    }
+
+    /// The pref as Chromium hands it over (JSON, nil until the profile has loaded): on unless it says false.
+    public static func spaceTriggers(prefJSON: String?) -> Bool {
+        prefJSON?.trimmingCharacters(in: .whitespacesAndNewlines) != "false"
+    }
+
     /// Arc 1.170's list, in its order; colours measured off its pills.
     public static let all: [SiteSearch] = [
         SiteSearch(name: "Google Drive", host: "drive.google.com", url: "https://drive.google.com/drive/search?q=%s", color: "#0F9D58"),

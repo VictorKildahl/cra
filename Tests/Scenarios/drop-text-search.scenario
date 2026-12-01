@@ -1,0 +1,18 @@
+# promise: #926
+# Selected text dragged onto the tab list (words from a page, Notes, Mail) opens a new tab searching for it with the
+# default search engine, where it is let go and behind the page you're on, as a dropped link does (#419) and as in
+# Arc. Its lines become one search; an address without its scheme opens as itself; a file:// address opens nothing.
+budget rss=800 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+arg --host-resolver-rules=MAP www.google.com 127.0.0.1, MAP example.com 127.0.0.1
+
+cra://open?url=${PAGE}?n=shown
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?dropText=Lagrange%0Apoint
+expect-log dropLink: opened https://www\.google\.com/search\?q=Lagrange%20point(&\S*)? in Today
+cra://debug?dropText=example.com/news
+expect-log dropLink: opened https://example\.com/news in Today
+cra://debug?dropText=file:///etc/hosts
+expect-log dropLink: refused file:///etc/hosts

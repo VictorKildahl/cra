@@ -188,7 +188,7 @@ public enum MCPHistory {
         let words = (query ?? "").lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         return entries.filter { entry in
             let lower = entry.url.lowercased()
-            guard entry.lastVisit >= since, lower.hasPrefix("http://") || lower.hasPrefix("https://") else { return false }
+            guard entry.lastVisit.isAtOrAfter(since), lower.hasPrefix("http://") || lower.hasPrefix("https://") else { return false }
             let text = entry.title.lowercased() + " " + lower
             return words.allSatisfy(text.contains)
         }

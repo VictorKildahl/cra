@@ -1,0 +1,71 @@
+diff --git a/chrome/browser/ui/views/tabs/cra_page_host_tab_strip.h b/chrome/browser/ui/views/tabs/cra_page_host_tab_strip.h
+new file mode 100644
+index 0000000000..99e0f55592
+--- /dev/null
++++ b/chrome/browser/ui/views/tabs/cra_page_host_tab_strip.h
+@@ -0,0 +1,16 @@
++// Copyright 2026 Cra. Use of this source code is governed by the MIT license (Cra's LICENSE).
++#ifndef CHROME_BROWSER_UI_VIEWS_TABS_CRA_PAGE_HOST_TAB_STRIP_H_
++#define CHROME_BROWSER_UI_VIEWS_TABS_CRA_PAGE_HOST_TAB_STRIP_H_
++
++namespace cra {
++
++// Cra (crash-tab-close-animation): tab animations started in the tab strip of a (never shown) window that holds
++// Cra's pages (views::kCraPageHostWindow), since launch. Read by Cra's bridge for its scenarios.
++inline int& PageHostTabAnimations() {
++  static int count = 0;
++  return count;
++}
++
++}  // namespace cra
++
++#endif  // CHROME_BROWSER_UI_VIEWS_TABS_CRA_PAGE_HOST_TAB_STRIP_H_
+diff --git a/chrome/browser/ui/views/tabs/tab_container.cc b/chrome/browser/ui/views/tabs/tab_container.cc
+index 18323408ab..9e04542740 100644
+--- a/chrome/browser/ui/views/tabs/tab_container.cc
++++ b/chrome/browser/ui/views/tabs/tab_container.cc
+@@ -4,6 +4,9 @@
+ 
+ #include "chrome/browser/ui/views/tabs/tab_container.h"
+ 
++#include "chrome/browser/ui/views/tabs/cra_page_host_tab_strip.h"
++#include "ui/views/controls/webview/cra_hosted_page.h"
++
+ #include <algorithm>
+ #include <memory>
+ 
+@@ -1170,6 +1173,21 @@ void TabContainer::AnimateViewTo(
+     View* view,
+     const gfx::Rect& target,
+     std::unique_ptr<gfx::AnimationDelegate> delegate) {
++  // Cra (cra_page_host_tab_strip.h): the (never shown) window that holds Cra's pages doesn't animate its tab strip.
++  // Cra closes and moves its pages there many at a time, and a tab's animation could outlive the tab: the next
++  // animation of the tab in its place freed it (crash-tab-close-animation). The view goes to its target at once, and
++  // the delegate finishes as at the end of an animation (a closing tab goes, as while the window closes).
++  if (GetWidget() && GetWidget()->GetNativeWindowProperty(views::kCraPageHostWindow)) {
++    if (!bounds_animator_.IsAnimating(view)) {
++      view->SetBoundsRect(target);
++      PreferredSizeChanged();
++      if (delegate) {
++        delegate->AnimationEnded(nullptr);
++      }
++      return;
++    }
++    ++cra::PageHostTabAnimations();
++  }
+   bounds_animator_.SetAnimationDuration(
+       gfx::Animation::RichAnimationDuration(base::Milliseconds(200)));
+   bounds_animator_.AnimateViewTo(view, target, std::move(delegate));
+diff --git a/chrome/browser/ui/views/tabs/tab_slot_animation_delegate.cc b/chrome/browser/ui/views/tabs/tab_slot_animation_delegate.cc
+index e680d52c09..65d14734e4 100644
+--- a/chrome/browser/ui/views/tabs/tab_slot_animation_delegate.cc
++++ b/chrome/browser/ui/views/tabs/tab_slot_animation_delegate.cc
+@@ -39,6 +39,8 @@ void TabSlotAnimationDelegate::OnViewIsDeleting(views::View* observed_view) {
+   // completion.
+   CHECK_EQ(slot_view_, observed_view);
+   slot_view_ = nullptr;
++  // Cra (crash-tab-close-animation): an animation that outlives its view mustn't reach the deleted view when it goes.
++  view_observation_.Reset();
+ }
+ 
+ void TabSlotAnimationDelegate::StopObserving() {

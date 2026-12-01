@@ -1,0 +1,74 @@
+import CraCore
+import Foundation
+import Testing
+
+/// The command bar's "Pin to <space> / <folder path>" rows, as Arc 1.174.3 offers them (#1040).
+struct FolderMoveTargetTests {
+    /// Two spaces: Work's pinned holds Blandet > Release > Deep, a live folder and a tab; Home's holds Tourr > Mulige
+    /// links; Work's Today holds a tab group.
+    private static func sidebar() -> (spaces: [Space], items: [UUID: SidebarItem], ids: [String: UUID]) {
+        var items: [UUID: SidebarItem] = [:]
+        var ids: [String: UUID] = [:]
+        func space(_ title: String) -> Space {
+            let id = UUID()
+            let containers = [SidebarItem.container(.favorites(spaceID: id)), .container(.pinned(spaceID: id)), .container(.today(spaceID: id))]
+            for c in containers { items[c.id] = c }
+            return Space(id: id, title: title, emoji: "", theme: SpaceTheme.presets[0], favoritesContainerID: containers[0].id,
+                         pinnedContainerID: containers[1].id, todayContainerID: containers[2].id, createdAt: Date())
+        }
+        @discardableResult
+        func add(_ item: SidebarItem, _ name: String) -> UUID {
+            var item = item
+            items[item.id] = item
+            if let parent = item.parentID { items[parent]!.children.append(item.id) }
+            item = items[item.id]!
+            ids[name] = item.id
+            return item.id
+        }
+        let work = space("Work"), home = space("")
+        let blandet = add(.folder("Blandet", parent: work.pinnedContainerID), "Blandet")
+        add(.tab("https://example.com/a", title: "A", parent: blandet), "A")
+        let release = add(.folder("Release", parent: blandet), "Release")
+        add(.folder("Deep", parent: release), "Deep")
+        var live = SidebarItem.folder("PRs", parent: work.pinnedContainerID)
+        live.liveFolder = LiveFolderData()
+        let liveID = add(live, "PRs")
+        add(.folder("Inside live", parent: liveID), "Inside live")
+        add(.tab("https://example.com/b", title: "B", parent: work.pinnedContainerID), "B")
+        var group = SidebarItem.folder("Group", parent: work.todayContainerID)
+        group.tabGroup = true
+        add(group, "Group")
+        let tourr = add(.folder("Tourr", parent: home.pinnedContainerID), "Tourr")
+        add(.folder("Mulige links", parent: tourr), "Mulige links")
+        return ([work, home], items, ids)
+    }
+
+    private static func targets() -> (targets: [FolderMoveTarget], ids: [String: UUID], spaces: [Space]) {
+        let s = sidebar()
+        let all = FolderMoveTarget.all(in: s.spaces) { id in (s.items[id]?.children ?? []).compactMap { s.items[$0] } }
+        return (all, s.ids, s.spaces)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1040"))
+    func nestedFoldersAndOtherSpacesAreOffered() {
+        let (all, ids, spaces) = Self.targets()
+        #expect(all.map(\.path) == [["Work", "Blandet"], ["Work", "Blandet", "Release"], ["Work", "Blandet", "Release", "Deep"],
+                                    ["Space", "Tourr"], ["Space", "Tourr", "Mulige links"]])
+        #expect(all.map(\.folderID) == [ids["Blandet"], ids["Release"], ids["Deep"], ids["Tourr"], ids["Mulige links"]])
+        #expect(all.map(\.spaceID) == [spaces[0].id, spaces[0].id, spaces[0].id, spaces[1].id, spaces[1].id])
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1040"))
+    func rowsReadAsArcsPinTo() {
+        let release = Self.targets().targets[1]
+        #expect(release.title == "Pin to Work / Blandet / Release")
+        #expect(release.name == "Release")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1040"))
+    func liveFoldersTabGroupsAndTabsAreNot() {
+        let (all, ids, _) = Self.targets()
+        let offered = Set(all.map(\.folderID))
+        for name in ["PRs", "Inside live", "Group", "A", "B"] { #expect(!offered.contains(ids[name]!), "\(name)") }
+    }
+}

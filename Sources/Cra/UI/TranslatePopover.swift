@@ -13,7 +13,7 @@ struct TranslateActions {
 /// content with 10 pt insets. A 32 pt badge (`textformat.alt`) 11 pt from the top, the question in
 /// 14 pt from 50 pt in, centred on it, and two 104 × 32 pt buttons 7 pt apart: Options, flat (a
 /// menu: Choose Another Language ▸, Never Translate This Site | Language Settings), and Translate,
-/// raised (Show Original on a translated page). Arc opens it only from its button.
+/// raised (Use Original on a translated page, #942). Arc opens it only from its button.
 @MainActor
 final class TranslatePopover: NSObject, NSPopoverDelegate {
     private var popover: NSPopover?
@@ -80,7 +80,7 @@ final class TranslatePopoverView: NSView {
         self.state = state
         self.actions = actions
         options = TranslatePopoverButton(title: "Options", prominent: false)
-        primary = TranslatePopoverButton(title: state.translated ? "Show Original" : "Translate", prominent: true)
+        primary = TranslatePopoverButton(title: state.primaryButton, prominent: true)
         super.init(frame: NSRect(origin: .zero, size: Self.size))
         wantsLayer = true
         badge.wantsLayer = true

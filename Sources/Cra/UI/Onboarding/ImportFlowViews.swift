@@ -208,7 +208,8 @@ private struct SpacesStep: View {
         ZStack(alignment: .topLeading) {
             BackLink(c: c) { model.go(.source) }
             StepHeader(title: "Select spaces to import",
-                       subtitle: "We'll import your \(name) spaces, tabs, and folders to Cra.", c: c)
+                       subtitle: model.source?.kind == .bookmarksFile ? "Your bookmarks come over as one space, with their folders."
+                           : "We'll import your \(name) spaces, tabs, and folders to Cra.", c: c)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array((plan?.spaces ?? []).enumerated()), id: \.offset) { i, sp in
@@ -217,7 +218,7 @@ private struct SpacesStep: View {
                                       toggle: { model.toggleSpace(i) }) {
                             // An Icon-tab glyph (Arc, Ardia, Yab) shows as its symbol, else the emoji.
                             Group {
-                                if let symbol = sp.symbol { Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(c.body) }
+                                if let symbol = sp.symbol { SpaceSymbolImage(name: symbol, size: 15).foregroundStyle(c.body) }
                                 else { Text(sp.emoji).font(.system(size: 18)) }
                             }
                             .frame(width: 24)
@@ -375,6 +376,8 @@ private struct BrowserCard: View {
 
     /// The picked browser only: asking means reading inside its folder, which waits for the pick (#757).
     private var blocked: Bool { model.source == source && model.needsFullDiskAccess }
+    /// The bookmarks .html of any browser (#928): no browser's name, so its tile says what it takes.
+    private var isBookmarksFile: Bool { source.kind == .bookmarksFile }
 
     var body: some View {
         let selected = model.source == source
@@ -391,9 +394,15 @@ private struct BrowserCard: View {
                 .opacity(available ? 1 : 0.45)
                 .offset(x: 19, y: 14)
             VStack(alignment: .leading, spacing: 2) {
-                Text(source.rawValue).font(.system(size: 16, weight: .medium)).foregroundStyle(c.title)
+                // One line, a little smaller if it must: 80 pt beside the dot broke "Bookmarks File" mid-word, and
+                // "Bookmarks" alone ran into the dot (#928).
+                Text(isBookmarksFile ? "Bookmarks" : source.rawValue).font(.system(size: 16, weight: .medium)).foregroundStyle(c.title)
+                    .lineLimit(1).minimumScaleFactor(0.85)
+                    .frame(maxWidth: isBookmarksFile ? 72 : nil, alignment: .leading)
                     .opacity(available ? 1 : 0.45)
-                if !available {
+                if isBookmarksFile && available {
+                    Text("An HTML file").font(.system(size: 11)).foregroundStyle(c.caption).lineLimit(1)
+                } else if !available {
                     Text(source.isInstalled ? "Nothing to import" : "Not on this Mac")
                         .font(.system(size: 11)).foregroundStyle(c.caption).lineLimit(1)
                 } else if blocked {

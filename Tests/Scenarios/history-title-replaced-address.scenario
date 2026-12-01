@@ -1,0 +1,20 @@
+# A web app that moves its address to a longer one once its script has run (history.replaceState) and then sets the
+# issue's title (app-title.html). A signed-in Linear issue opened by its short address, measured on 30 Nov 2026: the
+# load ends at 340 ms titled "Linear", the address gains the issue's words at 888 ms, the title becomes the issue's at
+# 1035 ms. The visit history saved for the load takes the title, in that order and in the other, as Chromium's history
+# does for the address the page moved to.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${ORIGIN}/app-title.html?n=zqrep%26after=550%26gap=150%26slug=issue-rep%26title=Issue%20rep
+wait 1
+cra://open?url=${ORIGIN}/app-title.html?n=zqtf%26after=550%26gap=150%26slug=issue-tf%26first=title%26title=Issue%20tf
+wait 4
+cra://debug?chromiumHistory=zqrep
+expect-log chromium history zqrep: \S*zqrep\S*&at=issue-rep ⟨Issue rep⟩
+cra://debug?chromiumHistory=zqtf
+expect-log chromium history zqtf: \S*zqtf\S*&at=issue-tf ⟨Issue tf⟩
+cra://debug?historyEntries=zqrep
+expect-log history entries zqrep: \S*zqrep\S* ⟨Issue rep⟩
+reject-log history entries zqrep: .*⟨Fixture app⟩
+cra://debug?historyEntries=zqtf
+expect-log history entries zqtf: \S*zqtf\S* ⟨Issue tf⟩
+reject-log history entries zqtf: .*⟨Fixture app⟩

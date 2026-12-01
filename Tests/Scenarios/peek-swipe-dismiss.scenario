@@ -1,0 +1,62 @@
+# promise: #944
+# Two fingers across the page around a Peek take hold of it, as in Arc (giladgd's recording on #944): to the right
+# the card shrinks to 97.2 % and slides right, over its buttons, which move left; swung back left past the start it
+# grows, up to 103.6 %, sliding left, its buttons moving right. Let go far enough right and the Peek closes from
+# there, into where it came from; let go anywhere else and it settles back in 0.19 s. A swipe that starts to the
+# left does nothing. cra://debug?peekSwipe= hands the click catcher around the card the scroll events a trackpad
+# sends; the numbers are PeekSwipe's (CraCore, PeekSwipeTests).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+
+# To the left first: nothing, even when the same fingers then go right.
+cra://debug?peekSwipe=left&fingers=left&points=80&lift=0
+expect-log peek swipe left: state=ignored .* look=none card=shown open=1 pages=1
+cra://debug?peekSwipe=left-then-right&fingers=right&points=150&begin=0
+expect-log peek swipe left-then-right: state=idle .* look=none card=shown open=1
+cra://debug?peekClose=after-left
+expect-log peek close after-left: open=1
+
+# To the right: the card's picture follows, shrunk and slid right, the buttons moved left; the real card waits.
+cra://debug?peekSwipe=hold&fingers=right&points=100&lift=0
+expect-log peek swipe hold: state=tracking progress=1\.00 look=picturing
+wait 0.5
+cra://debug?peekSwipeLook=held
+expect-log peek swipe held: state=tracking progress=1\.00 look=following scale=0\.964 dx=\+[0-9.]+ dy=[-+]0\.0 column=-[0-9.]+,-[0-9.]+ card=hidden open=1
+
+# Swung back left past the start: it grows, slid left, the buttons moved right and up.
+cra://debug?peekSwipe=back&fingers=left&points=150&begin=0&lift=0
+expect-log peek swipe back: state=tracking progress=-0\.50 look=following scale=1\.018 dx=-[0-9.]+ dy=[-+]0\.0 column=\+[0-9.]+,\+[0-9.]+ card=hidden open=1
+
+# Let go grown: it settles back, and the real card takes over.
+cra://debug?peekSwipe=lift&points=0&begin=0
+expect-log peek swipe let go at -0\.50: settles back
+wait 0.6
+cra://debug?peekSwipeLook=settled
+expect-log peek swipe settled: state=idle .* look=none card=shown open=1
+
+# A short swipe right settles back too.
+cra://debug?peekSwipe=short&fingers=right&points=40
+expect-log peek swipe let go at 0\.40: settles back
+wait 0.6
+cra://debug?peekSwipeLook=after-short
+expect-log peek swipe after-short: state=idle .* look=none card=shown open=1
+
+# Far enough right and let go: the Peek closes from where the swipe left it, the page behind coming back.
+cra://debug?peekSwipe=away&fingers=right&points=90&lift=0
+wait 0.5
+cra://debug?peekSwipe=away-lift&points=0&begin=0
+expect-log peek swipe let go at 0\.90: closes
+expect-log peek closes .* from the swipe
+wait 1
+cra://debug?peeks=after-swipe
+expect-log Cra peeks after-swipe: none$
+cra://debug?peekShown=after-swipe
+expect-log Cra peek shown after-swipe: veiled=0 alpha=1\.00 scale=1\.000

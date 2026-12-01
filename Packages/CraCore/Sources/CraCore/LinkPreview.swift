@@ -28,7 +28,7 @@ public enum LinkPreview {
     private static let relevant: KeyChord.Modifiers = [.shift, .control, .option, .command]
 
     /// `status`: what the page reports for the link (its address). `modifiers`: the keys held now
-    /// (AppKit's flags). `peekOnShiftClick`: Settings ▸ Links' Shift-click Peek, false in incognito,
+    /// (AppKit's flags). `peekOnShiftClick`: Settings ▸ Links' Shift-click Peek (incognito windows too, #907),
     /// which has no Peek.
     public static func text(_ status: String, modifiers: UInt, peekOnShiftClick: Bool) -> Text {
         guard let click = click(status, modifiers: modifiers, peekOnShiftClick: peekOnShiftClick) else {
