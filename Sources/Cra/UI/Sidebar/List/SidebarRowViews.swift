@@ -2797,9 +2797,10 @@ enum DividerTidy: Equatable {
     case none, offered, running
 }
 
-/// The line between pinned and Today; "Clear" shows while the pointer is over the sidebar (TodayClear.buttonShown),
-/// and "Tidy" before it once Tidy Tabs can sort Today (Arc 1.171: UnpinnedSectionHeaderCellView with
-/// SidebarTidyButton, a SquiggleDivider while it works).
+/// The line between pinned and Today; "Clear" shows while the pointer is over the sidebar, and always on a Library ▸
+/// Spaces card, and "Tidy" before it once Tidy Tabs can sort Today, on a card only while it sorts
+/// (TodayClear.buttonShown; Arc 1.171: UnpinnedSectionHeaderCellView with SidebarTidyButton, a SquiggleDivider while it
+/// works).
 final class DividerRowView: SidebarRowView {
     private let line = NSView()
     /// Made the first time Clear shows, then kept and only faded in and out: the pager keeps a list per space, and each
@@ -2857,8 +2858,9 @@ final class DividerRowView: SidebarRowView {
         squiggle.strokeColor = colors.separator.cgColor
         // The squiggle stands in for the line while Tidy works.
         line.alphaValue = hasToday && !squiggle.isShowing ? 1 : 0
-        let show = TodayClear.buttonShown(todayHasRows: hasToday, pointerInSidebar: list?.ui.pointerInSidebar == true,
-                                          pointerOnLine: isHovered, tidying: tidy == .running)
+        let inSidebar = list?.ui.pointerInSidebar == true, onCard = list?.showsNewTab == false
+        let show = TodayClear.buttonShown(todayHasRows: hasToday, pointerInSidebar: inSidebar, pointerOnLine: isHovered,
+                                          tidying: tidy == .running, onSpacesCard: onCard)
         if show, clearButton == nil, let list {
             let b = ClearButton(colors: colors) { [weak list] in
                 guard let list else { return }
@@ -2872,7 +2874,10 @@ final class DividerRowView: SidebarRowView {
             clearShown = show
             fadeKept(b, in: show, stillShown: { [weak self] in self?.clearShown == true }, beforeShow: { b.readKeys() })
         }
-        let showTidy = show && tidy != .none
+        // A Spaces card shows Clear whenever its Today has tabs, and Tidy only while it sorts (Arc).
+        let showTidy = tidy != .none && TodayClear.buttonShown(todayHasRows: hasToday, pointerInSidebar: inSidebar,
+                                                               pointerOnLine: isHovered, tidying: tidy == .running,
+                                                               onSpacesCard: onCard, forTidy: true)
         if showTidy, tidyButton == nil, let list {
             let b = TidyButton(colors: colors) { [weak list] in
                 guard let list else { return }
@@ -2896,7 +2901,7 @@ final class DividerRowView: SidebarRowView {
     }
 
     /// Only the button's alpha changes. Faded out, it is hidden as well, so it takes no click and brings up no tip where it
-    /// was (a Spaces card's line shows it only while the pointer is in the sidebar); unless it came back meanwhile.
+    /// was (the shown space's line shows it only while the pointer is in the sidebar); unless it came back meanwhile.
     private func fadeKept(_ b: NSView, in show: Bool, stillShown: @escaping () -> Bool, beforeShow: () -> Void = {}) {
         guard !show else {
             beforeShow()

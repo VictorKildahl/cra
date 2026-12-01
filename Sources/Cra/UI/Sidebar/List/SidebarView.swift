@@ -53,7 +53,7 @@ final class SidebarView: NSView {
     override func mouseExited(with event: NSEvent) {
         if event.trackingArea?.userInfo?["sidebarHover"] != nil { setPointerInSidebar(false) } else { super.mouseExited(with: event) }
     }
-    /// The line above Today shows ↓ Clear on the same hover, in every list of this window, the Spaces cards' too (Arc).
+    /// The line above Today shows ↓ Clear on the same hover, in every list of this window but a Spaces card's (Arc).
     private func setPointerInSidebar(_ on: Bool) {
         topBar.sidebarHovered = on
         ui.pointerInSidebar = on

@@ -159,7 +159,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// The pointer came into the window's sidebar or left it (SidebarUIState.pointerInSidebar): every line above Today in
-    /// that window shows or hides ↓ Clear, the Library ▸ Spaces cards' too, whose rows a Library page keeps unhovered.
+    /// that window shows or hides ↓ Clear. A Library ▸ Spaces card's line keeps it whatever the pointer does.
     static func sidebarHoverChanged(for ui: SidebarUIState) {
         for l in all.allObjects where l.ui === ui { (l.views[.divider] as? DividerRowView)?.sidebarHoverChanged() }
     }

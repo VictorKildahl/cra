@@ -62,4 +62,46 @@ struct TodayClearTests {
                     == c.shown, "today \(c.today) sidebar \(c.sidebar) line \(c.line) tidying \(c.tidying)")
         }
     }
+
+    /// Arc 1.176.0's Library ▸ Spaces shows ↓ Clear on every card whose Today has tabs, wherever the pointer is (a
+    /// capture, 1 Dec 2026). Cra showed it on a card only while the pointer was over the Library.
+    @Test func buttonShowsOnEverySpacesCardWhoseTodayHasTabs() {
+        let cases: [(today: Bool, sidebar: Bool, line: Bool, shown: Bool)] = [
+            (true, false, false, true),
+            (true, true, false, true),
+            (true, false, true, true),
+            (false, false, false, false),
+            (false, true, true, false),
+        ]
+        for c in cases {
+            #expect(TodayClear.buttonShown(todayHasRows: c.today, pointerInSidebar: c.sidebar, pointerOnLine: c.line, tidying: false,
+                                           onSpacesCard: true)
+                    == c.shown, "a Spaces card: today \(c.today) sidebar \(c.sidebar) line \(c.line)")
+        }
+    }
+
+    /// Arc 1.176.0's Library ▸ Spaces shows "↓ Clear" alone on the line of a card with many Today tabs, no Tidy (a
+    /// capture, 1 Dec 2026): a card shows Clear whenever its Today has tabs, and Tidy only while it sorts, the pointer
+    /// over the Library or not. In the sidebar Tidy shows with Clear.
+    @Test func tidyOnASpacesCardShowsOnlyWhileItSorts() {
+        let cases: [(today: Bool, sidebar: Bool, line: Bool, tidying: Bool, shown: Bool)] = [
+            (true, false, false, false, false),
+            (true, true, false, false, false),
+            (true, false, true, false, false),
+            (true, true, true, false, false),
+            (true, false, false, true, true),
+            (true, true, true, true, true),
+            (false, true, true, true, false),
+        ]
+        for c in cases {
+            let facts = "today \(c.today) sidebar \(c.sidebar) line \(c.line) tidying \(c.tidying)"
+            #expect(TodayClear.buttonShown(todayHasRows: c.today, pointerInSidebar: c.sidebar, pointerOnLine: c.line, tidying: c.tidying,
+                                           onSpacesCard: true, forTidy: true)
+                    == c.shown, "Tidy on a Spaces card: \(facts)")
+            #expect(TodayClear.buttonShown(todayHasRows: c.today, pointerInSidebar: c.sidebar, pointerOnLine: c.line, tidying: c.tidying,
+                                           forTidy: true)
+                    == TodayClear.buttonShown(todayHasRows: c.today, pointerInSidebar: c.sidebar, pointerOnLine: c.line, tidying: c.tidying),
+                    "Tidy in the sidebar shows with Clear: \(facts)")
+        }
+    }
 }
