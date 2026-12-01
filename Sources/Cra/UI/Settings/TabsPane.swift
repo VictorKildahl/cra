@@ -75,7 +75,7 @@ struct TabsPane: View {
                 // Not in Arc (Dia has it): a card beside a resting tab (TabHoverCard).
                 SettingsSwitchRow("Tab card on hover",
                                   detail: "Rest the pointer on a tab, and a card beside the sidebar shows its full name with buttons to pin it, add it to Favorites and open it in Split View, as in Dia. With Ask on Page on, a fourth asks about the page.",
-                                  isOn: $store.settings.tabHoverCard) { EmptyView() }
+                                  isOn: $store.settings.tabHoverCard) { SettingsArt.tabHoverCard }
                 SettingsCardDivider()
                 SettingsSwitchRow("Colorful favorite outline",
                                   detail: "The open favorite’s rim follows every color in its logo, around the tile, instead of its main color.",
