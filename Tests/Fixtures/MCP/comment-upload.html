@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Comment upload fixture</title>
+<textarea aria-label="Comment">Draft by the user. </textarea>
+<input type="file" id="attach" multiple>
+<input type="password" aria-label="Secret" value="hunter2">
+<input aria-label="Code" autocomplete="one-time-code">
+<input type="email" aria-label="Email" autocomplete="email">
+<script>
+document.querySelector('#attach').addEventListener('change', event => {
+  if (!event.isTrusted) return;
+  const comment = document.querySelector('textarea');
+  for (const file of event.target.files) {
+    comment.value += `![${file.name}](https://uploads.invalid/${file.name})`;
+  }
+});
+</script>

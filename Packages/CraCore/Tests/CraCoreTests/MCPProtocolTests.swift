@@ -24,6 +24,20 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.validate(name: "page_evaluate", arguments: ["tabId": "id", "expression": "document.title"]))
     }
 
+    @Test func fieldReadArguments() throws {
+        #expect(MCPProtocol.validate(name: "page_read", arguments: ["tabId": "id", "ref": "e-1"]))
+        #expect(MCPProtocol.problem(name: "page_read", arguments: ["tabId": "id", "ref": "e-1", "offset": 0]) == "offset doesn't go with ref.")
+        for ref in ["", String(repeating: "x", count: 101)] {
+            #expect(MCPProtocol.problem(name: "page_read", arguments: ["tabId": "id", "ref": ref]) == "ref is not one page_snapshot returned.")
+        }
+        let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_read" })
+        let schema = try #require(tool["inputSchema"] as? [String: Any])
+        let properties = try #require(schema["properties"] as? [String: [String: Any]])
+        #expect(properties["ref"]?["maxLength"] as? Int == 100)
+        #expect(properties["ref"]?["description"] as? String != nil)
+        #expect(properties["offset"]?["type"] as? String == "integer")
+    }
+
     @Test func backgroundAndTransferArguments() {
         #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://example.com", "windowless": true]))
         #expect(!MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://example.com", "windowless": 1]))

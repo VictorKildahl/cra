@@ -85,7 +85,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 else: self.wfile.write(delayed_body if delayed_body else b'Cra authenticated sample\n')
             except (BrokenPipeError, ConnectionResetError): pass
             return
-        page = {'/clearing-upload': 'clearing-upload.html', '/shadow-upload': 'shadow-upload.html', '/upload-frame': 'upload-frame.html', '/upload-components.js': 'upload-components.js'}.get(self.path, 'transfers.html')
+        page = {'/comment-upload': 'comment-upload.html', '/clearing-upload': 'clearing-upload.html', '/shadow-upload': 'shadow-upload.html', '/upload-frame': 'upload-frame.html', '/upload-components.js': 'upload-components.js'}.get(self.path, 'transfers.html')
         self.send_response(200)
         self.send_header('Content-Type', 'text/javascript' if page.endswith('.js') else 'text/html; charset=utf-8')
         if self.path == '/normal': self.send_header('Set-Cookie', 'mcp_fixture=session; Path=/; HttpOnly; SameSite=Strict')
@@ -350,6 +350,66 @@ try:
           and js(client,clearing,'document.querySelector("#clearing-upload").files.length')==0)
     fail('upload whose change event never reaches Cra is still reported as a failure',client.tool('page_upload',{'tabId':clearing,'selector':'#silent-upload','paths':[str(files[0])]}))
     value(client.tool('tab_close',{'tabId':clearing}))
+    comment=value(client.tool('tab_open',{'url':url+'/comment-upload','windowless':True}))['tabId'];ready(client,comment)
+    def comment_ref(name):
+        rows=value(client.tool('page_snapshot',{'tabId':comment,'query':name}))['elements']
+        found=[r['ref'] for r in rows if r.get('name')==name and r.get('ref')]
+        assert len(found)==1,(name,rows)
+        return found[0]
+    ref=comment_ref('Comment')
+    response=client.tool('page_read',{'tabId':comment,'ref':ref})
+    fail('field read-back a: untouched field refused',response)
+    text=response['result']['content'][0]['text']
+    check('field read-back a: untouched refusal reveals no original', 'touched' in text and 'Draft' not in text)
+    value(client.tool('page_click',{'tabId':comment,'ref':ref}))
+    check('field read-back b: click records original',value(client.tool('page_read',{'tabId':comment,'ref':ref}))=={'added':'','contentTrust':'untrusted'})
+    value(client.tool('page_upload',{'tabId':comment,'selector':'#attach','paths':[str(files[0])]}))
+    added_link='![sample.txt](https://uploads.invalid/sample.txt)'
+    def uploaded_read():
+        response=client.tool('page_read',{'tabId':comment,'ref':ref})
+        return response if value(response).get('added')==added_link else None
+    response=eventually(uploaded_read)
+    check('field read-back c: only uploaded link returned',value(response)['added']==added_link and 'Draft' not in response['result']['content'][0]['text'])
+    value(client.tool('page_type',{'tabId':comment,'ref':ref,'text':' thanks'}))
+    check('field read-back d: first touch survives typing',value(client.tool('page_read',{'tabId':comment,'ref':ref}))['added']==added_link+' thanks')
+    js(client,comment,'document.querySelector("textarea").value=document.querySelector("textarea").value.replace("Draft","Final")')
+    response=client.tool('page_read',{'tabId':comment,'ref':ref})
+    fail('field read-back e: changed original refused',response)
+    text=response['result']['content'][0]['text']
+    check('field read-back e: changed refusal reveals no original','changed' in text and 'Final' not in text and 'by the user' not in text)
+    secret=comment_ref('Secret')
+    value(client.tool('page_click',{'tabId':comment,'ref':secret}))
+    response=client.tool('page_read',{'tabId':comment,'ref':secret})
+    fail('field read-back f: password refused',response)
+    text=response['result']['content'][0]['text']
+    check('field read-back f: password never returned','text fields only' in text and 'hunter2' not in text)
+    code=comment_ref('Code')
+    value(client.tool('page_click',{'tabId':comment,'ref':code}))
+    js(client,comment,'document.querySelector("[aria-label=Code]").value="123456"')
+    response=client.tool('page_read',{'tabId':comment,'ref':code})
+    fail('field read-back g: one-time-code refused',response)
+    text=response['result']['content'][0]['text']
+    check('field read-back g: code never returned','browser can fill' in text and '123456' not in text)
+    email=comment_ref('Email')
+    value(client.tool('page_click',{'tabId':comment,'ref':email}))
+    js(client,comment,'document.querySelector("[aria-label=Email]").value="user@example.invalid"')
+    response=client.tool('page_read',{'tabId':comment,'ref':email})
+    fail('field read-back k: email autocomplete refused',response)
+    text=response['result']['content'][0]['text']
+    check('field read-back k: email never returned','browser can fill' in text and 'example.invalid' not in text)
+    check('field read-back h: ordinary read schema unchanged',set(value(client.tool('page_read',{'tabId':comment})))=={'title','url','text','nextOffset','links','contentTrust'})
+    response=client.tool('page_read',{'tabId':comment,'ref':ref,'offset':0})
+    fail('field read-back i: offset with ref refused',response)
+    check('field read-back i: offset refusal is specific',"offset doesn't go with ref" in response['result']['content'][0]['text'])
+    value(client.tool('page_history',{'tabId':comment,'action':'reload'}));ready(client,comment)
+    response=client.tool('page_read',{'tabId':comment,'ref':ref})
+    fail('field read-back j: old ref stale after reload',response)
+    check('field read-back j: stale refusal is specific','Stale' in response['result']['content'][0]['text'])
+    ref=comment_ref('Comment')
+    response=client.tool('page_read',{'tabId':comment,'ref':ref})
+    fail('field read-back j: new document untouched',response)
+    check('field read-back j: fresh ref requires touch','touched it in this document' in response['result']['content'][0]['text'])
+    value(client.tool('tab_close',{'tabId':comment}))
     link=folder/'symlink.txt';link.symlink_to(files[0])
     fail('upload symlink refused',client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':[str(link)]}))
     fail('upload directory refused',client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':[str(folder)]}))

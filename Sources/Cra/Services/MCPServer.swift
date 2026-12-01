@@ -575,6 +575,10 @@ final class MCPServer {
                     if agentTabs[id] == nil { input.pointer = app.mainWindows.first { !$0.isIncognito && $0.browsers.runtime(for: id) != nil }?.agentPointer(for: id) }
                     let before = MCPProtocol.changeTools.contains(name) && arguments["changes"] as? Bool != false ? await page.before(cdp) : nil
                     result = await input.run(name: name, arguments: arguments)
+                    if let touched = input.touched {
+                        // MCPFieldReadback is tab-scoped, including failed input attempts.
+                        page.fields.touch(node: touched.node, document: touched.document, value: touched.value)
+                    }
                     pointerPositions[id] = input.position
                     if let before {
                         if result["isError"] as? Bool == true || Self.text(result).contains("\"dialog_opened\"") { page.stopNetwork("watch") }

@@ -36,6 +36,7 @@ final class MCPInput {
     private var dragIntercepted = false
     private var mouseDown = false
     private var heldKey: [String: Any]?
+    private(set) var touched: (node: Int, document: String, value: String)?
     private(set) var position: CGPoint
     /// The cursor the user may be watching; `watching` is read once a call.
     var pointer: MCPPointerWatcher?
@@ -119,6 +120,21 @@ final class MCPInput {
         let editing = name == "page_fill" || name == "page_type"
         let initial = try await inspect(editing: editing)
         if initial["kind"] as? String == "frame", let src = initial["src"] as? String, !src.isEmpty, !Self.isWeb(src) { throw Self.notWeb }
+        if ["page_click", "page_type", "page_fill", "page_select"].contains(name),
+           arguments["ref"] != nil || arguments["selector"] != nil,
+           MCPFieldReadback.qualifies(kind: initial["kind"] as? String ?? "", inputType: initial["inputType"] as? String ?? ""),
+           !MCPFieldReadback.browserFillable(autocomplete: initial["autocomplete"] as? String ?? "", autofilled: initial["autofilled"] as? Bool == true) {
+            let identity: Int
+            if let reference { identity = reference.node }
+            else {
+                let described = try await call("DOM.describeNode", ["objectId": node!])
+                guard let backend = (described["node"] as? [String: Any])?["backendNodeId"] as? Int else {
+                    throw Failure(message: "Target node unavailable.")
+                }
+                identity = backend
+            }
+            touched = (identity, loader, initial["value"] as? String ?? "")
+        }
         if name == "page_hover" || name == "page_scroll" {
             // A hovered element may grow or move (a menu opens): that's the point of hovering.
             try await move(editing: false, settle: false)
@@ -631,6 +647,19 @@ final class MCPInput {
                             "arguments": arguments.map { ["value": $0] }, "returnByValue": value, "objectGroup": group])
     }
 
+    // Both paths must classify and normalize the same field identically.
+    static let fieldInspection = """
+          const plain = n.isContentEditable && Array.from(n.children).every(c => c.tagName === 'BR');
+          const field = plain || n instanceof HTMLTextAreaElement || n instanceof HTMLInputElement && ['text','search','email','url','tel','password','number'].includes(n.type);
+          const typed = n instanceof HTMLInputElement && ['date','time','datetime-local','month','week','color','range'].includes(n.type);
+          const kind = field ? 'field' : typed ? 'typed' : n.isContentEditable ? 'rich' : (n instanceof HTMLIFrameElement || n instanceof HTMLFrameElement) ? 'frame' : 'none';
+          const inputType = n instanceof HTMLInputElement ? n.type : '';
+          const autocomplete = n.getAttribute('autocomplete') || '';
+          let autofilled;
+          try { autofilled = n.matches(':autofill'); } catch { autofilled = n.matches(':-webkit-autofill'); }
+          const value = plain ? n.textContent.replace(/\\u00a0/g,' ') : field ? n.value || '' : kind === 'rich' ? n.innerText : '';
+    """
+
     private func inspect(editing: Bool = false, focused: Bool = false, hit: Bool = false) async throws -> [String: Any] {
         let response = try await function("""
         function(editing, focused, hit) {
@@ -643,10 +672,7 @@ final class MCPInput {
             const style = getComputedStyle(a);
             if (style.visibility !== 'visible' || Number(style.opacity) === 0) throw Error('Target is not visible.');
           }
-          const plain = n.isContentEditable && Array.from(n.children).every(c => c.tagName === 'BR');
-          const field = plain || n instanceof HTMLTextAreaElement || n instanceof HTMLInputElement && ['text','search','email','url','tel','password','number'].includes(n.type);
-          const typed = n instanceof HTMLInputElement && ['date','time','datetime-local','month','week','color','range'].includes(n.type);
-          const kind = field ? 'field' : typed ? 'typed' : n.isContentEditable ? 'rich' : (n instanceof HTMLIFrameElement || n instanceof HTMLFrameElement) ? 'frame' : 'none';
+          \(Self.fieldInspection)
           if (editing && kind === 'none') throw Error('Nothing editable here. Click a field or editor first, or pass its ref or selector.');
           if (editing && n.readOnly) throw Error('Target is read-only.');
           if (focused && active !== n) throw Error('Focus changed; refusing to type into another element.');
@@ -668,8 +694,7 @@ final class MCPInput {
               start = Math.min(a.toString().length, b.toString().length); end = Math.max(a.toString().length, b.toString().length);
             } else if (!n.textContent) { start = 0; end = 0; }
           }
-          const value = plain ? n.textContent.replace(/\\u00a0/g,' ') : field ? n.value || '' : kind === 'rich' ? n.innerText : '';
-          return {x,y,kind,editable:kind !== 'none',value,start,end,multiline:n instanceof HTMLTextAreaElement || kind === 'rich',focused:active === n,src:kind === 'frame' ? n.src : '',inputType:n instanceof HTMLInputElement ? n.type : ''};
+          return {x,y,kind,editable:kind !== 'none',value,start,end,multiline:n instanceof HTMLTextAreaElement || kind === 'rich',focused:active === n,src:kind === 'frame' ? n.src : '',inputType,autocomplete,autofilled};
         }
         """, arguments: [editing, focused, hit])
         guard let value = (response["result"] as? [String: Any])?["value"] as? [String: Any] else {
