@@ -112,7 +112,7 @@ struct ProfilesPane: View {
             set: { store.settings.setAutoArchive($0, profileID: profileID, otherProfiles: store.profiles.map(\.id)) })
         VStack(alignment: .leading, spacing: 0) {
             SettingsCard {
-                SettingsCardRow { Text("Search engine").font(.system(size: 13)) } trailing: { SearchEnginePicker(store: store) }
+                SettingsCardRow { Text("Search engine").font(.system(size: 13)) } trailing: { SearchEnginePicker(store: store, profileID: profileID) }
                 SettingsCardDivider()
                 SettingsCardRow { Text("Manage search").font(.system(size: 13)) } trailing: {
                     Button("Search Settings…") { actions.openProfilePage(SearchEngines.settingsPage, profileID) }

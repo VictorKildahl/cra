@@ -1,0 +1,78 @@
+# promise: #1057
+# Settings ▸ Profiles: a profile's Search engine is that profile's own, as in Arc (each profile's card sets its Chromium
+# default), so only the spaces on that profile search it. Cra's card set every profile's engine at once, and a pick on
+# one profile changed every space's searches (GitHub #1057, bmwilly). Home is on Default, Work and Play on their own
+# profiles; Play's has not loaded when its card is set, so the pick waits for it to load.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002","A0000000-0000-0000-0000-000000000003"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000002"},{"id":"A0000000-0000-0000-0000-000000000003","title":"Play","emoji":"🎮","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000031","pinnedContainerID":"C0000000-0000-0000-0000-000000000032","todayContainerID":"C0000000-0000-0000-0000-000000000033","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000003"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000031","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000032","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000033","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000002","name":"Work"},{"id":"B0000000-0000-0000-0000-000000000003","name":"Play"}]}
+pace 0.5
+cra://open?url=${PAGE}?n=home
+wait 2
+cra://action/nextSpace
+wait 1
+cra://open?url=${PAGE}?n=work
+expect-log GET /page\.html\?n=work
+wait 1
+cra://debug?currentSpace=work
+expect-log current space work: Work profile=Work$
+
+# Work's card: Work searches DuckDuckGo, Home keeps Google.
+cra://debug?searchEngine=duckduckgo.com&profile=B0000000-0000-0000-0000-000000000002
+wait 1
+cra://debug?suggest=cra%20work
+expect-log Cra suggest cra work .*search=https://duckduckgo\.com/\?q=cra%20work
+cra://action/previousSpace
+wait 1
+cra://debug?currentSpace=home
+expect-log current space home: Home profile=Default$
+cra://debug?suggest=cra%20home
+expect-log Cra suggest cra home .*search=\S*google\.com/search\?q=cra%20home
+
+# Default's card: Home searches Bing, Work keeps DuckDuckGo.
+cra://debug?searchEngine=bing.com
+wait 1
+cra://debug?suggest=cra%20bing
+expect-log Cra suggest cra bing .*search=https://www\.bing\.com/search\?q=cra%20bing
+cra://action/nextSpace
+wait 1
+cra://debug?suggest=cra%20still
+expect-log Cra suggest cra still .*search=https://duckduckgo\.com/\?q=cra%20still
+
+# Play's card before its profile has loaded: its first page loads it with the pick, not Default's Bing.
+cra://debug?searchEngine=duckduckgo.com&profile=B0000000-0000-0000-0000-000000000003
+wait 1
+cra://action/nextSpace
+wait 1
+cra://open?url=${PAGE}?n=play
+expect-log GET /page\.html\?n=play
+wait 2
+cra://debug?currentSpace=play
+expect-log current space play: Play profile=Play$
+cra://debug?suggest=cra%20play
+expect-log Cra suggest cra play .*search=https://duckduckgo\.com/\?q=cra%20play
+# Home still searches Default's Bing.
+cra://action/previousSpace
+wait 1
+cra://action/previousSpace
+wait 1
+cra://debug?suggest=cra%20back
+expect-log Cra suggest cra back .*search=https://www\.bing\.com/search\?q=cra%20back
+
+# Each profile keeps its own after a relaunch: Cra's own engine setting (Default's Bing now) only stands in for a
+# profile with no pick of its own, which Chromium keeps as the engine's GUID.
+relaunch
+wait 3
+cra://debug?currentSpace=relaunched
+expect-log current space relaunched: Home profile=Default$
+cra://debug?suggest=cra%20relaunched
+expect-log Cra suggest cra relaunched .*search=https://www\.bing\.com/search\?q=cra%20relaunched
+cra://action/nextSpace
+wait 3
+cra://debug?suggest=cra%20work%20again
+expect-log Cra suggest cra work again .*search=https://duckduckgo\.com/\?q=cra%20work%20again
+cra://action/nextSpace
+wait 3
+cra://debug?suggest=cra%20play%20again
+expect-log Cra suggest cra play again .*search=https://duckduckgo\.com/\?q=cra%20play%20again
+reject-log fault:

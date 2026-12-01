@@ -4159,8 +4159,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 engine.resetIndex()
                 let r = engine.suggestions(for: text, mode: .newTab, currentTabID: store.selectedTabID)
                 let rows = r.items.map { "\($0.kind) \($0.title) \($0.url ?? "")" }.joined(separator: " | ")
-                NSLog("Cra suggest %@ → scope=%@ search=%@ rows=%@", text, r.scope.map { "\($0.name) \($0)" } ?? "none",
-                      engine.searchURL(text), rows)
+                // Into cra.log as well, so a scenario reads it after a relaunch too (#1057).
+                CraLog.note("Cra suggest \(text) → scope=\(r.scope.map { "\($0.name) \($0)" } ?? "none") search=\(engine.searchURL(text)) rows=\(rows)")
                 engine.resetIndex()
                 return
             }
@@ -4231,10 +4231,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if store.isPinnedCollapsed(sid) != (v == "1") { store.togglePinnedCollapsed(sid) }
                 return
             }
-            // Settings ▸ Advanced's search engine picker, by keyword.
+            // Settings ▸ Profiles' search engine picker, by keyword; profile=<id> is that profile's card, else Default's (#1057).
             if let keyword = dict["searchEngine"] {
+                let profile = dict["profile"].flatMap(UUID.init(uuidString:))
                 if let e = SearchEngines.shared.keywords(profilePath: nil).first(where: { $0.keyword == keyword }) {
-                    SearchEngines.shared.setDefault(e, store: store)
+                    SearchEngines.shared.setDefault(e, profileID: profile, store: store)
                 }
                 return
             }

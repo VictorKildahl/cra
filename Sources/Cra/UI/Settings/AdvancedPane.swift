@@ -234,6 +234,8 @@ struct AdvancedPane: View {
 /// the default. The page adds, edits and removes the rest.
 struct SearchEnginePicker: View {
     let store: SidebarStore
+    /// The profile whose card this is (nil is Default): the pick is that profile's own, as in Arc (#1057).
+    let profileID: UUID?
     @State private var engines: [ChromiumSearchEngine] = []
     @State private var selected = ""
 
@@ -244,11 +246,15 @@ struct SearchEnginePicker: View {
         .labelsHidden()
         .fixedSize()
         .onAppear(perform: reload)
+        .onChange(of: profileID) { reload() }
     }
 
     private func reload() {
-        let current = SearchEngines.shared.defaultEngine(profilePath: nil, legacy: store.settings.searchEngine)
-        var list = SearchEngines.shared.keywords(profilePath: nil).filter(\.isBuiltIn)
+        let path = store.profilePath(profile: profileID)
+        let current = SearchEngines.shared.defaultEngine(profilePath: path, legacy: store.settings.searchEngine)
+        // A profile that never loaded has no list of its own yet: Default's built-in engines are the same ones.
+        var list = SearchEngines.shared.keywords(profilePath: path).filter(\.isBuiltIn)
+        if list.isEmpty { list = SearchEngines.shared.keywords(profilePath: nil).filter(\.isBuiltIn) }
         if !list.contains(where: { $0.keyword == current.keyword }) { list.insert(current, at: 0) }
         engines = list
         selected = current.keyword
@@ -256,7 +262,7 @@ struct SearchEnginePicker: View {
 
     private func pick(_ keyword: String) {
         guard let engine = engines.first(where: { $0.keyword == keyword }) else { return }
-        SearchEngines.shared.setDefault(engine, store: store)
+        SearchEngines.shared.setDefault(engine, profileID: profileID, store: store)
         selected = keyword
     }
 }
