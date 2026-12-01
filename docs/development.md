@@ -278,7 +278,9 @@ behave. Check those by hand, and say how in the PR.
 Scenario hooks for a command file (`cra://debug?…`): `checkStore=1` logs a fault per broken
 sidebar link, `pageJS=<js>` runs script in the focused page, `installExtension=<folder>` and
 `removeExtension=<id>`, `extensionAction=<id>`, `sidePanelJS=<js>` (the value in the extension side panel's
-page, to cra.log), `fullscreen=1|0`, `appActive=1|0` (the sidebar drawn as if
+page, to cra.log), `sidePanelHeaderAboveOn=1|0` (Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name
+above its page" switched), `sidePanelLook=<label>` (the panel's look and parts in the content area from its top left:
+`side panel look <label>: setting=… look=… panel=… header=… card=… page=… round=… gap=…`), `fullscreen=1|0`, `appActive=1|0` (the sidebar drawn as if
 Cra were in front or behind, e.g. the download bin's dimming), `windowSize=1280x800`,
 `snapshot=<ViewClass[,n]>&out=<png>`, `sleepTabs=<seconds>` (the 10 tabs used last too), `memoryPressure=warning|critical` (one
 memory-pressure sweep at that level, if Settings ▸ Tabs has it on), `sleep=1` (what the Mac going to

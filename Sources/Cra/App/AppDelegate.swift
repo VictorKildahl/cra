@@ -4280,6 +4280,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if dict["sidePanel"] == "close" { main.sidePanel.hide(); return }
             // An expression's value in the side panel's page, to cra.log (a relaunched Cra's stdout isn't kept).
             if let js = dict["sidePanelJS"] { main.sidePanel.debugEvaluate(js); return }
+            // sidePanelHeaderAboveOn=1|0: Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name above its page"
+            // switched. sidePanelLook=<label>: "side panel look <label>: setting=<0|1> look=… panel=… header=… card=… page=…
+            // round=… gap=…", the front window's panel as laid out (ShellView.sidePanelReadout).
+            if let v = dict["sidePanelHeaderAboveOn"] { store.settings.sidePanelHeaderAbove = v == "1"; return }
+            if let label = dict["sidePanelLook"] {
+                CraLog.note("side panel look \(label): setting=\(store.settings.sidePanelHeaderAbove ? 1 : 0) \(main.shell.sidePanelReadout)")
+                return
+            }
             if let path = dict["exportDiagnostics"] {
                 Diagnostics.export(windows: mainWindows, store: store, to: URL(fileURLWithPath: path))
                 return
