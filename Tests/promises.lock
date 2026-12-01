@@ -55,7 +55,7 @@
 #66    Packages/CraCore/Tests/CraCoreTests/ProtectedMediaTests.swift::handoffRules  6eea8116562b
 #66    Packages/CraCore/Tests/CraCoreTests/ProtectedMediaTests.swift::servicesOpenInWebKit  1f4f8537772e
 #66    Tests/Scenarios/webkit-drm-tabs.scenario  ecd18e480d10
-#76    Tests/Scenarios/pinned-url-rows.scenario  524d0811137c
+#76    Tests/Scenarios/pinned-url-rows.scenario  c722b28d46d6
 #80    Packages/CraCore/Tests/CraCoreTests/DisplayDiagnosticsTests.swift::differentTopRatesAreMixed  e6736f0fff82
 #80    Packages/CraCore/Tests/CraCoreTests/DisplayDiagnosticsTests.swift::fixedRateDisplayShowsOneRate  7c3babaccb16
 #80    Packages/CraCore/Tests/CraCoreTests/DisplayDiagnosticsTests.swift::intervalsBecomeWholeHertz  7fba8a629c39
@@ -897,7 +897,7 @@
 #455   Tests/Scenarios/theme-material.scenario  0f0829a439b4
 #457   Packages/CraCore/Tests/CraCoreTests/ScopedSearchFillTests.swift::darkBarMatchesTheRequest  f8ff4a25f631
 #457   Packages/CraCore/Tests/CraCoreTests/ScopedSearchFillTests.swift::lightBarIsAPaleWash  a9835ca239f4
-#457   Packages/CraCore/Tests/CraCoreTests/ScopedSearchFillTests.swift::offByDefaultAndKeptInSettingsJSON  44ecd5d4dbfc
+#457   Packages/CraCore/Tests/CraCoreTests/ScopedSearchFillTests.swift::offByDefaultAndKeptInSettingsJSON  75f1c9c38d00
 #457   Packages/CraCore/Tests/CraCoreTests/ScopedSearchFillTests.swift::offKeepsArcsBar  12beba8ae97e
 #457   Packages/CraCore/Tests/CraCoreTests/ScopedSearchFillTests.swift::spaceColourAndGreys  6cd9aa904987
 #457   Tests/Scenarios/command-bar-site-color.scenario  97b80b97ce42
@@ -935,7 +935,7 @@
 #464   Packages/CraCore/Tests/CraCoreTests/SidebarSideTests.swift::theLeftSideLeavesFramesWhereTheyAre  458c6bbcafa1
 #464   Packages/CraCore/Tests/CraCoreTests/SidebarSideTests.swift::theRevealStripIsAtTheRightEdge  41365f57e18b
 #464   Packages/CraCore/Tests/CraCoreTests/SidebarSideTests.swift::theRightSideMirrorsAcrossTheMiddle  ca9e099acbdc
-#464   Packages/CraCore/Tests/CraCoreTests/SidebarSideTests.swift::theSideIsNeverReported  abcb61d29e77
+#464   Packages/CraCore/Tests/CraCoreTests/SidebarSideTests.swift::theSideIsReported  a2df42705776
 #464   Packages/CraCore/Tests/CraCoreTests/SidebarSideTests.swift::theToggleShowsTheSidebarsSide  3068f3de024b
 #464   Packages/CraCore/Tests/CraCoreTests/SidebarSideTests.swift::theToolbarToggleEndsTheBar  51c4ecdcfbb2
 #464   Tests/FloatingSidebarTests.swift::comesOutOnTheRight  6dc3f93807f4
@@ -952,7 +952,7 @@
 #471   Packages/CraCore/Tests/CraCoreTests/SpacesMenuCompositionTests.swift::navigationContainsEveryRealSpaceInOrder  8685c1bac8c8
 #471   Tests/Scenarios/spaces-menu-keys.scenario  e64b4304c942
 #471   Tests/Scenarios/spaces-menu-long-name.scenario  ed10d7719926
-#471   Tests/Scenarios/spaces-menu-rows.scenario  2f97a92f3d0c
+#471   Tests/Scenarios/spaces-menu-rows.scenario  e2e409a60bb3
 #472   Tests/Scenarios/space-switch-chrome-hidden.scenario  b643853d7bba
 #476   Tests/Scenarios/engine-host-closes-profile-stays.scenario  1ad6493ef44f
 #478   Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theDarkHueIsTheSmallHandle  8643a1494974
@@ -964,7 +964,7 @@
 #478   Packages/CraCore/Tests/CraCoreTests/BoostWheelTests.swift::untintedHandlesRestAtThreeOClock  1372e31c2305
 #478   Packages/CraCore/Tests/CraCoreTests/BoostZapTests.swift::thePointerStepsThroughCandidatesInEqualSlices  82616c3903f1
 #478   Packages/CraCore/Tests/CraCoreTests/BoostZapTests.swift::theScriptIsASlider  48f22c8e433f
-#478   Tests/Scenarios/boost-editor.scenario  0c037f9b7e45
+#478   Tests/Scenarios/boost-editor.scenario  33ca79a5a208
 #478   Tests/Scenarios/zap-related.scenario  50571144aa8b
 #480   Tests/Scenarios/native-window-hide.scenario  a18926843adf
 #480   Tests/Scenarios/native-window-shortcuts.scenario  574dd03566ae
@@ -993,7 +993,7 @@
 #491   Tests/Scenarios/web-store-install-quit-guards.scenario  a2954a23204f
 #491   Tests/Scenarios/web-store-install-refused-once.scenario  fd5e5e2353fc
 #493   Packages/CraCore/Tests/CraCoreTests/ToolbarAutoHideTests.swift::floatsOverAPeeksPageUnderItsOwnSwitch  6e7279f4e6a7
-#493   Packages/CraCore/Tests/CraCoreTests/ToolbarAutoHideTests.swift::offByDefaultAndKeptInSettingsJSON  f0565ab13475
+#493   Packages/CraCore/Tests/CraCoreTests/ToolbarAutoHideTests.swift::offByDefaultAndKeptInSettingsJSON  b5993a2c5a90
 #493   Packages/CraCore/Tests/CraCoreTests/ToolbarAutoHideTests.swift::theStripIsTheCardsTopEdge  17c35a231c12
 #493   Tests/Scenarios/peek-toolbar-auto-hide.scenario  9c5540af6a44
 #495   Packages/CraCore/Tests/CraCoreTests/BackToReferrerTests.swift::backOnALittleWindowsFirstPageClosesIt  2bcb433fc7dc
@@ -1338,9 +1338,9 @@
 #599   Tests/Scenarios/little-window-stays.scenario  f152fd5a1638
 #600   Packages/CraCore/Tests/CraCoreTests/SidebarModelTests.swift::splitIcon  05a9196e97d2
 #600   Tests/Scenarios/favorite-duplicate.scenario  b7b91f9c7643
-#600   Tests/Scenarios/pinned-url-rows.scenario  524d0811137c
+#600   Tests/Scenarios/pinned-url-rows.scenario  c722b28d46d6
 #600   Tests/Scenarios/split-menu-arc.scenario  10935539dd24
-#600   Tests/Scenarios/tab-menu-arc.scenario  6d3b9c89fca7
+#600   Tests/Scenarios/tab-menu-arc.scenario  7ae1adabb358
 #600   Tests/StoreTests.swift::archiveTabsAboveAndOthers  ba0f7add3191
 #600   Tests/StoreTests.swift::duplicateFavoritesAndSplits  63a22561dc03
 #600   Tests/StoreTests.swift::splitIconAndReset  e6b28707383e
@@ -2201,6 +2201,14 @@
 #983   Tests/Scenarios/agent-permission-refused.scenario  ab11af78cb84
 #984   Tests/Scenarios/agent-page-close-counted.scenario  fe925c2b94b9
 #985   Tests/Scenarios/agent-download-cancel-early.scenario  a07f9aaa3719
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::aWideSidebarsTilesKeepTheirHeight  a82cff12a0ef
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::fourSquareFavoritesPerRow  004e3c8e567c
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::iconsShrinkWithTheirCell  5d19cb929f0e
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::sevenPinnedExtensionsTakeOneRow  32788d8213f6
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::sixSpacesShowTheirIcons  82156c88c274
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::theSettingIsOffByDefault  80685c285170
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::tooManySpacesStillSqueeze  ec1966181ef5
+#988   Tests/Scenarios/narrow-sidebar.scenario  a592b5f5d6e0
 #989   Packages/CraCore/Tests/CraCoreTests/PeekScreenshotTests.swift::aPeekAsksChromiumForAJPEGNotAPNG  a05476bbdced
 #989   Packages/CraCore/Tests/CraCoreTests/PeekScreenshotTests.swift::itTakesTheWholeViewportWithoutAClip  56d74537c34f
 #989   Tests/Scenarios/peek-large-window-picture.scenario  96a9a54827b2
@@ -2216,8 +2224,12 @@
 #994   Tests/Scenarios/side-panel-closed-cursor.scenario  8d9ee406f914
 #995   Packages/CraCore/Tests/CraCoreTests/ExtensionPickerTests.swift::aHiddenSidebarSlidesOutForTheSiteControls  528a6edccc0c
 #995   Tests/Scenarios/extensions-hidden-sidebar.scenario  d36c8cb238fd
+#999   Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aPinnedTabOrFavoritesSecondLinkGathersTheFirst  0032e171ef43
+#999   Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aPinnedTabsNextLinksJoinItsGroup  31db1c54eb14
 #999   Tests/Scenarios/link-group-command-click.scenario  d79a1e4a9bea
-#999   Tests/StoreTests.swift::linkGroupsFormAndGo  7e609909aa2f
+#999   Tests/Scenarios/link-group-pinned-command-click.scenario  7a551903a192
+#999   Tests/StoreTests.swift::linkGroupsFormAndGo  d05bc8405934
+#999   Tests/StoreTests.swift::pinnedLinkGroupsGather  9ce95963d140
 #1002  Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::pageZoomLaysThePageOutAgain  c15e882900a9
 #1002  iOS/CraUITests/PageZoomTests.swift::testAZoomedPageIsLaidOutAgainWhenTurned  9a539a81ba03
 #1002  iOS/CraUITests/PageZoomTests.swift::testZoomingOutLaysThePageOutWider  d535641d699f
@@ -2247,7 +2259,7 @@
 #1014  Tests/Scenarios/space-name-drop-pins.scenario  b4e09502f832
 #1014  Tests/StoreTests.swift::dropOnCollapsedSpaceNamePins  921e19f54ae7
 #1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::aSidebarRowIgnoresTheClickThatBroughtCraForward  83113951cf39
-#1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::switchingFromBehindIsASettingThatTakesEveryClick  da97c3d3b931
+#1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::switchingFromBehindIsASettingThatTakesEveryClick  2f3ef62ae612
 #1015  Tests/Scenarios/sidebar-row-click-behind-setting.scenario  5576a140bd05
 #1015  Tests/Scenarios/sidebar-row-click-behind.scenario  90e1844374ab
 #1016  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::onlyTheChromiumEngineDrawsTheTintAroundImages  9ae380d1c9b1
@@ -2263,6 +2275,8 @@
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aMouseWheelGoesEventByEvent  675b3bff94a9
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aSidewaysGestureGoesOnWholeMomentumIncluded  fd707a25ad66
 #1022  Tests/Scenarios/spaces-strip-swipe.scenario  c3fc5ef8ee5a
+#1024  Packages/CraCore/Tests/CraCoreTests/ToolbarColorTests.swift::aDarkCanvasStandsInWhileNothingIsKnown  d220ccc0ea8b
+#1024  Tests/Scenarios/toolbar-colour-dark-loading.scenario  0dc90a586ab6
 #1025  Tests/Scenarios/command-bar-release-notes.scenario  dc7c4164360b
 #1026  Packages/CraCore/Tests/CraCoreTests/PeekBrowserWindowActionsTests.swift::aPeekHandsTheRecentTabSwitcherToItsWindow  49df8aae0cc9
 #1026  Tests/Scenarios/peek-ctrl-tab.scenario  9f6f0dd06231
@@ -2271,6 +2285,7 @@
 #1040  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::rowsReadAsArcsPinTo  63ac35c66a26
 #1040  Tests/Scenarios/command-bar-pin-to-folder.scenario  e0d44ef2948e
 #1040  Tests/StoreTests.swift::moveTabToFolder  65f64c460d50
+#1041  Tests/Scenarios/boost-editor.scenario  33ca79a5a208
 #1042  Packages/CraCore/Tests/CraCoreTests/EaselTonesTests.swift::darkKeepsTheEaselAsItWas  3b249661a99a
 #1042  Packages/CraCore/Tests/CraCoreTests/EaselTonesTests.swift::lightIsArcsWhiteEasel  f750c09caa45
 #1042  Tests/Scenarios/easel-appearance.scenario  75072ee97bbc
@@ -2279,6 +2294,10 @@
 #1043  Tests/Scenarios/pip-window-covered-late.scenario  1c33a525e972
 #1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aSpaceSwitchOpensItWhenAskedTo  fbed28697699
 #1044  Tests/Scenarios/pip-space-switch-setting.scenario  f0fc7b5c34fe
+#1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::aFontCellShowsADiscPickedOrUnderThePointer  701041e594ae
+#1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::buttonsDarkenUnderThePointerAsArcs  a88054496de8
+#1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::thePanelMovesByItsBackgroundAndOpensInItsPlace  a98205e2ee65
+#1045  Tests/Scenarios/boost-editor.scenario  33ca79a5a208
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

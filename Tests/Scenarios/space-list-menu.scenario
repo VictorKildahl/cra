@@ -1,0 +1,61 @@
+# A right-click under the sidebar's rows opens the space's own menu, the header's row for row, as in Arc 1.176.0
+# (captured 30 Nov 2026). Its Rename Space… opens Arc's dialog: Rename “<name>”, the name selected in the field,
+# Cancel and Rename; so does the menu bar's Spaces ▸ Rename Space. Spaces has Arc's Edit Theme… and Rename Space
+# where Edit Space… was, and the command bar finds them by Edit Space…'s words. With one space and its header
+# hidden, the list's menu offers Show Space Header in Hide Space Header's place.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "showSpaceHeaderOnSingleSpace": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=list-menu
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?spaceMenu=header
+expect-log space menu header: Change Space Icon…\|Rename Space…\|Edit Theme Color…\|Set Profile ▸\|Search Engine ▸\|──\|New Folder\|Live Folders ▸\|──\|Export “Home” into Folder ▸\|──\|Manage Spaces…\|──\|Delete Space$
+cra://debug?listMenu=list
+expect-log list menu list: Change Space Icon…\|Rename Space…\|Edit Theme Color…\|Set Profile ▸\|Search Engine ▸\|──\|New Folder\|Live Folders ▸\|──\|Export “Home” into Folder ▸\|──\|Manage Spaces…\|──\|Delete Space$
+
+# Rename Space… from the list: Arc's dialog, then the new name everywhere.
+cra://debug?listMenu=rename&run=Rename%20Space%E2%80%A6
+wait 0.5
+cra://debug?dialogField=rename
+expect-log dialog field rename: Rename “Home” input=Home selected=all
+cra://debug?answerDialog=Rename&input=Studio
+expect-log dialog Rename “Home” answered Rename
+wait 0.5
+cra://debug?menuRows=Spaces&marks=1&label=renamed
+expect-log menu rows renamed: New Space…\|Edit Theme…\|Rename Space\|Change Profile\|Delete Space…\|──\|Next Space\|Previous Space\|──\|✓Studio\|Work\|──\|Manage Spaces…$
+
+# Spaces ▸ Rename Space: the same dialog; Cancel keeps the name.
+cra://debug?menuPress=Spaces/Rename%20Space
+wait 0.5
+cra://debug?dialogField=menu-bar
+expect-log dialog field menu-bar: Rename “Studio” input=Studio selected=all
+cra://debug?answerDialog=Cancel&input=Nope
+wait 0.5
+cra://debug?listMenu=cancelled
+expect-log list menu cancelled: .*\|Export “Studio” into Folder ▸\|.*
+
+# The command bar: Edit Space…'s words find both, and nothing named Edit Space… is left.
+cra://debug?suggest=edit%20space
+expect-log Cra suggest edit space .*command\("editTheme"\) Edit Theme…
+expect-log Cra suggest edit space .*command\("renameSpace"\) Rename Space
+cra://debug?suggest=emoji
+expect-log Cra suggest emoji .*command\("editTheme"\) Edit Theme…
+cra://debug?suggest=color
+expect-log Cra suggest color .*command\("editTheme"\) Edit Theme…
+reject-log command\("editSpace"\)
+
+# One space, its header hidden: the list's menu is the only one left, and brings the header back.
+cra://debug?spacesMenuChange=moveLastFirst
+cra://debug?spacesMenuChange=deleteFirst
+wait 1
+cra://debug?listMenu=hidden
+expect-log list menu hidden: Rename Space…\|Edit Theme Color…\|Set Profile ▸\|Search Engine ▸\|──\|New Folder\|Live Folders ▸\|──\|Export “Studio” into Folder ▸\|──\|Manage Spaces…\|Show Space Header\|──\|Delete Space$
+cra://debug?listMenu=show&run=Show%20Space%20Header
+wait 0.5
+cra://debug?listMenu=shown
+expect-log list menu shown: Change Space Icon…\|Rename Space….*\|Manage Spaces…\|Hide Space Header\|──\|Delete Space$
+
+# Spaces ▸ Edit Theme…: the theme editor beside the sidebar.
+cra://debug?menuPress=Spaces/Edit%20Theme%E2%80%A6
+expect-log theme editor opens from

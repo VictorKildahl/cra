@@ -31,11 +31,15 @@ enum Palette {
     /// Dark is Arc Search's incognito sheet, which is also how the sheet looks in dark mode.
     static let sheet = dynamic(light: rgb(0xf3f3f4), dark: rgb(0x2e2930))
     static let sheetBottom = dynamic(light: rgb(0xf3e6e8), dark: rgb(0x2e2930))
-    /// The bar's top hairline and the new tab drawer's edge: a slightly dark grey in either
+    /// The bar's top hairline: a slightly dark grey in either
     /// appearance, translucent black over the light material, a mid grey over the dark one.
     static let barEdge = dynamic(light: UIColor(white: 0, alpha: 0.16), dark: UIColor(white: 0.42, alpha: 0.55))
-    /// The new tab drawer's haze over its material in dark mode: a dark grey.
-    static let drawerHaze = rgb(0x48464c)
+    /// The new tab drawer's one-pixel edge, a highlight: white at 50% over the light drawer, 20% over
+    /// the dark one, as in jefvel's screenshots (30 Nov 2026).
+    static let drawerEdge = dynamic(light: UIColor(white: 1, alpha: 0.5), dark: UIColor(white: 1, alpha: 0.2))
+    /// The new tab drawer's haze over its material: white in light mode, a neutral dark grey in dark
+    /// mode, fitted with `MobileNewTabDrawer.haze` to jefvel's screenshots (30 Nov 2026).
+    static let drawerHaze = dynamic(light: .white, dark: rgb(0x3b3b3b))
     /// The bar's black in incognito, over its material.
     static let incognitoBar = rgb(0x0e0d0f)
     /// Dark mode's faint blue glow behind the rows (60fps.design's dark clip: #34394a at its middle).
@@ -63,12 +67,18 @@ enum Palette {
     static let chipBorder = dynamic(light: UIColor(white: 0, alpha: 0.05), dark: UIColor(white: 1, alpha: 0.08))
     /// The pill and the round buttons of the bottom bar, over the bar's blur.
     static let barControlFill = dynamic(light: UIColor(white: 0, alpha: 0.10), dark: UIColor(white: 1, alpha: 0.14))
-    /// The bar's controls over a light page: dark grey ink and rim on a darker glass.
-    static let lightBarGlyph = rgb(0x3a3a3c)
-    static let lightBarControlFill = UIColor(white: 0, alpha: 0.12)
+    /// The bar's controls over a light page: dark grey ink and rim on a darker glass. The ink and
+    /// glass from jefvel's screenshots (30 Nov 2026).
+    static let lightBarGlyph = rgb(0x333333)
+    static let lightBarControlFill = UIColor(white: 0, alpha: 0.08)
+    /// The bar's controls over a dark page or incognito's black, in either appearance: white ink on
+    /// a faint white glass with a brighter one-pixel rim (jefvel's screenshots, 30 Nov 2026).
+    static let darkBarGlyph = UIColor.white
+    static let darkBarControlFill = UIColor(white: 1, alpha: 0.09)
+    static let darkBarBorder = UIColor(white: 1, alpha: 0.19)
     static let lightBarBorder = UIColor(white: 0, alpha: 0.18)
-    /// The light-page address field's placeholder and icons: a cool grey on light mode's milky
-    /// field, a light grey on dark mode's.
+    /// The frosted incognito address field's placeholder and icons over a light page
+    /// (`FieldStyle.lightInk`): a cool grey in light mode, a light grey in dark mode.
     static let fieldLightPageInk = dynamic(light: rgb(0xbbbcc2), dark: rgb(0xd8d8d8))
     /// The same controls floating over the tab switcher's backdrop.
     /// Dark: Victor's screenshot IMG_1896 (13 Nov), pill #3B3B4B and circles #40404D on #232333.
@@ -79,5 +89,11 @@ enum Palette {
     /// The bar's controls floating over the empty home screen's dots: the recording's grey glass,
     /// #2f2f2f on #121212 in dark.
     static let homeButtonFill = dynamic(light: UIColor(white: 0, alpha: 0.07), dark: UIColor(white: 1, alpha: 0.13))
+    /// The new tab drawer's address capsule, as in jefvel's screenshots (30 Nov 2026): a one-pixel
+    /// rim at 20% (black in light mode, white in dark), the system's secondary label grey for the
+    /// placeholder, and the mic and mask at 22% black in light mode, 50% white in dark.
+    static let drawerFieldEdge = dynamic(light: UIColor(white: 0, alpha: 0.2), dark: UIColor(white: 1, alpha: 0.2))
+    static let drawerFieldPlaceholder = UIColor.secondaryLabel
+    static let drawerFieldIcon = dynamic(light: UIColor(white: 0, alpha: 0.22), dark: UIColor(white: 1, alpha: 0.5))
     static let barControlBorder = dynamic(light: UIColor(white: 0, alpha: 0.06), dark: UIColor(white: 1, alpha: 0.08))
 }

@@ -6,7 +6,7 @@ seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-0000000000
 cra://open?url=${PAGE}?n=normal
 wait 2
 cra://debug?menuRows=Spaces&marks=1&icons=1&label=normal
-expect-log menu rows normal: New Space…\|Edit Space…\|Change Profile\|Delete Space…\|──\|Next Space\|Previous Space\|──\|✓\[icon\]Home\|\[icon\]Work\|──\|Manage Spaces…$
+expect-log menu rows normal: New Space…\|Edit Theme…\|Rename Space\|Change Profile\|Delete Space…\|──\|Next Space\|Previous Space\|──\|✓\[icon\]Home\|\[icon\]Work\|──\|Manage Spaces…$
 cra://debug?spacesMenuChange=add&title=Play&emoji=%F0%9F%8E%AE
 cra://debug?menuRows=Spaces&marks=1&icons=1&label=added
 expect-log menu rows added: .*\|✓\[icon\]Home\|\[icon\]Work\|\[icon\]Play\|──\|Manage Spaces…$
@@ -25,4 +25,4 @@ expect-log menu rows deleted: .*\|✓\[icon\]Home\|\[icon\]Work\|──\|Manage 
 cra://action/newIncognitoWindow
 wait 2
 cra://debug?menuRows=Spaces&marks=1&icons=1&label=incognito
-expect-log menu rows incognito: New Space…\|Edit Space… \(off\)\|Change Profile \(off\)\|Delete Space… \(off\)\|──\|Next Space \(off\)\|Previous Space \(off\)\|──\|\[icon\]Home\|\[icon\]Work\|──\|Manage Spaces… \(off\)$
+expect-log menu rows incognito: New Space…\|Edit Theme… \(off\)\|Rename Space \(off\)\|Change Profile \(off\)\|Delete Space… \(off\)\|──\|Next Space \(off\)\|Previous Space \(off\)\|──\|\[icon\]Home\|\[icon\]Work\|──\|Manage Spaces… \(off\)$

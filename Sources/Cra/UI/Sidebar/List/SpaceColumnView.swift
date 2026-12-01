@@ -225,7 +225,6 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
             colors = SidebarColors(space.theme.palette)
             collapsed = store.isPinnedCollapsed(spaceID)
             hide = store.hidesSpaceHeader(spaceID)
-            _ = ui.renamingSpaceID
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, !self.syncQueued else { return }
@@ -235,34 +234,10 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         }
         if collapsed != wasCollapsed { turnChevron() }
         refresh()
-        // A hidden header (Settings ▸ Tabs ▸ Space header) shows while Rename Space… from the space icon's menu edits it.
-        hiddenBySetting = hide
-        setHidden(hide && renameField == nil)
-        takeRenameRequest()
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        takeRenameRequest()
-    }
-
-    /// Rename Space… from the dock's menu (#339) renames here, once this header is in the window:
-    /// a space that wasn't open gets its column only after the switch.
-    private func takeRenameRequest() {
-        guard ui.renamingSpaceID == spaceID, window != nil else { return }
-        ui.renamingSpaceID = nil
-        if isHidden { CraLog.note("space header shown to rename") }
-        setHidden(false)
-        beginRename()
-    }
-
-    /// Whether the space's header is hidden (SidebarStore.hidesSpaceHeader) as the last sync read it.
-    private var hiddenBySetting = false
-
-    private func setHidden(_ hide: Bool) {
-        guard hide != isHidden else { return }
-        isHidden = hide
-        onHiddenChange?()
+        if hide != isHidden {
+            isHidden = hide
+            onHiddenChange?()
+        }
     }
 
     private func refresh() {
@@ -476,10 +451,13 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         return m
     }
 
-    /// The menu a right-click or the ••• opens; also `cra://debug?spaceMenu=` (#413).
-    func makeSpaceMenu() -> NSMenu? {
+    /// The menu a right-click or the ••• opens, whose Rename Space… turns the name into a field; also
+    /// `cra://debug?spaceMenu=` (#413). A right-click on the list's empty part opens the same menu with
+    /// `renamesInPlace` off, as Arc 1.176.0 does: Rename Space… there opens Arc's dialog.
+    func makeSpaceMenu(renamesInPlace: Bool = true) -> NSMenu? {
         if blank { return moveToMenu() }
-        return SpaceMenu.make(spaceID: spaceID, store: store, ui: ui, actions: actions, anchor: self) { [weak self] in self?.beginRename() }
+        return SpaceMenu.make(spaceID: spaceID, store: store, ui: ui, actions: actions, anchor: self,
+                              rename: renamesInPlace ? { [weak self] in self?.beginRename() } : nil)
     }
 
     // MARK: Rename (Arc: isEditingSpaceHeader, "Sidebar space header done button")
@@ -517,7 +495,6 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         title.isHidden = false
         if let w = window { hovering = bounds.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil)) }
         refresh()
-        setHidden(hiddenBySetting)
     }
 
     private func commitRename() {
@@ -545,16 +522,20 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
 }
 
 /// Arc 1.171's space menu (SpaceMenu.swift), item for item (SpaceMenuLayout), for the space
-/// header's ••• and right-click, the Library's Spaces page and the dock's icons (#339).
+/// header's ••• and right-click, the list's empty part, the sidebar's top bar, the Library's Spaces
+/// page and the dock's icons (#339). `rename` renames in place, as the header's own menu does;
+/// without it Rename Space… opens Arc 1.176.0's dialog (SpaceRenameDialog).
 @MainActor
 enum SpaceMenu {
     static func make(spaceID id: UUID, store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, anchor: NSView,
-                     from origin: SpaceMenuLayout.Origin = .header, rename: @escaping () -> Void) -> NSMenu? {
+                     from origin: SpaceMenuLayout.Origin = .header, rename: (() -> Void)? = nil) -> NSMenu? {
         guard let space = store.space(id) else { return nil }
         let isOpen = store.focusedSpaceID(window: ui.windowID) == id
         let m = NSMenu()
         m.autoenablesItems = false
-        for (i, section) in SpaceMenuLayout.sections(spaceCount: store.orderedSpaces.count, incognito: store.isIncognito(space: id)).enumerated() {
+        let sections = SpaceMenuLayout.sections(spaceCount: store.orderedSpaces.count, incognito: store.isIncognito(space: id),
+                                                headerHidden: store.hidesSpaceHeader(id), from: origin)
+        for (i, section) in sections.enumerated() {
             if i > 0 { m.addItem(.separator()) }
             for item in section {
                 // From the dock, a space that isn't open opens first for what shows in its sidebar.
@@ -567,13 +548,16 @@ enum SpaceMenu {
     }
 
     private static func add(_ item: SpaceMenuLayout.Item, to m: NSMenu, space: Space, store: SidebarStore, ui: SidebarUIState,
-                            actions: SidebarActions, anchor: NSView, open: @escaping () -> Void, rename: @escaping () -> Void) {
+                            actions: SidebarActions, anchor: NSView, open: @escaping () -> Void, rename: (() -> Void)?) {
         let id = space.id
         switch item {
         case .changeIcon:
             MenuItems.add(m, "Change Space Icon…") { [weak anchor] in if let anchor { actions.changeSpaceIcon(space, anchor) } }
         case .rename:
-            MenuItems.add(m, "Rename Space…") { open(); rename() }
+            MenuItems.add(m, "Rename Space…") {
+                open()
+                if let rename { rename() } else { actions.renameSpace(space) }
+            }
         case .editTheme:
             MenuItems.add(m, "Edit Theme Color…") { open(); actions.editSpaceTheme(space) }
         case .setProfile:
@@ -605,6 +589,9 @@ enum SpaceMenu {
             MenuItems.add(m, action: "manageSpaces") { actions.manageSpaces() }
         case .hideSpaceHeader:
             MenuItems.add(m, "Hide Space Header") { store.settings.showSpaceHeaderOnSingleSpace = false }
+        case .showSpaceHeader:
+            // Turns back on whichever hid it: Settings ▸ Tabs ▸ Space header, or Arc's single-space mode.
+            MenuItems.add(m, "Show Space Header") { store.showSpaceHeader() }
         case .delete:
             MenuItems.add(m, action: "deleteSpace", title: "Delete Space") { actions.deleteSpace(space) }
         }
@@ -698,9 +685,11 @@ final class FavoritesGridView: NSView {
     private static let all = NSHashTable<FavoritesGridView>.weakObjects()
 
     /// Settings ▸ Tabs ▸ Tab height or Text size changed (Discussions #637): the tiles take their new
-    /// height, and the column moves the list under them.
+    /// height, and the column moves the list under them. "Fit more in a narrow sidebar" (#988) also sizes the
+    /// pinned extensions' icons again.
     static func densityChanged() {
         for g in all.allObjects {
+            if !g.syncQueued { g.syncQueued = true; g.sync() }
             g.needsLayout = true
             g.onHeightChange(false)
         }
@@ -715,6 +704,19 @@ final class FavoritesGridView: NSView {
             return String(format: "tile=%.0fx%.0f", t.frame.width, t.frame.height)
         }
         return nil
+    }
+
+    /// Scenarios (cra://debug?favoritesGrid=<label>, Discussions #988): the shown grid as drawn, "tiles=<n> perRow=<k>
+    /// tile=<w>x<h>", "tiles=0" when no space's grid has a tile. Every space's column has a grid, so it is the one with tiles.
+    static func debugGrid(ui: SidebarUIState) -> String? {
+        for g in all.allObjects where g.ui === ui {
+            guard let w = g.window, w.isVisible, !g.isHiddenOrHasHiddenAncestor else { continue }
+            let shown = g.order.compactMap { g.tiles[$0] }.filter { $0.frame.height > 0 }
+            guard let first = shown.first else { continue }
+            let perRow = shown.filter { abs($0.frame.minY - first.frame.minY) < 0.5 }.count
+            return String(format: "tiles=%d perRow=%d tile=%.0fx%.0f", shown.count, perRow, first.frame.width, first.frame.height)
+        }
+        return "tiles=0"
     }
 
     private let spaceID: UUID
@@ -927,10 +929,11 @@ final class FavoritesGridView: NSView {
                 addSubview(b, positioned: .below, relativeTo: notesHost)
                 return b
             }()
-            // On a WebKit page they dim and say why (docs/protected-media.md).
+            // On a WebKit page those without a popup dim and say why (docs/protected-media.md).
+            let state = ext.pinButton(p.id, protectedMedia: protectedMedia, help: p.name)
             b.configure(symbol: nil, image: ext.badged(p.icon, p.badge, tint: colors.textSecondary),
-                        help: protectedMedia.map(ExtensionStore.offOnProtectedMedia) ?? p.name, enabled: protectedMedia == nil,
-                        width: 28, iconSize: 18, tint: colors.textSecondary,
+                        help: state.help, enabled: state.enabled,
+                        width: 28, iconSize: PinnedExtensionGrid.iconSize(narrow: SidebarDensitySetting.current.narrow), tint: colors.textSecondary,
                         hover: dark ? NSColor.white.withAlphaComponent(0.15) : NSColor.black.withAlphaComponent(0.09))
             b.restFill = palette.map { NSColor($0.pillFill) } ?? .clear
             b.cornerRadius = 10
@@ -952,7 +955,8 @@ final class FavoritesGridView: NSView {
     /// None while they all fit in the URL field (`w` is its width too).
     private func extensionGrid(forWidth w: CGFloat) -> PinnedExtensionGrid {
         let n = extensionOrder.count
-        return PinnedExtensionGrid(count: PinnedExtensionGrid.fitsInURLField(count: n, fieldWidth: w) ? 0 : n, width: w)
+        return PinnedExtensionGrid(count: PinnedExtensionGrid.fitsInURLField(count: n, fieldWidth: w) ? 0 : n, width: w,
+                                   narrow: SidebarDensitySetting.current.narrow)
     }
 
     /// Arc's columns and tile frames (FavoritesLayout, #29). A drag over the tiles counts the slot

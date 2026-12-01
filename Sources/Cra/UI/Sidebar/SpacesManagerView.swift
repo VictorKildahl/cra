@@ -90,7 +90,7 @@ final class SpacesManagerView: NSView {
         needsLayout = true
     }
 
-    @objc private func newSpace() { actions.editSpace(nil) }
+    @objc private func newSpace() { actions.newSpace() }
 
     private var dragging: (id: UUID, dx: CGFloat)?
 
@@ -208,12 +208,12 @@ private final class SpaceManagerCard: NSView {
               let down = NSEvent.mouseEvent(with: .rightMouseDown, location: event.locationInWindow, modifierFlags: [],
                                             timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
                                             eventNumber: 0, clickCount: 1, pressure: 1),
-              let m = SpaceMenu.make(spaceID: spaceID, store: store, ui: ui, actions: actions, anchor: self, from: .library, rename: {}) else { return }
+              let m = SpaceMenu.make(spaceID: spaceID, store: store, ui: ui, actions: actions, anchor: self, from: .library) else { return }
         NSMenu.popUpContextMenu(m, with: down, for: self)
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        SpaceMenu.make(spaceID: spaceID, store: store, ui: ui, actions: actions, anchor: self, from: .library, rename: {})
+        SpaceMenu.make(spaceID: spaceID, store: store, ui: ui, actions: actions, anchor: self, from: .library)
     }
 
     override func layout() {

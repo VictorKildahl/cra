@@ -124,7 +124,7 @@ final class SidebarView: NSView {
     private var lastSpaceID: UUID?
     private var shownTheme: SpaceTheme?
     /// The player's colour setting and the glass it was drawn for (Ideas #366), to recolour it on a change.
-    private var shownPlayerLook: (tint: NowPlayingTint, glass: Bool)?
+    private var shownPlayerLook: (tint: NowPlayingTint, glass: Bool, reduceTransparency: Bool)?
     private var shownLibrary: LibraryPage?
 
     init(store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache) {
@@ -229,12 +229,15 @@ final class SidebarView: NSView {
             _ = store.settings.nowPlayingTint
             _ = store.settings.nowPlayingStyle
             _ = SidebarGlassSetting.shared.isOn
+            _ = ReduceTransparency.shared.isOn
             bannerHeight = UpdateBannerView.preferredHeight
             return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent(incognito: ui.isIncognito).count)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
-        let playerLook = (tint: store.settings.nowPlayingTint, glass: SidebarGlassSetting.shared.isOn)
+        // Reduce transparency recolours the glass player at once, as it does the sidebar (Ady on Discord, 30 Nov 2026).
+        let playerLook = (tint: store.settings.nowPlayingTint, glass: SidebarGlassSetting.shared.isOn,
+                          reduceTransparency: ReduceTransparency.shared.isOn)
         player.setStyle(store.settings.nowPlayingStyle)
         let paletteChanged = lastSpaceID == nil || space.theme.shown != shownTheme || space.id != lastSpaceID
             || shownPlayerLook.map { $0 != playerLook } ?? true
@@ -258,7 +261,7 @@ final class SidebarView: NSView {
                 NowPlayingTint.glassOverlay(sidebarGlass: palette.glass,
                                             colour: (Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)),
                                             colourAlpha: Double(c.alphaComponent), dark: palette.isDark,
-                                            reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+                                            reduceTransparency: playerLook.reduceTransparency)
             }
             player.setTheme(shown.accent ?? shown.colors.first, dark: palette.isDark, tint: playerLook.tint,
                             ground: NSColor(palette.playerGround), glass: glass)
@@ -967,9 +970,7 @@ final class SidebarTopBarView: NSView {
     override func menu(for event: NSEvent) -> NSMenu? { spaceMenu() }
 
     func spaceMenu() -> NSMenu? {
-        let id = store.focusedSpaceID(window: ui.windowID)
-        let ui = self.ui
-        return SpaceMenu.make(spaceID: id, store: store, ui: ui, actions: actions, anchor: self) { ui.renamingSpaceID = id }
+        SpaceMenu.make(spaceID: store.focusedSpaceID(window: ui.windowID), store: store, ui: ui, actions: actions, anchor: self)
     }
 
     /// For scenarios: the rows of the bar's menu and of the URL field's (#942).
@@ -1182,8 +1183,9 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             case .pinnedExtension(let id):
                 let b = ToolbarGlyphButton()
                 // Arc's pinned extension buttons have no tooltip (#106), unless they can't run here.
-                b.configure(symbol: nil, image: icons[id] ?? nil, help: protectedMedia.map(ExtensionStore.offOnProtectedMedia) ?? "",
-                            enabled: protectedMedia == nil, width: 28, iconSize: 16, tint: colors.textSecondary)
+                let state = ExtensionStore.shared.pinButton(id, protectedMedia: protectedMedia, help: "")
+                b.configure(symbol: nil, image: icons[id] ?? nil, help: state.help,
+                            enabled: state.enabled, width: 28, iconSize: 16, tint: colors.textSecondary)
                 b.action = { actions.runExtension(id) }
                 // Arc's menu for the pinned extension (#695).
                 b.menuProvider = { [weak self] in
@@ -1622,7 +1624,7 @@ final class SpaceDockView: NSView {
     /// A squeezed dock hands its wide cell to the hovered space (#252): the cells slide over
     /// Arc's ~0.2 s while the icons trade places.
     private func hoverChanged() {
-        guard SpaceDock.isSqueezed(count: order.count, room: room), reorder == nil else { return refreshCells() }
+        guard SpaceDock.isSqueezed(count: order.count, room: room, narrow: narrow), reorder == nil else { return refreshCells() }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -1639,7 +1641,7 @@ final class SpaceDockView: NSView {
     }
 
     private func refreshCells(animated: Bool = false) {
-        let squeezed = SpaceDock.isSqueezed(count: order.count, room: room)
+        let squeezed = SpaceDock.isSqueezed(count: order.count, room: room, narrow: narrow)
         let wide = wide
         for (id, c) in cells {
             c.setState(selected: id == focused, hovered: hovered == id && reorder == nil, pressed: reorder?.id == id,
@@ -1650,12 +1652,25 @@ final class SpaceDockView: NSView {
     /// The room between the Library and + buttons: 217 pt in a 300 pt sidebar.
     private var room: CGFloat { max(0, bounds.width - 63) }
 
+    /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988): icons in narrower cells before dots.
+    private var narrow: Bool { SidebarDensitySetting.current.narrow }
+
+    /// That setting changed: every dock lays its cells out again.
+    static func densityChanged() {
+        for d in all.allObjects { d.needsLayout = true }
+    }
+
+    /// Scenarios (cra://debug?spaceDock=<label>): what each cell of the window's dock draws, at what width.
+    static func debugLine(ui: SidebarUIState) -> String? {
+        all.allObjects.first { $0.ui === ui && $0.window != nil }.map(\.debugLine)
+    }
+
     /// SpaceDock's widths, Arc's: 34 pt each until the share drops under 22, then the open space
     /// (or the hovered one, #252) keeps 22 and the others split the rest. The strip stays centred,
     /// so it never runs past the buttons.
     private var cellWidths: [CGFloat] {
         if creating { return SpaceDock.widthsWhileCreating(count: order.count - 1, room: max(0, bounds.width - 20)) }
-        return SpaceDock.widths(count: order.count, open: wide.flatMap { order.firstIndex(of: $0) }, room: room)
+        return SpaceDock.widths(count: order.count, open: wide.flatMap { order.firstIndex(of: $0) }, room: room, narrow: narrow)
     }
 
     /// Left edges of the cells, in order.
@@ -1813,10 +1828,7 @@ final class SpaceDockView: NSView {
     /// Change Space Icon… points its popover down at that icon.
     override func menu(for event: NSEvent) -> NSMenu? {
         guard !creating, let i = index(at: point(event)), let cell = cells[order[i]] else { return nil }
-        let id = order[i], ui = self.ui
-        return SpaceMenu.make(spaceID: id, store: store, ui: ui, actions: actions, anchor: cell, from: .dock) {
-            ui.renamingSpaceID = id
-        }
+        return SpaceMenu.make(spaceID: order[i], store: store, ui: ui, actions: actions, anchor: cell, from: .dock)
     }
 }
 
@@ -1944,7 +1956,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         // Arc's planet, pizza and skull come from Ionicons (#944); an SF Symbol takes the view's configuration.
         symbol.image = name.flatMap { IoniconSpaceGlyph.image(forSymbol: $0, pointSize: 11) ?? NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         symbol.isHidden = name == nil
-        if symbol.superview == nil { symbol.imageScaling = .scaleNone; emojiHolder.addSubview(symbol) }
+        // Down to fit a narrow sidebar's cell (#988); Arc's cells are wider than any icon, so it draws as is there.
+        if symbol.superview == nil { symbol.imageScaling = .scaleProportionallyDown; emojiHolder.addSubview(symbol) }
     }
 
     private func showPicture(_ data: Data?) {
@@ -1952,7 +1965,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         pictureData = data
         picture.image = data.flatMap { SpaceIconImage.image($0, points: 16) }
         picture.isHidden = data == nil
-        if picture.superview == nil { picture.imageScaling = .scaleNone; emojiHolder.addSubview(picture) }
+        if picture.superview == nil { picture.imageScaling = .scaleProportionallyDown; emojiHolder.addSubview(picture) }
     }
 
     /// Arc's hovered/pressed cell on a dark space: white at ~7.8%, 6 pt corners.
@@ -1965,11 +1978,14 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     override func layout() {
         super.layout()
         emojiHolder.frame = bounds
-        // An icon only shows in a cell of 22 pt or more (squeezed cells are dots), so it keeps its size.
-        let size: CGFloat = 13
+        // Arc's icon shows only in a cell of 22 pt or more (squeezed cells are dots), so it keeps its 13 pt there. A
+        // narrow sidebar's dock (#988) keeps icons in narrower cells, drawn smaller, the emoji let out past the cell's
+        // edges so the label doesn't clip its ink.
+        let size = SpaceDock.iconSize(cellWidth: bounds.width)
         if emoji.font?.pointSize != size { emoji.font = .systemFont(ofSize: size) }
         let h = emoji.intrinsicContentSize.height
-        emoji.frame = emoji.frameHoldingInk(NSRect(x: 0, y: (bounds.height - h) / 2, width: bounds.width, height: h))
+        let out: CGFloat = bounds.width < SpaceDock.openCellWidth ? 2 : 0
+        emoji.frame = emoji.frameHoldingInk(NSRect(x: -out, y: (bounds.height - h) / 2, width: bounds.width + 2 * out, height: h))
         symbol.frame = bounds
         picture.frame = bounds
         symbol.symbolConfiguration = .init(pointSize: size - 2, weight: .medium)

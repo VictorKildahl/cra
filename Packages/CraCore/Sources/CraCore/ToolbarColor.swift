@@ -9,8 +9,12 @@ import Foundation
 /// ignores the meta tag (#629).
 public enum ToolbarColor {
     /// "#RRGGBB", or nil for white. An empty, "none" or malformed value counts as unknown.
-    public static func hex(reported: String?, remembered: String?) -> String? {
-        [reported, remembered].lazy.compactMap { $0 }.first { HexColor.components($0) != nil }
+    /// `canvas`: the page canvas's colour (black while websites are dark), which stands in for Arc's white while nothing
+    /// is known when it is dark: a deviation from Arc asked for in #1024, so a new tab on a dark Mac doesn't flash a
+    /// white bar over the black canvas. A light canvas keeps Arc's white.
+    public static func hex(reported: String?, remembered: String?, canvas: String? = nil) -> String? {
+        let dark = canvas.flatMap { HexColor.components($0) != nil && !isLight(hex: $0) ? $0 : nil }
+        return [reported, remembered, dark].lazy.compactMap { $0 }.first { HexColor.components($0) != nil }
     }
 
     /// Whether a bar of this colour (nil: white) is light: dark ink on it, and a dark hover.

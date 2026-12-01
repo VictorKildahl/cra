@@ -18,8 +18,6 @@ final class SidebarUIState {
     /// view, it was gone by the second press of a real double-click.
     @ObservationIgnored var iconWentBack: UUID?
     var renamingID: UUID?
-    /// Rename Space… chosen in the dock (#339): that space's header turns its name into a field.
-    var renamingSpaceID: UUID?
     /// The ⌘T bar is open for a new tab: the focused space's New Tab row is the active row,
     /// filled like the selected tab, which loses its fill (Arc: isCommandBarNewTabPlaceholderActive).
     var newTabPlaceholderActive = false
@@ -242,7 +240,8 @@ final class SidebarActions {
     /// Whether the focused page's site refreshes ignoring the cache, and picking it in Developer Mode's ⌄ menu (#942).
     var refreshIgnoresCache: () -> Bool = { false }
     var setRefreshIgnoresCache: (Bool) -> Void = { _ in }
-    var editSpace: (Space?) -> Void = { _ in }
+    /// New Space… on the Library's Spaces page.
+    var newSpace: () -> Void = {}
     /// Move to ▸ New Space… on picked tabs: the new space sheet, and the tabs go to the space it makes.
     var newSpaceWith: ([UUID]) -> Void = { _ in }
     /// Arc's Create a Space page: leave it, make the space, open the theme editor beside the row
@@ -252,9 +251,10 @@ final class SidebarActions {
     var chooseCreationTheme: (NSRect) -> Void = { _ in }
     var newProfileForCreation: () -> Void = {}
     var closeCreationPanels: () -> Void = {}
-    /// Arc's space menu: the icon picker under the header, the theme editor, a new profile for
-    /// the space, the Library's Spaces page, and deleting this space (not the focused one).
+    /// Arc's space menu: the icon picker under the header, the rename dialog, the theme editor, a new
+    /// profile for the space, the Library's Spaces page, and deleting this space (not the focused one).
     var changeSpaceIcon: (Space, NSView) -> Void = { _, _ in }
+    var renameSpace: (Space) -> Void = { _ in }
     var editSpaceTheme: (Space) -> Void = { _ in }
     /// The theme editor beside a Spaces page card.
     var editSpaceThemeBeside: (Space, NSView) -> Void = { _, _ in }

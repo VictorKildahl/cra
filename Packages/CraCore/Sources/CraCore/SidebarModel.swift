@@ -204,6 +204,9 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     /// goes away by itself when one tab is left in it, and renaming it keeps it for good. Saved only when set, so a
     /// Cra that predates it reads the folder as a plain one.
     public var linkGroup: Bool? = nil
+    /// The pinned tab or favorite whose ⌘-clicked links a link group holds (#999): it stays where it is, so its later
+    /// links find their group by this. nil for a group a Today tab started (that tab is in it). Saved only when set.
+    public var linkGroupSource: UUID? = nil
 
     public init(id: UUID, parentID: UUID?, title: String?, children: [UUID], isUnread: Bool, createdAt: Date, data: ItemData,
                 folderIcon: FolderIconStyle? = nil, folderSymbol: FolderSymbol? = nil, liveFolder: LiveFolderData? = nil, tabGroup: Bool? = nil) {
@@ -221,7 +224,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, liveFolder, pluginFolder, tabGroup, linkGroup
+        case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource
     }
 
     public init(from decoder: Decoder) throws {
@@ -239,6 +242,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
             ?? c.decodeIfPresent(LiveFolderData.self, forKey: .liveFolder)
         tabGroup = try c.decodeIfPresent(Bool.self, forKey: .tabGroup)
         linkGroup = try c.decodeIfPresent(Bool.self, forKey: .linkGroup)
+        linkGroupSource = try c.decodeIfPresent(UUID.self, forKey: .linkGroupSource)
     }
 
     /// A folder from a plugin with no GitHub or GitLab source of its own (Jira, an installed plugin)
@@ -258,6 +262,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         try c.encodeIfPresent(liveFolder, forKey: liveFolder?.source == .plugin ? .pluginFolder : .liveFolder)
         try c.encodeIfPresent(tabGroup, forKey: .tabGroup)
         try c.encodeIfPresent(linkGroup, forKey: .linkGroup)
+        try c.encodeIfPresent(linkGroupSource, forKey: .linkGroupSource)
     }
 
     public var tab: TabData? {
@@ -847,8 +852,11 @@ public struct AppSettings: Codable, Equatable {
     }
     /// Settings ▸ Tabs ▸ Text size (not in Arc): the sidebar rows' titles, 11 to Arc's 14 pt (TabSize).
     public var tabTextSize: Double = TabSize.arcText
-    /// The two as the sidebar draws them.
-    public var tabSize: TabSize { TabSize(height: tabHeight, text: tabTextSize) }
+    /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988, tronic1983; not in Arc), off by default:
+    /// four favorites per row, pinned extensions closer together and every space's icon in the dock (TabSize.narrow).
+    public var narrowSidebar: Bool = false
+    /// The three as the sidebar draws them.
+    public var tabSize: TabSize { TabSize(height: tabHeight, text: tabTextSize, narrow: narrowSidebar) }
     /// GitHub #464, not in Arc: the sidebar docks on the window's right (SidebarSide). Left is Arc's.
     public var sidebarSide: SidebarSide = .left
     /// GitHub #91, Settings ▸ Performance: Cra records its own performance on this Mac (stalls,
@@ -1213,6 +1221,7 @@ extension AppSettings {
         // Cra 0.1.60 saved only the switch: Compact tabs on loads as a 32 pt Tab height.
         tabHeight = (try? c.decodeIfPresent(Double.self, forKey: .tabHeight)) ?? sidebarDensity.tabHeight
         tabTextSize = (try? c.decodeIfPresent(Double.self, forKey: .tabTextSize)) ?? TabSize.arcText
+        narrowSidebar = try c.decodeIfPresent(Bool.self, forKey: .narrowSidebar) ?? false
         sidebarSide = (try? c.decodeIfPresent(SidebarSide.self, forKey: .sidebarSide)) ?? .left
         perfRecording = try c.decodeIfPresent(Bool.self, forKey: .perfRecording) ?? Self.perfRecordingDefault
         perfHidesSiteNames = try c.decodeIfPresent(Bool.self, forKey: .perfHidesSiteNames) ?? false

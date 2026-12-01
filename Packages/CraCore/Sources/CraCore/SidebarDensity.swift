@@ -41,10 +41,15 @@ public struct TabSize: Equatable, Sendable {
     public let rowHeight: CGFloat
     /// Those rows' titles, in points.
     public let textSize: CGFloat
+    /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988, not in Arc, off by default): four
+    /// favorites per row, pinned extensions closer together and every space's icon in the dock
+    /// (`FavoritesLayout`, `PinnedExtensionGrid`, `SpaceDock`).
+    public let narrow: Bool
 
-    public init(height: Double = TabSize.arcHeight, text: Double = TabSize.arcText) {
+    public init(height: Double = TabSize.arcHeight, text: Double = TabSize.arcText, narrow: Bool = false) {
         rowHeight = CGFloat(Self.clampedHeight(height))
         textSize = CGFloat(Self.clampedText(text))
+        self.narrow = narrow
     }
 
     /// A stored height as the sidebar draws it: whole points within `heightRange`; anything unreadable is Arc's.

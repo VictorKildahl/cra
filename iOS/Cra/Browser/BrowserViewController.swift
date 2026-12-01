@@ -395,6 +395,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
                      value: "changes 0 apart 0 range 0")
         installTrace(newTabDrawerTraceView, flag: "CraTraceNewTabDrawer", id: "new-tab-drawer-trace",
                      label: "New Tab Drawer")
+        if newTabDrawerTraceView.superview != nil { bar.onIncognitoLookSwap = { [weak self] in self?.traceNewTabDrawer() } }
         installTrace(newTabDrawerDragTraceView, flag: "CraTraceNewTabDrawer", id: "new-tab-drawer-drag-trace",
                      label: "New Tab Drawer Drag")
         installTrace(menuCloseTraceView, flag: "CraTraceNewTabDrawer", id: "menu-close-trace", label: "Menu Close", value: "none")
@@ -824,6 +825,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         traceNewTabDrawer()
         dismissArea.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(0, top))
         logo.alpha = emptyHome.showsLogo ? 1 : 0
+        // Arc Search's lavender behind a page pushed back by the drawer, as in jefvel's screenshots; never under the dots.
+        backdrop.lavender = MobileNewTabDrawer.backdropGradient(
+            drawerProgress: drawerProgress, pageBehind: shownPage != nil && !showsEmptyHome && switcher == nil)
         dotField.alpha = emptyHome.showsDots ? 1 : 0
         searchHint.alpha = emptyHome.showsSearchHint ? 1 : 0
     }
@@ -998,7 +1002,6 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             darkMode: traitCollection.userInterfaceStyle == .dark, pageIsLight: bar.pageIsLight,
             incognito: bar.isIncognito, floats: false, overDrawer: drawer.showsMaterial)
         sheet.fieldStyle = drawer.fieldStyle(pageIsLight: bar.pageIsLight)
-        sheet.fieldOverTabRow = bar.mode == .tabs
     }
 
     /// The bar turns incognito's black for an incognito tab or search, and the sheet's plus
@@ -1017,10 +1020,12 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// For the new tab drawer's UI test: where the bar has grown to, whether the plus has become
     /// the field, and whether the drawer's colour is over the bar's material.
     func newTabDrawerTrace() -> String {
-        String(format: "rise %.0f field %.2f material %.2f base %.2f list %.2f word %.2f tabs %@ sheet %.2f",
+        String(format: "rise %.0f field %.2f material %.2f base %.2f list %.2f word %.2f tabs %@ sheet %.2f "
+               + "incognito %@ under black %.2f",
                bar.drawerRise, sheet.fieldOpenness, bar.drawerAppearance, bar.materialAlpha,
                sheet.listOpenness, sheet.incognitoWordOpacity,
-               bar.tabsButton.isUserInteractionEnabled ? "live" : "off", sheet.alpha)
+               bar.tabsButton.isUserInteractionEnabled ? "live" : "off", sheet.alpha,
+               bar.isIncognito ? "on" : "off", bar.incognitoSwapCover)
     }
 
     /// Keeps a drag's last frame for `-CraTraceNewTabDrawer`: the release overwrites the settled
@@ -1346,8 +1351,18 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         }
     }
 
+    /// A pinned site goes to the open tab already showing it, unless that is the page on screen or the drawer is
+    /// editing the page's address (`MobileTabsDocument.tabToSwitchTo(forPinned:incognito:)`); otherwise it opens.
     func searchSheet(_ sheet: SearchSheet, didPickFavorite site: MobileFavorites.Site) {
-        go(site.url)
+        guard !sheetLoadsInShownTab,
+              let open = store.document.tabToSwitchTo(forPinned: site.url, incognito: incognitoSearch) else { return go(site.url) }
+        // The page left keeps an up-to-date card, as a new tab's `open` and a closed tab's return take one.
+        captureSnapshot()
+        store.bringToFront(open.id)
+        guard let tab = store.selected else { return }
+        show(tab)
+        setSearching(false)
+        refreshTabStack()
     }
 
     func searchSheet(_ sheet: SearchSheet, didAskToBrowseFor row: MobileSuggestions.Row) {
@@ -1356,13 +1371,17 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         go(MobileBrowseForMe.tabAddress(query: row.text))
     }
 
+    /// The sheet's choice loads in the page on screen, its address being edited (`MobileAddressEdit`), not a new tab.
+    private var sheetLoadsInShownTab: Bool {
+        guard let page = shownPage, let tab = store.tabs.first(where: { $0.id == page.tabID }) else { return false }
+        return MobileAddressEdit.target(editing: editsShownTab, tabIsIncognito: tab.isIncognito, sheetIsIncognito: incognitoSearch) == .currentTab
+    }
+
     /// Where the sheet's choice loads: in the page on screen when its address is being edited
     /// (`MobileAddressEdit`), otherwise in a new tab, as + does. The sheet rises and fades out as it goes.
     func go(_ address: String) {
         leaveSheetRising()
-        guard let page = shownPage, let tab = store.tabs.first(where: { $0.id == page.tabID }),
-              MobileAddressEdit.target(editing: editsShownTab, tabIsIncognito: tab.isIncognito, sheetIsIncognito: incognitoSearch) == .currentTab
-        else {
+        guard sheetLoadsInShownTab, let page = shownPage else {
             open(address)
             // A new page has nothing to show until it draws. Browse for Me puts up its own loading at once.
             if MobileBrowseForMe.query(fromTabAddress: address) == nil, let page = shownPage { coverUntilDrawn(page) }
@@ -1498,11 +1517,15 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     func searchSheetDidToggleIncognito(_ sheet: SearchSheet) {
         incognitoSearch.toggle()
-        setBarIncognito(incognitoSearch)
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
         // Only the new tab panel darkens: the sheet's own look and the bar's material. The
-        // page (or home) behind it keeps its colours.
-        sheet.setIncognito(incognitoSearch)
+        // page (or home) behind it keeps its colours. The bar fades its colour under its black
+        // (`BottomBar.isIncognito`); the sheet's field and text crossfade with it.
+        setBarIncognito(incognitoSearch)
+        UIView.transition(with: sheet, duration: MobileSearchMotion.incognitoCloseFade,
+                          options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState]) {
+            sheet.setIncognito(self.incognitoSearch)
+        }
     }
 
     // MARK: Tabs and pages

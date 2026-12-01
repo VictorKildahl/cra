@@ -53,8 +53,9 @@ new feature fits when:
 - **It looks like Arc could have shipped it.** It's built from Arc's own parts: its rows,
   pills, menus, spacing and motion. If it needs its own visual language, it probably doesn't
   fit.
-- **Nothing leaves the Mac.** No account, server or cloud AI, and no new data in the opt-in
-  usage stats or the daily check-in that counts users (docs/sharing.md). On-device Apple Intelligence is fine, and the feature stays hidden when it's
+- **Nothing leaves the Mac.** No account, server or cloud AI, and no new kind of data in the
+  opt-in usage stats or the daily check-in that counts users (docs/sharing.md). Its switch is
+  reported like every other one, so how many people use it shows. On-device Apple Intelligence is fine, and the feature stays hidden when it's
   off, like Tidy Tabs.
 - **It stays out of the way.** People who never use it don't see new settings, badges or
   prompts.

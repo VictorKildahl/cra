@@ -11,7 +11,7 @@ struct ToolbarColorTests {
         ("", "#205060", "#205060"),
         (nil, "#205060", "#205060"),
         ("none", "#205060", "#205060"),
-        // Nothing known: white, never the canvas.
+        // Nothing known: white (since #1024 a dark canvas stands in: aDarkCanvasStandsInWhileNothingIsKnown).
         ("", nil, nil),
         (nil, nil, nil),
         (nil, "", nil),
@@ -19,5 +19,17 @@ struct ToolbarColorTests {
     ] as [(String?, String?, String?)])
     func reportedThenRememberedThenWhite(reported: String?, remembered: String?, bar: String?) {
         #expect(ToolbarColor.hex(reported: reported, remembered: remembered) == bar)
+    }
+
+    /// A deviation from Arc, asked for in #1024: a page Cra has never shown gets the page canvas's colour while it
+    /// loads when that canvas is dark (websites dark), so a new tab on a dark Mac doesn't flash a white bar over the
+    /// black canvas; a light canvas keeps Arc's white. The page's report and the tab's saved colour still come first.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1024"))
+    func aDarkCanvasStandsInWhileNothingIsKnown() {
+        #expect(ToolbarColor.hex(reported: nil, remembered: nil, canvas: "#000000") == "#000000")
+        #expect(ToolbarColor.hex(reported: nil, remembered: nil, canvas: "#FFFFFF") == nil, "a light canvas: Arc's white")
+        #expect(ToolbarColor.hex(reported: "", remembered: "#205060", canvas: "#000000") == "#205060")
+        #expect(ToolbarColor.hex(reported: "#602040", remembered: nil, canvas: "#000000") == "#602040")
+        #expect(ToolbarColor.hex(reported: nil, remembered: nil, canvas: "") == nil)
     }
 }

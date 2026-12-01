@@ -84,6 +84,46 @@ extension SettingsArt {
         }
     }
 
+    /// Discussions #988 (tronic1983): a narrow sidebar that still holds seven pinned extensions in one row, four
+    /// square favorites per row and every space's icon in the dock.
+    static var narrowSidebar: some View {
+        let t = ArtTint.peach
+        let logos = [blue, red, yellow, green, purple, blue, red, green]
+        let spaces = ["house.fill", "briefcase.fill", "star.fill", "book.fill", "music.note", "leaf.fill"]
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t, width: 40) {
+                HStack(spacing: 1) {
+                    ForEach(0..<7, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 0.8, style: .continuous).fill(Color.white.opacity(0.55)).frame(width: 3.86, height: 4)
+                            .overlay(Circle().fill(logos[i]).frame(width: 2, height: 2))
+                    }
+                }
+                .padding(.bottom, 1)
+                VStack(spacing: 1.3) {
+                    ForEach(0..<2, id: \.self) { r in
+                        HStack(spacing: 1.3) {
+                            ForEach(0..<4, id: \.self) { c in
+                                ArtFavorite(logo: logos[r * 4 + c], width: 7.5, height: 7.5, selected: r == 0 && c == 0)
+                            }
+                        }
+                    }
+                }
+                .padding(.bottom, 1)
+                ArtTabRow(favicon: green, width: 34, title: 0.6, selected: true, height: 6)
+                ArtTabRow(favicon: blue, width: 34, title: 0.45, height: 6)
+                Spacer(minLength: 0)
+                HStack(spacing: 1.6) {
+                    ForEach(spaces.indices, id: \.self) { i in
+                        ArtSymbol(name: spaces[i], size: 3.6, color: i == 0 ? t.ink : Color.black.opacity(0.35), weight: .bold)
+                            .frame(width: 4, height: 4)
+                    }
+                }
+                .frame(width: 34)
+            }
+            .at(24, 3)
+        }
+    }
+
     /// The open favorite's rim in its logo's colours.
     static var favoriteLogoOutline: some View {
         let t = ArtTint.lemon

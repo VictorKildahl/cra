@@ -19,6 +19,19 @@ expect-log boost fonts: worst dx=-?0\.\d dy=-?0\.\d
 cra://debug?boostAdvanced=1&dark=1
 expect-log boost advanced: NSAppearanceNameAqua below=true
 cra://debug?boostAdvanced=0
+# promise: #1045
+# The editor moves when dragged by its header or its background, as Arc's does, and opens in its
+# usual place again (Arc 1.176 doesn't keep where it was dragged). 0.1.60's didn't move.
+cra://debug?boostDrag=46,20
+wait 2
+expect-log boost drag 46,20: moved 40,30 reopened at 10,215$
+cra://debug?boostDrag=90,582
+wait 2
+expect-log boost drag 90,582: moved 40,30 reopened at 10,215$
+# A drag that starts on a control (the colour wheel) works the control and leaves the panel where it is.
+cra://debug?boostDrag=90,120
+wait 2
+expect-log boost drag 90,120: moved 0,0 reopened at 10,215$
 # The Site Control Center has Arc's New Boost (Arc 1.172.2: Share, New Boost, Capture, Capture
 # Full Page) and, for a site with boosts, a Boosts section before Settings: a row's click turns
 # the boost on or off, its chevron opens it in the editor. 0.1.45 had Copy URL there and no
@@ -38,3 +51,13 @@ expect-log site controls pressed My Boost, Disabled
 wait 1
 cra://debug?boostType=x
 expect-log boost type: key=true first=true css=[hel]*x[lo]*$
+# promise: #1041
+# New Boost on a site that has one opens that Boost again rather than adding a second, as Arc 1.176's
+# does (measured 1 Dec 2026). The site controls still list the one Boost.
+cra://action/newBoost
+wait 1
+cra://debug?urlFieldHover=1
+cra://debug?urlFieldPress=siteControls
+expect-log url field press siteControls: pressed true, site control center shown
+cra://debug?siteControlsRead=1
+expect-log site controls: actions=.* boosts=My Boost, (Enabled|Disabled)$

@@ -49,12 +49,23 @@ public struct MobileNewTabDrawer: Equatable, Sendable {
 
     public static let maxReleaseVelocity: CGFloat = 20
 
-    /// A dark grey haze over the drawer's material in dark mode (`Palette.drawerHaze`), so it reads
-    /// frosted rather than as a plain dark panel; less over the tab switcher. None in light mode,
-    /// whose material is already milky, nor in incognito, whose black covers it.
+    /// The haze over the drawer's material (`Palette.drawerHaze`), fitted to jefvel's screenshots
+    /// over a light page and a dark one (30 Nov 2026). In dark mode a neutral dark grey over the
+    /// thinnest material, about 40% of the backdrop still showing through; in light mode white over
+    /// the thin one, so the drawer is milky and about a fifth of the backdrop shows. Half that over
+    /// the tab switcher; none in incognito, whose black covers it.
     public static func haze(darkMode: Bool, incognito: Bool, overTabRow: Bool = false) -> CGFloat {
-        guard darkMode, !incognito else { return 0 }
-        return overTabRow ? 0.3 : 0.6
+        guard !incognito else { return 0 }
+        let haze: CGFloat = darkMode ? 0.35 : 0.49
+        return overTabRow ? haze / 2 : haze
+    }
+
+    /// How much of Arc Search's lavender gradient the app's backdrop shows: it comes in as the
+    /// drawer pushes a page back, as in jefvel's screenshots (30 Nov 2026), and never under the
+    /// empty home's dots, which Victor made its only look. Incognito leaves it as it is (asked for
+    /// on 30 Nov 2026): only the drawer darkens.
+    public static func backdropGradient(drawerProgress: CGFloat, pageBehind: Bool) -> CGFloat {
+        pageBehind ? min(1, max(0, drawerProgress)) : 0
     }
 
     /// The tabs and menu buttons over the drawer's top edge: 1 at the bar, 0 once the drawer has

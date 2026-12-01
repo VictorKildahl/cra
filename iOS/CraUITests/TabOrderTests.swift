@@ -2,14 +2,6 @@ import XCTest
 
 /// The tab row's order: least to most recently picked, as in Arc Search.
 final class TabOrderTests: BrowserTestCase {
-    private func openTab(_ title: String) {
-        app.buttons["bar-search"].tap()
-        let field = app.textFields["search-field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText(Self.page(title) + "\n")
-        waitForPage(title)
-    }
-
     /// The tabs in the row, by title, read with the row open.
     private func rowTitles() -> [String] {
         let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-card-'"))

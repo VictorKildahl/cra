@@ -8,10 +8,19 @@ import CoreGraphics
 /// side); like the favorites, as many columns as keep a cell at least `minCellWidth` wide, then
 /// the fewest that need no more rows: 11 go 4 + 4 + 3 at 200 pt and 6 + 5 from 240 pt, 7 take
 /// one row at 300 pt, 5 one row at 200 pt. The favorites start 8 pt under the last row.
+///
+/// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988, tronic1983's patch; not in Arc, off by
+/// default): cells at least 18 pt wide and 3 pt apart, so seven pins take one row from a 165 pt sidebar, their
+/// icons 16 pt instead of 18. The favorites still start 8 pt under the last row.
 public struct PinnedExtensionGrid: Equatable {
     public static let cellHeight: CGFloat = 28
     public static let gap: CGFloat = 8
     public static let minCellWidth: CGFloat = 28
+    /// A narrow sidebar's cells (Discussions #988).
+    public static let narrowGap: CGFloat = 3
+    public static let narrowMinCellWidth: CGFloat = 18
+    /// A pin's icon in the grid: Arc's 18 pt, 16 in a narrow sidebar's.
+    public static func iconSize(narrow: Bool) -> CGFloat { narrow ? 16 : 18 }
 
     /// A pin's button in the URL field.
     public static let fieldButtonWidth: CGFloat = 28
@@ -27,15 +36,22 @@ public struct PinnedExtensionGrid: Equatable {
 
     public let count: Int
     public let width: CGFloat
+    /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (`TabSize.narrow`).
+    public let narrow: Bool
 
-    public init(count: Int, width: CGFloat) {
+    public init(count: Int, width: CGFloat, narrow: Bool = false) {
         self.count = count
         self.width = width
+        self.narrow = narrow
     }
+
+    /// The space between two cells, across and down.
+    public var spacing: CGFloat { narrow ? Self.narrowGap : Self.gap }
 
     public var columns: Int {
         // n cells of at least minCellWidth with n − 1 gaps.
-        let widest = max(1, Int((width + Self.gap) / (Self.minCellWidth + Self.gap)))
+        let least = narrow ? Self.narrowMinCellWidth : Self.minCellWidth
+        let widest = max(1, Int((width + spacing) / (least + spacing)))
         guard count > 0 else { return widest }
         let rows = (count + widest - 1) / widest
         return (count + rows - 1) / rows
@@ -43,11 +59,11 @@ public struct PinnedExtensionGrid: Equatable {
 
     public var rows: Int { (count + columns - 1) / columns }
 
-    public var cellWidth: CGFloat { (width - CGFloat(columns - 1) * Self.gap) / CGFloat(columns) }
+    public var cellWidth: CGFloat { (width - CGFloat(columns - 1) * spacing) / CGFloat(columns) }
 
     /// The grid's height, 0 with nothing pinned.
     public var height: CGFloat {
-        rows == 0 ? 0 : CGFloat(rows) * Self.cellHeight + CGFloat(rows - 1) * Self.gap
+        rows == 0 ? 0 : CGFloat(rows) * Self.cellHeight + CGFloat(rows - 1) * spacing
     }
 
     /// How far the favorites sit below the grid's top: its height and the 8 pt under it, or
@@ -57,6 +73,6 @@ public struct PinnedExtensionGrid: Equatable {
     public func frame(at index: Int) -> CGRect {
         let n = columns, cw = cellWidth
         let r = index / n, c = index % n
-        return CGRect(x: CGFloat(c) * (cw + Self.gap), y: CGFloat(r) * (Self.cellHeight + Self.gap), width: cw, height: Self.cellHeight)
+        return CGRect(x: CGFloat(c) * (cw + spacing), y: CGFloat(r) * (Self.cellHeight + spacing), width: cw, height: Self.cellHeight)
     }
 }

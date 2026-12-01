@@ -18,7 +18,7 @@ final class SpacesMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         menu.addItem(boundItem("newSpace"))
-        for id in ["editSpace", "changeProfile", "deleteSpace"] { menu.addItem(boundItem(id)) }
+        for id in ["editTheme", "renameSpace", "changeProfile", "deleteSpace"] { menu.addItem(boundItem(id)) }
         menu.addItem(.separator())
         menu.addItem(boundItem("nextSpace"))
         menu.addItem(boundItem("previousSpace"))

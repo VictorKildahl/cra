@@ -60,6 +60,6 @@ struct SidebarGlassTests {
         #expect(!AppSettings().translucentSidebar)
         let s = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(!s.translucentSidebar)
-        #expect(UsageStats.unreportedSettings.contains("translucentSidebar"))
+        #expect(UsageStats.reportedSettings.contains("translucentSidebar"))
     }
 }

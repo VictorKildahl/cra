@@ -17,7 +17,7 @@ expect-log tab menu pin-home: Copy Link\|Share ▸\|──\|Change Icon…\|Rena
 cra://navigate?url=${PAGE}?n=moved
 wait 1
 cra://debug?tabMenu=1&label=pin-away
-expect-log tab menu pin-away: Copy Link\|Share ▸\|──\|Change Icon…\|Rename…\|Edit Pinned URL…\|Replace Pinned URL with Current\|Mute \(off\)\|Cast…\|Customize Page…\|──\|Add Split View\|Duplicate\|Move to ▸\|──\|Remove Pin$
+expect-log tab menu pin-away: Copy Link\|Share ▸\|──\|Change Icon…\|Rename…\|Edit Pinned URL…\|Replace Pinned URL with Current\|Mute \(off\)\|Cast…\|Customize Page…\|──\|Add Split View\|Duplicate\|Move to ▸\|Move to Folder ▸\|──\|Remove Pin$
 cra://debug?tabMenu=1&label=pin-replace&run=Replace Pinned URL with Current
 expect-log tab menu pin-replace ran Replace Pinned URL with Current: pinned: n=moved
 cra://debug?tabMenu=1&label=pin-replaced

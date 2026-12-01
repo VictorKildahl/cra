@@ -19,7 +19,7 @@ struct PageMarginTests {
         s.pageMargin = 4
         let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
         #expect(back.pageMargin == 4)
-        #expect(UsageStats.unreportedSettings.contains("pageMargin"))
+        #expect(UsageStats.reportedSettings.contains("pageMargin"))
     }
 
     /// The card sits that many points in; where it fills the window (edge to edge, or full screen with the

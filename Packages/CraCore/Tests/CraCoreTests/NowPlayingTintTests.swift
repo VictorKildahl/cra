@@ -9,7 +9,7 @@ import Testing
         #expect(AppSettings().nowPlayingTint == .arc)
         let s = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(s.nowPlayingTint == .arc)
-        #expect(UsageStats.unreportedSettings.contains("nowPlayingTint"))
+        #expect(UsageStats.reportedSettings.contains("nowPlayingTint"))
     }
 
     /// Saved and read back; a value from a newer Cra loads Arc's instead of failing the file.
@@ -69,5 +69,37 @@ import Testing
         let flat = try #require(NowPlayingTint.glassOverlay(sidebarGlass: true, colour: teal, colourAlpha: 0.3,
                                                             dark: true, reduceTransparency: true))
         #expect(flat.a == 1)
+    }
+
+    /// Ady on Discord, 30 Nov 2026, the two gaps left after the glass: in full screen the card went back to its
+    /// opaque fill while the sidebar drew the desktop's tint, and Reduce transparency is the sidebar's flat glass.
+    @Test func glassCardStandsOnWhatTheSidebarDoes() {
+        func ground(glass: Bool = true, fullScreen: Bool = false, reduce: Bool = false,
+                    capture: Bool = true, tint: Bool = true) -> NowPlayingTint.GlassGround {
+            NowPlayingTint.glassGround(glass: glass, fullScreen: fullScreen, reduceTransparency: reduce,
+                                       captureAvailable: capture, tintAvailable: tint)
+        }
+        #expect(ground() == .behindWindow)
+        #expect(ground(fullScreen: true) == .desktopTint)
+        #expect(ground(reduce: true) == .flat)
+        #expect(ground(fullScreen: true, reduce: true) == .flat)
+        // No translucent sidebar, or a sidebar that can't be glass: the opaque fill.
+        #expect(ground(glass: false) == .fill)
+        #expect(ground(glass: false, fullScreen: true) == .fill)
+        #expect(ground(capture: false) == .fill)
+        #expect(ground(fullScreen: true, tint: false) == .fill)
+        // The card follows the sidebar's own backdrop wherever it is glass.
+        for fullScreen in [false, true] {
+            for reduce in [false, true] {
+                let source = SidebarGlass.backdrop(dark: true, fullscreen: fullScreen, reduceTransparency: reduce,
+                                                   tintAvailable: true).source
+                let want: NowPlayingTint.GlassGround = switch source {
+                case .none: .flat
+                case .desktopTint: .desktopTint
+                case .blur: .behindWindow
+                }
+                #expect(ground(fullScreen: fullScreen, reduce: reduce) == want)
+            }
+        }
     }
 }

@@ -37,6 +37,33 @@ public enum NowPlayingTint: String, Codable, Sendable, CaseIterable {
         return over([(0, 0, 0, backdrop.dim), (1, 1, 1, backdrop.liftBottom), (c.r, c.g, c.b, colourAlpha), (1, 1, 1, glassWhite(dark: dark))])
     }
 
+    /// What a glass card draws under `glassOverlay`, as the sidebar's own backdrop does (SidebarGlass.backdrop), so the
+    /// two never part: its capture of what is behind the window; in full screen, where nothing is behind the window
+    /// and the sidebar draws the desktop's tint, that tint (the card had kept its opaque fill there); with Reduce
+    /// transparency nothing, the overlay then being opaque. The fill where the card isn't glass, or where the
+    /// sidebar can't be either (no capture, or full screen without the tint).
+    public static func glassGround(glass: Bool, fullScreen: Bool, reduceTransparency: Bool,
+                                   captureAvailable: Bool, tintAvailable: Bool) -> GlassGround {
+        guard glass, captureAvailable else { return .fill }
+        switch SidebarGlass.backdrop(dark: true, fullscreen: fullScreen, reduceTransparency: reduceTransparency,
+                                     tintAvailable: tintAvailable).source {
+        case .none: return .flat
+        case .desktopTint: return .desktopTint
+        case .blur: return fullScreen ? .fill : .behindWindow
+        }
+    }
+
+    public enum GlassGround: String, Sendable {
+        /// The card's opaque fill, no glass.
+        case fill
+        /// A capture of what is behind the window.
+        case behindWindow = "behind-window"
+        /// The desktop's tint, as the full-screen sidebar's.
+        case desktopTint = "desktop-tint"
+        /// The overlay alone (Reduce transparency makes it opaque).
+        case flat
+    }
+
     /// The white a glass card lays over the sidebar: about half a selected tab's (7 % dark, 40 % light; Victor,
     /// 30 Nov 2026: a selected row's 13 % read as grey over the glass), enough to read as a card without greying it.
     public static func glassWhite(dark: Bool) -> Double { dark ? 0.07 : 0.4 }

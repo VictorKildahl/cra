@@ -1,0 +1,31 @@
+# On a WebKit page (Safari's engine, docs/protected-media.md) Chrome can't run an extension's action,
+# but an extension with a popup still opens it, in a window of its own: 1Password's, to copy a login
+# into a streaming site (Discord #ideas, 30 Nov). An extension without a popup only acts on the page,
+# so its button stays dimmed there. ${WEBKIT} is the fixture server as a DRM service.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "autoPictureInPictureSites": {"localhost": false}}
+cra://debug?installExtension=${FIXTURES}/PopupContextExtension
+cra://debug?installExtension=${FIXTURES}/TabsCreateExtension
+relaunch
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=chromium
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?pinExtension=${POPUP_CONTEXT_EXTENSION_ID}
+cra://debug?pinExtension=${TABS_CREATE_EXTENSION_ID}
+wait 2
+# A Chromium page: both buttons work.
+cra://debug?pinnedButtons=chromium
+expect-log pinned buttons chromium: .*${POPUP_CONTEXT_EXTENSION_ID}=on
+expect-log pinned buttons chromium: .*${TABS_CREATE_EXTENSION_ID}=on
+
+# The service's page: the popup's button works, the other dims.
+cra://open?url=${WEBKIT}/page.html?n=webkit
+expect-log loaded localhost \(HTTP 200\)
+wait 1
+cra://debug?pinnedButtons=webkit
+expect-log pinned buttons webkit: .*${POPUP_CONTEXT_EXTENSION_ID}=on
+expect-log pinned buttons webkit: .*${TABS_CREATE_EXTENSION_ID}=off
+# Its click opens the popup page in its own window, which loads and runs (the fixture popup fetches a page).
+cra://debug?extensionAction=${POPUP_CONTEXT_EXTENSION_ID}
+expect-log extension popup page in its own window
+expect-log "GET /page\.html\?n=popup-context-current-

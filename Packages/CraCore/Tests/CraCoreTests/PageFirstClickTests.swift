@@ -40,6 +40,6 @@ struct PageFirstClickTests {
         #expect(PageFirstClick.sidebarRowTakesClick(broughtCraForward: false, switchFromBehind: false), "Cra in front: every click switches")
         #expect(PageFirstClick.sidebarRowTakesClick(broughtCraForward: false, switchFromBehind: true))
         #expect(!AppSettings().switchTabsFromBehind, "off by default, as Arc")
-        #expect(UsageStats.unreportedSettings.contains("switchTabsFromBehind"), "Cra's own: never in a report")
+        #expect(UsageStats.reportedSettings.contains("switchTabsFromBehind"), "reported like every switch (Victor, 1 Dec 2026)")
     }
 }
