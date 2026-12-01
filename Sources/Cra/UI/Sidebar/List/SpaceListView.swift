@@ -1629,7 +1629,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     private func tabHoverCard(_ row: SidebarRowView?) {
         let setting = store.settings.tabHoverCard
         // Off, the row's facts aren't even read. On, only what the row's own model and the list hold: this runs on every
-        // change of the hovered row.
+        // change of the hovered row. The buttons' facts wait for the card to show (tabHoverCardTab).
         let tab = setting ? (row as? TabRowView).flatMap { tab in
             tab.model.flatMap { m in
                 TabHoverCard.opens(setting: setting, row: TabHoverCard.Row(
@@ -1638,6 +1638,22 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
         } : nil
         TabHoverCardController.shared.hover(tab, list: self)
+    }
+
+    /// What a tab row's card decides its buttons from, read once as the card shows. Where the tab lives is the store's
+    /// answer, as ⌘D's and Add to Favorites' are. Split and the open tab follow the tab menu's rule (SidebarMenus.tab). Ask
+    /// on Page shows where ⌘F would ask, and as syncAskOnPage does, the model is asked for only while the setting is on,
+    /// the cached status before the system's.
+    func tabHoverCardTab(_ tab: TabRowView) -> TabHoverCard.Tab? {
+        guard let m = tab.model else { return nil }
+        let space = store.spaceID(ofItem: m.id)
+        let ask = store.settings.askOnPage
+        return TabHoverCard.Tab(
+            pinned: store.isPinned(m.id),
+            open: store.isSelected(m.id, window: ui.windowID),
+            canSplit: store.selectedTabID(window: ui.windowID) != nil && space == store.focusedSpaceID(window: ui.windowID),
+            blank: store.isBlank(space: space), askOnPage: ask,
+            appleIntelligence: ask && TidyTabsService.shared.modelAvailable && AskOnPageLocalModel.isAvailable)
     }
 
     // MARK: Clicks

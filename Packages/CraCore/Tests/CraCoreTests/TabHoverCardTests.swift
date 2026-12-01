@@ -43,4 +43,55 @@ struct TabHoverCardTests {
         // A window that doesn't start at the screen's origin.
         #expect(TabHoverCard.cardTop(rowMidY: 520, height: height, windowMinY: 500, windowMaxY: 1400, inset: 18) == 609)
     }
+
+    /// Dia's four buttons, as Cra's tab menu and ⌘D have them: Pin (Unpin moves the tab to Today, as ⌘D does, not the
+    /// menu's Remove Pin, which archives), Add to Favorites for Dia's bookmark, Open in Split View (Add Split View on the
+    /// open tab) and Ask on Page, on the Mac's own model, for Dia's cloud chat.
+    @Test func buttonsFollowTheTabMenu() {
+        typealias Slot = TabHoverCard.Slot
+        let pin = Slot(kind: .pin, enabled: true, symbol: "pin", help: "Pin Tab")
+        let favorite = Slot(kind: .favorite, enabled: true, symbol: "star", help: "Add to Favorites")
+        let split = Slot(kind: .split, enabled: true, symbol: "rectangle.split.2x1", help: "Open in Split View")
+        #expect(TabHoverCard.buttons(for: TabHoverCard.Tab(canSplit: true)) == [pin, favorite, split], "a Today tab")
+        var alone = split
+        alone.enabled = false
+        #expect(TabHoverCard.buttons(for: TabHoverCard.Tab(canSplit: false)) == [pin, favorite, alone],
+                "no open tab in its space to split with: dimmed, where the menu leaves the row out")
+        #expect(TabHoverCard.buttons(for: TabHoverCard.Tab(pinned: true, canSplit: true)).first
+                == Slot(kind: .pin, enabled: true, symbol: "pin.slash", help: "Unpin Tab"), "a pinned tab")
+        #expect(TabHoverCard.buttons(for: TabHoverCard.Tab(open: true)).last
+                == Slot(kind: .split, enabled: true, symbol: "rectangle.split.2x1", help: "Add Split View"), "the open tab")
+        #expect(TabHoverCard.buttons(for: TabHoverCard.Tab(canSplit: true, blank: true)) == [split],
+                "a Blank Window has no pinned section and no favorites")
+
+        let ask = Slot(kind: .ask, enabled: true, symbol: "bubble.left", help: "Ask on Page")
+        #expect(TabHoverCard.buttons(for: TabHoverCard.Tab(canSplit: true, askOnPage: true, appleIntelligence: true))
+                == [pin, favorite, split, ask], "Ask on Page on, and the model there: Dia's fourth slot")
+        #expect(TabHoverCard.buttons(for: TabHoverCard.Tab(canSplit: true, askOnPage: true, appleIntelligence: false))
+                == [pin, favorite, split], "no model: hidden, as Max's features are")
+        #expect(TabHoverCard.buttons(for: TabHoverCard.Tab(canSplit: true, askOnPage: false, appleIntelligence: true))
+                == [pin, favorite, split], "Ask on Page off")
+    }
+
+    /// Pin says what it would do to the tab where it is: a Today tab gets Pin Tab, a pinned one Unpin Tab. Both get
+    /// Add to Favorites. A favorite is a tile in the grid, never a row, so no card opens on one.
+    @Test func pinAndFavoritesFollowWhereTheTabIs() {
+        func pair(pinned: Bool) -> [String] {
+            TabHoverCard.buttons(for: TabHoverCard.Tab(pinned: pinned, canSplit: true))
+                .filter { $0.kind == .pin || $0.kind == .favorite }
+                .map { "\($0.kind.rawValue) \($0.symbol) \($0.help)" }
+        }
+        #expect(pair(pinned: false) == ["pin pin Pin Tab", "favorite star Add to Favorites"], "neither pinned nor a favorite")
+        #expect(pair(pinned: true) == ["pin pin.slash Unpin Tab", "favorite star Add to Favorites"],
+                "a pinned tab can still become a favorite")
+    }
+
+    @Test func slotsSplitTheCardEvenly() {
+        #expect(TabHoverCard.slotCenters(count: 4, width: 198) == [24.75, 74.25, 123.75, 173.25])
+        #expect(TabHoverCard.slotCenters(count: 3, width: 198) == [33, 99, 165])
+        #expect(TabHoverCard.slotCenters(count: 1, width: 198) == [99])
+        #expect(TabHoverCard.slotCenters(count: 0, width: 198).isEmpty)
+        #expect(TabHoverCardMetrics.buttonSize == 28)
+        #expect(TabHoverCardMetrics.buttonCenterY == 18.5, "above the card's bottom")
+    }
 }

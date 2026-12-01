@@ -3,12 +3,14 @@
 # on a tab row, the open one too, 198 pt wide and centred on the row, and the row shows no name tip while its card is up
 # or on its way. Moving to another row leaves the old card up through the grace, as the pointer may be crossing that row
 # on its way to the card, and the new one waits the full rest. The row keeps Arc's ✕ under the card. A press on the row
-# takes the card away at once.
+# takes the card away at once. The card's buttons act and close it: Pin moves the open tab to the pinned section, as ⌘D
+# does, and its card then says Unpin Tab; Split View puts another tab beside the open one. With Ask on Page off there is
+# no fourth button.
 # A background copy's next sync moves the hover back to the real pointer and closes the card, so each card is read
 # straight after its wait. It never shows a tab's name tip either, as Arc's tip controller checks the real pointer: tip=
 # says whether the list asked that controller for the row's name.
 budget rss=650 stalls50=12
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "askOnPage": false}
 cra://debug?windowSize=1280x800
 cra://open?url=${PAGE}?n=one
 expect-log loaded 127\.0\.0\.1
@@ -31,15 +33,41 @@ cra://debug?tabHoverCardRow=n=one&label=on-rest
 expect-log tab hover card on-rest: none tip=0$
 wait 0.5
 cra://debug?tabHoverCard=one
-expect-log tab hover card one: 198x\d+ dy=0 buttons=$
+expect-log tab hover card one: 198x\d+ dy=0 buttons=pin:1,favorite:1,split:1 help=Pin Tab\|Add to Favorites\|Open in Split View$
 # The next row: the old card is still up through the grace, and the new one waits.
 cra://debug?tabHoverCardRow=n=two&label=early
-expect-log tab hover card early: 198x\d+ dy=0 buttons= tip=0$
+expect-log tab hover card early: 198x\d+ dy=0 buttons=pin:1,favorite:1,split:1 help=Pin Tab\|Add to Favorites\|Open in Split View tip=0$
 wait 0.5
 cra://debug?tabHoverCard=on
-expect-log tab hover card on: 198x\d+ dy=0 buttons=$
+expect-log tab hover card on: 198x\d+ dy=0 buttons=pin:1,favorite:1,split:1 help=Pin Tab\|Add to Favorites\|Add Split View$
 cra://debug?rowControls=card&row=n=two&hover=1
 expect-log row controls card: close@\d+$
 # A press on the row, which may start a drag: the card is gone before the release.
 cra://debug?tabHoverCardRowPress=n=two&label=pressed
 expect-log tab hover card pressed: none$
+
+# Pin on the open tab's card: the card goes, and the tab leaves Today for the pinned section.
+cra://debug?tabHoverCardRow=n=one
+cra://debug?tabHoverCardRow=n=two
+wait 0.5
+cra://debug?tabHoverCardPress=pin
+expect-log tab hover card press pin: 1$
+cra://debug?tabHoverCard=pinned
+expect-log tab hover card pinned: none$
+cra://debug?todayOrder=pinned
+expect-log today order pinned:
+reject-log today order pinned: .*n=two
+# The pinned tab's card says Unpin Tab, and still offers Add to Favorites.
+cra://debug?tabHoverCardRow=n=one
+cra://debug?tabHoverCardRow=n=two
+wait 0.5
+cra://debug?tabHoverCard=unpin
+expect-log tab hover card unpin: 198x\d+ dy=-?\d+ buttons=pin:1,favorite:1,split:1 help=Unpin Tab\|Add to Favorites\|Add Split View$
+
+# Split View on another tab's card: it joins the open one.
+cra://debug?tabHoverCardRow=n=one
+wait 0.5
+cra://debug?tabHoverCardPress=split
+expect-log tab hover card press split: 1$
+cra://debug?split=s
+expect-log split s: panes=\S*n=two \| \S*n=one selected=\S*n=one

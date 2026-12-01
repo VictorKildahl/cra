@@ -2165,11 +2165,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if dict["previewDismiss"] != nil { FavoritePreviewCard.shared.dismiss(animated: false); return }
             // tabHoverCardOn=1|0: Settings ▸ Tabs ▸ "Tab card on hover" switched. tabHoverCardRow=<url part>[&label=<l>]: that
             // tab row hovered as the pointer resting on it hovers it, and with a label the card read at once, then tip=1|0:
-            // whether the list asked Arc's tip controller for the row's name. tabHoverCard=<label>:
-            // "tab hover card <label>: none", or "<w>x<h> dy=<the card's middle less the row's> buttons=<kind:enabled,…>".
+            // whether the list asked Arc's tip controller for the row's name. tabHoverCard=<label>: "tab hover card <label>:
+            // none", or "<w>x<h> dy=<the card's middle less the row's> buttons=<kind:enabled,…> help=<tip|…>".
             // tabHoverCardRowPress=<url part>&label=<l>: a left press on that row's middle, handed to the row as AppKit hands
             // it, with the card read between the press and the release.
+            // tabHoverCardPress=pin|favorite|split|ask: that button on the shown card clicked; logs "tab hover card press <kind>: 1|0".
             if let v = dict["tabHoverCardOn"] { store.settings.tabHoverCard = v == "1"; return }
+            if let kind = dict["tabHoverCardPress"] {
+                CraLog.note("tab hover card press \(kind): \(TabHoverCardController.shared.debugPress(kind) ? 1 : 0)"); return
+            }
             if let part = dict["tabHoverCardRow"] {
                 guard let row = main.debugTabRow(part) else { CraLog.note("tab hover card: no row at \(part)"); return }
                 row.list?.debugHover(row)

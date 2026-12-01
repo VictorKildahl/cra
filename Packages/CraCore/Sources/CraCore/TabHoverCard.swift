@@ -3,7 +3,8 @@ import Foundation
 
 /// Dia's card beside a sidebar tab (Settings ▸ Tabs ▸ "Tab card on hover", `AppSettings.tabHoverCard`): Cra's own, not
 /// in Arc, off by default. The pointer rests on a tab row, and a card right of the sidebar, centred on the row, shows the
-/// tab's full name. Off, the row is Arc's: its ✕, and its name in a tip after `TabTooltip.delay`.
+/// tab's full name over a row of buttons for what its menu does most. Off, the row is Arc's: its ✕, and its name in a tip
+/// after `TabTooltip.delay`.
 public enum TabHoverCard {
     /// What the list is doing around the tab row under the pointer. The list reads it on every change of the hovered row,
     /// so it holds only what `opens` needs, and nothing that takes a lookup to find.
@@ -31,10 +32,77 @@ public enum TabHoverCard {
         }
     }
 
+    /// The tab a card acts on, read once as the card shows: what decides its buttons.
+    public struct Tab: Equatable, Sendable {
+        /// The tab is in the pinned section (a folder there too), not in Today. A favorite is a tile in the grid and never
+        /// a row, so no card opens on one.
+        public var pinned: Bool
+        /// The window's open tab.
+        public var open: Bool
+        /// The window has an open tab in the row's space to split with (the tab menu's Open in Split View).
+        public var canSplit: Bool
+        /// A Blank Window's tab: no pinned section, no favorites.
+        public var blank: Bool
+        /// Settings ▸ Max ▸ Ask on Page, and Apple Intelligence's model on this Mac (the app asks for the model only while
+        /// the setting is on).
+        public var askOnPage: Bool
+        public var appleIntelligence: Bool
+
+        public init(pinned: Bool = false, open: Bool = false, canSplit: Bool = false, blank: Bool = false,
+                    askOnPage: Bool = false, appleIntelligence: Bool = false) {
+            self.pinned = pinned
+            self.open = open
+            self.canSplit = canSplit
+            self.blank = blank
+            self.askOnPage = askOnPage
+            self.appleIntelligence = appleIntelligence
+        }
+    }
+
+    /// One of the card's buttons, left to right.
+    public struct Slot: Equatable, Sendable {
+        public enum Kind: String, Sendable { case pin, favorite, split, ask }
+        public var kind: Kind
+        public var enabled: Bool
+        public var symbol: String
+        /// Its tip: the tab menu's or the menu bar's words.
+        public var help: String
+
+        public init(kind: Kind, enabled: Bool, symbol: String, help: String) {
+            (self.kind, self.enabled, self.symbol, self.help) = (kind, enabled, symbol, help)
+        }
+    }
+
     /// Whether a pointer resting on `row` opens its card. Any tab row does, pinned, open or shown under a closed folder,
     /// while nothing else has the row or the pointer.
     public static func opens(setting: Bool, row: Row) -> Bool {
         setting && !row.renaming && !row.dragging && !row.buttonDown && !row.scrolling && row.picks < 2 && !row.previewCard
+    }
+
+    /// Dia's pushpin, bookmark, split and chat, in Cra's words, each saying what it would do to the tab where it is. Pin
+    /// acts as ⌘D does and takes its title: Unpin Tab moves a pinned tab to Today, where the menu's Remove Pin archives
+    /// it. Dia's bookmark is Add to Favorites, as Cra keeps bookmarks only for import and export; a pinned tab still gets
+    /// it. Split is the tab menu's: Add Split View on the open tab, Open in Split View on another while the window has an
+    /// open tab in its space, dimmed where the menu leaves it out. Dia's chat sends the page to a cloud model, so Cra's
+    /// fourth slot is Ask on Page on the Mac's own, shown only while it is on and the model is there.
+    public static func buttons(for tab: Tab) -> [Slot] {
+        var slots: [Slot] = []
+        if !tab.blank {
+            slots.append(tab.pinned ? Slot(kind: .pin, enabled: true, symbol: "pin.slash", help: "Unpin Tab")
+                                    : Slot(kind: .pin, enabled: true, symbol: "pin", help: "Pin Tab"))
+            slots.append(Slot(kind: .favorite, enabled: true, symbol: "star", help: "Add to Favorites"))
+        }
+        slots.append(Slot(kind: .split, enabled: tab.open || tab.canSplit, symbol: "rectangle.split.2x1",
+                          help: tab.open ? "Add Split View" : "Open in Split View"))
+        if tab.askOnPage, tab.appleIntelligence {
+            slots.append(Slot(kind: .ask, enabled: true, symbol: "bubble.left", help: "Ask on Page"))
+        }
+        return slots
+    }
+
+    /// The buttons' centres from the card's left edge: each in the middle of an equal share of the width, as Dia's four are.
+    public static func slotCenters(count: Int, width: CGFloat) -> [CGFloat] {
+        (0..<max(count, 0)).map { CGFloat(2 * $0 + 1) * width / CGFloat(2 * count) }
     }
 
     /// The card's top (screen points, y up): centred on the row, kept `inset` inside the window, as a folder's preview is.
@@ -43,8 +111,9 @@ public enum TabHoverCard {
     }
 }
 
-/// The card's size and its title, from Toni's 2x screenshot of Dia (30 Nov 2026): 198 × 91 pt with a 1 pt ring, the
-/// name 14 pt in from the sides, its first line's top about 15 pt down, semibold, two lines at most.
+/// The card's size, its title and its buttons, from Toni's 2x screenshot of Dia (30 Nov 2026): 198 × 91 pt with a 1 pt
+/// ring, the name 14 pt in from the sides, its first line's top about 15 pt down, semibold, two lines at most; the
+/// buttons' centres 18.5 pt above the bottom, their glyphs about 14 pt tall.
 public enum TabHoverCardMetrics {
     public static let width: CGFloat = 198
     public static let height: CGFloat = 91
@@ -54,6 +123,10 @@ public enum TabHoverCardMetrics {
     public static let titleTop: CGFloat = 15
     public static let titleSize: CGFloat = 13
     public static let titleLines = 2
+    public static let buttonSize: CGFloat = 28
+    /// A button's centre above the card's bottom.
+    public static let buttonCenterY: CGFloat = 18.5
+    public static let glyphSize: CGFloat = 14
 }
 
 /// How the card comes and goes. Dia's timing isn't measured yet, so it is Arc's Previews card's (FavoritePreviewMotion):
@@ -69,8 +142,8 @@ public enum TabHoverCardMotion {
 }
 
 /// The card's colours for the Mac's appearance. Dark: Toni's screenshot of Dia (30 Nov 2026), a #262626 card in a
-/// #3C3C3C ring, the name #DEDEDE and the glyphs #9D9D9D, with no shadow to see on a dark page. Light: Cra's, until
-/// Dia's light card is measured.
+/// #3C3C3C ring, the name #DEDEDE and the glyphs #9D9D9D, with no shadow to see on a dark page. Light, a dimmed glyph and
+/// a button's hover fill: Cra's, until Dia's are measured.
 public struct TabHoverCardTones: Equatable, Sendable {
     public typealias Ink = CaptureMenuTones.Ink
 
@@ -78,6 +151,9 @@ public struct TabHoverCardTones: Equatable, Sendable {
     public var ring: Ink
     public var title: Ink
     public var glyph: Ink
+    /// A button that can't act now (Open in Split View with nothing to split with), and a button under the pointer.
+    public var glyphOff: Ink
+    public var buttonHover: Ink
     /// The card's shadow (black at this opacity).
     public var shadow: Double
 
@@ -88,12 +164,16 @@ public struct TabHoverCardTones: Equatable, Sendable {
             ring = Ink(RGB(0x3C / 255, 0x3C / 255, 0x3C / 255))
             title = Ink(RGB(0xDE / 255, 0xDE / 255, 0xDE / 255))
             glyph = Ink(RGB(0x9D / 255, 0x9D / 255, 0x9D / 255))
+            glyphOff = Ink(RGB(0x9D / 255, 0x9D / 255, 0x9D / 255), 0.4)
+            buttonHover = Ink(RGB(1, 1, 1), 0.08)
             shadow = 0.35
         } else {
             fill = Ink(RGB(0xFA / 255, 0xFA / 255, 0xFA / 255))
             ring = Ink(RGB(0, 0, 0), 0.1)
             title = Ink(RGB(0, 0, 0), 0.85)
             glyph = Ink(RGB(0, 0, 0), 0.5)
+            glyphOff = Ink(RGB(0, 0, 0), 0.2)
+            buttonHover = Ink(RGB(0, 0, 0), 0.06)
             shadow = 0.12
         }
     }
