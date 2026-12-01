@@ -58,6 +58,8 @@ final class SettingsNavigation {
 
     /// The action Shortcuts opens on: Use Both's toast's "Edit the shortcut" (#374).
     var shortcut: String?
+    /// The first tab's Share Cra with a Friend sheet is up.
+    var sharing = false
 }
 
 /// Arc's Settings window: 684 × 650, fixed, close button only, the tab's name as its title and a toolbar of tabs
@@ -82,6 +84,11 @@ final class SettingsWindowController: NSWindowController {
     func showShortcut(_ action: String) {
         nav.shortcut = action
         nav.show(.shortcuts)
+    }
+    /// The first tab with its Share Cra with a Friend sheet up, as the card's Share Cra button opens it.
+    func showShareCra() {
+        nav.show(.sync)
+        nav.sharing = true
     }
     var debugPane: String { nav.tab.rawValue }
     func didShow() { nav.didShow() }
@@ -154,7 +161,7 @@ struct SettingsRoot: View {
 
     @ViewBuilder private var pane: some View {
         switch nav.tab {
-        case .sync: SyncPane()
+        case .sync: SyncPane(nav: nav)
         case .general: GeneralPane(nav: nav)
         case .profiles: ProfilesPane(nav: nav, actions: actions)
         case .max: MaxPane()
