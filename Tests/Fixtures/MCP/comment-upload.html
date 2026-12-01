@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Comment upload fixture</title>
+<textarea aria-label="Comment">Draft by the user. </textarea>
+<input type="file" id="attach" multiple>
+<input type="password" aria-label="Secret" value="hunter2">
+<input aria-label="Code" autocomplete="one-time-code">
+<input type="email" aria-label="Email" autocomplete="email">
+<input aria-label="Username" value="saved-user">
+<input aria-label="Login" autocomplete="off" value="saved-login">
+<div contenteditable="true" role="textbox" aria-label="Rich"><p>Existing rich draft</p></div>
+<div contenteditable="plaintext-only" role="textbox" aria-label="Plain">Plain draft</div>
+<textarea aria-label="Autocompleted" autocomplete="email">Saved address</textarea>
+<textarea aria-label="Click-filled"></textarea>
+<!-- Replaces itself on focus, as some comment boxes do: typing goes into the replacement (#1063 review). -->
+<textarea aria-label="Swapped note">Old note</textarea>
+<script>
+document.querySelector('[aria-label="Swapped note"]').addEventListener('focus', function () {
+  const fresh = this.cloneNode(true); fresh.id = 'swapped-live';
+  this.replaceWith(fresh); fresh.focus();
+}, {once: true});
+</script>
+<script>
+document.querySelector('[aria-label="Click-filled"]').addEventListener('click', event => {
+  if (event.isTrusted) event.target.value = "Saved address from click";
+});
+document.querySelector('#attach').addEventListener('change', event => {
+  if (!event.isTrusted) return;
+  const comment = document.querySelector('textarea');
+  for (const file of event.target.files) {
+    comment.value += `![${file.name}](https://uploads.invalid/${file.name})`;
+  }
+});
+</script>

@@ -574,7 +574,17 @@ final class MCPServer {
                     }, canContinue: cdp.canContinue)
                     if agentTabs[id] == nil { input.pointer = app.mainWindows.first { !$0.isIncognito && $0.browsers.runtime(for: id) != nil }?.agentPointer(for: id) }
                     let before = MCPProtocol.changeTools.contains(name) && arguments["changes"] as? Bool != false ? await page.before(cdp) : nil
+                    // Copy/paste or caret movement could turn the original draft into an apparent addition.
+                    if ["page_press", "page_drag", "page_fill", "page_select"].contains(name) ||
+                        ["page_click", "page_type"].contains(name) &&
+                        (arguments["x"] != nil || arguments["ref"] == nil && arguments["selector"] == nil) {
+                        page.fields = MCPFieldReadback()
+                    }
                     result = await input.run(name: name, arguments: arguments)
+                    if let touched = input.touched {
+                        // MCPFieldReadback is tab-scoped, including failed input attempts.
+                        page.fields.touch(node: touched.node, document: touched.document, value: touched.value)
+                    }
                     pointerPositions[id] = input.position
                     if let before {
                         if result["isError"] as? Bool == true || Self.text(result).contains("\"dialog_opened\"") { page.stopNetwork("watch") }

@@ -112,7 +112,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `tab_open` | Open an HTTP(S) page in the background, optionally beside a tab in Split View (`space`, `splitWith`, `select`, `activate`, `windowless`) |
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
-| `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links |
+| `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; with `ref`, only text added since first touching a field |
 | `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `interactive` and `query` narrow it |
 | `page_screenshot` | Viewport JPEG (at most 1280 px) of any tab, hidden ones included, with its size for x/y |
 | `page_navigate`, `page_history`, `page_wait` | Navigate, back/forward/reload, wait for a URL, text or element state |
@@ -155,6 +155,26 @@ can't be seen, so the result says to check with a screenshot.
 Editable values and their accessibility children are left out of snapshots, and point
 descriptions never include a field's value. Labels and other page text can still hold
 personal data. Everything a page returns is marked untrusted.
+
+`page_read` with `ref` reads only text added to a main-document textarea or plain-text
+contenteditable field since the agent first touched it in this tab's current document
+(shared by connections). A plain contenteditable has no element children except `<br>`.
+
+- **Touches:** click or type with `ref` or `selector`. Typing moves to the end before inserting.
+- **Resets:** `page_press`, `page_drag`, `page_fill`, `page_select`, x/y or untargeted click
+  or type clear all touches in the tab. Read before them; touching again starts from the
+  field's current text. Hover, scroll and upload neither touch nor reset.
+- **Refused:** every input (including text inputs), rich editors, untouched fields and fields
+  the browser can autofill (any `autocomplete` token other than `off`, or Chromium's
+  autofilled state).
+
+The original text must remain unchanged, with one contiguous insertion; deleting or replacing
+it, or inserting in two separate places, is refused rather than guessed. The result is `added`
+(at most 4,000 Unicode scalars, with `truncated: true` when cut) and `contentTrust: "untrusted"`,
+never the baseline. A new document clears touches; same-document URL changes keep them.
+`offset` cannot be combined with `ref`. For a GitHub attachment: click the comment box,
+`page_upload` the file, then `page_read` with the box's ref to get the inserted Markdown link
+without the user's draft.
 
 ### Input
 
@@ -289,7 +309,9 @@ confirmations in the agent, and treat page content as untrusted: a page can cont
 instructions meant for the agent. Settings shows the last tool called.
 
 What an agent can't read: field values are left out of snapshots, page text and point
-descriptions, password fields are masked in screenshots, and Chromium doesn't let a password be
+descriptions. The one field-read exception is `page_read` with `ref`: text added after the agent
+first touched a qualifying field, under the limits above. Password fields are masked in
+screenshots, and Chromium doesn't let a password be
 copied. A script can read them, though: a click in a login form makes Chromium fill a saved
 password, and JavaScript on the page can then read it. That is why `page_evaluate` is off until
 you turn on **Let agents run JavaScript in pages**.
@@ -315,7 +337,7 @@ live suites run the real app with a temporary profile and local pages, behind ot
 ```sh
 scripts/build.sh release
 python3 Tests/mcp_integration.py --app build/Cra.app   # protocol, input, refs, cancellation, restart
-python3 Tests/mcp_extended.py --app build/Cra.app      # windowless pages, uploads, downloads, permissions
+python3 Tests/mcp_extended.py --app build/Cra.app      # windowless pages, uploads, field read-back, downloads, permissions
 python3 Tests/mcp_agent.py --app build/Cra.app         # hidden tabs, editors, frames, dialogs, changes, notes, sidebar, a probe that pages can't detect agents
 ```
 
