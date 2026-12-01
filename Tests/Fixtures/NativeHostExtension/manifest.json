@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Native Host Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: connects to Claude Code's native messaging host, as Anthropic's Claude in Chrome extension does (GitHub #920). Its key is that extension's public key, from its Web Store package, so it has that extension's ID, the one origin Claude Code's manifest allows. A fixture page hands it the page's origin, and its service worker loads a fixture page for each thing the port does.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjU1XnLPoasGVmZU42K3h6S+sQhkogfcoLPbIcrWH5Oo8QoInBIugkew/7cWaEFySyQrkaEBe1fjeS/rlAqd3r778dKcTvDZcXmj0VVX0Fi1i8tnkarurceGKGdVxfkL7e30nwfgwoPxj3H8OQbsbxFcBWGVtcFekmdpiyaxwz6o4yXIWColfAxh9K2yToOZkoAS5GvgGvTexiCh1gYy++eFdk6C61mcFsyDdoGQtduhGEaX0zZ9uAW1jX4JTPmHV3kEFrZu/WVBl7Obw+Jk/osoHMdmghVNy6SCB8/6mcgmxkP9buPrNUZgYP6n0x5dqEJ2Ecww/lb1Zd4nQf4XGOwIDAQAB",
+  "permissions": ["nativeMessaging"],
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["page.js"] }]
+}

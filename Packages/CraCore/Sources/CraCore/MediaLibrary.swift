@@ -111,6 +111,59 @@ public enum MediaLibrary {
         static func newer(_ a: File, _ b: File) -> Bool { a.date != b.date ? a.date > b.date : a.path < b.path }
     }
 
+    /// The walks behind every window's Media page, one at a time. Each page (`Owner`) asks for its own folders, search
+    /// and hidden (`Request`) and reads only its own files: with one list for every window, one window's search
+    /// replaced another's files, and each change made the other reload and walk again, for ever (Greptile on #1030).
+    /// A page that asks again for what it has gets one more identical walk, which changes nothing, so it stops.
+    public struct Scans<Request: Hashable & Sendable, Owner: Hashable & Sendable>: Sendable {
+        private var wanted: [Owner: Request] = [:]
+        private var results: [Owner: [File]] = [:]
+        private var queue: [Request] = []
+        private var scanning: Request?
+
+        public init() {}
+
+        /// `owner` wants `request` read: the walk to start now, or nil when one runs (it is read after, once).
+        public mutating func ask(_ request: Request, for owner: Owner) -> Request? {
+            wanted[owner] = request
+            guard scanning == nil else {
+                if !queue.contains(request) { queue.append(request) }
+                return nil
+            }
+            scanning = request
+            return request
+        }
+
+        /// The running walk ended: its files go to every page that still wants it. `changed` when a page's files
+        /// changed; `next` is the walk to start, skipping those no page wants any more.
+        public mutating func finished(_ files: [File]) -> (changed: Bool, next: Request?) {
+            guard let done = scanning else { return (false, nil) }
+            scanning = nil
+            var changed = false
+            for (owner, request) in wanted where request == done && results[owner] != files {
+                results[owner] = files
+                changed = true
+            }
+            while !queue.isEmpty {
+                let next = queue.removeFirst()
+                if wanted.values.contains(next) {
+                    scanning = next
+                    return (changed, next)
+                }
+            }
+            return (changed, nil)
+        }
+
+        /// What `owner`'s last walk found, nil before its first.
+        public func files(for owner: Owner) -> [File]? { results[owner] }
+
+        /// A page gone: its request and files go too.
+        public mutating func forget(_ owner: Owner) {
+            wanted[owner] = nil
+            results[owner] = nil
+        }
+    }
+
     /// The Media page with no tile: "Nothing here yet!" with a hint while the folders hold nothing, "No matches" while a
     /// search finds nothing. The scan applies the search itself (Newest), so an empty scan alone doesn't say which.
     public static func emptyState(scanned: [File], query: String) -> (title: String, explains: Bool) {

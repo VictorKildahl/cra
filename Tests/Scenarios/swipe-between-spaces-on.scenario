@@ -1,0 +1,9 @@
+# promise: #1003
+# Settings ▸ Advanced ▸ "Swipe between spaces in the sidebar" on, the default and Arc's way: a sideways swipe over the sidebar pages the spaces and the Library. Readout: what the
+# window's swipe handling may page through; the decision is LibrarySwipeTests.swipeBetweenSpacesOffPagesNothing.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "swipeBetweenSpaces": true}
+cra://open?url=${PAGE}?n=swipe
+wait 2
+cra://debug?swipePages=on
+expect-log swipe pages on: spacesAndLibrary$

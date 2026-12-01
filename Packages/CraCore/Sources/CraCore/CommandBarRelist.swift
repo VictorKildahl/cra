@@ -28,4 +28,15 @@ public enum CommandBarRelist {
         let above = shown.prefix(selected).filter { !gone($0) }.count
         return (kept, max(0, min(above, kept.count - 1)))
     }
+
+    /// The inline completion the held list keeps once rows left it (`ids`): the completion belongs to the row that
+    /// supplies it (the list's first, what was typed below it), and goes with that row. Deleting that row while the
+    /// arrows held the list left its completion behind: the field offered the deleted address again, and Return on
+    /// the typed row opened it (Greptile on #1028). Listed afresh, as a delete before the arrows move does, the
+    /// completion is worked out again without the page; held, the rows don't move, so no other row comes up to
+    /// supply one, and Return runs what was typed.
+    public static func completion(_ completion: String?, from row: String?, listed ids: [String]) -> String? {
+        guard let completion, let row, ids.contains(row) else { return nil }
+        return completion
+    }
 }

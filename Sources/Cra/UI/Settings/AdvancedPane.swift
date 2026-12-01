@@ -21,6 +21,9 @@ struct AdvancedPane: View {
                 SettingsTileRow("Play Cra sound effects", symbol: "speaker.wave.2.fill", tile: .blue, isOn: $store.settings.soundEffects)
                 SettingsCardDivider()
                 SettingsTileRow("Haptic feedback when reordering tabs", symbol: "hand.tap.fill", tile: .blue, isOn: $store.settings.hapticFeedbackOnReorder)
+                SettingsCardDivider()
+                // GitHub #1003, not in Arc: off, a sideways swipe over the sidebar (a Magic Mouse's drift) switches nothing.
+                SettingsTileRow("Swipe between spaces in the sidebar", symbol: "hand.draw.fill", tile: .blue, isOn: $store.settings.swipeBetweenSpaces)
             }
             SettingsCard {
                 SettingsTileRow("When opening Cra, restore windows from previous session", symbol: "macwindow", tile: .green, isOn: $store.settings.restoreWindows)
@@ -32,6 +35,12 @@ struct AdvancedPane: View {
             .padding(.top, 9)
             SettingsCard {
                 SettingsTileRow("Enable Picture in Picture when you leave a video tab", symbol: "play.square", tile: .purple, isOn: $store.settings.autoPictureInPicture)
+                // GitHub #1044, not in Arc: the video follows you to another space too.
+                if store.settings.autoPictureInPicture {
+                    SettingsCardDivider()
+                    SettingsTileRow("Also when you switch to another space", symbol: "square.stack", tile: .purple,
+                                    isOn: $store.settings.autoPictureInPictureOnSpaceSwitch)
+                }
                 SettingsCardDivider()
                 SettingsTileRow("Allow websites to get your theme data", symbol: "paintpalette.fill", tile: .purple, isOn: $store.settings.shareThemeWithWebsites)
                 SettingsCardDivider()

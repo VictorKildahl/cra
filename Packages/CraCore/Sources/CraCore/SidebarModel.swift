@@ -668,6 +668,9 @@ public struct AppSettings: Codable, Equatable {
     /// Arc: "Enable Picture in Picture when you leave a video tab". The default for every site
     /// without a choice of its own in `autoPictureInPictureSites`.
     public var autoPictureInPicture: Bool = true
+    /// GitHub #1044, not in Arc: a playing video goes into its automatic Picture in Picture on a space switch too, not
+    /// only on a tab switch (AutoPictureInPictureMoment). Off, as Arc (#703).
+    public var autoPictureInPictureOnSpaceSwitch: Bool = false
     /// The Site Control Center's Automatic Picture-In-Picture switch, per site like Arc's (#326):
     /// a site's own choice, which outlasts a change to `autoPictureInPicture`.
     public var autoPictureInPictureSites: [String: Bool] = [:]
@@ -708,6 +711,10 @@ public struct AppSettings: Codable, Equatable {
     }
     /// Dia's Tabs ▸ "Haptic feedback when reordering tabs" (tabReorderingHapticsEnabled).
     public var hapticFeedbackOnReorder: Bool = true
+    /// GitHub #1003, not in Arc: a sideways swipe over the sidebar (a trackpad's two fingers, a Magic Mouse's one) pages
+    /// between spaces and into the Library, as in Arc. Off, it scrolls nothing sideways and switches nothing; clicks,
+    /// the space bar, shortcuts and a mouse's wheel still switch spaces (LibrarySwipe.pages).
+    public var swipeBetweenSpaces: Bool = true
     /// Dia's Advanced ▸ "Warn before quitting" (shouldWarnBeforeQuitting, off by default).
     public var warnBeforeQuitting: Bool = false
     /// GitHub #231, not in Arc (Arc quits on ⌘Q): ⌘Q puts the pages away and Cra stays in the menu
@@ -1110,6 +1117,7 @@ extension AppSettings {
         ignoreCacheHosts = try c.decodeIfPresent(Set<String>.self, forKey: .ignoreCacheHosts) ?? []
         chromeEngine = try c.decodeIfPresent(Bool.self, forKey: .chromeEngine) ?? true
         autoPictureInPicture = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPicture) ?? true
+        autoPictureInPictureOnSpaceSwitch = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPictureOnSpaceSwitch) ?? false
         autoPictureInPictureSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .autoPictureInPictureSites)) ?? [:]
         let old = try decoder.container(keyedBy: LegacyKeys.self)
         let oldMaster = try old.decodeIfPresent(Bool.self, forKey: .blockAdsAndTrackers) ?? true
@@ -1151,6 +1159,7 @@ extension AppSettings {
         backgroundTabsBelowCurrent = try c.decodeIfPresent(Bool.self, forKey: .backgroundTabsBelowCurrent) ?? false
         folderPreviews = try c.decodeIfPresent(Bool.self, forKey: .folderPreviews) ?? true
         hapticFeedbackOnReorder = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnReorder) ?? true
+        swipeBetweenSpaces = try c.decodeIfPresent(Bool.self, forKey: .swipeBetweenSpaces) ?? true
         warnBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuitting) ?? false
         keepInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .keepInMenuBar) ?? false
         autoArchiveEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoArchiveEnabled) ?? true

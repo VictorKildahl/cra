@@ -41,6 +41,20 @@ struct CommandBarRelistTests {
         #expect(none.ids.isEmpty && none.selected == 0)
     }
 
+    /// "typedsite" completes to the address typed there, its history row first and what was typed below it. ↓ ↑, then
+    /// that row deleted: the completion goes with it, as listing afresh gives (Greptile on #1028). Another row leaving
+    /// keeps it, and a completion with no row behind it is none.
+    @Test func theCompletionGoesWithTheRowThatSuppliesIt() {
+        let shown = ["hist:http://typedsite.test/", "typed", "hist:http://other.test/"]
+        let rows = CommandBarRelist.rows(shown: shown, selected: 0, fresh: [], arrowed: true) { $0 == shown[0] }
+        #expect(rows.ids == ["typed", "hist:http://other.test/"] && rows.selected == 0)
+        #expect(CommandBarRelist.completion("typedsite.test", from: shown[0], listed: rows.ids) == nil)
+        let other = CommandBarRelist.rows(shown: shown, selected: 0, fresh: [], arrowed: true) { $0 == shown[2] }
+        #expect(CommandBarRelist.completion("typedsite.test", from: shown[0], listed: other.ids) == "typedsite.test")
+        #expect(CommandBarRelist.completion("typedsite.test", from: nil, listed: shown) == nil)
+        #expect(CommandBarRelist.completion(nil, from: shown[0], listed: shown) == nil)
+    }
+
     /// Before the arrows move: the answer is listed as it is, and a row the pointer selected keeps the selection
     /// wherever it went; one that isn't listed any more gives it to the top row.
     @Test func notArrowedTheNewAnswerListsAsItIs() {

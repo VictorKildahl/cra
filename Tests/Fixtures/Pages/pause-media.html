@@ -17,7 +17,24 @@
   const loop = document.getElementById('loop');
   const state = { handler: false, frame: '-' };
   addEventListener('message', e => { if (e.data && e.data.frame) state.frame = e.data.frame; });
-  if (params.has('child')) {
+  if (params.get('child') === 'shadow') {
+    const parentOrigin = new URL(document.referrer).origin;
+    let player;
+    addEventListener('message', e => {
+      if (e.source !== parent || e.origin !== parentOrigin) return;
+      if (e.data === 'play' && !player) {
+        player = loop.cloneNode();
+        player.muted = true;
+        document.getElementById('host').attachShadow({ mode: 'open' }).append(player);
+        player.onplaying = () => parent.postMessage({ frame: 'playing' }, parentOrigin);
+        player.play();
+      } else if (e.data === 'remove' && player) {
+        player.remove();
+        player.pause();
+        parent.postMessage({ frame: player.isConnected ? 'connected' : 'removed' }, parentOrigin);
+      }
+    });
+  } else if (params.has('child')) {
     const tell = () => parent.postMessage({ frame: loop.paused ? 'paused' : 'playing' }, '*');
     loop.onplay = tell;
     loop.onpause = tell;

@@ -41,4 +41,32 @@ struct PageFullscreenWindowTests {
         #expect(w.page(fullscreen: true, windowFullscreen: true, closing: false) == .stay)
         #expect(w.page(fullscreen: false, windowFullscreen: true, closing: false) == .stay)
     }
+
+    @Test func aFailedEntryTakesThePageOutOfItsFullScreen() {
+        // AppKit announced the window's entry and then failed it (a locked screen): the window stays a window, so
+        // the video that asked leaves its full screen, as in Chrome, and the window is the user's again.
+        var w = PageFullscreenWindow()
+        #expect(w.page(fullscreen: true, windowFullscreen: false, closing: false) == .enter)
+        let pageLeaves = w.windowFailedToEnterFullScreen()
+        #expect(pageLeaves, "the page doesn't stay in its full-screen form in a window")
+        #expect(!w.enteredForPage, "the user's own full screen after it is remembered for the next launch (#426)")
+        #expect(w.page(fullscreen: false, windowFullscreen: false, closing: false) == .stay)
+        // The user's own full screen afterwards, and a video in it: the window stays when the video leaves.
+        #expect(w.page(fullscreen: true, windowFullscreen: true, closing: false) == .stay)
+        #expect(w.page(fullscreen: false, windowFullscreen: true, closing: false) == .stay,
+                "the window the user made full screen stays when the video leaves")
+    }
+
+    @Test func aFailedEntryNoPageAskedForLeavesThePagesAlone() {
+        // The green button or ⌃⌘F failing: no page took the window there.
+        var user = PageFullscreenWindow()
+        let userPageLeaves = user.windowFailedToEnterFullScreen()
+        #expect(!userPageLeaves)
+        // AppKit can send windowDidExitFullScreen before windowDidFailToEnterFullScreen: the page left with the first.
+        var exited = PageFullscreenWindow()
+        _ = exited.page(fullscreen: true, windowFullscreen: false, closing: false)
+        exited.windowLeftFullScreen()
+        let exitedPageLeaves = exited.windowFailedToEnterFullScreen()
+        #expect(!exitedPageLeaves)
+    }
 }

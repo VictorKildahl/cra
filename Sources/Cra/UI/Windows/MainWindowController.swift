@@ -59,6 +59,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     private var listKnob = ListKnobGate()
     /// Whether the window is full screen for a page's own (a video's), and leaves it with the page (#636).
     private var pageFullscreenWindow = PageFullscreenWindow()
+    /// Whether the sidebar and the shell lay out for full screen, from AppKit's calls and the window's style mask.
+    private var fullscreenLayout = WindowFullscreenLayout()
     /// The tab whose page (a video) is in element fullscreen.
     private var contentFullscreenTab: UUID?
     /// Esc in a page's full screen while the page holds the keyboard (Arc: "[⎋] again to exit fullscreen").
@@ -781,7 +783,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             || live.contains(where: { browsers.runtime(for: $0) == nil && store.item($0)?.isEmptyTab == false })
             || live.contains(where: browsers.waitsForItsPane) {
             // Arc: a tab switch puts a playing video in Picture in Picture, a space switch doesn't (#703).
-            let autoPiP = AutoPictureInPictureMoment.opensOnLeaving(from: pagesShownForSpace, to: focusedSpaceID)
+            let autoPiP = AutoPictureInPictureMoment.opensOnLeaving(from: pagesShownForSpace, to: focusedSpaceID,
+                                                                    alsoOnSpaceSwitch: store.settings.autoPictureInPictureOnSpaceSwitch)
             browsers.show(live, focused: liveFocus, focus: !commandBar.isOpen, autoPictureInPicture: autoPiP)
         } else if pagesShownForSpace != focusedSpaceID {
             browsers.spaceChanged(to: focusedSpaceID)
@@ -4100,7 +4103,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if swipePages == .libraryOnly { return (0, 1) }
         return (store.spaceOrder.firstIndex(of: focusedSpaceID) ?? 0, store.spaceOrder.count)
     }
-    private var swipePages: LibrarySwipe.Pages { LibrarySwipe.pages(incognito: isIncognito, blank: isBlank) }
+    /// cra://debug?swipePages (#1003): what a sideways swipe over this window's sidebar may page through.
+    var debugSwipePages: String { "\(swipePages)" }
+
+    private var swipePages: LibrarySwipe.Pages {
+        LibrarySwipe.pages(incognito: isIncognito, blank: isBlank, swipeOff: !store.settings.swipeBetweenSpaces)
+    }
 
     /// The page an asked-for Library page is in this window: an incognito window's Library has three (#942).
     private func offeredLibraryPage(_ page: LibraryPage) -> LibraryPage { LibraryPage.shown(page, incognito: isIncognito) }
@@ -6520,6 +6528,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     func windowDidBecomeKey(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        // A transition AppKit never finished or never announced leaves the layout wrong until here.
+        updateFullscreenLayout(.becameKey)
         if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.focus(host) }
         refreshMaterialActive()
         // Cra came forward for a press on Picture in Picture's window only (#741): this window is still behind the app in
@@ -6575,11 +6585,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     // The sidebar header's toggle moves into the traffic lights' place while they are gone (Arc).
     func windowWillEnterFullScreen(_ notification: Notification) {
-        sidebarUI.windowFullscreen = true; shell.windowFullscreen = true
+        updateFullscreenLayout(.willEnter)
         (window as? CraWindow)?.fullScreenChanged()
     }
-    func windowWillExitFullScreen(_ notification: Notification) { sidebarUI.windowFullscreen = false; shell.windowFullscreen = false }
+    func windowWillExitFullScreen(_ notification: Notification) { updateFullscreenLayout(.willExit) }
     func windowDidEnterFullScreen(_ notification: Notification) {
+        updateFullscreenLayout(.didEnter)
         (window as? CraWindow)?.fullScreenChanged()
         shell.needsLayout = true
         // Remembered for the next launch (#426), unless a page's video took the window there.
@@ -6590,8 +6601,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         runAfterFullScreen()
     }
-    func windowDidFailToEnterFullScreen(_ window: NSWindow) { runAfterFullScreen() }
+    // AppKit can announce an entry and then fail it, as when the window goes back into full screen at launch (#426)
+    // behind a locked screen: the toggle and the lights go back to the window's places, and a video that took the
+    // window there leaves its full screen too, as in Chrome, rather than fill a window that stayed one.
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        updateFullscreenLayout(.didFailToEnter)
+        (self.window as? CraWindow)?.fullScreenChanged()
+        if pageFullscreenWindow.windowFailedToEnterFullScreen(), let id = contentFullscreenTab {
+            browsers.runtime(for: id)?.browser.exitFullscreen()
+        }
+        runAfterFullScreen()
+    }
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        updateFullscreenLayout(.didFailToExit)
+        (self.window as? CraWindow)?.fullScreenChanged()
+    }
     func windowDidExitFullScreen(_ notification: Notification) {
+        updateFullscreenLayout(.didExit)
         (window as? CraWindow)?.fullScreenChanged()
         // Put away into the menu bar, it leaves full screen only to order out: it comes back in it.
         if !isPutAway { store.updateWindow(windowID) { $0.fullScreen = false } }
@@ -6602,6 +6628,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         floatingSidebar?.sidebarVisibilityChanged()
         pageFullscreenWindow.windowLeftFullScreen()
         shell.needsLayout = true
+    }
+
+    /// The sidebar header's toggle, the card and the glass follow WindowFullscreenLayout, which reads the style mask
+    /// at every call but the two that start a transition.
+    private func updateFullscreenLayout(_ event: WindowFullscreenLayout.Event) {
+        fullscreenLayout.window(event, styleMaskFullscreen: window?.styleMask.contains(.fullScreen) ?? false)
+        let fullscreen = fullscreenLayout.fullscreen
+        if sidebarUI.windowFullscreen != fullscreen { sidebarUI.windowFullscreen = fullscreen }
+        if shell.windowFullscreen != fullscreen { shell.windowFullscreen = fullscreen }
     }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {

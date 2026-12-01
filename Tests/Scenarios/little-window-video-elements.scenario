@@ -1,0 +1,65 @@
+# promise: #1007
+# The destination of an open Little Window follows the video that plays in the last-used window,
+# including a player in a web component. A removed player must release that window.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"defaultLinkDestination":{"littleWindow":{}}}
+
+cra://open?url=${PAGE}?n=spare
+wait 1
+cra://action/newWindow
+wait 1
+cra://action/newSpace
+wait 1
+cra://debug?spaceCreation=type:Cinema
+cra://debug?spaceCreation=create
+expect-log space creation made "Cinema" on Default
+cra://open?url=${ORIGIN}/pause-media.html
+wait 2
+
+# The host was already in the page. Attaching its shadow root leaves the light DOM untouched,
+# and the new video's native playing and pause events stay inside that root.
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"const player = loop.cloneNode(); player.muted = true; document.getElementById('host').attachShadow({mode:'open'}).append(player); player.play().then(() => 'shadow playing=' + !player.paused)"}
+expect-log "value":"shadow playing=true"
+cra://debug?externalURL=${PAGE}?n=preview
+wait 2
+# Pick the preview before interacting with its menu in the background test copy.
+cra://debug?littleKey=0
+cra://debug?front=preview
+expect-log front preview: .*little=little0
+cra://debug?menuRows=Tabs&label=shadow-playing
+
+# Pause the component's player, then play the fixture's separate light-DOM video.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"player.pause(); 'shadow paused=' + player.paused"}
+expect-log "value":"shadow paused=true"
+cra://debug?menuRows=Tabs&label=paused
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"loop.play().then(() => report('light'))"}
+expect-log "value":"light song:- loop:playing frame:- handler:false"
+cra://debug?menuRows=Tabs&label=light-playing
+
+# The detached player's pause event cannot reach its former document.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"loop.remove(); loop.pause(); loop.isConnected + ' ' + report('removed')"}
+expect-log "value":"false removed song:- loop:paused frame:- handler:false"
+cra://debug?menuRows=Tabs&label=removed
+
+# Repeat inside a frame on a different site. Its host is already attached when the command
+# creates the root. Removing the video inside that root does not mutate the outer document.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"const child = document.createElement('iframe'); child.src = '${WEBKIT}/pause-media.html?child=shadow'; document.body.append(child); const send = command => child.contentWindow.postMessage(command, '${WEBKIT}');"}
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"send('play')"}
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"report('child-started')"}
+expect-log "value":"child-started song:- loop:paused frame:playing handler:false"
+cra://debug?menuRows=Tabs&label=child-playing
+cra://debug?cdp=Runtime.evaluate&params={"expression":"send('remove')"}
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"report('child-removed')"}
+expect-log "value":"child-removed song:- loop:paused frame:removed handler:false"
+cra://debug?menuRows=Tabs&label=child-removed
+
+expect-log menu rows shadow-playing: .*\|Open in Personal\|
+expect-log menu rows paused: .*\|Open in Cinema\|
+expect-log menu rows light-playing: .*\|Open in Personal\|
+expect-log menu rows removed: .*\|Open in Cinema\|
+expect-log menu rows child-playing: .*\|Open in Personal\|
+expect-log menu rows child-removed: .*\|Open in Cinema\|
