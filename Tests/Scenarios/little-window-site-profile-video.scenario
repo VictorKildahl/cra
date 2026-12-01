@@ -1,0 +1,38 @@
+# promise: #1007
+# A remembered site's profile has two windows on the same space. Only one is playing video.
+budget rss=1000 stalls50=30
+pace 0.5
+profile ${FIXTURES}/TwoProfiles
+seed windows.json {"siteProfiles":{"127.0.0.1":"B0000000-0000-0000-0000-000000000001"}}
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"defaultLinkDestination":{"littleWindow":{}}}
+
+cra://open?space=A0000000-0000-0000-0000-000000000002&url=${PAGE}?n=idle
+wait 1
+cra://action/newWindow
+wait 1
+cra://open?url=${ORIGIN}/pause-media.html
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"const probe = new BroadcastChannel('watching'); probe.onmessage = () => probe.postMessage(report('after')); loop.play().then(() => report('before'))"}
+expect-log "value":"before song:- loop:playing frame:- handler:false"
+
+# The site preference supplies Work while the last window is on Home.
+cra://action/newWindow
+wait 1
+cra://open?space=A0000000-0000-0000-0000-000000000001&url=${PAGE}?n=home
+wait 1
+cra://debug?browserWindows=before
+expect-log Cra browser windows before: kind=normal space=Work .*open=\S*n=idle .*active=0
+expect-log Cra browser windows before: kind=normal space=Work .*open=\S*/pause-media.html .*active=0
+expect-log Cra browser windows before: kind=normal space=Home .*open=\S*n=home .*active=1
+cra://debug?externalURL=${PAGE}?n=remembered
+wait 2
+cra://debug?littleKey=0
+cra://debug?littleShown=remembered
+expect-log little shown remembered: windows=1 space=Work profile=Work
+cra://debug?key=o,31,1048576&page=1&target=little
+wait 2
+cra://debug?browserWindows=after
+cra://debug?cdp=Runtime.evaluate&params={"awaitPromise":true,"expression":"new Promise(resolve => { const probe = new BroadcastChannel('watching'); probe.onmessage = e => { probe.close(); resolve(e.data); }; probe.postMessage('status'); })"}
+expect-log Cra browser windows after: kind=normal space=Work .*open=\S*n=remembered .*active=1
+expect-log Cra browser windows after: kind=normal space=Work .*open=\S*/pause-media.html .*active=0
+expect-log "value":"after song:- loop:playing frame:- handler:false"

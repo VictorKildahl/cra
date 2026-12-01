@@ -297,4 +297,16 @@ struct LibrarySwipeContentTests {
         #expect(LibraryPage.shown(.archive, incognito: true) == .downloads)
         #expect(LibraryPage.shown(.archive, incognito: false) == .archive)
     }
+
+    /// Settings' "Swipe between spaces" off (#1003, not in Arc): a sideways swipe over the sidebar pages nothing, in any
+    /// window, so a Magic Mouse's sideways drift can't switch spaces or profiles. On, as before and as in Arc.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1003"))
+    func swipeBetweenSpacesOffPagesNothing() {
+        #expect(LibrarySwipe.pages(incognito: false, blank: false, swipeOff: true) == .none)
+        #expect(LibrarySwipe.pages(incognito: true, blank: false, swipeOff: true) == .none)
+        #expect(LibrarySwipe.pages(incognito: false, blank: false, swipeOff: false) == .spacesAndLibrary)
+        #expect(AppSettings().swipeBetweenSpaces, "on by default, as Arc swipes")
+        let old = try! JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(old.swipeBetweenSpaces, "a settings file from before the switch swipes as it did")
+    }
 }
