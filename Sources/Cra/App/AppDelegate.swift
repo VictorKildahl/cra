@@ -1769,7 +1769,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     // The ⌘T bar, while it is open, has the keyboard; target=find sends it to the find bar's panel.
                     // target=popup: an extension's popup has the keyboard, as after a click in it (#727).
                     // target=sheet: the sheet over the window has it, as a sheet that is up does (Escape on the install sheet, #998).
+                    // target=iconPicker: the open icon picker's window, its search field having the keyboard.
                     let target = dict["target"] == "popup" ? ExtensionPopupWindow.keyboardWindow
+                        : dict["target"] == "iconPicker" ? IconPickerEscapeView.shownWindow
                         : dict["target"] == "find" ? main.debugFindPanel
                         : dict["target"] == "sheet" ? w.attachedSheet
                         : dict["target"] == "littleFind" ? littleWindows.last?.finder.debugPanel : main.openCommandPanel
@@ -3215,6 +3217,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("library more \(label): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryDownloadMore ?? "no sidebar"))
                 return
             }
+            // iconPicker=<label>: whether an icon picker is on screen (a space's, a split's, a tab's or a folder's) and
+            // what its search field shows, or "closed" (Esc closes it, IconPickerEscape).
+            if let label = dict["iconPicker"] { CraLog.note("icon picker \(label): \(IconPickerEscapeView.readout)"); return }
             // libraryShown=<label> (#649): the Library's page on screen, or "closed".
             // tabIcon=picker|emoji:<e>|symbol:<name>|none (#640): Change Icon… on the selected tab, see testTabIcon.
             if let step = dict["tabIcon"] { main.testTabIcon(step); return }

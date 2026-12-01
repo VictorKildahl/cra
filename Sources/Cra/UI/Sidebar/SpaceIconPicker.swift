@@ -63,6 +63,7 @@ struct SpaceIconPicker: View {
             }
         }
         .frame(width: 272, height: 272)
+        .background(IconPickerEscapeWatch(searchText: tab == 0 ? query : "") { query = "" })
         .onAppear {
             tab = currentImage != nil ? 2 : (currentSymbol == nil ? 0 : 1)
             searchFocused = true
@@ -124,6 +125,84 @@ struct SpaceIconPicker: View {
         guard let i = EmojiCatalog.all.firstIndex(where: { $0.emoji == emoji }) else { return nil }
         return EmojiCatalog.all[i - i % 8].emoji
     }
+}
+
+/// Esc closes the icon picker it sits in, as Arc's does (IconPickerEscape): a space's, a split's, a tab's or a folder's.
+struct IconPickerEscapeWatch: NSViewRepresentable {
+    /// What the search field shows: "" on the Icon tab and in a folder's picker, which has none.
+    var searchText = ""
+    var clearSearch: () -> Void = {}
+
+    func makeNSView(context: Context) -> IconPickerEscapeView { IconPickerEscapeView() }
+
+    func updateNSView(_ view: IconPickerEscapeView, context: Context) {
+        view.searchText = searchText
+        view.clearSearch = clearSearch
+    }
+}
+
+/// NSPopover makes its own window key only when the window it hangs from can't become key (AppKit's
+/// showRelativeToRect:ofView:preferredEdge:, read on macOS 26). A browser window can, so it stays key under the picker
+/// and Esc is that window's press: it never reached the popover's window, whose cancelOperation: is what closes a
+/// popover on Esc. While this view is in a picker's window it sees the app's key presses first, and takes an Esc pressed
+/// there or in a window the picker hangs from.
+final class IconPickerEscapeView: NSView {
+    var searchText = ""
+    var clearSearch: () -> Void = {}
+    private var monitor: Any?
+    /// Every picker made: the one whose window is on screen is open (`cra://debug?iconPicker=`).
+    private static let all = NSHashTable<IconPickerEscapeView>.weakObjects()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        Self.all.add(self)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        guard window != nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            return self.handle(event)
+        }
+    }
+
+    deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
+
+    private func handle(_ event: NSEvent) -> NSEvent? {
+        guard let picker = window, picker.isVisible, let pressedIn = event.window,
+              sequence(first: picker, next: { $0.parent }).contains(where: { $0 === pressedIn }) else { return event }
+        let hasMarkedText = (pressedIn.firstResponder as? NSTextInputClient)?.hasMarkedText() == true
+        guard let outcome = IconPickerEscape.outcome(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue,
+                                                     isRepeat: event.isARepeat, searchText: searchText,
+                                                     hasMarkedText: hasMarkedText) else { return event }
+        let place = pressedIn === picker ? "in the picker" : "in the window under it"
+        switch outcome {
+        case .close:
+            CraLog.note("icon picker escape \(place): closes it")
+            // The popover's window closes its popover (performClose:) on cancelOperation:, as a transient one does on Esc.
+            picker.cancelOperation(nil)
+        case .clearSearch:
+            CraLog.note("icon picker escape \(place): clears the search")
+            clearSearch()
+        }
+        return nil
+    }
+
+    /// `cra://debug?iconPicker=`: "shown search=<text>" while a picker is on screen, else "closed".
+    static var readout: String {
+        guard let open = all.allObjects.first(where: { $0.window?.isVisible == true }) else { return "closed" }
+        return "shown search=\(open.searchText)"
+    }
+
+    /// The open picker's window: `cra://debug?key=…&target=iconPicker` types into its search field.
+    static var shownWindow: NSWindow? { all.allObjects.lazy.compactMap(\.window).first { $0.isVisible } }
 }
 
 /// The Icon tab: Arc's 56 glyphs first, then Cra's extras, as SF Symbols (scrolls past the first
