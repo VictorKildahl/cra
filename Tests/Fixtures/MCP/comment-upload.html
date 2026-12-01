@@ -12,6 +12,14 @@
 <div contenteditable="plaintext-only" role="textbox" aria-label="Plain">Plain draft</div>
 <textarea aria-label="Autocompleted" autocomplete="email">Saved address</textarea>
 <textarea aria-label="Click-filled"></textarea>
+<!-- Replaces itself on focus, as some comment boxes do: typing goes into the replacement (#1063 review). -->
+<textarea aria-label="Swapped note">Old note</textarea>
+<script>
+document.querySelector('[aria-label="Swapped note"]').addEventListener('focus', function () {
+  const fresh = this.cloneNode(true); fresh.setAttribute('aria-label', 'Swapped note live');
+  this.replaceWith(fresh); fresh.focus();
+}, {once: true});
+</script>
 <script>
 document.querySelector('[aria-label="Click-filled"]').addEventListener('click', event => {
   if (event.isTrusted) event.target.value = "Saved address from click";

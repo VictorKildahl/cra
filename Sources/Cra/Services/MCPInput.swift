@@ -156,8 +156,9 @@ final class MCPInput {
             let pending = touched
             touched = nil
             try await click(editing: editing)
-            if let pending {
-                let after = try await inspect(editing: editing)
+            // A field the page replaced on focus can't be inspected again: no touch, and
+            // followReplacement below takes the input to its replacement.
+            if let pending, let after = try? await inspect(editing: editing) {
                 if after["value"] as? String == initial["value"] as? String,
                    !MCPFieldReadback.browserFillable(autocomplete: after["autocomplete"] as? String ?? "", autofilled: after["autofilled"] as? Bool == true) {
                     touched = pending
