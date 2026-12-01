@@ -166,7 +166,34 @@ enum TidyDownloadsServiceTests {
         try await sourceTabCloses(root)
         try await rejectedAnswers(root)
         try await storeLifetime(root)
-        print("Tidy Downloads lifecycle/filesystem/undo: 31 cases passed")
+        stalledDownloadTimeLeft()
+        print("Tidy Downloads lifecycle/filesystem/undo: 32 cases passed")
+    }
+
+    // promise: crash-download-stalled-time-left
+    /// 0.1.60 crashed in the downloads tray: a download that stopped moving got a speed of 0 at each of Chromium's
+    /// reports, the steadied speed shrank toward 0 without reaching it, and the row's time left outgrew a whole number
+    /// of seconds. Minutes of reports later its line still reads, with no time left.
+    private static func stalledDownloadTimeLeft() {
+        let history = DownloadHistory.shared
+        let id: UInt32 = 0xC0FFEE
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func report(_ received: Int64, after seconds: Double) {
+            history.report(id: id, name: "big.iso", path: "", received: received, total: 1_000_000_000, percent: 0,
+                           complete: false, cancelled: false, failed: false, now: start.addingTimeInterval(seconds))
+        }
+        report(1_000_000, after: 0)
+        report(3_000_000, after: 1)
+        func line() -> String {
+            let row = history.live.first { $0.id == id }!.row
+            return DownloadRow.subtitle(row, now: start)
+        }
+        precondition(line().hasPrefix("0.0/1.0 GB · "), "a moving download shows its time left: \(line())")
+        for i in 0..<600 { report(3_000_000, after: 1.5 + Double(i) * 0.5) }
+        precondition(line() == "0.0/1.0 GB", "a stalled download shows its sizes alone: \(line())")
+        report(3_000_000, after: 400)
+        history.report(id: id, name: "big.iso", path: "", received: 3_000_000, total: 1_000_000_000, percent: 0,
+                       complete: true, cancelled: false, failed: false, now: start.addingTimeInterval(401))
     }
 
     private static func replacementDuringEligibility(_ root: URL) async throws {

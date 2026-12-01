@@ -1,0 +1,21 @@
+# promise: crash-download-stalled-time-left
+# A download that stops receiving: ${TRICKLE} sends its first 64 KB of 10 MB and nothing after. Each of Chromium's
+# reports measured a speed of 0, the steadied speed shrank toward 0 without reaching it, and the downloads tray
+# trapped turning the time left into whole seconds once it outgrew them (0.1.60 crash reports, DownloadRow.remaining
+# from DownloadsTrayRowView.refreshAge). Minutes later Cra still runs and the row shows its sizes alone.
+home
+budget rss=600 stalls50=5
+cra://open?url=${PAGE}
+wait 2
+cra://open?url=${TRICKLE}/trickle.bin
+wait 4
+cra://debug?downloads=1
+cra://debug?downloadState=moving
+expect-log download state moving: running=true
+wait 100
+cra://debug?downloadState=stalled
+expect-log download state stalled: running=true .* rows=\["0\.1/10\.0 MB"\]
+cra://debug?download=cancel
+wait 2
+cra://debug?downloadState=cancelled
+expect-log download state cancelled: running=false

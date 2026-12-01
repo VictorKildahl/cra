@@ -21,7 +21,12 @@ public enum DownloadRow {
         case let .downloading(received, total, speed):
             guard total > 0 else { return bytes(received) }
             var s = progress(received, of: total)
-            if let speed, speed > 0, received < total { s += " · " + remaining(Double(total - received) / speed) }
+            if let speed, speed > 0, received < total {
+                // A stalled download's speed shrinks toward 0 at each report without reaching it: its time left grows
+                // without end, and past a year it is no estimate.
+                let left = Double(total - received) / speed
+                if left < longestTimeLeft { s += " · " + remaining(left) }
+            }
             return s
         // Arc 1.172's "Subtitle copy for a paused download".
         case .paused: return "Paused"
@@ -46,12 +51,16 @@ public enum DownloadRow {
     /// The time left, as Arc writes it after the sizes ("12s", and past a minute "1m 5s"), rounded up so
     /// a running download never says it has no time left. Arc's own past a minute wasn't measured.
     public static func remaining(_ seconds: Double) -> String {
-        let s = max(1, Int(seconds.rounded(.up)))
+        // Int(_:) traps on an infinite, NaN or too-large time; a stalled download's estimate was all three (0.1.60).
+        let s = seconds < longestTimeLeft ? max(1, Int(max(0, seconds).rounded(.up))) : Int(longestTimeLeft)
         if s < 60 { return "\(s)s" }
         if s < 3600 { return s % 60 == 0 ? "\(s / 60)m" : "\(s / 60)m \(s % 60)s" }
         let m = (s % 3600) / 60
         return m == 0 ? "\(s / 3600)h" : "\(s / 3600)h \(m)m"
     }
+
+    /// The longest time left a running download's line shows: a year.
+    public static let longestTimeLeft: Double = 365 * 24 * 3600
 
     /// A download's speed from its last estimate and a new sample, weighted so the time left counts down
     /// steadily instead of jumping with every report (Arc's went 12, 11, 9, 6, 5, 4, 2, 1 s at a steady 2 MB/s;

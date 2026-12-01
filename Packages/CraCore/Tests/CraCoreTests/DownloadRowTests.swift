@@ -51,6 +51,28 @@ struct DownloadRowTests {
         #expect(DownloadRow.speed(fromBytes: 0, at: now, toBytes: 2_000, at: now.addingTimeInterval(2)) == 1_000)
     }
 
+    /// 0.1.60 crashed in the downloads list: a stalled download's speed is steadied toward 0 with each report
+    /// and never reaches it, so its time left grew past any whole number of seconds, and turning it into one
+    /// trapped. A time that long is no estimate: the line shows the sizes alone, as it does with no speed.
+    @Test(.bug(id: "crash-download-stalled-time-left"))
+    func aStalledDownloadShowsNoTimeLeft() {
+        var speed: Double? = 2_000_000
+        for _ in 0..<400 { speed = DownloadRow.smoothed(speed, 0) }
+        #expect(speed! > 0)
+        #expect(DownloadRow.subtitle(.downloading(received: 3_000_000, total: 1_000_000_000, bytesPerSecond: speed), now: now) == "0.0/1.0 GB")
+        #expect(DownloadRow.subtitle(.downloading(received: 3_000_000, total: 1_000_000_000, bytesPerSecond: .leastNonzeroMagnitude), now: now) == "0.0/1.0 GB")
+        #expect(DownloadRow.subtitle(.downloading(received: 3_000_000, total: 1_000_000_000, bytesPerSecond: .nan), now: now) == "0.0/1.0 GB")
+        // A slow but real download still shows its time, however long.
+        #expect(DownloadRow.subtitle(.downloading(received: 0, total: 50_000_000_000, bytesPerSecond: 100_000), now: now) == "0.0/50.0 GB · 138h 53m")
+    }
+
+    /// The time left itself never traps, whatever it is given.
+    @Test(.bug(id: "crash-download-stalled-time-left"))
+    func timeLeftTakesAnyNumber() {
+        for seconds in [Double.infinity, -.infinity, .nan, 1e300, Double(Int.max), -5] { _ = DownloadRow.remaining(seconds) }
+        #expect(DownloadRow.remaining(-5) == "1s")
+    }
+
     /// Library ▸ Downloads names a finished file by its kind and the site it came from, as Arc's Library does
     /// ("Movie from pixabay.com" for a file served from cdn.pixabay.com), not by its age, which read
     /// "in 0 seconds" as it finished (#898).
