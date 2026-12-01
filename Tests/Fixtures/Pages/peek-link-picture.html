@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Peek link picture</title>
+<style>body{font:18px -apple-system;margin:40px;background:linear-gradient(135deg,#fde,#def)} a{font-size:32px} p{max-width:60em}</style>
+<!-- A page as busy as a real one, with the link a Peek opens from focused (Return on a link): the card grows out
+     of the link's picture when Chromium's screenshot comes back in time (GitHub #989). -->
+<p><a id="l" href="?n=peek">A link to peek at</a></p>
+<script>
+  for (let i = 0; i < 120; i++) {
+    const p = document.createElement('p');
+    p.textContent = 'Line ' + i + ' — the quick brown fox jumps over the lazy dog, with some colour ' + '🦊'.repeat(i % 5);
+    p.style.color = 'hsl(' + (i * 37 % 360) + ',60%,35%)';
+    document.body.append(p);
+  }
+  for (let i = 0; i < 40; i++) {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:absolute;left:' + (i * 131 % 90) + '%;top:' + (i * 71 % 90) + '%;width:160px;height:90px;opacity:.6;background:hsl(' + (i * 53 % 360) + ',70%,60%)';
+    document.body.append(d);
+  }
+  document.getElementById('l').focus();
+</script>

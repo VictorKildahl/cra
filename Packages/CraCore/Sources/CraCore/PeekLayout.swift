@@ -250,6 +250,14 @@ public enum PeekLayout {
         return .click(CGRect(x: x, y: y, width: w, height: h))
     }
 
+    /// What a Peek asks Chromium's Page.captureScreenshot for: the picture of the page it grows out of
+    /// and closes back into. Chromium encodes the picture on its UI thread, Cra's main thread. On a 5K
+    /// display a PNG of the page (4124 × 2660 px) held it ~110 ms and came after the card had stopped
+    /// waiting, so the card opened at ~195 ms instead of ~85 ms and without the link (GitHub #989). A
+    /// JPEG came back in ~75 ms there. No `clip`: Chromium applies one by emulating the viewport,
+    /// which lays the live page out again under the card.
+    public static let screenshotParams = #"{"format":"jpeg","quality":85,"optimizeForSpeed":true}"#
+
     /// The page script that finds the link a Peek opens from: the link under `pointer` (fractions
     /// of the view, y down; nil without one), else the focused one (Return on a link). Both are
     /// looked for inside open shadow roots, where sites built from web components keep their links

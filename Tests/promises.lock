@@ -2189,6 +2189,9 @@
 #983   Tests/Scenarios/agent-permission-refused.scenario  ab11af78cb84
 #984   Tests/Scenarios/agent-page-close-counted.scenario  fe925c2b94b9
 #985   Tests/Scenarios/agent-download-cancel-early.scenario  a07f9aaa3719
+#989   Packages/CraCore/Tests/CraCoreTests/PeekScreenshotTests.swift::aPeekAsksChromiumForAJPEGNotAPNG  a05476bbdced
+#989   Packages/CraCore/Tests/CraCoreTests/PeekScreenshotTests.swift::itTakesTheWholeViewportWithoutAClip  56d74537c34f
+#989   Tests/Scenarios/peek-large-window-picture.scenario  96a9a54827b2
 #990   Packages/CraCore/Tests/CraCoreTests/DialogPaletteTests.swift::inDarkModeTheSheetStaysAsItWas  61d9ef19743f
 #990   Packages/CraCore/Tests/CraCoreTests/DialogPaletteTests.swift::inLightModeTheSheetIsArcsLightOne  8c5903cd8ba3
 #990   Tests/DialogTests.swift::checkLightSheet  5b4fdfc2235e
