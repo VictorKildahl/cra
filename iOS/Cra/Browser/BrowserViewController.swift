@@ -698,7 +698,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let radius = sheetShows ? MobileSearchSheet.cornerRadius * min(1, max(0, sheet.openness))
             : MobileNewTabDrawer.cornerRadius(openness: bar.drawerOpenness)
         let span = MobileLoadingBar.span(width: bounds.width, cornerRadius: radius)
-        loadingLine.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: 40)
+        loadingLine.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: LoadingLineView.height)
         loadingLine.center = CGPoint(x: span.x + span.width / 2, y: top)
         loadingLine.transform = CGAffineTransform(scaleX: max(0.001, span.width / max(1, bounds.width)), y: 1)
         // Only over a page with its bar.

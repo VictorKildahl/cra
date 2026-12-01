@@ -2,68 +2,37 @@ import CraCore
 import UIKit
 
 /// The thin glowing line along the bottom bar's top edge while the page on screen loads (`MobileLoadingBar`, asked
-/// for on 1 Dec 2026): a gradient from a purple tail to a blue head in a wide, faint glow of the same colours.
+/// for on 1 Dec 2026): a gradient from a purple tail to a blue head in two glows of the same colours, a wide faint one
+/// and a tight bright one.
 final class LoadingLineView: UIView {
     private(set) var line = MobileLoadingBar()
     private let glow = UIView()
     private let gradient = CAGradientLayer()
-    /// The glow: the same gradient round the line, seen through the soft shadow of a band along it (`core`). The band
-    /// itself sits far off the mask and its shadow is offset back, so only the blur shows.
-    private let halo = CAGradientLayer()
-    private let haloMask = CALayer()
-    private let core = CALayer()
-    /// A second glow stacked on it, tight: the same gradient through the 4 pt blur of a band the line's own size
-    /// (`MobileLoadingBar.tightGlowRadius`).
-    private let tightHalo = CAGradientLayer()
-    private let tightMask = CALayer()
-    private let tightCore = CALayer()
-    /// How far the glow reaches past the line on every side, room for its blur.
-    private static let reach: CGFloat = 80
-    /// How far off the mask the band sits.
-    private static let away: CGFloat = 2000
+    private let wideGlow = Glow(radius: MobileLoadingBar.glowRadius, band: MobileLoadingBar.glowCore,
+                                opacity: MobileLoadingBar.glowOpacity)
+    private let tightGlow = Glow(radius: MobileLoadingBar.tightGlowRadius, band: MobileLoadingBar.thickness,
+                                 opacity: MobileLoadingBar.tightGlowOpacity)
+    /// The view's height: the line in its middle, the glow spilling past it, unclipped.
+    static let height: CGFloat = 40
     /// The mask that fades the finished line out from left to right: clear behind its soft edge, opaque ahead of it.
     private let sweep = CAGradientLayer()
     /// The line's colours from its tail to its head.
-    private static let colours = [0x9b4dff, 0x7d5cff, 0x5b70ff, 0x3b82ff].map { Palette.rgb($0).cgColor }
+    fileprivate static let colours = [0x9b4dff, 0x7d5cff, 0x5b70ff, 0x3b82ff].map { Palette.rgb($0).cgColor }
     /// Bumped by every change, so a finish whose fade an earlier load started can't hide a newer one.
     private var generation = 0
     /// When the line's last growth reaches its width on screen.
     private var grownAt: CFTimeInterval = 0
-    /// Bumped by every growth of the line, so a run to the full width's second half can't undo a newer one; the
-    /// update that ends a load doesn't bump it, as the run is often under way by then.
-    private var growth = 0
+    /// The run to the full width under way (`runToFull`), played a frame at a time on its own curve.
+    private var finishLink: CADisplayLink?
+    private var finishRun: (from: CGFloat, startedAt: CFTimeInterval)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
-        // Purple at the tail to blue at the head, in the line and in its glow (asked for on 1 Dec 2026: a 32 pt glow
-        // of the line's own colours).
-        for layer in [halo, tightHalo, gradient] {
-            layer.colors = Self.colours
-            layer.locations = [0, 0.35, 0.7, 1]
-            layer.startPoint = CGPoint(x: 0, y: 0.5)
-            layer.endPoint = CGPoint(x: 1, y: 0.5)
-            glow.layer.addSublayer(layer)
-        }
+        for glow in [wideGlow, tightGlow] { self.glow.layer.addSublayer(glow.halo) }
+        Self.paint(gradient)
         gradient.cornerRadius = MobileLoadingBar.thickness / 2
-        core.backgroundColor = UIColor.black.cgColor
-        core.cornerRadius = MobileLoadingBar.glowCore / 2
-        core.shadowColor = UIColor.black.cgColor
-        core.shadowOpacity = 1
-        core.shadowRadius = MobileLoadingBar.glowRadius
-        core.shadowOffset = CGSize(width: 0, height: Self.away)
-        haloMask.addSublayer(core)
-        halo.mask = haloMask
-        halo.opacity = Float(MobileLoadingBar.glowOpacity)
-        tightCore.backgroundColor = UIColor.black.cgColor
-        tightCore.cornerRadius = MobileLoadingBar.thickness / 2
-        tightCore.shadowColor = UIColor.black.cgColor
-        tightCore.shadowOpacity = 1
-        tightCore.shadowRadius = MobileLoadingBar.tightGlowRadius
-        tightCore.shadowOffset = CGSize(width: 0, height: Self.away)
-        tightMask.addSublayer(tightCore)
-        tightHalo.mask = tightMask
-        tightHalo.opacity = Float(MobileLoadingBar.tightGlowOpacity)
+        glow.layer.addSublayer(gradient)
         glow.alpha = 0
         addSubview(glow)
         sweep.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
@@ -78,6 +47,14 @@ final class LoadingLineView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    /// Purple at the tail to blue at the head, in the line and in its glows.
+    fileprivate static func paint(_ layer: CAGradientLayer) {
+        layer.colors = colours
+        layer.locations = [0, 0.35, 0.7, 1]
+        layer.startPoint = CGPoint(x: 0, y: 0.5)
+        layer.endPoint = CGPoint(x: 1, y: 0.5)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin()
@@ -85,18 +62,14 @@ final class LoadingLineView: UIView {
         sweep.frame = sweepFrame
         CATransaction.commit()
         // A finishing line already runs the full width; the others keep theirs, which animations own.
-        if line.phase != .loading { place() }
+        if line.phase != .loading, finishLink == nil { place() }
     }
 
     /// Another page comes on screen: its load is picked up as it stands, without a transition.
     func pickUp(isLoading: Bool, progress: Double) {
         line = MobileLoadingBar(isLoading: isLoading, progress: progress)
         generation += 1
-        growth += 1
-        glow.layer.removeAllAnimations()
-        gradient.removeAllAnimations()
-        halo.removeAllAnimations()
-        tightHalo.removeAllAnimations()
+        stopMoving(keepingFadeIn: false)
         stopSweep()
         place()
         glow.alpha = line.phase == .loading ? 1 : 0
@@ -112,31 +85,24 @@ final class LoadingLineView: UIView {
         switch line.phase {
         case .loading where was != .loading:
             // A new load: from nothing at the left edge, growing to its progress (asked for on 1 Dec 2026).
-            growth += 1
-            grownAt = CACurrentMediaTime() + MobileLoadingBar.grow
-            glow.layer.removeAllAnimations()
+            runs = 0
+            stopMoving(keepingFadeIn: false)
             stopSweep()
             UIView.performWithoutAnimation { place(width: 0) }
-            UIView.animate(withDuration: MobileLoadingBar.grow, delay: 0,
-                           options: [.allowUserInteraction, .curveEaseOut]) { self.place() }
-            UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-                self.glow.alpha = 1
-            }
+            grow()
+            UIView.animate(withDuration: MobileLoadingBar.appear, delay: 0,
+                           options: [.beginFromCurrentState, .allowUserInteraction]) { self.glow.alpha = 1 }
         case .loading where line.width(in: bounds.width) >= bounds.width:
             // WebKit often reports all its progress just before the load ends: the line runs to the full width now,
             // as it does when the load ends.
             runToFull()
         case .loading:
-            growth += 1
-            grownAt = CACurrentMediaTime() + MobileLoadingBar.grow
-            UIView.animate(withDuration: MobileLoadingBar.grow, delay: 0,
-                           options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) { self.place() }
+            grow()
         case .finishing:
             // The line may already be running to the full width: it fades only once that run, or this one, is over,
             // and has held the full width a moment.
-            let now = CACurrentMediaTime()
-            if line.width(in: bounds.width) != glow.frame.width { runToFull() }
-            let grown = max(0, grownAt - now)
+            runToFull()
+            let grown = max(0, grownAt - CACurrentMediaTime())
             DispatchQueue.main.asyncAfter(deadline: .now() + grown + MobileLoadingBar.fadeDelay) { [weak self] in
                 guard let self, ticket == generation else { return }
                 sweepOut(ticket)
@@ -147,40 +113,60 @@ final class LoadingLineView: UIView {
         trace()
     }
 
-    /// Runs the line to the full width: most of the way at once, then it settles across the last 30% of the width
-    /// (asked for on 1 Dec 2026), a straight rush, then an ease-out that starts at the rush's speed, so there's no jolt.
-    /// Drives the run to the full width (`runToFull`).
-    private var finishLink: CADisplayLink?
+    /// Grows the line to the page's progress, easing out.
+    private func grow() {
+        grownAt = CACurrentMediaTime() + MobileLoadingBar.grow
+        UIView.animate(withDuration: MobileLoadingBar.grow, delay: 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) { self.place() }
+    }
 
+    /// Runs the line to the full width on its own curve (`MobileLoadingBar.finishShare`), which eases in and then
+    /// settles, a frame at a time from where the line is on screen. A run under way carries on: the update that ends a
+    /// load often comes just after the one that started the run, and starting again would ease in again mid-run.
     private func runToFull() {
-        growth += 1
-        let run = growth
-        let full = bounds.width
+        guard finishLink == nil, glow.frame.width < bounds.width else { return }
         let from = glow.layer.presentation()?.frame.width ?? glow.frame.width
-        // The growth under way stops where it is, the line's and its glow's alike; a fade in carries on.
-        func stopGrowth(_ layer: CALayer) {
-            for key in layer.animationKeys() ?? [] where key != "opacity" { layer.removeAnimation(forKey: key) }
-            layer.sublayers?.forEach(stopGrowth)
-        }
-        stopGrowth(glow.layer)
-        grownAt = CACurrentMediaTime() + MobileLoadingBar.finishDuration
-        // Frame by frame on the run's own curve (`MobileLoadingBar.finishShare`): it eases in, then settles.
-        finishLink?.invalidate()
-        let startedAt = CACurrentMediaTime()
-        let link: CADisplayLink = DisplayLinkTarget { [weak self] link in
-            guard let self, run == growth else { link.invalidate(); return }
-            let time = link.targetTimestamp - startedAt
-            let share = CGFloat(MobileLoadingBar.finishShare(after: time))
-            place(width: from + (full - from) * share, duration: 0)
-            if time >= MobileLoadingBar.finishDuration { link.invalidate() }
-        }.link
+        stopMoving(keepingFadeIn: true)
+        let now = CACurrentMediaTime()
+        runs += 1
+        grownAt = now + MobileLoadingBar.finishDuration
+        finishRun = (from, now)
+        let link = CADisplayLink(target: self, selector: #selector(finishStep(_:)))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
         finishLink = link
     }
 
+    @objc private func finishStep(_ link: CADisplayLink) {
+        guard let run = finishRun else { return stopFinishRun() }
+        let time = link.targetTimestamp - run.startedAt
+        let share = CGFloat(MobileLoadingBar.finishShare(after: time))
+        place(width: run.from + (bounds.width - run.from) * share, duration: 0)
+        if time >= MobileLoadingBar.finishDuration { stopFinishRun() }
+    }
+
+    private func stopFinishRun() {
+        finishLink?.invalidate()
+        finishLink = nil
+        finishRun = nil
+    }
+
+    /// Stops the line where it is: its growth, its run to the full width and its glows' with them, and, unless
+    /// `keepingFadeIn`, its fade in or out too.
+    private func stopMoving(keepingFadeIn: Bool) {
+        stopFinishRun()
+        func stop(_ layer: CALayer) {
+            for key in layer.animationKeys() ?? [] where !(keepingFadeIn && key == "opacity") {
+                layer.removeAnimation(forKey: key)
+            }
+            layer.sublayers?.forEach(stop)
+            layer.mask.map(stop)
+        }
+        stop(glow.layer)
+    }
+
     /// The fade's mask: the view's width, and tall enough for the glow above and below it.
-    private var sweepFrame: CGRect { bounds.insetBy(dx: 0, dy: -Self.reach) }
+    private var sweepFrame: CGRect { bounds.insetBy(dx: 0, dy: -Glow.reach) }
 
     /// Fades the finished line out from its left end to its right, the mask's soft edge sweeping across it, as the
     /// whole line fades with it.
@@ -222,64 +208,80 @@ final class LoadingLineView: UIView {
         layer.mask = nil
     }
 
-    /// Sizes the line for its state, or to `width` on its way there; inside an animation block the width animates, the
-    /// gradient along `curve` for `duration`, the block's when not given.
-    private func place(width: CGFloat? = nil, curve: CAMediaTimingFunction = CAMediaTimingFunction(name: .easeOut),
-                       duration: Double? = nil) {
+    /// Sizes the line for its state, or to `width` on its way there. Inside an animation block the width animates,
+    /// its layers easing out over `duration`, the block's when not given.
+    private func place(width: CGFloat? = nil, duration: Double? = nil) {
         let width = width ?? line.width(in: bounds.width)
         glow.frame = CGRect(x: 0, y: (bounds.height - MobileLoadingBar.thickness) / 2, width: width,
                             height: MobileLoadingBar.thickness)
-        // The gradient's frame is a layer's: it follows the view's animation only when told to.
+        // The layers' frames follow the view's animation only when told to.
         let duration = duration ?? UIView.inheritedAnimationDuration
         CATransaction.begin()
         if duration > 0 {
             CATransaction.setAnimationDuration(duration)
-            CATransaction.setAnimationTimingFunction(curve)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
         } else {
             CATransaction.setDisableActions(true)
         }
         gradient.frame = glow.bounds
-        // The glow's gradient spans past the line's ends, its colours pinned to the line's own.
-        let reach = Self.reach
-        halo.frame = glow.bounds.insetBy(dx: -reach, dy: -reach)
-        let span = max(halo.bounds.width, 1)
-        halo.startPoint = CGPoint(x: reach / span, y: 0.5)
-        halo.endPoint = CGPoint(x: (reach + width) / span, y: 0.5)
-        haloMask.frame = halo.bounds
-        let band = MobileLoadingBar.glowCore
-        core.frame = CGRect(x: reach, y: (halo.bounds.height - band) / 2 - Self.away, width: width, height: band)
-        tightHalo.frame = halo.frame
-        tightHalo.startPoint = halo.startPoint
-        tightHalo.endPoint = halo.endPoint
-        tightMask.frame = tightHalo.bounds
-        let thickness = MobileLoadingBar.thickness
-        tightCore.frame = CGRect(x: reach, y: (tightHalo.bounds.height - thickness) / 2 - Self.away, width: width,
-                                 height: thickness)
+        wideGlow.place(along: glow.bounds)
+        tightGlow.place(along: glow.bounds)
         CATransaction.commit()
     }
 
     /// For `-CraTraceLoadingLine`: how far the line has been from the edge it rides while a drawer moved, at most, as
     /// its page menu opened and closed (`BrowserViewController.carryMenu`); 0 when it kept to it.
     var drift: CGFloat = 0 { didSet { trace() } }
+    /// For `-CraTraceLoadingLine`: how many runs to the full width the last load started; one, unless an update during
+    /// the run started it again from where it was.
+    private var runs = 0
 
-    /// For `-CraTraceLoadingLine`: the line's state and width, and its drift when it had any.
+    /// For `-CraTraceLoadingLine`: the line's state and width, its drift when it had any, and its runs when a load had
+    /// more than one.
     private func trace() {
         guard isAccessibilityElement else { return }
         let drifted = drift > 0.5 ? " drift \(Int(drift.rounded()))" : ""
-        accessibilityValue = "\(line.phase) \(Int(line.width(in: bounds.width).rounded()))" + drifted
+        let restarted = runs > 1 ? " runs \(runs)" : ""
+        accessibilityValue = "\(line.phase) \(Int(line.width(in: bounds.width).rounded()))" + drifted + restarted
     }
 }
 
-/// A display link calling a closure each frame, holding it rather than the view, which would keep the view alive.
-private final class DisplayLinkTarget: NSObject {
-    private let tick: (CADisplayLink) -> Void
-    private(set) var link: CADisplayLink!
+/// One of the line's glows: its gradient, seen through the soft shadow of a band along the line. The band itself sits
+/// far off the mask and its shadow is offset back, so only the blur shows.
+private struct Glow {
+    let halo = CAGradientLayer()
+    private let mask = CALayer()
+    private let band = CALayer()
+    private let bandHeight: CGFloat
 
-    init(_ tick: @escaping (CADisplayLink) -> Void) {
-        self.tick = tick
-        super.init()
-        link = CADisplayLink(target: self, selector: #selector(step(_:)))
+    /// How far a glow reaches past the line on every side, room for its blur.
+    static let reach: CGFloat = 80
+    /// How far off the mask the band sits.
+    private static let away: CGFloat = 2000
+
+    init(radius: CGFloat, band height: CGFloat, opacity: Double) {
+        bandHeight = height
+        LoadingLineView.paint(halo)
+        band.backgroundColor = UIColor.black.cgColor
+        band.cornerRadius = height / 2
+        band.shadowColor = UIColor.black.cgColor
+        band.shadowOpacity = 1
+        band.shadowRadius = radius
+        band.shadowOffset = CGSize(width: 0, height: Self.away)
+        mask.addSublayer(band)
+        halo.mask = mask
+        halo.opacity = Float(opacity)
     }
 
-    @objc private func step(_ link: CADisplayLink) { tick(link) }
+    /// Round the line at `line`: its gradient spans past the line's ends, its colours pinned to the line's own.
+    func place(along line: CGRect) {
+        let reach = Self.reach
+        halo.frame = line.insetBy(dx: -reach, dy: -reach)
+        let span = max(halo.bounds.width, 1)
+        halo.startPoint = CGPoint(x: reach / span, y: 0.5)
+        halo.endPoint = CGPoint(x: (reach + line.width) / span, y: 0.5)
+        mask.frame = halo.bounds
+        band.frame = CGRect(x: reach, y: (halo.bounds.height - bandHeight) / 2 - Self.away, width: line.width,
+                            height: bandHeight)
+    }
 }

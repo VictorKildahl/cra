@@ -5,7 +5,8 @@ final class LoadingLineTests: BrowserTestCase {
     private var base: String { ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765" }
 
     /// A page that takes four seconds to answer: the line is on the bar's top edge, at least 20 pt long and blue, until
-    /// the page has loaded; then it runs out and fades, and is gone.
+    /// the page has loaded; then it runs out once and fades, and is gone. The trace says `runs 2` when the update that
+    /// ends a load started the run to the full width again mid-way, easing in a second time.
     func testALoadingPageShowsTheLineOnTheBarUntilItHasLoaded() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTraceLoadingLine", "YES"])
         waitForPage("First")

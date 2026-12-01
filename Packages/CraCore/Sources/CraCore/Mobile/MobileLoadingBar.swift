@@ -2,9 +2,9 @@ import CoreGraphics
 import Foundation
 
 /// The thin glowing line along the bottom bar's top edge while the page on screen loads (asked for
-/// on 1 Dec 2026). It grows from nothing as a load starts, with the page's
-/// progress, never back. When the load is over it runs to the full width, holds it a moment,
-/// and fades out from left to right as the whole line fades.
+/// on 1 Dec 2026). It grows from nothing as a load starts, with the page's progress, never back.
+/// When the load is over it runs to the full width, holds it a moment, and fades out from left to
+/// right as the whole line fades.
 public struct MobileLoadingBar: Equatable, Sendable {
     public enum Phase: Equatable, Sendable {
         /// Nothing loading: not on screen.
@@ -33,7 +33,8 @@ public struct MobileLoadingBar: Equatable, Sendable {
     /// 0.4 once the tight glow was stacked on it), and the tight one (`tightGlowRadius`).
     public static let glowOpacity: Double = 0.4
     public static let tightGlowOpacity: Double = 0.99
-    /// How long the line takes to follow the page's progress.
+    /// How long the line takes to fade in as a load starts, and to follow the page's progress.
+    public static let appear: Double = 0.15
     public static let grow: Double = 0.25
     /// How the line runs to the full width once the load is over (asked for on 1 Dec 2026): in one
     /// curve whose speed builds up over `finishEaseIn` rather than starting flat out, then falls away
@@ -105,7 +106,7 @@ public struct MobileLoadingBar: Equatable, Sendable {
         switch phase {
         case .hidden: 0
         case .finishing: width
-        case .loading: min(width, max(0, width * CGFloat(progress)))
+        case .loading: width * CGFloat(progress)
         }
     }
 
