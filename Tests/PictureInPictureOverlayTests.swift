@@ -336,6 +336,8 @@ enum PictureInPictureOverlayTests {
             expect(e?.type == type, "queued \(type.rawValue): got \(e.map { "\($0.type.rawValue)" } ?? "nothing")")
             expect(e?.windowNumber == window.windowNumber, "for the window: \(e?.windowNumber ?? -1) vs \(window.windowNumber)")
             expect(e?.pressure == pressure, "pressure \(pressure): \(e?.pressure ?? -1)")
+            // The press is known as a test's, so #1015's rule never takes it for the click that brought Cra forward.
+            expect(e.map(TestGesture.posted) == (type == .leftMouseDown), "posted here: \(e.map(TestGesture.posted) ?? false)")
         }
     }
 

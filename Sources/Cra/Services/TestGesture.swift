@@ -32,9 +32,27 @@ enum TestGesture {
                 guard let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count,
                                                  pressure: pressure) else { return }
-                NSApp.postEvent(e, atStart: false)
+                post(e)
             }
         }
+    }
+
+    /// The times of the presses posted here (the last few), so a click a test made is never taken for the one that
+    /// brought Cra forward: AppKit activates a background copy on the posted press, after its timestamp, which #1015's
+    /// rule reads as a click from behind another app, and the sidebar row ignored it (every scenario's plain click on a
+    /// row since 010a5712b).
+    private static var postedPresses: [TimeInterval] = []
+
+    /// Whether `event` is a press posted here, not the pointer's.
+    /// Within a microsecond: the queue hands the event back on the window server's nanosecond clock.
+    static func posted(_ event: NSEvent) -> Bool { postedPresses.contains { abs($0 - event.timestamp) < 1e-6 } }
+
+    private static func post(_ e: NSEvent) {
+        if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type) {
+            postedPresses.append(e.timestamp)
+            if postedPresses.count > 16 { postedPresses.removeFirst() }
+        }
+        NSApp.postEvent(e, atStart: false)
     }
 
     /// One left-button event at a point of the window, through the app's event queue: a press held
@@ -43,7 +61,7 @@ enum TestGesture {
         guard let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                                          pressure: type == .leftMouseDown ? 1 : 0) else { return }
-        NSApp.postEvent(e, atStart: false)
+        post(e)
     }
 
     /// A left-button press at a point of the window, moved by `delta` in `steps` drags and released
@@ -61,7 +79,7 @@ enum TestGesture {
             guard let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                                              pressure: pressure) else { return }
-            NSApp.postEvent(e, atStart: false)
+            post(e)
         }
     }
 
@@ -81,7 +99,7 @@ enum TestGesture {
                 let hit = target?.contentView?.superview?.hitTest(e.locationInWindow).map { String(describing: Swift.type(of: $0)) } ?? "nothing"
                 CraLog.note("middle click event: window \(e.windowNumber) (asked \(window.windowNumber)) at \(Int(e.locationInWindow.x)),\(Int(e.locationInWindow.y)) (asked \(Int(point.x)),\(Int(point.y))) button \(e.buttonNumber), hits \(hit); screen point \(Int(cg.location.x)),\(Int(cg.location.y))")
             }
-            NSApp.postEvent(e, atStart: false)
+            post(e)
         }
     }
 

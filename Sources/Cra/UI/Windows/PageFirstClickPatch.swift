@@ -14,9 +14,11 @@ enum PageFirstClickPatch {
     /// Whether `event`, a click a view of Cra's was handed, is the one that brought Cra forward from behind another app
     /// (PageFirstClick, #1015). A view that doesn't take the first mouse only gets that click once macOS has made Cra
     /// active, so it is the click made no later than that moment. A click handed over while Cra isn't active (a test's,
-    /// posted to a copy kept in the background) is left alone.
+    /// posted to a copy kept in the background) is left alone, and so is one a test posted (`TestGesture.posted`), which
+    /// AppKit activates a background copy for after the click's timestamp.
     static func broughtCraForward(_ event: NSEvent) -> Bool {
-        NSApp.isActive && PageFirstClick.broughtCraForward(craIsActive: true, clickedAt: event.timestamp, activatedAt: activatedAt)
+        !TestGesture.posted(event)
+            && NSApp.isActive && PageFirstClick.broughtCraForward(craIsActive: true, clickedAt: event.timestamp, activatedAt: activatedAt)
     }
 
     static func install() {
