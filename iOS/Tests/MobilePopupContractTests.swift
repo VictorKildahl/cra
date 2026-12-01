@@ -90,7 +90,7 @@ final class PopupOwner: WebPageDelegate {
         let popup = store.openPopup(configuration: WKWebViewConfiguration(), request: request, from: source)!
         check(store.selected?.id == popup.tabID && store.selected?.isIncognito == false,
               "a popup inherits its actual source, not a different selected private tab")
-        check(!store.tabs.contains { $0.id == selectedPrivate.id }, "leaving an unrelated private tab closes it")
+        check(store.tabs.contains { $0.id == selectedPrivate.id }, "an unrelated private tab left stays open until it is closed")
         check(store.existingPage(popup.tabID) === popup && popup.opener === source,
               "the returned popup and its source remain the store's live pages")
         store.close(popup.tabID)
@@ -102,7 +102,8 @@ final class PopupOwner: WebPageDelegate {
         check(store.selected?.isIncognito == true, "a private source creates a private popup")
         check(store.tabs.contains { $0.id == privateTab.id }, "a private popup keeps its opener available")
         let grandchild = store.openPopup(configuration: WKWebViewConfiguration(), request: request, from: child)!
-        check(store.tabs.filter(\.isIncognito).count == 3, "nested private popups keep their live opener chain")
+        check([privateTab.id, child.tabID, grandchild.tabID].allSatisfy { id in store.tabs.contains { $0.id == id } },
+              "nested private popups keep their live opener chain")
         store.saveNow()
         let restored = TabStore(directory: directory)
         check(restored.tabs.allSatisfy { !$0.isIncognito } && restored.archived.allSatisfy { !$0.isIncognito },
@@ -121,15 +122,16 @@ final class PopupOwner: WebPageDelegate {
         let nextPage = store.page(for: nextPrivate)
         _ = store.openPopup(configuration: WKWebViewConfiguration(), request: request, from: nextPage)
         store.walk(to: sourceTab.id)
-        check(store.tabs.allSatisfy { !$0.isIncognito }, "leaving the live chain removes every private popup and opener")
-        check(store.existingPage(nextPrivate.id) == nil, "private opener storage is released after leaving the chain")
-        check(store.archived.allSatisfy { !$0.isIncognito }, "private relationship cleanup never archives secret tabs")
+        check(store.tabs.contains { $0.id == nextPrivate.id } && store.existingPage(nextPrivate.id) != nil,
+              "a private chain left stays open, its pages live, as nothing of it can be made again from disk")
+        check(store.archived.allSatisfy { !$0.isIncognito }, "leaving private tabs never archives them")
         let archivedSource = store.open(url: "https://secret.example/archive", incognito: true)
         let archivedPage = store.page(for: archivedSource)
         let archivedChild = store.openPopup(configuration: WKWebViewConfiguration(), request: request, from: archivedPage)!
         store.archive(archivedSource.id)
         store.archive(archivedChild.tabID)
-        check(store.tabs.allSatisfy { !$0.isIncognito } && store.archived.allSatisfy { !$0.isIncognito },
+        let gone: Set<UUID> = [archivedSource.id, archivedChild.tabID]
+        check(!store.tabs.contains { gone.contains($0.id) } && store.archived.allSatisfy { !$0.isIncognito },
               "explicitly archiving a private opener and its popup leaves neither recoverable")
         check(store.existingPage(archivedSource.id) == nil && store.existingPage(archivedChild.tabID) == nil,
               "private archive removes both live-page store entries")

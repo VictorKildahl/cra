@@ -56,8 +56,8 @@ final class TabStore {
         changed()
     }
 
-    /// "Open in Background Tab": a tab at the end of the row, not shown. An incognito one waits
-    /// unseen while the private session goes on (`MobileTabsDocument.addInBackground`).
+    /// "Open in Background Tab": a tab at the end of the row, not shown, an incognito one too
+    /// (`MobileTabsDocument.addInBackground`).
     func addInBackground(url: String, incognito: Bool) -> MobileTab {
         let tab = MobileTab(url: url, lastActive: now(), isIncognito: incognito)
         document.addInBackground(tab)
