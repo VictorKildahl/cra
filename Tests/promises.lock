@@ -2311,6 +2311,7 @@
 #1049  Packages/CraCore/Tests/CraCoreTests/CommandBarShadowTests.swift::matchesArcBesideBelowAndAbove  ef2bdf970261
 #1049  Packages/CraCore/Tests/CraCoreTests/CommandBarShadowTests.swift::theRoomAroundTheBarHoldsTheWholeShadow  fcd52f53685d
 #1049  Tests/Scenarios/command-bar-shadow.scenario  0fa3dd06a158
+#1052  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aSpaceSwitchFollowsTheSettingAndATabSwitchAlwaysOpensIt  06a960b6e7c3
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
