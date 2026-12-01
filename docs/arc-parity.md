@@ -161,6 +161,13 @@ again when either moves, the sidebar player's corners too (`TabSize`, scenarios 
 number of spaces and keeps the space icons, unlike Arc's single-space mode (`SpaceHeaderVisibility`, scenario
 space-header-off).
 
+Cra's own, not in Arc, which has no extension side panel (after Dia 1.59, measured on a 2x capture 1 Dec 2026):
+Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name above its page", off by default. The panel's header
+leaves its card for the window's colour: 40 pt tall from the top of the pages, the extension's 16 pt icon 12 pt in, its
+name 16 pt after it in 13 pt regular, a 15 pt ✕ centred 19 pt from the edge at 55 % of the ink; the card under it holds
+only the page, with a page card's round, shadow and 10 pt gap (`ExtensionSidePanelLook`, scenario
+extension-side-panel-look). Off, the header stays inside the card as in Chrome.
+
 ## 5. Animations and styling
 
 - Command bar (⌘T / File ▸ New Tab…), 7 Nov 2026, 57 fps region recordings of both apps: Arc's bar is
