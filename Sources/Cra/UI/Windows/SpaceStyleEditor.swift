@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Arc 1.171's theme editor (SpaceStyleEditor), which Edit Theme Color… opens beside the
-/// sidebar and the Edit Space sheet shows inline. Measured from 2x captures of an offline Arc
+/// sidebar and the New Space sheet shows inline. Measured from 2x captures of an offline Arc
 /// (1 Nov): a 355 × 503 pt card, the window behind it darkened by ~58%; a 340 pt dotted colour pad
 /// with Auto / Light / Dark on top and − / + (none to three colours; none is Arc's colourless
 /// theme, SpaceThemeVariants.colourless) at the bottom; nine swatches
@@ -17,7 +17,8 @@ struct SpaceStyleEditor: View {
     @State private var pad: PadState
     let onChange: (SpaceTheme) -> Void
     /// In its own panel over the window the card is see-through, over a blur of the page behind it that the panel
-    /// puts under it (ThemeEditorCard, #942); inline in the Edit Space sheet it is the theme alone.
+    /// puts under it (ThemeEditorCard, #942); inline in the New Space sheet or beside Create a Space it is the theme
+    /// alone.
     let blursBehind: Bool
     /// Told whether the card is light, as it opens and as the sun and moon change it, for the blur under it.
     var onLightCard: (Bool) -> Void = { _ in }

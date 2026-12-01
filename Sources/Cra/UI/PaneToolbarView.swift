@@ -228,10 +228,11 @@ final class PaneToolbarView: NSView {
             }
         }
         // Arc's toolbar colour (ToolbarColor): the page's report, else the tab's last colour, else
-        // white (MainWindowController.toolbarColors uses the same rule for the card behind the bar).
+        // the page canvas while websites are dark (#1024, a deviation), else white
+        // (MainWindowController.toolbarColors uses the same rule for the card behind the bar).
         // The tab's own colour counts until its page is live: retarget builds this before it is.
         let onCard = m.kind == .normal || m.kind == .developer
-        let cardHex = ToolbarColor.hex(reported: nav.themeColor, remembered: item?.tab?.themeColor)
+        let cardHex = ToolbarColor.hex(reported: nav.themeColor, remembered: item?.tab?.themeColor, canvas: ToolbarSampler.canvasHex)
         let light = ToolbarColor.isLight(hex: cardHex)
         // The hover shows on the bar it's on: dark on a light bar, where white didn't show (#694).
         let hover = ToolbarColor.hover(light: onCard ? light : !palette.isDark)

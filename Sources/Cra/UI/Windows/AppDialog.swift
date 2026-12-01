@@ -18,6 +18,10 @@ final class AppDialog {
     /// instead of 38.5, tighter rows, and Arc's own dark checkbox instead of the system one.
     let older: Bool
     var inset: CGFloat { older ? 48.5 : 38.5 }
+    /// Space above the content, and above the text field. Arc's Rename Space… dialog sits its title and field lower
+    /// than its other sheets (SpaceRenameDialog).
+    let top: CGFloat
+    let inputSpacing: CGFloat
     var input: String?
     let placeholder: String
     let requiresInput: Bool
@@ -33,7 +37,7 @@ final class AppDialog {
     init(title: String, message: String = "", actions: [DialogAction] = [DialogAction("OK")],
          input: String? = nil, placeholder: String = "", requiresInput: Bool = false, suppressionTitle: String? = nil,
          icon: Icon = .mark, width: CGFloat = 450, buttonSpacing: CGFloat = 38, buttonOutset: CGFloat = 10.5,
-         older: Bool = false) {
+         older: Bool = false, top: CGFloat? = nil, inputSpacing: CGFloat = 18) {
         self.title = title
         self.message = message
         self.actions = DialogActions(actions)
@@ -42,6 +46,8 @@ final class AppDialog {
         self.buttonSpacing = buttonSpacing
         self.buttonOutset = buttonOutset
         self.older = older
+        self.top = top ?? (older ? 44 : 38.5)
+        self.inputSpacing = inputSpacing
         self.input = input
         self.placeholder = placeholder
         self.requiresInput = requiresInput
@@ -116,6 +122,13 @@ final class AppDialog {
     }
     var isShowing: Bool { presentedWindow != nil }
 
+    /// For scenarios: the title, the field's text, and whether the field has the keys with all of its text selected.
+    var debugField: String {
+        let editor = presentedWindow?.firstResponder as? NSTextView
+        let all = editor.map { $0.selectedRange() == NSRange(location: 0, length: ($0.string as NSString).length) } ?? false
+        return "\(title) input=\(input ?? "-") selected=\(all ? "all" : "none")"
+    }
+
     func present(over parent: NSWindow, completion: @escaping (NSApplication.ModalResponse) -> Void) {
         guard parent.attachedSheet == nil else {
             completion(.abort)
@@ -187,7 +200,7 @@ private struct AppDialogView: View {
                 .frame(height: 37)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color(dialog.palette.fieldFill)))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(dialog.palette.fieldEdge), lineWidth: 1))
-                .padding(.top, 18)
+                .padding(.top, dialog.inputSpacing)
             }
             // Arc's extra choice ("Quit, and don’t ask again") sits at the card's left edge, the rest at its right.
             HStack(spacing: 7) {
@@ -200,7 +213,7 @@ private struct AppDialogView: View {
             .padding(.top, dialog.buttonSpacing)
         }
         .padding(.horizontal, dialog.inset)
-        .padding(.top, dialog.older ? 44 : 38.5)
+        .padding(.top, dialog.top)
         .padding(.bottom, 28)
         .frame(width: dialog.width)
         .fixedSize(horizontal: false, vertical: true)

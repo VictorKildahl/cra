@@ -1,0 +1,70 @@
+# promise: #999
+# Settings ▸ Links ▸ "Group links you ⌘-click" from a pinned tab and a favorite (brady-sewall on #999, after Dia 1.58.2),
+# with real ⌘-clicks on the engine: the pinned tab or favorite stays where it is and stays in front. Its first link opens
+# loose at the top of Today, the second makes "Group N" in that tab's place with both, the third goes to the group's end.
+# The decision is CraCore's (LinkGroupFolderTests), the store's in StoreTests' pinnedLinkGroupsGather; this checks that
+# the engine's ⌘-click reaches them.
+budget rss=1200 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": true, "groupCommandClickedLinks": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+expect-log n=other HTTP
+cra://open?url=${PAGE}?n=pin
+expect-log n=pin HTTP
+wait 1
+cra://action/pinTab
+wait 1
+cra://debug?todayOrder=pinned
+expect-log today order pinned: \S+n=other$
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed l1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l1 HTTP
+wait 1
+cra://debug?todayOrder=one
+expect-log today order one: \S+n=l1 \| \S+n=other$
+cra://debug?selectedTab=still
+expect-log selected tab still: \S+n=pin$
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed l2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l2"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l2 HTTP
+wait 1
+cra://debug?todayOrder=two
+expect-log today order two: Group 1\{\S+n=l1 , \S+n=l2\} \| \S+n=other$
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l3',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:11;background:pink',document.body.append(a),'placed l3'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l3"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l3 HTTP
+wait 1
+cra://debug?todayOrder=three
+expect-log today order three: Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| \S+n=other$
+cra://debug?selectedTab=pinnedStill
+expect-log selected tab pinnedStill: \S+n=pin$
+
+# A favorite's links make a group of their own.
+cra://open?url=${PAGE}?n=fav
+expect-log n=fav HTTP
+wait 1
+cra://action/favoriteTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=f1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed f1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed f1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=f1 HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=f2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed f2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed f2"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=f2 HTTP
+wait 1
+cra://debug?todayOrder=favorite
+expect-log today order favorite: Group 2\{\S+n=f1 , \S+n=f2\} \| Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| \S+n=other$
+cra://debug?selectedTab=favoriteStill
+expect-log selected tab favoriteStill: \S+n=fav$

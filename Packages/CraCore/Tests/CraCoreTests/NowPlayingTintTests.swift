@@ -9,7 +9,7 @@ import Testing
         #expect(AppSettings().nowPlayingTint == .arc)
         let s = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(s.nowPlayingTint == .arc)
-        #expect(UsageStats.unreportedSettings.contains("nowPlayingTint"))
+        #expect(UsageStats.reportedSettings.contains("nowPlayingTint"))
     }
 
     /// Saved and read back; a value from a newer Cra loads Arc's instead of failing the file.

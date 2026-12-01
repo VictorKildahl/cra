@@ -1204,6 +1204,20 @@ Duplicate pressed over AX, StorableSidebar.json read after each.
   puts them back (ToggleRowClick). Export … into Folder deletes the space afterwards
   (`completeDeleteSpace`, "Space turned into folder"). Delete alert: "Delete your <name> Space?" / "This will
   archive all the tabs and folders inside it."
+- [O] Arc 1.176.0, 2x captures, 30 Nov 2026: a right-click under the sidebar's rows (the TEST space, header
+  shown, many spaces) opens the same menu, row for row. Its Rename Space… opens a dialog over the dimmed window
+  instead of the header's field: `Rename “TEST”`, no icon and no message, the name selected in the field, Cancel
+  `ESC` and a blue Rename `↩`. The card is 450 × 221 pt; the title's caps start 59 pt down, the field (375 ×
+  36.5 pt) 99.5 pt down, the buttons (109 and 108.5 pt wide, 8 pt apart, ending 27 pt from the card's right
+  edge) 21.5 pt under the field, and 27.5 pt of card is left under them. Change Space Icon… opens the icon
+  popover at the header's icon, Edit Theme Color… the floating editor, Manage Spaces… the Library's Spaces page.
+  Not captured: Rename Space… from the header's own menu in 1.176, and Arc's menu while the header is hidden.
+  Cra (SpaceMenu, SpaceRenameDialog): the list's menu is the header's; Rename Space… there, from the top bar, the
+  dock, the Library and Spaces ▸ Rename Space opens that dialog; the header's own menu renames in place.
+- [O] Arc 1.176.0, 30 Nov 2026: a card's ••• on the Library's Spaces page opens the same menu without Manage
+  Spaces… and its separator: … Share Space…, Export “TEST” into Folder ▸ | Delete Space.
+  Cra (SpaceMenuLayout, origin `.library`): the cards leave it out too; the header's, the list's, the top bar's
+  and the dock's menus keep it.
 - [O] Change Space Icon…: an NSPopover (298 × 298 window, 272 pt content) under the icon, arrow up: Emoji | Icon
   segmented (105 × 23) and a trash button; a 254 × 27 search field; an 8-wide grid on a 31 pt pitch opening on
   the current emoji's row, the current emoji on a 27.5 pt tile; a hairline and 8 category glyphs. The Icon tab
@@ -1280,7 +1294,7 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
 ### One space (Arc 1.171, static)
 - [O strings] Defaults key `showSpaceHeaderOnSingleUnnamedSpaces` (+ `…DidChange` action); the space context
   menu has "Show Space Header" / "Hide Space Header" ("Menu item to toggle space header visibility").
-  Cra: Hide Space Header on the header's menu with one space, Show Space Header on the list's menu, and
+  Cra: Hide Space Header on the space menu with one space, Show Space Header in its place while hidden, and
   Settings ▸ Tabs ▸ "Show the space header with only one space"; hidden also drops the dock's lone icon.
 - [O] One-space Arc, run live 31 Oct without risking sync: `CFFIXED_USER_HOME=<fake home>` with a trimmed
   StorableSidebar.json (one untitled space, nothing pinned) plus the Storable{AuthState,FeatureFlags,
@@ -4005,11 +4019,11 @@ properties {URL:…}`) on a local server that answers after 40 s; window capture
   turn isn't one fixed angle in HSB, OKLCH or Lab, so Cra keeps Arc's values (SpaceColorPresets.brandPairs).
 - Cra: SpaceColorPresets (CraCore) holds the colours and pages; a pair is the colour and its complement
   (SpaceColorWheel.complement). One colour is saved as Arc's one-dot `single` theme (SpaceTheme.solid, on the side
-  the colour suits); two or three as before. The Edit Space sheet shows the same card as Edit Theme Color…, and
-  the list's right-click menu starts with Change Space Icon…, Rename Space…, Edit Theme Color… like the header's.
-  Both preview every change without writing it (SidebarStore.previewTheme). Edit Theme Color… writes it when it
-  closes (Escape, a click elsewhere, the app deactivating), as Arc does; the sheet writes it on Save and puts the
-  stored theme back on Cancel.
+  the colour suits); two or three as before. The Edit Space sheet showed the same card as Edit Theme Color…, and
+  the list's right-click menu started with Change Space Icon…, Rename Space…, Edit Theme Color… like the header's
+  (since 30 Nov 2026 it is the header's menu, and only a new space in an incognito or Blank Window has the sheet).
+  Edit Theme Color… previews every change without writing it (SidebarStore.previewTheme) and writes it when it
+  closes (Escape, a click elsewhere, the app deactivating), as Arc does.
 
 ## The theme editor's two wheels (Arc 1.174, 20 Nov 2026, issue #632, offline Arc)
 - [O strings] The saved theme's `wheel` is `analogous` or `complimentary` (Arc's spelling), next to `baseColors`

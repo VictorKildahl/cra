@@ -6,11 +6,10 @@ enum SpaceProfileChoice: Hashable {
     case new
 }
 
-/// Create or edit a space: name, icon, profile and, beside them, Arc's theme editor (the same
-/// card Edit Theme Color… opens: pad, presets, intensity, grain, Auto / Light / Dark). An existing
-/// space shows each change at once (`onPreview`); Cancel puts its theme back, Save writes it.
+/// A new space in a window with no spaces of its own (incognito, Blank): name, icon, profile and, beside them,
+/// Arc's theme editor (the same card Edit Theme Color… opens: pad, presets, intensity, grain, Auto / Light /
+/// Dark). Other windows make a space on Arc's Create a Space page, and edit one from its menu.
 struct SpaceEditorView: View {
-    let existing: Space?
     let profiles: [BrowserProfile]
     /// The Default profile's name (#666).
     let defaultProfileName: String
@@ -20,7 +19,6 @@ struct SpaceEditorView: View {
     /// Title, icon, theme, profile, a new profile's name, and the search engine's keyword (nil: default).
     let onSave: (String, SpaceIcon, SpaceTheme, SpaceProfileChoice, String, String?) -> Void
     let onCancel: () -> Void
-    let onPreview: (SpaceTheme) -> Void
 
     @State private var title: String
     /// Saved as it is: an untouched symbol or empty icon stays what it was (#205).
@@ -35,35 +33,26 @@ struct SpaceEditorView: View {
     private static let emojis = ["🌱", "💼", "🏠", "🎨", "🧪", "📚", "🎮", "🎵", "🛒", "✈️", "💡", "🔥", "🌊", "🍕", "🐦", "🧑‍💻",
                                  "📈", "🧠", "❤️", "⭐️", "🌙", "☕️", "🏃", "📷", "🎬", "🧩", "🪴", "🏔️", "🛠️", "💰", "📝", "🎯"]
 
-    /// `initialProfile` is a new space's starting profile (Arc: the focused space's).
-    init(existing: Space?, profiles: [BrowserProfile], defaultProfileName: String = ProfileNames.defaultName, initialProfile: UUID? = nil,
+    /// `initialProfile` is the space's starting profile (Arc: the focused space's).
+    init(profiles: [BrowserProfile], defaultProfileName: String = ProfileNames.defaultName, initialProfile: UUID? = nil,
          searchEngines: [ChromiumSearchEngine] = [], defaultEngineName: String = "Google",
-         onSave: @escaping (String, SpaceIcon, SpaceTheme, SpaceProfileChoice, String, String?) -> Void, onCancel: @escaping () -> Void,
-         onPreview: @escaping (SpaceTheme) -> Void = { _ in }) {
-        self.existing = existing
+         onSave: @escaping (String, SpaceIcon, SpaceTheme, SpaceProfileChoice, String, String?) -> Void, onCancel: @escaping () -> Void) {
         self.profiles = profiles
         self.defaultProfileName = defaultProfileName
         self.defaultEngineName = defaultEngineName
-        // An engine no longer listed (removed on the settings page) still shows as the space's.
-        let own = existing?.searchEngine ?? ""
-        var engines = searchEngines
-        if !own.isEmpty, !engines.contains(where: { $0.keyword.lowercased() == own.lowercased() }) {
-            engines.append(ChromiumSearchEngine(name: own, keyword: own, url: ""))
-        }
-        self.searchEngines = engines
-        _searchEngine = State(initialValue: engines.first { $0.keyword.lowercased() == own.lowercased() }?.keyword ?? "")
-        _profile = State(initialValue: .existing(existing == nil ? initialProfile : existing?.profileID))
+        self.searchEngines = searchEngines
+        _searchEngine = State(initialValue: "")
+        _profile = State(initialValue: .existing(initialProfile))
         self.onSave = onSave
         self.onCancel = onCancel
-        self.onPreview = onPreview
-        _title = State(initialValue: existing?.title ?? "")
-        _icon = State(initialValue: existing?.icon ?? .newSpace)
-        _theme = State(initialValue: existing?.theme ?? SpaceColorPresets.newSpaceTheme())
+        _title = State(initialValue: "")
+        _icon = State(initialValue: .newSpace)
+        _theme = State(initialValue: SpaceColorPresets.newSpaceTheme())
     }
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(existing == nil ? "New Space" : "Edit Space").font(.system(size: 16, weight: .semibold))
+            Text("New Space").font(.system(size: 16, weight: .semibold))
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 12) {
                     preview
@@ -85,19 +74,16 @@ struct SpaceEditorView: View {
                     Spacer(minLength: 0)
                 }
                 .frame(width: 260)
-                SpaceStyleEditor(theme: theme) { t in
-                    theme = t
-                    onPreview(t)
-                }
+                SpaceStyleEditor(theme: theme) { theme = $0 }
             }
             HStack {
                 Button("Cancel") { onCancel() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(existing == nil ? "Create Space" : "Save") {
+                Button("Create Space") {
                     onSave(title.isEmpty ? "Space" : title, icon, theme, profile, trimmedProfileName, searchEngine.isEmpty ? nil : searchEngine)
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled((title.trimmingCharacters(in: .whitespaces).isEmpty && existing == nil) || (profile == .new && trimmedProfileName.isEmpty))
+                .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || (profile == .new && trimmedProfileName.isEmpty))
             }
         }
         .padding(20)
@@ -164,8 +150,7 @@ struct SpaceEditorView: View {
 
     private var trimmedProfileName: String { newProfileName.trimmingCharacters(in: .whitespaces) }
 
-    /// Arc's copy: "Profiles make your Spaces truly separate…" and, when an existing space
-    /// changes profile, "Each Profile has different browser data…".
+    /// Arc's copy: "Profiles make your Spaces truly separate…", or for a new profile "This Space will start fresh…".
     private var profileSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 6) {
@@ -201,9 +186,6 @@ struct SpaceEditorView: View {
     }
 
     private var profileNote: String {
-        if let existing, profile != .existing(existing.profileID) {
-            return "Each Profile has different browser data, so you might get logged out of some websites or need to re-install extensions. Open tabs in this space reload."
-        }
         if profile == .new {
             return "This Space will start fresh in your brand new Profile, signed out of every website."
         }

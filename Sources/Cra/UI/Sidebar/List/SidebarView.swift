@@ -967,9 +967,7 @@ final class SidebarTopBarView: NSView {
     override func menu(for event: NSEvent) -> NSMenu? { spaceMenu() }
 
     func spaceMenu() -> NSMenu? {
-        let id = store.focusedSpaceID(window: ui.windowID)
-        let ui = self.ui
-        return SpaceMenu.make(spaceID: id, store: store, ui: ui, actions: actions, anchor: self) { ui.renamingSpaceID = id }
+        SpaceMenu.make(spaceID: store.focusedSpaceID(window: ui.windowID), store: store, ui: ui, actions: actions, anchor: self)
     }
 
     /// For scenarios: the rows of the bar's menu and of the URL field's (#942).
@@ -1813,10 +1811,7 @@ final class SpaceDockView: NSView {
     /// Change Space Icon… points its popover down at that icon.
     override func menu(for event: NSEvent) -> NSMenu? {
         guard !creating, let i = index(at: point(event)), let cell = cells[order[i]] else { return nil }
-        let id = order[i], ui = self.ui
-        return SpaceMenu.make(spaceID: id, store: store, ui: ui, actions: actions, anchor: cell, from: .dock) {
-            ui.renamingSpaceID = id
-        }
+        return SpaceMenu.make(spaceID: order[i], store: store, ui: ui, actions: actions, anchor: cell, from: .dock)
     }
 }
 

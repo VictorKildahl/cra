@@ -71,7 +71,9 @@ public enum MobileSearchMotion {
     public static let accessoryEnterScale: CGFloat = 0.4
     public static let accessoryFade: TimeInterval = 0.15
 
-    /// The incognito word and the bar's black tint fading out together as the drawer closes.
+    /// The incognito word and the bar's black tint fading out together as the drawer closes; the
+    /// black and the drawer's field and text also fade in and out over it as incognito is toggled
+    /// (asked for on 30 Nov 2026; before, all but the black switched at once).
     public static let incognitoCloseFade: TimeInterval = 0.2
 
     /// The open field's hairline edge: there only in the last 2 % of the field's opening, so it goes

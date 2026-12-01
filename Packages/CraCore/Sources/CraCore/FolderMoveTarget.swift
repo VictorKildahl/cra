@@ -24,6 +24,16 @@ public struct FolderMoveTarget: Equatable, Sendable {
     /// Arc's row: "Pin to JYSK / Blandet / Release".
     public var title: String { "Pin to " + path.joined(separator: " / ") }
 
+    /// How deep the folder sits in its space's pinned section: 0 at the top, 1 inside a folder, and so on.
+    public var depth: Int { max(0, path.count - 2) }
+
+    /// The tab's right-click menu ▸ Move to Folder (discussion #987, Victor's call, 1 Dec 2026; Arc's tab menu only had
+    /// Move to for spaces, Zen's has this): the folders of the tab's own space, each nested one right after its parent,
+    /// shown indented by `depth` under its own name.
+    public static func menu(in space: Space, children: (UUID) -> [SidebarItem]) -> [FolderMoveTarget] {
+        all(in: [space], children: children)
+    }
+
     /// Every folder under each space's pinned section, in sidebar order (a folder before the ones inside it), with its
     /// path. `children` is the sidebar's children of an item.
     public static func all(in spaces: [Space], children: (UUID) -> [SidebarItem]) -> [FolderMoveTarget] {

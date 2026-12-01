@@ -36,6 +36,23 @@ extension MainWindowController {
         popover.show(relativeTo: rect, of: content, preferredEdge: content.isFlipped ? .maxY : .minY)
     }
 
+    /// Rename Space… from the list's empty part, the top bar, the dock, the Library and the menu bar: Arc 1.176.0's
+    /// dialog (SpaceRenameDialog), the name selected in its field. The header's own menu renames in place.
+    func showRenameSpaceDialog(space: Space) {
+        guard let window, let current = store.space(space.id) else { return }
+        let store = self.store, id = space.id
+        // Arc's card, measured on the 2x capture: 450 pt wide, title caps 59 pt down, the field at 99.5 pt, the
+        // buttons 21.5 pt under it.
+        let dialog = AppDialog(title: SpaceRenameDialog.title(current.title), actions: SpaceRenameDialog.actions,
+                               input: current.title, requiresInput: true, icon: .none, buttonSpacing: 21.5, top: 54.5, inputSpacing: 24)
+        dialog.present(over: window) { response in
+            guard response == .alertFirstButtonReturn, var s = store.space(id),
+                  let name = SpaceRenameDialog.newName(dialog.input ?? "", current: s.title) else { return }
+            s.rename(to: name)
+            store.updateSpace(s)
+        }
+    }
+
     /// Edit Theme Color…: Arc's editor in a panel against the sidebar's edge at the window's top.
     /// Every change shows in the space at once but is written only when the editor closes, as in
     /// Arc (offline Arc 1.171: StorableSidebar.json changed on Escape, not on the swatch press).

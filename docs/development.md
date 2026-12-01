@@ -375,7 +375,10 @@ it is an AXMenu child of the app: each item's `AXMenuItemCmdChar`, `AXMenuItemCm
 and `AXMenuItemMarkChar` give its shortcut and checkmark, and AXCancel closes it (a posted
 Esc doesn't). The first menu after a launch can close before AX sees it, so open it again.
 `cra://debug?spaceMenu=<label>` logs the rows of the open space's header menu without showing
-it (`&window=incognito` for the newest incognito window's).
+it (`&window=incognito` for the newest incognito window's), and `cra://debug?listMenu=<label>` those of
+the menu a right-click under its rows opens (`&run=<row>` picks one). `cra://debug?dialogField=<label>`
+logs the open dialog's title, field text and selection; `answerDialog=<button>&input=<text>` types into
+its field before pressing the button.
 
 The sidebar's tab list and space pager are AppKit (`UI/Sidebar/List`): rows are plain
 layer-backed views rebuilt from the store when it changes, a swipe moves the pager's layers

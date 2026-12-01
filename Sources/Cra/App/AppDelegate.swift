@@ -1753,9 +1753,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // showSpaceHeader=on|off: Settings ▸ Tabs ▸ "Space header" switched. spaceHeader=<label>: "space header <label>:
             // header=shown|hidden icons=<n>", the shown list's header and the dock's space icons.
             if let v = dict["showSpaceHeader"] { store.settings.showSpaceHeader = v == "on"; return }
-            // renameSpaceFromDock=1: Rename Space… on the focused space icon's menu, as SpaceDockView's menu asks for it.
+            // renameSpaceFromDock=1: Rename Space… on the focused space icon's menu, as SpaceDockView's menu asks for it:
+            // Arc's dialog, also with the header hidden (dialogField= reads it).
             if dict["renameSpaceFromDock"] != nil {
-                main.sidebarUI.renamingSpaceID = store.focusedSpaceID(window: main.sidebarUI.windowID)
+                main.sidebarActions.renameSpace(store.focusedSpace(window: main.sidebarUI.windowID))
                 return
             }
             if let label = dict["spaceHeader"] {
@@ -1879,6 +1880,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let t = dict["boostType"] { BoostEditorController.shared.debugType(t); return }
             // boostAdvanced=1|0 (dark=1: in Dark Mode): the editor's Advanced color controls popover (#478).
             if let a = dict["boostAdvanced"] { BoostEditorController.shared.debugAdvanced(a == "1", dark: dict["dark"] == "1"); return }
+            // boostDrag=x,y: the editor dragged from x,y in it, then closed and opened again (#1045).
+            if let g = dict["boostDrag"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2 {
+                BoostEditorController.shared.debugDrag(x: g[0], y: g[1]); return
+            }
             // boostFonts=1: how far each font cell's "Aa" sits from the cell's middle (#478).
             if dict["boostFonts"] != nil { BoostFontCell.debugMeasure(); return }
             // capturePick=x,y (deeper=1: ⌥ held): what Capture's click would take there (#451).
@@ -4233,6 +4238,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 // tick=1: its checkbox ticked first ("Always allow", "Never show me this again", #785).
                 if dict["tick"] == "1" { dialog.isSuppressed = true }
+                // input=<text>: typed into its field first, in place of what it held (Rename Space…).
+                if let text = dict["input"] { dialog.input = text }
                 let copied = MainWindowController.probeClipboard { dialog.select(index) }
                 CraLog.note("dialog \(dialog.title) answered \(button): \(copied)")
                 return
@@ -4252,6 +4259,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // showing that page, without the command bar's keys (#412).
             if let url = dict["incognitoWindow"] {
                 openLink(url, in: .incognito, space: nil, fromIncognito: false)
+                return
+            }
+            // dialogField=<label>: the open dialog's title, its field's text and whether all of it is selected (Rename Space…).
+            if let label = dict["dialogField"] {
+                guard let dialog = AppDialog.presented, dialog.isShowing else { CraLog.note("dialog field \(label): no dialog"); return }
+                CraLog.note("dialog field \(label): \(dialog.debugField)")
+                return
+            }
+            // listMenu=<label>[&run=<row>]: the open space's menu from its list's empty part, see testListMenu.
+            if let label = dict["listMenu"] {
+                main.testListMenu(label: label, run: dict["run"])
                 return
             }
             // spaceMenu=<label>[&window=incognito]: the open space's header menu in the window in use,
@@ -4563,7 +4581,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "closeSplitPane", "separateFromSplit", "flipSplitOrientation", "expandSplitPane":
             return store.selectedTabID.flatMap { store.splitContaining($0) } != nil
         case "addSplitView": return store.selectedTabID != nil
-        case "editSpace", "deleteSpace", "nextSpace", "previousSpace", "manageSpaces", "changeProfile": return !main.isStandalone
+        case "editTheme", "renameSpace", "deleteSpace", "nextSpace", "previousSpace", "manageSpaces", "changeProfile": return !main.isStandalone
         // A Blank Window has no favorites or pinned section to put a tab in (Arc).
         case "favoriteTab", "newFolder", "resetTab": return !main.isBlank
         case let id? where LiveFolderPluginStore.shared.entry(forCommand: id) != nil: return !main.isStandalone
@@ -5071,7 +5089,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard !main.isIncognito,
                   let doc = store.settings.newDocumentApp(profileID: store.profileID(space: main.focusedSpaceID)) else { break }
             _ = store.createTab(url: doc.url, select: true, window: main.windowID)
-        case "editSpace": if !main.isStandalone { main.showSpaceEditor(space: store.focusedSpace) }
+        // From the menu bar or the command bar the theme editor grows from its middle, not from where the click was.
+        case "editTheme": if !main.isStandalone { main.showSpaceStyleEditor(space: store.focusedSpace, click: nil) }
+        case "renameSpace": if !main.isStandalone { main.showRenameSpaceDialog(space: store.focusedSpace) }
         case "changeProfile": if !main.isStandalone { main.showChangeProfileDialog(forSpace: store.focusedSpace.id) }
         case "deleteSpace": if !main.isStandalone { confirmDeleteSpace(store.focusedSpace) }
         case "manageSpaces": if !main.isStandalone { main.showManageSpaces() }

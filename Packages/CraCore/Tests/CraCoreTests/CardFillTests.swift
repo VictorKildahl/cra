@@ -60,6 +60,6 @@ struct CardFillTests {
     @Test func roundedCornersIsOffByDefault() throws {
         #expect(!AppSettings().edgeToEdgeRoundedCorners)
         #expect(!(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))).edgeToEdgeRoundedCorners)
-        #expect(UsageStats.unreportedSettings.contains("edgeToEdgeRoundedCorners"))
+        #expect(UsageStats.reportedSettings.contains("edgeToEdgeRoundedCorners"))
     }
 }
