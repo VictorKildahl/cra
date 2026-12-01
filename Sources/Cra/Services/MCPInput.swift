@@ -151,7 +151,19 @@ final class MCPInput {
         if name == "page_press", clicked, initial["editable"] as? Bool != true {
             throw Failure(message: "An unfocused non-editable target would be activated by clicking. Use page_press without a target for current focus, or focus it explicitly first.")
         }
-        if clicked { try await click(editing: editing) }
+        if clicked {
+            // Clicking can make Chromium fill a saved value before any agent keystrokes.
+            let pending = touched
+            touched = nil
+            try await click(editing: editing)
+            if let pending {
+                let after = try await inspect(editing: editing)
+                if after["value"] as? String == initial["value"] as? String,
+                   !MCPFieldReadback.browserFillable(autocomplete: after["autocomplete"] as? String ?? "", autofilled: after["autofilled"] as? Bool == true) {
+                    touched = pending
+                }
+            }
+        }
         if editing, clicked, try await followReplacement() {
             retargeted = true
             touched = nil

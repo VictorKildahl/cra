@@ -8,10 +8,14 @@
 <input type="email" aria-label="Email" autocomplete="email">
 <input aria-label="Username" value="saved-user">
 <input aria-label="Login" autocomplete="off" value="saved-login">
-<div contenteditable="true" aria-label="Rich"><p>Existing rich draft</p></div>
-<div contenteditable="plaintext-only" aria-label="Plain">Plain draft</div>
+<div contenteditable="true" role="textbox" aria-label="Rich"><p>Existing rich draft</p></div>
+<div contenteditable="plaintext-only" role="textbox" aria-label="Plain">Plain draft</div>
 <textarea aria-label="Autocompleted" autocomplete="email">Saved address</textarea>
+<textarea aria-label="Click-filled"></textarea>
 <script>
+document.querySelector('[aria-label="Click-filled"]').addEventListener('click', event => {
+  if (event.isTrusted) event.target.value = "Saved address from click";
+});
 document.querySelector('#attach').addEventListener('change', event => {
   if (!event.isTrusted) return;
   const comment = document.querySelector('textarea');
