@@ -1792,6 +1792,38 @@ final class IncognitoTests: BrowserTestCase {
         XCTAssertFalse(app.buttons["archive-row-Secret"].exists)
         keep("archive-empty")
     }
+
+    /// An incognito tab is kept in memory only: its page's picture, its site's icon, its place in its page and the
+    /// site's cookies, storage and caches never reach the disk, while it is open or as the app goes to the background, when
+    /// every other tab's place and the tab list are written down. The private site is `localhost`, which nothing else
+    /// in the test opens, so any file naming it, or the tab's id, is the private tab's.
+    func testAnIncognitoTabWritesNothingToDisk() {
+        let base = ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765"
+        let site = base.replacingOccurrences(of: "127.0.0.1", with: "localhost")
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTracePrivateDisk", "YES"])
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.buttons["search-incognito"].tap()
+        waitForValue("On", of: app.buttons["search-incognito"])
+        field.typeText(site + "/private-traces\n")
+        waitForPage("Private Traces")
+        // Its site's icon fetched, its page's picture taken as the row opens.
+        app.buttons["bar-tabs"].tap()
+        let trace = app.descendants(matching: .any)["private-disk-trace"]
+        let kept = NSPredicate { _, _ in (trace.value as? String ?? "").hasPrefix("in memory: icon picture;") }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: kept, evaluatedWith: nil)], timeout: 10), .completed,
+                       "its icon and picture in memory: \(trace.value ?? "")")
+        XCTAssertTrue((trace.value as? String ?? "").hasSuffix("on disk: none"), "\(trace.value ?? "")")
+        // The app goes to the background: every page's place and the tab list are written down, the private one's not.
+        app.buttons["tab-card-0"].tap()
+        waitForPage("First")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        waitForPage("First")
+        XCTAssertTrue((trace.value as? String ?? "").hasSuffix("on disk: none"), "\(trace.value ?? "")")
+    }
 }
 
 final class SpacesTests: BrowserTestCase {
