@@ -1925,8 +1925,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("today clear \(label): " + SpaceListView.debugTodayClear(ui: main.sidebarUI))
                 return
             }
-            // todayClearLook=<label>[&hover=1|0]: "today clear look <label>: arrow=0|1 ink=tertiary|primary tip=<text> keys=<keys>
-            // arrowInk=tertiary|primary", the shown space's ↓ Clear as drawn, the pointer put on it or off it first.
+            // todayClearLook=<label>[&hover=1|0]: "today clear look <label>: arrow=0|1 ink=rest|primary tip=<text> keys=<keys>
+            // arrowInk=rest|primary", the shown space's ↓ Clear as drawn, the pointer put on it or off it first.
             if let label = dict["todayClearLook"] {
                 let look = SpaceListView.debugTodayClearLook(ui: main.sidebarUI, hover: dict["hover"].map { $0 == "1" })
                 CraLog.note("today clear look \(label): " + look)

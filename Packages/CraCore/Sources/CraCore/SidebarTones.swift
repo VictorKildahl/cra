@@ -32,4 +32,11 @@ public enum SidebarTones {
     public static func pillHover(dark: Bool) -> Tone {
         Tone(white: dark, alpha: dark ? 0.145 : 0.09)
     }
+
+    /// ↓ Clear on the line above Today at rest, its arrow and its word. Arc 1.176.0: about white 0.29 over a dark space's
+    /// sidebar (a screen recording, 30 Nov 2026); white 0.31 over a dark Library ▸ Spaces card and about black 0.38
+    /// over a light one (a capture, 1 Dec 2026). Cra had the palette's tertiary text, white 0.38 over a dark space.
+    public static func todayClear(dark: Bool) -> Tone {
+        Tone(white: dark, alpha: dark ? 0.30 : 0.38)
+    }
 }

@@ -1760,7 +1760,8 @@ A screen recording of Arc 1.176.0 beside Cra, 54 frames read one by one, and the
   30 Nov 2026, not the recording).
 - [O capture] Library ▸ Spaces (a capture of Arc 1.176.0, 1 Dec 2026): every card whose Today has tabs shows "↓ Clear"
   at the right end of its line at once, not only the card under the pointer. By hand: it shows wherever the pointer is,
-  and the pointer on Clear itself turns its word and arrow white; no capture of that.
+  and the pointer on Clear itself turns its word and arrow white; no capture of that. At rest the arrow and the word are
+  one grey: #686573 over a dark card's #272436 (white 0.31), and about black 0.38 over a light card.
 - [U] Not measured: the pointer over the page of the same window (the recording leaves the sidebar into another
   window).
 - [O capture] The same capture of Library ▸ Spaces: a card with many Today tabs shows "↓ Clear" alone on its line, no
@@ -1768,8 +1769,9 @@ A screen recording of Arc 1.176.0 beside Cra, 54 frames read one by one, and the
 - Cra: the sidebar's tracking area (SidebarView, the one that brings out the URL field's buttons, #942) sets
   SidebarUIState.pointerInSidebar, and the line above Today in that window follows it (TodayClear.buttonShown). A
   Spaces card's line shows Clear whenever its Today has tabs. The arrow is SF Symbol arrow.down at 10 pt semibold; the
-  button is the palette's tertiary text at rest and its primary text under the pointer, and its tip is "Clear Today
-  tabs" with Clear Today's keys (⇧⌘K unless rebound).
+  button is white 0.30 at rest over a dark space and black 0.38 over a light one (SidebarTones.todayClear), the
+  palette's primary text under the pointer, and its tip is "Clear Today tabs" with Clear Today's keys (⇧⌘K unless
+  rebound).
 
 ### Pressing a sidebar row (Arc 1.172.1, 11 Nov 2026, static: method lists and disassembly)
 

@@ -42,6 +42,11 @@ struct SidebarColors: Equatable {
         let t = SidebarTones.sectionTitle(dark: isDark)
         return (t.white ? NSColor.white : NSColor.black).withAlphaComponent(t.alpha)
     }
+    /// ↓ Clear above Today at rest (SidebarTones.todayClear): dimmer than the tertiary text over a dark space, as Arc's.
+    var todayClear: NSColor {
+        let t = SidebarTones.todayClear(dark: isDark)
+        return (t.white ? NSColor.white : NSColor.black).withAlphaComponent(t.alpha)
+    }
     /// A one-colour favicon or GitHub's mark on the sidebar.
     var monoGlyph: NSColor { isDark ? NSColor.white.withAlphaComponent(0.92) : NSColor.black.withAlphaComponent(0.85) }
 }
@@ -2942,8 +2947,8 @@ final class DividerRowView: SidebarRowView {
     }
 
     /// Arc's SidebarClearButton, "↓ Clear": dim until the pointer is on it, then as bright as a tab's name (Arc 1.176, a
-    /// screen recording of 30 Nov 2026: about white 0.29 over a dark space at rest, nearly white under the pointer). Its
-    /// tip carries Clear Today's keys, as Arc's does.
+    /// screen recording of 30 Nov 2026: about white 0.29 over a dark space at rest, nearly white under the pointer; the
+    /// rest tone is SidebarColors.todayClear). Its tip carries Clear Today's keys, as Arc's does.
     private final class ClearButton: NSView {
         /// Arc's arrow is 0.9 of the "C"'s height across and 1.2 of it high, centred on the capitals; SF Symbol
         /// arrow.down at 10 pt semibold comes to 0.85 and 1.14, in a 10 × 12 pt image whose ink ends 8.1 pt in.
@@ -3027,7 +3032,7 @@ final class DividerRowView: SidebarRowView {
         }
 
         private func tint() {
-            let c = hovering ? colors.textPrimary : colors.textTertiary
+            let c = hovering ? colors.textPrimary : colors.todayClear
             label.textColor = c
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -3038,9 +3043,9 @@ final class DividerRowView: SidebarRowView {
         /// Scenarios (cra://debug?todayClearLook=): what the button draws, with the pointer put on it or off it first.
         func debugLook(hover: Bool?) -> String {
             if let hover { hovering = hover }
-            let ink = label.textColor == colors.textPrimary ? "primary" : label.textColor == colors.textTertiary ? "tertiary" : "other"
+            let ink = label.textColor == colors.textPrimary ? "primary" : label.textColor == colors.todayClear ? "rest" : "other"
             let a = arrow.backgroundColor
-            let arrowInk = a == colors.textPrimary.cgColor ? "primary" : a == colors.textTertiary.cgColor ? "tertiary" : "other"
+            let arrowInk = a == colors.textPrimary.cgColor ? "primary" : a == colors.todayClear.cgColor ? "rest" : "other"
             return "arrow=\(arrowMask.contents == nil ? 0 : 1) ink=\(ink) tip=\(tip?.text ?? "none") keys=\(tip?.keys.joined() ?? "")"
                 + " arrowInk=\(arrowInk)"
         }

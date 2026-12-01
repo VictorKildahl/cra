@@ -15,9 +15,9 @@ expect-log today clear away: sidebar=hidden
 cra://debug?sidebarHover=1
 cra://debug?todayClear=in
 expect-log today clear in: sidebar=shown
-# Arc's "↓ Clear": an arrow before the word, dim until the pointer is on it, and Clear Today's keys in its tip.
+# Arc's "↓ Clear": an arrow before the word, Arc's grey until the pointer is on it, and Clear Today's keys in its tip.
 cra://debug?todayClearLook=rest&hover=0
-expect-log today clear look rest: arrow=1 ink=tertiary tip=Clear Today tabs keys=⇧⌘K arrowInk=tertiary$
+expect-log today clear look rest: arrow=1 ink=rest tip=Clear Today tabs keys=⇧⌘K arrowInk=rest$
 cra://debug?todayClearLook=on&hover=1
 expect-log today clear look on: arrow=1 ink=primary tip=Clear Today tabs keys=⇧⌘K arrowInk=primary$
 cra://debug?sidebarHover=0
