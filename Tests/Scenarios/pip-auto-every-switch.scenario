@@ -1,0 +1,58 @@
+# Automatic Picture in Picture on every tab switch, not only the first (#1061): a video playing aloud goes into
+# Picture in Picture each time its tab is left and back into the page each time it is shown again. On 0.1.61 YouTube
+# stayed on "Playing in picture-in-picture" with a black player after a few switches: its window was up, but Cra had
+# never heard it open, so coming back skipped taking the video out. What made Cra miss it wasn't reproduced (a plain
+# video and YouTube both pass six switches, by tab and by the window's Back to Tab); on the third return here Cra is
+# put in that state (cra://debug?pipForget=1), and the video still comes home, then the next switches work as before.
+# promise: #1061
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+
+cra://open?url=file://${FIXTURES}/Pages/video.html?n=video
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(window.went=0,window.came=0,v.addEventListener('enterpictureinpicture',()=>went++),v.addEventListener('leavepictureinpicture',()=>came++),v.muted=false,v.volume=1,'unmuted'))(document.getElementById('v'))","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+# The unmute's own activation runs out after five seconds.
+wait 6
+cra://open?url=${PAGE}?n=away
+wait 3
+cra://debug?selectTab=n=video
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'back1:'+went+'/'+came+':'+(document.pictureInPictureElement?'pip':'page')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"back1:1/1:page"
+cra://debug?selectTab=n=away
+wait 3
+cra://debug?selectTab=n=video
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'back2:'+went+'/'+came+':'+(document.pictureInPictureElement?'pip':'page')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"back2:2/2:page"
+cra://debug?selectTab=n=away
+wait 3
+cra://debug?pipForget=1
+expect-log forgets its Picture in Picture window
+cra://debug?selectTab=n=video
+wait 2
+expect-log takes its video back from a Picture in Picture window Cra never heard open
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'back3:'+went+'/'+came+':'+(document.pictureInPictureElement?'pip':'page')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"back3:3/3:page"
+cra://debug?selectTab=n=away
+wait 3
+cra://debug?selectTab=n=video
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'back4:'+went+'/'+came+':'+(document.pictureInPictureElement?'pip':'page')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"back4:4/4:page"
+cra://debug?selectTab=n=away
+wait 3
+cra://debug?selectTab=n=video
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'back5:'+went+'/'+came+':'+(document.pictureInPictureElement?'pip':'page')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"back5:5/5:page"
+cra://debug?selectTab=n=away
+wait 3
+cra://debug?selectTab=n=video
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'back6:'+went+'/'+came+':'+(document.pictureInPictureElement?'pip':'page')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"back6:6/6:page"

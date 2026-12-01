@@ -38,6 +38,9 @@ final class TabRuntime {
     /// auto Picture in Picture); coming back brings the video home.
     var autoPictureInPicture = false
     var pendingAutoPictureInPicture = false
+    /// Cra asked the page for its video in Picture in Picture when the tab was left. Coming back
+    /// takes the video out of Picture in Picture even if Cra never heard the window open (#1061).
+    var askedPictureInPictureOnLeave = false
     /// When Cra last ran the page's own `enterpictureinpicture` handler on leaving the tab (a
     /// Google Meet call opens its Document Picture in Picture window); coming back closes it.
     var sessionPictureInPictureAt: Date?
@@ -1305,7 +1308,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 if rt.isAudible || rt.browser.isCapturingMedia, !PageEngines.isInOwnFullscreen(rt.browser) {
                     leaveTab(id, video: rt.isAudible)
                 }
-            } else if rt.autoPictureInPicture || rt.pendingAutoPictureInPicture || rt.sessionPictureInPictureAt != nil {
+            } else if rt.autoPictureInPicture || rt.pendingAutoPictureInPicture || rt.askedPictureInPictureOnLeave
+                        || rt.sessionPictureInPictureAt != nil {
                 returnToTab(rt)
             }
         }
@@ -1347,12 +1351,65 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// window whenever the tab it came from is in front again, however it was
     /// opened (observed on 1.168: the window went away the moment its source
     /// window became key).
+    ///
+    /// A video Cra asked for on leaving comes out even when Cra never heard its window open (#1061: after
+    /// a few switches YouTube stayed on "Playing in picture-in-picture" with a black player, its window up
+    /// and no "enters Picture in Picture" logged). The page is asked what it has in Picture in Picture,
+    /// and cra.log says when that was a window Cra didn't know about.
     private func returnToTab(_ rt: TabRuntime) {
         rt.pendingAutoPictureInPicture = false
-        if rt.browser.isInPictureInPicture { rt.browser.exitPictureInPicture() }
+        let asked = rt.askedPictureInPictureOnLeave
+        rt.askedPictureInPictureOnLeave = false
+        if rt.browser.isInPictureInPicture {
+            rt.browser.exitPictureInPicture()
+        } else if asked {
+            takeBackUnheardPictureInPicture(rt)
+        }
         if let asked = rt.sessionPictureInPictureAt {
             rt.sessionPictureInPictureAt = nil
             closeAutomaticPictureInPicture(rt, again: clock.now.timeIntervalSince(asked) < 2)
+        }
+    }
+
+    /// The page's own answer, for a tab Cra asked for its video on leaving but never heard enter Picture
+    /// in Picture: the main frame says whether it has a video there (and lets it go), and every frame
+    /// gets the exit, which does nothing in a frame without one. Only while the tab is still in front:
+    /// out of sight again, the video belongs in its window.
+    private func takeBackUnheardPictureInPicture(_ rt: TabRuntime) {
+        let js = "(function(){if(!document.pictureInPictureElement)return 'none';document.exitPictureInPicture().catch(function(){});return 'out';})()"
+        let inFront = { [weak self, weak rt] () -> Bool in
+            MainActor.assumeIsolated {
+                guard let self, let rt else { return false }
+                return self.runtimes[rt.tabID] === rt && self.visibleTabIDs.contains(rt.tabID) && !self.windowCovered
+                    && !rt.browser.isInPictureInPicture
+            }
+        }
+        // After the switch that brought the tab back: it is in front once `show` has finished.
+        DispatchQueue.main.async { [weak rt] in
+            guard let rt else { return }
+            rt.browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.evaluateParams(js, userGesture: false),
+                                ifCurrent: inFront) { [weak self, weak rt] result, _ in
+                DispatchQueue.main.async {
+                    guard let self, let rt, inFront() else { return }
+                    if Self.stringResult(result) == "out" {
+                        self.log(rt.tabID, "takes its video back from a Picture in Picture window Cra never heard open")
+                    }
+                    rt.browser.exitPictureInPicture()
+                }
+            }
+        }
+    }
+
+    /// `cra://debug?pipForget=1`: Cra forgets this window's Picture in Picture videos as if it never heard
+    /// them open, while the windows stay up (the state #1061 was left in): the engine's flag, the
+    /// automatic mark and the floating window's controls.
+    func debugForgetPictureInPicture() {
+        for (id, rt) in runtimes where rt.browser.isInPictureInPicture && !(rt.browser is WebKitBrowser) {
+            (rt.browser as AnyObject as? NSObject)?.setValue(false, forKey: "isInPictureInPicture")
+            rt.autoPictureInPicture = false
+            nowPlaying?.pictureInPicture.remove(id)
+            PictureInPictureChrome.shared.videoLeft()
+            log(id, "forgets its Picture in Picture window (debug)")
         }
     }
 
@@ -1667,8 +1724,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// `PictureInPictureRequest`'s: Netflix's player sets it, and on a WebKit page the video is taken
     /// all the same. An ask that opens nothing says why in the log.
     private func requestPictureInPicture(_ id: UUID, automatic: Bool) {
-        guard let browser = runtimes[id]?.browser else { return }
+        guard let rt = runtimes[id] else { return }
+        let browser = rt.browser
         let webKit = browser is WebKitBrowser
+        if automatic, !webKit { rt.askedPictureInPictureOnLeave = true }
         func evaluate(_ request: Bool, then: @escaping (String?) -> Void) {
             let script = PictureInPictureRequest.script(engine: webKit ? .webKit : .chromium, automatic: automatic, request: request)
             let params: [String: Any] = ["expression": script, "returnByValue": true, "awaitPromise": true, "userGesture": request]
