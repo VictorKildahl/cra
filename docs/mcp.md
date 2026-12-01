@@ -129,7 +129,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `tab_move`, `tab_update`, `folder_create` | Organize the sidebar (see above) |
 | `page_dialog` | Accept or dismiss an alert, confirm, prompt or Leave Site? |
 | `page_console` | Console messages, uncaught exceptions and browser messages |
-| `page_drag`, `page_upload` | Native HTML or pointer drags, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input |
+| `page_drag`, `page_upload` | Native HTML or pointer drags, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
 | `page_pdf` | Print to a new private PDF in the profile's `mcp-exports` folder |
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
 | `page_evaluate` | JavaScript, only with **Let agents run JavaScript in pages** on (off by default) |
@@ -245,9 +245,15 @@ the file input, or what a site shows instead of it: a label for it, an element h
 uploaders keep a hidden input in an open shadow root, where no ref or selector reaches it). Refs in
 same-site iframes work too, and so does x/y from `page_screenshot`, which takes the element there
 (a label's text has no ref). Plain-DOM neighbours don't count, and two inputs it can't tell apart are
-refused (`MCPUploadTarget` decides). 16 MiB a file,
-64 MiB a tab. Copies stay until their tab closes, its page is replaced, or MCP stops, so the page
-can still read its File objects; after a crash they go the next time MCP starts.
+refused (`MCPUploadTarget` decides). A button with no input around it, like github.com's "Paste,
+drop, or click to add files", makes its input only when clicked: `page_upload` clicks it with file
+choosers intercepted (`Page.setInterceptFileChooserDialog`) and gives the chooser it opens the files,
+or refuses if none opens within two seconds. This chooser path is main-document only; for a ref in
+a same-site iframe, pass the file input of its uploader. Only a button is clicked: a link, text,
+a field, or a form's submit/reset button is refused without a click. The chooser path is confirmed by
+the trusted change event just like an input. The limits are 16 MiB a file and 64 MiB a tab. Copies stay until
+their tab closes, its page is replaced, or MCP stops, so the page can still read its File objects;
+after a crash they go the next time MCP starts.
 The selection is confirmed by the trusted change event and the files the input held at that moment,
 so a page that clears its input after reading it (GitHub's comment box) still reports success.
 
