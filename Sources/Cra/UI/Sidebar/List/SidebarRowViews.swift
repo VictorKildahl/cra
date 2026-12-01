@@ -2797,12 +2797,17 @@ enum DividerTidy: Equatable {
     case none, offered, running
 }
 
-/// The line between pinned and Today; "Clear" shows on hover, and "Tidy" before it once Tidy Tabs
-/// can sort Today (Arc 1.171: UnpinnedSectionHeaderCellView with SidebarTidyButton, a
-/// SquiggleDivider while it works).
+/// The line between pinned and Today; "Clear" shows while the pointer is over the sidebar (TodayClear.buttonShown),
+/// and "Tidy" before it once Tidy Tabs can sort Today (Arc 1.171: UnpinnedSectionHeaderCellView with
+/// SidebarTidyButton, a SquiggleDivider while it works).
 final class DividerRowView: SidebarRowView {
     private let line = NSView()
-    private var clear: ClearButton?
+    /// Made the first time Clear shows, then kept and only faded in and out: the pager keeps a list per space, and each
+    /// one's line made and dropped a button every time the pointer came into the sidebar or left it.
+    private var clearButton: ClearButton?
+    private var clearShown = false
+    /// ↓ Clear while it shows.
+    private var clear: ClearButton? { clearShown ? clearButton : nil }
     private var tidyButton: TidyButton?
     private let squiggle = SquiggleLayer()
     private var hasToday = false
@@ -2839,24 +2844,31 @@ final class DividerRowView: SidebarRowView {
 
     override func hoverChanged() { refresh() }
 
+    /// The pointer came into the window's sidebar or left it (SpaceListView.sidebarHoverChanged).
+    func sidebarHoverChanged() { refresh() }
+
+    /// Scenarios (cra://debug?todayClear=): whether the line shows ↓ Clear now.
+    var debugClear: String { !hasToday ? "no line" : clear != nil ? "shown" : "hidden" }
+
     private func refresh() {
         line.layer?.backgroundColor = colors.separator.cgColor
         squiggle.strokeColor = colors.separator.cgColor
         // The squiggle stands in for the line while Tidy works.
         line.alphaValue = hasToday && !squiggle.isShowing ? 1 : 0
-        let show = (isHovered || tidy == .running) && hasToday
-        if show, clear == nil, let list {
+        let show = TodayClear.buttonShown(todayHasRows: hasToday, pointerInSidebar: list?.ui.pointerInSidebar == true,
+                                          pointerOnLine: isHovered, tidying: tidy == .running)
+        if show, clearButton == nil, let list {
             let b = ClearButton(colors: colors) { [weak list] in
                 guard let list else { return }
                 list.store.clearToday(list.spaceID, playing: list.ui.audibleTabIDs)
             }
             b.alphaValue = 0
             addSubview(b)
-            clear = b
-            b.animator().alphaValue = 1
-        } else if !show, let b = clear {
-            clear = nil
-            fadeOut(b)
+            clearButton = b
+        }
+        if let b = clearButton, show != clearShown {
+            clearShown = show
+            fadeClear(b, in: show)
         }
         let showTidy = show && tidy != .none
         if showTidy, tidyButton == nil, let list {
@@ -2873,9 +2885,25 @@ final class DividerRowView: SidebarRowView {
             tidyButton = nil
             fadeOut(b)
         }
-        clear?.colors = colors
+        clearButton?.colors = colors
         tidyButton?.colors = colors
         needsLayout = true
+    }
+
+    /// Only ↓ Clear's alpha changes. Faded out, it is hidden as well, so it takes no click and brings up no tip where it
+    /// was (a Spaces card's line shows it only while the pointer is in the sidebar); unless it came back meanwhile.
+    private func fadeClear(_ b: ClearButton, in show: Bool) {
+        guard !show else {
+            b.isHidden = false
+            b.animator().alphaValue = 1
+            return
+        }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.15
+            b.animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            if self?.clearShown == false { b.isHidden = true }
+        }
     }
 
     private func fadeOut(_ v: NSView) {
@@ -2928,7 +2956,8 @@ final class DividerRowView: SidebarRowView {
 
         override var fittingSize: NSSize { label.frame.size }
         override var mouseDownCanMoveWindow: Bool { false }
-        override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+        // Faded out, it is hidden rather than removed (AppKit's hitTest skips hidden views, an override has to say so).
+        override func hitTest(_ point: NSPoint) -> NSView? { !isHiddenOrHasHiddenAncestor && frame.contains(point) ? self : nil }
         override func mouseDown(with event: NSEvent) {}
         override func mouseUp(with event: NSEvent) {
             if bounds.contains(convert(event.locationInWindow, from: nil)) { action() }

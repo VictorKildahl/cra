@@ -66,6 +66,10 @@ final class SidebarUIState {
     var downloadsListOpen = false
     @ObservationIgnored var libraryHovered = false
     @ObservationIgnored var downloadsListHovered = false
+    /// The pointer is over this window's sidebar, Library pages included (SidebarView's tracking area): the line above
+    /// Today shows ↓ Clear then, as in Arc (TodayClear.buttonShown). Not observed, so the lists don't rebuild on every
+    /// pass of the pointer; SpaceListView.sidebarHoverChanged tells their lines.
+    @ObservationIgnored var pointerInSidebar = false
     @ObservationIgnored var downloadsListWork: DispatchWorkItem?
     /// The Library page this window's sidebar shows, nil while it shows the tabs (Arc keeps the
     /// Library per window and reopens it on the page last shown).

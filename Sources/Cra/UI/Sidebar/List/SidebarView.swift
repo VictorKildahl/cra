@@ -48,14 +48,20 @@ final class SidebarView: NSView {
                                        userInfo: ["sidebarHover": true]))
     }
     override func mouseEntered(with event: NSEvent) {
-        if event.trackingArea?.userInfo?["sidebarHover"] != nil { topBar.sidebarHovered = true } else { super.mouseEntered(with: event) }
+        if event.trackingArea?.userInfo?["sidebarHover"] != nil { setPointerInSidebar(true) } else { super.mouseEntered(with: event) }
     }
     override func mouseExited(with event: NSEvent) {
-        if event.trackingArea?.userInfo?["sidebarHover"] != nil { topBar.sidebarHovered = false } else { super.mouseExited(with: event) }
+        if event.trackingArea?.userInfo?["sidebarHover"] != nil { setPointerInSidebar(false) } else { super.mouseExited(with: event) }
+    }
+    /// The line above Today shows ↓ Clear on the same hover, in every list of this window, the Spaces cards' too (Arc).
+    private func setPointerInSidebar(_ on: Bool) {
+        topBar.sidebarHovered = on
+        ui.pointerInSidebar = on
+        SpaceListView.sidebarHoverChanged(for: ui)
     }
     /// For scenarios: the pointer over the sidebar, away from the URL field (#942); what the field shows then.
     func debugSidebarHover(_ on: Bool) -> [ToolbarComposition.Item]? {
-        topBar.sidebarHovered = on
+        setPointerInSidebar(on)
         layoutSubtreeIfNeeded()
         return topBar.debugShownItems
     }

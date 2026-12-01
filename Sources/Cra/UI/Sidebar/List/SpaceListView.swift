@@ -158,6 +158,22 @@ final class SpaceListView: NSView, NSDraggingSource {
         for l in all.allObjects where l.ui === ui { l.refreshHover() }
     }
 
+    /// The pointer came into the window's sidebar or left it (SidebarUIState.pointerInSidebar): every line above Today in
+    /// that window shows or hides ↓ Clear, the Library ▸ Spaces cards' too, whose rows a Library page keeps unhovered.
+    static func sidebarHoverChanged(for ui: SidebarUIState) {
+        for l in all.allObjects where l.ui === ui { (l.views[.divider] as? DividerRowView)?.sidebarHoverChanged() }
+    }
+
+    /// Scenarios (cra://debug?todayClear=<label>): "sidebar=shown|hidden|no line" for the line above Today in the shown
+    /// space's list, and "cards=<shown>/<lines>" for the Library ▸ Spaces cards' lines.
+    static func debugTodayClear(ui: SidebarUIState) -> String {
+        let lists = all.allObjects.filter { $0.ui === ui && $0.window != nil }
+        let shown = lists.first { $0.showsNewTab && $0.store.showsSpace($0.spaceID, in: $0, window: ui.windowID) }
+        let line = { (l: SpaceListView) in (l.views[.divider] as? DividerRowView)?.debugClear ?? "no line" }
+        let cards = lists.filter { !$0.showsNewTab }.map(line).filter { $0 != "no line" }
+        return "sidebar=\(shown.map(line) ?? "no list") cards=\(cards.filter { $0 == "shown" }.count)/\(cards.count)"
+    }
+
     /// Measure only in the window that initiated the pin, using its layout at completion time.
     static func tidyTitleLayout(for id: UUID, window windowID: UUID) -> TidyTitleLayout? {
         for list in all.allObjects where TidyTitles.usesSidebarLayout(windowID: list.ui.windowID,

@@ -28,4 +28,12 @@ public enum TodayClear {
         let kept = selected.union(playing)
         return rows.contains { !$0.tabs.isEmpty && $0.tabs.allSatisfy { !kept.contains($0) } }
     }
+
+    /// Whether the line above Today shows ↓ Clear (and Tidy before it, when offered). Arc 1.176 shows it while the
+    /// pointer is anywhere over the window's sidebar and hides it once the pointer has left (a screen recording, 30 Nov
+    /// 2026). Cra showed it only with the pointer on the 18 pt line itself, where few looked for it. The line's own
+    /// hover still counts, and Tidy keeps it while it sorts. Never with Today empty: the line isn't drawn then.
+    public static func buttonShown(todayHasRows: Bool, pointerInSidebar: Bool, pointerOnLine: Bool, tidying: Bool) -> Bool {
+        todayHasRows && (pointerInSidebar || pointerOnLine || tidying)
+    }
 }

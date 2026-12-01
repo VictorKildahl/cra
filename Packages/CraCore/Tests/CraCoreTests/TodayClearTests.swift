@@ -44,4 +44,22 @@ struct TodayClearTests {
         #expect(!TodayClear.archivesAny(rows, selected: [a, b, c, e], playing: []), "every row keeps a tab")
         #expect(TodayClear.archivesAny(rows, selected: [a, b, c], playing: []), "the last row is idle")
     }
+
+    /// Arc 1.176 shows ↓ Clear on the line above Today while the pointer is anywhere over the sidebar (a screen
+    /// recording, 30 Nov 2026). Cra showed it only with the pointer on the line itself.
+    @Test func buttonShowsWhileThePointerIsInTheSidebar() {
+        let cases: [(today: Bool, sidebar: Bool, line: Bool, tidying: Bool, shown: Bool)] = [
+            (true, true, false, false, true),
+            (true, true, true, false, true),
+            (true, false, true, false, true),
+            (true, false, false, true, true),
+            (true, false, false, false, false),
+            (false, true, true, true, false),
+            (false, true, false, false, false),
+        ]
+        for c in cases {
+            #expect(TodayClear.buttonShown(todayHasRows: c.today, pointerInSidebar: c.sidebar, pointerOnLine: c.line, tidying: c.tidying)
+                    == c.shown, "today \(c.today) sidebar \(c.sidebar) line \(c.line) tidying \(c.tidying)")
+        }
+    }
 }
