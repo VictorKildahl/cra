@@ -72,6 +72,11 @@ struct TabsPane: View {
                                   detail: "A closed folder or Tidy Tabs group keeps every tab whose page is loaded in sight under it, not only the tab you’re on. A tab put to sleep to free memory goes back inside. Off, as in Arc, a closed folder shows only the tab you’re on.",
                                   isOn: $store.settings.showLoadedTabsInClosedFolders) { SettingsArt.loadedTabsInClosedFolders }
                 SettingsCardDivider()
+                // Not in Arc (Dia has it): a card beside a resting tab (TabHoverCard).
+                SettingsSwitchRow("Tab card on hover",
+                                  detail: "Rest the pointer on a tab, and a card beside the sidebar shows its full name, as in Dia.",
+                                  isOn: $store.settings.tabHoverCard) { EmptyView() }
+                SettingsCardDivider()
                 SettingsSwitchRow("Colorful favorite outline",
                                   detail: "The open favorite’s rim follows every color in its logo, around the tile, instead of its main color.",
                                   isOn: $store.settings.favoriteLogoOutline) { SettingsArt.favoriteLogoOutline }

@@ -2163,6 +2163,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // previewDismiss=1: the card goes, as when the pointer leaves it.
             if dict["previewDismiss"] != nil { FavoritePreviewCard.shared.dismiss(animated: false); return }
+            // tabHoverCardOn=1|0: Settings ▸ Tabs ▸ "Tab card on hover" switched. tabHoverCardRow=<url part>[&label=<l>]: that
+            // tab row hovered as the pointer resting on it hovers it, and with a label the card read at once, then tip=1|0:
+            // whether the list asked Arc's tip controller for the row's name. tabHoverCard=<label>:
+            // "tab hover card <label>: none", or "<w>x<h> dy=<the card's middle less the row's> buttons=<kind:enabled,…>".
+            // tabHoverCardRowPress=<url part>&label=<l>: a left press on that row's middle, handed to the row as AppKit hands
+            // it, with the card read between the press and the release.
+            if let v = dict["tabHoverCardOn"] { store.settings.tabHoverCard = v == "1"; return }
+            if let part = dict["tabHoverCardRow"] {
+                guard let row = main.debugTabRow(part) else { CraLog.note("tab hover card: no row at \(part)"); return }
+                row.list?.debugHover(row)
+                if let label = dict["label"] {
+                    let tip = row.list?.debugAsksTip(for: row) == true
+                    CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout) tip=\(tip ? 1 : 0)")
+                }
+                return
+            }
+            if let part = dict["tabHoverCardRowPress"] {
+                guard let row = main.debugTabRow(part), let w = row.window else { CraLog.note("tab hover card: no row at \(part)"); return }
+                let at = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+                func press(_ type: NSEvent.EventType) -> NSEvent? {
+                    NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                       pressure: type == .leftMouseDown ? 1 : 0)
+                }
+                if let down = press(.leftMouseDown) { row.mouseDown(with: down) }
+                CraLog.note("tab hover card \(dict["label"] ?? part): \(TabHoverCardController.shared.readout)")
+                if let up = press(.leftMouseUp) { row.mouseUp(with: up) }
+                return
+            }
+            if let label = dict["tabHoverCard"] { CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout)"); return }
             // boostZap=1|0: Boost editor's Zap on or off for the open page.
             if let z = dict["boostZap"] { main.debugZap(z == "1"); return }
             // zapHover=<cell>|-1, zapUnzap=<cell>, zapPress=this|related|cancel: the Zap shelf and

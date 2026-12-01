@@ -788,6 +788,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     private func retire(_ v: SidebarRowView) {
         if hovered === v { hovered = nil }
+        TabHoverCardController.shared.cancel(v)
         v.removeFromSuperview()
     }
 
@@ -1131,6 +1132,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             tipTarget = nil
             ArcTooltipController.shared.paused = true
         }
+        TabHoverCardController.shared.dismiss(in: self)
         scrollRest?.cancel()
         scrollRest = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(200))
@@ -1138,6 +1140,8 @@ final class SpaceListView: NSView, NSDraggingSource {
             ArcTooltipController.shared.paused = false
             self?.scrolling = false
             self?.refreshHover()
+            // The row the pointer rests on now gets its card, as it would had the pointer moved onto it.
+            self?.tabHoverCard(self?.hovered)
         }
         updateHairlines(animated: true)
         updateJumpPill(animated: true)
@@ -1556,6 +1560,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         return (h as? TabRowView)?.text ?? "\(type(of: h))"
     }
 
+    /// Scenarios (cra://debug?tabHoverCardRow=): whether the list handed `row` to Arc's tip controller, whose name tip then
+    /// waits for the pointer to rest. A background copy never shows that tip: the controller checks the real pointer.
+    func debugAsksTip(for row: SidebarRowView) -> Bool { tipTarget === row }
+
     private func hoverAt(_ windowPoint: NSPoint?) {
         var target: SidebarRowView?
         var local = NSPoint.zero
@@ -1575,10 +1583,13 @@ final class SpaceListView: NSView, NSDraggingSource {
             target?.isHovered = true
             FolderPreviewController.shared.hover(target, in: self)
             tabPreviewHover(target)
+            tabHoverCard(target)
         }
         target?.hoverMoved(to: local)
-        // A pinned tab with a Previews card shows the card instead of its name, as a favorite does.
-        let tip = scrolling || (target != nil && target === previewRow) ? nil : target?.tooltipTarget(at: local)
+        // A pinned tab with a Previews card shows the card instead of its name, as a favorite does; so does a tab with
+        // Dia's card, while it is up or on its way.
+        let tip = scrolling || (target != nil && (target === previewRow || target === TabHoverCardController.shared.row))
+            ? nil : target?.tooltipTarget(at: local)
         if let old = tipTarget, old !== tip { ArcTooltipController.shared.mouseExited(old) }
         tipTarget = tip
         if let tip { ArcTooltipController.shared.mouseMoved(in: tip) }
@@ -1611,6 +1622,22 @@ final class SpaceListView: NSView, NSDraggingSource {
                 (self.window?.windowController as? MainWindowController)?.loadInSelectedTab(u)
             },
             openNewTab: { [weak self] u in self?.actions.openURL(u) }))
+    }
+
+    /// Dia's card beside a resting tab (Settings ▸ Tabs ▸ "Tab card on hover", CraCore TabHoverCard): any tab row, the
+    /// open one too, unless the row gets a Previews card. Called after tabPreviewHover, which sets previewRow.
+    private func tabHoverCard(_ row: SidebarRowView?) {
+        let setting = store.settings.tabHoverCard
+        // Off, the row's facts aren't even read. On, only what the row's own model and the list hold: this runs on every
+        // change of the hovered row.
+        let tab = setting ? (row as? TabRowView).flatMap { tab in
+            tab.model.flatMap { m in
+                TabHoverCard.opens(setting: setting, row: TabHoverCard.Row(
+                    renaming: m.editing, dragging: ui.draggingID != nil, buttonDown: NSEvent.pressedMouseButtons != 0,
+                    scrolling: scrolling, picks: closeGroup(for: m.id).count, previewCard: tab === previewRow)) ? tab : nil
+            }
+        } : nil
+        TabHoverCardController.shared.hover(tab, list: self)
     }
 
     // MARK: Clicks
