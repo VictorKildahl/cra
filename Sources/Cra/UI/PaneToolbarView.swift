@@ -341,6 +341,11 @@ final class PaneToolbarView: NSView {
     }
 
     func siteControlsButtonFrameOnScreen() -> NSRect? { buttonFrameOnScreen("extensions") }
+    /// Scenarios: where `cra://debug?toolbarDoubleClick=<label>&on=<control>` presses, the address or a button by its key.
+    func debugControlFrameOnScreen(_ key: String) -> NSRect? {
+        guard key == "address" else { return buttonFrameOnScreen(key) }
+        return urlButton.isHidden ? nil : window?.convertToScreen(urlButton.convert(urlButton.bounds, to: nil))
+    }
 
     /// The leftmost button the keyboard can focus, for `cra://debug?toolbar=focus`.
     var firstFocusableButton: NSView? {
@@ -930,6 +935,11 @@ final class ToolbarGlyphButton: NSView {
     }
 
     override var mouseDownCanMoveWindow: Bool { false }
+    /// Edge to edge the bar lies in the hidden title bar's band, where AppKit zooms the window for a double click on a
+    /// plain view. A control keeps its own presses by answering this, as NSControl does: two quick clicks on Back go
+    /// back twice.
+    @objc(_opaqueRectForWindowMoveWhenInTitlebar)
+    func titlebarDragExclusion() -> NSRect { bounds }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { takesClickFromChildWindow }
     /// The button takes its clicks itself: AppKit asks the hit view about the first click, and
     /// that was the glyph's image view.
@@ -1095,6 +1105,9 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+    /// As ToolbarGlyphButton's: a double click on the address is the address's, not the hidden title bar's.
+    @objc(_opaqueRectForWindowMoveWhenInTitlebar)
+    func titlebarDragExclusion() -> NSRect { bounds }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { takesClickFromChildWindow }
     /// Clicks land on the button, not its label (AppKit asks the hit view about the first click);
     /// the address field takes its own while editing.
