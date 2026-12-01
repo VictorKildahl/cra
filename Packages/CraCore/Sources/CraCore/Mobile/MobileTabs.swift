@@ -223,10 +223,10 @@ extension MobileTabsDocument {
         archived.removeAll { ids.contains($0.id) }
     }
 
-    /// The tab row's tabs, which the tab switcher shows: every open tab, incognito ones too, unlike
-    /// Arc Search, which keeps them out of the row and closes one once it is left (#572). An
-    /// incognito tab stays open until it is closed, and only while the app runs: it is never
-    /// written down (`forDisk`), so quitting the app or restarting the phone closes it.
+    /// The tab row's tabs, which the tab switcher shows: every open tab, incognito ones too, as in
+    /// Arc Search (#572). An incognito tab stays open until it is closed, and only while the app
+    /// runs: it is never written down (`forDisk`), so quitting the app or restarting the phone
+    /// closes it.
     public var rowTabs: [MobileTab] { tabs }
 
     /// What `tabs.json` keeps: incognito tabs are never written down, so they close when the app is
