@@ -1241,9 +1241,11 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 subtitleLabel.animator().alphaValue = 0
             }, completionHandler: { [weak self] in
-                guard let self, self.subtitleFade == token else { return }
-                self.subtitleLabel.alphaValue = 1
-                self.refreshSubtitle()
+                Task { @MainActor [weak self] in
+                    guard let self, self.subtitleFade == token else { return }
+                    self.subtitleLabel.alphaValue = 1
+                    self.refreshSubtitle()
+                }
             })
         }
     }
