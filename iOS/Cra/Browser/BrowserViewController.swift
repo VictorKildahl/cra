@@ -44,6 +44,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     let statusBand = UIView()
     /// Darkens the status band with the page behind the search sheet's dim.
     let statusBandDim = UIView()
+    /// "Incognito" at the bottom of an incognito tab's band, in white (asked for on 1 Dec 2026).
+    let incognitoBandLabel = UILabel()
     private var statusBandFill: String?
     /// How far the page is pulled below its top, so the status band can grow behind it; nil when
     /// the page is not being pulled.
@@ -376,7 +378,15 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         pageContainer.addSubview(pageDim)
         // Over the page, under nothing: pages, the reader and the loading views go in below pageDim.
         statusBand.isUserInteractionEnabled = false
+        statusBand.clipsToBounds = true
         pageContainer.addSubview(statusBand)
+        incognitoBandLabel.text = MobileStatusBand.incognitoLabel
+        incognitoBandLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+        incognitoBandLabel.textColor = .white
+        incognitoBandLabel.textAlignment = .center
+        incognitoBandLabel.accessibilityIdentifier = "incognito-band"
+        incognitoBandLabel.isHidden = true
+        statusBand.addSubview(incognitoBandLabel)
         statusBandDim.backgroundColor = .black
         statusBandDim.alpha = 0
         statusBandDim.isUserInteractionEnabled = false
@@ -568,13 +578,20 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // Its height keeps following the page while the tab row is up, so this band comes back
         // full when the row closes; only its visibility goes.
         let pulled = pagePull ?? 0
-        let bandHeight = fill != nil ? safeTop * (1 - drawerProgress) / max(pageScale, 0.001) + pulled : 0
+        let band = MobileStatusBand.height(safeTop: safeTop, incognito: page?.isIncognito ?? false)
+        let bandHeight = fill != nil ? band * (1 - drawerProgress) / max(pageScale, 0.001) + pulled : 0
         statusBand.frame = CGRect(x: 0, y: 0, width: pageContainer.bounds.width, height: bandHeight)
         statusBandDim.frame = statusBand.frame
         statusBandDim.alpha = shown ? MobilePageBehindSearch.dim * drawerProgress : 0
         if let color = fill.flatMap(Palette.color(hex:)) {
             statusBand.backgroundColor = color
         }
+        // An incognito tab says so in the middle of the strip its band has under the safe area.
+        let label = incognitoBandLabel.intrinsicContentSize.height
+        let strip = MobileStatusBand.incognitoExtra
+        incognitoBandLabel.frame = CGRect(x: 0, y: max(0, bandHeight - strip + (strip - label) / 2 - 2),
+                                          width: statusBand.bounds.width, height: label)
+        incognitoBandLabel.isHidden = !(page?.isIncognito ?? false)
         if statusBand.isHidden == shown || statusBandFill != fill {
             statusBand.isHidden = !shown
             statusBandFill = fill
@@ -589,7 +606,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// The band's colour for a page, as hex: its theme-color, else its own background.
     private func bandFill(for page: WebPage) -> String? {
         MobileStatusBand.fill(themeColor: Palette.hex(page.webView.themeColor, traits: traitCollection),
-                              underPage: Palette.hex(page.webView.underPageBackgroundColor, traits: traitCollection))
+                              underPage: Palette.hex(page.webView.underPageBackgroundColor, traits: traitCollection),
+                              incognito: page.isIncognito)
     }
 
     /// The band's bottom edge stays on the page's visible top as the pull grows it; the ring sits
@@ -641,11 +659,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// search sheet pushes the page back, and lowered by a pull to refresh.
     private func webViewTop() -> CGFloat {
         let safeTop = view.safeAreaInsets.top
-        var top = safeTop + (pagePull ?? 0)
+        // Under the status band: an incognito tab's is taller (`MobileStatusBand.height`).
+        let band = MobileStatusBand.height(safeTop: safeTop, incognito: shownPage?.isIncognito ?? false)
+        var top = band + (pagePull ?? 0)
         if drawerProgress > 0.001 {
             let scale = MobilePageBehindSearch.transform(in: view.bounds.size, safeTop: safeTop,
                                                          progress: drawerProgress).scale
-            top += safeTop * ((1 - drawerProgress) / max(scale, 0.001) - 1)
+            top += band * ((1 - drawerProgress) / max(scale, 0.001) - 1)
         }
         return top
     }
@@ -1570,6 +1590,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// of its picture before that page knows one. A tab with no page yet has only its picture, and
     /// asking must not make the page: the tab row asks about every tab in it.
     func bandColour(for tab: MobileTab) -> UIColor? {
+        if tab.isIncognito { return Palette.color(hex: MobileStatusBand.incognitoFill) }
         let picture = store.snapshot(tab.id)
         guard let page = store.existingPage(tab.id) else { return picture?.topBandColor() }
         let fill = MobileStatusBand.tabFill(pageFill: bandFill(for: page),
@@ -1618,7 +1639,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func refreshTabStack(animated: Bool = true) {
         // The button previews the two tabs to this page's left in the switcher, never the page
         // itself: the nearest on top, and the one before it underneath.
-        let preview = store.buttonPreview.map { (id: $0.id, image: store.snapshot($0.id)) }
+        // A private tab's page shows nowhere but on screen: its card in the button is blurred.
+        let preview = store.buttonPreview.map { (id: $0.id, image: $0.isIncognito ? nil : store.snapshot($0.id)) }
+        bar.tabsButton.frosted = Set(store.buttonPreview.filter(\.isIncognito).map(\.id))
         let arrivals = bar.tabsButton.setSnapshots(front: preview.first, back: preview.dropFirst().first, animated: animated)
         guard !arrivals.isEmpty else { return }
         tabStackTraceView.accessibilityValue = zip(["front", "back"], arrivals).map { slot, arrival in
@@ -1712,19 +1735,17 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // The row opens focused on the card behind the page: the one to its left, which is the
         // tab the button's back card shows in the row's usual order. A first card focuses itself.
         let focus = store.switcherFocus?.id
-        let onRow = store.selected.map { !$0.isIncognito } ?? false
-        // On a private page the private tabs waiting unseen are cards too, marked with the eyes.
+        // Every page has its card, a private one too (since 1 Dec 2026): it shrinks into it.
+        let onRow = store.selected != nil
+        // Private tabs have their site's icon too (kept in memory only), and a frosted card at rest.
         switcher.setTabs(
             tabs, focus: focus,
             snapshot: store.snapshot,
-            favicon: { tab in
-                tab.isIncognito
-                    ? UIImage(systemName: "eyes")?.withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal)
-                    : self.favicons.icon(for: tab.url)
-            },
+            favicon: { self.favicons.icon(for: $0.url) },
             band: { self.bandColour(for: $0) })
-        // An incognito page has no card to shrink into; the row just appears.
         switcher.expandedID = onRow ? selected : nil
+        // A private page fades into its blurred card as the row opens; no other private card does.
+        switcher.crossfadeID = store.selected.flatMap { $0.isIncognito ? $0.id : nil }
         switcher.expansion = onRow ? 1 : 0
         switcher.setBottomFill(selected.map(pageBackground(for:)) ?? .systemBackground, alpha: 1)
         view.insertSubview(switcher, aboveSubview: pageContainer)
@@ -1827,6 +1848,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         case .buttonRises: raiseTabButton()
         }
         switcher.expandedID = id
+        // A picked private card comes into focus as it grows to its page.
+        switcher.crossfadeID = id
         switcher.isUserInteractionEnabled = false
         let live = livePage(in: switcher, for: id, pageInMemory: pageInMemory)
         let fadeAndGrow = DispatchGroup()
@@ -1854,6 +1877,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         } completion: {
             if let live {
                 live.card.end()
+                // A private page's blur comes off once it has landed.
+                fadeAndGrow.enter()
+                live.card.liftFrost { fadeAndGrow.leave() }
                 fadeAndGrow.leave()
             }
             self.pageContainer.isHidden = false
@@ -1904,7 +1930,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         case .liveUnderPicture: tabOpenTraceView.accessibilityValue = "live under picture"
         }
         // The shape the tab's picture is taken in (`showTabs`), from the status band's bottom.
-        let shape = CGRect(x: 0, y: view.safeAreaInsets.top, width: view.bounds.width, height: pageViewHeight)
+        let top = MobileStatusBand.height(safeTop: view.safeAreaInsets.top, incognito: page.isIncognito)
+        let shape = CGRect(x: 0, y: top, width: view.bounds.width,
+                           height: pageViewFrame(top: top, barProgress: 1, underBar: true).height)
         let card = LivePageCard(container: pageContainer, page: shape)
         let front = UIView(frame: view.bounds)
         front.isUserInteractionEnabled = false
@@ -2489,8 +2517,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     func webPage(_ page: WebPage, didFinishLoading success: Bool) {
         pageDrew(page)
-        if success, store.tabs.first(where: { $0.id == page.tabID })?.isIncognito == false, let address = page.webView.url?.absoluteString {
-            page.iconCandidates { [weak self] candidates in self?.favicons.fetch(for: address, candidates: candidates) }
+        // A private page's icon too, for its card: kept in memory only.
+        if success, let tab = store.tabs.first(where: { $0.id == page.tabID }), let address = page.webView.url?.absoluteString {
+            page.iconCandidates { [weak self] candidates in
+                self?.favicons.fetch(for: address, candidates: candidates, keepsOnDisk: !tab.isIncognito)
+            }
         }
         guard page === shownPage else { return }
         if page.restoresAtTop {

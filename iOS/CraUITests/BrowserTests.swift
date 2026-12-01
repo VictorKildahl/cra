@@ -1734,10 +1734,11 @@ final class StarterQuestionsTests: BrowserTestCase {
 }
 
 final class IncognitoTests: BrowserTestCase {
-    /// The mask in the search field turns the sheet incognito; a page opened then stays out of
-    /// the tab row and out of the Archive, and is gone once it is left.
-    func testAnIncognitoTabStaysOutOfTheRowAndTheArchive() {
-        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
+    /// The mask in the search field turns the sheet incognito; a page opened then has a dark band with "Incognito" in
+    /// it, is a frosted card in the tab row that stays when it is left, and closes without going to the Archive
+    /// (asked for on 1 Dec 2026; before, it stayed out of the row and closed once left).
+    func testAnIncognitoTabIsAFrostedCardInTheRowAndStaysOutOfTheArchive() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraReadCardTitles", "YES"])
         waitForPage("First")
         app.buttons["bar-search"].tap()
         let field = app.textFields["search-field"]
@@ -1751,10 +1752,41 @@ final class IncognitoTests: BrowserTestCase {
         keep("incognito")
         field.typeText(Self.page("Secret") + "\n")
         waitForPage("Secret")
+        let band = app.staticTexts["incognito-band"]
+        XCTAssertTrue(band.waitForExistence(timeout: 3), "the band says Incognito")
+        XCTAssertEqual(band.label, "Incognito")
+        // Left of the word, under the status bar's own row.
+        let top = screenColour(x: 0.15, y: 0.06)
+        XCTAssertLessThan(top.r + top.g + top.b, 90, "the band is the incognito bar's dark over a white page: \(top)")
+        keep("incognito band")
         app.buttons["bar-tabs"].tap()
-        XCTAssertTrue(app.buttons["tab-card-0"].waitForExistence(timeout: 5))
+        let secret = app.buttons["tab-card-1"]
+        XCTAssertTrue(secret.waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["tab-card-0"].label, "First")
-        XCTAssertFalse(app.buttons["tab-card-1"].exists)
+        XCTAssertEqual(secret.label, "Secret")
+        XCTAssertTrue((secret.value as? String ?? "").contains("frosted"), "no picture of the private page")
+        sleep(1)
+        keep("incognito card")
+        // Brought into focus, it is titled, with "Incognito tab" under the title, faded in with it.
+        app.otherElements["tab-switcher"].swipeLeft()
+        let subtitled = NSPredicate { _, _ in (secret.value as? String ?? "").contains("subtitled") }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: subtitled, evaluatedWith: nil)], timeout: 3), .completed,
+                       "says Incognito tab: \(secret.value ?? "")")
+        sleep(1)
+        keep("incognito card in focus")
+        app.otherElements["tab-switcher"].swipeRight()
+        sleep(1)
+        // Left for another tab, it stays.
+        app.buttons["tab-card-0"].tap()
+        waitForPage("First")
+        app.buttons["bar-tabs"].tap()
+        // Picked, First went to the row's newest end.
+        let left = app.buttons.matching(NSPredicate(format: "label == 'Secret'")).firstMatch
+        XCTAssertTrue(left.waitForExistence(timeout: 5), "left, it stays in the row")
+        // Thrown away, it closes and is not archived.
+        sleep(1)
+        left.swipeUp(velocity: .fast)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label == 'Secret'")).firstMatch.waitForExistence(timeout: 2))
         app.buttons["bar-settings"].tap()
         app.buttons["settings-archive"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["archive-empty"].waitForExistence(timeout: 5))

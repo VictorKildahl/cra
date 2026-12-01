@@ -747,15 +747,22 @@ struct MobileTabsTests {
         #expect(document.archived.isEmpty)
     }
 
-    @Test func anIncognitoTabClosesOnceItIsLeftAndNeverShowsInTheRow() {
+    /// An incognito tab is in the row and stays open when it is left, until it is closed; it is
+    /// never written down, so it is gone after the app is quit (asked for on 1 Dec 2026; before,
+    /// it stayed out of the row and closed once left).
+    @Test func anIncognitoTabStaysInTheRowUntilClosedButIsNeverWrittenDown() throws {
         var document = MobileTabsDocument()
         let plain = Self.tab("plain", hoursAgo: 1), secret = Self.tab("secret", hoursAgo: 0, incognito: true)
         [plain, secret].forEach { document.open($0) }
-        #expect(document.rowTabs.map(\.title) == ["plain"])
-        #expect(document.closeIncognitoTabsLeftBehind().isEmpty, "the tab on screen stays")
+        #expect(document.rowTabs.map(\.title) == ["plain", "secret"])
         document.select(plain.id, now: Self.start)
-        #expect(document.closeIncognitoTabsLeftBehind() == [secret.id])
-        #expect(document.tabs.map(\.title) == ["plain"] && document.archived.isEmpty)
+        #expect(document.switcherTabs.map(\.title) == ["plain", "secret"], "left, it stays")
+        document.select(secret.id, now: Self.start)
+        let saved = try JSONDecoder().decode(MobileTabsDocument.self, from: JSONEncoder().encode(document.forDisk))
+        #expect(saved.tabs.map(\.title) == ["plain"], "quit and opened again: gone")
+        #expect(saved.selected == plain.id, "the newest tab left is on screen")
+        document.archive(secret.id)
+        #expect(document.tabs.map(\.title) == ["plain"] && document.archived.isEmpty, "closed, it is not archived")
     }
 
     @Test func aSavedDocumentLoadsBack() throws {
@@ -808,7 +815,7 @@ struct MobileTabsTests {
     }
 
     /// A swipe along the bar goes to the tab beside the page in the row, the switcher's order:
-    /// none past either end, and none for a page that isn't in the row.
+    /// none past either end. A private page is in the row like any other (since 1 Dec 2026).
     @Test func theTabBesideIsTheRowsNeighbour() {
         var document = MobileTabsDocument()
         let tabs = ["a", "b", "c"].map { Self.tab($0, hoursAgo: 1) }
@@ -821,7 +828,8 @@ struct MobileTabsTests {
         #expect(document.rowTab(beside: -1) == nil)
         document.add(Self.tab("secret", hoursAgo: 0, incognito: true))
         document.selected = document.tabs.last?.id
-        #expect(document.rowTab(beside: -1) == nil, "a private page isn't in the row")
+        #expect(document.rowTab(beside: -1)?.title == "c", "a private page is in the row")
+        #expect(document.rowTab(beside: 1) == nil)
     }
 
     /// The tab row opens focused on the card behind the page, to its left, when the page is the
@@ -1142,6 +1150,12 @@ struct MobileTabCarouselTests {
         let alone = MobileTabCarousel.titleWidth(titleLeft: titleLeft, cardRight: focus.maxX, nextCardLeft: nil)
         #expect(titleLeft + alone == focus.maxX - 16, "the newest card's title runs to its own edge")
         #expect(MobileTabCarousel.titleWidth(titleLeft: 300, cardRight: 310, nextCardLeft: 200) == 0)
+    }
+
+    /// A private tab's card says so under its title (asked for on 1 Dec 2026).
+    @Test func aPrivateTabsCardSaysSoUnderItsTitle() {
+        #expect(MobileTabCarousel.incognitoSubtitle == "Incognito tab")
+        #expect(MobileTabCarousel.subtitleLift > 0)
     }
 
     /// A card pulled down follows the finger less and less, and never past its reach; its

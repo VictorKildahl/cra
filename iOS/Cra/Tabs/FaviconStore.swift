@@ -77,14 +77,14 @@ final class FaviconStore {
 
     /// Fetches the icon a page names (`candidates`, best first), falling back to /favicon.ico
     /// when they don't include it.
-    /// Incognito pages are never asked: nothing about them is kept.
-    func fetch(for address: String, candidates: [String]) {
+    /// An incognito page's icon (`keepsOnDisk` false) is kept in memory only, gone when the app is.
+    func fetch(for address: String, candidates: [String], keepsOnDisk: Bool = true) {
         guard let key = key(address), memory[key] == nil, !inFlight.contains(key), let page = URL(string: address),
               page.scheme == "https" || page.scheme == "http" else { return }
         var urls = candidates.compactMap { URL(string: $0, relativeTo: page)?.absoluteURL }
         if let fallback = URL(string: "/favicon.ico", relativeTo: page)?.absoluteURL, !urls.contains(fallback) { urls.append(fallback) }
         inFlight.insert(key)
-        tryNext(urls[...], key: key)
+        tryNext(urls[...], key: key, keepsOnDisk: keepsOnDisk)
     }
 
     /// For a site the phone hasn't opened (the Mac's pinned tabs): reads the site's home page,
@@ -102,7 +102,7 @@ final class FaviconStore {
         }.resume()
     }
 
-    private func tryNext(_ urls: ArraySlice<URL>, key: String) {
+    private func tryNext(_ urls: ArraySlice<URL>, key: String, keepsOnDisk: Bool = true) {
         guard let url = urls.first else {
             inFlight.remove(key)
             return
@@ -112,10 +112,12 @@ final class FaviconStore {
             let image = ok ? data.flatMap { UIImage(data: $0) } : nil
             DispatchQueue.main.async {
                 guard let self else { return }
-                guard let image, image.size.width >= 8 else { return self.tryNext(urls.dropFirst(), key: key) }
+                guard let image, image.size.width >= 8 else {
+                    return self.tryNext(urls.dropFirst(), key: key, keepsOnDisk: keepsOnDisk)
+                }
                 self.inFlight.remove(key)
                 self.memory[key] = image
-                try? image.pngData()?.write(to: self.file(key), options: .atomic)
+                if keepsOnDisk { try? image.pngData()?.write(to: self.file(key), options: .atomic) }
                 NotificationCenter.default.post(name: FaviconStore.didChange, object: self)
             }
         }.resume()

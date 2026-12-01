@@ -178,6 +178,14 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
             let scale = 1 + (fit - 1) * l
             oldShot.transform = CGAffineTransform(scaleX: scale, y: scale)
         }
+        // A private page blurs on its way to the button, its picture and its card's fill going as it does, so it
+        // lands as the button's blurred card is: blur over a clear card.
+        func frostOld(_ amount: CGFloat) {
+            guard let oldCard = flick.oldCard else { return }
+            oldCard.frostAmount = amount
+            flick.oldShot?.alpha = 1 - amount
+            oldCard.backgroundColor = UIColor.systemBackground.withAlphaComponent(1 - amount)
+        }
         func placeOld(_ progress: CGFloat, lift: CGFloat? = nil, intoButton: Bool = false) {
             guard let oldCard = flick.oldCard else { return }
             let p = max(0, min(1, progress))
@@ -192,6 +200,7 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
                                                .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
                 // The whole page, shrunk into the small card, as the button's picture will be.
                 fitOld(1)
+                frostOld(flick.leavingIncognito ? 1 : 0)
             } else {
                 // Ease out: the drop off the page is quick to start and settles softly.
                 let raised = MobileMotion.easeOut(l)
@@ -206,6 +215,8 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
                                                .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
                 oldCard.transform = .identity
                 fitOld(raised)
+                // A private page blurs on its way to the button.
+                frostOld(flick.leavingIncognito ? p : 0)
             }
         }
         func place(_ progress: CGFloat, at drag: CGPoint = .zero) {
@@ -237,6 +248,8 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
             flickCard?.bounds = CGRect(origin: .zero, size: size)
             flickCard?.center = center
             flickCard?.layer.cornerRadius = 5 + 17 * p
+            // A private tab comes into focus as it grows out of the button.
+            flickCard?.frostAmount = flick.arrivingIncognito ? 1 - p : 0
         }
         switch pan.state {
         case .began:
@@ -250,6 +263,8 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
             if drawn { capturePageSnapshot() }
             // The front card hands its tab to the flick: the slot is left empty underneath it.
             if store.buttonPreview.first?.id == target.id { bar.tabsButton.setOut(.front) }
+            flick.leavingIncognito = shownPage.flatMap { page in store.tabs.first { $0.id == page.tabID } }?.isIncognito ?? false
+            flick.arrivingIncognito = target.isIncognito
             let card = UIView()
             // Purely a picture: it sits over the bar after the drop, and must not eat the next
             // swipe on the tab button while it settles.
@@ -456,6 +471,16 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
                         velocity: MobileMotion.flickLaunch(velocity: pan.velocity(in: view)),
                         angle: angle, spin: spin, scale: scale)
                     card.bounds = CGRect(origin: .zero, size: full.size)
+                    // A private tab's blur, where the hand left it, comes off as it lands.
+                    if flick.arrivingIncognito {
+                        let frost = picture.frostAmount
+                        UIView.performWithoutAnimation { card.frostAmount = frost }
+                        UIView.animate(withDuration: MobileMotion.flickButtonFlight, delay: 0, options: [.curveEaseOut]) {
+                            card.frostAmount = 0
+                        } completion: { _ in
+                            card.dropFrost()
+                        }
+                    }
                     // One smooth arc on the hand's own throw, its lean letting go and a small
                     // overshoot in size, worked out ahead and played by the render server: the
                     // page arriving meanwhile cannot make it stutter.

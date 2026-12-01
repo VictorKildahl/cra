@@ -49,6 +49,10 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
     var expansion: CGFloat = 0 { didSet { setNeedsLayout() } }
     /// The card that fills the screen at `expansion` 1.
     var expandedID: UUID?
+    /// The private page the row was opened from, or the card picked: only its card crossfades between the page and the
+    /// blur, as it shrinks into the row or grows to its page. Every other private card is blurred all the way (asked
+    /// for on 1 Dec 2026).
+    var crossfadeID: UUID?
     /// The status band's height at full size: each card's own band is that, scaled with the card.
     var bandHeight: CGFloat = 0 { didSet { setNeedsLayout() } }
     /// The page's view bottom at full size: the safe area's edge under the bar (the bar's top
@@ -269,8 +273,11 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
             let next = index + 1 < cards.count && !row.isThrown(cards[index + 1].tabID) ? frames[index + 1].frame.minX : nil
             // What the layout reads, taken as it is now for `each` to run inside an animation.
             let fill = fills[index], expansion = expansion, position = position, moving = rowMoves, band = bandHeight
+            // A private tab's band is taller, as over its page (`MobileStatusBand.height`).
+            let cardBand = MobileStatusBand.height(safeTop: band, incognito: card.isIncognito)
+            card.crossfades = card.tabID == crossfadeID
             each(index) {
-                card.layout(frame: frame, screen: screen, bottom: bottom, bandHeight: band, fill: fill,
+                card.layout(frame: frame, screen: screen, bottom: bottom, bandHeight: cardBand, fill: fill,
                             dim: placement.dim * (1 - expansion), headerAlpha: 1 - min(1, expansion * 2),
                             titleAlpha: MobileTabCarousel.titleAlpha(relative: CGFloat(index) - position),
                             nextCardLeft: next, scale: placement.scale, moving: moving)
@@ -436,6 +443,8 @@ struct TabCardLook {
     var cornerRadius: CGFloat
     var dim: CGFloat = 0
     var picture: UIImage?
+    /// How blurred it is: a private tab's card (`TabCardView.crossfades`).
+    var frost: CGFloat = 0
     /// The favicon and title over a card in the row, as the row draws them: none for a page's card.
     var header: Header?
 
@@ -450,6 +459,11 @@ struct TabCardLook {
         var titleColour: UIColor
         var titleFrame: CGRect
         var titleAlpha: CGFloat
+        /// "Incognito tab" under a private tab's title, which fades with it.
+        var subtitle: String? = nil
+        var subtitleFont: UIFont = .systemFont(ofSize: 11)
+        var subtitleColour: UIColor = .secondaryLabel
+        var subtitleFrame: CGRect = .zero
     }
 }
 
@@ -461,9 +475,19 @@ final class TabCardView: UIView {
     private let clip = UIView()
     private let band = UIView()
     private let picture = UIImageView()
+    /// A private tab's card: no picture of its page, only a blur of what is behind it, in the card's shape (asked for
+    /// on 1 Dec 2026). Grown to its page, it is the page's picture, crossfading to the blur as it shrinks.
+    private let frost = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    private(set) var isIncognito = false
+    /// The private page's card shrinking from the screen as the row opens: it is the page, fading into the blur.
+    var crossfades = false
+    /// "Incognito" in a private card's band, as over its page, so it is there through the grow (asked for on 1 Dec 2026).
+    private let bandWord = UILabel()
     private let dimmer = UIView()
     private let icon = UIImageView()
     private let title = UILabel()
+    /// "Incognito tab" under a private tab's title.
+    private let subtitle = UILabel()
     /// What dims a card further back in the row, over its picture or its live page.
     static let dimColour = Palette.rgb(0x1a1a3a)
     /// A card's own colour, under its picture.
@@ -473,10 +497,13 @@ final class TabCardView: UIView {
     var pictureImage: UIImage? { picture.image }
     var look: TabCardLook {
         TabCardLook(frame: cardFrame, cornerRadius: clip.layer.cornerRadius, dim: dimmer.alpha, picture: picture.image,
+                    frost: isIncognito ? frost.alpha : 0,
                     header: TabCardLook.Header(icon: icon.image, iconFill: icon.backgroundColor, iconTint: icon.tintColor,
                                                iconFrame: icon.frame, iconAlpha: icon.alpha, title: title.text,
                                                titleFont: title.font, titleColour: title.textColor, titleFrame: title.frame,
-                                               titleAlpha: title.alpha))
+                                               titleAlpha: title.alpha,
+                                               subtitle: subtitle.isHidden ? nil : subtitle.text, subtitleFont: subtitle.font,
+                                               subtitleColour: subtitle.textColor, subtitleFrame: subtitle.frame))
     }
     private(set) var cardFrame: CGRect = .zero
     /// The favicon and title above the card, which belong to it for a tap or a throw.
@@ -497,6 +524,9 @@ final class TabCardView: UIView {
         clip.layer.cornerCurve = .continuous
         clip.backgroundColor = Self.fill
         addSubview(clip)
+        frost.isHidden = true
+        frost.isUserInteractionEnabled = false
+        clip.addSubview(frost)
         picture.contentMode = .scaleToFill
         clip.addSubview(picture)
         dimmer.backgroundColor = Self.dimColour
@@ -504,6 +534,12 @@ final class TabCardView: UIView {
         clip.addSubview(dimmer)
         band.isHidden = true
         clip.insertSubview(band, belowSubview: dimmer)
+        bandWord.text = MobileStatusBand.incognitoLabel
+        bandWord.font = .systemFont(ofSize: 12, weight: .semibold)
+        bandWord.textColor = .white
+        bandWord.textAlignment = .center
+        bandWord.isHidden = true
+        clip.insertSubview(bandWord, aboveSubview: band)
         // The favicon keeps its own shape, round or see-through, unclipped; the corners round
         // only the plain square that stands in while there is none.
         icon.layer.cornerRadius = 4
@@ -515,6 +551,12 @@ final class TabCardView: UIView {
         title.textColor = Palette.primaryText
         title.lineBreakMode = .byTruncatingTail
         addSubview(title)
+        subtitle.text = MobileTabCarousel.incognitoSubtitle
+        subtitle.font = .systemFont(ofSize: 11, weight: .regular)
+        subtitle.textColor = Palette.secondaryText
+        subtitle.lineBreakMode = .byTruncatingTail
+        subtitle.isHidden = true
+        addSubview(subtitle)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -531,6 +573,11 @@ final class TabCardView: UIView {
     func configure(title text: String, snapshot: UIImage?, favicon: UIImage?, incognito: Bool, band colour: UIColor?) {
         title.text = text
         picture.image = snapshot
+        isIncognito = incognito
+        bandWord.isHidden = !incognito
+        subtitle.isHidden = !incognito
+        frost.isHidden = !incognito
+        clip.backgroundColor = incognito ? .clear : Self.fill
         // A dark colourless mark (GitHub's octocat) would vanish on the dark row: it takes the
         // title's colour instead (`MobileFavicons.drawsAsMark`), as in the Spaces sheet.
         if let favicon, !favicon.isSymbolImage, FaviconStore.isMark(favicon) {
@@ -562,8 +609,19 @@ final class TabCardView: UIView {
         band.frame = CGRect(x: 0, y: 0, width: frame.width, height: cardBand)
         let area = CGRect(x: 0, y: cardBand, width: frame.width, height: max(0, frame.height - cardBand))
         picture.frame = MobileTabCarousel.pictureFrame(image: picture.image?.size ?? .zero, in: area)
+        // A private page is blurred, but for the card of the page the row opened from, which fades into the blur.
+        let frosted = isIncognito ? (crossfades ? 1 - fill : 1) : 0
         live?.layout(card: frame, area: area, picture: picture.frame, radius: MobileTabCarousel.cornerRadius * (1 - fill),
-                     screen: screen, dim: dim)
+                     screen: screen, dim: dim, frost: frosted)
+        picture.alpha = 1 - frosted
+        // The band's word, scaled with the card, in the middle of the strip under the status bar's height.
+        let shrink = frame.width / max(1, screen.width)
+        let word = bandWord.intrinsicContentSize
+        bandWord.bounds = CGRect(origin: .zero, size: CGSize(width: screen.width, height: word.height))
+        bandWord.transform = CGAffineTransform(scaleX: max(shrink, 0.001), y: max(shrink, 0.001))
+        bandWord.center = CGPoint(x: frame.width / 2, y: cardBand - (MobileStatusBand.incognitoExtra / 2 + 2) * shrink)
+        frost.alpha = frosted
+        frost.frame = clip.bounds
         dimmer.frame = clip.bounds
         dimmer.alpha = dim
         // Rounded in the row, square where it meets the page's content at the band's bottom.
@@ -579,12 +637,19 @@ final class TabCardView: UIView {
         let titleLeft = icon.frame.maxX + 7.5
         // Only the card in focus is titled, and its title stops before the card in front (#816).
         let titleWidth = MobileTabCarousel.titleWidth(titleLeft: titleLeft, cardRight: frame.maxX, nextCardLeft: nextCardLeft)
-        title.frame = CGRect(x: titleLeft, y: headerY - 1, width: titleWidth, height: side + 2)
+        // A private tab's title goes up a little for its subtitle under it, the two together on the favicon's middle.
+        let lift = isIncognito ? MobileTabCarousel.subtitleLift * scale : 0
+        title.frame = CGRect(x: titleLeft, y: headerY - 1 - lift, width: titleWidth, height: side + 2)
+        let subtitleHeight = subtitle.font.lineHeight.rounded(.up)
+        subtitle.frame = CGRect(x: titleLeft, y: title.frame.midY + 2 * MobileTabCarousel.subtitleLift * scale - subtitleHeight / 2,
+                                width: titleWidth, height: subtitleHeight)
         icon.alpha = headerAlpha
         title.alpha = headerAlpha * titleAlpha
+        subtitle.alpha = title.alpha
         if Self.readsTitles {
             accessibilityValue = (title.alpha > 0.01 && titleWidth > 0 ? "title to \(Int(title.frame.maxX.rounded()))" : "favicon alone")
-                + (moving ? ", moving" : "")
+                + (moving ? ", moving" : "") + (frost.isHidden ? "" : ", frosted")
+                + (!subtitle.isHidden && subtitle.alpha > 0.01 && titleWidth > 0 ? ", subtitled" : "")
         }
     }
 
@@ -620,6 +685,8 @@ final class LivePageCard {
     let overlay = UIView()
     let overlayPicture = UIImageView()
     private let overlayDim = UIView()
+    /// Over a private page as it grows: it comes into focus only as it reaches the screen.
+    private let overlayFrost = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     private let mask = UIView()
     private let maskCard = UIView()
     private let maskArea = UIView()
@@ -634,6 +701,8 @@ final class LivePageCard {
         overlay.addSubview(overlayPicture)
         overlayDim.backgroundColor = TabCardView.dimColour
         overlay.addSubview(overlayDim)
+        overlayFrost.alpha = 0
+        overlay.addSubview(overlayFrost)
         maskCard.clipsToBounds = true
         maskCard.layer.cornerCurve = .continuous
         maskArea.backgroundColor = .black
@@ -644,7 +713,7 @@ final class LivePageCard {
 
     /// `card` is the card's frame on screen; `area` and `picture` are its page area and picture
     /// in the card.
-    func layout(card: CGRect, area: CGRect, picture: CGRect, radius: CGFloat, screen: CGSize, dim: CGFloat) {
+    func layout(card: CGRect, area: CGRect, picture: CGRect, radius: CGFloat, screen: CGSize, dim: CGFloat, frost: CGFloat = 0) {
         let placed = MobileTabCarousel.livePage(page: page, screen: screen, area: area.offsetBy(dx: card.minX, dy: card.minY))
         container.transform = CGAffineTransform(translationX: placed.center.x - screen.width / 2, y: placed.center.y - screen.height / 2)
             .scaledBy(x: placed.scale, y: placed.scale)
@@ -658,12 +727,29 @@ final class LivePageCard {
         overlayPicture.frame = picture
         overlayDim.frame = area
         overlayDim.alpha = dim
+        overlayFrost.frame = CGRect(origin: .zero, size: card.size)
+        overlayFrost.alpha = frost
     }
 
     /// Fades the picture off the page over `duration`, eased in (`MobileTabCarousel.pictureFade`).
     /// It may run on past the grow; `done` follows it.
     func fadePicture(over duration: TimeInterval, done: @escaping () -> Void) {
         overlayPicture.fadeOut(over: duration) {
+            // A private page's blur stays to the grow's end (`end`).
+            if self.overlayFrost.alpha < 0.01 { self.overlay.removeFromSuperview() }
+            done()
+        }
+    }
+
+    /// Whether a blur still lies over the page: a private one, grown blurred (`TabCardView.crossfades`).
+    var isFrosted: Bool { overlayFrost.alpha > 0.01 }
+
+    /// The page is in place: a blur over it fades off quickly (`MobileTabCarousel.frostLift`), then `done`.
+    func liftFrost(done: @escaping () -> Void) {
+        guard isFrosted else { return done() }
+        UIView.animate(withDuration: MobileTabCarousel.frostLift, delay: 0, options: [.curveEaseOut]) {
+            self.overlayFrost.alpha = 0
+        } completion: { _ in
             self.overlay.removeFromSuperview()
             done()
         }

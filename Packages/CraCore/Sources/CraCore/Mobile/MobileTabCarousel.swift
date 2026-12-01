@@ -14,6 +14,10 @@ public enum MobileTabCarousel {
     public static let cornerRadius: CGFloat = 17
     /// The favicon and title sit this far above a card.
     public static let headerGap: CGFloat = 8.5
+    /// Under a private tab's title in the row, smaller and muted, fading with it (asked for on 1 Dec 2026).
+    public static let incognitoSubtitle = "Incognito tab"
+    /// How far a titled private tab's title goes up so it and its subtitle sit, together, on the favicon's middle.
+    public static let subtitleLift: CGFloat = 7.5
     public static let headerIconSide: CGFloat = 18
     /// The header starts this far in from the card's left edge.
     public static let headerInset: CGFloat = 18
@@ -255,6 +259,10 @@ public enum MobileTabCarousel {
         guard translation > 0 else { return 0 }
         return pullReach * (1 - 1 / (translation * pullGive / pullReach + 1))
     }
+
+    /// How long the blur over a private page takes to come off once its card has grown to the
+    /// screen: it grows blurred all the way (asked for on 1 Dec 2026).
+    public static let frostLift: Double = 0.18
 
     /// How far a pulled card could go, however far the finger goes, and how much of the finger's
     /// way it follows as the pull starts.

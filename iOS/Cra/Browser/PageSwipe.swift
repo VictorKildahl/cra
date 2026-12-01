@@ -478,6 +478,9 @@ extension BrowserViewController {
         stage.arriving.layer.cornerRadius = card.cornerRadius
         stage.arriving.alpha = MobilePageSwipe.tabCardAlpha(progress: tab, overBar: stage.cardOverBar)
         layOutCardPicture(stage, progress: tab, strip: card.strip)
+        // A private tab out of the button comes into focus as it grows.
+        let fromButton = MobilePageSwipe.comesOutOfTabButton(stage.reveal) && stage.tab?.isIncognito == true
+        stage.arriving.frostAmount = fromButton ? 1 - min(1, max(0, tab)) : 0
     }
 
     /// The page on screen `progress` of the way into its card with the finger `translation` across.
@@ -757,10 +760,12 @@ extension BrowserViewController {
             stage.arriving.center = CGPoint(x: bounds.midX, y: bounds.midY)
             stage.arriving.layer.cornerRadius = display
             stage.arriving.alpha = 1
+            stage.arriving.frostAmount = 0
             // Made the page, its strip under the status bar comes back.
             self.layOutCardPicture(stage, progress: 1, strip: 1)
         }, completion: { [weak self, weak stage] in
             guard let self, let stage, self.pageSwipe === stage else { return }
+            stage.arriving.dropFrost()
             stage.settled = true
             stage.arriving.layer.cornerRadius = 0
             stage.arriving.layer.borderWidth = 0

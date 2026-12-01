@@ -28,6 +28,9 @@ struct FlickState {
     /// The coloured band it shows under the status bar, and that colour as hex.
     var band: UIView?
     var arrivingFill: String?
+    /// Private tabs: the page left blurs on its way into the button, the tab in the hand comes into focus as it grows.
+    var leavingIncognito = false
+    var arrivingIncognito = false
 
     /// The display link that drives the clocks above, and the frame update it calls.
     var link: CADisplayLink?
