@@ -247,9 +247,11 @@ services pick their DRM by browser.
   timer and stays through Why?. Only its ✕ closes it, so Cra knows it was seen; the ✕ shows its
   round fill only under the pointer. Services whose ✕ was pressed are kept in the
   `told` list of `protected-media.json`. One left open shows again the next session.
-- **The Site Control Center**: on a WebKit page, a Protected Media card takes the Extensions
-  grid's place. It names the service, says why, and lists what that means here: you sign in once,
-  extensions don't run, and Web Inspector opens instead of DevTools. Learn more opens
+- **The Site Control Center**: on a WebKit page, a Protected Media card comes before the Extensions
+  grid. It names the service, says why, and lists what that means here: you sign in once,
+  extensions can't reach the page, and Web Inspector opens instead of DevTools. The grid under it
+  works as the pinned buttons do: an extension with a popup opens it, one without is dimmed and says
+  why, and pins work on both. ⌘E's picker goes only through the ones that open. Learn more opens
   crabrowser.app/help/protected-media. Its Ad Blocking switch pauses the site as on a Chromium
   page (see "Ad blocking" below).
 - **Extension buttons**: pinned extensions in the toolbar, the sidebar's URL field and the
