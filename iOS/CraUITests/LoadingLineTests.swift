@@ -4,6 +4,28 @@ import XCTest
 final class LoadingLineTests: BrowserTestCase {
     private var base: String { ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765" }
 
+    /// Waits for the line to be where `holds` says, as it settles after a turn or a drawer's move, rather than for a set
+    /// time: what the line's trace and frame are when it never gets there go in the failure.
+    private func waitForLine(_ what: String, timeout: TimeInterval = 5, file: StaticString = #filePath,
+                             line: UInt = #line, _ holds: @escaping (XCUIElement) -> Bool) {
+        let element = app.otherElements["loading-line"]
+        let met = NSPredicate { _, _ in holds(element) }
+        let waited = XCTWaiter().wait(for: [expectation(for: met, evaluatedWith: nil)], timeout: timeout)
+        XCTAssertEqual(waited, .completed, "\(what): \(element.value as? String ?? "nothing") at \(element.frame)",
+                       file: file, line: line)
+    }
+
+    /// Waits for the line to lie along the whole bar's top edge, past the cover a new tab's page has for up to 1.5 s
+    /// (`MobileSheetLeave.coverLongestHold`), bar and all, and the address sheet's leave: its frame there.
+    private func waitForLineOnTheBar(file: StaticString = #filePath, line: UInt = #line) -> CGRect {
+        let pill = app.buttons["bar-search"], screen = app.windows.firstMatch.frame
+        waitForLine("on the bar's top edge, all of it", file: file, line: line) { line in
+            pill.isHittable && abs(line.frame.width - screen.width) < 1 && line.frame.midY < pill.frame.minY
+                && pill.frame.minY - line.frame.midY < 30
+        }
+        return app.otherElements["loading-line"].frame
+    }
+
     /// A page that takes four seconds to answer: the line is on the bar's top edge, at least 20 pt long and blue, until
     /// the page has loaded; then it runs out once and fades, and is gone. The trace says `runs 2` when the update that
     /// ends a load started the run to the full width again mid-way, easing in a second time.
@@ -53,7 +75,10 @@ final class LoadingLineTests: BrowserTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: loading, evaluatedWith: nil)], timeout: 3), .completed)
         // Turned while the server still sleeps on its answer (4 s), so the load's progress doesn't move on meanwhile.
         XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(1)
+        let window = app.windows.firstMatch
+        waitForLine("across the turned bar") { line in
+            window.frame.width > window.frame.height && abs(line.frame.width - window.frame.width) < 1
+        }
         let value = line.value as? String ?? ""
         XCTAssertTrue(value.hasPrefix("loading "), "still loading: \(value)")
         XCTAssertFalse(value.contains("stale"), "laid out for the turned bar: \(value)")
@@ -71,16 +96,15 @@ final class LoadingLineTests: BrowserTestCase {
         field.typeText(base + "/slow-gold\n")
         let loading = NSPredicate { _, _ in (line.value as? String ?? "").hasPrefix("loading ") }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: loading, evaluatedWith: nil)], timeout: 3), .completed)
-        // Past the new page's cover (`MobileSheetLeave.coverLongestHold`); the page answers at 4 s.
-        sleep(2)
-        let onBar = line.frame, screen = app.windows.firstMatch.frame
-        XCTAssertEqual(onBar.width, screen.width, accuracy: 1, "the bar's square edge: all of it")
+        // The bar's square edge: all of it. The page answers at 4 s.
+        let onBar = waitForLineOnTheBar(), screen = app.windows.firstMatch.frame
         app.buttons["bar-search"].tap()
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        sleep(1)
+        waitForLine("up with the drawer's top edge, between its rounded corners") { line in
+            line.frame.midY < onBar.midY - 100 && abs(line.frame.width - (screen.width - 2 * 38 * 1.528)) < 2
+        }
         keep("loading line on the address drawer")
-        XCTAssertLessThan(line.frame.midY, onBar.midY - 100, "up with the drawer's top edge")
-        XCTAssertEqual(line.frame.width, screen.width - 2 * 38 * 1.528, accuracy: 2, "between the rounded corners")
+        XCTAssertTrue((line.value as? String ?? "").hasPrefix("loading "), "still loading: \(line.value ?? "")")
     }
 
     /// The page menu grown out of the bar carries the line up on its top edge, and Reload, which closes it, brings the
@@ -95,19 +119,18 @@ final class LoadingLineTests: BrowserTestCase {
         field.typeText(base + "/slow-gold\n")
         let loading = NSPredicate { _, _ in (line.value as? String ?? "").hasPrefix("loading ") }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: loading, evaluatedWith: nil)], timeout: 3), .completed)
-        sleep(2)
-        let onBar = line.frame
+        let onBar = waitForLineOnTheBar()
         app.buttons["bar-menu"].tap()
         let reload = app.buttons["menu-reload"]
         XCTAssertTrue(reload.waitForExistence(timeout: 5))
-        sleep(1)
+        waitForLine("up with the menu's top edge, between its rounded corners") { line in
+            line.frame.midY < onBar.midY - 100 && line.frame.width < onBar.width - 100
+        }
         keep("loading line on the page menu")
-        XCTAssertLessThan(line.frame.midY, onBar.midY - 100, "up with the menu's top edge")
-        XCTAssertLessThan(line.frame.width, onBar.width - 100, "between its rounded corners")
         reload.tap()
-        sleep(1)
-        XCTAssertEqual(line.frame.midY, onBar.midY, accuracy: 1, "back down on the bar")
-        XCTAssertEqual(line.frame.width, onBar.width, accuracy: 1)
+        waitForLine("back down on the bar, all of it") { line in
+            abs(line.frame.midY - onBar.midY) < 1 && abs(line.frame.width - onBar.width) < 1
+        }
         // XCUITest looks only once the menu has settled: the trace has where the line was on every frame of its way.
         XCTAssertFalse((line.value as? String ?? "").contains("drift"), "kept to the menu's edge: \(line.value ?? "")")
     }
