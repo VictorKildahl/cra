@@ -120,7 +120,7 @@ final class MCPInput {
         let editing = name == "page_fill" || name == "page_type"
         let initial = try await inspect(editing: editing)
         if initial["kind"] as? String == "frame", let src = initial["src"] as? String, !src.isEmpty, !Self.isWeb(src) { throw Self.notWeb }
-        if ["page_click", "page_type", "page_fill", "page_select"].contains(name),
+        if ["page_click", "page_type"].contains(name),
            arguments["ref"] != nil || arguments["selector"] != nil,
            MCPFieldReadback.qualifies(kind: initial["kind"] as? String ?? "", inputType: initial["inputType"] as? String ?? ""),
            !MCPFieldReadback.browserFillable(autocomplete: initial["autocomplete"] as? String ?? "", autofilled: initial["autofilled"] as? Bool == true) {
@@ -649,7 +649,7 @@ final class MCPInput {
 
     // Both paths must classify and normalize the same field identically.
     static let fieldInspection = """
-          const plain = n.isContentEditable && (n.contentEditable === 'plaintext-only' || Array.from(n.children).every(c => c.tagName === 'BR'));
+          const plain = n.isContentEditable && Array.from(n.children).every(c => c.tagName === 'BR');
           const field = plain || n instanceof HTMLTextAreaElement || n instanceof HTMLInputElement && ['text','search','email','url','tel','password','number'].includes(n.type);
           const typed = n instanceof HTMLInputElement && ['date','time','datetime-local','month','week','color','range'].includes(n.type);
           const kind = field ? 'field' : typed ? 'typed' : n.isContentEditable ? 'rich' : (n instanceof HTMLIFrameElement || n instanceof HTMLFrameElement) ? 'frame' : 'none';

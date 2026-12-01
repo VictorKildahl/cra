@@ -575,7 +575,7 @@ final class MCPServer {
                     if agentTabs[id] == nil { input.pointer = app.mainWindows.first { !$0.isIncognito && $0.browsers.runtime(for: id) != nil }?.agentPointer(for: id) }
                     let before = MCPProtocol.changeTools.contains(name) && arguments["changes"] as? Bool != false ? await page.before(cdp) : nil
                     // Copy/paste or caret movement could turn the original draft into an apparent addition.
-                    if name == "page_press" || name == "page_drag" ||
+                    if ["page_press", "page_drag", "page_fill", "page_select"].contains(name) ||
                         ["page_click", "page_type"].contains(name) &&
                         (arguments["x"] != nil || arguments["ref"] == nil && arguments["selector"] == nil) {
                         page.fields = MCPFieldReadback()

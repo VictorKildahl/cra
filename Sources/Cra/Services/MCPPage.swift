@@ -283,7 +283,7 @@ final class MCPPage {
             let result: [String: Any]
             switch fields.read(node: reference.node, document: reference.document, value: value["value"] as? String ?? "") {
             case .notTouched:
-                throw MCPCDP.Failure(message: "page_read with ref reads a field only after page_click, page_type, page_fill or page_select touched it in this document. Nothing was read.")
+                throw MCPCDP.Failure(message: "page_read with ref reads a field only after page_click or page_type touched it in this document, and no page_press, page_drag, page_fill, page_select, x/y or untargeted input has happened since. Touching it again starts from its current text. Nothing was read.")
             case .originalChanged:
                 throw MCPCDP.Failure(message: "The text that was in this field before the agent first touched it has changed, so Cra can't tell what was added. Nothing was read.")
             case .added(let text, let truncated):

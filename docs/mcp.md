@@ -157,19 +157,24 @@ descriptions never include a field's value. Labels and other page text can still
 personal data. Everything a page returns is marked untrusted.
 
 `page_read` with `ref` reads only text added to a main-document textarea or plain-text
-contenteditable field since the agent first touched it in this tab's current document (shared by connections). A click, type, fill
-or select with `ref` or `selector` touches a field; press, focus-only typing, hover, scroll,
-drag, upload and x/y input do not. Any press or drag, or x/y or untargeted click or type,
-clears all touches in the tab to prevent copying or probing the original text. Typing with a
-ref or selector moves to the end before inserting. All inputs (including text inputs) and
-rich editors are refused, as are fields the browser can autofill: any `autocomplete` token other than `off`, or Chromium's autofilled
-state. Untouched fields are refused. The original text must remain unchanged, with one
-contiguous insertion; deleting or replacing it, or inserting in two separate places, is refused
-rather than guessed. The result is `added` (at most 4,000 Unicode scalars, with `truncated: true`
-when cut) and `contentTrust: "untrusted"`, never the baseline. A new document clears touches;
-same-document URL changes keep them. `offset` cannot be combined with `ref`. For a GitHub
-attachment: click the comment box, `page_upload` the file, then `page_read` with the box's ref
-to get the inserted Markdown link without the user's draft.
+contenteditable field since the agent first touched it in this tab's current document
+(shared by connections). A plain contenteditable has no element children except `<br>`.
+
+- **Touches:** click or type with `ref` or `selector`. Typing moves to the end before inserting.
+- **Resets:** `page_press`, `page_drag`, `page_fill`, `page_select`, x/y or untargeted click
+  or type clear all touches in the tab. Read before them; touching again starts from the
+  field's current text. Hover, scroll and upload neither touch nor reset.
+- **Refused:** every input (including text inputs), rich editors, untouched fields and fields
+  the browser can autofill (any `autocomplete` token other than `off`, or Chromium's
+  autofilled state).
+
+The original text must remain unchanged, with one contiguous insertion; deleting or replacing
+it, or inserting in two separate places, is refused rather than guessed. The result is `added`
+(at most 4,000 Unicode scalars, with `truncated: true` when cut) and `contentTrust: "untrusted"`,
+never the baseline. A new document clears touches; same-document URL changes keep them.
+`offset` cannot be combined with `ref`. For a GitHub attachment: click the comment box,
+`page_upload` the file, then `page_read` with the box's ref to get the inserted Markdown link
+without the user's draft.
 
 ### Input
 
