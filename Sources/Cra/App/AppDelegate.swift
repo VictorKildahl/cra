@@ -54,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Before Chromium opens a window: AeroSpace sorts a window once, when it first sees it.
         PictureInPictureAccessibility.install()
         SystemAppearance.shared.start()
+        ReduceTransparency.shared.start()
         DocumentPictureInPictureSpring.shared.start()
         // Coming forward for a press on Picture in Picture's window (#741), AppKit raised a browser window over the app
         // the user was in for a moment, even one that couldn't take the keyboard (Victor, 24 Nov 2026): those behind
@@ -1741,6 +1742,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let v = dict["pageMarginSetting"].flatMap(Double.init) { store.settings.pageMargin = v; return }
             // translucentSidebar=on|off: Settings ▸ Tabs ▸ "Translucent sidebar" switched (Ideas #366).
             if let v = dict["translucentSidebar"] { store.settings.translucentSidebar = v == "on"; return }
+            // reduceTransparency=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency.
+            if let v = dict["reduceTransparency"] { ReduceTransparency.shared.force(v == "system" ? nil : v == "on"); return }
             // nowPlayingTint=arc|theme: Settings ▸ Tabs ▸ "Player in the space's colour" switched (Ideas #366).
             if let v = dict["nowPlayingTint"].flatMap(NowPlayingTint.init(rawValue:)) { store.settings.nowPlayingTint = v; return }
             // nowPlayingStyle=arc|island: Settings ▸ Tabs ▸ "Player with artwork" switched (Discussion #761).

@@ -1,0 +1,40 @@
+# Ady on Discord, 30 Nov 2026: the glass player under the translucent sidebar. In full screen there is nothing behind
+# the window, so the sidebar draws the desktop's tint, and the card now stands on the same tint (it went back to its
+# opaque fill); out of full screen it is the capture of what is behind the window again.
+# It takes over a Space, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+requires screen
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island", "nowPlayingTint": "theme", "translucentSidebar": true}
+pace 0.5
+
+cra://open?url=${ORIGIN}/now-playing.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"play()"}
+expect-log "value":"song:playing"
+cra://open?url=${PAGE}?n=other
+expect-log GET /page\.html\?n=other
+wait 3
+
+cra://debug?nowPlaying=state&label=windowed
+expect-log Cra nowPlaying\[windowed\] card island h=30 open=0 .* glass times=
+
+cra://debug?fullscreen=1
+wait 3
+cra://debug?fullscreen=state&label=in
+expect-log fullscreen in: window=1
+expect-log sidebar backdrop: glass, desktop tint
+cra://debug?nowPlaying=state&label=full
+expect-log Cra nowPlaying\[full\] card island h=30 open=0 .* glass/desktop-tint times=
+cra://debug?nowPlaying=open&label=fullopen
+wait 1
+cra://debug?nowPlaying=state&label=fullopen
+expect-log Cra nowPlaying\[fullopen\] card island h=[0-9]+ open=1 .* glass/desktop-tint times=
+cra://debug?nowPlaying=fold&label=fold
+
+cra://debug?fullscreen=0
+wait 3
+cra://debug?fullscreen=state&label=out
+expect-log fullscreen out: window=0
+cra://debug?nowPlaying=state&label=back
+expect-log Cra nowPlaying\[back\] card island h=30 open=0 .* glass times=

@@ -124,7 +124,7 @@ final class SidebarView: NSView {
     private var lastSpaceID: UUID?
     private var shownTheme: SpaceTheme?
     /// The player's colour setting and the glass it was drawn for (Ideas #366), to recolour it on a change.
-    private var shownPlayerLook: (tint: NowPlayingTint, glass: Bool)?
+    private var shownPlayerLook: (tint: NowPlayingTint, glass: Bool, reduceTransparency: Bool)?
     private var shownLibrary: LibraryPage?
 
     init(store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache) {
@@ -229,12 +229,15 @@ final class SidebarView: NSView {
             _ = store.settings.nowPlayingTint
             _ = store.settings.nowPlayingStyle
             _ = SidebarGlassSetting.shared.isOn
+            _ = ReduceTransparency.shared.isOn
             bannerHeight = UpdateBannerView.preferredHeight
             return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent(incognito: ui.isIncognito).count)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
-        let playerLook = (tint: store.settings.nowPlayingTint, glass: SidebarGlassSetting.shared.isOn)
+        // Reduce transparency recolours the glass player at once, as it does the sidebar (Ady on Discord, 30 Nov 2026).
+        let playerLook = (tint: store.settings.nowPlayingTint, glass: SidebarGlassSetting.shared.isOn,
+                          reduceTransparency: ReduceTransparency.shared.isOn)
         player.setStyle(store.settings.nowPlayingStyle)
         let paletteChanged = lastSpaceID == nil || space.theme.shown != shownTheme || space.id != lastSpaceID
             || shownPlayerLook.map { $0 != playerLook } ?? true
@@ -258,7 +261,7 @@ final class SidebarView: NSView {
                 NowPlayingTint.glassOverlay(sidebarGlass: palette.glass,
                                             colour: (Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)),
                                             colourAlpha: Double(c.alphaComponent), dark: palette.isDark,
-                                            reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+                                            reduceTransparency: playerLook.reduceTransparency)
             }
             player.setTheme(shown.accent ?? shown.colors.first, dark: palette.isDark, tint: playerLook.tint,
                             ground: NSColor(palette.playerGround), glass: glass)
