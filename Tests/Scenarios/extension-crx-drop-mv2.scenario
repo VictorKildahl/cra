@@ -1,0 +1,33 @@
+# A Manifest V2 .crx signed outside the Web Store, let go on chrome://extensions with developer mode on, installs
+# and stays on after a restart with its own update address, as uBlock Origin's .crx from its GitHub releases does
+# (GitHub #1065: a signed, updating install instead of an unpacked folder). Chrome checks the package's signature
+# as it installs it. DroppedMV2.crx is made up: MV2, its own key, an update_url. The real uBlock0_1.77.4.chromium.crx
+# took the same path on main (1 Dec 2026): installed, enabled, and enabled again after a relaunch.
+# DroppedMV2Tampered.crx is the same package with one byte of its archive changed: Chrome refuses it, and says why.
+# promise: #1065
+budget rss=600
+cra://open?url=chrome://extensions/
+wait 3
+cra://debug?pageJS=chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode:true})
+wait 1
+cra://debug?dropFile=${FIXTURES}/DroppedMV2Tampered.crx
+expect-log dropFile: entered=.* performed=true
+expect-log info bars: Package is invalid: 'CRX_SIGNATURE_VERIFICATION_FAILED'
+cra://debug?dropFile=${FIXTURES}/DroppedMV2.crx
+expect-log dropFile: entered=.* performed=true
+expect-log Chromium dialog [0-9]+ shown over window
+# Chrome enables Add a moment after the prompt shows.
+wait 1
+cra://debug?chromiumDialogs=Add extension
+expect-log Chromium dialog pressed Add extension
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.developerPrivate.getExtensionsInfo().then(l=>'installed:'+JSON.stringify(l.filter(e=>e.name=='Cra Dropped MV2 CRX').map(e=>[e.state,e.manifestVersion||2,e.updateUrl||''])))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*installed:\[\[\\"ENABLED\\".*updates\.invalid
+
+# Chrome turns off an extension it won't keep at the next start (not from the store, or Manifest V2): this one stays.
+relaunch
+wait 6
+cra://open?url=chrome://extensions/
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.developerPrivate.getExtensionsInfo().then(l=>'relaunched:'+JSON.stringify(l.filter(e=>e.name=='Cra Dropped MV2 CRX').map(e=>[e.state,Object.entries(e.disableReasons||{}).filter(x=>x[1]).map(x=>x[0]),e.updateUrl||''])))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*relaunched:\[\[\\"ENABLED\\",\[\],\\"https://updates\.invalid/cra-dropped-mv2\.xml\\"\]\]

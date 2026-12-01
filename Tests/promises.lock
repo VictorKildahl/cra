@@ -2314,6 +2314,7 @@
 #1052  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aSpaceSwitchFollowsTheSettingAndATabSwitchAlwaysOpensIt  06a960b6e7c3
 #1056  Tests/Scenarios/player-after-call.scenario  f5988fd09b74
 #1061  Tests/Scenarios/pip-auto-every-switch.scenario  bdc6eeffdd94
+#1065  Tests/Scenarios/extension-crx-drop-mv2.scenario  ea48eb4346e6
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
