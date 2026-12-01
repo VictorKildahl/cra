@@ -98,6 +98,38 @@ struct LinkTabPlacementTests {
         #expect(s.slot(below: pane, afterEarlierLinks: false) == .init(parent: s.today, index: 2))
     }
 
+    /// Discord (EPIC Cy, 1 Dec 2026): after Tidy Tabs, a link ⌘-clicked in a grouped tab went to the top of Today,
+    /// out of the group. With "Open background tabs below the current tab" off it now goes where new tabs go inside
+    /// the group: its top, or its end with new tabs at the bottom. A split in the group counts as its pane's place.
+    @Test func aLinkFromATidyGroupStaysInTheGroup() {
+        var s = Sidebar()
+        s.tab("https://loose.com", in: s.today)
+        let group = s.add(.tabGroup("Planets", parent: s.today))
+        s.tab("https://mars.com", in: group)
+        let source = s.tab("https://venus.com", in: group)
+        let split = s.add(.split(parent: group))
+        let pane = s.tab("https://pane.com", in: split)
+        func slot(_ tab: UUID, atTop: Bool) -> LinkTabPlacement.Slot? {
+            LinkTabPlacement.inTabGroup(of: tab, atTop: atTop) { s.items[$0] }
+        }
+        #expect(slot(source, atTop: true) == .init(parent: group, index: 0))
+        #expect(slot(source, atTop: false) == .init(parent: group, index: 3))
+        #expect(slot(pane, atTop: true) == .init(parent: group, index: 0))
+    }
+
+    /// Only a Tidy group keeps its links: a loose Today tab's, a folder's, a pinned tab's links go where new tabs go.
+    @Test func outsideATidyGroupThereIsNoGroupSlot() {
+        var s = Sidebar()
+        let loose = s.tab("https://loose.com", in: s.today)
+        let folder = s.add(.folder("Work", parent: s.today))
+        let inFolder = s.tab("https://x.com", in: folder)
+        let pinnedGroup = s.add(.tabGroup("Odd", parent: s.pinned))
+        let pinnedTab = s.tab("https://pinned.com", in: pinnedGroup)
+        for tab in [loose, inFolder, pinnedTab, UUID()] {
+            #expect(LinkTabPlacement.inTabGroup(of: tab, atTop: true) { s.items[$0] } == nil)
+        }
+    }
+
     /// Pinned tabs, favorites and live folders keep no slot: their links open where new tabs go.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
     func outsideTodayThereIsNoSlot() {

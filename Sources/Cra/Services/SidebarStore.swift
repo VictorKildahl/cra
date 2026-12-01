@@ -779,6 +779,12 @@ final class SidebarStore {
         LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks) { self.items[$0] }
     }
 
+    /// Where a tab a link in `source` opens goes when `source` is in a Tidy Tabs group: where new tabs go, inside
+    /// the group (`LinkTabPlacement.inTabGroup`); nil outside one.
+    func linkTabGroupSlot(for source: UUID) -> LinkTabPlacement.Slot? {
+        LinkTabPlacement.inTabGroup(of: source, atTop: settings.newTabsAtTop) { self.items[$0] }
+    }
+
     /// What Back does on tab `id`, whose page `canGoBack` or not: a tab a link opened, with no
     /// page behind, closes to the tab it came from while that one is still in the sidebar (#273).
     /// `swipe`: a two-finger swipe back over the page asks (#370).

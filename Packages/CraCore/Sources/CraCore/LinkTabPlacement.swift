@@ -48,4 +48,17 @@ public enum LinkTabPlacement {
         }
         return Slot(parent: parentID, index: index)
     }
+    /// The slot in `source`'s Tidy Tabs group for a tab a link in it opened, where new tabs go in that group: its
+    /// top (`atTop`, Settings' new tabs at the top) or its end. Nil when `source` (or the split it's a pane of)
+    /// isn't in a group in Today. With "Open background tabs below the current tab" off, a link from a grouped tab
+    /// went to the top of Today, out of its group (Discord, EPIC Cy, 1 Dec 2026); Arc keeps it in the group too,
+    /// as it opens a link's tab right below its source.
+    public static func inTabGroup(of source: UUID, atTop: Bool, item: (UUID) -> SidebarItem?) -> Slot? {
+        guard let tab = item(source), tab.isTab else { return nil }
+        var anchor = tab
+        if let p = anchor.parentID, let split = item(p), split.isSplit { anchor = split }
+        guard let groupID = anchor.parentID, let group = item(groupID), group.isTabGroup,
+              let todayID = group.parentID, case .today? = item(todayID)?.container else { return nil }
+        return Slot(parent: groupID, index: atTop ? 0 : group.children.count)
+    }
 }

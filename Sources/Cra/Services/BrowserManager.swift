@@ -2520,9 +2520,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // A ⌘-click or middle click goes where new tabs go, or with "Open background tabs below the
         // current tab" on right below `source`, after the tabs it opened before (#532).
         // Grouped with the tab it came from first, with Settings ▸ Links ▸ "Group links you ⌘-click" on (LinkGroupFolder).
+        // From a tab in a Tidy Tabs group, where new tabs go is inside that group (LinkTabPlacement.inTabGroup).
         let grouped = background && !standalone ? source.flatMap { store.linkGroupSlot(for: $0) } : nil
         let slot = grouped ?? (background && store.settings.backgroundTabsBelowCurrent
             ? source.flatMap { store.linkTabSlot(below: $0, afterEarlierLinks: true) } : nil)
+            ?? (standalone ? nil : source.flatMap { store.linkTabGroupSlot(for: $0) })
         let tab = store.createTab(url: url, in: sourceSpace, select: !background, parent: slot?.parent, index: slot?.index,
                                   window: windowID, referrer: source)
         if background, !standalone, grouped == nil, let source { store.linkOpenedUngrouped(tab.id, from: source) }

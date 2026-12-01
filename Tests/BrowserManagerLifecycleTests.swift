@@ -284,6 +284,7 @@ enum BrowserManagerLifecycleTests {
         await widevineFailureCase()
         await backgroundTabToastCase()
         backgroundTabsBelowCurrentCase()
+        tidyGroupLinkCase()
         linkRouteCase()
         backgroundPageStartsHiddenCase()
         pageHistoryCase()
@@ -755,6 +756,47 @@ enum BrowserManagerLifecycleTests {
         _ = manager.browser(page, popupHostForURL: "https://example.test/off-again", inBackground: true)
         expect(store.linkSlotRequests.isEmpty && opened("https://example.test/off-again").map { $0.parent == nil } == true,
                "turned off again, the next ⌘-click follows it")
+        manager.closeAll()
+    }
+
+    /// A link from a tab in a Tidy Tabs group stays in the group (Discord, EPIC Cy, 1 Dec 2026): with "Open background
+    /// tabs below the current tab" off, a ⌘-click went to the top of Today, out of the group. A link opened in front
+    /// (a target=_blank click, ⇧⌘-click) joins it too. With the setting on, the slot below the source wins, and that
+    /// is in the group already (LinkTabPlacementTests).
+    @MainActor
+    private static func tidyGroupLinkCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let source = store.createTab(url: "https://example.test/grouped").id
+        manager.show(source, focus: false)
+        let page = manager.runtime(for: source)!.browser
+        let group = SidebarStore.LinkSlot(parent: UUID(), index: 0)
+        store.tabGroupSlot = group
+        func opened(_ url: String) -> (parent: UUID?, index: Int?)? {
+            store.items.values.first { $0.tab?.url == url }.flatMap { store.createdAt[$0.id] }
+        }
+        func inGroup(_ url: String) -> Bool { opened(url).map { $0.parent == group.parent && $0.index == group.index } == true }
+
+        _ = manager.browser(page, popupHostForURL: "https://example.test/cmd-click", inBackground: true)
+        expect(store.tabGroupSlotRequests == [source] && inGroup("https://example.test/cmd-click"),
+               "a ⌘-clicked link's tab goes into its source's Tidy group")
+        _ = manager.browser(page, popupHostForURL: "https://example.test/blank-target", inBackground: false)
+        expect(inGroup("https://example.test/blank-target"), "a link opened in front joins the group too")
+
+        store.tabGroupSlot = nil
+        _ = manager.browser(page, popupHostForURL: "https://example.test/loose", inBackground: true)
+        expect(opened("https://example.test/loose").map { $0.parent == nil && $0.index == nil } == true,
+               "a source in no group: where new tabs go, as before")
+
+        store.tabGroupSlot = group
+        store.settings.backgroundTabsBelowCurrent = true
+        let below = SidebarStore.LinkSlot(parent: UUID(), index: 3)
+        store.linkSlot = below
+        _ = manager.browser(page, popupHostForURL: "https://example.test/below", inBackground: true)
+        expect(opened("https://example.test/below").map { $0.parent == below.parent && $0.index == below.index } == true,
+               "with the setting on, the slot below the source wins")
+        store.settings.backgroundTabsBelowCurrent = false
+        store.linkSlot = nil
         manager.closeAll()
     }
 

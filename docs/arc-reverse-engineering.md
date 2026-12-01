@@ -4477,6 +4477,10 @@ Apple Intelligence is on, so it's free and nothing leaves the Mac).
   TidyButton + SquiggleLayer + BroomGlyph (Cra's own drawing of the broom), GroupHeaderRowView. ⌘Z undoes the
   last tidy until a tab closes or a header is used. Measured on Cra: amplitude 2.97 pt, +0.52 rad a frame,
   ramps 0.38 s.
+- Cra (Discord, EPIC Cy, 1 Dec 2026): a link from a tab in a group (⌘-click, middle click, target=_blank) opens in
+  that group where new tabs go, its top, while "Open background tabs below the current tab" is off; it went to the top
+  of Today before, out of the group. Arc opens a link's tab right below its source (#532), so it stays in the group
+  there too. `LinkTabPlacement.inTabGroup`, scenario `tidy-group-links`.
 - [?] Not seen: Arc's real grouping (the server is gone), what Arc does with a model answer naming an existing
   group, whether a header can be dragged, and the arrow Arc sometimes draws before "Clear" (offline copy).
 - [O static, Arc 1.173.1, 16 Nov 2026, `strings` on the arm64 binary] Next to `createUnpinnedTabGroups()` sit the

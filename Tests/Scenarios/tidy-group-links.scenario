@@ -1,0 +1,41 @@
+# A link ⌘-clicked in a tab of a Tidy Tabs group opens in that group (Discord, EPIC Cy, 1 Dec 2026): with "Open
+# background tabs below the current tab" off (the default) it went to the top of Today, out of the group. It now goes
+# where new tabs go inside the group, its top. The slot is CraCore's (LinkTabPlacementTests); the fake model groups
+# tabs by site. The click goes through the app's event queue, as the mouse's does (popupHostForURL on the engine).
+env CRA_TIDY_FAKE_MODEL=1
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"tidyTabs":true}
+seed windows.json {"sidebarWidth":347}
+arg --host-resolver-rules=MAP nts.live 127.0.0.1
+budget rss=1200 stalls50=40
+pace 0.5
+cra://debug?windowSize=1200x800
+
+cra://open?url=${PAGE}?n=shop1
+cra://open?url=${PAGE}?n=shop2
+cra://open?url=${MUSIC}/page.html?n=movie1
+cra://open?url=${MUSIC}/page.html?n=movie2
+cra://open?url=${MUSIC}/page.html?n=movie3
+cra://open?url=file://${FIXTURES}/Pages/page.html?n=calendar
+expect-log n=movie3 HTTP
+expect-log loaded file:
+wait 1
+cra://debug?tidy=1
+expect-log Tidy Tabs: completed 6 tabs, 3 proposed groups, 3 new, 0 joined$
+cra://debug?todayOrder=tidied
+expect-log today order tidied: .*\{\S+n=shop2 , \S+n=shop1\}
+
+# Show shop1, in its group, and ⌘-click a link that covers its page.
+cra://debug?selectTab=n=shop1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=linked',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed link'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed link"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=linked HTTP
+wait 1
+cra://debug?todayOrder=clicked
+expect-log today order clicked: .*\{\S+n=linked , \S+n=shop2 , \S+n=shop1\}
+reject-log today order clicked: \S+n=linked \|
+cra://debug?selectedTab=end
+expect-log selected tab end: \S+n=shop1$
+reject-log fault:
+cra://debug?checkStore=1
