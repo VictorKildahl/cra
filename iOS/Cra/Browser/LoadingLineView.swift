@@ -84,7 +84,7 @@ final class LoadingLineView: UIView {
         let ticket = generation
         switch line.phase {
         case .loading where was != .loading:
-            // A new load: from nothing at the left edge, growing to its progress (asked for on 1 Dec 2026).
+            // A new load: from nothing at the left edge, growing to its progress.
             runs = 0
             stopMoving(keepingFadeIn: false)
             stopSweep()

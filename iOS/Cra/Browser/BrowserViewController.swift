@@ -686,7 +686,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     /// The loading line on the top edge of the bar, or of the drawer grown out of it or the address sheet over it,
-    /// as they open and close too (asked for on 1 Dec 2026); room left round it for its glow. Over a rounded drawer it
+    /// as they open and close too; room left round it for its glow. Over a rounded drawer it
     /// spans only the flat part between the corners (`MobileLoadingBar.span`): the line keeps the screen's width inside
     /// and is narrowed by a transform, so its own growth and fade carry on as the drawer rounds.
     private func placeLoadingLine() {
@@ -2304,7 +2304,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         bar.drawerOpenness = carry.openness
         bar.drawerHeld = held
         bar.layoutIfNeeded()
-        // The loading line rides the menu's top edge, on its way down after Reload too (asked for on 1 Dec 2026).
+        // The loading line rides the menu's top edge, on its way down after Reload too.
         placeLoadingLine()
         if loadingLine.isAccessibilityElement {
             loadingLine.drift = max(loadingLine.drift, abs(loadingLine.center.y - (bar.frame.minY - carry.rise)))

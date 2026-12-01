@@ -19,28 +19,26 @@ public struct MobileLoadingBar: Equatable, Sendable {
     /// How far the load has come, 0 to 1; it only moves forward within one load.
     public private(set) var progress: Double = 0
 
-    /// The line's thickness (asked for on 1 Dec 2026: 2 pt, then 1, then 2 again, then 4/3): 4 px on a 3× screen,
-    /// 2 either side of the edge it is centred on, so both its edges land on whole pixels.
+    /// The line's thickness: 4 px on a 3× screen, 2 either side of the edge it is centred on, so both its edges land
+    /// on whole pixels.
     public static let thickness: CGFloat = 4.0 / 3.0
-    /// The glow round the line, in the line's own colours (asked for on 1 Dec 2026): how far its
-    /// blur spreads (32 pt, then 28), and how tall a band along the line casts it.
+    /// The wide glow round the line, in the line's own colours: how far its blur spreads, and how
+    /// tall a band along the line casts it.
     public static let glowRadius: CGFloat = 28
     public static let glowCore: CGFloat = 6
-    /// A second, tight glow stacked on the wide one (asked for on 1 Dec 2026): the same colours, cast by a band the
-    /// line's own size, blurred only this far (8 pt, then 4).
+    /// A second, tight glow stacked on the wide one: the same colours, cast by a band the line's own size, blurred
+    /// only this far.
     public static let tightGlowRadius: CGFloat = 4
-    /// How opaque the wide glow is (asked for on 1 Dec 2026: 0.6, then half as much again, then a tenth more, then
-    /// 0.4 once the tight glow was stacked on it), and the tight one (`tightGlowRadius`).
+    /// How opaque the wide glow is, faint, and the tight one (`tightGlowRadius`), all but solid.
     public static let glowOpacity: Double = 0.4
     public static let tightGlowOpacity: Double = 0.99
     /// How long the line takes to fade in as a load starts, and to follow the page's progress.
     public static let appear: Double = 0.15
     public static let grow: Double = 0.25
-    /// How the line runs to the full width once the load is over (asked for on 1 Dec 2026): in one
-    /// curve whose speed builds up over `finishEaseIn` rather than starting flat out, then falls away
-    /// exponentially (`finishSlowdown` its time constant), so most of the way goes by in a tenth of
-    /// a second and the rest settles calmly by `finishDuration`. Before, a straight 50 ms dash to
-    /// 70% set off at full speed and then settled.
+    /// How the line runs to the full width once the load is over: in one curve whose speed builds up
+    /// over `finishEaseIn` rather than starting flat out, then falls away exponentially
+    /// (`finishSlowdown` its time constant), so most of the way goes by in a tenth of a second and
+    /// the rest settles calmly by `finishDuration`.
     public static let finishDuration: Double = 0.45
     public static let finishEaseIn: Double = 0.02
     public static let finishSlowdown: Double = 0.08
@@ -55,10 +53,9 @@ public struct MobileLoadingBar: Equatable, Sendable {
         return covered(t) / covered(finishDuration)
     }
 
-    /// How long the line then fades out, from its left end to its right (asked for on 1 Dec 2026;
-    /// before, all of it at once in 0.3 s).
+    /// How long the line then fades out, from its left end to its right.
     public static let fade: Double = 0.45
-    /// How long the line holds the full width before its fade starts (asked for on 1 Dec 2026).
+    /// How long the line holds the full width before its fade starts.
     public static let fadeDelay: Double = 0.1
     /// How much of the line's width the fade's soft edge spans as it sweeps across.
     public static let fadeEdge: Double = 0.3
@@ -111,7 +108,7 @@ public struct MobileLoadingBar: Equatable, Sendable {
     }
 
     /// Where along an edge `width` wide whose top corners are rounded to `cornerRadius` the line
-    /// runs: only the flat part between them (asked for on 1 Dec 2026), as the drawer grown out of
+    /// runs: only the flat part between them, as the drawer grown out of
     /// the bar rounds its corners. The corners are continuous, so their curve reaches
     /// `continuousCorner` times the radius in from each side.
     public static func span(width: CGFloat, cornerRadius: CGFloat) -> (x: CGFloat, width: CGFloat) {

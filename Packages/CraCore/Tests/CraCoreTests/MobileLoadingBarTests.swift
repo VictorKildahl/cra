@@ -4,8 +4,7 @@ import Testing
 
 /// The glowing line along the bar's top edge while the page loads (asked for on 1 Dec 2026).
 struct MobileLoadingBarTests {
-    /// A load starts the line at nothing, and it grows from there with the progress: no least width (asked for on
-    /// 1 Dec 2026; before, 20 pt).
+    /// A load starts the line at nothing, and it grows from there with the progress.
     @Test func aLoadStartsAtNothingAndGrowsWithTheProgress() {
         var line = MobileLoadingBar()
         #expect(line.phase == .hidden && line.width(in: 400) == 0)
@@ -34,9 +33,8 @@ struct MobileLoadingBarTests {
         #expect(!again, "nothing to finish when nothing loads")
     }
 
-    /// The run to the full width eases in, then is fast and settles calmly: no jolt as it sets off (asked for on
-    /// 1 Dec 2026; before, a straight 50 ms dash at full speed).
-    /// Two glows stacked round the line: the wide one, and a tight one the line's size (asked for on 1 Dec 2026).
+    /// The run to the full width eases in, then is fast and settles calmly: no jolt as it sets off.
+    /// Two glows stacked round the line: the wide one, and a tight one the line's size.
     @Test func theLineHasAWideGlowAndATightOne() {
         #expect(MobileLoadingBar.glowRadius == 28)
         #expect(MobileLoadingBar.tightGlowRadius == 4)

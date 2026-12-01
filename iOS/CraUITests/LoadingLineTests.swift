@@ -39,7 +39,7 @@ final class LoadingLineTests: BrowserTestCase {
     }
 
     /// The line keeps to the top edge of what has the bar's place: the address drawer opened over a loading page carries
-    /// it up, and there it spans only the flat part between the drawer's rounded corners (asked for on 1 Dec 2026).
+    /// it up, and there it spans only the flat part between the drawer's rounded corners.
     func testTheLineRidesTheAddressDrawersFlatTopEdge() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTraceLoadingLine", "YES"])
         waitForPage("First")
@@ -63,8 +63,7 @@ final class LoadingLineTests: BrowserTestCase {
     }
 
     /// The page menu grown out of the bar carries the line up on its top edge, and Reload, which closes it, brings the
-    /// line down with it onto the bar: before, the line stayed on the bar while the menu was up and its close went down
-    /// without it (asked for on 1 Dec 2026).
+    /// line down with it onto the bar, keeping to the menu's edge on every frame of the way.
     func testTheLineRidesThePageMenuUpAndDownAgainOnReload() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTraceLoadingLine", "YES"])
         waitForPage("First")
