@@ -108,6 +108,7 @@ enum StoreTests {
         tabFavicons()
         folderSymbols()
         moveTabToSpace()
+        moveTabToFolder()
         moveFolderToSpace()
         folderPeek()
         folderPeekAfterClosing()
@@ -160,6 +161,7 @@ enum StoreTests {
         tabsMenuCountsStopEarly()
         allFoldersExpanded()
         dropIntoFolderGoesOnTop()
+        dropOnCollapsedSpaceNamePins()
         revealInSidebar()
         oneWindowAtLaunch()
         openLinkInSplit()
@@ -3531,6 +3533,42 @@ enum StoreTests {
         store.setFavoritesShared(false)
         store.deleteSpace(work)
         store.deleteProfile(workProfile.id)
+    }
+
+    // promise: #1040
+    /// The command bar's "Pin to <space> / <folder>" (Arc 1.174.3): the open tab goes last into the folder, nested or not;
+    /// a folder in another space takes the window there with the tab still open; a pane brings its split.
+    @MainActor
+    private static func moveTabToFolder() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.focusedSpaceID
+        let work = store.createSpace(title: "Work", emoji: "💼", focus: false).id
+        let blandet = store.createFolder(named: "Blandet", in: store.space(work)!.pinnedContainerID)
+        let release = store.createFolder(named: "Release", in: blandet.id)
+        _ = store.createTab(url: "https://example.com/first", in: work, select: false)
+        let already = store.createTab(url: "https://example.com/already", in: work, select: false)
+        store.moveItem(already.id, to: release.id, index: nil)
+        let local = store.createFolder(named: "Local", in: store.space(home)!.pinnedContainerID)
+        let tab = store.createTab(url: "https://example.com/move")
+
+        expect(store.moveTabToFolder(tab.id, folder: local.id) && store.item(tab.id)?.parentID == local.id,
+               "a folder in the same space takes the tab")
+        expect(store.focusedSpaceID == home && store.selectedTabID == tab.id, "and the tab stays open where it was")
+
+        expect(store.moveTabToFolder(tab.id, folder: release.id), "a nested folder in another space takes it too")
+        expect(store.children(of: release.id).map(\.id) == [already.id, tab.id], "last in the folder")
+        expect(store.focusedSpaceID == work && store.selectedTabID == tab.id, "and the window follows it there with it open")
+
+        let left = store.createTab(url: "https://example.com/left", in: home, select: false)
+        let right = store.createTab(url: "https://example.com/right", in: home, select: false)
+        let split = store.createSplit(with: [left.id, right.id])!
+        store.focusSpace(home)
+        store.selectTab(right.id)
+        expect(store.moveTabToFolder(right.id, folder: blandet.id) && store.item(split.id)?.parentID == blandet.id
+               && store.children(of: split.id).map(\.id) == [left.id, right.id], "a pane brings its whole split")
+
+        expect(!store.moveTabToFolder(tab.id, folder: UUID()) && store.item(tab.id)?.parentID == release.id, "a folder that isn't there does nothing")
+        expect(!store.moveTabToFolder(blandet.id, folder: local.id), "only tabs move this way")
     }
 
     // promise: #86
@@ -7715,6 +7753,45 @@ enum StoreTests {
         store.setAllFoldersExpanded(true, inSpace: sid)
         expect(store.isExpanded(outer.id) && store.isExpanded(inner.id), "and they all open again")
         expect(!store.isExpanded(elsewhere.id), "another space's folders stay as they were")
+    }
+
+    // promise: #1014
+    /// With the pinned tabs collapsed into the space's name, a Today tab dropped on the name joins the pinned tabs, at
+    /// the end, as Pin Tab puts it; picked tabs go in together, in their order, a split once. The section stays
+    /// collapsed, and the open tab, pinned while open, isn't listed under the name until it comes on screen again
+    /// (Arc 1.174.3, offline copy, 30 Nov 2026).
+    @MainActor
+    private static func dropOnCollapsedSpaceNamePins() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Pins", emoji: "📌").id
+        let space = { store.space(sid)! }
+        for p in ["p1", "p2"] { _ = store.createTab(url: "https://example.com/\(p)", in: sid, select: false, parent: space().pinnedContainerID) }
+        let open = store.createTab(url: "https://example.com/open", in: sid, select: true).id
+        let a = store.createTab(url: "https://example.com/a", in: sid, select: false).id
+        let b = store.createTab(url: "https://example.com/b", in: sid, select: false).id
+        let c = store.createTab(url: "https://example.com/c", in: sid, select: false).id
+        store.togglePinnedCollapsed(sid)
+        let pinnedIDs = { store.children(of: space().pinnedContainerID).map(\.id) }
+        let pinned = pinnedIDs()
+
+        store.pinDropped([open], in: sid)
+        expect(pinnedIDs() == pinned + [open], "a Today tab dropped on the collapsed name is pinned last (#1014)")
+        expect(store.isPinnedCollapsed(sid), "the pinned tabs stay collapsed")
+        expect(store.listedPinnedItems(in: space()).isEmpty, "and the open tab, pinned while open, isn't listed under the name, as in Arc")
+        let elsewhere = store.createTab(url: "https://example.com/elsewhere", in: sid, select: true).id
+        store.selectTab(open)
+        expect(store.listedPinnedItems(in: space()).map(\.id) == [open], "once it comes on screen again it is")
+        store.selectTab(elsewhere)
+
+        guard let split = store.createSplit(with: [b, c]) else { return expect(false, "a split of b and c") }
+        store.pinDropped([a, b, c], in: sid)
+        expect(pinnedIDs() == pinned + [open, a, split.id], "picked tabs pin together in order, a split once")
+        expect(!store.children(of: space().todayContainerID).contains { [a, split.id].contains($0.id) }, "and leave Today")
+
+        let other = store.createSpace(title: "Other", emoji: "🧭").id
+        let stranger = store.createTab(url: "https://example.com/s", in: other, select: false).id
+        store.pinDropped([stranger], in: sid)
+        expect(store.spaceID(ofItem: stranger) == other && !store.isPinned(stranger), "another space's tab isn't taken")
     }
 
     // promise: #266

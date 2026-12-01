@@ -26,6 +26,16 @@ protocol EaselLive: AnyObject {
     func close()
 }
 
+/// The Easel's colours for the app's appearance: Arc's white Easel in Light, its veiled dark one in Dark (CraCore
+/// EaselTones, #1042). Read when drawn, so a change of appearance shows at the next draw.
+@MainActor
+enum EaselLook {
+    /// The app's appearance: macOS's, or View ▸ Appearance's, which sets NSApp.appearance (#362).
+    static var dark: Bool { NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+    static var tones: EaselTones { EaselTones(dark: dark) }
+    static func color(_ i: EaselTones.Ink) -> NSColor { NSColor(srgbRed: i.r, green: i.g, blue: i.b, alpha: i.alpha) }
+}
+
 extension NSPasteboard.PasteboardType {
     /// Easel items copied in Cra (Arc: company.thebrowser.Browser.easelObject): their JSON, and the
     /// easel whose pictures they name.
@@ -53,6 +63,19 @@ final class EaselCanvasView: NSView {
     private let scroll = NSScrollView()
     private let sheet: EaselSheetView
     private let toolbar = EaselToolbar()
+    /// Shown in a Peek, which has no backdrop behind the canvas (EaselBrowser.usePeekLook).
+    var peekLook = false { didSet { if peekLook != oldValue { applyAppearance() } } }
+    /// The appearance changed and the canvas took the other palette (#1042).
+    var onAppearanceChange: (() -> Void)?
+
+    /// Watches the app's appearance (View ▸ Appearance and macOS's setting both reach NSApp's): the window keeps an
+    /// appearance of its own, so this view isn't told of the change (#1042).
+    private var appearanceWatch: NSKeyValueObservation?
+    private func watchAppearance() {
+        appearanceWatch = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+            DispatchQueue.main.async { [weak self] in self?.applyAppearance() }
+        }
+    }
 
     init(document: Easel) {
         self.document = document
@@ -61,7 +84,7 @@ final class EaselCanvasView: NSView {
         super.init(frame: .zero)
         EaselFiles.opened(self)
         wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 0, alpha: 0.5).cgColor
+        layer?.backgroundColor = EaselLook.color(EaselLook.tones.canvas).cgColor
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         // Endless in every direction, and zoomable (#580; Arc: fixed width, grows down).
@@ -78,6 +101,7 @@ final class EaselCanvasView: NSView {
         center.addObserver(self, selector: #selector(settleNow), name: NSScrollView.didEndLiveMagnifyNotification, object: scroll)
         addSubview(scroll)
         addSubview(toolbar)
+        watchAppearance()
         sheet.onChange = { [weak self] doc in self?.changed(doc) }
         sheet.onDragged = { [weak self] in self?.updateExtent(shrink: false) }
         sheet.onToolDone = { [weak self] in self?.toolbar.tool = .pointer; self?.sheet.tool = .pointer }
@@ -277,10 +301,10 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     var profilePath: String?
     /// The capture under the pointer: its hover bar shows.
     private var hovered: UUID? { didSet { if hovered != oldValue { needsDisplay = true } } }
-    /// The canvas is dark: Arc's palette swaps black and white.
-    static let dark = true
+    /// The canvas is dark: Arc's palette swaps black and white. Light in Light appearance (#1042).
+    static var dark: Bool { EaselLook.dark }
 
-    static let ink = NSColor(white: 1, alpha: 0.92)
+    static var ink: NSColor { EaselLook.color(EaselLook.tones.ink) }
     static let selection = NSColor(srgbRed: 0.47, green: 0.71, blue: 0.95, alpha: 1)
     static let arcSelection = NSColor(srgbRed: 127 / 255, green: 184 / 255, blue: 214 / 255, alpha: 1)
 
@@ -293,7 +317,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         title.focusRingType = .none
         title.alignment = .center
         title.font = Self.font(document.titleStyle, size: document.titleSize ?? 34, title: true)
-        title.textColor = .white
+        title.textColor = Self.ink
         title.placeholderString = "Untitled Easel"
         title.delegate = self
         title.onFocus = { [weak self] in self?.selected = nil; self?.titlePicked = true }
@@ -1278,9 +1302,19 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         placeColorPicker()
     }
 
-    /// A text's colour: its shade in the easel's palette (#658), else the canvas's white ink.
+    /// A text's colour: its shade in the easel's palette (#658), else the canvas's ink (white, black in Light).
     private func textColor(of item: Easel.Item) -> NSColor {
-        item.shade.map { Self.color($0, palette: document.palette, dark: Self.dark) } ?? .white
+        item.shade.map { Self.color($0, palette: document.palette, dark: Self.dark) } ?? Self.ink
+    }
+
+    /// cra://debug?easelLook: the title's colour.
+    var debugTitleColor: NSColor? { title.textColor }
+
+    /// The app's appearance changed (#1042): the title, the texts and the shapes take the other palette.
+    func appearanceChanged() {
+        title.textColor = Self.ink
+        for item in document.items { texts[item.id]?.textColor = textColor(of: item) }
+        needsDisplay = true
     }
 
     /// Scenarios (#658): the first text box picked, the picker's colour `name` applied as a click on its dot
@@ -1532,13 +1566,16 @@ final class EaselToolbar: NSView {
         .pointer: "Select", .image: "Image", .text: "Text", .ellipse: "Ellipse", .rectangle: "Rectangle", .arrow: "Arrow", .freehand: "Draw",
     ]
     // Measured on a gold space: bar #100D00 (backgroundExtra), picked #716328, glyphs #FAEEC2.
-    private static let bar = NSColor(srgbRed: 0.06, green: 0.05, blue: 0.0, alpha: 0.96)
-    private static let picked = NSColor(white: 1, alpha: 0.22)
-    private static let glyph = NSColor(white: 1, alpha: 0.92)
+    private static var bar: NSColor { EaselLook.color(EaselLook.tones.toolBar) }
+    /// cra://debug?easelLook: the bar's fill.
+    var debugFill: NSColor { Self.bar }
+    private static var picked: NSColor { EaselLook.color(EaselLook.tones.toolPicked) }
+    private static var glyph: NSColor { EaselLook.color(EaselLook.tones.toolGlyph) }
     // Arc 1.173.1 on a purple space (17 Nov 2026): bar #080913, picked #4E4F7F, under the
     // pointer #393A58, the line before Duplicate #20212A. Here as the same steps over Cra's bar.
-    private static let hover = NSColor(white: 1, alpha: 0.145)
-    private static let line = NSColor(white: 1, alpha: 0.1)
+    // In Light (#1042): Arc's FloatingElementBackground white, ToolbarIcon glyphs, CaptureButtonHovered / Pressed.
+    private static var hover: NSColor { EaselLook.color(EaselLook.tones.toolHover) }
+    private static var line: NSColor { EaselLook.color(EaselLook.tones.toolLine) }
 
     /// The button under the pointer (Arc: a darker fill than the picked tool's, and the tool's key).
     private(set) var hovered: EaselToolbarLayout.Item? { didSet { if hovered != oldValue { needsDisplay = true } } }
@@ -1639,4 +1676,28 @@ final class EaselMenuItem: NSMenuItem {
     }
     required init(coder: NSCoder) { fatalError() }
     @objc private func fire() { run() }
+}
+
+extension EaselCanvasView {
+    /// The app's appearance changed (View ▸ Appearance, or macOS's): the canvas, its sheet and the tool bar take the
+    /// other palette (#1042), and `onAppearanceChange` tells the page's browser, which reports the toolbar colour.
+    func applyAppearance() {
+        layer?.backgroundColor = EaselLook.color(peekLook ? EaselLook.tones.peekCanvas : EaselLook.tones.canvas).cgColor
+        sheet.appearanceChanged()
+        toolbar.needsDisplay = true
+        onAppearanceChange?()
+    }
+}
+
+extension EaselCanvasView {
+    /// cra://debug?easelLook (#1042): "canvas=#RRGGBBAA title=#RRGGBB tools=#RRGGBB dark=<0|1>", the colours drawn now.
+    var debugLook: String {
+        func hex(_ c: NSColor?) -> String {
+            guard let c = c?.usingColorSpace(.sRGB) else { return "-" }
+            return String(format: "#%02X%02X%02X", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()),
+                          Int((c.blueComponent * 255).rounded())) + (c.alphaComponent < 1 ? String(format: "@%.2f", c.alphaComponent) : "")
+        }
+        let canvas = layer?.backgroundColor.flatMap(NSColor.init(cgColor:))
+        return "canvas=\(hex(canvas)) title=\(hex(sheet.debugTitleColor)) tools=\(hex(toolbar.debugFill)) dark=\(EaselLook.dark ? 1 : 0)"
+    }
 }

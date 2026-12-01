@@ -67,7 +67,11 @@ enum ExtensionPopupWindowTests {
         }
         expect(!bubble.isVisible, "dismissal closes the visible Chrome bubble asynchronously")
 
+        // Its clicks are the test's own, so the Mac's real button stays out of it: held at that moment (someone at the
+        // Mac, another test's pointer), its title-bar click became a drag that waited for a release forever.
+        ExtensionPopupWindow.leftButtonDown = { false }
         closesOnAClickElsewhere()
+        ExtensionPopupWindow.leftButtonDown = { NSEvent.pressedMouseButtons & 1 != 0 }
         await staysOpenForItsDevTools()
         // Before the drag tests: they dequeue events themselves, after which an await never resumes in this harness.
         await takesItsBubbleBackFromChrome()

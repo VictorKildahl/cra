@@ -1896,6 +1896,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("capture overlays \(label): shown=\(built.count) slowest=\(Int((built.slowest * 1000).rounded())) ms")
                 return
             }
+            // easelLook=<label>: "easel look <label>: canvas=… title=… tools=… dark=…", the front easel's colours (#1042).
+            if let label = dict["easelLook"] {
+                func canvas(in v: NSView) -> EaselCanvasView? { (v as? EaselCanvasView) ?? v.subviews.lazy.compactMap { canvas(in: $0) }.first }
+                CraLog.note("easel look \(label): \(main.window?.contentView.flatMap(canvas(in:))?.debugLook ?? "no easel")")
+                return
+            }
             // easelThumbnails=<label>: "easel thumbnails <label>: drawn=<n> onMain=<n>", Library ▸ Easels' thumbnails drawn
             // so far and how many of them on the main thread (none: EaselThumbnail draws on a queue of its own).
             if let label = dict["easelThumbnails"] {
@@ -2851,8 +2857,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
-            // commandBarPick=<text>: the browser window's open bar commits its first row whose address holds
-            // <text>, as ↩ on that row does (#645); logs the row's kind.
+            // commandBarPick=<text>: the browser window's open bar commits its first row whose address (or, for a row with
+            // none, title: a folder's "Pin to …", #1040) holds <text>, as ↩ on that row does (#645); logs the row's kind.
             // paneFocus=<text>: the shown pane whose address holds <text> tells Cra its page took the keyboard focus,
             // as Chromium does for a page focused in a window in front (#923); logs "page focus …".
             if let text = dict["paneFocus"] {
@@ -2863,7 +2869,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             if let text = dict["commandBarPick"] {
-                guard let row = main.commandBar.result.items.first(where: { $0.url?.contains(text) == true }) else {
+                guard let row = main.commandBar.result.items.first(where: { ($0.url ?? $0.title).contains(text) }) else {
                     CraLog.note("command bar pick \(text): none in \(main.commandBar.result.items.count) rows"); return
                 }
                 if case .switchToTab = row.kind { CraLog.note("command bar pick \(text): tab") } else { CraLog.note("command bar pick \(text): other") }
@@ -3393,6 +3399,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("empty card \(label): \(main.shell.emptyCardReadout)")
                 return
             }
+            // itemParent=<text in a tab's address>: "item parent <text>: <space> / <folder path>", where that tab is (#1040).
+            if let text = dict["itemParent"] {
+                guard let id = store.allTabs().first(where: { $0.tab?.url.contains(text) == true })?.id else {
+                    CraLog.note("item parent \(text): none"); return
+                }
+                var path: [String] = []
+                var at = store.item(id)?.parentID
+                while let p = at, let item = store.item(p), item.isFolder { path.insert(item.displayTitle, at: 0); at = item.parentID }
+                let space = store.spaceID(ofItem: id).flatMap { store.space($0)?.title } ?? "?"
+                CraLog.note("item parent \(text): " + ([space] + path).joined(separator: " / "))
+                return
+            }
             // selectedTab=<label>: the front window's open tab, by address (⌘1…⌘9 scenarios).
             if let label = dict["selectedTab"] {
                 // "in an incognito window" when the front window is one (#907).
@@ -3747,8 +3765,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // rowPoint=<id>: "row point: <x> <y>", where scenario.sh's `click row <id> move` rests the real pointer (#743).
+            // rowPoint=open: the focused space's open tab.
             if let r = dict["rowPoint"] {
-                guard let id = UUID(uuidString: r), let p = SpaceListView.debugRowPoint(id, ui: main.sidebarUI) else {
+                let row = r == "open" ? store.selectedTabID(in: store.focusedSpaceID) : UUID(uuidString: r)
+                guard let id = row, let p = SpaceListView.debugRowPoint(id, ui: main.sidebarUI) else {
                     CraLog.note("row point: none"); return
                 }
                 CraLog.note("row point: \(Int(p.x)) \(Int(p.y))")
@@ -4087,6 +4107,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 let r = SidebarListScrollView.debugRoutes
                 CraLog.note("spaces strip swipe \(label): own=\(r.own) up=\(r.up) moved=\(Int(strip.contentView.bounds.origin.x - before))")
+                return
+            }
+            // spaceNamePoint=1: "space name point: <x> <y>", the middle of the focused space's name on screen (top-left
+            // screen points, as rowPoint), where a real drag lets a tab go (#1014).
+            if dict["spaceNamePoint"] != nil {
+                let sid = store.focusedSpaceID
+                func headers(_ v: NSView) -> [SpaceHeaderView] { ((v as? SpaceHeaderView).map { [$0] } ?? []) + v.subviews.flatMap(headers) }
+                guard let header = main.window?.contentView.map(headers)?.first(where: { $0.spaceID == sid && $0.window != nil && !$0.isHidden }),
+                      let w = header.window, let screen = w.screen ?? NSScreen.screens.first else { CraLog.note("space name point: none"); return }
+                let r = w.convertToScreen(header.convert(header.bounds, to: nil))
+                let top = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
+                CraLog.note("space name point: \(Int(r.midX)) \(Int(top - r.midY))")
+                return
+            }
+            // dropOnSpaceName=1: the open tab let go on the focused space's name, as a drag there does (#1014): the
+            // header's own decision and drop, without the drag session.
+            if dict["dropOnSpaceName"] != nil {
+                let sid = store.focusedSpaceID
+                func headers(_ v: NSView) -> [SpaceHeaderView] { ((v as? SpaceHeaderView).map { [$0] } ?? []) + v.subviews.flatMap(headers) }
+                let header = main.window?.contentView.map(headers)?.first { $0.spaceID == sid && $0.window != nil && !$0.isHidden }
+                let open = store.selectedTabID(in: sid)
+                let rows = open.flatMap { header?.dropRows(for: $0) }
+                if let rows { header?.pinDropped(rows) } else { CraLog.note("space name drop: refused") }
+                if let space = store.space(sid) {
+                    CraLog.note("space name drop: open pinned=\(open.map(store.isPinned) == true ? 1 : 0) listed=\(store.listedPinnedItems(in: space).count)")
+                }
                 return
             }
             // collapsePinned=1 collapses the focused space's pinned tabs, 0 expands them (a header click).
@@ -5090,6 +5136,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 self?.settingsController?.show(.shortcuts)
             }
         case "revealData": NSWorkspace.shared.activateFileViewerSelecting([AppPaths.supportDir])
+        // Arc's Release Notes (#1025): Cra's, in a new tab, from the Help menu or the ⌘T bar.
+        case "releaseNotes":
+            useNormalWindow()
+            store.createTab(url: SiteLinks.tagged("https://crabrowser.app/release-notes", from: .helpMenu), select: true)
+            main.showWindow(nil)
         case "copyAppInfo":
             copy(appInfo())
             main.showToast("Copied Cra Info!")  // Arc's `basicInfoCopied` toast, "Copied Arc Info!"
@@ -5503,8 +5554,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         help.addItem(withTitle: EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion(), cef: CraCEFRuntime.cefVersion()), action: nil, keyEquivalent: "")
         help.addItem(.separator())
         help.addItem(item("essentialShortcuts"))
-        for (title, url) in [("Cra Help", "https://crabrowser.app/help"), ("Release Notes", "https://crabrowser.app/release-notes"),
+        for (title, url) in [("Cra Help", "https://crabrowser.app/help"), ("Release Notes", nil),
                              ("Report an Issue…", "https://github.com/VictorKildahl/cra/issues"), ("Support Cra…", "https://crabrowser.app/support")] {
+            // Release Notes is a command, so the ⌘T bar finds it too (#1025).
+            guard let url else { help.addItem(item("releaseNotes")); continue }
             let link = NSMenuItem(title: title, action: #selector(openHelpLink(_:)), keyEquivalent: "")
             link.target = self
             link.representedObject = SiteLinks.tagged(url, from: .helpMenu)

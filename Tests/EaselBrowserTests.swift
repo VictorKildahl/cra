@@ -7,6 +7,8 @@ enum EaselBrowserTests {
     static func main() async {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
+        // Dark first: the veiled, dark Easel Cra always drew (#1042 keeps it for Dark).
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         let document = Easel(title: "Saved Easel", items: [.init(kind: .rectangle, frame: .init(x: 100, y: 180, width: 120, height: 80))])
         EaselFiles.store(document.id).saveNow(document)
         let peek = EaselColorObserver()
@@ -27,6 +29,19 @@ enum EaselBrowserTests {
         precondition(canvas.document == document, "promotion preserves the saved drawing")
         browser.usePeekLook()
         precondition(canvas.layer!.backgroundColor!.alpha == 1, "returning to Peek restores its opaque background")
+
+        // Light: Arc's white Easel, in a tab and in Peek, and a white bar colour for the toolbar above.
+        NSApp.appearance = NSAppearance(named: .aqua)
+        browser.usePageLook()
+        canvas.applyAppearance()
+        browser.probeBackgroundColor()
+        let white = NSColor(cgColor: canvas.layer!.backgroundColor!)!.usingColorSpace(.sRGB)!
+        precondition(page.theme == "#FFFFFF", "in Light the Easel reports a white toolbar colour")
+        precondition(white.alphaComponent == 1 && white.redComponent > 0.99 && white.greenComponent > 0.99 && white.blueComponent > 0.99,
+                     "in Light the canvas is flat white, no veiled backdrop")
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        canvas.applyAppearance()
+        precondition(canvas.layer!.backgroundColor!.alpha == 0.5, "back in Dark the canvas veils the backdrop again")
         browser.close()
 
         // The capture menu's New Easel and Send To…: a capture that knows its page becomes a card
