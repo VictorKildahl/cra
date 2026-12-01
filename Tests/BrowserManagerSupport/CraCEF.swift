@@ -128,7 +128,9 @@ open class CraBrowser {
         pictureInPictureRequests += 1
         if automatic { automaticPictureInPictureRequests += 1 }
     }
-    public func exitPictureInPicture() { isInPictureInPicture = false }
+    /// Times Cra asked the page to take its video out of Picture in Picture.
+    public private(set) var pictureInPictureExits = 0
+    public func exitPictureInPicture() { pictureInPictureExits += 1; isInPictureInPicture = false }
     public private(set) var pictureInPictureCloses = 0
     public func closePictureInPicture() { pictureInPictureCloses += 1; isInPictureInPicture = false }
     public func togglePictureInPicturePlayback() {}

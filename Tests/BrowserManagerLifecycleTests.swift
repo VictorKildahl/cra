@@ -262,6 +262,7 @@ enum BrowserManagerLifecycleTests {
         nowPlayingFollowsMediaSessionCase()
         await nowPlayingIslandReadsMediaCase()
         await leaveVideoTabPictureInPictureCase()
+        await returnTakesBackUnheardPictureInPictureCase()
         await webKitPictureInPictureCase()
         webKitPictureInPictureBackToTabCase()
         await pictureInPicturePerSiteCase()
@@ -2689,6 +2690,69 @@ enum BrowserManagerLifecycleTests {
         store.settings.autoPictureInPicture = false
         manager.show(b, focus: false)
         expect(!ra.browser.replies.contains { $0.method.hasSuffix("Runtime.evaluate") }, "with the setting off, leaving the tab asks nothing")
+        manager.closeAll()
+    }
+
+    /// Back on a tab Cra asked for its video on leaving, the video comes out of Picture in Picture even when Cra
+    /// never heard the window open (#1061: YouTube stayed on "Playing in picture-in-picture" after a few switches).
+    /// Once the tab is in front the page is asked, through a guarded evaluation, what it has in Picture in Picture;
+    /// "out" is logged and every frame gets the exit. A tab left again before the page answers is left alone, and
+    /// a tab Cra never asked isn't asked on the way back.
+    // promise: #1061
+    @MainActor
+    private static func returnTakesBackUnheardPictureInPictureCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let a = store.createTab(url: "https://example.test/video").id, b = store.createTab(url: "https://example.test/other").id
+        let ra = manager.ensureRuntime(for: a)!, rb = manager.ensureRuntime(for: b)!
+        store.settings.autoPictureInPicture = true
+        manager.show(a, focus: false)
+        await drainMainQueue()
+        let world = "\(PageScript.world):Runtime.evaluate"
+        rb.browser.guardedEvaluations.removeAll()
+
+        // Left: Cra asks for the video. The window opens, but Cra never hears it.
+        manager.show(b, focus: false)
+        expect(ra.browser.automaticPictureInPictureRequests == 0 && ra.browser.hasPending("Runtime.evaluate"),
+               "leaving the tab looks for its video")
+        let exits = ra.browser.pictureInPictureExits
+        manager.show(a, focus: false)
+        expect(ra.browser.pictureInPictureExits == exits && ra.browser.guardedEvaluations.isEmpty,
+               "the page is asked only once the switch back has finished")
+        await drainMainQueue()
+        expect(ra.browser.guardedEvaluations.count == 1, "back in front, the page is asked what it has in Picture in Picture")
+        expect(ra.browser.guardedEvaluations.removeFirst()(), "the tab is in front, so the question goes")
+        expect(ra.browser.hasPending(world) && ra.browser.lastIsolatedParams.contains("exitPictureInPicture"),
+               "the page's own world checks for a video in Picture in Picture and lets it go")
+        ra.browser.reply(to: world, with: #"{"result":{"type":"string","value":"out"}}"#)
+        await drainMainQueue()
+        expect(ra.browser.pictureInPictureExits == exits + 1, "a video Cra never heard enter Picture in Picture comes home")
+
+        // Left and back again, then left once more before the page is asked: the video stays in its window.
+        manager.show(b, focus: false)
+        manager.show(a, focus: false)
+        await drainMainQueue()
+        manager.show(b, focus: false)
+        expect(ra.browser.guardedEvaluations.count == 1 && !ra.browser.guardedEvaluations.removeFirst()(),
+               "a tab out of sight again by the time the page is asked isn't asked")
+        await drainMainQueue()
+        expect(ra.browser.pictureInPictureExits == exits + 1, "and its video stays in Picture in Picture")
+
+        // A tab Cra didn't ask on leaving (the setting off) isn't asked on the way back.
+        store.settings.autoPictureInPicture = false
+        manager.show(a, focus: false)
+        await drainMainQueue()
+        ra.browser.guardedEvaluations.removeAll()   // the return from the leave above, which did ask
+        manager.show(b, focus: false)
+        manager.show(a, focus: false)
+        await drainMainQueue()
+        expect(ra.browser.guardedEvaluations.isEmpty, "a tab Cra didn't ask on leaving isn't asked on the way back")
+
+        // cra://debug?pipForget=1 forgets a window Cra heard open, as if it never had (the scenario's way in).
+        ra.browser.isInPictureInPicture = true
+        manager.browser(ra.browser, didChangePictureInPicture: true)
+        manager.debugForgetPictureInPicture()
+        expect(manager.nowPlaying?.pictureInPicture.contains(a) != true, "forgetting drops the player's Picture in Picture mark")
         manager.closeAll()
     }
 
