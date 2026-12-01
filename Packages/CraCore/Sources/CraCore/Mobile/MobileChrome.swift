@@ -179,22 +179,32 @@ public enum MobileSearchSheet {
             self = !growsFromBar ? .standard : pageIsLight ? .lightPage : .darkPage
         }
 
-        /// Whether the field is frosted with the drawer's material: the drawer's is, the page
-        /// menu's sheet keeps its own grey field.
-        public var isFrosted: Bool { self != .standard }
+        /// What the open field is drawn with.
+        public enum Fill: Equatable, Sendable {
+            /// The sheet's own grey field.
+            case sheet
+            /// The page menu's address capsule: the bar's control fill and rim.
+            case capsule
+            /// The drawer's material alone, frosted.
+            case material
+        }
 
-        /// How much white the field lays over its material, so it reads a shade lighter than the
-        /// drawer behind it, still see-through: over a light page or a dark one, and over the tab
-        /// switcher one value whatever the app's appearance. Incognito's dark field is the
-        /// material alone. Nil keeps the sheet's own field colour.
-        public func whiteLift(incognito: Bool, overTabRow: Bool = false) -> CGFloat? {
+        /// The new tab drawer's field looks like the page menu's address capsule over any page
+        /// and over the tab switcher (asked for on 30 Nov 2026; before, a white lift over the
+        /// drawer's material). Incognito's dark field is the material alone, the menu having no
+        /// look for it; the page menu's address editor keeps the sheet's own field.
+        public func fill(incognito: Bool) -> Fill {
             switch self {
-            case .standard: nil
-            case _ where incognito: 0
-            case _ where overTabRow: 0.06
-            case .lightPage: 0.22
-            case .darkPage: 0.05
+            case .standard: .sheet
+            case _ where incognito: .material
+            case .lightPage, .darkPage: .capsule
             }
+        }
+
+        /// Whether the placeholder and the field's icons take the light page's pale ink, made for
+        /// the frosted field over a light page; on the capsule they take the usual grey.
+        public func lightInk(incognito: Bool) -> Bool {
+            self == .lightPage && fill(incognito: incognito) == .material
         }
     }
 
@@ -238,10 +248,15 @@ public enum MobileBottomBar {
         case lightPage
         /// The new tab drawer: thin, so the backdrop shows blurred through it.
         case drawer
+        /// The new tab drawer in dark mode: the thinnest, a neutral grey haze over it giving its
+        /// colour (`MobileNewTabDrawer.haze`), so about 40% of the backdrop shows through it.
+        case darkDrawer
     }
 
-    public static func material(drawerShowing: Bool, pageIsLight: Bool, incognito: Bool) -> Material {
-        if drawerShowing { return .drawer }
+    /// Matched in dark mode to jefvel's screenshots of the drawer over a light page and a dark one
+    /// (30 Nov 2026), where the thin material and its purple haze let too little through.
+    public static func material(drawerShowing: Bool, pageIsLight: Bool, incognito: Bool, darkMode: Bool) -> Material {
+        if drawerShowing { return darkMode && !incognito ? .darkDrawer : .drawer }
         return pageIsLight && !incognito ? .lightPage : .page
     }
 
@@ -255,14 +270,16 @@ public enum MobileBottomBar {
     }
 
     /// Whether the bar's plus and menu button take the light bar's dark grey ink, rim and glass.
-    /// A light app or a light page gives a light bar; incognito's black bar and the floating
-    /// buttons over the home or the tab row never do. `overDrawer`: the control sits on the new
-    /// tab drawer's colour, which is the dark one in a dark app even over a light page.
+    /// The bar is light over a light page and dark over a dark one, whatever the app's appearance
+    /// (jefvel's screenshots in light mode, 30 Nov 2026; before, a light app made it light over a
+    /// dark page too); incognito's black bar and the floating buttons over the home or the tab row
+    /// are never light. `overDrawer`: the control sits on the new tab drawer's colour, which
+    /// follows the app's appearance instead.
     public static func lightChrome(darkMode: Bool, pageIsLight: Bool, incognito: Bool,
                                    floats: Bool, overDrawer: Bool) -> Bool {
         if incognito || floats { return false }
-        if overDrawer, darkMode { return false }
-        return !darkMode || pageIsLight
+        if overDrawer { return !darkMode }
+        return pageIsLight
     }
 
     public struct Frames: Equatable {

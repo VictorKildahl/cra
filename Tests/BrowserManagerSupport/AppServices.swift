@@ -151,6 +151,7 @@ enum TestRoot { case today }
     var linkSlot: LinkSlot?
     /// Settings ▸ Links ▸ "Group links you ⌘-click" (#999) is off in these tests: no link is grouped.
     func linkGroupSlot(for source: UUID) -> LinkSlot? { nil }
+    func linkOpenedUngrouped(_ tab: UUID, from source: UUID) {}
 
     func linkTabSlot(below source: UUID, afterEarlierLinks: Bool) -> LinkSlot? {
         linkSlotRequests.append((source, afterEarlierLinks))

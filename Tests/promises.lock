@@ -2216,8 +2216,12 @@
 #994   Tests/Scenarios/side-panel-closed-cursor.scenario  8d9ee406f914
 #995   Packages/CraCore/Tests/CraCoreTests/ExtensionPickerTests.swift::aHiddenSidebarSlidesOutForTheSiteControls  528a6edccc0c
 #995   Tests/Scenarios/extensions-hidden-sidebar.scenario  d36c8cb238fd
+#999   Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aPinnedTabOrFavoritesSecondLinkGathersTheFirst  0032e171ef43
+#999   Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aPinnedTabsNextLinksJoinItsGroup  31db1c54eb14
 #999   Tests/Scenarios/link-group-command-click.scenario  d79a1e4a9bea
-#999   Tests/StoreTests.swift::linkGroupsFormAndGo  7e609909aa2f
+#999   Tests/Scenarios/link-group-pinned-command-click.scenario  7a551903a192
+#999   Tests/StoreTests.swift::linkGroupsFormAndGo  d05bc8405934
+#999   Tests/StoreTests.swift::pinnedLinkGroupsGather  9ce95963d140
 #1002  Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::pageZoomLaysThePageOutAgain  c15e882900a9
 #1002  iOS/CraUITests/PageZoomTests.swift::testAZoomedPageIsLaidOutAgainWhenTurned  9a539a81ba03
 #1002  iOS/CraUITests/PageZoomTests.swift::testZoomingOutLaysThePageOutWider  d535641d699f
@@ -2263,6 +2267,8 @@
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aMouseWheelGoesEventByEvent  675b3bff94a9
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aSidewaysGestureGoesOnWholeMomentumIncluded  fd707a25ad66
 #1022  Tests/Scenarios/spaces-strip-swipe.scenario  c3fc5ef8ee5a
+#1024  Packages/CraCore/Tests/CraCoreTests/ToolbarColorTests.swift::aDarkCanvasStandsInWhileNothingIsKnown  d220ccc0ea8b
+#1024  Tests/Scenarios/toolbar-colour-dark-loading.scenario  0dc90a586ab6
 #1025  Tests/Scenarios/command-bar-release-notes.scenario  dc7c4164360b
 #1026  Packages/CraCore/Tests/CraCoreTests/PeekBrowserWindowActionsTests.swift::aPeekHandsTheRecentTabSwitcherToItsWindow  49df8aae0cc9
 #1026  Tests/Scenarios/peek-ctrl-tab.scenario  9f6f0dd06231

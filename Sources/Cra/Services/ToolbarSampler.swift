@@ -48,8 +48,9 @@ enum ToolbarSampler {
         }
     }
 
-    /// The canvas a page shows before its first frame (CraBrowser.pageCanvasColor) as "#RRGGBB".
-    private static var canvasHex: String {
+    /// The canvas a page shows before its first frame (CraBrowser.pageCanvasColor) as "#RRGGBB"; the toolbar's
+    /// stand-in while a new tab loads on dark websites (#1024).
+    static var canvasHex: String {
         guard let c = CraBrowser.pageCanvasColor.usingColorSpace(.sRGB) else { return "" }
         func byte(_ v: CGFloat) -> Int { Int((min(max(v, 0), 1) * 255).rounded()) }
         return String(format: "#%02X%02X%02X", byte(c.redComponent), byte(c.greenComponent), byte(c.blueComponent))

@@ -6,6 +6,11 @@ import Foundation
 /// further ⌘-click from a tab in that folder adds its link's tab at the folder's end. When the folder is down to one tab
 /// (the others closed or moved out) it goes away and that tab takes its place, so the folder is only there while the
 /// links are. Renaming it keeps it as a plain folder.
+///
+/// A pinned tab's or a favorite's links (#999, brady-sewall), measured on Dia 1.58.2 the same evening: the tab stays where
+/// it is. Its first ⌘-clicked link opens as a loose tab where new tabs go; the second makes "Group N" in that tab's place,
+/// holding it and then the new one; later ones go to the group's end. The group goes at one tab like any other, and
+/// the tab left over is no longer waiting for a second link: the next link starts again with a loose tab.
 public enum LinkGroupFolder {
     public enum Plan: Equatable, Sendable {
         /// Not grouped: the tab goes where a background link's tab goes anyway (`LinkTabPlacement`).
@@ -14,15 +19,52 @@ public enum LinkGroupFolder {
         case append(folder: UUID, index: Int)
         /// A new folder named `name` at `index` among `parent`'s children (where `source` is now), `source` moved into it.
         case group(parent: UUID, index: Int, name: String)
+        /// A pinned tab's or a favorite's second link: a new folder named `name` at `index` among `parent`'s (Today's)
+        /// children, where `first` (its first link's tab, loose in Today) is now, `first` moved into it.
+        case gather(parent: UUID, index: Int, name: String, first: UUID)
     }
 
-    /// Where a link ⌘-clicked in `source` goes. Only a tab in Today or in a link group is grouped: a pinned tab's or a
-    /// favorite's links, a pane of a split and a tab in a folder of its own open as they always have.
-    public static func plan(source: UUID, item: (UUID) -> SidebarItem?, folderTitles: Set<String>) -> Plan {
+    /// Where a link ⌘-clicked in `source` goes. A tab in Today or in a link group is grouped with its links. A pinned tab
+    /// or a favorite joins its link group in `today` (the folder's `linkGroupSource`), or gathers `pending`, the tab its
+    /// last link opened while that's still loose in Today; with neither, its link opens loose (`.none`) and becomes the
+    /// pending one. A pane of a split and a tab in a folder of its own in Today open as they always have.
+    public static func plan(source: UUID, item: (UUID) -> SidebarItem?, folderTitles: Set<String>, today: UUID?,
+                            pending: UUID?) -> Plan {
         guard let tab = item(source), tab.isTab, let parentID = tab.parentID, let parent = item(parentID) else { return .none }
         if parent.isLinkGroup { return .append(folder: parentID, index: parent.children.count) }
-        guard case .today? = parent.container, let at = parent.children.firstIndex(of: source) else { return .none }
-        return .group(parent: parentID, index: at, name: name(taken: folderTitles))
+        if case .today? = parent.container, let at = parent.children.firstIndex(of: source) {
+            return .group(parent: parentID, index: at, name: name(taken: folderTitles))
+        }
+        guard !parent.isSplit, isPinnedOrFavorite(parent, item: item), let today, let todayItem = item(today) else { return .none }
+        for id in todayItem.children {
+            if let group = item(id), group.isLinkGroup, group.linkGroupSource == source {
+                return .append(folder: id, index: group.children.count)
+            }
+        }
+        guard let pending, item(pending)?.isTab == true, let at = todayItem.children.firstIndex(of: pending) else { return .none }
+        return .gather(parent: today, index: at, name: name(taken: folderTitles), first: pending)
+    }
+
+    /// Whether a link ⌘-clicked in `source` that opens loose (`.none`) is one a later link gathers: a pinned tab's or a
+    /// favorite's, not a split pane's.
+    public static func waitsForASecondLink(source: UUID, item: (UUID) -> SidebarItem?) -> Bool {
+        guard let tab = item(source), tab.isTab, let parent = tab.parentID.flatMap(item), !parent.isSplit else { return false }
+        return isPinnedOrFavorite(parent, item: item)
+    }
+
+    /// Whether `start` is the pinned or favorites container or a folder in one.
+    private static func isPinnedOrFavorite(_ start: SidebarItem, item: (UUID) -> SidebarItem?) -> Bool {
+        var cur: SidebarItem? = start, hops = 0
+        while let c = cur, hops < 64 {
+            switch c.container {
+            case .pinned?, .favorites?: return true
+            case .today?: return false
+            case nil: break
+            }
+            cur = c.parentID.flatMap(item)
+            hops += 1
+        }
+        return false
     }
 
     /// Dia's name for a new group, "Group N", the lowest N no folder in the space is called already.
