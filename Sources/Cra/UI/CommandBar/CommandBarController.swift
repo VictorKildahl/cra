@@ -193,6 +193,8 @@ final class CommandBarController {
             id == gone || shown.first { $0.id == id }.map(self.isGone) == true
         }
         guard rows.ids.count != shown.count else { return false }
+        // The completion goes with the row that supplies it.
+        result.inlineCompletion = CommandBarRelist.completion(result.inlineCompletion, from: result.completionRowID, listed: rows.ids)
         let wasSelected = shown.indices.contains(selectedIndex) ? shown[selectedIndex].id : nil
         hoverGate.listChanged(pointerAt: NSEvent.mouseLocation)
         result.items = shown.filter { rows.ids.contains($0.id) }
@@ -357,6 +359,11 @@ final class CommandBarController {
             dropGoneRows()
             return nil
         }
+        return target
+    }
+
+    /// The row Return runs and the text it takes, nil when it runs nothing.
+    private var target: (Suggestion?, String)? {
         let selected = result.items.indices.contains(selectedIndex) ? result.items[selectedIndex] : nil
         // No tab or action matched: Return has nowhere to go, and neither scope searches the web.
         if scope == .tabs || scope == .actions, selected == nil { return nil }
@@ -364,6 +371,13 @@ final class CommandBarController {
         // Enter on the typed row with an inline completion goes to the completion.
         if selectedIndex == 0, let c = result.inlineCompletion, selected?.id == "typed" { typed = c }
         return (selected, typed)
+    }
+
+    /// cra://debug?commandBarTarget: what Return would run, without running it: the selected row's id and the text
+    /// it takes, then the text the field shows for an arrowed-to row ("-" while it shows what was typed).
+    var debugTarget: String {
+        guard let (selected, typed) = target else { return "none" }
+        return "\(selected?.id ?? "-") \(typed) preview=\(previewText ?? "-")"
     }
 
     func commit(_ suggestion: Suggestion) {

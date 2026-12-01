@@ -252,6 +252,7 @@ enum BrowserManagerLifecycleTests {
         await translationCase()
         await beforeUnloadCase()
         nowPlayingCase()
+        await visibleVideoPlaybackCase()
         await nowPlayingAfterSleepCase()
         await nowPlayingResumeWithinHoldCase()
         musicNotesPauseWithinHoldCase()
@@ -2246,6 +2247,58 @@ enum BrowserManagerLifecycleTests {
         clock.advance(by: 4)
         manager.performNowPlaying(a, .refreshMedia)
         expect(ra.browser.lastIsolatedParams == before, "back on Arc's cards, nothing is read")
+        manager.closeAll()
+    }
+
+    // promise: #1007
+    @MainActor
+    private static func visibleVideoPlaybackCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let left = store.createTab(url: "https://example.test/left").id
+        let right = store.createTab(url: "https://example.test/right").id
+        manager.show([left, right], focused: left, focus: false)
+        let a = manager.runtime(for: left)!.browser, b = manager.runtime(for: right)!.browser
+        func videoReply(_ page: CraBrowser) -> (String?, String?) -> Void {
+            // The harness records every isolated expression and its callback in the same order.
+            // Other page features also leave a watch pending after a load.
+            guard let index = page.isolatedParams.lastIndex(where: { $0.contains("__craVideo") }) else {
+                expect(false, "the visible page watches playback after it loads")
+                return { _, _ in }
+            }
+            return page.replies.filter { $0.method.hasSuffix(":Runtime.evaluate") }[index].completion
+        }
+        let playing = #"{"result":{"type":"string","value":"playing"}}"#
+        let idle = #"{"result":{"type":"string","value":"idle"}}"#
+        @MainActor final class Changes { var values: [Bool] = [] }
+        let changes = Changes()
+        let token = NotificationCenter.default.addObserver(forName: BrowserManager.visibleVideoPlaybackDidChange,
+                                                            object: manager, queue: nil) { _ in
+            MainActor.assumeIsolated { changes.values.append(manager.isShowingPlayingVideo) }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+        expect(!manager.isShowingPlayingVideo, "a newly shown page has no playing video")
+        for page in [a, b] {
+            manager.browser(page, didFinishLoadingURL: page.currentURL, title: "Page", statusCode: 200)
+        }
+        videoReply(b)(playing, nil)
+        await drainMainQueue()
+        expect(manager.isShowingPlayingVideo, "video in the unfocused split pane protects the window")
+        videoReply(a)(playing, nil)
+        await drainMainQueue()
+        manager.show([left], focused: left, focus: false, autoPictureInPicture: false)
+        expect(changes.values == [true], "a second player and hiding the first leave the window playing")
+        videoReply(a)(idle, nil)
+        await drainMainQueue()
+        expect(!manager.isShowingPlayingVideo, "a video in a hidden tab does not protect the window")
+        manager.show([right], focused: right, focus: false, autoPictureInPicture: false)
+        expect(manager.isShowingPlayingVideo, "showing the playing tab protects the window again")
+        let oldDocument = videoReply(b)
+        manager.browser(b, didChangeCommittedLoad: true)
+        oldDocument(playing, nil)
+        await drainMainQueue()
+        expect(changes.values == [true, false, true, false] && !manager.isShowingPlayingVideo,
+               "navigation clears playback and a late answer from the old document cannot restore it")
         manager.closeAll()
     }
 

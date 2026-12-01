@@ -2011,6 +2011,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // mcpAnswer=allow|deny: answers MCP's open "Let … use Cra?" prompt (test copies).
             if let answer = dict["mcpAnswer"] { MCPServer.shared.answerPrompt(allow: answer == "allow"); return }
+            // mcpEnabled=on|off: Settings ▸ Advanced ▸ Allow local agents to control Cra, through the switch's own call. Only
+            // in a copy started with -mcpEnabled, so the change stays in that run and the installed Cra's setting is kept.
+            if let on = dict["mcpEnabled"] {
+                guard UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["mcpEnabled"] != nil else {
+                    CraLog.note("mcp enabled: start the copy with -mcpEnabled"); return
+                }
+                MCPServer.shared.setEnabled(on == "on"); return
+            }
             // mcpScripts=on|off: Settings ▸ Advanced ▸ Let agents run JavaScript in pages.
             if let scripts = dict["mcpScripts"] { MCPServer.shared.allowsScripts = scripts == "on"; return }
             // mcpHistory=on|off: Settings ▸ Advanced ▸ Let agents read your history.
@@ -2928,6 +2936,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 let bar = main.commandBar
                 let i = bar.result.items.firstIndex { $0.url?.contains(text) == true }
                 CraLog.note("command bar deleted \(text): \(i.map { bar.delete(row: $0) } == true ? "yes" : "no")")
+                return
+            }
+            // commandBarTarget=<label>: what Return in the open bar would run, without running it ("command bar target
+            // <label>: <row id> <text> preview=<field text for an arrowed-to row, or ->").
+            if let label = dict["commandBarTarget"] {
+                CraLog.note("command bar target \(label): \(main.commandBar.debugTarget)")
                 return
             }
             // commandBarDelete=<text> (#779): the open bar's row whose address holds <text> selected, then "command bar

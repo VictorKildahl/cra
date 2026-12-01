@@ -58,6 +58,8 @@
 #   data-symlink                Cra's data folder given as a symbolic link to it (a folder moved to another disk, #906)
 #   crash-report <file>         copied into the throwaway home's Library/Logs/DiagnosticReports
 #                               before launch, as macOS leaves one (needs home)
+#   home-file <file> <path>     copied to that path in the throwaway home before launch, keeping its mode, as an app
+#                               installs a helper there (Claude Code's .claude/chrome/chrome-native-host) (needs home)
 #   cover                       another app's window over the browser window, right above it in the window order
 #                               (scripts/cover-window/cover.m); ${COVER} is its pid, for cra://debug?yieldTo=${COVER}
 #   cover at <x,y,w,h>          the same app, its window at that frame (as cra://debug?littleFrame=) instead, clear of
@@ -461,6 +463,7 @@ while read -r _ a; do app_args+=("$(expand "$a")"); done < <(grep '^arg ' "$FILE
 while read -r _ f; do mkdir -p "$DATA/Extensions" && cp -R "$(expand "$f")" "$DATA/Extensions/"; done < <(grep '^extension ' "$FILE")
 while read -r _ f; do cp -R "$(expand "$f")/." "$DATA/"; done < <(grep '^profile ' "$FILE")
 while read -r _ f; do mkdir -p "$DATA/home/Library/Logs/DiagnosticReports" && cp "$(expand "$f")" "$DATA/home/Library/Logs/DiagnosticReports/"; done < <(grep '^crash-report ' "$FILE")
+while read -r _ f to; do mkdir -p "$(dirname "$DATA/home/$to")" && cp -p "$(expand "$f")" "$DATA/home/$to"; done < <(grep '^home-file ' "$FILE")
 for i in "${!app_env[@]}"; do app_env[$i]="$(expand "${app_env[$i]}")"; done
 
 # hold-fds: this shell holds 3 and 4 open while it starts Cra, so Cra inherits them (#752).
@@ -671,7 +674,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       fi
       rm -rf "$APP" && mv "$next" "$APP"
       echo "  Cra.app replaced by $version${2:+ on another Chrome}" ;;
-    fresh|requires|port|seed|env|arg|extension|profile|home|data-symlink|crash-report|hold-fds|ends-a-page) ;;
+    fresh|requires|port|seed|env|arg|extension|profile|home|home-file|data-symlink|crash-report|hold-fds|ends-a-page) ;;
     *) problem "unknown scenario line: $line" ;;
   esac
 done < "$FILE"

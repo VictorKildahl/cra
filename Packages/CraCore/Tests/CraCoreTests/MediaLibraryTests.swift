@@ -54,6 +54,43 @@ struct MediaLibraryTests {
         #expect(Self.scanned(twice, query: "1", limit: 5) == MediaLibrary.shown(twice, query: "1", limit: 5))
     }
 
+    /// Two windows on Media searching different things: each gets its own walk's files, and once both have them the
+    /// asking again that a change brings (each page reloads) settles after one more identical walk each. With one list
+    /// for every window, each walk replaced the other window's files and started its walk again, for ever (Greptile on
+    /// #1030).
+    @Test func twoWindowsSearchingKeepTheirOwnFilesAndSettle() {
+        var scans = MediaLibrary.Scans<String, String>()
+        func walk(_ request: String) -> [MediaLibrary.File] { [Self.file("/d/\(request).png", 1)] }
+        var started = [scans.ask("cats", for: "one"), scans.ask("dogs", for: "two")].compactMap { $0 }
+        #expect(started == ["cats"])
+        var walks = 0
+        while let request = started.first, walks < 20 {
+            started.removeFirst()
+            walks += 1
+            let (changed, next) = scans.finished(walk(request))
+            if let next { started.append(next) }
+            if changed { started += [scans.ask("cats", for: "one"), scans.ask("dogs", for: "two")].compactMap { $0 } }
+        }
+        #expect(walks <= 6)
+        #expect(scans.files(for: "one")?.map(\.name) == ["cats.png"])
+        #expect(scans.files(for: "two")?.map(\.name) == ["dogs.png"])
+    }
+
+    /// A search typed while a walk runs: what was asked for before it, which no page wants now, isn't read.
+    @Test func aWalkNoPageWantsIsSkipped() {
+        var scans = MediaLibrary.Scans<String, String>()
+        #expect(scans.ask("c", for: "one") == "c")
+        #expect(scans.ask("ca", for: "one") == nil)
+        #expect(scans.ask("cat", for: "one") == nil)
+        let cat = [Self.file("/d/cat.png", 1)]
+        #expect(scans.finished([]).next == "cat")
+        #expect(scans.files(for: "one") == nil)
+        #expect(scans.finished(cat) == (true, nil))
+        #expect(scans.files(for: "one") == cat)
+        scans.forget("one")
+        #expect(scans.files(for: "one") == nil && scans.ask("cat", for: "two") == "cat")
+    }
+
     @Test func twoToARow() {
         let files = (0..<5).map { Self.file("/d/\($0).png", Double($0)) }
         #expect(MediaLibrary.rows(files).map(\.count) == [2, 2, 1])

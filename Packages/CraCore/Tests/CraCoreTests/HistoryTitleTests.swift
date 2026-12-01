@@ -70,9 +70,38 @@ struct HistoryTitleTests {
         }
         let eleventh = watch.takes(at: Self.loaded)
         #expect(!eleventh)
+        watch.leaves()
         watch.started()
         let nextLoad = watch.takes(at: Self.loaded)
         #expect(nextLoad)
+    }
+
+    /// A frame that loads after the page (an ad, a mail app's chat) starts the tab loading, and Chromium's history
+    /// doesn't count it as the page's load: six seconds after the load, a frame loads and the page then puts "(3)
+    /// Inbox" in its title. That stays out, and the visit is still the load's (Greptile on #1029). It went in: the
+    /// frame's load opened the window again and nothing ended it, the main frame's load having ended long before.
+    @Test func aFrameLoadingLaterLetsNoTitleIn() {
+        var watch = HistoryTitle()
+        watch.leaves()
+        watch.started()
+        watch.finished(at: Self.loaded, visit: Self.issue.url)
+        watch.stopped()
+        watch.started()
+        watch.stopped()
+        let inbox = watch.takes(at: Self.loaded.addingTimeInterval(7))
+        #expect(!inbox)
+        #expect(watch.visit == Self.issue.url)
+    }
+
+    /// A frame's load is not a new load of the page: its ten titles stay counted.
+    @Test func aFrameLoadKeepsTheCount() {
+        var watch = HistoryTitle()
+        watch.leaves()
+        watch.started()
+        for _ in 0..<HistoryTitle.maxChanges { _ = watch.takes(at: Self.loaded) }
+        watch.started()
+        let eleventh = watch.takes(at: Self.loaded)
+        #expect(!eleventh)
     }
 
     /// No entry, no title, the address for a title or the same title: nothing changes.

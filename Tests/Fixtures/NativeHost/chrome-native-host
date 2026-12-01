@@ -1,0 +1,7 @@
+#!/bin/sh
+# Made up for scripts/scenario.sh: a stand-in for Claude Code's ~/.claude/chrome/chrome-native-host, which execs
+# `claude --chrome-native-host` in the folder Chromium starts it in. This one echoes each message back (Chromium's
+# framing is the same both ways). The first one started ends on SIGTERM; each one after it ignores SIGTERM, so only
+# Cra's SIGKILL 2 s later ends it.
+mkdir "$(dirname "$0")/first-started" 2>/dev/null || trap '' TERM
+exec cat

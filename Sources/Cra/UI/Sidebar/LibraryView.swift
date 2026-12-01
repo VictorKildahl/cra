@@ -406,6 +406,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     private var query = ""
     private var rows: [Row] = []
     private var mediaHiddenObserver: NSObjectProtocol?
+    /// This page's files at MediaScanner: each window's Media page reads its own search's.
+    private let mediaPage = UUID()
     /// The width the grid rows were last sized for.
     private var gridWidth: CGFloat = 0
     private let searchBox = NSView()
@@ -495,6 +497,12 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     required init?(coder: NSCoder) { fatalError() }
 
+    deinit {
+        // Its files and its walk, if one waits, are no one's now.
+        let page = mediaPage
+        Task { @MainActor in MediaScanner.shared.forget(page) }
+    }
+
     override var isFlipped: Bool { true }
 
     func focusSearch() {
@@ -510,7 +518,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             _ = DownloadHistory.shared.entries
             _ = DownloadHistory.shared.live
             _ = DownloadHistory.shared.thumbnails.count
-            _ = MediaScanner.shared.files
+            _ = MediaScanner.shared.generation
             _ = BoostStore.shared.boosts
             // An easel made, renamed or deleted, or a capture sent to one (it was only the archive
             // changing, when a tab closed, that brought a new easel onto the page).
@@ -538,13 +546,13 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             // Read again whenever the page shows, a search changes or the folders change; the scan is
             // cheap, off the main thread, and reads only the folders ticked.
             // The search goes into the scan, so it finds what is older than the newest 500 too.
-            MediaScanner.shared.rescan(store.settings.mediaFolders, query: query, hidden: Set(store.settings.mediaHidden))
+            MediaScanner.shared.rescan(store.settings.mediaFolders, query: query, hidden: Set(store.settings.mediaHidden), for: mediaPage)
             if mediaHiddenObserver == nil {
                 mediaHiddenObserver = NotificationCenter.default.addObserver(forName: MediaPreviewController.hidden, object: nil, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { if self?.page == .media { self?.reload() } }
                 }
             }
-            let all = MediaScanner.shared.files
+            let all = MediaScanner.shared.files(for: mediaPage)
             let shown = MediaLibrary.shown(all, query: query, hidden: Set(store.settings.mediaHidden))
             out = MediaLibrary.rows(shown).map { .media($0) }
             let state = MediaLibrary.emptyState(scanned: all, query: query)
