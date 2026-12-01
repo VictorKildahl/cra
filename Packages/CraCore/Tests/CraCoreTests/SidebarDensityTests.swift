@@ -9,7 +9,7 @@ import Testing
         #expect(AppSettings().sidebarDensity == .arc)
         let s = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(s.sidebarDensity == .arc)
-        #expect(UsageStats.unreportedSettings.contains("sidebarDensity"))
+        #expect(UsageStats.reportedSettings.contains("sidebarDensity"))
     }
 
     /// Saved and read back; a value from a newer Cra loads Arc's instead of failing the file.
@@ -61,7 +61,7 @@ import Testing
         #expect(TabSize.arc.rowHeight == 40 && TabSize.arc.textSize == 14 && TabSize.arc.rowCorner == 10 && TabSize.arc.tileHeight == 47)
         let s = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(s.tabHeight == 40 && s.tabTextSize == 14 && s.sidebarDensity == .arc)
-        #expect(UsageStats.unreportedSettings.isSuperset(of: ["tabHeight", "tabTextSize"]))
+        #expect(UsageStats.reportedSettings.isSuperset(of: ["tabHeight", "tabTextSize"]))
     }
 
     /// Cra 0.1.60's Compact tabs switch loads as a 32 pt Tab height, so nobody's sidebar changes on update.
@@ -135,13 +135,13 @@ import Testing
 /// Settings ▸ Tabs ▸ Space header (SherpaScott on Discord, 30 Nov 2026): off, the header goes with any number of
 /// spaces and the space icons stay; Arc's single-space mode keeps hiding both with one space.
 @Suite struct SpaceHeaderVisibilityTests {
-    @Test func onByDefaultAndUnreported() throws {
+    @Test func onByDefaultAndReported() throws {
         #expect(AppSettings().showSpaceHeader)
         #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).showSpaceHeader)
         var s = AppSettings()
         s.showSpaceHeader = false
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)).showSpaceHeader == false)
-        #expect(UsageStats.unreportedSettings.contains("showSpaceHeader"))
+        #expect(UsageStats.reportedSettings.contains("showSpaceHeader"))
         let v = SpaceHeaderVisibility(AppSettings(), spaceCount: 3)
         #expect(!v.hidesHeader(standalone: false) && !v.hidesSpaceIcons(standalone: false))
     }

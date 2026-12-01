@@ -70,12 +70,12 @@ struct SidebarSideTests {
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)).sidebarSide == .right)
     }
 
-    /// A feature Arc never had adds nothing to the opt-in report (CONTRIBUTING.md).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func theSideIsNeverReported() {
+    /// Reported like every switch, so how many people use it shows (Victor, 1 Dec 2026; was unreported until then).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func theSideIsReported() {
         var settings = AppSettings()
         settings.sidebarSide = .right
-        #expect(UsageStats.unreportedSettings.contains("sidebarSide"))
-        #expect(UsageStats.changedSettings(settings)["sidebarSide"] == nil)
+        #expect(UsageStats.reportedSettings.contains("sidebarSide"))
+        #expect(UsageStats.changedSettings(settings)["sidebarSide"] == "right")
     }
 
     // MARK: The hidden sidebar

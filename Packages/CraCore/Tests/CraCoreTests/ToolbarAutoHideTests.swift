@@ -412,7 +412,7 @@ struct PeekToolbarAutoHideTests {
         // Its own switch: the Little Window's and the browser window's bars are left as they were.
         #expect(!saved.autoHideLittleWindowToolbar)
         #expect(!saved.autoHideToolbar)
-        #expect(UsageStats.unreportedSettings.contains("autoHidePeekToolbar"))
+        #expect(UsageStats.reportedSettings.contains("autoHidePeekToolbar"))
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/493"))

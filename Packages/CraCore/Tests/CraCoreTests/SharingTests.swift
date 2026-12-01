@@ -204,6 +204,23 @@ struct SharingTests {
         #expect(!text.contains("example.com") && !text.contains("/Users"))
     }
 
+    /// Victor, 1 Dec 2026: the switches of features Arc never had are reported like every other one, so their use
+    /// can be seen and the unused ones cleaned up later.
+    @Test func featuresArcNeverHadAreReportedToo() {
+        var s = AppSettings()
+        s.folderCards = true
+        s.swipeBetweenSpaces = false
+        s.autoPictureInPictureOnSpaceSwitch = true
+        s.sidebarSide = .right
+        s.tabHeight = AppSettings().tabHeight + 4
+        let changed = UsageStats.changedSettings(s)
+        #expect(changed["folderCards"] == "true")
+        #expect(changed["swipeBetweenSpaces"] == "false")
+        #expect(changed["autoPictureInPictureOnSpaceSwitch"] == "true")
+        #expect(changed["sidebarSide"] == "right")
+        #expect(changed["tabHeight"] != nil)
+    }
+
     @Test func aStatsReportHoldsRangesNotNumbersOrNames() throws {
         var settings = AppSettings()
         settings.httpsOnly = true

@@ -23,7 +23,7 @@ struct ScopedSearchFillTests {
         let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
         #expect(saved.commandBarSiteColor)
         #expect(saved == settings)
-        #expect(UsageStats.unreportedSettings.contains("commandBarSiteColor"))
+        #expect(UsageStats.reportedSettings.contains("commandBarSiteColor"))
     }
 
     /// Off, the bar is Arc's, whatever the site.
