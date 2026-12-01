@@ -55,7 +55,7 @@
 #66    Packages/CraCore/Tests/CraCoreTests/ProtectedMediaTests.swift::handoffRules  6eea8116562b
 #66    Packages/CraCore/Tests/CraCoreTests/ProtectedMediaTests.swift::servicesOpenInWebKit  1f4f8537772e
 #66    Tests/Scenarios/webkit-drm-tabs.scenario  ecd18e480d10
-#76    Tests/Scenarios/pinned-url-rows.scenario  524d0811137c
+#76    Tests/Scenarios/pinned-url-rows.scenario  c722b28d46d6
 #80    Packages/CraCore/Tests/CraCoreTests/DisplayDiagnosticsTests.swift::differentTopRatesAreMixed  e6736f0fff82
 #80    Packages/CraCore/Tests/CraCoreTests/DisplayDiagnosticsTests.swift::fixedRateDisplayShowsOneRate  7c3babaccb16
 #80    Packages/CraCore/Tests/CraCoreTests/DisplayDiagnosticsTests.swift::intervalsBecomeWholeHertz  7fba8a629c39
@@ -1338,9 +1338,9 @@
 #599   Tests/Scenarios/little-window-stays.scenario  f152fd5a1638
 #600   Packages/CraCore/Tests/CraCoreTests/SidebarModelTests.swift::splitIcon  05a9196e97d2
 #600   Tests/Scenarios/favorite-duplicate.scenario  b7b91f9c7643
-#600   Tests/Scenarios/pinned-url-rows.scenario  524d0811137c
+#600   Tests/Scenarios/pinned-url-rows.scenario  c722b28d46d6
 #600   Tests/Scenarios/split-menu-arc.scenario  10935539dd24
-#600   Tests/Scenarios/tab-menu-arc.scenario  6d3b9c89fca7
+#600   Tests/Scenarios/tab-menu-arc.scenario  7ae1adabb358
 #600   Tests/StoreTests.swift::archiveTabsAboveAndOthers  ba0f7add3191
 #600   Tests/StoreTests.swift::duplicateFavoritesAndSplits  63a22561dc03
 #600   Tests/StoreTests.swift::splitIconAndReset  e6b28707383e

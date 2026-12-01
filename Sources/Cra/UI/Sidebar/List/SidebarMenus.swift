@@ -117,6 +117,7 @@ enum SidebarMenus {
         }
         add(menu, action: "duplicateTab", "Duplicate") { store.duplicateTab(id, window: ui.windowID) }
         moveToItems(menu, [id], list: list)
+        moveToFolderItems(menu, id, list: list)
         menu.addItem(.separator())
         if m.pinned {
             // Arc's Remove Pin archives the tab (StorableArchiveItems, reason manual).
@@ -174,6 +175,26 @@ enum SidebarMenus {
         }
         sub.addItem(.separator())
         add(sub, "New Space…") { actions.newSpaceWith(ids) }
+    }
+
+    /// Move to Folder ▸ on a tab (discussion #987, Victor's call, 1 Dec 2026; Arc's tab menu only had Move to for
+    /// spaces, Zen's has this): the folders of the tab's space, each nested one indented under its parent
+    /// (FolderMoveTarget.menu), the one it's in ticked, then New Folder with the tab in it, named in place.
+    private static func moveToFolderItems(_ menu: NSMenu, _ id: UUID, list: SpaceListView) {
+        let store = list.store, ui = list.ui
+        guard let space = store.spaceID(ofItem: id).flatMap(store.space) else { return }
+        let sub = submenu(menu, "Move to Folder")
+        let moving = store.splitContaining(id)?.id ?? id
+        let current = store.item(moving)?.parentID
+        for target in FolderMoveTarget.menu(in: space, children: { store.children(of: $0) }) {
+            let row = add(sub, target.name, on: target.folderID == current) {
+                guard target.folderID != current else { return }
+                _ = store.moveTabToFolder(id, folder: target.folderID, window: ui.windowID)
+            }
+            row.indentationLevel = target.depth
+        }
+        if !sub.items.isEmpty { sub.addItem(.separator()) }
+        add(sub, "New Folder") { ui.renamingID = store.createFolder(with: [moving]).id }
     }
 
     /// The menu on a tab that is one of several picked with ⌘/⇧-click (#356): Arc's rows for every

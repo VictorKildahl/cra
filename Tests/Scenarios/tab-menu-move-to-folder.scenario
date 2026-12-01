@@ -1,0 +1,28 @@
+# A tab's right-click menu ▸ Move to Folder (discussion #987, Victor's call 1 Dec 2026; Arc's tab menu only had Move to
+# for spaces, Zen's has this): the folders of the tab's own space, a nested one indented under its parent ("› "), the
+# one it's in ticked, then New Folder. Picking a folder moves the tab there; New Folder makes one around it. Work's
+# Tourr is in another space, so Home's tab doesn't list it (FolderMoveTargetTests).
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-01T03:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-12-01T03:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000022","title":"Tourr","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000012","title":"Blandet","children":["F0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000002","title":"Release","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}}]}
+cra://open?url=${PAGE}?n=move
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=new
+wait 2
+
+# Listed: Today's n=new (open), then n=move.
+cra://debug?tabMenu=2&label=rows
+expect-log tab menu rows: .*\|Duplicate\|Move to ▸\|Move to Folder ▸\|──
+expect-log tab menu rows Move to Folder: Blandet\|› Release\|──\|New Folder$
+cra://debug?tabMenu=2&label=nested&run=Release
+wait 1
+cra://debug?itemParent=n=move
+expect-log Cra: item parent n=move: Home / Blandet / Release$
+
+cra://debug?tabMenu=1&label=new&run=New Folder
+wait 1
+cra://debug?itemParent=n=new
+expect-log Cra: item parent n=new: Home / New Folder$
+# The open tab stays in sight in its new folder; its menu ticks that folder, the new one at the top of Pinned.
+cra://debug?tabMenu=1&label=ticked
+expect-log tab menu ticked Move to Folder: New Folder ✓\|Blandet\|› Release\|──\|New Folder$

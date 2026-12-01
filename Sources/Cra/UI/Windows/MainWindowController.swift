@@ -981,8 +981,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// `cra://debug?tabMenu=<n>`: logs the menu a right-click on the focused space's n-th listed tab
-    /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page and Move to
-    /// submenus). `run` picks a row by title, in a submenu too, and logs the space's pinned and Today
+    /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page, Move to and Move to
+    /// Folder submenus). `run` picks a row by title, in a submenu too, and logs the space's pinned and Today
     /// rows (page queries) and the open tab (#600).
     func testTabMenu(_ n: Int, label: String, run: String?, split: Bool = false, folder: Bool = false) {
         let kind = folder ? "folder menu" : split ? "split menu" : "tab menu"
@@ -1009,8 +1009,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarUI.clearPicks()
         guard let menu = row.contextMenu(at: .zero) else { CraLog.note("\(kind) \(label): no menu"); return }
         CraLog.note("\(kind) \(label): \(Self.menuReadout(menu))")
-        for item in menu.items where item.submenu != nil && (["Edit Pinned Page", "Move to"].contains(item.title) || split) {
-            CraLog.note("\(kind) \(label) \(item.title): \(Self.menuReadout(item.submenu!))")
+        for item in menu.items where item.submenu != nil && (["Edit Pinned Page", "Move to", "Move to Folder"].contains(item.title) || split) {
+            // Move to Folder's rows with their depth ("› " each) and the folder the tab is in (✓), discussion #987.
+            let rows = item.title == "Move to Folder"
+                ? item.submenu!.items.map { $0.isSeparatorItem ? "──" : String(repeating: "› ", count: $0.indentationLevel) + $0.title + ($0.state == .on ? " ✓" : "") }
+                    .joined(separator: "|")
+                : Self.menuReadout(item.submenu!)
+            CraLog.note("\(kind) \(label) \(item.title): \(rows)")
         }
         let all = menu.items + menu.items.flatMap { $0.submenu?.items ?? [] }
         guard let run, let item = all.first(where: { $0.title == run }), let owner = item.menu else { return }

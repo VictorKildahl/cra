@@ -65,6 +65,27 @@ struct FolderMoveTargetTests {
         #expect(release.name == "Release")
     }
 
+    /// The tab's right-click menu ▸ Move to Folder (discussion #987): its own space's folders, each nested one right
+    /// after its parent and indented under it, named by its own name.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/987"))
+    func theTabMenuListsItsOwnSpacesFoldersIndentedUnderTheirParent() {
+        let s = Self.sidebar()
+        let menu = FolderMoveTarget.menu(in: s.spaces[0]) { id in (s.items[id]?.children ?? []).compactMap { s.items[$0] } }
+        #expect(menu.map(\.folderID) == [s.ids["Blandet"], s.ids["Release"], s.ids["Deep"]])
+        #expect(menu.map(\.name) == ["Blandet", "Release", "Deep"])
+        #expect(menu.map(\.depth) == [0, 1, 2])
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/987"))
+    func theTabMenuLeavesOutOtherSpacesLiveFoldersAndTabGroups() {
+        let s = Self.sidebar()
+        let offered = Set(FolderMoveTarget.menu(in: s.spaces[0]) { id in (s.items[id]?.children ?? []).compactMap { s.items[$0] } }.map(\.folderID))
+        for name in ["Tourr", "Mulige links", "PRs", "Inside live", "Group"] { #expect(!offered.contains(s.ids[name]!), "\(name)") }
+        let home = FolderMoveTarget.menu(in: s.spaces[1]) { id in (s.items[id]?.children ?? []).compactMap { s.items[$0] } }
+        #expect(home.map(\.name) == ["Tourr", "Mulige links"])
+        #expect(home.map(\.depth) == [0, 1])
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1040"))
     func liveFoldersTabGroupsAndTabsAreNot() {
         let (all, ids, _) = Self.targets()
