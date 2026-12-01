@@ -124,16 +124,13 @@ final class MCPInput {
            arguments["ref"] != nil || arguments["selector"] != nil,
            MCPFieldReadback.qualifies(kind: initial["kind"] as? String ?? "", inputType: initial["inputType"] as? String ?? ""),
            !MCPFieldReadback.browserFillable(autocomplete: initial["autocomplete"] as? String ?? "", autofilled: initial["autofilled"] as? Bool == true) {
-            let identity: Int
+            let identity: Int?
             if let reference { identity = reference.node }
             else {
-                let described = try await call("DOM.describeNode", ["objectId": node!])
-                guard let backend = (described["node"] as? [String: Any])?["backendNodeId"] as? Int else {
-                    throw Failure(message: "Target node unavailable.")
-                }
-                identity = backend
+                let described = try? await call("DOM.describeNode", ["objectId": node!])
+                identity = (described?["node"] as? [String: Any])?["backendNodeId"] as? Int
             }
-            touched = (identity, loader, initial["value"] as? String ?? "")
+            if let identity { touched = (identity, loader, initial["value"] as? String ?? "") }
         }
         if name == "page_hover" || name == "page_scroll" {
             // A hovered element may grow or move (a menu opens): that's the point of hovering.
@@ -155,7 +152,10 @@ final class MCPInput {
             throw Failure(message: "An unfocused non-editable target would be activated by clicking. Use page_press without a target for current focus, or focus it explicitly first.")
         }
         if clicked { try await click(editing: editing) }
-        if editing, clicked, try await followReplacement() { retargeted = true }
+        if editing, clicked, try await followReplacement() {
+            retargeted = true
+            touched = nil
+        }
         if name == "page_click" { return try await finish(.none) }
         if name == "page_press" {
             if !untargeted { _ = try await inspect(focused: true) }
@@ -166,7 +166,7 @@ final class MCPInput {
         // page_type and page_fill.
         let kind = initial["kind"] as? String ?? "none"
         var state = try await inspect(editing: true, focused: true)
-        if name == "page_type", clicked, kind != "frame" {
+        if name == "page_type", clicked || touched != nil, kind != "frame" {
             try await key(key: "End", code: "End", virtual: 35, modifiers: 4, commands: ["moveToEndOfDocument"])
             state = try await inspect(editing: true, focused: true)
         }
@@ -649,7 +649,7 @@ final class MCPInput {
 
     // Both paths must classify and normalize the same field identically.
     static let fieldInspection = """
-          const plain = n.isContentEditable && Array.from(n.children).every(c => c.tagName === 'BR');
+          const plain = n.isContentEditable && (n.contentEditable === 'plaintext-only' || Array.from(n.children).every(c => c.tagName === 'BR'));
           const field = plain || n instanceof HTMLTextAreaElement || n instanceof HTMLInputElement && ['text','search','email','url','tel','password','number'].includes(n.type);
           const typed = n instanceof HTMLInputElement && ['date','time','datetime-local','month','week','color','range'].includes(n.type);
           const kind = field ? 'field' : typed ? 'typed' : n.isContentEditable ? 'rich' : (n instanceof HTMLIFrameElement || n instanceof HTMLFrameElement) ? 'frame' : 'none';

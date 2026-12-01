@@ -275,7 +275,7 @@ final class MCPPage {
                 throw MCPCDP.Failure(message: "Stale or unknown element ref. Run page_snapshot again; refs never retarget another node.")
             }
             guard MCPFieldReadback.qualifies(kind: value["kind"] as? String ?? "", inputType: value["inputType"] as? String ?? "") else {
-                throw MCPCDP.Failure(message: "page_read with ref reads text fields only: an input, a textarea or an editable element, never a password field.")
+                throw MCPCDP.Failure(message: "page_read with ref reads text fields only: a textarea or a plain-text editable element, never an input or a rich editor.")
             }
             guard !MCPFieldReadback.browserFillable(autocomplete: value["autocomplete"] as? String ?? "", autofilled: value["autofilled"] as? Bool == true) else {
                 throw MCPCDP.Failure(message: "This field takes values the browser can fill in (autocomplete or autofill), so Cra doesn't read it back. Nothing was read.")

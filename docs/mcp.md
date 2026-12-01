@@ -156,11 +156,13 @@ Editable values and their accessibility children are left out of snapshots, and 
 descriptions never include a field's value. Labels and other page text can still hold
 personal data. Everything a page returns is marked untrusted.
 
-`page_read` with `ref` reads only text added to a main-document text field since the agent
-first touched it in this tab's current document (shared by connections). A click, type, fill
+`page_read` with `ref` reads only text added to a main-document textarea or plain-text
+contenteditable field since the agent first touched it in this tab's current document (shared by connections). A click, type, fill
 or select with `ref` or `selector` touches a field; press, focus-only typing, hover, scroll,
-drag, upload and x/y input do not. Passwords and non-text fields are refused, as are fields
-the browser can autofill: any `autocomplete` token other than `off`, or Chromium's autofilled
+drag, upload and x/y input do not. Any press or drag, or x/y or untargeted click or type,
+clears all touches in the tab to prevent copying or probing the original text. Typing with a
+ref or selector moves to the end before inserting. All inputs (including text inputs) and
+rich editors are refused, as are fields the browser can autofill: any `autocomplete` token other than `off`, or Chromium's autofilled
 state. Untouched fields are refused. The original text must remain unchanged, with one
 contiguous insertion; deleting or replacing it, or inserting in two separate places, is refused
 rather than guessed. The result is `added` (at most 4,000 Unicode scalars, with `truncated: true`

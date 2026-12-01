@@ -13,7 +13,8 @@ public struct MCPFieldReadback {
     public init() {}
 
     public static func qualifies(kind: String, inputType: String) -> Bool {
-        kind == "rich" || kind == "field" && ["", "text", "search", "email", "url", "tel", "number"].contains(inputType)
+        // Inputs can autofill after a click; rich editors may reveal previously hidden text.
+        kind == "field" && inputType.isEmpty
     }
 
     public static func browserFillable(autocomplete: String, autofilled: Bool) -> Bool {

@@ -6,6 +6,11 @@
 <input type="password" aria-label="Secret" value="hunter2">
 <input aria-label="Code" autocomplete="one-time-code">
 <input type="email" aria-label="Email" autocomplete="email">
+<input aria-label="Username" value="saved-user">
+<input aria-label="Login" autocomplete="off" value="saved-login">
+<div contenteditable="true" aria-label="Rich"><p>Existing rich draft</p></div>
+<div contenteditable="plaintext-only" aria-label="Plain">Plain draft</div>
+<textarea aria-label="Autocompleted" autocomplete="email">Saved address</textarea>
 <script>
 document.querySelector('#attach').addEventListener('change', event => {
   if (!event.isTrusted) return;

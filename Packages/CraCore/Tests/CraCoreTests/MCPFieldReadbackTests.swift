@@ -50,11 +50,9 @@ struct MCPFieldReadbackTests {
     }
 
     @Test func qualifyingFields() {
-        for type in ["", "text", "search", "email", "url", "tel", "number"] {
-            #expect(MCPFieldReadback.qualifies(kind: "field", inputType: type))
-        }
-        #expect(MCPFieldReadback.qualifies(kind: "rich", inputType: ""))
-        for type in ["password", "hidden", "file", "date", "time", "color", "range"] {
+        #expect(MCPFieldReadback.qualifies(kind: "field", inputType: ""))
+        #expect(!MCPFieldReadback.qualifies(kind: "rich", inputType: ""))
+        for type in ["text", "search", "email", "url", "tel", "number", "password", "hidden", "file", "date", "time", "color", "range"] {
             #expect(!MCPFieldReadback.qualifies(kind: "field", inputType: type))
         }
         for kind in ["typed", "frame", "none"] { #expect(!MCPFieldReadback.qualifies(kind: kind, inputType: "text")) }
