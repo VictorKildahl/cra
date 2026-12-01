@@ -1222,6 +1222,12 @@ Duplicate pressed over AX, StorableSidebar.json read after each.
   segmented (105 × 23) and a trash button; a 254 × 27 search field; an 8-wide grid on a 31 pt pitch opening on
   the current emoji's row, the current emoji on a 27.5 pt tile; a hairline and 8 category glyphs. The Icon tab
   has no search: 56 white glyphs, 7 rows of 8, a 29 pt hover tile.
+- [O live, by hand] Arc 1.176.0, 1 Dec 2026, the picker open: with the search field empty, one press of Esc closes the
+  picker. With text in the search field, the first Esc clears the text and the picker stays; the second Esc closes it.
+  Cra (IconPickerEscape) does the same in every icon picker: a space's, a split's, a tab's and a folder's (which has
+  no search field and closes on the first Esc, as do the Icon and Image tabs). NSPopover leaves the browser window key
+  under a popover that hangs from it, so Cra takes that Esc in an event monitor (IconPickerEscapeView) before the
+  browser window does.
 - [O] Set Profile ▸ New Profile…: Arc's own 450 × 426 dialog (#161C2F, ~24 pt corners) centred on the window,
   which dims to about (25,25,25) at 65%: profile glyph, "Create a new Profile" (17.5 pt), the "Profiles make
   your Spaces truly separate…" copy (14 pt, 18 pt lines), "What do you want to call this Profile?", a 49 pt

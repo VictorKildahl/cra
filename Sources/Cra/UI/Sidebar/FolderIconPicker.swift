@@ -61,6 +61,7 @@ struct FolderIconPicker: View {
         }
         .foregroundStyle(.primary)
         .frame(width: 272, height: 144)
+        .background(IconPickerEscapeWatch())
     }
 
     @MainActor
