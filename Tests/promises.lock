@@ -2255,6 +2255,8 @@
 #1043  Packages/CraCore/Tests/CraCoreTests/WindowCoverageRecheckTests.swift::aWindowThatLostKeyIsLookedAtAgain  b78b83ec16dc
 #1043  Packages/CraCore/Tests/CraCoreTests/WindowCoverageRecheckTests.swift::theWindowsInFrontDecideNotMacOSsOcclusion  adc390b5babc
 #1043  Tests/Scenarios/pip-window-covered-late.scenario  1c33a525e972
+#1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aSpaceSwitchOpensItWhenAskedTo  fbed28697699
+#1044  Tests/Scenarios/pip-space-switch-setting.scenario  f0fc7b5c34fe
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

@@ -35,6 +35,12 @@ struct AdvancedPane: View {
             .padding(.top, 9)
             SettingsCard {
                 SettingsTileRow("Enable Picture in Picture when you leave a video tab", symbol: "play.square", tile: .purple, isOn: $store.settings.autoPictureInPicture)
+                // GitHub #1044, not in Arc: the video follows you to another space too.
+                if store.settings.autoPictureInPicture {
+                    SettingsCardDivider()
+                    SettingsTileRow("Also when you switch to another space", symbol: "square.stack", tile: .purple,
+                                    isOn: $store.settings.autoPictureInPictureOnSpaceSwitch)
+                }
                 SettingsCardDivider()
                 SettingsTileRow("Allow websites to get your theme data", symbol: "paintpalette.fill", tile: .purple, isOn: $store.settings.shareThemeWithWebsites)
                 SettingsCardDivider()
