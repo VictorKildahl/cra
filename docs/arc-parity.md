@@ -137,6 +137,12 @@ default, lets the click on a sidebar row that brings Cra forward from behind ano
 (the row takes the first mouse, `PageFirstClick.sidebarRowTakesClick`). Off, Cra does what Arc 1.174.3 does: that click
 only brings Cra forward and the next one switches (scenarios sidebar-row-click-behind and -setting).
 
+Cra's own, not in Arc (Discussions #988, tronic1983's patches, Victor 1 Dec 2026): Settings ▸ Tabs ▸ "Fit more in a narrow
+sidebar", off by default. Favorites keep four columns of tiles at least 32 pt wide, 6 pt apart and square up to the Tab
+height's tile; pinned extensions take cells at least 18 pt wide, 3 pt apart, with 16 pt icons, so seven fit one row from
+165 pt; the space dock keeps every icon, smaller in a narrower cell, until a space's share drops under 10 pt
+(`FavoritesLayout`, `PinnedExtensionGrid`, `SpaceDock`, `TabSize.narrow`). Off, all three are Arc's as measured.
+
 Cra's own, not in Arc (GitHub #971, after Dia, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Open folders on cards", off by
 default, puts an open folder and its rows on a rounded card in Dia 1.58.1's own colours (white 12 % on dark spaces,
 black 7 % on light ones, a 10 % hairline edge, no shadow, 10 pt corners, measured on a running Dia 30 Nov 2026); a folder

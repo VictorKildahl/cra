@@ -1624,7 +1624,7 @@ final class SpaceDockView: NSView {
     /// A squeezed dock hands its wide cell to the hovered space (#252): the cells slide over
     /// Arc's ~0.2 s while the icons trade places.
     private func hoverChanged() {
-        guard SpaceDock.isSqueezed(count: order.count, room: room), reorder == nil else { return refreshCells() }
+        guard SpaceDock.isSqueezed(count: order.count, room: room, narrow: narrow), reorder == nil else { return refreshCells() }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -1641,7 +1641,7 @@ final class SpaceDockView: NSView {
     }
 
     private func refreshCells(animated: Bool = false) {
-        let squeezed = SpaceDock.isSqueezed(count: order.count, room: room)
+        let squeezed = SpaceDock.isSqueezed(count: order.count, room: room, narrow: narrow)
         let wide = wide
         for (id, c) in cells {
             c.setState(selected: id == focused, hovered: hovered == id && reorder == nil, pressed: reorder?.id == id,
@@ -1652,12 +1652,25 @@ final class SpaceDockView: NSView {
     /// The room between the Library and + buttons: 217 pt in a 300 pt sidebar.
     private var room: CGFloat { max(0, bounds.width - 63) }
 
+    /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988): icons in narrower cells before dots.
+    private var narrow: Bool { SidebarDensitySetting.current.narrow }
+
+    /// That setting changed: every dock lays its cells out again.
+    static func densityChanged() {
+        for d in all.allObjects { d.needsLayout = true }
+    }
+
+    /// Scenarios (cra://debug?spaceDock=<label>): what each cell of the window's dock draws, at what width.
+    static func debugLine(ui: SidebarUIState) -> String? {
+        all.allObjects.first { $0.ui === ui && $0.window != nil }.map(\.debugLine)
+    }
+
     /// SpaceDock's widths, Arc's: 34 pt each until the share drops under 22, then the open space
     /// (or the hovered one, #252) keeps 22 and the others split the rest. The strip stays centred,
     /// so it never runs past the buttons.
     private var cellWidths: [CGFloat] {
         if creating { return SpaceDock.widthsWhileCreating(count: order.count - 1, room: max(0, bounds.width - 20)) }
-        return SpaceDock.widths(count: order.count, open: wide.flatMap { order.firstIndex(of: $0) }, room: room)
+        return SpaceDock.widths(count: order.count, open: wide.flatMap { order.firstIndex(of: $0) }, room: room, narrow: narrow)
     }
 
     /// Left edges of the cells, in order.
@@ -1943,7 +1956,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         // Arc's planet, pizza and skull come from Ionicons (#944); an SF Symbol takes the view's configuration.
         symbol.image = name.flatMap { IoniconSpaceGlyph.image(forSymbol: $0, pointSize: 11) ?? NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         symbol.isHidden = name == nil
-        if symbol.superview == nil { symbol.imageScaling = .scaleNone; emojiHolder.addSubview(symbol) }
+        // Down to fit a narrow sidebar's cell (#988); Arc's cells are wider than any icon, so it draws as is there.
+        if symbol.superview == nil { symbol.imageScaling = .scaleProportionallyDown; emojiHolder.addSubview(symbol) }
     }
 
     private func showPicture(_ data: Data?) {
@@ -1951,7 +1965,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         pictureData = data
         picture.image = data.flatMap { SpaceIconImage.image($0, points: 16) }
         picture.isHidden = data == nil
-        if picture.superview == nil { picture.imageScaling = .scaleNone; emojiHolder.addSubview(picture) }
+        if picture.superview == nil { picture.imageScaling = .scaleProportionallyDown; emojiHolder.addSubview(picture) }
     }
 
     /// Arc's hovered/pressed cell on a dark space: white at ~7.8%, 6 pt corners.
@@ -1964,11 +1978,14 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     override func layout() {
         super.layout()
         emojiHolder.frame = bounds
-        // An icon only shows in a cell of 22 pt or more (squeezed cells are dots), so it keeps its size.
-        let size: CGFloat = 13
+        // Arc's icon shows only in a cell of 22 pt or more (squeezed cells are dots), so it keeps its 13 pt there. A
+        // narrow sidebar's dock (#988) keeps icons in narrower cells, drawn smaller, the emoji let out past the cell's
+        // edges so the label doesn't clip its ink.
+        let size = SpaceDock.iconSize(cellWidth: bounds.width)
         if emoji.font?.pointSize != size { emoji.font = .systemFont(ofSize: size) }
         let h = emoji.intrinsicContentSize.height
-        emoji.frame = emoji.frameHoldingInk(NSRect(x: 0, y: (bounds.height - h) / 2, width: bounds.width, height: h))
+        let out: CGFloat = bounds.width < SpaceDock.openCellWidth ? 2 : 0
+        emoji.frame = emoji.frameHoldingInk(NSRect(x: -out, y: (bounds.height - h) / 2, width: bounds.width + 2 * out, height: h))
         symbol.frame = bounds
         picture.frame = bounds
         symbol.symbolConfiguration = .init(pointSize: size - 2, weight: .medium)

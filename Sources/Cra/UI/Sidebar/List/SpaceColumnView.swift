@@ -685,9 +685,11 @@ final class FavoritesGridView: NSView {
     private static let all = NSHashTable<FavoritesGridView>.weakObjects()
 
     /// Settings ▸ Tabs ▸ Tab height or Text size changed (Discussions #637): the tiles take their new
-    /// height, and the column moves the list under them.
+    /// height, and the column moves the list under them. "Fit more in a narrow sidebar" (#988) also sizes the
+    /// pinned extensions' icons again.
     static func densityChanged() {
         for g in all.allObjects {
+            if !g.syncQueued { g.syncQueued = true; g.sync() }
             g.needsLayout = true
             g.onHeightChange(false)
         }
@@ -702,6 +704,19 @@ final class FavoritesGridView: NSView {
             return String(format: "tile=%.0fx%.0f", t.frame.width, t.frame.height)
         }
         return nil
+    }
+
+    /// Scenarios (cra://debug?favoritesGrid=<label>, Discussions #988): the shown grid as drawn, "tiles=<n> perRow=<k>
+    /// tile=<w>x<h>", "tiles=0" when no space's grid has a tile. Every space's column has a grid, so it is the one with tiles.
+    static func debugGrid(ui: SidebarUIState) -> String? {
+        for g in all.allObjects where g.ui === ui {
+            guard let w = g.window, w.isVisible, !g.isHiddenOrHasHiddenAncestor else { continue }
+            let shown = g.order.compactMap { g.tiles[$0] }.filter { $0.frame.height > 0 }
+            guard let first = shown.first else { continue }
+            let perRow = shown.filter { abs($0.frame.minY - first.frame.minY) < 0.5 }.count
+            return String(format: "tiles=%d perRow=%d tile=%.0fx%.0f", shown.count, perRow, first.frame.width, first.frame.height)
+        }
+        return "tiles=0"
     }
 
     private let spaceID: UUID
@@ -918,7 +933,7 @@ final class FavoritesGridView: NSView {
             let state = ext.pinButton(p.id, protectedMedia: protectedMedia, help: p.name)
             b.configure(symbol: nil, image: ext.badged(p.icon, p.badge, tint: colors.textSecondary),
                         help: state.help, enabled: state.enabled,
-                        width: 28, iconSize: 18, tint: colors.textSecondary,
+                        width: 28, iconSize: PinnedExtensionGrid.iconSize(narrow: SidebarDensitySetting.current.narrow), tint: colors.textSecondary,
                         hover: dark ? NSColor.white.withAlphaComponent(0.15) : NSColor.black.withAlphaComponent(0.09))
             b.restFill = palette.map { NSColor($0.pillFill) } ?? .clear
             b.cornerRadius = 10
@@ -940,7 +955,8 @@ final class FavoritesGridView: NSView {
     /// None while they all fit in the URL field (`w` is its width too).
     private func extensionGrid(forWidth w: CGFloat) -> PinnedExtensionGrid {
         let n = extensionOrder.count
-        return PinnedExtensionGrid(count: PinnedExtensionGrid.fitsInURLField(count: n, fieldWidth: w) ? 0 : n, width: w)
+        return PinnedExtensionGrid(count: PinnedExtensionGrid.fitsInURLField(count: n, fieldWidth: w) ? 0 : n, width: w,
+                                   narrow: SidebarDensitySetting.current.narrow)
     }
 
     /// Arc's columns and tile frames (FavoritesLayout, #29). A drag over the tiles counts the slot

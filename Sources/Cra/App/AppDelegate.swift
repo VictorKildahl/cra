@@ -1776,6 +1776,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("sidebar rows \(label): \(rows) \(tiles) \(text)")
                 return
             }
+            // narrowSidebarOn=1|0: Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" switched (Discussions #988).
+            // spaceDock=<label>: "space dock <label>: <mark>@<width> … buttons=<library><plus>", the window's dock.
+            if let v = dict["narrowSidebarOn"] { store.settings.narrowSidebar = v == "1"; return }
+            // favoritesGrid=<label>: "favorites grid <label>: tiles=<n> perRow=<k> tile=<w>x<h>", the shown favorites.
+            if let label = dict["favoritesGrid"] {
+                CraLog.note("favorites grid \(label): \(FavoritesGridView.debugGrid(ui: main.sidebarUI) ?? "none")")
+                return
+            }
+            if let label = dict["spaceDock"] {
+                CraLog.note("space dock \(label): \(SpaceDockView.debugLine(ui: main.sidebarUI) ?? "none")")
+                return
+            }
             // folderCardsOn=1|0: Settings ▸ Tabs ▸ "Open folders on cards" switched (#971). folderCards=<label>: "folder
             // cards <label>: <folder> L<level> x,y wxh | … rows: <row>+<inset>, …", the cards as drawn in the shown list.
             if let v = dict["folderCardsOn"] { store.settings.folderCards = v == "1"; return }

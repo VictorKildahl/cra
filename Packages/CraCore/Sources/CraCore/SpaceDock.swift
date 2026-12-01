@@ -25,20 +25,35 @@ public enum SpaceDockMark: Equatable, Sendable {
 /// the wide cell to that space, which shows its icon (an icon-less space its 8 pt dot) at full ink,
 /// while the open space shrinks to a 4 pt dot in the others' ink. No hover fill. Cells slide and
 /// the icons trade places in about 0.2 s.
+///
+/// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988, tronic1983's patch; not in Arc, off by
+/// default): every space keeps its icon, drawn smaller in a narrower cell (`iconSize`), until the even share
+/// drops under `narrowMinCellWidth`; only then does the dock squeeze into Arc's dots.
 public enum SpaceDock {
     public static let cellWidth: CGFloat = 34
     public static let openCellWidth: CGFloat = 22
     public static let dotDiameter: CGFloat = 8
     public static let squeezedDotDiameter: CGFloat = 4
+    /// The narrowest even share that still shows every icon in a narrow sidebar's dock (an 8 pt icon).
+    public static let narrowMinCellWidth: CGFloat = 10
+    /// An icon's size in Arc's cells, 22 pt and wider.
+    public static let iconPointSize: CGFloat = 13
+
+    /// An emoji's or symbol's size in a cell this wide: Arc's 13 pt from 18 pt of width, then three quarters
+    /// of the width, never under 8 pt (a narrow sidebar's dock, Discussions #988).
+    public static func iconSize(cellWidth w: CGFloat) -> CGFloat {
+        min(iconPointSize, max(8, (w * 0.75).rounded(.down)))
+    }
 
     /// Every space's even share of `room`, in half points and at most `cellWidth`.
     static func evenWidth(count: Int, room: CGFloat) -> CGFloat {
         min(cellWidth, floor(max(0, room) / CGFloat(count) * 2) / 2)
     }
 
-    /// Whether `count` spaces in `room` points squeeze the dock.
-    public static func isSqueezed(count: Int, room: CGFloat) -> Bool {
-        count > 1 && evenWidth(count: count, room: room) < openCellWidth
+    /// Whether `count` spaces in `room` points squeeze the dock. `narrow`: Settings' "Fit more in a narrow
+    /// sidebar" is on.
+    public static func isSqueezed(count: Int, room: CGFloat, narrow: Bool = false) -> Bool {
+        count > 1 && evenWidth(count: count, room: room) < (narrow ? narrowMinCellWidth : openCellWidth)
     }
 
     /// The space that holds a squeezed dock's wide cell and shows its icon: the hovered one, else
@@ -55,10 +70,10 @@ public enum SpaceDock {
 
     /// The cells' widths in order; `open` is the index of the space in the wide cell (`wide`), if
     /// it is in the dock.
-    public static func widths(count: Int, open: Int?, room: CGFloat) -> [CGFloat] {
+    public static func widths(count: Int, open: Int?, room: CGFloat, narrow: Bool = false) -> [CGFloat] {
         guard count > 0 else { return [] }
         let even = evenWidth(count: count, room: room)
-        guard isSqueezed(count: count, room: room) else { return Array(repeating: even, count: count) }
+        guard isSqueezed(count: count, room: room, narrow: narrow) else { return Array(repeating: even, count: count) }
         let rest = max(4, floor((max(0, room) - openCellWidth) / CGFloat(count - 1) * 2) / 2)
         return (0..<count).map { $0 == open ? openCellWidth : rest }
     }

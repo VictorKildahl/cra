@@ -852,8 +852,11 @@ public struct AppSettings: Codable, Equatable {
     }
     /// Settings ▸ Tabs ▸ Text size (not in Arc): the sidebar rows' titles, 11 to Arc's 14 pt (TabSize).
     public var tabTextSize: Double = TabSize.arcText
-    /// The two as the sidebar draws them.
-    public var tabSize: TabSize { TabSize(height: tabHeight, text: tabTextSize) }
+    /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988, tronic1983; not in Arc), off by default:
+    /// four favorites per row, pinned extensions closer together and every space's icon in the dock (TabSize.narrow).
+    public var narrowSidebar: Bool = false
+    /// The three as the sidebar draws them.
+    public var tabSize: TabSize { TabSize(height: tabHeight, text: tabTextSize, narrow: narrowSidebar) }
     /// GitHub #464, not in Arc: the sidebar docks on the window's right (SidebarSide). Left is Arc's.
     public var sidebarSide: SidebarSide = .left
     /// GitHub #91, Settings ▸ Performance: Cra records its own performance on this Mac (stalls,
@@ -1218,6 +1221,7 @@ extension AppSettings {
         // Cra 0.1.60 saved only the switch: Compact tabs on loads as a 32 pt Tab height.
         tabHeight = (try? c.decodeIfPresent(Double.self, forKey: .tabHeight)) ?? sidebarDensity.tabHeight
         tabTextSize = (try? c.decodeIfPresent(Double.self, forKey: .tabTextSize)) ?? TabSize.arcText
+        narrowSidebar = try c.decodeIfPresent(Bool.self, forKey: .narrowSidebar) ?? false
         sidebarSide = (try? c.decodeIfPresent(SidebarSide.self, forKey: .sidebarSide)) ?? .left
         perfRecording = try c.decodeIfPresent(Bool.self, forKey: .perfRecording) ?? Self.perfRecordingDefault
         perfHidesSiteNames = try c.decodeIfPresent(Bool.self, forKey: .perfHidesSiteNames) ?? false

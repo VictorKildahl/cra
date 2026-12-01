@@ -2201,6 +2201,14 @@
 #983   Tests/Scenarios/agent-permission-refused.scenario  ab11af78cb84
 #984   Tests/Scenarios/agent-page-close-counted.scenario  fe925c2b94b9
 #985   Tests/Scenarios/agent-download-cancel-early.scenario  a07f9aaa3719
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::aWideSidebarsTilesKeepTheirHeight  a82cff12a0ef
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::fourSquareFavoritesPerRow  004e3c8e567c
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::iconsShrinkWithTheirCell  5d19cb929f0e
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::sevenPinnedExtensionsTakeOneRow  32788d8213f6
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::sixSpacesShowTheirIcons  82156c88c274
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::theSettingIsOffByDefault  80685c285170
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::tooManySpacesStillSqueeze  ec1966181ef5
+#988   Tests/Scenarios/narrow-sidebar.scenario  a592b5f5d6e0
 #989   Packages/CraCore/Tests/CraCoreTests/PeekScreenshotTests.swift::aPeekAsksChromiumForAJPEGNotAPNG  a05476bbdced
 #989   Packages/CraCore/Tests/CraCoreTests/PeekScreenshotTests.swift::itTakesTheWholeViewportWithoutAClip  56d74537c34f
 #989   Tests/Scenarios/peek-large-window-picture.scenario  96a9a54827b2

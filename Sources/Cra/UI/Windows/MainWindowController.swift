@@ -696,6 +696,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             SidebarDensitySetting.current = store.settings.tabSize
             SpaceListView.densityChanged()
             FavoritesGridView.densityChanged()
+            SpaceDockView.densityChanged()
             NowPlayingIslandCardView.densityChanged()
         }
         let palette = space.theme.palette
