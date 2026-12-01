@@ -104,6 +104,11 @@ struct TabsPane: View {
                                   detail: "The now-playing player becomes a slim bar with the artwork, title and artist of what’s playing. Hover it for a progress bar and 15-second skips.",
                                   isOn: Binding(get: { store.settings.nowPlayingStyle == .island },
                                                 set: { store.settings.nowPlayingStyle = $0 ? .island : .arc })) { SettingsArt.nowPlayingIsland }
+                SettingsCardDivider()
+                // Not in Arc: Arc 1.176.0 ignores a click on the page beside the open Library (LibraryClickBeside).
+                SettingsSwitchRow("Click beside the Library closes it",
+                                  detail: "With the Library open, a click on the page beside it closes the Library, as its back arrow does, and you can type in the page. The click goes no further, so a link under it doesn’t open.",
+                                  isOn: $store.settings.libraryClickBesideCloses) { SettingsArt.libraryClickBeside }
             }
 
             SettingsHeader("Pages").padding(.top, 20)

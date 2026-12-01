@@ -284,6 +284,50 @@ extension SettingsArt {
         }
     }
 
+    /// The Library in the sidebar's place (its back arrow, its rail of pages and a list of downloads), the page beside
+    /// it, and the pointer clicking that page.
+    static var libraryClickBeside: some View {
+        let t = ArtTint.lavender
+        let icons = [blue, red, green, yellow]
+        let names: [CGFloat] = [14, 10, 12, 8]
+        return ArtCanvas(tint: t) {
+            ZStack(alignment: .topLeading) {
+                t.theme
+                ArtLights().at(3, 3.5)
+                ArtSymbol(name: "chevron.left", size: 4, color: t.ink, weight: .bold).at(3, 9)
+                VStack(spacing: 2.2) {
+                    ForEach(0..<5, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 1, style: .continuous)
+                            .fill(Color.white.opacity(i == 1 ? 0.95 : 0.45)).frame(width: 4, height: 4)
+                    }
+                }
+                .at(3, 16)
+                VStack(alignment: .leading, spacing: 2.6) {
+                    ForEach(icons.indices, id: \.self) { i in
+                        HStack(spacing: 1.5) {
+                            RoundedRectangle(cornerRadius: 0.8, style: .continuous).fill(icons[i]).frame(width: 3.4, height: 3.4)
+                            Capsule().fill(Color.black.opacity(0.25)).frame(width: names[i], height: 1.6)
+                        }
+                    }
+                }
+                .at(10, 16)
+                ZStack(alignment: .topLeading) {
+                    Color.white
+                    ArtLines(count: 5, width: 26).padding(.leading, 3).padding(.top, 4)
+                }
+                .frame(width: 38, height: 42)
+                .clipShape(RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+                .at(30, 2)
+            }
+            .frame(width: 70, height: 46, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .artLift()
+            .at(9, 5)
+            Circle().stroke(t.ink, lineWidth: 0.8).frame(width: 7, height: 7).at(53.5, 26.5)
+            ArtCursor(size: 8).at(55, 28)
+        }
+    }
+
     /// The space's name at the top and its icon at the bottom of the sidebar.
     /// Settings ▸ Tabs ▸ Space header: the space's name above its tabs, with several spaces' icons at the bottom.
     static var spaceHeaderAnySpaces: some View {

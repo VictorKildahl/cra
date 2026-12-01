@@ -1869,6 +1869,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("sidebar rows \(label): \(rows) \(tiles) \(text)")
                 return
             }
+            // libraryClickBesideOn=1|0: Settings ▸ Tabs ▸ "Click beside the Library closes it" switched (LibraryClickBeside).
+            // libraryClickBeside=<label>: "library click beside <label>: on|off library=<page>|closed keys=page|<class>",
+            // the switch, the Library's page and where the window's keys go.
+            if let v = dict["libraryClickBesideOn"] { store.settings.libraryClickBesideCloses = v == "1"; return }
+            if let label = dict["libraryClickBeside"] {
+                CraLog.note("library click beside \(label): \(main.libraryClickBesideReadout())")
+                return
+            }
             // narrowSidebarOn=1|0: Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" switched (Discussions #988).
             // spaceDock=<label>: "space dock <label>: <mark>@<width> … buttons=<library><plus>", the window's dock.
             if let v = dict["narrowSidebarOn"] { store.settings.narrowSidebar = v == "1"; return }
