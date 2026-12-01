@@ -362,6 +362,12 @@ try:
     fail('shadow component submit button by x/y refused',client.tool('page_upload',{'tabId':shadow,'x':submit_box[0],'y':submit_box[1],'paths':[str(files[0])]}))
     check('refused shadow form button did not submit',shown('#form-result')=='No submit')
     fail('button that opens no file chooser refused',client.tool('page_upload',{'tabId':shadow,'selector':'#idle-button','paths':[str(files[0])]}))
+    # A button whose click opens alert(): the call says so, and its cleanup still ends interception (#1058 review).
+    asked=value(client.tool('page_upload',{'tabId':shadow,'selector':'#alert-late-button','paths':[str(files[0])]}))
+    check('button that opens a dialog instead of a chooser reports it',asked.get('status')=='dialog_opened')
+    value(client.tool('page_dialog',{'tabId':shadow,'action':'accept'}))
+    again=value(client.tool('page_upload',{'tabId':shadow,'selector':'#late-button','paths':[str(files[1])]}))
+    check('chooser upload works after the dialog',again['status']=='completed' and eventually(lambda:shown('#late-result')=='trusted other.txt'))
     check('the frame is on screen',js(client,shadow,'document.querySelector("#frame").getBoundingClientRect().bottom')<800)
     fail('x/y over a frame refused',client.tool('page_upload',{'tabId':shadow,'x':box[0],'y':js(client,shadow,'(r=>r.y+20)(document.querySelector("#frame").getBoundingClientRect())'),'paths':[str(files[0])]}))
     value(client.tool('tab_close',{'tabId':shadow}))

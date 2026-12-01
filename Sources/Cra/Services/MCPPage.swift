@@ -21,14 +21,14 @@ final class MCPCDP {
     func call(_ method: String, _ params: [String: Any] = [:], timeout: Double = 2, cleanup: Bool = false) async throws -> [String: Any] {
         if !cleanup { try check() }
         // An open JavaScript dialog blocks the renderer: fail now rather than after the timeout.
-        let answersDialog = method == "Page.handleJavaScriptDialog"
-        if !answersDialog, let dialog = MCPPage.dialog(of: browser) {
+        let passesDialog = MCPProtocol.passesOpenDialog(method, cleanup: cleanup)
+        if !passesDialog, let dialog = MCPPage.dialog(of: browser) {
             throw Failure(message: MCPPage.dialogMessage(dialog), dialog: dialog)
         }
         let data = try JSONSerialization.data(withJSONObject: params)
         let result: [String: Any] = try await withCheckedThrowingContinuation { continuation in
             let reply = Reply(continuation)
-            if !answersDialog {
+            if !passesDialog {
                 let browser = browser
                 let token = MCPPage.onDialog(browser) { [weak reply] in
                     let dialog = MCPPage.dialog(of: browser) ?? [:]

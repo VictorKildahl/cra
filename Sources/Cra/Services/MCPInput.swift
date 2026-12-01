@@ -1098,12 +1098,15 @@ final class MCPInput {
         // Detached inputs never reach the window observer; capture before the page clears its files.
         _ = try await call("Runtime.callFunctionOn", ["objectId": input, "functionDeclaration": """
         function() {
+          // A page may reuse its detached input: one listener, whatever the number of calls.
+          if (this.craUploadListener) this.removeEventListener('change', this.craUploadListener, true);
           this.craUpload = {files: [], counts: {change: 0}};
-          this.addEventListener('change', event => {
+          this.craUploadListener = event => {
             if (!event.isTrusted) return;
             this.craUpload.counts.change++;
             this.craUpload.files = Array.from(this.files, f => ({name: f.name, size: f.size}));
-          }, true);
+          };
+          this.addEventListener('change', this.craUploadListener, true);
         }
         """])
         let files = try await stageUploads(paths)
