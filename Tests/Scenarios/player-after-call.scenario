@@ -1,0 +1,53 @@
+# promise: #1056
+# After a call (a tab using the microphone, closed again), a video that plays and is left behind goes into its
+# automatic Picture in Picture and has no card in the sidebar, as in Arc 1.175 (measured 1 Dec 2026: the video in its
+# Picture in Picture window, Arc's sidebar without a mini player); the floating window has the controls. Paused, it
+# stays in its tab and the sidebar shows its card. #1056 read the first as missing controls.
+budget rss=1200 stalls50=60
+pace 0.5
+arg --use-fake-device-for-media-stream
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(v.muted=false,v.volume=1,'unmuted'))(document.getElementById('v'))","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+# The unmute's own activation runs out after five seconds.
+wait 6
+# The call: Chrome's fake devices answer getUserMedia once the card is allowed.
+cra://open?url=file://${FIXTURES}/Pages/sounds.html
+expect-log enters Picture in Picture
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{window.__mic=s});'calling'","returnByValue":true,"userGesture":true}
+expect-log "value":"calling"
+wait 2
+cra://debug?permissionCard=Allow
+expect-log permission card: .*; pressed Allow
+expect-log tab \S+ uses the camera or microphone
+wait 2
+# The call ends: its tab closes and the video's tab is back, out of Picture in Picture.
+cra://action/closeTab
+expect-log leaves Picture in Picture
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>v.play().then(()=>'playing:'+!v.paused))(document.getElementById('v'))","userGesture":true,"awaitPromise":true,"returnByValue":true}
+expect-log "value":"playing:true"
+wait 6
+cra://open?url=${PAGE}?n=away
+expect-log GET /page\.html\?n=away
+wait 3
+cra://debug?nowPlaying=state&label=playing-away
+expect-log Cra nowPlaying\[playing-away\] file: playing=1 .* pip=1
+wait 1
+reject-log Cra nowPlaying\[playing-away\] card
+# Back, paused, and left again: no Picture in Picture, the card shows.
+cra://action/closeTab
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(v.pause(),'paused:'+v.paused))(document.getElementById('v'))","returnByValue":true}
+expect-log "value":"paused:true"
+wait 2
+cra://open?url=${PAGE}?n=away-paused
+expect-log GET /page\.html\?n=away-paused
+wait 3
+cra://debug?nowPlaying=state&label=paused-away
+expect-log Cra nowPlaying\[paused-away\] file: .* pip=0
+expect-log Cra nowPlaying\[paused-away\] card arc h=
+reject-log fault:
