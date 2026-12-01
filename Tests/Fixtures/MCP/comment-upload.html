@@ -16,7 +16,7 @@
 <textarea aria-label="Swapped note">Old note</textarea>
 <script>
 document.querySelector('[aria-label="Swapped note"]').addEventListener('focus', function () {
-  const fresh = this.cloneNode(true); fresh.setAttribute('aria-label', 'Swapped note live');
+  const fresh = this.cloneNode(true); fresh.id = 'swapped-live';
   this.replaceWith(fresh); fresh.focus();
 }, {once: true});
 </script>
