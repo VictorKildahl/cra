@@ -167,11 +167,20 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Scenarios (cra://debug?todayClear=<label>): "sidebar=shown|hidden|no line" for the line above Today in the shown
     /// space's list, and "cards=<shown>/<lines>" for the Library ▸ Spaces cards' lines.
     static func debugTodayClear(ui: SidebarUIState) -> String {
-        let lists = all.allObjects.filter { $0.ui === ui && $0.window != nil }
-        let shown = lists.first { $0.showsNewTab && $0.store.showsSpace($0.spaceID, in: $0, window: ui.windowID) }
         let line = { (l: SpaceListView) in (l.views[.divider] as? DividerRowView)?.debugClear ?? "no line" }
-        let cards = lists.filter { !$0.showsNewTab }.map(line).filter { $0 != "no line" }
-        return "sidebar=\(shown.map(line) ?? "no list") cards=\(cards.filter { $0 == "shown" }.count)/\(cards.count)"
+        let cards = all.allObjects.filter { $0.ui === ui && $0.window != nil && !$0.showsNewTab }.map(line).filter { $0 != "no line" }
+        return "sidebar=\(shownList(ui: ui).map(line) ?? "no list") cards=\(cards.filter { $0 == "shown" }.count)/\(cards.count)"
+    }
+
+    /// Scenarios (cra://debug?todayClearLook=<label>): the shown space's ↓ Clear as drawn (DividerRowView.debugClearLook).
+    static func debugTodayClearLook(ui: SidebarUIState, hover: Bool?) -> String {
+        guard let line = shownList(ui: ui)?.views[.divider] as? DividerRowView else { return "no line" }
+        return line.debugClearLook(hover: hover)
+    }
+
+    /// The shown space's list in the sidebar of `ui`'s window, not a Spaces card's.
+    private static func shownList(ui: SidebarUIState) -> SpaceListView? {
+        all.allObjects.first { $0.ui === ui && $0.window != nil && $0.showsNewTab && $0.store.showsSpace($0.spaceID, in: $0, window: ui.windowID) }
     }
 
     /// Measure only in the window that initiated the pin, using its layout at completion time.
