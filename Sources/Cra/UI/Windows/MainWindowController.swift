@@ -504,10 +504,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.showLibrary = { [weak self] page in self?.showLibrary(page) }
         sidebarActions.closeLibrary = { [weak self] in self?.leaveLibrary() }
         sidebarActions.shareCra = { [weak self] in self?.showShareCra() }
+        // Library ▸ Archived Tabs' Restore (the row and its menu): Arc 1.176 leaves the Library up, and its toast says
+        // where the tab went and shows it when clicked.
         sidebarActions.restoreArchived = { [weak self] id in
-            guard let self else { return }
-            _ = self.store.restoreArchived(id)
-            self.closeLibrary()
+            guard let self, let tab = self.store.restoreArchived(id, select: false) else { return }
+            self.toastRestoredTab(tab.id)
         }
         sidebarActions.resetPinnedTab = { [weak self] id in self?.resetPinnedTab(id) }
         sidebarActions.shareTabInstead = { [weak self] id in self?.shareTabInstead(id) }
@@ -6132,6 +6133,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
             CraLog.note("background tab toast clicked: \(self.store.item(tab)?.tab?.url ?? "")")
             self.store.selectTab(tab, window: self.windowID)
+        }
+    }
+
+    /// Arc's "Tab restored to <space>. Click to view." (TabRestoredToast): a click leaves the Library and shows the
+    /// tab in its space, while it is still open (scenario library-restore-stays). Arc's toast is gone once the tab
+    /// shows (Arc 1.176, 1 Dec 2026: no toast in the picture of the shown tab; on its own it stays 4.85 s).
+    private func toastRestoredTab(_ id: UUID) {
+        let title = store.spaceID(ofItem: id).flatMap { store.space($0)?.title } ?? ""
+        showToast(TabRestoredToast.text(spaceTitle: title)) { [weak self] in
+            guard let self, let tab = self.store.item(id), tab.isTab else {
+                CraLog.note("restored tab toast clicked: nothing to open")
+                return
+            }
+            CraLog.note("restored tab toast clicked: \(tab.tab?.url ?? "")")
+            self.toast.dismiss()
+            self.store.selectTab(id, window: self.windowID)
+            self.closeLibrary()
         }
     }
 

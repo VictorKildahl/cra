@@ -62,6 +62,14 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   (command bar "Show History; History"), selector `showAllHistory:`, Chromium's history page; View Archive is
   `viewArchive` ("Archive"), with no key. Cra keeps the id `viewArchive` for its ⌘Y row (keybindings.json) and
   calls Arc's View Archive `showArchive` (CraCore `HistoryPage`).
+- [O live] Library ▸ Archived Tabs ▸ Restore, Arc 1.176 (1 Dec 2026, screenshots of the row's button and its menu
+  of Restore and Delete): the Library stays open, for a second Restore too, and the toast at the top right says
+  "Tab restored to <space>. Click to view."; the next screenshot shows the tab selected at the top of Today in its
+  space, with the Library closed and no toast, as "Click to view" says (it stays 4.85 s on its own). `strings` on the
+  binary: "Tab restored to " and ". Click to view.", commented "Toast indicating that a tab was unarchived and put
+  back in a space, with a prompt to view it", and a second comment without the prompt, whose caller wasn't seen;
+  the toast names include `tabUnarchived` and `listUnarchived` ("Folder restored to "). Cra: CraCore
+  `TabRestoredToast`, scenario library-restore-stays.
 
 ## Command bar (ARC_CommandBar.bundle + strings + StorableCommandBarAdditionalRanking.json)
 - [O live] ⌘T (9 Nov 2026, Arc 1.172.1 offline copy, 1x sRGB captures + AX, PR #268): panel 766 wide, radius

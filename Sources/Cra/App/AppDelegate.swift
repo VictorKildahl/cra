@@ -2101,6 +2101,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("library gift: \(readout.map { "pressed \($0)" } ?? "no library")")
                 return
             }
+            // libraryRestore=<text in its address>: Library ▸ Archived Tabs' row for that page, its Restore pressed as the
+            // button's click sends it; cra.log says "pressed", "no row" or "no library".
+            if let text = dict["libraryRestore"] {
+                CraLog.note("library restore \(text): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryRestore(text) ?? "no sidebar"))
+                return
+            }
             if let name = dict["libraryRail"] {
                 guard let page = LibraryPage(rawValue: name), let sidebar = main.shell.sidebarHost as? SidebarView else {
                     CraLog.note("library rail: none"); return

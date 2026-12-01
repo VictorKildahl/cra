@@ -77,6 +77,9 @@ final class LibraryView: NSView {
     /// Scenarios (#649): see LibraryListView.debugDownloadMore.
     func debugDownloadMore() -> String { list.debugDownloadMore() }
 
+    /// Scenarios: see LibraryListView.debugRestore.
+    func debugRestore(_ text: String) -> String { list.debugRestore(text) }
+
     private func pageChanged() {
         rail.show(page: page)
         if page == .spaces {
@@ -452,6 +455,16 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         let shown = cell.debugHoverMore()
         let items = cell.downloadMenu()?.items.map { $0.isSeparatorItem ? "|" : $0.title } ?? []
         return "more=\(shown ? 1 : 0) menu=\(items.joined(separator: ", "))"
+    }
+
+    /// Scenarios: the archived row whose address holds `text`, its Restore pressed as the button's click sends it.
+    func debugRestore(_ text: String) -> String {
+        guard let i = rows.firstIndex(where: { if case .archived(let e) = $0 { return e.item.tab?.url.contains(text) == true } else { return false } })
+        else { return "no row" }
+        table.scrollRowToVisible(i)
+        guard let cell = table.view(atColumn: 0, row: i, makeIfNecessary: true) as? LibraryItemCell else { return "no cell" }
+        cell.debugRestore()
+        return "pressed"
     }
     private let empty = LibraryEmptyView()
     private var mediaCard: NSHostingView<MediaOptInCard>?
@@ -1120,6 +1133,9 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         layoutSubtreeIfNeeded()
         return !moreButton.isHidden
     }
+
+    /// Scenarios: an archived row's Restore, as its click sends it.
+    func debugRestore() { restore?() }
 
     required init?(coder: NSCoder) { fatalError() }
 
