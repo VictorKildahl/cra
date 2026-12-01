@@ -419,3 +419,11 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   client's controller now evicts it, so its maps and `controllees_to_be_evicted_` stay right for `Uncontrol()`.
   Scenario `sw-postmessage-bfcache` (crashed on -25 with the 0.1.60 report's frames; the page now comes back loaded
   again).
+- 1 Dec 2026: **engine-159.0.8154.45-27**, userscripts run again (#908). Chromium's crrev.com/1750554, in 159's
+  branch, gave a `CustomEvent`'s `detail` object as `null` in every other world when the event was built with the
+  `CustomEvent` of an iframe that has since been removed. Tampermonkey 5.5 builds its bridge's events that way (from
+  a sandboxed iframe it removes after setup), so its `content.js` threw "String.prototype.indexOf called on null or
+  undefined" on every page and no userscript ran. `blink-detached-realm-serialization.patch` is Chromium's own fix,
+  crrev.com/c/8857303 (crbug.com/589373187, on main and 156's branch but not 159's): the detail is copied in the
+  removed iframe's realm while its V8 context lives, and SharedArrayBuffers still aren't shared from it. Scenario
+  `userscript-detached-event-detail` (on -26: `details live null`).
