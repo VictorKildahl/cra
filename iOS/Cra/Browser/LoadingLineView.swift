@@ -1,9 +1,9 @@
 import CraCore
 import UIKit
 
-/// The thin glowing line along the bottom bar's top edge while the page on screen loads (`MobileLoadingBar`, asked
-/// for on 1 Dec 2026): a gradient from a purple tail to a blue head in two glows of the same colours, a wide faint one
-/// and a tight bright one.
+/// The thin glowing line along the bottom bar's top edge while the page on screen loads, as in Arc Search
+/// (`MobileLoadingBar`): a gradient from a purple tail to a blue head in two glows of the same colours, a wide faint
+/// one and a tight bright one.
 final class LoadingLineView: UIView {
     private(set) var line = MobileLoadingBar()
     private let glow = UIView()

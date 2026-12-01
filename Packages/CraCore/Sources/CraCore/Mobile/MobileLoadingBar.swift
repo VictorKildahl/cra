@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// The thin glowing line along the bottom bar's top edge while the page on screen loads (asked for
-/// on 1 Dec 2026). It grows from nothing as a load starts, with the page's progress, never back.
+/// The thin glowing line along the bottom bar's top edge while the page on screen loads, as in Arc
+/// Search. It grows from nothing as a load starts, with the page's progress, never back.
 /// When the load is over it runs to the full width, holds it a moment, and fades out from left to
 /// right as the whole line fades.
 public struct MobileLoadingBar: Equatable, Sendable {

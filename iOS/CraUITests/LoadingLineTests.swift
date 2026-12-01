@@ -1,6 +1,6 @@
 import XCTest
 
-/// The thin glowing line along the bottom bar's top edge while the page on screen loads (asked for on 1 Dec 2026).
+/// The thin glowing line along the bottom bar's top edge while the page on screen loads, as in Arc Search.
 final class LoadingLineTests: BrowserTestCase {
     private var base: String { ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765" }
 

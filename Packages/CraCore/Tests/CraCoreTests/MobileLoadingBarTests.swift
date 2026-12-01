@@ -2,7 +2,7 @@ import CoreGraphics
 import CraCore
 import Testing
 
-/// The glowing line along the bar's top edge while the page loads (asked for on 1 Dec 2026).
+/// The glowing line along the bar's top edge while the page loads, as in Arc Search.
 struct MobileLoadingBarTests {
     /// A load starts the line at nothing, and it grows from there with the progress.
     @Test func aLoadStartsAtNothingAndGrowsWithTheProgress() {
