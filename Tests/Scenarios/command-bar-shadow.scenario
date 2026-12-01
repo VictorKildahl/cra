@@ -1,0 +1,35 @@
+# promise: #1049
+# The ⌘T bar casts Arc 1.175's shadow round it: black at 41 %, σ 44 pt (Core Animation draws it with radius 47 at 0.48), 24 pt
+# down, in a panel of its own 156 pt bigger all round, below the bar's (GitHub #1049). It goes with the bar.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?commandBarShadow=closed
+expect-log Cra command bar shadow closed: none$
+
+cra://commandbar
+wait 1
+cra://debug?commandBarShadow=open
+expect-log Cra command bar shadow open: margin=156,156,156,156 opacity=0\.48 radius=47 drop=24 below=1$
+
+# Rows come and go as you type: the shadow keeps the bar's size.
+cra://commandbar?query=fixture
+wait 1
+cra://debug?commandBarShadow=typed
+expect-log Cra command bar shadow typed: margin=156,156,156,156 opacity=0\.48 radius=47 drop=24 below=1$
+
+cra://dismiss
+wait 1
+cra://debug?commandBarShadow=dismissed
+expect-log Cra command bar shadow dismissed: none$
+
+# Open again: the shadow comes back with it.
+cra://commandbar
+wait 1
+cra://debug?commandBarShadow=again
+expect-log Cra command bar shadow again: margin=156,156,156,156 opacity=0\.48 radius=47 drop=24 below=1$

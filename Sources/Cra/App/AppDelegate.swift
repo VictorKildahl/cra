@@ -2965,6 +2965,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("command bar shown \(label): \(main.debugCommandBarShown)")
                 return
             }
+            // commandBarShadow=<label> (#1049): the open bar's shadow panel (room round the bar, opacity, blur, drop).
+            if let label = dict["commandBarShadow"] {
+                NSLog("Cra command bar shadow %@: %@", label, main.debugCommandBarShadow ?? "none")
+                return
+            }
             // commandBarDeleteKey=1 (#779): ⌥⌘⌫ pressed in the open bar, through the app as a key press goes (the menus'
             // key equivalents first). A debug readout, so the browser window isn't raised over the bar first.
             if dict["commandBarDeleteKey"] != nil {

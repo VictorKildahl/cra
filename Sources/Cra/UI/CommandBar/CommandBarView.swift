@@ -67,6 +67,11 @@ final class CommandBarView: NSView {
     private var shownScope: CommandBarScope?
     private var splash: NSPanel?
     private var innerSplash: NSView?
+    /// Arc's shadow round the bar (#1049), in a panel of its own below the bar's: it spreads ~130 pt past the bar.
+    private var shadowPanel: NSPanel?
+    private let shadowLayer = CALayer()
+    private let shadowCut = CAShapeLayer()
+    nonisolated(unsafe) private var keyObserver: NSObjectProtocol?
     /// The site's colour the bar holds while its search is on (#457), nil while it keeps its own.
     private var shownFill: RGB?
 
@@ -120,6 +125,11 @@ final class CommandBarView: NSView {
         for v in [material, tint, leadingIcon, text.field, info, closeTile, pill, hint, keycap, divider, list, notice] as [NSView] { addSubview(v) }
         layer?.addSublayer(border)
         border.zPosition = 10
+        shadowLayer.shadowColor = NSColor.black.cgColor
+        shadowLayer.shadowOpacity = Float(CommandBarShadow.layerOpacity)
+        shadowLayer.shadowRadius = CGFloat(CommandBarShadow.layerRadius)
+        shadowLayer.shadowOffset = CGSize(width: 0, height: -CGFloat(CommandBarShadow.drop))
+        shadowCut.fillRule = .evenOdd
         sync()
     }
 
@@ -190,6 +200,7 @@ final class CommandBarView: NSView {
         attached = c.attached
         compact = c.compact && card == nil
         developer = card == nil && !compact ? c.developer : nil
+        defer { syncShadow() }
         text.setCompact(compact, developer: developer != nil)
         // Arc's dark bar shows the page through it: 26 over black, ≈ 47 over white (CraCore CommandBarTones.panel, #502).
         material.material = dark ? .hudWindow : .popover
@@ -334,6 +345,7 @@ final class CommandBarView: NSView {
         if let splash, let window { splash.setFrame(window.frame.insetBy(dx: -Self.splashMargin, dy: -Self.splashMargin), display: false) }
         material.frame = b
         tint.frame = b
+        defer { syncShadow() }
         let radius = CGFloat(SidebarAddressPanel.cornerRadius)
         let top: CGFloat = card?.top ?? developer?.topRadius ?? (compact ? radius : attached ? 10 : 12)
         let path = Self.path(b, top: top, bottom: card?.bottom ?? (developer != nil ? CGFloat(DeveloperBarPanel.bottomRadius) : compact ? radius : 12))
@@ -428,6 +440,87 @@ final class CommandBarView: NSView {
         // Arc: 60 pt at the bottom, edge to edge under the outline, in the last row's place.
         let nh = CGFloat(SearchSuggestionsNotice.bannerHeight)
         notice.frame = NSRect(x: 0, y: b.height - nh, width: b.width, height: nh)
+    }
+
+    // MARK: Shadow (Arc 1.175, #1049)
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let o = keyObserver { NotificationCenter.default.removeObserver(o) }
+        keyObserver = window.map { w in
+            // The panel is ordered in by makeKeyAndOrderFront, after its layout: the shadow comes with the keys.
+            NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.syncShadow() }
+            }
+        }
+    }
+
+    deinit {
+        if let o = keyObserver { NotificationCenter.default.removeObserver(o) }
+    }
+
+    /// The ⌘T bar in the middle of the window casts Arc's shadow (CraCore CommandBarShadow): black at 41 %, σ 44 pt,
+    /// 24 pt down, cut out under the bar so its glass stays clear. The address panel from the sidebar, the bar
+    /// hanging from the toolbar, the developer bar and the Little Window's card keep the system's shadow alone.
+    private func syncShadow() {
+        guard let window, window.isVisible, controller.isOpen, card == nil, developer == nil, !compact, !attached else {
+            if let p = shadowPanel {
+                p.parent?.removeChildWindow(p)
+                p.orderOut(nil)
+                shadowPanel = nil
+            }
+            return
+        }
+        let m = CGFloat(CommandBarShadow.margin)
+        let frame = window.frame.insetBy(dx: -m, dy: -m)
+        let panel = shadowPanel ?? {
+            let p = SplashPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            p.backgroundColor = .clear
+            p.isOpaque = false
+            p.hasShadow = false
+            p.ignoresMouseEvents = true
+            p.collectionBehavior = window.collectionBehavior
+            let host = NSView()
+            host.wantsLayer = true
+            host.layer?.addSublayer(shadowLayer)
+            host.layer?.mask = shadowCut
+            p.contentView = host
+            window.addChildWindow(p, ordered: .below)
+            shadowPanel = p
+            return p
+        }()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if panel.frame != frame { panel.setFrame(frame, display: false) }
+        let bounds = CGRect(origin: .zero, size: frame.size)
+        let bar = CGRect(x: m, y: m, width: window.frame.width, height: window.frame.height)
+        // The bar's own shape: its 12 pt corners (the plain bar's, top and bottom).
+        let shape = CGPath(roundedRect: bar, cornerWidth: 12, cornerHeight: 12, transform: nil)
+        shadowLayer.frame = bounds
+        shadowLayer.shadowPath = shape
+        let cut = CGMutablePath()
+        cut.addRect(bounds)
+        cut.addPath(shape)
+        shadowCut.frame = bounds
+        shadowCut.path = cut
+        CATransaction.commit()
+    }
+
+    /// cra://debug?commandBarShadow= (#1049): the shadow panel round the open bar, nil without one.
+    var shadowReadout: String? {
+        guard let p = shadowPanel, p.isVisible, let w = window else { return nil }
+        return String(format: "margin=%.0f,%.0f,%.0f,%.0f opacity=%.2f radius=%.0f drop=%.0f below=%d",
+                      w.frame.minX - p.frame.minX, p.frame.maxX - w.frame.maxX, w.frame.minY - p.frame.minY, p.frame.maxY - w.frame.maxY,
+                      shadowLayer.shadowOpacity, shadowLayer.shadowRadius, -shadowLayer.shadowOffset.height,
+                      Self.isBehind(p.windowNumber, w.windowNumber) ? 1 : 0)
+    }
+
+    /// The window server's front-to-back order: `a` on screen, somewhere behind `b`.
+    private static func isBehind(_ a: Int, _ b: Int) -> Bool {
+        let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+            .compactMap { $0[kCGWindowNumber as String] as? Int }
+        guard let ia = list.firstIndex(of: a), let ib = list.firstIndex(of: b) else { return false }
+        return ia > ib
     }
 
     // MARK: Entering a scope (Arc's CommandBarContainer, 1.171)

@@ -2302,6 +2302,15 @@
 #1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::buttonsDarkenUnderThePointerAsArcs  a88054496de8
 #1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::thePanelMovesByItsBackgroundAndOpensInItsPlace  a98205e2ee65
 #1045  Tests/Scenarios/boost-editor.scenario  33ca79a5a208
+#1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::aDotOfColourOnAGlyphIsNotTheIconsColour  a611629386d1
+#1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::emptyOrBrokenPixelsHaveNoColour  00836382b038
+#1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::iconsWithoutColourKeepTheNeutralRim  c26e09793eaf
+#1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::spotifyGreenRimMatchesArc  6d1a8d6d4b09
+#1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::theLargestHueWins  08da01348aa5
+#1048  Tests/Scenarios/favorite-rim-icon-colour.scenario  2d108517b6a8
+#1049  Packages/CraCore/Tests/CraCoreTests/CommandBarShadowTests.swift::matchesArcBesideBelowAndAbove  ef2bdf970261
+#1049  Packages/CraCore/Tests/CraCoreTests/CommandBarShadowTests.swift::theRoomAroundTheBarHoldsTheWholeShadow  fcd52f53685d
+#1049  Tests/Scenarios/command-bar-shadow.scenario  0fa3dd06a158
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
