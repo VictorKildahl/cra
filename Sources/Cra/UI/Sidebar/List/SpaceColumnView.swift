@@ -914,9 +914,10 @@ final class FavoritesGridView: NSView {
                 addSubview(b, positioned: .below, relativeTo: notesHost)
                 return b
             }()
-            // On a WebKit page they dim and say why (docs/protected-media.md).
+            // On a WebKit page those without a popup dim and say why (docs/protected-media.md).
+            let state = ext.pinButton(p.id, protectedMedia: protectedMedia, help: p.name)
             b.configure(symbol: nil, image: ext.badged(p.icon, p.badge, tint: colors.textSecondary),
-                        help: protectedMedia.map(ExtensionStore.offOnProtectedMedia) ?? p.name, enabled: protectedMedia == nil,
+                        help: state.help, enabled: state.enabled,
                         width: 28, iconSize: 18, tint: colors.textSecondary,
                         hover: dark ? NSColor.white.withAlphaComponent(0.15) : NSColor.black.withAlphaComponent(0.09))
             b.restFill = palette.map { NSColor($0.pillFill) } ?? .clear

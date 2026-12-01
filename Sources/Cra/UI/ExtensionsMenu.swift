@@ -289,3 +289,17 @@ final class ExtensionsMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         NSApp.activate(ignoringOtherApps: true)
     }
 }
+
+extension ExtensionStore {
+    /// A pinned extension's button on the page (`protectedMedia`: the WebKit page's service, nil on a
+    /// Chromium page). On a WebKit page one with a popup still works, its popup in a window of its own
+    /// (1Password's, to copy a login, Discord 30 Nov); one without dims and says why
+    /// (ExtensionLaunch.runsOnWebKitPage).
+    func pinButton(_ id: String, protectedMedia: String?, help: String) -> (help: String, enabled: Bool) {
+        guard let service = protectedMedia else { return (help, true) }
+        let runs = entries.first { $0.extensionID == id }.map {
+            ExtensionLaunch.runsOnWebKitPage(.init(id: id, popupPath: $0.popupPath, optionsPath: $0.optionsPath))
+        } ?? false
+        return runs ? (help, true) : (Self.offOnProtectedMedia(service), false)
+    }
+}

@@ -3978,6 +3978,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             if let id = dict["extensionAction"] { main.runExtensionAction(id); return }
+            // pinnedButtons=<label>: the focused bar's pinned extensions, on or dimmed (a WebKit page dims those without a popup).
+            if let label = dict["pinnedButtons"] {
+                let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
+                CraLog.note("pinned buttons \(label): \(bar.map { $0.debugPinnedExtensionStates.isEmpty ? "none" : $0.debugPinnedExtensionStates } ?? "no bar")")
+                return
+            }
             // What the side panel's close button does (scripts/scenario.sh).
             if dict["sidePanel"] == "close" { main.sidePanel.hide(); return }
             // An expression's value in the side panel's page, to cra.log (a relaunched Cra's stdout isn't kept).

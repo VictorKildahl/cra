@@ -17,6 +17,7 @@ enum PolicyTests {
     @MainActor
     static func main() throws {
         extensionLaunch()
+        extensionLaunchOnWebKitPage()
         devToolsToggle()
         sidebarWheel()
         sidebarShiftWheel()
@@ -193,6 +194,26 @@ enum PolicyTests {
                "no popup: the options page in a tab")
         expect(ExtensionLaunch.decide("bare", available: all, hasPage: false) == .openTab(url: "chrome://extensions/?id=bare"),
                "neither: Chrome's details page for it")
+    }
+
+    /// Discord #ideas 30 Nov (Macstein23): on a WebKit page (Safari's engine, docs/protected-media.md) Chrome can't
+    /// run an action, but a popup still opens in a window of its own, so 1Password's can copy a login.
+    private static func extensionLaunchOnWebKitPage() {
+        typealias E = ExtensionLaunch.Extension
+        let popup = E(id: "pop", popupPath: "popup.html", optionsPath: "options.html")
+        let options = E(id: "opt", popupPath: nil, optionsPath: "settings.html")
+        let off = E(id: "off", popupPath: "popup.html", enabled: false)
+        let all = [popup, options, off]
+        expect(ExtensionLaunch.decide("pop", available: all, hasPage: true, onWebKitPage: true) == .popupWindow(url: "chrome-extension://pop/popup.html"),
+               "WebKit page: the popup page in its own window, not Chrome's action")
+        expect(ExtensionLaunch.decide("opt", available: all, hasPage: true, onWebKitPage: true) == .nothing,
+               "WebKit page: an extension without a popup only acts on the page, so nothing opens")
+        expect(ExtensionLaunch.decide("off", available: all, hasPage: true, onWebKitPage: true) == .nothing,
+               "WebKit page: never an extension turned off")
+        expect(ExtensionLaunch.runsOnWebKitPage(popup), "its button works on a WebKit page")
+        expect(!ExtensionLaunch.runsOnWebKitPage(options), "without a popup its button dims there")
+        expect(!ExtensionLaunch.runsOnWebKitPage(off), "and so does one turned off")
+        expect(ExtensionLaunch.decide("pop", available: all, hasPage: true) == .runAction, "a Chromium page still runs Chrome's action")
     }
 
     // promise: #88 #138

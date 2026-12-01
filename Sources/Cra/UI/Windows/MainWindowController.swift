@@ -4955,7 +4955,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             buttonRightX.map { x in NSPoint(x: x, y: buttonBottomY ?? urlBarBottomOnScreen() ?? bar.y) } ?? extensionPopupAnchor(id) ?? NSPoint(x: bar.cardMaxX - 8, y: bar.y)
         }
         let available = profileExtensions
-        switch ExtensionLaunch.decide(id, available: available, hasPage: bar != nil && browser != nil) {
+        let onWebKitPage = browser.map { PageEngines.protectedMediaService(of: $0) != nil } ?? false
+        switch ExtensionLaunch.decide(id, available: available, hasPage: bar != nil && browser != nil, onWebKitPage: onWebKitPage) {
         case .nothing: return
         case .runAction:
             guard let browser, let anchor else { return }
@@ -5016,8 +5017,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         switch launch {
         case .nothing, .runAction: break
         case .popupWindow(let url):
+            CraLog.note("extension popup page in its own window")
             let fallback = window.map { NSPoint(x: $0.frame.maxX - 16, y: $0.frame.maxY - CraMetrics.toolbarHeight) } ?? .zero
-            ExtensionPageWindow.open(url: url, anchor: anchor ?? fallback, app: app)
+            // In the focused page's profile, where the extension keeps its sign-in (a space may have its own). Never
+            // off the record: an extension's pages live in the regular profile, also for an incognito window.
+            ExtensionPageWindow.open(url: url, anchor: anchor ?? fallback, app: app,
+                                     profilePath: ExtensionStore.profilePath(profileDirectoryName))
         case .openTab(let url):
             app.openExtensionPage(url, window: windowID)
         }

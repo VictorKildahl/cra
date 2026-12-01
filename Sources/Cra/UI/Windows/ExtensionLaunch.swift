@@ -21,11 +21,18 @@ enum ExtensionLaunch: Equatable {
     }
 
     /// `available`: the extensions of the focused page's profile. `hasPage`: a page and a
-    /// toolbar to anchor Chrome's popup.
-    static func decide(_ id: String, available: [Extension], hasPage: Bool) -> ExtensionLaunch {
+    /// toolbar to anchor Chrome's popup. `onWebKitPage`: the page plays in Safari's engine
+    /// (docs/protected-media.md), where Chrome can't run an action: an extension with a popup
+    /// opens it in a window of its own (1Password's, to copy a login), one without does nothing.
+    static func decide(_ id: String, available: [Extension], hasPage: Bool, onWebKitPage: Bool = false) -> ExtensionLaunch {
         guard let e = available.first(where: { $0.id == id }), e.enabled else { return .nothing }
+        if onWebKitPage { return runsOnWebKitPage(e) ? fallback(e) : .nothing }
         return hasPage ? .runAction : fallback(e)
     }
+
+    /// Whether its button works on a WebKit page (else it dims there): only a popup can open
+    /// without the page, and it can't fill the page or see it.
+    static func runsOnWebKitPage(_ e: Extension) -> Bool { e.enabled && e.popupPath != nil }
 
     /// Also what follows when Chrome could not run the action on the page.
     static func fallback(_ e: Extension) -> ExtensionLaunch {

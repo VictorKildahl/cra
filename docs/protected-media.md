@@ -253,7 +253,11 @@ services pick their DRM by browser.
   crabrowser.app/help/protected-media. Its Ad Blocking switch pauses the site as on a Chromium
   page (see "Ad blocking" below).
 - **Extension buttons**: pinned extensions in the toolbar, the sidebar's URL field and the
-  sidebar's grid dim, and their tooltip says "Extensions don't run on Spotify".
+  sidebar's grid keep working when the extension has a popup: it opens in a window of its own, in
+  the space's profile, as when no page can hold Chrome's popup. 1Password's then finds and copies a
+  login (Discord #ideas, 30 Nov), though it can't fill the page or see it. Those without a popup only
+  act on the page, so they dim and their tooltip says "Extensions don't run on Spotify"
+  (`ExtensionLaunch.runsOnWebKitPage`, PolicyTests, `webkit-extension-popups.scenario`).
 
 All three follow the page's real engine (`TabNavState.protectedMedia`, from the page), not its
 address. A WebKit page signing in on accounts.spotify.com still counts as Spotify's.
@@ -281,7 +285,8 @@ Tested by `WebKitContentRulesTests` and `webkit-ad-blocking.scenario`.
 ## What a WebKit page doesn't have
 
 - **Chrome extensions**, including password managers' autofill: those services are signed into
-  once, by hand or from the password manager's own app.
+  once, by hand, from the password manager's own app, or by copying from its popup (a pinned
+  extension's popup still opens, in a window of its own).
 - **Chromium's logins and cookies**: the first visit to a service signs in again. The exception
   is a page moved for a protected video on a mixed site, whose sign-in cookies are copied.
 - **Chromium's site settings, HTTPS-Only and fingerprinting protection**

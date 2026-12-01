@@ -1180,8 +1180,9 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             case .pinnedExtension(let id):
                 let b = ToolbarGlyphButton()
                 // Arc's pinned extension buttons have no tooltip (#106), unless they can't run here.
-                b.configure(symbol: nil, image: icons[id] ?? nil, help: protectedMedia.map(ExtensionStore.offOnProtectedMedia) ?? "",
-                            enabled: protectedMedia == nil, width: 28, iconSize: 16, tint: colors.textSecondary)
+                let state = ExtensionStore.shared.pinButton(id, protectedMedia: protectedMedia, help: "")
+                b.configure(symbol: nil, image: icons[id] ?? nil, help: state.help,
+                            enabled: state.enabled, width: 28, iconSize: 16, tint: colors.textSecondary)
                 b.action = { actions.runExtension(id) }
                 // Arc's menu for the pinned extension (#695).
                 b.menuProvider = { [weak self] in
