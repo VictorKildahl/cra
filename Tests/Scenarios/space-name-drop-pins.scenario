@@ -1,0 +1,22 @@
+# With a space's pinned tabs collapsed into its name, a Today tab let go on the name joins the pinned tabs (Arc,
+# #1014): the header's own decision and drop (cra://debug?dropOnSpaceName, a drag there without the drag session).
+# The section stays collapsed and the open tab, pinned while open, isn't listed under the name, as in Arc. Expanded, the name
+# refuses: the section in the list takes the drop.
+# promise: #1014
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=drop
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?dropOnSpaceName=1
+expect-log space name drop: refused
+expect-log space name drop: open pinned=0
+cra://debug?collapsePinned=1
+wait 1
+cra://debug?dropOnSpaceName=1
+expect-log space name drop: pinned 1, collapsed=1
+expect-log space name drop: open pinned=1 listed=0
+cra://debug?browserWindows=after
+expect-log Cra browser windows after: .* pinnedCollapsed=1
+# Pinned now, the open tab is refused a second time.
+cra://debug?dropOnSpaceName=1
+reject-log space name drop: pinned 2

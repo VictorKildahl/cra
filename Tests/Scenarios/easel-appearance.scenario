@@ -1,0 +1,22 @@
+# promise: #1042
+# An Easel follows the appearance as Arc's does: in Light a flat white canvas with black text and a white tool bar
+# with Arc's ToolbarIcon glyphs (ARC_EaselUI.bundle's light values), in Dark the backdrop under a 50 % veil, white
+# text and the dark tool bar, as before. Cra kept every Easel dark. Switching while it is open changes it at once.
+# View ▸ Appearance stands in for the Mac's setting here. Readout: the colours drawn.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://action/appearanceLight
+wait 1
+cra://action/newEasel
+wait 2
+cra://debug?easelLook=light
+expect-log easel look light: canvas=#FFFFFF title=#000000 tools=#FFFFFF dark=0$
+cra://action/appearanceDark
+wait 1.5
+cra://debug?easelLook=dark
+expect-log easel look dark: canvas=#000000@0.50 title=#FFFFFF@0.92 tools=#0F0D00@0.96 dark=1$
+cra://action/appearanceLight
+wait 1.5
+cra://debug?easelLook=back
+expect-log easel look back: canvas=#FFFFFF title=#000000 tools=#FFFFFF dark=0$
+cra://action/appearanceAutomatic

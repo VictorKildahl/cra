@@ -1,0 +1,44 @@
+import Foundation
+
+/// A folder the command bar offers to move the open tab into (#1040).
+///
+/// Arc 1.174.3 (offline copy of a real sidebar, read over AX, 1 Dec 2026): on the open tab, the bar offers every folder
+/// in every space, nested ones too, as "Pin to" and the folder's path from its space, "Pin to JYSK / Blandet / Release",
+/// found by the folder's name. Picking one puts the tab last in that folder, and a folder in another space takes the
+/// window there. Live folders hold what they fetch, and a tab group is Today's, so neither is offered.
+public struct FolderMoveTarget: Equatable, Sendable {
+    public let folderID: UUID
+    public let spaceID: UUID
+    /// The space's name, each folder above this one, then its own name.
+    public let path: [String]
+
+    public init(folderID: UUID, spaceID: UUID, path: [String]) {
+        self.folderID = folderID
+        self.spaceID = spaceID
+        self.path = path
+    }
+
+    /// The folder's own name, which the bar matches what's typed against.
+    public var name: String { path.last ?? "" }
+
+    /// Arc's row: "Pin to JYSK / Blandet / Release".
+    public var title: String { "Pin to " + path.joined(separator: " / ") }
+
+    /// Every folder under each space's pinned section, in sidebar order (a folder before the ones inside it), with its
+    /// path. `children` is the sidebar's children of an item.
+    public static func all(in spaces: [Space], children: (UUID) -> [SidebarItem]) -> [FolderMoveTarget] {
+        var out: [FolderMoveTarget] = []
+        for space in spaces {
+            let spaceName = space.title.isEmpty ? "Space" : space.title
+            func collect(_ parent: UUID, _ above: [String]) {
+                for item in children(parent) where item.isFolder && !item.isLiveFolder && !item.isTabGroup {
+                    let path = above + [item.displayTitle]
+                    out.append(FolderMoveTarget(folderID: item.id, spaceID: space.id, path: path))
+                    collect(item.id, path)
+                }
+            }
+            collect(space.pinnedContainerID, [spaceName])
+        }
+        return out
+    }
+}

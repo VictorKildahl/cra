@@ -1,0 +1,29 @@
+# promise: #1040
+# Arc 1.174.3's command bar offers every folder of every space, nested ones too, as "Pin to <space> / <folder path>",
+# found by a word of the folder's own name. Picking one puts the open tab last in that folder; one in another space
+# takes the window there with the tab still open. Home's tab goes into Work's Blandet / Release.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-01T03:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-12-01T03:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":["F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Local","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000022","title":"Blandet","children":["F0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000002","title":"Release","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}}]}
+cra://open?url=${PAGE}?n=move
+wait 2
+cra://commandbar?mode=edit&query=release
+wait 1
+cra://debug?commandBarRows=release
+expect-log Cra command bar rows release: open=1 .*other:Pin to Work / Blandet / Release
+# The parent's name doesn't list the folders inside it.
+cra://commandbar?mode=edit&query=bland
+wait 1
+cra://debug?commandBarRows=bland
+expect-log Cra command bar rows bland: open=1 .*other:Pin to Work / Blandet
+reject-log Cra command bar rows bland: .*Blandet / Release
+cra://commandbar?mode=edit&query=release
+wait 1
+cra://debug?commandBarPick=Pin%20to%20Work%20/%20Blandet%20/%20Release
+wait 1
+cra://debug?itemParent=n=move
+expect-log Cra: item parent n=move: Work / Blandet / Release$
+cra://debug?currentSpace=after
+expect-log Cra: current space after: Work
+cra://debug?selectedTab=after
+expect-log Cra: selected tab after: .*n=move$

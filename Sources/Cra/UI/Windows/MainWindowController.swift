@@ -782,7 +782,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             || live.contains(where: { browsers.runtime(for: $0) == nil && store.item($0)?.isEmptyTab == false })
             || live.contains(where: browsers.waitsForItsPane) {
             // Arc: a tab switch puts a playing video in Picture in Picture, a space switch doesn't (#703).
-            let autoPiP = AutoPictureInPictureMoment.opensOnLeaving(from: pagesShownForSpace, to: focusedSpaceID)
+            let autoPiP = AutoPictureInPictureMoment.opensOnLeaving(from: pagesShownForSpace, to: focusedSpaceID,
+                                                                    alsoOnSpaceSwitch: store.settings.autoPictureInPictureOnSpaceSwitch)
             browsers.show(live, focused: liveFocus, focus: !commandBar.isOpen, autoPictureInPicture: autoPiP)
         } else if pagesShownForSpace != focusedSpaceID {
             browsers.spaceChanged(to: focusedSpaceID)
@@ -2982,7 +2983,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             let found = PeekSource.value(result).flatMap(PeekLayout.fraction(fromScript:))
             DispatchQueue.main.async { if fraction == nil { fraction = .some(found) }; finish(false) }
         }
-        rt.browser.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"png","optimizeForSpeed":true}"#) { shot, _ in
+        rt.browser.sendDevToolsMethod("Page.captureScreenshot", params: PeekLayout.screenshotParams) { shot, _ in
             let image = PeekSource.image(fromScreenshot: shot)
             DispatchQueue.main.async { if picture == nil { picture = .some(image) }; finish(false) }
         }
@@ -4086,7 +4087,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if swipePages == .libraryOnly { return (0, 1) }
         return (store.spaceOrder.firstIndex(of: focusedSpaceID) ?? 0, store.spaceOrder.count)
     }
-    private var swipePages: LibrarySwipe.Pages { LibrarySwipe.pages(incognito: isIncognito, blank: isBlank) }
+    /// cra://debug?swipePages (#1003): what a sideways swipe over this window's sidebar may page through.
+    var debugSwipePages: String { "\(swipePages)" }
+
+    private var swipePages: LibrarySwipe.Pages {
+        LibrarySwipe.pages(incognito: isIncognito, blank: isBlank, swipeOff: !store.settings.swipeBetweenSpaces)
+    }
 
     /// The page an asked-for Library page is in this window: an incognito window's Library has three (#942).
     private func offeredLibraryPage(_ page: LibraryPage) -> LibraryPage { LibraryPage.shown(page, incognito: isIncognito) }
@@ -5994,7 +6000,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             let ui = sidebarUI, space = focusedSpaceID
             DispatchQueue.main.async { SpaceListView.jumpToFolder(id, for: ui, space: space) }
         case .moveToFolder(let id):
-            if let t = selectedTabID { store.moveItem(t, to: id, index: nil) }
+            if let t = selectedTabID { store.moveTabToFolder(t, folder: id, window: windowID) }
         }
     }
 
@@ -6554,6 +6560,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if (notification.object as? NSWindow) === window {
             if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.blur(host) }
             leaveIfCovered()
+            startCoverageRecheck()
         }
         guard (notification.object as? NSWindow) === commandPanel, commandBar.isOpen else { return }
         // A page made behind the bar takes the keys while it opens: it takes them back. A click took them
@@ -6605,6 +6612,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func windowDidChangeOcclusionState(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
         leaveIfCovered()
+        startCoverageRecheck()
+    }
+
+    /// Looks at the windows in front again a few times after the window lost key or macOS reported its occlusion
+    /// (WindowCoverage.Recheck, #1043): the app that took over may order its window in front a moment later, and
+    /// macOS 26 can keep calling this window visible under it. Ends when the window is key again or out of sight.
+    private func startCoverageRecheck() {
+        coverageRecheckWork?.cancel()
+        coverageRecheck = WindowCoverage.Recheck()
+        scheduleCoverageRecheck()
+    }
+
+    private func scheduleCoverageRecheck() {
+        guard let wait = coverageRecheck.next() else { coverageRecheckWork = nil; return }
+        let work = DispatchWorkItem { [weak self] in self?.coverageRecheckTick() }
+        coverageRecheckWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
+    }
+
+    private func coverageRecheckTick() {
+        guard !isTornDown, let window, !window.isKeyWindow, !browsers.windowCovered else { coverageRecheckWork = nil; return }
+        let coverage = Self.coverage(of: window)
+        let leaves = WindowCoverage.Recheck.leaves(key: window.isKeyWindow, screenLocked: Self.screenIsLocked, covered: coverage.covered)
+        CraLog.note("window coverage look \(coverageRecheck.attempt): \(leaves ? "out of sight" : "in sight"), \(coverage.summary)")
+        guard leaves else { return scheduleCoverageRecheck() }
+        coverageRecheckWork = nil
+        // Off screen (another desktop, Mission Control): the off-screen wait decides, as for any other change (#698).
+        if !coverage.onScreen { return waitOffScreen() }
+        CraLog.note("window out of sight: \(coverage.summary)")
+        browsers.windowVisibilityChanged(covered: true)
     }
 
     /// Arc's autoPictureInPictureOnWindowOccluded: a window that isn't key and is completely out
@@ -6674,6 +6711,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     private var offScreenTimer: Timer?
     private var offScreenWait = WindowCoverage.OffScreenWait()
+    /// The looks after the window lost key (#1043).
+    private var coverageRecheck = WindowCoverage.Recheck()
+    private var coverageRecheckWork: DispatchWorkItem?
 
     /// `cra://debug?missionControl=open|close|state`: opens or closes Mission Control (Mission Control.app
     /// toggles it), and says once the Dock's windows show it or are gone, for the #698 scenario.
@@ -6726,7 +6766,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// window-covered scenarios (#117, #533), with no other app to drive. A window that can be key takes
     /// key from this one: `other` lies opaque over all of it, `child` does too as its child window (a
     /// part of it: macOS calls the window not visible, the window server shows only its own part),
-    /// `aside` is small and beside it. `minimise` puts it in the Dock. `off` takes the cover away and
+    /// `aside` is small and beside it, `late` starts aside and moves over all of it a second later (#1043). `minimise` puts it in the Dock. `off` takes the cover away and
     /// brings this window back as key.
     func debugCoverWindow(_ mode: String) {
         guard let window else { return }
@@ -6734,9 +6774,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         debugCover?.orderOut(nil)
         debugCover = nil
         switch mode {
-        case "other", "child", "aside":
+        case "other", "child", "aside", "late":
             var frame = window.frame
-            if mode == "aside", let screen = window.screen?.visibleFrame {
+            if mode == "aside" || mode == "late", let screen = window.screen?.visibleFrame {
                 let size = CGSize(width: 80, height: 80)
                 let corners = [CGPoint(x: screen.minX, y: screen.minY), CGPoint(x: screen.maxX - size.width, y: screen.minY),
                                CGPoint(x: screen.minX, y: screen.maxY - size.height), CGPoint(x: screen.maxX - size.width, y: screen.maxY - size.height)]
@@ -6751,6 +6791,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if mode == "child" { window.addChildWindow(cover, ordered: .above) }
             cover.makeKeyAndOrderFront(nil)
             debugCover = cover
+            // late (#1043): beside the window as it takes key, over all of it a second later, as an app that orders its
+            // window in front after Cra lost key.
+            if mode == "late" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak cover, weak window] in
+                    guard let cover, let window else { return }
+                    cover.setFrame(window.frame, display: true)
+                    cover.orderFront(nil)
+                    CraLog.note("cover window: late, now over all of it")
+                }
+            }
         case "minimise":
             window.miniaturize(nil)
         default:
