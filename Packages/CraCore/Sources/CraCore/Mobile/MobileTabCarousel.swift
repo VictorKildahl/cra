@@ -247,6 +247,30 @@ public enum MobileTabCarousel {
     public static func closes(translation: CGFloat, velocity: CGFloat) -> Bool {
         translation < -120 || (translation < -30 && velocity < -700)
     }
+
+    /// How far a card pulled down `translation` goes (asked for on 1 Dec 2026, for the feel of it:
+    /// a pull down does nothing). It follows the finger at first, then less and less, on a rubber
+    /// band that never lets it past `pullReach`.
+    public static func pulled(translation: CGFloat) -> CGFloat {
+        guard translation > 0 else { return 0 }
+        return pullReach * (1 - 1 / (translation * pullGive / pullReach + 1))
+    }
+
+    /// How far a pulled card could go, however far the finger goes, and how much of the finger's
+    /// way it follows as the pull starts.
+    public static let pullReach: CGFloat = 220
+    public static let pullGive: CGFloat = 0.7
+
+    /// How far sideways a card `distance` places from one pulled down `pulled` moves away from it
+    /// (asked for on 1 Dec 2026): its neighbours a quarter as far as it went down, the next ones a
+    /// tenth, the rest not at all.
+    public static func pullApart(pulled: CGFloat, distance: Int) -> CGFloat {
+        switch abs(distance) {
+        case 1: pulled * 0.25
+        case 2: pulled * 0.1
+        default: 0
+        }
+    }
 }
 
 /// The tab row's cards, oldest first, as cards are thrown out of it. A thrown card flies off

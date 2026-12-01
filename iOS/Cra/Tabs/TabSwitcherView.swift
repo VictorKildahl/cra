@@ -228,6 +228,8 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
         let bottom = pageBottom ?? screen.height
         let expandedIndex = cards.firstIndex { $0.tabID == expandedID }
         let centring = MobileTabCarousel.endCentring(position: position, count: cards.count), page = pageIndex
+        // A card pulled down: its neighbours make way to the sides (`MobileTabCarousel.pullApart`).
+        let pulledIndex = draggedOffset > 0 ? cards.firstIndex { $0 === draggedCard } : nil
         var frames: [(frame: CGRect, placement: MobileTabCarousel.Placement)] = []
         var fills: [CGFloat] = []
         for (index, card) in cards.enumerated() {
@@ -240,6 +242,9 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
                 frame.origin.y -= screen.height
             } else if card === draggedCard {
                 frame.origin.y += draggedOffset
+            } else if let pulledIndex {
+                let distance = index - pulledIndex
+                frame.origin.x += (distance < 0 ? -1 : 1) * MobileTabCarousel.pullApart(pulled: draggedOffset, distance: distance)
             }
             if offScreen, index > page {
                 frame.origin.x += MobileMotion.tabRowSlideIn(cardLeft: frame.minX, screenWidth: screen.width)
@@ -298,8 +303,8 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
         guard let pan = gesture as? UIPanGestureRecognizer else { return true }
         let velocity = pan.velocity(in: self)
         if abs(velocity.y) > abs(velocity.x) {
-            // A vertical drag takes hold of the card under the finger, and only upwards.
-            draggedCard = velocity.y < 0 ? card(at: pan.location(in: self)) : nil
+            // A vertical drag takes hold of the card under the finger: up to throw it away, down only for the feel.
+            draggedCard = card(at: pan.location(in: self))
             return draggedCard != nil
         }
         draggedCard = nil
@@ -316,7 +321,8 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
                 heldTarget = settle.flatMap { cards.indices.contains(Int($0.target)) ? cards[Int($0.target)].tabID : nil }
                 stopSettling()
             case .changed:
-                draggedOffset = min(0, translation.y)
+                // Up with the finger; down on a rubber band (`MobileTabCarousel.pulled`).
+                draggedOffset = translation.y < 0 ? translation.y : MobileTabCarousel.pulled(translation: translation.y)
                 layoutCards()
             case .ended, .cancelled:
                 let closes = pan.state == .ended && MobileTabCarousel.closes(translation: translation.y, velocity: velocity.y)

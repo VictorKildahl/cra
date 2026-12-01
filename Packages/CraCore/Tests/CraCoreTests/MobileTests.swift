@@ -1144,6 +1144,22 @@ struct MobileTabCarouselTests {
         #expect(MobileTabCarousel.titleWidth(titleLeft: 300, cardRight: 310, nextCardLeft: 200) == 0)
     }
 
+    /// A card pulled down follows the finger less and less, and never past its reach; its
+    /// neighbours make way to the sides (asked for on 1 Dec 2026).
+    @Test func aCardPulledDownStretchesOnARubberBandAndItsNeighboursMakeWay() {
+        #expect(MobileTabCarousel.pulled(translation: -50) == 0)
+        let near = MobileTabCarousel.pulled(translation: 20), mid = MobileTabCarousel.pulled(translation: 150)
+        let far = MobileTabCarousel.pulled(translation: 1000)
+        #expect(near > 12 && near < 14, "close to the finger as the pull starts")
+        #expect(mid > 65 && mid < 75)
+        #expect(far > mid && far < MobileTabCarousel.pullReach, "slower and slower, never past its reach")
+        #expect(MobileTabCarousel.pullApart(pulled: 60, distance: -1) == 15)
+        #expect(MobileTabCarousel.pullApart(pulled: 60, distance: 2) == 6)
+        #expect(MobileTabCarousel.pullApart(pulled: 60, distance: 3) == 0)
+        #expect(!MobileTabCarousel.closes(translation: MobileTabCarousel.pulled(translation: 1000), velocity: 2000),
+                "a pull down never closes the tab")
+    }
+
     /// Every flick in Pri's Arc Search recording (25 Nov 2026, 430 pt screen) moved one card. The
     /// hardest was let go 61 % of the way to the next card at 1,970 pt a second; one back was let
     /// go 31 % of the way at 1,260 pt a second. Cra sent them three cards and two.

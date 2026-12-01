@@ -383,6 +383,36 @@ final class TabSwitcherTests: BrowserTestCase {
         XCTAssertFalse(app.otherElements["tab-switcher"].exists)
     }
 
+    /// A card pulled down stretches on a rubber band, its neighbours making way, and springs back when let go: only for
+    /// the feel of it, so no tab closes (asked for on 1 Dec 2026).
+    func testACardPulledDownSpringsBackAndClosesNothing() {
+        openTwoTabs()
+        app.buttons["bar-tabs"].tap()
+        let pulled = app.buttons["tab-card-0"]
+        XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
+        waitForStillFrame(pulled)
+        let place = pulled.frame
+        // Taken by its left side: the card in front covers its right.
+        pulled.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.98)),
+                   withVelocity: .fast, thenHoldForDuration: 0.2)
+        waitForStillFrame(pulled)
+        XCTAssertEqual(pulled.frame, place, "back in its place")
+        XCTAssertTrue(app.buttons["tab-card-1"].exists, "a pull down closes nothing")
+    }
+
+    /// Waits until `card` has held still for a frame of XCUITest's polling.
+    private func waitForStillFrame(_ card: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        var last = CGRect.null
+        let still = NSPredicate { _, _ in
+            let now = card.frame
+            defer { last = now }
+            return card.exists && now == last
+        }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: still, evaluatedWith: nil)], timeout: 5), .completed,
+                       "\(card) keeps moving", file: file, line: line)
+    }
+
     /// Throwing a card upwards closes its tab; the last one gone leaves the search sheet.
     func testThrowingACardUpClosesItsTab() {
         openTwoTabs()
