@@ -1,0 +1,37 @@
+# A tab dragged with ⌥ held is copied where it's let go, as in Arc 1.175 (measured 1 Dec 2026 on an offline copy:
+# Page 2 ⌥-dragged below Page 4 stayed where it was, a new Page 2 went below Page 4 and was the one open; #1067).
+# macOS takes move away from a drag while ⌥ is down, which reorder's option=1 stands in for. Without ⌥ the same drag
+# still moves the tab. Into a folder (its top) a ⌥-drag copies too; picked tabs, folders and splits move as before.
+# promise: #1067
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-28T09:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["B0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103"], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=pinned", "savedURL": "http://127.0.0.1/page.html?n=pinned", "savedTitle": "Pinned"}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=alpha", "savedURL": "http://127.0.0.1/page.html?n=alpha", "savedTitle": "Alpha"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=beta", "savedURL": "http://127.0.0.1/page.html?n=beta", "savedTitle": "Beta"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=gamma", "savedURL": "http://127.0.0.1/page.html?n=gamma", "savedTitle": "Gamma"}}}}]}
+wait 2
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://debug?selectedTab=start
+expect-log selected tab start: \S*n=alpha$
+# Beta ⌥-dragged below Gamma: a copy there, open, and Beta where it was.
+cra://debug?reorder=copy&drag=B0000000-0000-0000-0000-000000000102&path=B0000000-0000-0000-0000-000000000103:0.9&hold=0&apply=1&option=1
+expect-log reorder copy: ticks=[0-9]+ places=insert 3$
+cra://debug?todayOrder=copied
+expect-log today order copied: \S*n=alpha \| \S*n=beta \| \S*n=gamma \| \S*n=beta$
+# Alpha was open; Beta itself was never opened, so the open Beta is the copy (StoreTests.optionDragCopiesTab tells them apart).
+cra://debug?selectedTab=copied
+expect-log selected tab copied: \S*n=beta$
+cra://debug?todayOrder=pinned&section=pinned
+expect-log today order pinned: \S*n=pinned$
+
+# The same drag without ⌥ moves Gamma, as before.
+cra://debug?reorder=move&drag=B0000000-0000-0000-0000-000000000103&path=B0000000-0000-0000-0000-000000000101:0.1&hold=0&apply=1
+expect-log reorder move: ticks=[0-9]+ places=insert 0$
+cra://debug?todayOrder=moved
+expect-log today order moved: \S*n=gamma \| \S*n=alpha \| \S*n=beta \| \S*n=beta$
+
+# ⌥-dragged into the pinned list: a pinned copy, Alpha staying in Today.
+cra://debug?reorder=pincopy&drag=B0000000-0000-0000-0000-000000000101&path=B0000000-0000-0000-0000-000000000001:0.9&hold=0&apply=1&option=1
+expect-log reorder pincopy: ticks=[0-9]+ places=insert 1$
+cra://debug?todayOrder=pinnedcopy&section=pinned
+expect-log today order pinnedcopy: \S*n=pinned \| \S*n=alpha$
+cra://debug?todayOrder=after
+expect-log today order after: \S*n=gamma \| \S*n=alpha \| \S*n=beta \| \S*n=beta$

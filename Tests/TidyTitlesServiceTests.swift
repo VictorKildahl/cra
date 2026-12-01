@@ -15,6 +15,7 @@ enum TidyTitlesServiceTests {
         setenv("CRA_DATA_DIR", data.path, 1)
         setenv("CRA_ARC_DIR", data.appendingPathComponent("NoArcProfile").path, 1)
         await nativeDropOrigin()
+        optionDropCopiesTab()
         await unavailableBeforeApply()
         await availabilityRefresh()
         await freshAvailabilityBeforeReveal()
@@ -28,6 +29,50 @@ enum TidyTitlesServiceTests {
         await teardown()
         try await adapterRecovery()
         print("Tidy titles service: \(checks) checks passed")
+    }
+
+    // promise: #1067
+    /// Arc's ⌥-drag (#1067, Arc 1.175), through the native list's drop: with the drag narrowed to copy (⌥ held), a
+    /// tab let go in a slot or onto a folder is copied there and the copy opens; the dragged tab stays. Without ⌥ it
+    /// moves, and combining into a split, a split row, picked tabs or a place that changes nothing move as before.
+    @MainActor
+    private static func optionDropCopiesTab() {
+        let f = Fixture()
+        let sid = f.store.spaceID(ofItem: f.id)!
+        let window = f.store.activeWindowID
+        let list = SpaceListView(store: f.store, windowID: window)
+        let today = f.store.space(sid)!.todayContainerID
+        let a = f.store.createTab(url: "https://example.org/a", in: sid, select: false).id
+        let b = f.store.createTab(url: "https://example.org/b", in: sid, select: false).id
+        let split = f.store.createSplit(with: [a, b])!.id
+        let other = f.store.createTab(url: "https://example.org/other", in: sid, select: false).id
+        let folder = f.store.createFolder(named: "Folder", in: today).id
+        let end = f.store.children(of: today).count
+        let slot = SidebarListDrop(draggedID: f.id, target: .insert(parent: today, index: end))
+        let optionHeld: NSDragOperation = .copy, plain: NSDragOperation = [.move, .copy, .generic, .private]
+        expect(list.copies(slot, operations: optionHeld), "⌥ held: a tab let go in a slot is copied (#1067)")
+        expect(!list.copies(slot, operations: plain), "without ⌥ it moves")
+        expect(list.copies(SidebarListDrop(draggedID: f.id, target: .into(folder)), operations: optionHeld), "onto a folder it is copied too")
+        expect(!list.copies(SidebarListDrop(draggedID: f.id, target: .split(with: other, leading: true)), operations: optionHeld),
+               "combining into a split moves as before")
+        expect(!list.copies(SidebarListDrop(draggedID: f.id, target: .into(split)), operations: optionHeld), "so does a drop into a split row")
+        expect(!list.copies(SidebarListDrop(draggedID: f.id), operations: optionHeld), "a place that changes nothing copies nothing")
+        expect(!SpaceListView(store: f.store, windowID: window, picked: [f.id, other]).copies(slot, operations: optionHeld),
+               "picked tabs move together as before")
+        expect(!list.copies(SidebarListDrop(draggedID: folder, target: .insert(parent: today, index: 0)), operations: optionHeld),
+               "a folder moves as before")
+
+        list.applyDrop(slot, copying: true)
+        let rows = f.store.children(of: today)
+        expect(rows.contains { $0.id == f.id } && rows.last?.tab?.url == "https://example.org/article" && rows.last?.id != f.id,
+               "the copy goes where it was let go, and the dragged tab stays where it was")
+        expect(f.store.selectedTabID(window: window) == rows.last?.id, "and the copy is the one open, as in Arc")
+        list.applyDrop(SidebarListDrop(draggedID: f.id, target: .into(folder)), copying: true)
+        expect(f.store.item(folder)?.children.first.flatMap { f.store.item($0)?.tab?.url } == "https://example.org/article",
+               "onto a folder the copy goes in at its top")
+        let before = f.store.children(of: today).map(\.id)
+        list.applyDrop(SidebarListDrop(draggedID: f.id, target: .split(with: other, leading: true)), copying: true)
+        expect(f.store.children(of: today).map(\.id) == before, "a copy has nowhere to go in a split: nothing changes")
     }
 
     /// Executes the same drop body as the native list, with the real store and service.

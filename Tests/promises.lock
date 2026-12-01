@@ -2321,6 +2321,11 @@
 #1061  Tests/BrowserManagerLifecycleTests.swift::returnTakesBackUnheardPictureInPictureCase  d861057fe2c6
 #1061  Tests/Scenarios/pip-auto-every-switch.scenario  bdc6eeffdd94
 #1065  Tests/Scenarios/extension-crx-drop-mv2.scenario  ea48eb4346e6
+#1067  Packages/CraCore/Tests/CraCoreTests/SidebarOptionDropTests.swift::anOptionDraggedTabIsCopiedIntoASlotOrAFolder  8748e7530aa6
+#1067  Packages/CraCore/Tests/CraCoreTests/SidebarOptionDropTests.swift::foldersSplitsPicksAndCombiningMoveAsBefore  e42416f233b1
+#1067  Tests/Scenarios/sidebar-option-drag-copy.scenario  235a2d5bda8b
+#1067  Tests/StoreTests.swift::optionDragCopiesTab  cf6bfa718b9c
+#1067  Tests/TidyTitlesServiceTests.swift::optionDropCopiesTab  3ced10e12f2c
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

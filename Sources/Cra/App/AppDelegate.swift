@@ -3857,7 +3857,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
             // way down, as a drag would, resting `hold` seconds at each (Arc's split wait unless given; 0 passes over
-            // without stopping, #942); "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place.
+            // without stopping, #942); "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
+            // option=1 as with ⌥ held, which copies a tab there (#1067).
             if let label = dict["reorder"] {
                 let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID, f: CGFloat)? in
                     let parts = step.split(separator: ":")
@@ -3866,7 +3867,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 guard let id = dict["drag"].flatMap(UUID.init(uuidString:)),
                       let r = SpaceListView.debugReorder(id, path: path, hold: dict["hold"].flatMap(Double.init) ?? SidebarSplitHold.delay,
-                                                         apply: dict["apply"] == "1", ui: main.sidebarUI) else {
+                                                         apply: dict["apply"] == "1", option: dict["option"] == "1",
+                                                         ui: main.sidebarUI) else {
                     CraLog.note("reorder \(label): no row"); return
                 }
                 CraLog.note("reorder \(label): ticks=\(r.ticks) places=\(r.places.joined(separator: ","))")

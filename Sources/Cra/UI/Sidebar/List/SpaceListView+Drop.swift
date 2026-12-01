@@ -1,9 +1,33 @@
-import Foundation
+import AppKit
 
 extension SpaceListView {
-    func applyDrop(_ drop: SidebarListDrop) {
+    /// Whether letting go of `drop` copies the dragged tab instead of moving it: ⌥ held, which leaves the drag copy
+    /// and takes move away (Arc's ⌥-drag, SidebarOptionDrop, #1067).
+    func copies(_ drop: SidebarListDrop, operations: NSDragOperation) -> Bool {
+        let place: SidebarOptionDrop.Place? = switch drop.target {
+        case .insert?: .slot
+        case .into(let target)?: store.item(target)?.isFolder == true ? .folder : .splitRow
+        case .split?: .split
+        case nil: nil
+        }
+        return SidebarOptionDrop.copies(allowsCopy: operations.contains(.copy), allowsMove: operations.contains(.move),
+                                        draggedIsTab: store.item(drop.draggedID)?.isTab == true,
+                                        picked: ui.group(for: drop.draggedID, in: store).count, place: place)
+    }
+
+    /// `copying` (see `copies`): a new tab of the dragged tab's page goes where it's let go, and opens; the dragged
+    /// tab stays where it was.
+    func applyDrop(_ drop: SidebarListDrop, copying: Bool = false) {
         store.withPinningWindow(ui.windowID) {
             let id = drop.draggedID
+            if copying {
+                switch drop.target {
+                case .insert(let parent, let index)?: store.copyTab(id, to: parent, index: index, window: ui.windowID)
+                case .into(let folder)?: store.copyTab(id, to: folder, index: 0, window: ui.windowID)
+                default: break
+                }
+                return
+            }
             // A picked tab carries the other picks along (a split still takes one pane).
             let group = ui.group(for: id, in: store)
             switch drop.target {
