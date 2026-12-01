@@ -499,6 +499,19 @@ the app's `SpaceCreationView`. Positions are from the sidebar card's top-left, i
   Extension…. Cra keeps Copy URL in the second slot where a page can't be boosted (Arc not measured there).
 - Not matched: the code editor's first click in Arc wasn't measured (Cra's now focuses it at once).
 
+## Boost editor: hover and drag (Arc 1.176, Victor's Arc, Light Mode, 1 Dec 2026, #1045, #1041)
+
+- Every grey button (Invert, Advanced, Reset, Size, Case, Zap, Code) goes from #EBEBED to #DFDFE0 under the
+  pointer; Done's ✕ from #ABABAC to #939394. A font cell shows a #ECECEC disc under the pointer, and the picked
+  font a #D9D9D9 disc behind a grey "Aa" (not the accent colour). Each control shows its name as a tooltip, the
+  fonts theirs (System, Rounded, Serif, Monospace, then the family). The panel is #FDFDFF, its header #F5F5F7.
+  CraCore `BoostEditorLook`. Values are the capture's raw Display P3 numbers; Cra's editor sampled the same way
+  as Arc's reads the same (header 247, panel 253, buttons 239 through an sRGB conversion, both).
+- The panel moves when dragged by any part that isn't a control (the header around the title, the background
+  below Zap and Code); a drag on a control works the control. Closed and opened again, it is back 10 pt in and
+  215 pt down: Arc doesn't keep where it was put. Scenario `boost-editor` (`cra://debug?boostDrag=x,y`).
+- New Boost on a site that has a Boost opens that Boost again; it never makes a second (#1041).
+
 ## Theme editor: the slider and the dial (Arc 1.173.1, 18 Nov 2026)
 
 From Arc's SpaceStyleEditor code (arm64, read with objdump) and a 120 Hz, 2x screen recording of the

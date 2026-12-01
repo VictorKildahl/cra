@@ -1880,6 +1880,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let t = dict["boostType"] { BoostEditorController.shared.debugType(t); return }
             // boostAdvanced=1|0 (dark=1: in Dark Mode): the editor's Advanced color controls popover (#478).
             if let a = dict["boostAdvanced"] { BoostEditorController.shared.debugAdvanced(a == "1", dark: dict["dark"] == "1"); return }
+            // boostDrag=x,y: the editor dragged from x,y in it, then closed and opened again (#1045).
+            if let g = dict["boostDrag"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2 {
+                BoostEditorController.shared.debugDrag(x: g[0], y: g[1]); return
+            }
             // boostFonts=1: how far each font cell's "Aa" sits from the cell's middle (#478).
             if dict["boostFonts"] != nil { BoostFontCell.debugMeasure(); return }
             // capturePick=x,y (deeper=1: ⌥ held): what Capture's click would take there (#451).

@@ -964,7 +964,7 @@
 #478   Packages/CraCore/Tests/CraCoreTests/BoostWheelTests.swift::untintedHandlesRestAtThreeOClock  1372e31c2305
 #478   Packages/CraCore/Tests/CraCoreTests/BoostZapTests.swift::thePointerStepsThroughCandidatesInEqualSlices  82616c3903f1
 #478   Packages/CraCore/Tests/CraCoreTests/BoostZapTests.swift::theScriptIsASlider  48f22c8e433f
-#478   Tests/Scenarios/boost-editor.scenario  0c037f9b7e45
+#478   Tests/Scenarios/boost-editor.scenario  33ca79a5a208
 #478   Tests/Scenarios/zap-related.scenario  50571144aa8b
 #480   Tests/Scenarios/native-window-hide.scenario  a18926843adf
 #480   Tests/Scenarios/native-window-shortcuts.scenario  574dd03566ae
@@ -2277,6 +2277,7 @@
 #1040  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::rowsReadAsArcsPinTo  63ac35c66a26
 #1040  Tests/Scenarios/command-bar-pin-to-folder.scenario  e0d44ef2948e
 #1040  Tests/StoreTests.swift::moveTabToFolder  65f64c460d50
+#1041  Tests/Scenarios/boost-editor.scenario  33ca79a5a208
 #1042  Packages/CraCore/Tests/CraCoreTests/EaselTonesTests.swift::darkKeepsTheEaselAsItWas  3b249661a99a
 #1042  Packages/CraCore/Tests/CraCoreTests/EaselTonesTests.swift::lightIsArcsWhiteEasel  f750c09caa45
 #1042  Tests/Scenarios/easel-appearance.scenario  75072ee97bbc
@@ -2285,6 +2286,10 @@
 #1043  Tests/Scenarios/pip-window-covered-late.scenario  1c33a525e972
 #1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aSpaceSwitchOpensItWhenAskedTo  fbed28697699
 #1044  Tests/Scenarios/pip-space-switch-setting.scenario  f0fc7b5c34fe
+#1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::aFontCellShowsADiscPickedOrUnderThePointer  701041e594ae
+#1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::buttonsDarkenUnderThePointerAsArcs  a88054496de8
+#1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::thePanelMovesByItsBackgroundAndOpensInItsPlace  a98205e2ee65
+#1045  Tests/Scenarios/boost-editor.scenario  33ca79a5a208
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
