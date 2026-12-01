@@ -68,7 +68,7 @@ struct TabsPane: View {
                                   isOn: $store.settings.folderCards) { SettingsArt.folderCards }
                 SettingsCardDivider()
                 SettingsSwitchRow("Colorful favorite outline",
-                                  detail: "The open favorite gets a rim in its logo’s colors instead of a plain one.",
+                                  detail: "The open favorite’s rim follows every color in its logo, around the tile, instead of its main color.",
                                   isOn: $store.settings.favoriteLogoOutline) { SettingsArt.favoriteLogoOutline }
                 SettingsCardDivider()
                 // Not in Arc (SherpaScott on Discord): no space header at the top of the tabs (SpaceHeaderVisibility).

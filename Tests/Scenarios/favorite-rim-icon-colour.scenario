@@ -1,0 +1,25 @@
+# promise: #1048
+# The open favorite's rim is its icon's main colour at half strength, as Arc 1.175 draws it (Spotify's
+# green shows as a light green rim), and an icon without colour keeps the neutral rim (GitHub #1048).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+
+# A page without a favicon, made a favorite and open: the neutral rim.
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1.5
+cra://action/favoriteTab
+wait 1
+cra://debug?favoriteRims=plain
+expect-log Cra favorite rims plain: tile1 #(000000 0\.17|FFFFFF 0\.14)$
+
+# A page with a red favicon (#E63C28), made a favorite and open: a red rim at half strength, on its tile only.
+cra://open?url=${PAGE}?icon=1
+wait 1.5
+cra://action/favoriteTab
+wait 1
+cra://debug?favoriteRims=red
+expect-log Cra favorite rims red: tile2 #E63C28 0\.50$
+snapshot FavoritesGridView favorite-rim-icon-colour

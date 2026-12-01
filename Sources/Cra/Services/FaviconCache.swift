@@ -62,6 +62,27 @@ final class FaviconCache {
         return colors
     }
 
+    private var mainColors: [String: String] = [:]
+
+    /// The icon's main colour for the open favorite's rim (Arc's FaviconDominantColorFetcher, #1048),
+    /// cached until the icon changes; nil for an icon without colour of its own.
+    func mainColor(forKey key: String?) -> String? {
+        guard let key else { return nil }
+        if let c = mainColors[key] { return c.isEmpty ? nil : c }
+        guard let image = image(forKey: key),
+              let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let size = 32
+        var pixels = [UInt8](repeating: 0, count: size * size * 4)
+        guard let context = CGContext(data: &pixels, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
+        else { return nil }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: size, height: size))
+        let color = FavoriteSelectionTint.mainColor(rgba: pixels, width: size, height: size)
+        mainColors[key] = color ?? ""
+        return color
+    }
+
     /// Average colour of the favicon's opaque pixels as "#RRGGBB" (Arc tints
     /// the toolbar with the favicon's dominant colour when a page has no
     /// theme-color).
@@ -125,6 +146,7 @@ final class FaviconCache {
         attemptedDiskLoad = []
         dominant = [:]
         selectionPalettes = [:]
+        mainColors = [:]
         glyphTone = [:]
     }
 
@@ -171,6 +193,7 @@ final class FaviconCache {
         glyphTone[key] = nil
         images[key] = image
         selectionPalettes[key] = nil
+        mainColors[key] = nil
         guard persist else { return }
         let file = AppPaths.favicons.appendingPathComponent(Self.fileName(key))
         Self.persistenceQueue.async {

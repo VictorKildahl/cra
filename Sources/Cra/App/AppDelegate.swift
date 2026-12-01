@@ -2396,6 +2396,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 NSLog("Cra music notes %@: %d%@", label, notes.count, places.isEmpty ? "" : " (" + places.joined(separator: "; ") + ")")
                 return
             }
+            // favoriteRims=<label>: the open favorite tiles' rims (colours and opacity), in grid order (#1048).
+            if let label = dict["favoriteRims"] {
+                var tiles: [FavoriteTileView] = []
+                func collect(_ v: NSView) {
+                    if let t = v as? FavoriteTileView, !t.isHiddenOrHasHiddenAncestor { tiles.append(t) }
+                    v.subviews.forEach(collect)
+                }
+                main.window?.contentView.map(collect)
+                tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+                let rims = tiles.enumerated().compactMap { i, t in t.rimReadout.map { "tile\(i + 1) \($0)" } }
+                NSLog("Cra favorite rims %@: %@", label, rims.isEmpty ? "none" : rims.joined(separator: ", "))
+                return
+            }
             // favoriteBadges=<label>: the favorite tiles wearing a Peek's favicon badge, in grid order,
             // with the badge's frame in the tile and how far it sticks out past the tile's right edge (#381).
             if let label = dict["favoriteBadges"] {

@@ -839,7 +839,8 @@ final class FavoritesGridView: NSView {
                     }
                     return FavoriteTileModel.Cell(id: p.id, title: p.displayTitle, icon: icon,
                                                   glyphDark: icon == nil ? nil : favicons.glyphIsDark(forKey: key),
-                                                  selectionColors: logoOutline ? favicons.selectionColors(forKey: key) : nil)
+                                                  selectionColors: logoOutline ? favicons.selectionColors(forKey: key) : nil,
+                                                  rimColor: logoOutline ? nil : favicons.mainColor(forKey: key))
                 }
                 let open = panes.first { store.isSelected($0.id, inSpace: spaceID, window: ui.windowID) }?.id
                 let peek = panes.lazy.compactMap { self.ui.peekBadges[$0.id] }.first.map { badge -> FavoriteTileModel.Peek in
@@ -1344,6 +1345,8 @@ struct FavoriteTileModel: Equatable {
         var icon: NSImage?
         var glyphDark: Bool?
         var selectionColors: [String]?
+        /// The icon's main colour, for Arc's rim on the open favorite (#1048).
+        var rimColor: String?
     }
     var title: String
     var cells: [Cell]
@@ -1354,7 +1357,7 @@ struct FavoriteTileModel: Equatable {
     var openCell: UUID?
     var unread: Bool
     var focus: Bool
-    /// Settings ▸ Tabs "Outline the open favorite in its logo’s colors" (off: Arc's neutral rim).
+    /// Settings ▸ Tabs "Outline the open favorite in its logo’s colors" (off: Arc's rim in the icon's main colour, #1048).
     var logoOutline = false
     /// A Peek open or waiting on one of the favorite's panes: the peeked page's favicon, worn as
     /// a badge on the tile's top right corner (Arc's AppItem.badgeIcon, GitHub #381).
@@ -1474,8 +1477,9 @@ enum FavoriteTileMetrics {
     }
 }
 
-/// A favorite tile. Arc 1.170: 13 pt circular corners; the active tile is the hover fill with a
-/// 2 pt darker rim; inactive tiles sit ~4.5% darker than the sidebar. A picked tile colour keeps
+/// A favorite tile. Arc 1.170: 13 pt circular corners (re-measured on Arc 1.175, #1048); the active
+/// tile is the hover fill with a 2 pt rim in its icon's main colour at half strength (Arc 1.175, #1048),
+/// darker for an icon without colour; inactive tiles sit ~4.5% darker than the sidebar. A picked tile colour keeps
 /// its hue in every state; hover and selection shade it. With the logo outline setting on, the
 /// rim is a Dia-like gradient of the open site's logo colours instead (PR #267).
 final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
@@ -1516,6 +1520,14 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     }
     /// Scenarios (cra://debug?pointerOn=…&tile=1): whether the tile has the pointer (#527).
     var debugHovering: Bool { hovering }
+    /// Scenarios (cra://debug?favoriteRims=): the open tile's rim colours and opacity, nil while it shows none (#1048).
+    var rimReadout: String? {
+        guard !rim.isHidden, let colors = rim.colors as? [CGColor] else { return nil }
+        let hex = Set(colors.compactMap { NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }.map {
+            String(format: "#%02X%02X%02X", Int(($0.redComponent * 255).rounded()), Int(($0.greenComponent * 255).rounded()), Int(($0.blueComponent * 255).rounded()))
+        }).sorted()
+        return String(format: "%@ %.2f", hex.joined(separator: ","), rim.opacity)
+    }
     /// Scenarios (cra://debug?favoriteBadges=): the Peek badge's frame in the tile, nil without one (#381).
     var peekBadgeReadout: String? {
         guard let b = peekBadge else { return nil }
@@ -1619,9 +1631,11 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
                 .map { NSColor(hex: $0).cgColor }
             rim.opacity = 0.72
         } else {
-            let arcRim = (dark ? NSColor.white.withAlphaComponent(0.14) : NSColor.black.withAlphaComponent(0.17)).cgColor
-            rim.colors = [arcRim, arcRim]
-            rim.opacity = 1
+            // Arc 1.175: the icon's main colour at half strength, or the neutral rim for an icon without one (#1048).
+            let selectedCell = m.cells.first { $0.id == m.openCell } ?? m.cells.first
+            let arcRim = FavoriteRim.arc(mainColor: selectedCell?.rimColor, dark: dark)
+            rim.colors = arcRim.colors.map { NSColor(hex: $0).cgColor }
+            rim.opacity = Float(arcRim.opacity)
         }
         rim.isHidden = !m.selected
         var faviconColors = colors

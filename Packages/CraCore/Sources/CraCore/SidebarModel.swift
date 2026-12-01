@@ -783,8 +783,8 @@ public struct AppSettings: Codable, Equatable {
     public var outlookCalendarPreviews: Bool = true
     public var notionCalendarPreviews: Bool = true
     public var pullRequestPreviews: Bool = true
-    /// Cra's addition (PR #267, Dia-like): the open favorite's rim takes its logo's colours.
-    /// Off keeps Arc's neutral 2 pt rim.
+    /// Cra's addition (PR #267, Dia-like): the open favorite's rim takes all its logo's colours, around the tile.
+    /// Off keeps Arc's 2 pt rim in the logo's one main colour (FavoriteRim, #1048).
     public var favoriteLogoOutline: Bool = false
     /// Arc's Live Calendar on a Google Calendar favorite (the favorite's menu ▸ Live Calendar), on
     /// until "Disable Live Calendar".
