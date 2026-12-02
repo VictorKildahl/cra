@@ -2409,6 +2409,7 @@ crash-tooltip-over-sheet Tests/Scenarios/tooltip-over-sheet.scenario  c4535ba50b
 crash-watchdog-cpu-clock-back Packages/CraCore/Tests/CraCoreTests/PerfClockTests.swift::aClockThatStepsBackGivesNoTime  ce29e0bb5ad5
 crash-watchdog-cpu-clock-back Tests/PerfTests.swift::aThreadClockThatStepsBackIsNoCost  955883ebe8ab
 crash-web-store-install-after-tab-closes Tests/Scenarios/web-store-install-after-tab-closes.scenario  a5324abc50b7
+crash-webkit-close-media-presentations Tests/WebKitMediaPresentationsTests.swift::blockOutlivesTheCall  33f93eef7c5f
 crash-webkit-tab-closed-entering-fullscreen Packages/CraCore/Tests/CraCoreTests/WebKitFullscreenCloseTests.swift::aTabClosedOnItsWayIntoFullScreenWaitsForWebKit  c1628003eb84
 crash-webkit-tab-closed-entering-fullscreen Tests/Scenarios/webkit-tab-closed-entering-fullscreen.scenario  73cc1d6fe93b
 crash-website-appearance-closed-page Tests/Scenarios/website-appearance-after-hidden-page.scenario  f0dbb8f6431b

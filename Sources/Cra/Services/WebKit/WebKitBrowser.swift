@@ -709,7 +709,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     }
 
     override func exitFullscreen() {
-        MainActor.assumeIsolated { webView?.closeAllMediaPresentations {} }
+        MainActor.assumeIsolated { if let web = webView { WebKitMediaPresentations.close(web) } }
     }
 
     // MARK: Picture in Picture (WebKit's own, the system's floating window)
@@ -742,7 +742,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                 """)
             case .exit:
                 // The page's document.exitPictureInPicture() never settled here; WebKit's own call ends it.
-                if Self.flag(web, "_isPictureInPictureActive") { toggle() } else { web.closeAllMediaPresentations {} }
+                if Self.flag(web, "_isPictureInPictureActive") { toggle() } else { WebKitMediaPresentations.close(web) }
             case .none: break
             }
         }
@@ -1237,11 +1237,11 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             switch action {
             case .removeNow:
                 Self.settling.removeValue(forKey: key)?.invalidate()
-                web.closeAllMediaPresentations {}
+                WebKitMediaPresentations.close(web)
                 web.removeFromSuperview()
                 container.removeFromSuperview()
             case .leave:
-                if !askedToLeave { askedToLeave = true; web.closeAllMediaPresentations {} }
+                if !askedToLeave { askedToLeave = true; WebKitMediaPresentations.close(web) }
             case .wait:
                 break
             }
