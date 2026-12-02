@@ -111,6 +111,21 @@ struct WheelSpaceSwitchTests {
         #expect(W.menuTarget(step: 1, index: 0, count: 1, inLibrary: false, libraryAllowed: true) == nil, "nowhere to go")
     }
 
+    /// Next Space (⌥⌘→, Spaces ▸ Next Space, the command bar) on the last space wraps to the first, with the sidebar
+    /// docked, floating or hidden; the wheel's page (Shift + wheel, a mouse's forward button) stops there as Arc's
+    /// does (#1082 asked for the wrap Zen has; the keys have wrapped since 0.1.55).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1082"))
+    func nextSpaceOnTheLastSpaceWrapsToTheFirst() {
+        typealias W = WheelSpaceSwitch
+        for count in 2...5 {
+            for libraryAllowed in [true, false] {
+                #expect(W.menuTarget(step: 1, index: count - 1, count: count, inLibrary: false, libraryAllowed: libraryAllowed) == .space(0))
+                #expect(W.target(step: 1, index: count - 1, count: count, inLibrary: false, libraryAllowed: libraryAllowed) == nil,
+                        "the wheel stops at the last space")
+            }
+        }
+    }
+
     /// Shift + wheel pages whether macOS hands it over turned sideways (macOS 26) or with its vertical lines and
     /// Shift held (macOS 15, #925); without Shift a vertical wheel only scrolls the list.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/925"))

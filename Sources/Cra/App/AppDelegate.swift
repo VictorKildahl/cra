@@ -1437,9 +1437,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if background { store.markUnread(tab.id, true); main.browsers.ensureRuntime(for: tab.id) }
             }
         case "key":
-            // Scripted key press through the normal event path (testing).
-            guard let chars = q("chars"), let window = main.window else { break }
-            var flags: NSEvent.ModifierFlags = []
+            // Scripted key press through the normal event path (testing). `chars=left|right|up|down` is that
+            // arrow key, as AppKit hands it over (function key, numeric pad), e.g. ⌥⌘→ for Next Space (#1082).
+            let arrows: [String: (chars: String, code: UInt16)] = ["left": (Shortcut.left, 123), "right": (Shortcut.right, 124),
+                                                                   "down": ("\u{F701}", 125), "up": ("\u{F700}", 126)]
+            guard let typed = q("chars"), let window = main.window else { break }
+            let arrow = arrows[typed]
+            let chars = arrow?.chars ?? typed
+            var flags: NSEvent.ModifierFlags = arrow == nil ? [] : [.function, .numericPad]
             if q("cmd") == "1" { flags.insert(.command) }
             if q("shift") == "1" { flags.insert(.shift) }
             if q("opt") == "1" { flags.insert(.option) }
@@ -1448,7 +1453,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                                            "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25,
                                            "7": 26, "-": 27, "8": 28, "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "l": 37, "j": 38,
                                            "k": 40, ";": 41, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47, "\t": 48, "\r": 36, "\u{1b}": 53]
-            let code = codes[chars] ?? 0
+            let code = arrow?.code ?? codes[chars] ?? 0
             window.makeKeyAndOrderFront(nil)
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 if let ev = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
