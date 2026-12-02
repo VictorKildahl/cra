@@ -81,6 +81,7 @@ extension MainWindowController {
         let panel = StyleEditorPanel(contentRect: frame, opener: opener) {
             store.endThemePreview(forSpace: id, keep: true)
         }
+        panel.spaceID = id
         // The card is see-through now, so its shadow is drawn only outside it.
         let card = RoundedRectangle(cornerRadius: 22, style: .continuous)
         let shadow = card.fill(Color.black).shadow(color: .black.opacity(0.3), radius: 10, y: 4)
@@ -234,6 +235,8 @@ final class StyleEditorPanel: NSPanel {
     private var onClose: (() -> Void)?
     /// The button that opened it (a Spaces page card's brush); nil for a menu row or a command.
     private weak var opener: NSView?
+    /// The space whose theme it edits, for cra://debug?themeEditorShown.
+    var spaceID: UUID?
 
     init(contentRect: NSRect, opener: NSView? = nil, onClose: @escaping () -> Void) {
         self.onClose = onClose

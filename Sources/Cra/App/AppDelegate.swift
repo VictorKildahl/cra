@@ -3191,9 +3191,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("library shown \(label): \(main.sidebarUI.libraryPage?.rawValue ?? "closed")")
                 return
             }
-            // themeEditorShown=<label>: whether the theme editor (Edit Theme Color…) is open on the front window.
+            // themeEditorShown=<label>: whether the theme editor (Edit Theme Color…) is open on the front window, and
+            // for which space: "yes <title>" or "no".
             if let label = dict["themeEditorShown"] {
-                CraLog.note("theme editor shown \(label): \(main.window?.childWindows?.contains { $0 is StyleEditorPanel } == true ? "yes" : "no")")
+                let panel = main.window?.childWindows?.lazy.compactMap { $0 as? StyleEditorPanel }.first
+                CraLog.note("theme editor shown \(label): \(panel.map { "yes \(store.space($0.spaceID ?? UUID())?.title ?? "?")" } ?? "no")")
                 return
             }
             // commandBarRows=<label>: the open command bar's rows, top to bottom, each as kind:address

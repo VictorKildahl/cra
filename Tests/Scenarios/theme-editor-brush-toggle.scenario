@@ -19,25 +19,25 @@ cra://debug?glyphs=SpaceManagerCard,0&click=1
 expect-log Cra glyphs SpaceManagerCard,0: paintbrush\.pointed\.fill "Edit Theme Color"
 wait 1
 cra://debug?themeEditorShown=opened
-expect-log theme editor shown opened: yes
+expect-log theme editor shown opened: yes Home$
 # The brush again: closed, and not opened again.
 cra://debug?glyphs=SpaceManagerCard,0&click=1
 wait 1
 cra://debug?themeEditorShown=closed
-expect-log theme editor shown closed: no
+expect-log theme editor shown closed: no$
 # The next click opens it.
 cra://debug?glyphs=SpaceManagerCard,0&click=1
 wait 1
 cra://debug?themeEditorShown=again
-expect-log theme editor shown again: yes
-# The other card's brush: this editor closes and that space's opens.
+expect-log theme editor shown again: yes Home$
+# The other card's brush: this editor closes and that space's opens (its title, not just an editor).
 cra://debug?glyphs=SpaceManagerCard,1&click=1
 expect-log Cra glyphs SpaceManagerCard,1: paintbrush\.pointed\.fill "Edit Theme Color"
 wait 1
 cra://debug?themeEditorShown=other
-expect-log theme editor shown other: yes
+expect-log theme editor shown other: yes Work$
 # A click past the Library, on the page's side of the window: it closes.
 cra://debug?clickAt=1100,400
 wait 1
 cra://debug?themeEditorShown=elsewhere
-expect-log theme editor shown elsewhere: no
+expect-log theme editor shown elsewhere: no$
