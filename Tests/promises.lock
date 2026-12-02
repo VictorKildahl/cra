@@ -2361,6 +2361,9 @@
 #1070  Tests/Scenarios/floating-sidebar-click-behind-setting.scenario  d79d043886e1
 #1070  Tests/Scenarios/floating-sidebar-click-behind.scenario  bd47f71d22a6
 #1071  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::xStaysInCraUnlessALinkFromAnotherSiteGoesToItsApp  8b50825047ff
+#1071  Packages/CraCore/Tests/CraCoreTests/MobileUserAgentTests.swift::pagesSeeSafarisUserAgent  3edd6156cda1
+#1071  Packages/CraCore/Tests/CraCoreTests/MobileUserAgentTests.swift::theUserAgentReadsAsSafari  9c9761cfbff9
+#1071  iOS/CraUITests/ExternalLinkTests.swift::testAPageThatSendsInAppWebViewsToSafariStaysInCra  25c62ede96f3
 #1074  Packages/CraCore/Tests/CraCoreTests/CommandBarFillTests.swift::httpsStaysAndHttpGoes  ecef80eea6f6
 #1074  Tests/Scenarios/command-bar-fill-https.scenario  0d8f9bfd5bc7
 #1077  Tests/Scenarios/favorites-grid-closed-windows.scenario  d61f0d96fce6

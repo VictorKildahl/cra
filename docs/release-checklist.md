@@ -564,6 +564,11 @@ built release app with a test profile. Note anything that fails in the release's
   fills the screen, as in Safari, not shrunk into part of it with white beside it. The simulators never showed the
   shrink (WebKit zoomed the page back in there, so the stepper seemed to do nothing); `PageZoomTests` measures the
   layout width instead.
+- **#1071, x.com stays in Cra:** on a TestFlight build on a real iPhone with the X app removed, Open App Links in...
+  set to Cra, type x.com in the bar: X's own page loads in the tab, with no "Open this page in another app?" and no
+  Safari. Before, x.com took the app's bare WebKit user agent for an in-app web view and redirected it to
+  `x-safari-https://redirect.x.com`. `testAPageThatSendsInAppWebViewsToSafariStaysInCra` checks a page that does the same
+  check; only the real x.com shows X still uses that check.
 - **#504:** on a TestFlight build with the default-browser entitlement, Settings ▸ Set Cra as
   Default Browser opens Cra's page in iOS Settings with a "Default Browser App" row; picking Cra
   there makes a link tapped in Messages open in Cra. Settings ▸ Apps ▸ Default Apps ▸ Browser App

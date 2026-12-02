@@ -77,4 +77,17 @@ final class ExternalLinkTests: BrowserTestCase {
         assertPageKept("Scheme Redirect")
         keep("redirect-opened")
     }
+
+    /// #1071: x.com sends an app's in-app web view off to Safari (x-safari-https://redirect.x.com),
+    /// and Cra's pages had the bare WebKit user agent of one, so x.com asked "Open this page in
+    /// another app?" and Open went to Safari. The pages now see Safari's user agent: a page that
+    /// does x.com's check keeps the tab, and nothing asks.
+    // promise: #1071
+    func testAPageThatSendsInAppWebViewsToSafariStaysInCra() {
+        launch(["-CraOpenURL", base + "/in-app-check", "-CraSearch", "NO"])
+        waitForPage("In-App Check")
+        XCTAssertFalse(app.alerts["Open this page in another app?"].waitForExistence(timeout: 4), "the page sent the tab to Safari")
+        XCTAssertTrue(app.webViews.staticTexts["Seen as Safari"].waitForExistence(timeout: 5), "the page took Cra for an in-app web view")
+        keep("in-app-check")
+    }
 }
