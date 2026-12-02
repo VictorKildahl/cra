@@ -3350,6 +3350,12 @@ static NSView* FindRenderWidgetHostView(NSView* root) {
 - (void)probeBackgroundColor {
     if (_browser) RunPageScript(_browser->GetMainFrame(), "bg", kBackgroundProbe);
 }
+
+// Scenarios disconnect the host on the Chromium engine only.
+- (void)disconnectDevToolsHost:(void (^)(NSString*))completion {
+  completion(@"not on CEF");
+}
+
 - (void)sendDevToolsMethod:(NSString*)method params:(NSString*)params
                 completion:(void (^)(NSString* _Nullable, NSString* _Nullable))completion {
     if (!_browser) { completion(nil, @"no browser"); return; }

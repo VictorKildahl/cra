@@ -214,6 +214,7 @@ extern "C" int CraEngineMain(int argc, const char** argv);
 - (void)pageMediaSession:(CraMediaSessionState)state controllable:(BOOL)controllable;
 - (void)pageFocused;
 - (void)pageDestroyed;
+- (void)pagePrimaryPageChanged;
 - (void)pageBackgroundColor;
 - (void)applyPageCanvasTo:(content::RenderWidgetHostView*)view;
 - (void)applyCanvasBaseTo:(content::WebContents*)contents;
@@ -581,6 +582,7 @@ class PageObserver : public content::WebContentsObserver,
       [owner_ pageFinishedNavigation:handle];
     }
   }
+  void PrimaryPageChanged(content::Page& page) override { [owner_ pagePrimaryPageChanged]; }
   void DidStartLoading() override { [owner_ pageLoadingChanged]; }
   void DidFirstVisuallyNonEmptyPaint() override { [owner_ pageFirstPaint]; }
   void DidStopLoading() override { [owner_ pageLoadingChanged]; }
@@ -3098,6 +3100,28 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   }));
 }
 
+// Scenarios: what Chrome does to the tab's DevTools host when a prerendered page is shown there
+// (devtools_instrumentation::WillSwapFrameTreeNode), which Cra's own session keeps Chrome from doing in its tabs.
+- (void)disconnectDevToolsHost:(void (^)(NSString*))completion {
+  if (!_contents) {
+    completion(@"no page");
+    return;
+  }
+  cra::DisconnectPageHost(_contents.get(), completion);
+}
+
+// A prerendered page shown in the tab came with its own DevTools host, and Chrome took the page away from the host
+// Cra's session was on (crash-page-enable-no-host): a new session on the page's host, and Cra's scripts on it again.
+- (void)pagePrimaryPageChanged {
+  if (!_session || !_session->LostItsPage()) {
+    return;
+  }
+  NSLog(@"Cra: the page's DevTools host changed (a prerendered page was shown): a new session");
+  _session.reset();
+  [_documentStartIdentifiers removeAllObjects];
+  [self installDocumentStartScripts];
+}
+
 - (void)pageDestroyed {
   _closedByPage = !_closeRequested && !g_quitting;
   _session.reset();
@@ -4335,7 +4359,7 @@ class RendererReuseOnExit : public content::RenderProcessHostObserver {
   // copies this switch to every renderer.
   args.push_back("--disable-blink-features=AutomationControlled");
   std::string disabled =
-      "WebRtcHideLocalIpsWithMdns,WebUIOmniboxPopup,WebUIOmniboxAimPopup,AutofillAiWalletPrivatePasses,"
+      "WebUIOmniboxPopup,WebUIOmniboxAimPopup,AutofillAiWalletPrivatePasses,"
       "ScalableFrameEviction,OptimizationHints,PreloadingHeuristicsMLModel,HistoryEmbeddings,Glic,LensOverlay,"
       // Chrome 158 makes the "v10" key (the Keychain item's) unavailable outside Chrome's own data folder and
       // encrypts with a "v11" key instead. Every cookie and password Cra on CEF saved is v10, and a cookie that

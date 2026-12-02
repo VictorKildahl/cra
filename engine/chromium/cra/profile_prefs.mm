@@ -112,9 +112,13 @@ void ApplyHttpsFirst(PrefService* prefs) {
 void ApplySettings(Profile* profile) {
   PrefService* prefs = profile->GetPrefs();
   ApplyWebsiteAppearance(profile);
-  // No local address offered to WebRTC at all, so nothing is announced over mDNS and macOS never asks for
-  // Local Network access for a page's peer connection.
-  prefs->SetString("webrtc.ip_handling_policy", "default_public_interface_only");
+  // WebRTC as in Chrome and Arc (GitHub #1046): a page's peer connection offers this Mac's local address masked
+  // as a random .local name (mDNS), so a call whose app gives no STUN or TURN server (Twilio's Voice SDK) still has
+  // an address to connect to. macOS asks for Local Network access the first time a page does that, as it does for
+  // Chrome and Arc. Cra used to offer no local address at all (default_public_interface_only, mDNS off), which
+  // kept that question away but left such calls nothing to offer. The pref it stored is cleared back to Chrome's
+  // default.
+  prefs->ClearPref("webrtc.ip_handling_policy");
   // Cra shows downloads in its own sidebar.
   prefs->SetBoolean("download_bubble.partial_view_enabled", false);
   // Every download asks where to go, and Cra's app answers (its save panel or its Downloads folder;

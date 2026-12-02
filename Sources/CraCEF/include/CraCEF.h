@@ -486,6 +486,9 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// `params` is a JSON object string; the completion gets the result JSON or an error.
 - (void)sendDevToolsMethod:(NSString *)method params:(NSString *)params
                 completion:(void (^)(NSString * _Nullable result, NSString * _Nullable error))completion;
+/// Scenarios: the page's DevTools host loses the page, as when Chrome shows a prerendered page in the tab, and a client
+/// new to it enables the Page domain there; the completion gets the answer.
+- (void)disconnectDevToolsHost:(void (^)(NSString *answer))completion;
 /// The page on screen's connection; nil before anything has committed.
 - (nullable CraSSLStatus *)sslStatus;
 - (void)notifyMoveOrResizeStarted;

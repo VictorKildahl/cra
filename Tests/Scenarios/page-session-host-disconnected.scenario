@@ -1,0 +1,22 @@
+# promise: crash-page-enable-no-host
+# When Chrome shows a prerendered page in a tab, it moves that page's DevTools host onto the tab and disconnects the
+# one already there from the page; its sessions stay attached to no page. Page.enable through such a session read the
+# missing page (PageHandler::Enable, 0.1.61 crash reports). Cra's own session keeps Chrome from prerendering in its
+# tabs, so a debug hook disconnects the host the way Chrome does. Cra's session follows the page to its host: the page
+# answers, Page.enable works, and Cra keeps running.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=host
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'before:'+location.search"}
+expect-log "value":"before:\?n=host"
+cra://debug?pageSession=disconnect
+expect-log Cra page session disconnected: Page.enable on the old host → (\{\}|no answer)
+cra://debug?cdp=Page.enable
+expect-log Cra cdp Page.enable → \{\}
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after:'+location.search"}
+expect-log "value":"after:\?n=host"
+wait 1
+reject-log fault:

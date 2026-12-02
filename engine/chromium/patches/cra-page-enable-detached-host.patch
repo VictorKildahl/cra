@@ -1,0 +1,15 @@
+diff --git a/content/browser/devtools/protocol/page_handler.cc b/content/browser/devtools/protocol/page_handler.cc
+--- a/content/browser/devtools/protocol/page_handler.cc
++++ b/content/browser/devtools/protocol/page_handler.cc
+@@ -702,7 +702,10 @@ void PageHandler::DidCloseJavaScriptDialog(
+ 
+ Response PageHandler::Enable(
+     std::optional<bool> enable_file_chooser_opened_event) {
+-  if (!enabled_ && !host_->GetParentOrOuterDocument() &&
++  // Cra: a session can outlive its page. A prerendered page shown in the tab brings its own DevTools host, and
++  // DisconnectWebContents() leaves the tab's old host, with its sessions, on no page (host_ null), as every other
++  // method here allows for (crash-page-enable-no-host).
++  if (!enabled_ && host_ && !host_->GetParentOrOuterDocument() &&
+       host_->frame_tree_node() &&
+       host_->frame_tree_node()->navigation_request()) {
+     // If the Page domain was not enabled, the page is the top level frame, and

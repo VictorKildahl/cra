@@ -470,3 +470,12 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   sheet down on the next turn. An app without the method gets Chromium's dialog, and an app on an engine without the
   patch is never asked. On an engine with it, `extension-crx-drop` (#593) and `extension-dialogs` (#349) meet Cra's
   sheet instead of Chromium's dialog they expect.
+- 2 Dec 2026: **engine-159.0.8154.74-4** = -3 + Cra's extension install sheet (#998, PR #1101) + WebRTC as in Chrome
+  and Arc (#1046: mDNS-masked local address, Chrome's default IP policy) + a DevTools session that outlives its page
+  no longer crashes Cra (crash-page-enable-no-host). When Chrome shows a prerendered page in a tab it moves that page's
+  DevTools host onto the tab and disconnects the one there (`WillSwapFrameTreeNode` → `DisconnectWebContents`), whose
+  sessions stay attached to no page; `PageHandler::Enable` is the one Page method that read the page without checking
+  (`cra-page-enable-detached-host.patch`). Cra's own page session now follows the page to its host
+  (`PageSession::LostItsPage`), and after a prerendered page is shown it puts Cra's page scripts on again. Cra's session
+  keeps Chrome from prerendering in its tabs, so scenario `page-session-host-disconnected` disconnects the host
+  through `cra://debug?pageSession=disconnect` and enables Page from a new client there: signal 11 without the fix.

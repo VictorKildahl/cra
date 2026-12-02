@@ -53,6 +53,11 @@ bool MediaPositionNow(content::WebContents* contents, double* position, double* 
 // and loads entry `index`, as Cra.restoreHistory does. The number of entries, or 0 with `error` set.
 int RestorePageHistory(content::WebContents* contents, const std::string& history, int index, std::string* error);
 
+// Scenarios: the page's DevTools host loses the page as Chrome does when it shows a prerendered page in the tab, and a
+// client new to that host (as Cra's pipe attaches to a page) enables the Page domain there; `done` gets its answer
+// (crash-page-enable-no-host).
+void DisconnectPageHost(content::WebContents* contents, void (^done)(NSString* answer));
+
 class PageSession : public content::DevToolsAgentHostClient {
  public:
   PageSession(content::WebContents* contents, ProtocolEvent events);
@@ -61,6 +66,11 @@ class PageSession : public content::DevToolsAgentHostClient {
   ~PageSession() override;
 
   void Send(const std::string& method, const std::string& params_json, ProtocolReply reply);
+
+  // True when the page's DevTools host is no longer the one this session is on. A prerendered page shown in the tab
+  // brings its own host along, and Chrome disconnects the tab's old one from the page while its sessions stay
+  // attached: what they send reaches no page, and Page.enable read the missing one (crash-page-enable-no-host).
+  bool LostItsPage() const;
 
   // content::DevToolsAgentHostClient:
   void DispatchProtocolMessage(content::DevToolsAgentHost* host, base::span<const uint8_t> message) override;

@@ -4270,6 +4270,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }) { CraLog.note("Cra page colours \(label): \($0)") }
                 return
             }
+            // pageSession=disconnect: the shown page's DevTools host loses the page, as Chrome does when it shows a
+            // prerendered page in the tab (crash-page-enable-no-host).
+            if dict["pageSession"] == "disconnect" {
+                main.currentBrowser?.disconnectDevToolsHost { answer in
+                    CraLog.note("Cra page session disconnected: Page.enable on the old host → \(answer)")
+                }
+                return
+            }
             if let method = dict["cdp"] {
                 // target=little: the newest Little Window's (or Peek's) page; tab=<id>: that tab's page.
                 let tab = dict["tab"].flatMap(UUID.init(uuidString:)).flatMap { main.browsers.runtime(for: $0)?.browser }
