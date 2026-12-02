@@ -20,6 +20,7 @@ enum PolicyTests {
         extensionLaunchOnWebKitPage()
         devToolsToggle()
         sidebarWheel()
+        sidebarPenPan()
         sidebarShiftWheel()
         featureFlags()
         try mediaFolderScan()
@@ -53,6 +54,22 @@ enum PolicyTests {
         expect(event(.pixel, x: 0, y: 5).sidebarWheelLines == nil, "vertical smoothing scrolls the list")
         expect(event(.pixel, x: 5, phase: .changed).sidebarWheelLines == nil, "the trackpad swipe owns its phases")
         expect(event(.pixel, x: 5, momentum: 1).sidebarWheelLines == nil, "momentum cannot start a wheel switch")
+    }
+
+    // promise: #1083
+    /// A Wacom pen's Pan/Scroll: line-unit wheel events with a gesture phase page over the sidebar like a wheel,
+    /// as they did up to 0.1.59; pixel events with a phase stay the trackpad swipe's.
+    private static func sidebarPenPan() {
+        func event(_ unit: CGScrollEventUnit, _ x: Int32, _ y: Int32, _ phase: NSEvent.Phase, _ momentum: Int64) -> NSEvent {
+            let wheel = CGEvent(scrollWheelEvent2Source: nil, units: unit, wheelCount: 2, wheel1: y, wheel2: x, wheel3: 0)!
+            wheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            wheel.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+            return NSEvent(cgEvent: wheel)!
+        }
+        expect(event(.line, -3, 0, .began, 0).sidebarWheelLines == -3, "a pen pan's first event pages")
+        expect(event(.line, 2, 0, .changed, 0).sidebarWheelLines == 2, "a pen pan's sideways drag pages")
+        expect(event(.line, 0, 3, .changed, 0).sidebarWheelLines == nil, "a pen pan's vertical drag scrolls the list")
+        expect(event(.pixel, 5, 0, .began, 0).sidebarWheelLines == nil, "a trackpad swipe keeps its phases")
     }
 
     // promise: #925
