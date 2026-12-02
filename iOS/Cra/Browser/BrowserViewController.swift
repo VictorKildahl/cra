@@ -109,8 +109,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     /// The page on screen. The Browse for Me switch follows it, so a closed tab takes its switch with it.
     var shownPage: WebPage? {
-        didSet { if shownPage !== oldValue { updateBrowseToggle() } }
+        didSet {
+            guard shownPage !== oldValue else { return }
+            updateBrowseToggle()
+            loadingLine.pickUp(isLoading: shownPage?.isLoading ?? false, progress: shownPage?.progress ?? 0)
+        }
     }
+    /// The glowing line along the bar's top edge while the page on screen loads.
+    let loadingLine = LoadingLineView()
     var switcher: TabSwitcherView?
     /// The tab button's cards on their way to the tab row or back.
     var tabStackFlight: TabStackFlight?
@@ -122,6 +128,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// The page menu grown out of the bar (`SheetHost.growsFromBarTop`): how far its top has risen above the bar and
     /// how open it is, which the bar carries as it does the new tab drawer. None while the menu is away.
     var menuCarry: (rise: CGFloat, openness: CGFloat)?
+    /// For `-CraTraceLoadingLine`: samples the loading line against the page menu's edge on every frame (`watchMenuEdge`).
+    private var menuEdgeWatch: CADisplayLink?
     /// For the page menu's UI test (`-CraTraceNewTabDrawer`): how it last went back into the bar.
     let menuCloseTraceView = UIView()
     /// The page dimmed under the bar while the page menu is up, so the bar's rounded top carrying the menu isn't.
@@ -443,6 +451,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         sheet.siteIcon = { [weak self] address in self?.favicons.icon(for: address) }
         sheet.isHidden = true
         view.addSubview(sheet)
+        // Over the sheet: the line rides the address drawer's top edge too.
+        view.addSubview(loadingLine)
         view.addSubview(coachMark)
 
         installGestures()
@@ -687,6 +697,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // covers the bar; it steps out of the way, and the page keeps its frame.
         let barY = keyboardHeight > safeBottom && !isSearching ? bounds.height : barTopEdge(progress: barCollapse.progress)
         bar.frame = CGRect(x: 0, y: barY, width: bounds.width, height: MobileBottomBar.height + safeBottom)
+        placeLoadingLine()
         traceViewport()
         // Its controls fade out as it slides away, and are live only while it is all there.
         bar.collapseProgress = barCollapse.progress
@@ -695,6 +706,26 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // The tip and the pill over the bar go with it too.
         placeBlockerNotices()
         layoutBrowseToggle(barTop: barY, recheck: !everyFrame)
+    }
+
+    /// The loading line on the top edge of the bar, or of the drawer grown out of it or the address sheet over it,
+    /// as they open and close too; room left round it for its glow. Over a rounded drawer it
+    /// spans only the flat part between the corners (`MobileLoadingBar.span`): the line keeps the screen's width inside
+    /// and is narrowed by a transform, so its own growth and fade carry on as the drawer rounds.
+    private func placeLoadingLine() {
+        let bounds = view.bounds
+        let barEdge = bar.frame.minY - bar.drawerRise
+        // The address sheet draws its own surface over the bar, rounding in as it opens.
+        let sheetShows = !sheet.isHidden && sheet.drawsSurface && sheet.frame.minY < barEdge
+        let top = sheetShows ? sheet.frame.minY : barEdge
+        let radius = sheetShows ? MobileSearchSheet.cornerRadius * min(1, max(0, sheet.openness))
+            : MobileNewTabDrawer.cornerRadius(openness: bar.drawerOpenness)
+        let span = MobileLoadingBar.span(width: bounds.width, cornerRadius: radius)
+        loadingLine.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: LoadingLineView.height)
+        loadingLine.center = CGPoint(x: span.x + span.width / 2, y: top)
+        loadingLine.transform = CGAffineTransform(scaleX: max(0.001, span.width / max(1, bounds.width)), y: 1)
+        // Only over a page with its bar.
+        loadingLine.isHidden = shownPage == nil || switcher != nil || bar.mode == .tabs
     }
 
     /// Puts a UI test's hidden readout on screen when its launch flag (`-<flag> YES`) asks for it.
@@ -845,6 +876,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         sheet.listOpenness = drawer.listOpenness(fieldOpenness: fieldOpenness, drawerProgress: drawerProgress)
         traceNewTabDrawer()
         dismissArea.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(0, top))
+        placeLoadingLine()
         logo.alpha = emptyHome.showsLogo ? 1 : 0
         // Arc Search's lavender behind a page pushed back by the drawer, as in jefvel's screenshots; never under the dots.
         backdrop.lavender = MobileNewTabDrawer.backdropGradient(
@@ -2270,7 +2302,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             menuHost = nil
             menuView = nil
             menuCarry = nil
+            menuEdgeWatch?.invalidate()
+            menuEdgeWatch = nil
             settleBarDrawer()
+            view.insertSubview(loadingLine, aboveSubview: sheet)
+            placeLoadingLine()
             menuDim.alpha = 0
             if !isSearching { bar.pillVisibility = 1 }
             if menuCloseTraceView.superview != nil {
@@ -2282,6 +2318,25 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         menuView = menu
         setBarDrawerColour(true)
         host.present(in: view)
+        // Over the menu, whose top edge it rides.
+        view.bringSubviewToFront(loadingLine)
+        if loadingLine.isAccessibilityElement {
+            loadingLine.drift = 0
+            menuEdgeWatch?.invalidate()
+            menuEdgeWatch = CADisplayLink(target: self, selector: #selector(watchMenuEdge))
+            menuEdgeWatch?.add(to: .main, forMode: .common)
+        }
+    }
+
+    /// For `-CraTraceLoadingLine`: on every frame the page menu is up, how far the line shown is from the menu's top
+    /// edge shown, mid-animation too, kept at its most (`LoadingLineView.drift`). XCUITest looks only once things have
+    /// settled.
+    @objc private func watchMenuEdge() {
+        guard let host = menuHost, !loadingLine.isHidden else { return }
+        let hostTop = (host.layer.presentation() ?? host.layer).frame.minY
+        let edge = hostTop + (host.panel.layer.presentation() ?? host.panel.layer).frame.minY
+        let line = (loadingLine.layer.presentation() ?? loadingLine.layer).position.y
+        loadingLine.drift = max(loadingLine.drift, abs(line - edge))
     }
 
     /// The page menu's top at `top`, `openness` of the way open: the bar's material and rounded top edge reach it,
@@ -2295,6 +2350,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         bar.drawerOpenness = carry.openness
         bar.drawerHeld = held
         bar.layoutIfNeeded()
+        // The loading line rides the menu's top edge, on its way down after Reload too.
+        placeLoadingLine()
         menuDim.alpha = openness
         if let menuView, let panel = menuHost?.panel {
             // The plus where the bar rests it, whatever the drawer's rise, measured from the bar's top as the menu's
@@ -2491,6 +2548,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     func webPageDidChange(_ page: WebPage) {
         if page === shownPage {
+            loadingLine.update(isLoading: page.isLoading, progress: page.progress)
             updateStatusBand()
             refreshMenu()
             // Reader belongs to the page it was opened on.
