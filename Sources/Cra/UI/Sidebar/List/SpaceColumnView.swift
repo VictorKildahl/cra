@@ -1030,6 +1030,7 @@ final class FavoritesGridView: NSView {
             // A favorite split is one tile with a cell per pane (Arc: AppItem.childItems).
             let logoOutline = store.settings.favoriteLogoOutline
             let soundPlaying = ui.soundPlayingTabIDs
+            let agents = ui.agentTabIDs
             for item in store.children(of: space.favoritesContainerID) where item.isTab || item.isSplit {
                 let panes = item.isSplit ? store.children(of: item.id).filter(\.isTab) : [item]
                 guard !panes.isEmpty else { continue }
@@ -1063,7 +1064,8 @@ final class FavoritesGridView: NSView {
                 models.append((item.id, FavoriteTileModel(title: title, cells: cells, vertical: item.split?.orientation == .vertical,
                                                           tileColor: item.tab?.tileColor, selected: open != nil, openCell: open,
                                                           unread: panes.contains(where: \.isUnread), focus: ui.keyboardFocusID == item.id,
-                                                          logoOutline: logoOutline, peek: peek)))
+                                                          logoOutline: logoOutline, peek: peek,
+                                                          agent: MCPAgentPresence.tileShowsFace(panes: panes.map(\.id), working: agents))))
             }
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -1741,6 +1743,9 @@ struct FavoriteTileModel: Equatable {
         /// A one-colour glyph that would vanish into the badge's fill is drawn in the other tone.
         var flip: Bool
     }
+    /// An MCP agent works in the favorite's tab or one of its panes: the tile wears the face a row would
+    /// (MCPAgentPresence.tileShowsFace).
+    var agent = false
 }
 
 /// The Peek's favicon on a favorite's tile (GitHub #381), Arc 1.172.2's AppTrayItemBadgeView as its
@@ -1876,6 +1881,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     /// clipping on, macOS 26), put back once the badge has gone.
     private var clipsWithoutBadge: Bool?
     private let unreadDot = CALayer()
+    /// The face of an agent at work in the favorite's tab, made the first time one is.
+    private var agentFace: AgentFaceView?
     /// Live Calendar's Show Time to Next Meeting ("12m", "Now") at the tile's top right.
     private let countdown = CATextLayer()
     nonisolated(unsafe) private var calendarObserver: NSObjectProtocol?
@@ -1911,6 +1918,18 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             || b.clipsToBounds || b.layer?.masksToBounds == true
         return String(format: "frame=%.0f,%.0f,%.0fx%.0f inset=%.0f icon=%d clipped=%d", f.minX, f.minY, f.width, f.height,
                       f.maxX - bounds.maxX, b.hasIcon ? 1 : 0, clipped ? 1 : 0)
+    }
+    /// Scenarios (cra://debug?favoriteAgentFaces=): the agent's face in the tile, how far in from the bottom right, whether
+    /// it keeps clear of the icons, and what a click on it reaches; nil while the tile wears none.
+    var agentFaceReadout: String? {
+        guard let f = agentFace, !f.isHidden, let root = window?.contentView else { return nil }
+        let r = f.frame
+        let clear = favicons.allSatisfy { !$0.frame.intersects(r) }
+        let at = convert(NSPoint(x: r.midX, y: r.midY), to: nil)
+        let hit = root.hitTest(root.superview?.convert(at, from: nil) ?? at)
+        let reached = hit === self ? "tile" : hit === f ? "face" : hit.map { String(describing: type(of: $0)) } ?? "none"
+        return String(format: "frame=%.0f,%.0f,%.0fx%.0f inset=%.0f,%.0f clear=%d hit=%@", r.minX, r.minY, r.width, r.height,
+                      bounds.maxX - r.maxX, bounds.maxY - r.maxY, clear ? 1 : 0, reached)
     }
 
     init(itemID: UUID, spaceID: UUID, grid: FavoritesGridView) {
@@ -2021,6 +2040,15 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         countdown.string = countdownText.map { NSAttributedString(string: $0, attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .semibold), .foregroundColor: ink]) }
         countdown.isHidden = countdownText == nil
         if countdownText != nil { unreadDot.isHidden = true }
+        // An agent at work in it: the face its row would wear, in the tile's ink. A row's face makes way for its × on
+        // hover; a tile has no ×, so its face stays.
+        if m.agent, agentFace == nil {
+            let face = AgentFaceView(side: MCPAgentPresence.tileFaceSide, ownsPointer: false)
+            addSubview(face)
+            agentFace = face
+        }
+        agentFace?.isHidden = !m.agent
+        if m.agent { agentFace?.show(fill: m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)) }
         showPeekBadge(m.peek, dark: palette.isDark, colors: colors)
         if m.focus != (focusRing != nil) {
             if m.focus {
@@ -2072,6 +2100,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
         badgeRoom.isHidden = peekBadge == nil
         unreadDot.frame = CGRect(x: bounds.width - 5 - 6, y: 5, width: 6, height: 6)
+        agentFace?.frame = MCPAgentPresence.tileFaceFrame(tile: bounds.size)
         countdown.frame = CGRect(x: 4, y: 3, width: bounds.width - 9, height: 12)
         focusRing?.frame = bounds
         CATransaction.commit()

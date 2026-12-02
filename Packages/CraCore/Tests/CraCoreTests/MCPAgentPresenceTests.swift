@@ -223,4 +223,40 @@ struct MCPAgentPresenceTests {
         #expect(MCPAgentPresence.gaze(dx: 0.1, dy: 0.2, reach: 2) == CGVector(dx: 0, dy: 0))
         #expect(MCPAgentPresence.gaze(dx: 10, dy: 10, reach: 0) == CGVector(dx: 0, dy: 0))
     }
+
+    @Test func aFavoritesTileWearsTheFaceWhileAnAgentWorksInItsTab() {
+        let gmail = UUID(), left = UUID(), right = UUID(), elsewhere = UUID()
+        #expect(MCPAgentPresence.tileShowsFace(panes: [gmail], working: [gmail]))
+        #expect(MCPAgentPresence.tileShowsFace(panes: [gmail], working: [elsewhere, gmail]))
+        #expect(!MCPAgentPresence.tileShowsFace(panes: [gmail], working: [elsewhere]))
+        #expect(!MCPAgentPresence.tileShowsFace(panes: [gmail], working: []))
+        // A split favorite is one tile: an agent in any of its panes puts the face on it.
+        #expect(MCPAgentPresence.tileShowsFace(panes: [left, right], working: [right]))
+        #expect(!MCPAgentPresence.tileShowsFace(panes: [left, right], working: [gmail]))
+    }
+
+    @Test func theTilesFaceSitsInItsBottomRightCornerClearOfTheIconAndTheMarks() {
+        // Arc's 47 pt tile: 11 pt, 4 pt in from the right and the bottom, a point clear of the 16 pt icon at 15...31.
+        #expect(MCPAgentPresence.tileFaceFrame(tile: CGSize(width: 47, height: 47)) == CGRect(x: 32, y: 32, width: 11, height: 11))
+        #expect(MCPAgentPresence.tileFaceFrame(tile: CGSize(width: 70, height: 36)) == CGRect(x: 55, y: 21, width: 11, height: 11))
+        // Every tile Arc's grid lays out, from the narrowest sidebar up and at every Tab height.
+        for sidebar in stride(from: SidebarWidth.minimum, through: 480, by: 2) {
+            for count in 1...12 {
+                for height in stride(from: TabSize.heightRange.lowerBound, through: TabSize.heightRange.upperBound, by: 1) {
+                    let tile = FavoritesLayout(count: count, width: CGFloat(sidebar) - 16, size: TabSize(height: height)).frame(at: 0).size
+                    let face = MCPAgentPresence.tileFaceFrame(tile: tile)
+                    // The 16 pt icon at the middle, half points dropped (FavoriteTileMetrics): a point clear of it.
+                    let icon = CGRect(x: (tile.width / 2 - 8).rounded(.down), y: (tile.height / 2 - 8).rounded(.down), width: 16, height: 16)
+                    #expect(face.minX >= icon.maxX + 1 || face.minY >= icon.maxY + 1, "icon on \(tile)")
+                    // Under a Peek's badge, a 20 pt square from 4 pt above the top (FavoritePeekBadge), and so under the
+                    // unread dot and Live Calendar's countdown at the top right.
+                    #expect(face.minY >= 16, "badge on \(tile)")
+                    // Inside the open tile's 2 pt rim, which follows its 13 pt corner: the face's round corner stays
+                    // within 11 pt of that corner's centre.
+                    let corner = CGPoint(x: tile.width - 13, y: tile.height - 13)
+                    #expect(hypot(face.midX - corner.x, face.midY - corner.y) + face.width / 2 <= 11, "rim on \(tile)")
+                }
+            }
+        }
+    }
 }
