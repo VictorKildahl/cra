@@ -42,4 +42,13 @@ struct PageFirstClickTests {
         #expect(!AppSettings().switchTabsFromBehind, "off by default, as Arc")
         #expect(UsageStats.reportedSettings.contains("switchTabsFromBehind"), "reported like every switch (Victor, 1 Dec 2026)")
     }
+
+    /// The floating sidebar's click while another app is in front brings Cra forward and opens the row only with the
+    /// setting on, as the docked sidebar's does; with Cra in front it is an ordinary click (#1070).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1070")) func theFloatingSidebarGoesAsTheDockedOne() {
+        #expect(PageFirstClick.floatingSidebarClick(craIsActive: false, switchFromBehind: false) == (true, false))
+        #expect(PageFirstClick.floatingSidebarClick(craIsActive: false, switchFromBehind: true) == (true, true))
+        #expect(PageFirstClick.floatingSidebarClick(craIsActive: true, switchFromBehind: false) == (false, true))
+        #expect(PageFirstClick.floatingSidebarClick(craIsActive: true, switchFromBehind: true) == (false, true))
+    }
 }

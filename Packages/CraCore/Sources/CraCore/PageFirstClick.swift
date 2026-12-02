@@ -37,6 +37,14 @@ public enum PageFirstClick {
         !broughtCraForward || switchFromBehind
     }
 
+    /// A click on the floating sidebar (the sidebar slid out over a hidden one) while another app is in front (#1070). Its
+    /// panel never makes Cra active on its own, so that click switched the tab and left the other app in front, with the
+    /// setting off and on. It goes as on the docked sidebar: Cra comes forward, and the row opens only with "Switch tabs
+    /// from behind other apps" on. With Cra in front it is an ordinary click.
+    public static func floatingSidebarClick(craIsActive: Bool, switchFromBehind: Bool) -> (bringsCraForward: Bool, rowTakesClick: Bool) {
+        craIsActive ? (false, true) : (true, switchFromBehind)
+    }
+
     /// `clickedAt`: the click's time (nil when asked without an event). `activatedAt`: when Cra last became active.
     public static func reachesPage(craIsActive: Bool, clickedAt: Double?, activatedAt: Double?, chromiumAnswer: Bool) -> Bool {
         guard craIsActive else { return false }

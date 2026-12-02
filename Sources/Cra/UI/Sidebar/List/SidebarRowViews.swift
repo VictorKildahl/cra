@@ -824,7 +824,19 @@ class SidebarRowView: NSView {
         // The click that brought Cra forward from behind another app only does that, as Arc's does (#1015). macOS made
         // Cra active before or after handing it over, so it switched the tab on most such clicks and not on others.
         // Settings ▸ Tabs ▸ "Switch tabs from behind other apps" opens the row on that click too.
-        if event.type == .leftMouseDown,
+        if event.type == .leftMouseDown, window is FloatingSidebarPanel, !TestGesture.posted(event) {
+            // The floating sidebar's panel never makes Cra active itself: its click while another app is in front goes as
+            // on the docked sidebar, bringing Cra forward and opening the row only with the setting on (#1070).
+            let click = PageFirstClick.floatingSidebarClick(craIsActive: NSApp.isActive, switchFromBehind: switchesFromBehind)
+            if click.bringsCraForward {
+                window?.parent?.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            if !click.rowTakesClick {
+                press = nil
+                return
+            }
+        } else if event.type == .leftMouseDown,
            !PageFirstClick.sidebarRowTakesClick(broughtCraForward: PageFirstClickPatch.broughtCraForward(event),
                                                 switchFromBehind: switchesFromBehind) {
             press = nil
