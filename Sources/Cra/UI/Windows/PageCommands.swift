@@ -57,22 +57,12 @@ enum PageCommands {
     /// page's HTML.
     static func savePageAs(_ host: PageCommandHost) {
         guard let b = host.commandBrowser, let window = host.commandWindow, let page = host.commandPage else { return }
-        let panel = NSSavePanel()
-        let format = SavePageFormat(panel: panel)
-        panel.accessoryView = format.view
-        let base = page.title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        panel.nameFieldStringValue = (base.isEmpty ? "Page" : base) + ".mhtml"
-        panel.canCreateDirectories = true
-        panel.beginSheetModal(for: window) { [weak host] response in
-            guard response == .OK, let dest = panel.url else { return }
-            let single = format.singleFile
-            let (method, params) = single
-                ? ("Page.captureSnapshot", #"{"format":"mhtml"}"#)
-                : ("Runtime.evaluate", #"{"expression":"'<!DOCTYPE html>\n'+document.documentElement.outerHTML","returnByValue":true}"#)
-            b.sendDevToolsMethod(method, params: params) { result, error in
+        SavePageFormat.choose(title: page.title, over: window) { [weak host] selected, dest in
+            let request = selected.request
+            b.sendDevToolsMethod(request.method, params: request.params) { result, error in
                 MainActor.assumeIsolated {
                     let o = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-                    let text = single ? o?["data"] as? String : (o?["result"] as? [String: Any])?["value"] as? String
+                    let text = selected == .singleFile ? o?["data"] as? String : (o?["result"] as? [String: Any])?["value"] as? String
                     guard let text, (try? Data(text.utf8).write(to: dest, options: .atomic)) != nil else {
                         NSLog("Cra: save page failed: %@", error ?? "no data")
                         host?.showCommandToast("Couldn’t Save the Page", action: nil)
@@ -185,7 +175,26 @@ private final class SavePageFormat: NSObject {
     let view: NSView
     private let popup = NSPopUpButton(frame: .zero, pullsDown: false)
     private weak var panel: NSSavePanel?
-    var singleFile: Bool { popup.indexOfSelectedItem == 0 }
+    var selected: PageExportFormat { popup.indexOfSelectedItem == 0 ? .singleFile : .htmlOnly }
+
+    static func choose(title: String, over window: NSWindow, completion: @escaping (PageExportFormat, URL) -> Void) {
+        // A scenario supplies the sheet's answer inside its own data folder.
+        let env = ProcessInfo.processInfo.environment
+        if env["CRA_TEST_SAVE_PAGE_HTML"] == "1", env["CRA_DATA_DIR"]?.isEmpty == false {
+            completion(.htmlOnly, AppPaths.file("saved-page.html"))
+            return
+        }
+        let panel = NSSavePanel()
+        let format = SavePageFormat(panel: panel)
+        panel.accessoryView = format.view
+        let base = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        panel.nameFieldStringValue = (base.isEmpty ? "Page" : base) + ".mhtml"
+        panel.canCreateDirectories = true
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let dest = panel.url else { return }
+            completion(format.selected, dest)
+        }
+    }
 
     init(panel: NSSavePanel) {
         self.panel = panel
@@ -202,7 +211,7 @@ private final class SavePageFormat: NSObject {
     @objc private func changed() {
         guard let panel else { return }
         let name = (panel.nameFieldStringValue as NSString).deletingPathExtension
-        panel.nameFieldStringValue = name + (singleFile ? ".mhtml" : ".html")
+        panel.nameFieldStringValue = name + (selected == .singleFile ? ".mhtml" : ".html")
     }
 }
 

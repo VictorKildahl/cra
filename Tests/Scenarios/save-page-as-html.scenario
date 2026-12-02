@@ -1,0 +1,8 @@
+# promise: #1060
+# The fixture builds its rows in JavaScript. HTML Only saves the rendered document, including the last row.
+env CRA_TEST_SAVE_PAGE_HTML=1
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/savePageAs
+expect-file saved-page.html ^<!DOCTYPE html>$
+expect-file saved-page.html <div class="row">Row 199</div>

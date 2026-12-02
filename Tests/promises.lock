@@ -2338,6 +2338,8 @@
 #1059  Packages/CraCore/Tests/CraCoreTests/EaselMakeSpaceTests.swift::theHandleShowsAtTheLeftEdgeAtAnyZoom  84781bb9e5d9
 #1059  Packages/CraCore/Tests/CraCoreTests/EaselMakeSpaceTests.swift::theLineMovesWhatItCrossesAndWhatIsBelow  9a4f288a10ac
 #1059  Tests/EaselCanvasTests.swift::makeSpace  fcae227a6113
+#1060  Packages/CraCore/Tests/CraCoreTests/PageExportFormatTests.swift::htmlOnlyPreservesJavaScriptNewlineEscape  a3f16be395f8
+#1060  Tests/Scenarios/save-page-as-html.scenario  27b967787a17
 #1061  Tests/BrowserManagerLifecycleTests.swift::returnTakesBackUnheardPictureInPictureCase  d861057fe2c6
 #1061  Tests/Scenarios/pip-auto-every-switch.scenario  bdc6eeffdd94
 #1065  Packages/CraCore/Tests/CraCoreTests/CrxPackageTests.swift::aCurrentPackageGoesToChrome  a804b5d9c526

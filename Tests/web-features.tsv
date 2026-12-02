@@ -86,7 +86,7 @@ delegate	ShouldBlockMediaRequest	n/a: Chrome's preloading, no UI	media in a prer
 delegate	SetOverlayMode	n/a: Android only	video overlays
 delegate	GetSizeForNewRenderView	n/a: Chrome's own sizing, no UI	a new page's first size
 delegate	GuestSaveFrame	n/a: guest views only	saving a guest's frame
-delegate	SaveFrame	checklist	the PDF viewer's Save button (an unchanged PDF), and Save Page As
+delegate	SaveFrame	checklist	the PDF viewer's Save button (an unchanged PDF)
 delegate	OnDidBlockNavigation	scenarios blocked-popups	a blocked popup or redirect
 delegate	PassiveInsecureContentFound	n/a: Chrome's own policy: http images on https pages load, no UI	mixed content
 delegate	ShouldAllowRunningInsecureContent	n/a: Chrome's own policy: blocked, no UI	mixed scripts
@@ -143,6 +143,7 @@ feature	password save	scenarios page-save-password	"Save password?" after a sign
 feature	select menu	scenarios page-pickers	<select>
 feature	date picker	scenarios page-pickers	<input type=date>
 feature	print preview	scenarios page-print-button,page-print-frame	window.print()
+feature	HTML-only page export	scenarios save-page-as-html	File ▸ Save Page As ▸ Web Page, HTML Only
 feature	USB chooser	scenarios page-device-chooser	navigator.usb.requestDevice
 feature	HID chooser	scenarios page-device-choosers	navigator.hid.requestDevice
 feature	serial chooser	scenarios page-device-choosers	navigator.serial.requestPort
