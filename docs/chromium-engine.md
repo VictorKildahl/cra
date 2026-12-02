@@ -445,6 +445,13 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   each patch once a tag has its fix. `blink-detached-realm-serialization.patch` (#908) is gone: 159.0.8154.74 has
   Chromium's own merge of it (e924828a). `cra-links.patch` moved with 158's direct-launch change in
   `HandleExternalProtocol`; nothing else moved, and .74's outputs built on .45's.
+- 2 Dec 2026: **engine-159.0.8154.74-3**, an extension's current window follows the page Cra focuses (#1066). Chrome
+  takes an extension's current window (chrome.tabs.create with no window, windows.getCurrent, windows.onFocusChanged)
+  to be the browser activated last, and Chrome's windows here are hidden page hosts that never activate, so Imagus
+  Reborn's tab next to an incognito page (`openerTabId`) failed and its retry opened in a normal window.
+  `makeChromeActiveTab` now makes the page's host the active browser (BrowserActiveStateManager), the host shown
+  before resigning first. Scenario `extension-tab-from-incognito` (both a tab by its opener and one in the page's
+  window land in the incognito window).
 - 2 Dec 2026: **engine-159.0.8154.74-2**, closing a tab with a page dialog still open or waiting no longer crashes
   Cra (crash-page-dialog-pending-closed). WebContentsImpl clears its observers' `web_contents()` before it destroys
   its user data, so `~TabModalDialogManager` closing Cra's native page sheet (#951) or a background tab's waiting

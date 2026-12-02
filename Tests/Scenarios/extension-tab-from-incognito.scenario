@@ -1,0 +1,29 @@
+# promise: #1066
+# An extension allowed in incognito that opens a tab from an incognito page opens it in that incognito window, as Chrome
+# does: Imagus Reborn's O on a hovered picture, by the page's tab (no window named) or in the page's own window. Cra put
+# every tab an extension opened in a normal window (GitHub #1066, MotasR). The fixture is allowed in incognito (as
+# incognito-extension-list does) and opens a page next to the incognito one; the incognito window then has two tabs and
+# the normal one keeps its own.
+budget rss=900 stalls50=12
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?installExtension=${FIXTURES}/TabsCreateExtension
+relaunch
+cra://open?url=chrome://extensions/
+wait 3
+cra://debug?pageJS=chrome.developerPrivate.updateExtensionConfiguration({extensionId:"${TABS_CREATE_EXTENSION_ID}",incognitoAccess:true})
+wait 3
+cra://debug?browserWindows=before
+expect-log browser windows before: kind=normal listed=1 tabs=(\d+)
+cra://debug?incognitoWindow=${PAGE}?n=open-tab
+expect-log GET /page\.html\?n=opened-open-tab
+wait 3
+cra://debug?browserWindows=by-tab
+expect-log browser windows by-tab: kind=incognito listed=0 tabs=2 
+cra://debug?incognitoWindow=${PAGE}?n=open-tab-window
+expect-log GET /page\.html\?n=opened-open-tab-window
+wait 3
+cra://debug?browserWindows=by-window
+expect-log browser windows by-window: kind=incognito listed=0 tabs=2 open=1 commandBar=0 pages=2
+cra://debug?removeExtension=${TABS_CREATE_EXTENSION_ID}
+wait 1
+reject-log fault:

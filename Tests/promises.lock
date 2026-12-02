@@ -2326,6 +2326,8 @@
 #1061  Tests/BrowserManagerLifecycleTests.swift::returnTakesBackUnheardPictureInPictureCase  d861057fe2c6
 #1061  Tests/Scenarios/pip-auto-every-switch.scenario  bdc6eeffdd94
 #1065  Tests/Scenarios/extension-crx-drop-mv2.scenario  ea48eb4346e6
+#1066  Packages/CraCore/Tests/CraCoreTests/ExtensionTabWindowTests.swift::anOffTheRecordTabStaysInIncognito  4e6022190105
+#1066  Tests/Scenarios/extension-tab-from-incognito.scenario  00ef43e216f8
 #1067  Packages/CraCore/Tests/CraCoreTests/SidebarOptionDropTests.swift::anOptionDraggedTabIsCopiedIntoASlotOrAFolder  8748e7530aa6
 #1067  Packages/CraCore/Tests/CraCoreTests/SidebarOptionDropTests.swift::foldersSplitsPicksAndCombiningMoveAsBefore  e42416f233b1
 #1067  Tests/Scenarios/sidebar-option-drag-copy.scenario  235a2d5bda8b

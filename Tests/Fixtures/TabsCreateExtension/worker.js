@@ -32,6 +32,14 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return true;
   }
   if (!sender.tab) return;
+  // GitHub #1066: Imagus Reborn opens a hovered picture next to the page it is on, by the page's tab (no window named),
+  // or in the page's own window. From an incognito page it opens there.
+  if (message === 'open-tab' || message === 'open-tab-window') {
+    const url = new URL(sender.tab.url).origin + '/page.html?n=opened-' + message;
+    const options = message === 'open-tab' ? { url, index: sender.tab.index + 1, openerTabId: sender.tab.id } : { url, windowId: sender.tab.windowId };
+    chrome.tabs.create(options).then(() => reply(true), (e) => { console.error(e); reply(false); });
+    return true;
+  }
   let action;
   if (message === 'popup-window') {
     action = chrome.windows.create({ url: chrome.runtime.getURL('popup.html'), type: 'popup', width: 400, height: 300 });

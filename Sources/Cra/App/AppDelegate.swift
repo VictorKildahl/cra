@@ -241,9 +241,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             MainActor.assumeIsolated {
                 // A cra: address never opens from a page or an extension, as BrowserManager drops page popups to one.
                 guard let self, !url.lowercased().hasPrefix("cra:"), !dropsStartUpPage(url) else { return nil }
-                let window = self.useNormalWindow()
-                guard let opened = self.openExtensionPage(url, window: window.windowID, profile: profile, select: !background),
-                      let controller = self.mainWindows.first(where: { $0.windowID == opened.window }) else { return nil }
+                // Off the record (an extension allowed in incognito opening a tab from an incognito window): it stays in
+                // incognito, as in Chrome (#1066).
+                let openerWindow = opener.flatMap { o in self.mainWindows.first { $0.browsers.tabID(of: o) != nil } }
+                let incognito = NSApp.orderedWindows.compactMap { w in self.mainWindows.first { $0.window === w && $0.isIncognito } }
+                let opened: (tab: UUID, window: UUID)?
+                switch ExtensionTabWindow.place(offTheRecord: profile == nil, openerWindow: openerWindow.map { ($0.windowID, $0.isIncognito) },
+                                                incognitoWindows: incognito.map(\.windowID)) {
+                case .normal:
+                    opened = self.openExtensionPage(url, window: self.useNormalWindow().windowID, profile: profile, select: !background)
+                case .incognito(let id):
+                    CraLog.note("extension tab off the record: its incognito window")
+                    opened = (self.store.createTab(url: url, select: !background, window: id).id, id)
+                case .newIncognito:
+                    CraLog.note("extension tab off the record: a new incognito window")
+                    let c = self.openNewWindow(incognito: true)
+                    opened = (self.store.createTab(url: url, select: true, window: c.windowID).id, c.windowID)
+                }
+                guard let opened, let controller = self.mainWindows.first(where: { $0.windowID == opened.window }) else { return nil }
                 let host = controller.browsers.makePopupHost(for: opened.tab, opener: opener)
                 if !background {
                     controller.browsers.show(opened.tab, focus: true)
