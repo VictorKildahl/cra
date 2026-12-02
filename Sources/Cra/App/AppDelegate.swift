@@ -4604,7 +4604,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("favorites name drag \(label): \(FavoritesGridView.debugNameDrag(space: main.focusedSpaceID, row: dict["row"] ?? ""))")
                 return
             }
-            // favoritesCardDrag=<label>&step=<start|name|strip|card|list|drop|end>: the open tab dragged over the focused
+            // favoritesCardDrag=<label>&step=<look|start|name|strip|card|list|drop|end|through|away>: the open tab dragged over the focused
             // space's empty Favorites, and the card's look and the drag's image after the step (#1095).
             if let label = dict["favoritesCardDrag"], let step = dict["step"] {
                 let sid = main.focusedSpaceID

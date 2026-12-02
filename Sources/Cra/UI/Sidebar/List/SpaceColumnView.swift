@@ -756,7 +756,8 @@ final class FavoritesGridView: NSView {
     /// Favorites through the views' own dragging methods, as AppKit calls them for a pointer drag, which a scenario
     /// cannot make. `start` begins the drag as the tab's row does; `name` brings it over the space's name and `strip`
     /// over the drop strip in front of the name's top; `card` onto the card and `list` off it again; `drop` lets go on
-    /// the card and `end` anywhere else, as the row's session ends. Then the card as drawn, "hidden", or its look
+    /// the card and `end` anywhere else, as the row's session ends. `through` is another window's drag crossing this
+    /// window's list, and `away` its end in that window; `look` changes nothing. Then the card as drawn, "hidden", or its look
     /// (FavoritesEmptyCard.debugLook) and the size of the image the drag shows, "<w>x<h>".
     static func debugCardDrag(space: UUID, tab: UUID?, step: String) -> String {
         guard let grid = all.allObjects.first(where: { $0.spaceID == space && $0.window?.isVisible == true }),
@@ -782,6 +783,8 @@ final class FavoritesGridView: NSView {
             debugDrag = nil
         }
         switch step {
+        case "look":
+            break
         case "start":
             grid.ui.draggingID = tab
         case "name":
@@ -803,6 +806,21 @@ final class FavoritesGridView: NSView {
             letGo()
         case "end":
             letGo()
+        case "through":
+            // A drag from another window crosses this window's list and goes back: the list keeps the dragged id
+            // (SpaceListView.dragUpdated), as it does for a drag that starts in it.
+            func listDocument(in v: NSView) -> SpaceListDocument? {
+                if let d = v as? SpaceListDocument, !d.isHiddenOrHasHiddenAncestor { return d }
+                return v.subviews.lazy.compactMap(listDocument).first
+            }
+            guard let document = window.contentView.flatMap(listDocument) else { return "no list" }
+            info.draggingLocation = centre(document)
+            _ = document.draggingEntered(info)
+            document.draggingExited(info)
+        case "away":
+            // That drag ends in its own window: its source clears its own window's drag and tells every grid.
+            sidebarDragEnded()
+            debugDrag = nil
         default:
             return "no step \(step)"
         }
@@ -1317,7 +1335,13 @@ final class FavoritesGridView: NSView {
     /// A sidebar row's or a favorite's drag session ended, wherever it was let go: every card it brought back closes
     /// again. The drag source says so for every drag; the name may not hear the end once the drag has left it.
     static func sidebarDragEnded() {
-        for g in all.allObjects { g.nameDragged = false }
+        for g in all.allObjects {
+            g.nameDragged = false
+            // A drag from another window that crossed this window's list left its id here (SpaceListView.dragUpdated),
+            // and the source clears only its own window's: the session is over in every window, so no card keeps its
+            // drag look (no ×) and no folder preview stays shut.
+            if g.ui.draggingID != nil { g.ui.draggingID = nil }
+        }
     }
 
     func spaceFavoriteIDs() -> [UUID] {
