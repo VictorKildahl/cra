@@ -130,6 +130,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .advanced, section: "Cra", title: "Update channel", detail: "New gets each version of Cra the day it comes out. Stable gets a version once it has held up on New.", marked: true),
         SettingsEntry(tab: .advanced, section: "Cra", title: "Download Cra …", detail: "", marked: false),
         SettingsEntry(tab: .advanced, section: "Cra", title: "Chrome engine for pages", detail: "Pages run on Chromium, with Chrome extensions and Chrome DevTools. Takes effect when Cra restarts.", marked: true),
+        SettingsEntry(tab: .advanced, section: "Cra", title: "Power saving mode", detail: "See-through windows go without their shadow, so macOS doesn’t keep redrawing an idle window. On some Macs that saves a few watts. The window loses its outline against what’s behind it.", marked: true),
         SettingsEntry(tab: .advanced, section: "", title: "Command bar", detail: "", marked: true),
         SettingsEntry(tab: .advanced, section: "Command bar", title: "Fill the command bar with the site’s color", detail: "When Tab starts a search on a site, like YouTube or GitHub, the command bar takes that site’s color until you leave the search.", marked: true),
         SettingsEntry(tab: .advanced, section: "Command bar", title: "Only this space’s tabs", detail: "The command bar finds open tabs in the space you’re in, not in all your spaces.", marked: true),

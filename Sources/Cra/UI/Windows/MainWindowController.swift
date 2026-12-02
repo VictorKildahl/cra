@@ -738,6 +738,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             window?.backgroundColor = palette.vibrant ? .clear : NSColor(palette.gradientColors.first ?? .gray)
         }
 
+        // Advanced ▸ Power saving mode: a see-through window without the system shadow (#1068).
+        let shadow = WindowShadow.casts(seeThrough: palette.vibrant, powerSaving: store.settings.powerSavingMode)
+        if let w = window, w.hasShadow != shadow { w.hasShadow = shadow }
+
         let ring = NSColor(space.theme.shadedDark)
         if shell.focusRingColor != ring { shell.focusRingColor = ring }
         browsers.pruneMissingTabs()

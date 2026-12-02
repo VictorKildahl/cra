@@ -3381,6 +3381,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // pipPinch=<m>,<m>… pinches it, one trackpad magnification per value (#534).
             if let label = dict["pip"] { NSLog("Cra pip %@: %@", label, PictureInPictureChrome.shared.readout()); return }
             // animations=<label>: every layer in Cra's windows with an animation attached (#1068).
+            // windowShadow=<label>: "window shadow <label>: shadow=… opaque=…" for the front window (#1068).
+            if let label = dict["windowShadow"], let w = main.window {
+                CraLog.note("window shadow \(label): shadow=\(w.hasShadow) opaque=\(w.isOpaque)")
+                return
+            }
+            // powerSaving=0|1: Settings ▸ Advanced ▸ Power saving mode, as its switch sets it (#1068).
+            if let v = dict["powerSaving"] { store.settings.powerSavingMode = v == "1"; return }
             if let label = dict["animations"] { CraLog.note("animations \(label): \(RunningAnimations.readout())"); return }
             // docPip=<label>: the Document Picture in Picture windows (Meet's) and whether each is on screen;
             // docPipDrop=left|right|bottom lets the first go half past that edge, as a drag of its top bar does (#702).

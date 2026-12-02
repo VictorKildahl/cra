@@ -92,6 +92,11 @@ struct AdvancedPane: View {
                 SettingsToggleRow("Chrome engine for pages",
                                   detail: "Pages run on Chromium, with Chrome extensions and Chrome DevTools. Takes effect when Cra restarts.",
                                   isOn: $store.settings.chromeEngine)
+                SettingsCardDivider()
+                // GitHub #1068, not in Arc: the see-through window's shadow kept macOS redrawing an idle window on some Macs.
+                SettingsToggleRow("Power saving mode",
+                                  detail: "See-through windows go without their shadow, so macOS doesn’t keep redrawing an idle window. On some Macs that saves a few watts. The window loses its outline against what’s behind it.",
+                                  isOn: $store.settings.powerSavingMode)
             }
 
             // The search engine and its suggestions are in Profiles, where Arc has them.

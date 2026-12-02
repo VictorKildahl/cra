@@ -14,11 +14,12 @@ cra://debug?activate=1
 wait 6
 cra://debug?animations=idle
 expect-log animations idle: none$
-# A load that waits on the server: the pill pulses, sweeps, then fades and is gone.
+# A load that waits on the server: the pill pulses (its opacity reaches 0 within each pulse, so the readout can catch it
+# either way), sweeps, then fades and is gone.
 cra://navigate?url=${PAGE}?delay=2
 wait 1
 cra://debug?animations=loading
-expect-log animations loading: CraWindow/LoadingIndicatorView \[pulse\] shown
+expect-log animations loading: CraWindow/LoadingIndicatorView \[pulse\] (shown|hidden)
 wait 6
 cra://debug?animations=after
 expect-log animations after: none$
