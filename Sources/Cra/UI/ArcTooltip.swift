@@ -141,10 +141,18 @@ final class ArcTooltipController {
     var debugText: String { (panel?.contentView as? ArcTooltipLabel)?.debugText ?? "none" }
 
     /// Testing: `target`'s own tip, without a pointer, and its size once shown.
+    /// The tip of a target that follows the pointer hangs from the middle of the target, as when the pointer rests
+    /// there, not from wherever the Mac's own pointer is: off the test window's screen, that put the tip above it,
+    /// pointed at its bottom (#1119's scenario).
     func debugShow(for target: any ArcTooltipTarget) -> NSSize {
+        debugPointer = NSPoint(x: target.screenFrame.midX, y: target.screenFrame.midY)
+        defer { debugPointer = nil }
         show(for: target)
         return panel?.frame.size ?? .zero
     }
+
+    /// Testing: the pointer a tip shown by `debugShow(for:)` hangs from.
+    private var debugPointer: NSPoint?
 
     /// Testing: the tip for `help` over a rect of `view`, without a pointer.
     func debugShow(_ help: String, in view: NSView, at rect: NSRect) {
@@ -186,7 +194,7 @@ final class ArcTooltipController {
         // Space icons: centred, its bottom 19.75 pt above the icon's centre. The Library button:
         // 19.5 pt right of its centre, centred on it (Arc 1.171, 2x, 3 Nov 2026).
         let r = view.screenFrame
-        let mouse = NSEvent.mouseLocation
+        let mouse = debugPointer ?? NSEvent.mouseLocation
         var origin: NSPoint
         switch view.placement {
         case .above: origin = NSPoint(x: r.midX - size.width / 2, y: r.midY + 19.75)
