@@ -30,6 +30,7 @@ final class SpaceColumnView: NSView {
         wantsLayer = true
         favorites.onHeightChange = { [weak self] animated in self?.relayout(animated: animated) }
         header.onHiddenChange = { [weak self] in self?.relayout(animated: true) }
+        header.onDragOver = { [weak self] id in self?.favorites.dragOverName(id) }
         list.header = header
         addSubview(list)
         addSubview(favorites)
@@ -160,6 +161,8 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     private var syncQueued = false
     /// The column lays out again when Arc's single-space mode hides or shows the header.
     var onHiddenChange: (() -> Void)?
+    /// A sidebar row is dragged over the name: the closed Favorites card comes back for it (FavoritesEmptyCardDrop).
+    var onDragOver: ((UUID) -> Void)?
 
     init(spaceID: UUID, store: SidebarStore, ui: SidebarUIState, actions: SidebarActions) {
         self.spaceID = spaceID
@@ -337,14 +340,17 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         CraLog.note("space name drop: pinned \(rows.count), collapsed=\(store.isPinnedCollapsed(spaceID) ? 1 : 0)")
     }
 
-    private func dropRows(_ info: NSDraggingInfo) -> [UUID]? {
-        guard let data = info.draggingPasteboard.data(forType: .craSidebarItem),
-              let id = (try? JSONDecoder().decode(SidebarDragItem.self, from: data))?.id else { return nil }
-        return dropRows(for: id)
+    private func draggedID(_ info: NSDraggingInfo) -> UUID? {
+        guard let data = info.draggingPasteboard.data(forType: .craSidebarItem) else { return nil }
+        return (try? JSONDecoder().decode(SidebarDragItem.self, from: data))?.id
     }
 
+    private func dropRows(_ info: NSDraggingInfo) -> [UUID]? { draggedID(info).flatMap(dropRows(for:)) }
+
     private func dropOperation(_ info: NSDraggingInfo) -> NSDragOperation {
-        dropTargeted = dropRows(info) != nil
+        let id = draggedID(info)
+        if let id { onDragOver?(id) }
+        dropTargeted = id.flatMap(dropRows(for:)) != nil
         return dropTargeted ? .move : []
     }
 
@@ -744,6 +750,9 @@ final class FavoritesGridView: NSView {
         let count: Int
         let vertical: Bool
     }
+    /// A drag that these favorites take came over the space's name: the card shows again, closed or not, until the drag
+    /// ends (FavoritesEmptyCardDrop).
+    private var nameDragged = false { didSet { if nameDragged != oldValue { sync() } } }
     /// A sidebar item dragged over the tiles and the slot held open for it (#176).
     private var drop: Drop? { didSet { if drop != oldValue { dropChanged(from: oldValue) } } }
     private struct Drop: Equatable {
@@ -792,7 +801,8 @@ final class FavoritesGridView: NSView {
         syncQueued = false
         var models: [(UUID, FavoriteTileModel)] = []
         var palette: SpacePalette?
-        var dismissed = true
+        var standalone = true
+        var closed = true
         var pins: [Pin] = []
         var protectedMedia: String?
         var playing: [UUID: Playing] = [:]
@@ -814,7 +824,8 @@ final class FavoritesGridView: NSView {
                 }
             }
             favoritesID = space.favoritesContainerID
-            dismissed = store.isStandalone(space: spaceID) || store.isFavoritesEmptyStateDismissed(space.favoritesContainerID)
+            standalone = store.isStandalone(space: spaceID)
+            closed = store.isFavoritesEmptyStateDismissed(space.favoritesContainerID)
             // A favorite split is one tile with a cell per pane (Arc: AppItem.childItems).
             let logoOutline = store.settings.favoriteLogoOutline
             let soundPlaying = ui.soundPlayingTabIDs
@@ -862,7 +873,8 @@ final class FavoritesGridView: NSView {
         }
         self.palette = palette
         let ids = models.map(\.0)
-        let showsCard = ids.isEmpty && !dismissed
+        let showsCard = FavoritesEmptyCardDrop.shows(hasFavorites: !ids.isEmpty, standalone: standalone, closed: closed,
+                                                     draggedOverName: nameDragged)
         // Arc drops the card and moves the list up in one frame, like a first tile coming in.
         let countChanged = ids.count != order.count || showsCard == card.isHidden || pins.count != extensionOrder.count
         showExtensions(pins, palette: palette, protectedMedia: protectedMedia)
@@ -1110,6 +1122,18 @@ final class FavoritesGridView: NSView {
     /// The dragged favorite's session ended: dropped elsewhere, or let go outside the sidebar.
     func favoriteDragEnded() { drop = nil }
 
+    /// The space's name has the row `id` dragged over it. Arc brings its closed card back under the pointer then, so
+    /// a first favorite has somewhere to go: the strip that stands in for the card lies under the name.
+    func dragOverName(_ id: UUID) {
+        if strip.accepts(id) { nameDragged = true }
+    }
+
+    /// A sidebar row's or a favorite's drag session ended, wherever it was let go: every card it brought back closes
+    /// again. The drag source says so for every drag; the name may not hear the end once the drag has left it.
+    static func sidebarDragEnded() {
+        for g in all.allObjects { g.nameDragged = false }
+    }
+
     func spaceFavoriteIDs() -> [UUID] {
         guard let space = store.space(spaceID) else { return [] }
         return store.favoriteTabs(in: space).map(\.id)
@@ -1201,7 +1225,8 @@ final class FavoritesDropStrip: FavoritesDropTarget {
 
 /// Arc's empty Favorites (Arc 1.171, live, 3 Nov, #157): a card where the tiles go, a star badge,
 /// "Drag to add Favorites" and a line on what they are, in the space's own ink. It takes a dragged
-/// tab, and its × (sidebarFavoritesEmptyStateDismissButton) closes it for good. Measured at 2x:
+/// tab, and its × (sidebarFavoritesEmptyStateDismissButton) closes it for good, but for a drag over the space's name
+/// (FavoritesEmptyCardDrop). Measured at 2x:
 /// the fill sits where the first tile would (8 pt in, 12 pt corners) and is 93.5 pt tall; a 1 pt
 /// dashed line (5.5 on, 4.5 off) runs just outside it (in Cra, on its edge: see layout); the header goes 4 pt further down than
 /// under a row of tiles. No hover state; a tab dragged over it makes the line solid, lightens the
@@ -1935,6 +1960,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         grid?.ui.draggingID = nil
         if grid?.ui.listDrop != nil { grid?.ui.listDrop = nil }
         grid?.favoriteDragEnded()
+        FavoritesGridView.sidebarDragEnded()
         guard let grid else { return }
         if TabTearOff.tearsOff(isTab: grid.store.item(itemID)?.isTab == true, incognito: grid.store.isIncognito(item: itemID),
                                dropAccepted: !operation.isEmpty, overAppWindow: SpaceListView.isOverAppWindow(screenPoint)) {
