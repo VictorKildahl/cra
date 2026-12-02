@@ -1,0 +1,28 @@
+# promise: #1091
+# With "Ask Where to Save Each File", the save panel opens in the folder the last download was saved in, as in Chrome
+# and Arc, so downloads for one project land together without browsing back each time; still after a relaunch. Before
+# anything is saved it opens in the profile's download folder. The answer is held (no panel on screen) and given as a
+# panel's would be: saved at a path.
+budget rss=700 stalls50=10
+env CRA_TEST_HOLD_DOWNLOAD_DESTINATION=1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "downloadLocations": {"Default": {"folder": "/Library", "askWhereToSave": true}}}
+cra://open?url=${PAGE}
+wait 2
+cra://open?url=${TRICKLE}/trickle.bin
+expect-log download save panel held: opens in /Library$
+cra://debug?downloadDestination=save&path=/Users/Shared/cra-1091-first.bin
+wait 2
+cra://debug?download=cancel
+wait 2
+# The next one opens where the first was saved.
+cra://open?url=${TRICKLE}/trickle.bin
+expect-log download save panel held: opens in /Users/Shared$
+cra://debug?downloadDestination=cancel
+wait 2
+relaunch
+cra://open?url=${PAGE}
+wait 2
+cra://open?url=${TRICKLE}/trickle.bin
+expect-log download save panel held: opens in /Users/Shared$
+cra://debug?downloadDestination=cancel
+reject-log fault:

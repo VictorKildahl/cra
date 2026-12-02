@@ -212,6 +212,8 @@ struct ProfilesPane: View {
                     guard panel.runModal() == .OK, let url = panel.url else { return }
                     l.folder = url.standardizedFileURL.path == DownloadDestinations.downloadsFolder.standardizedFileURL.path ? nil : url.path
                     l.askWhereToSave = false
+                    // A new folder is where the save panel starts too, as Chrome's does (#1091).
+                    l.lastSaveFolder = nil
                 }
                 store.settings.setDownloadLocation(l, profileID: profileID)
             })

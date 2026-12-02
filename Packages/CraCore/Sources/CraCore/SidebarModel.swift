@@ -917,6 +917,13 @@ public struct AppSettings: Codable, Equatable {
         downloadLocations[DownloadLocation.key(profileID: profileID)] = location == DownloadLocation() ? nil : location
     }
 
+    /// A save panel saved `file` for this profile (#1091): its next panel opens in that folder.
+    public mutating func rememberSave(_ file: URL, profileID: UUID?) {
+        var l = downloadLocation(profileID: profileID)
+        l.lastSaveFolder = file.deletingLastPathComponent().path
+        setDownloadLocation(l, profileID: profileID)
+    }
+
     public init() {}
 
     public static func siteKey(for url: String) -> String? {

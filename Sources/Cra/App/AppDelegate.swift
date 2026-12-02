@@ -3524,8 +3524,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // Opens what normally needs a pointer or a held key, for screenshots.
             if let v = dict["downloads"] { main.sidebarUI.downloadsListOpen = v == "1"; return }
             // downloadDestination=cancel: the downloads CRA_TEST_HOLD_DOWNLOAD_DESTINATION held answered as
-            // a save panel's Cancel is (#491).
-            if dict["downloadDestination"] == "cancel" { DownloadDestinations.debugCancelHeld(); return }
+            // a save panel's Cancel is (#491); =save&path=<file>: as a panel that saved there (#1091).
+            if dict["downloadDestination"] == "cancel" { DownloadDestinations.debugAnswerHeld(nil); return }
+            if dict["downloadDestination"] == "save", let path = dict["path"] {
+                DownloadDestinations.debugAnswerHeld(URL(fileURLWithPath: path)); return
+            }
             // What a running download's menu does (pause, resume, cancel), to the newest one in
             // progress; `downloadState` logs how the rows read (#272).
             if let v = dict["download"] {

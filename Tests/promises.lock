@@ -2336,6 +2336,10 @@
 #1070  Tests/Scenarios/floating-sidebar-click-behind-setting.scenario  d79d043886e1
 #1070  Tests/Scenarios/floating-sidebar-click-behind.scenario  bd47f71d22a6
 #1071  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::xStaysInCraUnlessALinkFromAnotherSiteGoesToItsApp  8b50825047ff
+#1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aFileWithoutALastFolderSavesAsBefore  e7a59359d0f1
+#1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aRemovedLastFolderFallsBackToTheProfilesFolder  a0810c7bed71
+#1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::theSavePanelOpensWhereTheLastFileWasSaved  687a681a68c5
+#1091  Tests/Scenarios/download-save-panel-last-folder.scenario  df5ce2011528
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

@@ -13,23 +13,23 @@ enum DownloadDestinations {
         self.store = store
         CraCEFRuntime.setDownloadDestinationHandler { profilePath, name, completion in
             MainActor.assumeIsolated {
-                // A test copy can hold the answer, as a download that never gets a file name (#491).
-                if holdsAnswers { held.append { completion(nil) }; return }
                 destination(profilePath: profilePath, suggestedName: name) { completion($0?.path) }
             }
         }
     }
 
     /// CRA_TEST_HOLD_DOWNLOAD_DESTINATION=1: Chromium's question where a download goes waits
-    /// until `cra://debug?downloadDestination=cancel` answers it, with no window on screen.
+    /// until `cra://debug?downloadDestination=cancel` (or `=save&path=`) answers it, with no window
+    /// on screen: a download that never gets a file name (#491), or a save panel's answer (#1091).
     private static let holdsAnswers = ProcessInfo.processInfo.environment["CRA_TEST_HOLD_DOWNLOAD_DESTINATION"] == "1"
-    private static var held: [() -> Void] = []
+    private static var held: [@MainActor (URL?) -> Void] = []
 
-    /// For `cra://debug?downloadDestination=cancel`: the held questions answered as Cancel is.
-    static func debugCancelHeld() {
+    /// For `cra://debug?downloadDestination=cancel`: the held questions answered as Cancel is;
+    /// `=save&path=<file>`: as a save panel that saved there.
+    static func debugAnswerHeld(_ file: URL?) {
         let answers = held
         held.removeAll()
-        answers.forEach { $0() }
+        answers.forEach { $0(file) }
     }
 
     static var downloadsFolder: URL { FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0] }
@@ -58,17 +58,32 @@ enum DownloadDestinations {
         let id = profileID(profilePath: profilePath)
         let folder = folder(profileID: id)
         guard location(profileID: id).askWhereToSave else {
+            if holdsAnswers { held.append { _ in completion(nil) }; return }
             prepare(DownloadFileName.unique(suggestedName, in: folder) { FileManager.default.fileExists(atPath: $0) }, replacing: false, completion: completion)
+            return
+        }
+        // Chrome and Arc open the panel where the last download was saved (#1091).
+        let start = location(profileID: id).savePanelFolder(downloads: downloadsFolder) { path in
+            var dir: ObjCBool = false
+            return FileManager.default.fileExists(atPath: path, isDirectory: &dir) && dir.boolValue
+        }
+        let answer: @MainActor (URL?) -> Void = { file in
+            if let file { store?.settings.rememberSave(file, profileID: id) }
+            prepare(file, replacing: replaceExisting, completion: completion)
+        }
+        if holdsAnswers {
+            CraLog.note("download save panel held: opens in \(start.path)")
+            held.append(answer)
             return
         }
         asks.append { done in
             let panel = NSSavePanel()
-            panel.directoryURL = folder
+            panel.directoryURL = start
             panel.nameFieldStringValue = DownloadFileName.sanitized(suggestedName)
             panel.canCreateDirectories = true
             let finish: (NSApplication.ModalResponse) -> Void = { response in
                 MainActor.assumeIsolated {
-                    prepare(response == .OK ? panel.url : nil, replacing: replaceExisting, completion: completion)
+                    answer(response == .OK ? panel.url : nil)
                     // The sheet is still attached while its handler runs: the next one next turn.
                     DispatchQueue.main.async { done() }
                 }
