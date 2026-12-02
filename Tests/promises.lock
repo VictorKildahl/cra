@@ -2393,8 +2393,10 @@
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aRemovedLastFolderFallsBackToTheProfilesFolder  a0810c7bed71
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::theSavePanelOpensWhereTheLastFileWasSaved  687a681a68c5
 #1091  Tests/Scenarios/download-save-panel-last-folder.scenario  df5ce2011528
-#1094  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::revealCurrentTabKeepsItUntilThePointerHasBeenOverIt  32c1f09ad85d
-#1094  Tests/Scenarios/reveal-tab-hidden-sidebar.scenario  a3a532ba8641
+#1094  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::aSecondRevealCurrentTabSlidesItBack  0f0aba118051
+#1094  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::escOrAClickOutsideSlidesARevealBack  d7ca0ad2d8f8
+#1094  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::revealCurrentTabHoldsItThreeSeconds  1a26f50da9f8
+#1094  Tests/Scenarios/reveal-tab-hidden-sidebar.scenario  5bb9af24b908
 #1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::aDragHidesTheCloseAndTintsTheCardsEdge  90a6ce9011e1
 #1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::aDragOverTheNameBringsTheClosedCardBack  2ad9809109d5
 #1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::onlyATabOrASplitBringsTheClosedCardBack  7520fcd78278

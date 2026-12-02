@@ -3892,10 +3892,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                                               siteControlsOpen: self?.siteControlCenter.isShown == true, addressOpen: addressOpen,
                                               popupAnchor: ExtensionPopupWindow.shownAnchor, panelFrame: f?.panelWindow?.frame,
                                               popupAwaitedUntil: self?.floatingSidebarPopupHold,
-                                              revealedByKey: FloatingSidebarKeepOut.revealHolds(self?.floatingRevealedByKey == true,
-                                                                                                pointer: NSEvent.mouseLocation,
+                                              revealedByKey: FloatingSidebarKeepOut.revealHolds(since: self?.floatingRevealedAt, now: Date(),
+                                                                                                pointer: f?.pointer ?? NSEvent.mouseLocation,
                                                                                                 panelFrame: f?.panelWindow?.frame))
-            if keep.revealedByKey == false { self?.floatingRevealedByKey = false }
+            if keep.revealedByKey == false { self?.floatingRevealedAt = nil }
             if keep.popupArrived { self?.floatingSidebarPopupHold = nil }
             // And while a swipe is bringing the Library in under it.
             // And while ⌘E's Site Control Center is on its way, until it opens from the sidebar (#995).
@@ -3905,6 +3905,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         f.didAttachPanel = { [weak self] in
             // Keep the find bar above the floating sidebar.
             self?.raiseOverlayPanels()
+        }
+        f.didHide = { [weak self] in
+            self?.floatingOpenedByKey = false
+            self?.floatingRevealedAt = nil
         }
         f.install()
         floatingSidebar = f
@@ -5165,8 +5169,29 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// ⌘E slid the hidden sidebar out and the Site Control Center opens from it once it is there (#995).
     private var siteControlsComing = false
 
-    /// ⌃Space slid the hidden sidebar out and the pointer hasn't been over it since (#1094).
-    private var floatingRevealedByKey = false
+    /// When ⌃Space slid the hidden sidebar out, while that reveal still holds it (#1094).
+    private var floatingRevealedAt: Date?
+    /// ⌃Space slid the hidden sidebar out and it hasn't gone back since: Esc or a click outside it sends it back (#1094).
+    private var floatingOpenedByKey = false
+
+    /// Esc, or a press in this window (outside the floating sidebar, which has its own panel), while a ⌃Space
+    /// reveal is out: the sidebar slides back, as in Arc 1.175 (#1094). True when it took the event (Esc only;
+    /// the press still goes where it was aimed).
+    func endKeyRevealIfAsked(by event: NSEvent) -> Bool {
+        guard floatingOpenedByKey, !sidebarVisible, let floating = floatingSidebar, floating.isShown else { return false }
+        let end: FloatingSidebarKeepOut.RevealEnd
+        switch event.type {
+        case .keyDown where event.keyCode == 53
+            && event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty: end = .escape
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            end = .click(event.window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation)
+        default: return false
+        }
+        guard FloatingSidebarKeepOut.revealEnds(by: end, openedByKey: true, panelFrame: floating.panelWindow?.frame) else { return false }
+        CraLog.note("floating sidebar reveal ended: \(end == .escape ? "Esc" : "click outside")")
+        floating.hide(animated: true)
+        return end == .escape
+    }
 
     private func openExtensions(_ press: ExtensionPicker.Press, isPickerKey: @escaping (NSEvent) -> Bool) {
         switch press {
@@ -5697,16 +5722,28 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// Arc's Reveal Tab in Sidebar / Reveal Current Tab (⌃Space): the sidebar comes out with the
     /// open tab's folders and pinned section open, and scrolls to it. A hidden sidebar slides out over the
-    /// page as at the window's edge, without docking, and stays out until the pointer has been over it, as
-    /// in Arc 1.175 (#1094; it used to dock, and the page reflowed).
+    /// page as at the window's edge, without docking, holds about 3 s with the pointer elsewhere, and a
+    /// second ⌃Space slides it back, as in Arc 1.175 (#1094; it used to dock, and the page reflowed).
     func revealSelectedTab() {
         guard let id = selectedTabID else { return }
+        if !sidebarVisible, let floating = floatingSidebar, floating.isShown,
+           FloatingSidebarKeepOut.revealPressSlidesBack(revealOut: floatingOpenedByKey) {
+            floating.hide(animated: true)
+            return
+        }
         store.revealInSidebar(store.splitContaining(id)?.id ?? id)
         if sidebarUI.libraryPage != nil { closeLibrary() }
         if !sidebarVisible {
             if let floating = floatingSidebar {
-                floatingRevealedByKey = true
+                let at = Date()
+                floatingRevealedAt = at
+                floatingOpenedByKey = true
                 floating.show(why: "Reveal Current Tab")
+                // When the hold runs out, the pointer decides, still or not (#1094).
+                DispatchQueue.main.asyncAfter(deadline: .now() + FloatingSidebarKeepOut.revealHold + 0.05) { [weak self, weak floating] in
+                    guard self?.floatingRevealedAt == at else { return }
+                    floating?.lookAtPointer()
+                }
             } else {
                 toggleSidebar()
             }
@@ -7221,6 +7258,9 @@ final class CraWindow: NSWindow {
         // sees it, and the page would make it Escape before the menu's Stop Loading.
         if event.type == .keyDown, AgentPill.isTakeOverKey(event),
            (windowController as? MainWindowController)?.takeOverFromAgent() == true { return }
+        // Esc or a click outside a sidebar ⌃Space slid out sends it back (#1094); a click goes on to what it hit.
+        if [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
+           (windowController as? MainWindowController)?.endKeyRevealIfAsked(by: event) == true { return }
         if event.type == .leftMouseDown, WindowDragRegion.allows(event, in: self),
            let content = contentView, event.locationInWindow.y >= content.bounds.height - titleStripHeight,
            isTitleStrip(content.hitTest(content.convert(event.locationInWindow, from: nil))) {

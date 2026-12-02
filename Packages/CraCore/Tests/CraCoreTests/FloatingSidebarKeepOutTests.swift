@@ -92,15 +92,38 @@ import Testing
         #expect(!FloatingSidebarKeepOut(addressOpen: false, panelFrame: panel).staysOut(now: now))
     }
 
-    /// Arc 1.175 (measured 2 Dec 2026): Reveal Current Tab (⌃Space) with the sidebar hidden slides the floating
-    /// sidebar out over the page, and it stays out with the pointer elsewhere (4 s, a second ⌃Space, Esc) until
-    /// the pointer has been over it (#1094).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1094")) func revealCurrentTabKeepsItUntilThePointerHasBeenOverIt() {
+    /// Arc 1.175 (measured 2 Dec 2026 with real keys, the pointer over the page): Reveal Current Tab (⌃Space)
+    /// with the sidebar hidden slides the floating sidebar out over the page and holds it about 3 s with the
+    /// pointer elsewhere (out at 2.48 s, gone at 3.29 s); with the pointer over it, the pointer decides (#1094).
+    /// 0.1.62 held it until the pointer had been over it, from a measurement whose keys never reached Arc.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1094")) func revealCurrentTabHoldsItThreeSeconds() {
         #expect(FloatingSidebarKeepOut(revealedByKey: true).staysOut(now: Date()))
         #expect(!FloatingSidebarKeepOut(revealedByKey: false).staysOut(now: Date()))
         let panel = CGRect(x: 0, y: 0, width: 260, height: 800)
-        #expect(FloatingSidebarKeepOut.revealHolds(true, pointer: CGPoint(x: 900, y: 400), panelFrame: panel))
-        #expect(!FloatingSidebarKeepOut.revealHolds(true, pointer: CGPoint(x: 100, y: 400), panelFrame: panel))
-        #expect(!FloatingSidebarKeepOut.revealHolds(false, pointer: CGPoint(x: 900, y: 400), panelFrame: panel))
+        let pressed = Date(timeIntervalSinceReferenceDate: 1_000)
+        let away = CGPoint(x: 900, y: 400), over = CGPoint(x: 100, y: 400)
+        #expect(FloatingSidebarKeepOut.revealHolds(since: pressed, now: pressed.addingTimeInterval(2.5), pointer: away, panelFrame: panel))
+        #expect(!FloatingSidebarKeepOut.revealHolds(since: pressed, now: pressed.addingTimeInterval(3.3), pointer: away, panelFrame: panel))
+        #expect(!FloatingSidebarKeepOut.revealHolds(since: pressed, now: pressed.addingTimeInterval(0.5), pointer: over, panelFrame: panel))
+        #expect(!FloatingSidebarKeepOut.revealHolds(since: nil, now: pressed, pointer: away, panelFrame: panel))
+    }
+
+    /// Arc 1.175: ⌃Space toggles the sidebar it slid out. A second press 0.7 s after the first had it gone
+    /// 0.3 s later; a third brought it back, a fourth sent it away again (#1094). 0.1.62 left it out.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1094")) func aSecondRevealCurrentTabSlidesItBack() {
+        #expect(FloatingSidebarKeepOut.revealPressSlidesBack(revealOut: true))
+        #expect(!FloatingSidebarKeepOut.revealPressSlidesBack(revealOut: false))
+    }
+
+    /// Arc 1.175 (the reporter's recording on #1094): a sidebar ⌃Space slid out over the page also goes back on
+    /// Esc, and on a click anywhere outside it; a click in it stays in it. One out at the window's edge keeps to
+    /// the pointer: Esc and clicks in the page leave it alone.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1094")) func escOrAClickOutsideSlidesARevealBack() {
+        let panel = CGRect(x: 0, y: 0, width: 260, height: 800)
+        #expect(FloatingSidebarKeepOut.revealEnds(by: .escape, openedByKey: true, panelFrame: panel))
+        #expect(FloatingSidebarKeepOut.revealEnds(by: .click(CGPoint(x: 700, y: 400)), openedByKey: true, panelFrame: panel))
+        #expect(!FloatingSidebarKeepOut.revealEnds(by: .click(CGPoint(x: 120, y: 400)), openedByKey: true, panelFrame: panel))
+        #expect(!FloatingSidebarKeepOut.revealEnds(by: .escape, openedByKey: false, panelFrame: panel))
+        #expect(!FloatingSidebarKeepOut.revealEnds(by: .click(CGPoint(x: 700, y: 400)), openedByKey: false, panelFrame: panel))
     }
 }
