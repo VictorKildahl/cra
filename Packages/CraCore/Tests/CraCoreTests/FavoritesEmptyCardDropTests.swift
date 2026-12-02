@@ -4,7 +4,7 @@ import Testing
 /// Arc's empty Favorites card, closed with its ×, comes back while a tab that the favorites take is dragged over the
 /// space's name, so the tab can still become the first favorite.
 struct FavoritesEmptyCardDropTests {
-    @Test func aDragOverTheNameBringsTheClosedCardBack() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1095")) func aDragOverTheNameBringsTheClosedCardBack() {
         // Closed with its ×: hidden at rest.
         #expect(!FavoritesEmptyCardDrop.shows(hasFavorites: false, standalone: false, closed: true, draggedOverName: false))
         // Cra kept it hidden under a drag too, and the name refused the drop: there was nowhere to add a favorite.
