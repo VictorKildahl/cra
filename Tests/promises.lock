@@ -2169,7 +2169,7 @@
 #944   Tests/Scenarios/peek-leave-site.scenario  9fbedc33a5bf
 #944   Tests/Scenarios/peek-reopen-from-pointer.scenario  4c3296d6386d
 #944   Tests/Scenarios/peek-swipe-dismiss.scenario  bec41a7ac77f
-#944   Tests/Scenarios/quit-leave-site.scenario  323bc496a28d
+#944   Tests/Scenarios/quit-leave-site.scenario  270d551dd20e
 #944   Tests/Scenarios/rename-selection.scenario  407e8d16962f
 #944   Tests/Scenarios/space-icons-ionicons.scenario  671d1df14535
 #944   Tests/Scenarios/tab-leave-site.scenario  7eceed50cac2
@@ -2392,6 +2392,7 @@
 #1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::theTabsNameFindsItsRows  6f0db2df860c
 #1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::titlesRankAboveSectionsAboveDetails  b49b52eb367f
 #1089  Tests/Scenarios/settings-search.scenario  cf742bcde67c
+#1090  Tests/Scenarios/quit-leave-site-stay-engine.scenario  3f8b8615c4d8
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aFileWithoutALastFolderSavesAsBefore  e7a59359d0f1
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aRemovedLastFolderFallsBackToTheProfilesFolder  a0810c7bed71
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::theSavePanelOpensWhereTheLastFileWasSaved  687a681a68c5

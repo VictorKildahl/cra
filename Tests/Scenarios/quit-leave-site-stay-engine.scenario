@@ -1,0 +1,53 @@
+# promise: #1090
+# After a quit that a page's "Leave site?" stopped (Cancel), Cra keeps working as it did before ⌘Q, as Chrome does
+# (zhengziyi0117, #1090). The quit had already let go of the engine before it could still be cancelled: profile
+# preference writes were refused for the rest of the session, the browser-level DevTools pipe was closed for good
+# (extension buttons, unpacked filter lists), and the spare pages were dropped, so the next tab stayed blank ("probe
+# failed: no browser"). Closing the pipe also made Chrome exit without asking (CloseBrowserSoon), which raced the
+# question. Now the quit releases Chrome's pipe keep-alive instead of hanging up, and a cancel restarts what it stopped.
+# A second ⌘Q asks again, as the page still holds its draft; closing the tab lets the scenario's own quit go through.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/dialogs.html?n=draft
+expect-log GET /dialogs.html\?n=draft
+wait 4
+cra://debug?engineState=before
+expect-log engine state before: prefs=1
+expect-log engine state before: pipe=ok
+cra://debug?cdp=Runtime.evaluate&params={"expression":"guard()","userGesture":true}
+expect-log "value":"guarded"
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":700,"y":650,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":700,"y":650,"button":"left","clickCount":1}
+wait 1
+cra://debug?quit=menu
+wait 3
+cra://debug?pageDialogs=quitting
+expect-log page dialog quitting: alert .*text=Leave site\?.*buttons=Cancel\|Leave
+cra://debug?pageDialogs=stay&press=Cancel
+expect-log page dialogs stay: pressed Cancel
+expect-log quit: cancelled by a page
+wait 2
+cra://debug?engineState=after-stay
+expect-log engine state after-stay: prefs=1
+expect-log engine state after-stay: pipe=ok
+cra://open?url=${PAGE}?n=fresh
+expect-log GET /page.html\?n=fresh
+wait 2
+cra://debug?selectTab=dialogs.html
+wait 1
+# A second ⌘Q asks again: the page still holds its draft, as Chrome and Arc ask each time (#1090). Before #1090 it
+# went through without asking, as the first quit's hang-up of the DevTools pipe had told Chrome to ignore the pages.
+cra://debug?quit=menu
+wait 3
+cra://debug?pageDialogs=again
+expect-log page dialog again: alert .*text=Leave site\?.*buttons=Cancel\|Leave
+cra://debug?pageDialogs=stay-again&press=Cancel
+expect-log page dialogs stay-again: pressed Cancel
+wait 2
+# A tab closes without asking (Arc), so the scenario's own quit at the end goes through.
+cra://action/closeTab
+wait 2
+reject-log probe failed: no browser
+reject-log Cra quits
+reject-log fault:

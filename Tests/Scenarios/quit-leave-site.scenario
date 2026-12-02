@@ -2,8 +2,8 @@
 # Quitting with a page that wants to keep the user (unsaved work, after a click in it) asks "Leave site?" for it,
 # as Chrome's ⌘Q does (its BrowserCloseManager, which Cra's quit runs), and Arc 1.174 has its own question for it
 # (ADK's confirmBeforeUnloadForTermination). Cancel stops the quit: Cra keeps running, the page as it was, and the
-# next ⌘Q asks "Quit Cra?" again where that's on (ChromiumQuitCancel, #426). The page has to be used again before
-# it can ask again, so the quit at the end goes through without a question.
+# next ⌘Q asks "Quit Cra?" again where that's on (ChromiumQuitCancel, #426). Each ⌘Q asks "Leave site?" again while
+# the page holds its draft (#1090); closing the tab lets the scenario's own quit at the end go through.
 budget rss=900 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
@@ -27,5 +27,17 @@ cra://debug?pageDialogs=stayed
 expect-log page dialogs stayed: n=0
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'draft '+window.marker"}
 expect-log "value":"draft kept"
+# A second ⌘Q asks again: the page still holds its draft, as Chrome and Arc ask each time (#1090). Before #1090 it
+# went through without asking, as the first quit's hang-up of the DevTools pipe had told Chrome to ignore the pages.
+cra://debug?quit=menu
+wait 3
+cra://debug?pageDialogs=again
+expect-log page dialog again: alert .*text=Leave site\?.*buttons=Cancel\|Leave
+cra://debug?pageDialogs=stay-again&press=Cancel
+expect-log page dialogs stay-again: pressed Cancel
+wait 2
+# A tab closes without asking (Arc), so the scenario's own quit at the end goes through.
+cra://action/closeTab
+wait 2
 reject-log Cra quits
 reject-log fault:

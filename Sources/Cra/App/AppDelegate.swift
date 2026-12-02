@@ -920,6 +920,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func quitWasCancelled() {
         CraLog.note("quit: cancelled by a page")
         quitRequests.cancelled()
+        // The quit dropped the engine's spare pages: the next tab would take one with no page (#1090). New ones
+        // are made as tabs open.
+        SparePages.shared.dropAll()
     }
     /// ⌘Q put Cra in the menu bar, and no browser window has been opened since.
     private(set) var inMenuBar = false
@@ -4417,6 +4420,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if dict["pageSession"] == "disconnect" {
                 main.currentBrowser?.disconnectDevToolsHost { answer in
                     CraLog.note("Cra page session disconnected: Page.enable on the old host → \(answer)")
+                }
+                return
+            }
+            // engineState=<label>: whether the engine works as it did before a quit was asked (#1090): "engine state
+            // <label>: prefs=<1|0>" for a profile preference write (Default's profile.name, written back as it is), then
+            // "engine state <label>: pipe=<ok|error|none>" once a browser-level DevTools call over the pipe answers.
+            if let label = dict["engineState"] {
+                let name = CraCEFRuntime.preference("profile.name", forProfile: nil)
+                let prefs = name.map { CraCEFRuntime.setPreference("profile.name", json: $0, forProfile: nil) } ?? false
+                CraLog.note("engine state \(label): prefs=\(prefs ? 1 : 0)")
+                guard CraCEFRuntime.hasBrowserDevTools() else { CraLog.note("engine state \(label): pipe=none"); return }
+                CraCEFRuntime.sendBrowserDevToolsMethod("Browser.getVersion", params: "{}") { result, _ in
+                    CraLog.note("engine state \(label): pipe=\(result != nil ? "ok" : "error")")
                 }
                 return
             }

@@ -67,6 +67,7 @@
 #include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/printing/print_view_manager_common.h"
+#include "chrome/browser/devtools/chrome_devtools_manager_delegate.h"
 #include "chrome/browser/devtools/devtools_toggle_action.h"
 #include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/cra_engine_hooks.h"
@@ -1668,7 +1669,11 @@ bool IsHost(BrowserWindowInterface* browser) {
 // window id keeps working (GitHub #578). A popup one (windows.create type popup) stays Chrome's window, as in Arc.
 class StrayWindows : public BrowserCollectionObserver, public TabStripModelObserver {
  public:
-  void Start() { observation_.Observe(GlobalBrowserCollection::GetInstance()); }
+  void Start() {
+    if (!observation_.IsObserving()) {
+      observation_.Observe(GlobalBrowserCollection::GetInstance());
+    }
+  }
   void Stop() { observation_.Reset(); }
 
   void OnBrowserCreated(BrowserWindowInterface* browser) override {
@@ -4450,11 +4455,10 @@ class RendererReuseOnExit : public content::RenderProcessHostObserver {
   cra::DetachHostWindows();
   delete g_keep_alive;
   g_keep_alive = nullptr;
-  // Chrome keeps running while a --remote-debugging-pipe client is attached: hang up.
-  if (g_cdp_write_fd >= 0) {
-    close(g_cdp_write_fd);
-    g_cdp_write_fd = -1;
-  }
+  // Chrome keeps running while a --remote-debugging-pipe client is attached: let it go. Not by hanging up: the
+  // pipe can't be opened again if a page's "Leave site?" stops the quit, and a hang-up makes Chrome exit without
+  // asking the pages (CloseBrowserSoon), racing the question (#1090).
+  ChromeDevToolsManagerDelegate::AllowBrowserToClose();
   // What Chrome's AppController does for Cmd-Q. (chrome::AttemptExit would send -terminate: back here.)
   chrome::CloseAllBrowsersAndQuit();
 }
@@ -5206,10 +5210,17 @@ void DropFirstResponderAfterResigningException() {
   [CraCEFRuntime closeAllBrowsersAndQuit];
 }
 
+// A page's "Leave site?" stopped the quit: Cra keeps working as before ⌘Q (#1090). The spares the quit dropped
+// are the app's to make again (SparePages); the hidden windows go back under Cra's as their pages show.
 - (void)cancelTerminate:(id)sender {
+  bool stopped = g_quitting;
   g_quitting = false;
   if (!g_keep_alive) {
     g_keep_alive = new ScopedKeepAlive(KeepAliveOrigin::APP_CONTROLLER, KeepAliveRestartOption::DISABLED);
+  }
+  if (stopped) {
+    Strays().Start();
+    cra::ResumeProfilePrefs();
   }
 }
 
