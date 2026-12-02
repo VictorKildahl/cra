@@ -1104,7 +1104,7 @@
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::laterLinksGoAfterTheOnesTheSourceOpenedBefore  7589c3bf1124
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::outsideTodayThereIsNoSlot  a0bd1c2da8e9
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::theSettingIsOffByDefault  e20d26a93b83
-#532   Tests/BrowserManagerLifecycleTests.swift::backgroundTabsBelowCurrentCase  178f219ac0cd
+#532   Tests/BrowserManagerLifecycleTests.swift::backgroundTabsBelowCurrentCase  83ed42a1c9bd
 #532   Tests/Scenarios/background-tabs-below-current.scenario  870f24656b87
 #533   Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::covered  5dce52db57cb
 #533   Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::pageHostWindowInFrontIsTheWindowsOwn  28fe34a47445
@@ -2415,6 +2415,8 @@
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::controlJMovesDownAndControlKMovesUp  02df47533b68
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::otherKeysAndModifiersAreLeftToTheField  53bbf6a41904
 #1102  Tests/Scenarios/command-bar-ctrl-j-k.scenario  187d79b061dd
+#1106  Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aForegroundPopupTabGoesBelowItsSource  88076a1bc85e
+#1106  Tests/Scenarios/popup-tab-below-source.scenario  5a6a40b31c9d
 #1107  Tests/FloatingSidebarTests.swift::windowButtonGroup  5e6daf09d8e2
 #1111  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::aPaneInFullScreenTakesTheWholeArea  d573af066b40
 #1111  Tests/Scenarios/split-page-fullscreen.scenario  6f1fc968de88
