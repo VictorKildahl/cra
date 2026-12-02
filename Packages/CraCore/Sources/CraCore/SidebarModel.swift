@@ -1028,6 +1028,9 @@ public struct WindowSession: Codable, Equatable, Identifiable {
 public struct WindowPrefs: Codable, Equatable {
     public var sidebarWidth: Double = 328
     public var expandedFolders: Set<UUID> = []
+    /// Tidy Tabs groups a person closed on Open folders on cards (TabGroupCards, #1093): such a group is open until
+    /// closed, where a folder is closed until opened.
+    public var collapsedTabGroups: Set<UUID> = []
     public var collapsedPinnedSpaces: Set<UUID> = []
     /// Arc's topAppsEmptyStateDismissedForProfiles: favorites containers whose empty-state card
     /// ("Drag to add Favorites") was closed with its ×. It stays closed.
@@ -1266,6 +1269,7 @@ extension WindowPrefs {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sidebarWidth = try c.decodeIfPresent(Double.self, forKey: .sidebarWidth) ?? 328
         expandedFolders = try c.decodeIfPresent(Set<UUID>.self, forKey: .expandedFolders) ?? []
+        collapsedTabGroups = try c.decodeIfPresent(Set<UUID>.self, forKey: .collapsedTabGroups) ?? []
         collapsedPinnedSpaces = try c.decodeIfPresent(Set<UUID>.self, forKey: .collapsedPinnedSpaces) ?? []
         favoritesEmptyStateDismissed = try c.decodeIfPresent(Set<UUID>.self, forKey: .favoritesEmptyStateDismissed) ?? []
         searchSuggestionsNoticeDismissed = try c.decodeIfPresent(Bool.self, forKey: .searchSuggestionsNoticeDismissed) ?? false

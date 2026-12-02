@@ -151,6 +151,17 @@ struct ModelFixtureTests {
         #expect(legacy == legacyRecorded)
     }
 
+    /// A Tidy Tabs group closed on Open folders on cards stays closed after a relaunch (TabGroupCards, #1093). Files from
+    /// before it close none, so every group is open, as it always was.
+    @Test func closedTabGroupsLoadAsRecorded() throws {
+        let (loaded, recorded) = try Self.load("windows.json", as: WindowPrefs.self)
+        let group = UUID(uuidString: "D0000000-0000-0000-0000-00000000000A")!
+        #expect(loaded.collapsedTabGroups == [group] && recorded.collapsedTabGroups == [group])
+        let saved = try #require(JSONSerialization.jsonObject(with: Self.data("recorded", "windows.json")) as? [String: Any])
+        #expect(saved["collapsedTabGroups"] as? [String] == [group.uuidString])
+        #expect(try Self.load("windows-legacy.json", as: WindowPrefs.self).loaded.collapsedTabGroups.isEmpty)
+    }
+
     /// A window quit in macOS full screen opens in full screen again. Files from before #426
     /// have no `fullScreen` and open windowed, as they always did.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/426"))
