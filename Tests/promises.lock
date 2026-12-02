@@ -2370,6 +2370,8 @@
 #1081  Tests/Scenarios/floating-sidebar-behind-stays-behind.scenario  cb651e2a9683
 #1082  Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::nextSpaceOnTheLastSpaceWrapsToTheFirst  faeb79227308
 #1082  Tests/Scenarios/next-space-wraps.scenario  cec070ade4d9
+#1083  Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::aPhasedLineWheelPagesLikeAWheel  4c8eada006e0
+#1083  Tests/PolicyTests.swift::sidebarPenPan  2f0364290cce
 #1084  Packages/CraCore/Tests/CraCoreTests/SidebarRowAccessibilityTests.swift::aFolderOffersTheActionThatTurnsIt  fcdf27b9d1c5
 #1084  Tests/Scenarios/sidebar-row-accessibility.scenario  15b996b77a3a
 #1085  Packages/CraCore/Tests/CraCoreTests/SidebarRowAccessibilityTests.swift::theOpenTabsRowIsSelected  46a1299e3e6b

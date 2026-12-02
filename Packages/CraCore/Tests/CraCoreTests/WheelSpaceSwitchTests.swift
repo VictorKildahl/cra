@@ -171,4 +171,23 @@ struct WheelSpaceSwitchTests {
         #expect(lines(precise: false, dx: 0, dy: -2) == nil)
         #expect(lines(precise: false, dx: 0, dy: -2, shift: true) == -2)
     }
+
+    /// A Wacom pen's Pan/Scroll button dragged sideways over the sidebar sends line-unit wheel events that carry a
+    /// gesture phase. Up to 0.1.59 they paged spaces like any sideways wheel (Arc switches on them too); 0.1.60 handed
+    /// every phased event to the trackpad's swipe (#746), which only follows pixel deltas, so the pen did nothing (#1083).
+    /// Only a precise phased event is the swipe's; a phased line event pages like a wheel again.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1083"))
+    func aPhasedLineWheelPagesLikeAWheel() {
+        func lines(precise: Bool, phased: Bool, dx: CGFloat, dy: CGFloat = 0, lineDX: CGFloat = 0) -> CGFloat? {
+            WheelSpaceSwitch.sidebarLines(precise: precise, phased: phased, scrollingDX: dx, scrollingDY: dy,
+                                          lineDX: lineDX, shift: false)
+        }
+        #expect(lines(precise: false, phased: true, dx: -3) == -3, "the pen's sideways drag pages")
+        #expect(lines(precise: false, phased: true, dx: 2) == 2)
+        #expect(lines(precise: false, phased: true, dx: 0, dy: -3) == nil, "the pen's vertical drag scrolls the list")
+        #expect(lines(precise: true, phased: true, dx: -5, lineDX: -0.5) == nil, "a trackpad swipe stays the swipe's")
+        var wheel = WheelSpaceSwitch()
+        #expect(wheel.step(dx: lines(precise: false, phased: true, dx: -3) ?? 0, inverted: false, at: 1) == 1,
+                "one pen drag of three lines switches a space")
+    }
 }
