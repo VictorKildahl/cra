@@ -80,9 +80,6 @@ public struct MobileTabsDocument: Codable, Equatable {
     public var selected: UUID?
     /// Newest first.
     public var archived: [MobileTab]
-    /// Incognito tabs opened in the background and not looked at yet (#572). Never written down,
-    /// like the incognito tabs themselves.
-    public private(set) var unseenIncognito: Set<UUID> = []
 
     public init(tabs: [MobileTab] = [], selected: UUID? = nil, archived: [MobileTab] = []) {
         self.tabs = tabs
@@ -115,11 +112,9 @@ public struct MobileTabsDocument: Codable, Equatable {
         tabs.append(tab)
     }
 
-    /// "Open in Background Tab" (#572): `tab` at the end of the row, not shown. An incognito one
-    /// waits unseen for as long as the private session goes on (`closeIncognitoTabsLeftBehind`).
+    /// "Open in Background Tab" (#572): `tab` at the end of the row, not shown, private or not.
     public mutating func addInBackground(_ tab: MobileTab) {
         tabs.append(tab)
-        if tab.isIncognito { unseenIncognito.insert(tab.id) }
     }
 
     /// Shows a tab, picked, and restarts its archive clock: it leads the tab button's stack, and
@@ -137,7 +132,6 @@ public struct MobileTabsDocument: Codable, Equatable {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
         tabs[index].lastActive = now
         selected = id
-        unseenIncognito.remove(id)
     }
 
     /// The tab on screen, left for one being picked, comes right after it in the tab button's
@@ -179,7 +173,6 @@ public struct MobileTabsDocument: Codable, Equatable {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
         let left = showingLeft && selected == id ? rowTab(beside: -1)?.id : nil
         tabs.remove(at: index)
-        unseenIncognito.remove(id)
         guard selected == id else { return }
         if let opener, tabs.contains(where: { $0.id == opener }) {
             selected = opener
@@ -230,29 +223,25 @@ extension MobileTabsDocument {
         archived.removeAll { ids.contains($0.id) }
     }
 
-    /// Incognito tabs live only while they are on screen: Arc Search keeps them out of the tab
-    /// row, so one that is left has no way back and closes. One opened in the background and not
-    /// looked at yet waits while the private session goes on (an incognito tab is on screen), and
-    /// closes with it (#572). Returns the tabs that closed.
-    @discardableResult
-    public mutating func closeIncognitoTabsLeftBehind(keeping liveOpeners: Set<UUID> = []) -> [UUID] {
-        let privateSession = selectedTab?.isIncognito == true
-        let left = tabs.filter {
-            $0.isIncognito && $0.id != selected && !liveOpeners.contains($0.id)
-                && !(privateSession && unseenIncognito.contains($0.id))
-        }.map(\.id)
-        tabs.removeAll { left.contains($0.id) }
-        unseenIncognito.subtract(left)
-        return left
+    /// The tab row's tabs, which the tab switcher shows: every open tab, incognito ones too, as in
+    /// Arc Search (#572). An incognito tab stays open until it is closed, and only while the app
+    /// runs: it is never written down (`forDisk`), so quitting the app or restarting the phone
+    /// closes it.
+    public var rowTabs: [MobileTab] { tabs }
+
+    /// The phone's tabs normal search suggests, open and closed, the most recently used first:
+    /// never an incognito one, which the row shows but nothing outside private browsing may.
+    public var suggestedTabs: [MobileTab] {
+        (tabs + archived).filter { !$0.isIncognito }.sorted { $0.lastActive > $1.lastActive }
     }
 
-    /// The tab row's tabs: every open tab that is not incognito.
-    public var rowTabs: [MobileTab] { tabs.filter { !$0.isIncognito } }
-
-    /// What the tab switcher shows: the row, and while a private page is on screen, the private
-    /// tabs waiting unseen after it, the only way to reach them (#572).
-    public var switcherTabs: [MobileTab] {
-        tabs.filter { !$0.isIncognito || ($0.id != selected && unseenIncognito.contains($0.id) && selectedTab?.isIncognito == true) }
+    /// What `tabs.json` keeps: incognito tabs are never written down, so they close when the app is
+    /// quit or the phone restarts. With the tab on screen one of them, the newest tab left is.
+    public var forDisk: MobileTabsDocument {
+        var saved = self
+        saved.tabs.removeAll(where: \.isIncognito)
+        if let selected = saved.selected, !saved.tabs.contains(where: { $0.id == selected }) { saved.selected = saved.tabs.last?.id }
+        return saved
     }
 
     /// Where a flick up on the tab button goes (#537): the tab in front in the button, to the
@@ -290,7 +279,7 @@ extension MobileTabsDocument {
     /// the bar) focuses its own card, as does the first. With no page on screen the newest card
     /// is focused.
     public var switcherFocus: MobileTab? {
-        let cards = switcherTabs
+        let cards = rowTabs
         guard let selected, let index = cards.firstIndex(where: { $0.id == selected }) else { return cards.last }
         return cards[index == cards.count - 1 ? max(0, index - 1) : index]
     }

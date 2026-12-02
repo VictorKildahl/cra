@@ -202,8 +202,19 @@ final class PageUnderBarTests: BrowserTestCase {
         keep("incognito tab row")
     }
 
-    /// A white page, then an incognito tab with another white page, in a light app.
-    private func openIncognitoTab() {
+    /// An incognito page's taller band moves its top down, not its bottom: its sticky bottom sits on
+    /// the bar's top, as on any page, rather than 22 points lower, behind the bar.
+    func testAnIncognitoPagesStickyFooterSitsOnTheBarsTop() {
+        openIncognitoTab(Self.stickyPage("Secret"))
+        let footer = app.webViews.buttons["Footer"]
+        XCTAssertTrue(footer.waitForExistence(timeout: 10))
+        XCTAssertEqual(footer.frame.maxY, barTop, accuracy: 4,
+                       "the private page's sticky footer sits on the bar's top: \(footer.frame) vs \(barTop)")
+        keep("incognito sticky footer")
+    }
+
+    /// A white page, then an incognito tab with `page`, another white one unless given, in a light app.
+    private func openIncognitoTab(_ page: String = colouredPage("Secret", "white")) {
         launch(["-CraOpenURL", Self.colouredPage("First", "white"), "-CraSearch", "NO", "-CraAppearance", "light"])
         waitForPage("First")
         app.buttons["bar-search"].tap()
@@ -211,7 +222,7 @@ final class PageUnderBarTests: BrowserTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         app.buttons["search-incognito"].tap()
         waitForValue("On", of: app.buttons["search-incognito"])
-        field.typeText(Self.colouredPage("Secret", "white") + "\n")
+        field.typeText(page + "\n")
         waitForPage("Secret")
         sleep(1)
     }

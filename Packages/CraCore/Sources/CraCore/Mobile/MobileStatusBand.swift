@@ -6,8 +6,26 @@ import Foundation
 public enum MobileStatusBand {
     /// The band's colour, as hex: the page's theme-color, else the colour WebKit paints past the
     /// page's edges (its underPageBackgroundColor, the page's own background). nil: no band.
-    public static func fill(themeColor: String?, underPage: String?) -> String? {
-        themeColor ?? underPage
+    /// An incognito tab's band is the incognito bar's dark, whatever the page, with "Incognito" in it.
+    public static func fill(themeColor: String?, underPage: String?, incognito: Bool = false) -> String? {
+        incognito ? incognitoFill : themeColor ?? underPage
+    }
+
+    /// The incognito bar's near-black (`Palette.incognitoBar`).
+    public static let incognitoFill = "#0E0D0F"
+
+    /// The word in an incognito tab's band.
+    public static let incognitoLabel = "Incognito"
+
+    /// How much taller than the status bar an incognito tab's band is: room under the safe area for
+    /// its word. The page starts below it.
+    public static let incognitoExtra: CGFloat = 22
+    /// How far above the band's bottom the word's middle sits: the strip's middle, a little high.
+    public static let incognitoLabelRise: CGFloat = incognitoExtra / 2 + 2
+
+    /// The band's height over a page, the page's top: the status bar's, and an incognito tab's word under it.
+    public static func height(safeTop: CGFloat, incognito: Bool) -> CGFloat {
+        safeTop + (incognito ? incognitoExtra : 0)
     }
 
     /// The band a tab brings to the tab row or a swipe, as hex: its page's own `fill` once that

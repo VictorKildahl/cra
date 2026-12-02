@@ -17,6 +17,9 @@ final class TabStackFlight: NSObject {
         let to: MobileTabStackFlight.Pose
         let dim: (from: CGFloat, to: CGFloat)
         var delay: TimeInterval = 0
+        /// How blurred it is at each end: a private tab's card is in the button, and in the row unless it is the page
+        /// the row opened from (`TabCardView.crossfades`); a page is not.
+        var frost: (from: CGFloat, to: CGFloat) = (0, 0)
     }
 
     enum Way { case outOfButton, intoButton }
@@ -81,10 +84,12 @@ final class TabStackFlight: NSObject {
         // frame, so a card moving under it bends the path rather than leaving the stand-in behind.
         let end = row?.cardLook(for: leg.tab)
         let to = end?.pose ?? leg.to, dimTo = end?.dim ?? leg.dim.to
+        let frostTo = way == .outOfButton ? (end?.frost ?? leg.frost.to) : leg.frost.to
         let pose = way == .outOfButton
             ? MobileTabStackFlight.outOfButton(progress: progress, from: leg.from, to: to)
             : MobileTabStackFlight.intoButton(progress: progress, from: leg.from, to: to)
-        leg.card.place(pose, dim: leg.dim.from + (dimTo - leg.dim.from) * shown, rowShare: way == .outOfButton ? shown : 1 - shown)
+        leg.card.place(pose, dim: leg.dim.from + (dimTo - leg.dim.from) * shown, rowShare: way == .outOfButton ? shown : 1 - shown,
+                       frost: leg.frost.from + (frostTo - leg.frost.from) * shown)
     }
 }
 
@@ -97,6 +102,7 @@ final class TabFlightCard: UIView {
     private let dimmer = UIView()
     private let icon = UIImageView()
     private let title = UILabel()
+    private let subtitle = UILabel()
     private let look: TabCardLook
 
     /// A stand-in for the card `look`; with no picture, blank as the button's card is with none.
@@ -127,14 +133,24 @@ final class TabFlightCard: UIView {
         title.textColor = header.titleColour
         title.lineBreakMode = .byTruncatingTail
         addSubview(title)
+        guard let line = header.subtitle else { return }
+        subtitle.text = line
+        subtitle.font = header.subtitleFont
+        subtitle.textColor = header.subtitleColour
+        subtitle.lineBreakMode = .byTruncatingTail
+        addSubview(subtitle)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     /// At `pose`, `dim` over it, `rowShare` of the way to looking like the row's card (0 the button's).
-    func place(_ pose: MobileTabStackFlight.Pose, dim: CGFloat, rowShare: CGFloat) {
+    func place(_ pose: MobileTabStackFlight.Pose, dim: CGFloat, rowShare: CGFloat, frost: CGFloat = 0) {
         setPose(pose)
         clip.frame = bounds
+        // Blurred, its picture goes: a private card in the row or the button shows none.
+        picture.alpha = 1 - frost
+        if frost > 0 { clip.backgroundColor = .clear }
+        clip.frostAmount = frost
         clip.layer.cornerRadius = pose.cornerRadius
         picture.frame = MobileTabStackFlight.pictureFrame(image: picture.image?.size ?? .zero, in: bounds, rowShare: rowShare)
         dimmer.frame = bounds
@@ -144,17 +160,76 @@ final class TabFlightCard: UIView {
             icon.frame = MobileTabStackFlight.headerFrame(header.iconFrame, rowCard: look.frame, size: bounds.size)
             icon.layer.cornerRadius = 4 * scale
             icon.alpha = header.iconAlpha * rowShare
-            // The title as the row sets it, scaled with the card as a whole, so it shrinks rather than truncating more.
-            let place = MobileTabStackFlight.headerFrame(header.titleFrame, rowCard: look.frame, size: bounds.size)
-            title.transform = .identity
-            title.bounds = CGRect(origin: .zero, size: header.titleFrame.size)
-            title.center = CGPoint(x: place.midX, y: place.midY)
-            title.transform = CGAffineTransform(scaleX: scale, y: scale)
-            title.alpha = header.titleAlpha * rowShare
+            // The title as the row sets it, scaled with the card as a whole, so it shrinks rather than truncating more;
+            // a private tab's subtitle with it.
+            func place(_ label: UILabel, as row: CGRect) {
+                let at = MobileTabStackFlight.headerFrame(row, rowCard: look.frame, size: bounds.size)
+                label.transform = .identity
+                label.bounds = CGRect(origin: .zero, size: row.size)
+                label.center = CGPoint(x: at.midX, y: at.midY)
+                label.transform = CGAffineTransform(scaleX: scale, y: scale)
+                label.alpha = header.titleAlpha * rowShare
+            }
+            place(title, as: header.titleFrame)
+            if header.subtitle != nil { place(subtitle, as: header.subtitleFrame) }
         }
         layer.shadowOpacity = Float(0.12 + 0.06 * rowShare)
         layer.shadowRadius = 2 + 12 * rowShare
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: pose.cornerRadius).cgPath
+    }
+}
+
+extension UIView {
+    private static let frostTag = 0xF205
+
+    /// How much a private tab's blur covers this view, 0 not at all: the blur is put over everything in it on first
+    /// use, and follows its size. A private page shows only on screen, blurred everywhere else, crossfading on the way.
+    var frostAmount: CGFloat {
+        get { subviews.first { $0.tag == Self.frostTag }?.alpha ?? 0 }
+        set {
+            var frost = subviews.first { $0.tag == Self.frostTag }
+            if frost == nil, newValue > 0 {
+                let blur = UIVisualEffectView.frost()
+                blur.tag = Self.frostTag
+                blur.isUserInteractionEnabled = false
+                blur.frame = bounds
+                blur.alpha = 0
+                blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                addSubview(blur)
+                frost = blur
+            }
+            guard let frost else { return }
+            UIView.performWithoutAnimation {
+                frost.frame = bounds
+                bringSubviewToFront(frost)
+            }
+            frost.alpha = newValue
+        }
+    }
+
+    /// Takes the blur off for good (`frostAmount`).
+    func dropFrost() { subviews.filter { $0.tag == Self.frostTag }.forEach { $0.removeFromSuperview() } }
+}
+
+extension UIVisualEffectView {
+    /// The blur a private tab's card is, wherever it shows but on screen.
+    static func frost() -> UIVisualEffectView {
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+        blur.isUserInteractionEnabled = false
+        return blur
+    }
+}
+
+extension UILabel {
+    /// "Incognito" in white, in the middle of a private tab's status band, over its page and on its card.
+    static func incognitoBandWord() -> UILabel {
+        let label = UILabel()
+        label.text = MobileStatusBand.incognitoLabel
+        label.font = .systemFont(ofSize: 12, weight: .semibold)
+        label.textColor = .white
+        label.textAlignment = .center
+        label.isHidden = true
+        return label
     }
 }
 
@@ -164,6 +239,11 @@ extension TabCardLook {
 }
 
 extension BrowserViewController {
+    /// How blurred `tab`'s card is in the tab button: wholly, for a private tab.
+    func frostInButton(_ tab: UUID) -> CGFloat {
+        store.tabs.first { $0.id == tab }?.isIncognito == true ? 1 : 0
+    }
+
     /// The tab button's cards as they are now, front first, and the tabs they preview.
     func tabButtonCards() -> [(tab: UUID, pose: MobileTabStackFlight.Pose)] {
         zip(store.buttonPreview, TabStackButton.Slot.allCases).map { tab, slot in (tab.id, bar.tabsButton.pose(slot, in: view)) }
@@ -182,7 +262,8 @@ extension BrowserViewController {
         let legs = cards.compactMap { card -> TabStackFlight.Leg? in
             guard let look = switcher.cardLook(for: card.tab) else { return nil }
             return TabStackFlight.Leg(tab: card.tab, card: TabFlightCard(look: look), from: card.pose,
-                                      to: look.pose, dim: (0, look.dim), delay: switcher.waveDelay(for: card.tab))
+                                      to: look.pose, dim: (0, look.dim), delay: switcher.waveDelay(for: card.tab),
+                                      frost: (frostInButton(card.tab), look.frost))
         }
         guard !legs.isEmpty else { return }
         legs.forEach { switcher.setCard($0.tab, away: true) }
@@ -208,7 +289,8 @@ extension BrowserViewController {
         guard !cards.isEmpty else { return }
         let legs = cards.map { card in
             TabStackFlight.Leg(tab: card.tab, card: TabFlightCard(look: card.look),
-                               from: card.look.pose, to: bar.tabsButton.pose(card.slot, in: view), dim: (card.look.dim, 0))
+                               from: card.look.pose, to: bar.tabsButton.pose(card.slot, in: view), dim: (card.look.dim, 0),
+                               frost: (card.look.frost, frostInButton(card.tab)))
         }
         cards.forEach { switcher?.setCard($0.tab, away: true) }
         fly(.intoButton, legs, layering: .overBar) {}
@@ -220,7 +302,7 @@ extension BrowserViewController {
     func flyPageIntoButton(_ tab: UUID, from pose: MobileTabStackFlight.Pose, picture: UIImage?, landed: @escaping () -> Void) {
         let look = TabCardLook(frame: pose.frame, cornerRadius: pose.cornerRadius, picture: picture)
         let leg = TabStackFlight.Leg(tab: tab, card: TabFlightCard(look: look), from: pose,
-                                     to: bar.tabsButton.pose(.front, in: view), dim: (0, 0))
+                                     to: bar.tabsButton.pose(.front, in: view), dim: (0, 0), frost: (0, frostInButton(tab)))
         fly(.intoButton, [leg], layering: .overBar, hidingButton: false, landed: landed)
         tabStackTraceView.accessibilityValue = "page into the button"
     }

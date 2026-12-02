@@ -25,13 +25,11 @@ struct MobileLinkMenuTests {
         document.add(later)
         #expect(document.selected == shown.id)
         #expect(document.rowTabs.map(\.id) == [shown.id, later.id])
-        #expect(document.closeIncognitoTabsLeftBehind().isEmpty)
     }
 
-    /// A private tab opened in the background waits, unseen, while the private session goes on,
-    /// and shows in the tab row then; once looked at it closes when left, like any private tab,
-    /// and leaving private browsing closes it whether seen or not.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/572")) func aPrivateBackgroundTabWaitsUntilSeen() {
+    /// A private tab opened in the background joins the tab row like any tab and stays there,
+    /// seen or not, private browsing left or not.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/572")) func aPrivateBackgroundTabStaysInTheRow() {
         let normal = MobileTab(url: "https://normal.example/", lastActive: .distantPast)
         let secret = MobileTab(url: "https://secret.example/", lastActive: .distantPast, isIncognito: true)
         var document = MobileTabsDocument(tabs: [normal, secret], selected: secret.id)
@@ -39,19 +37,11 @@ struct MobileLinkMenuTests {
         let second = MobileTab(url: "https://later.example/2", lastActive: .distantPast, isIncognito: true)
         document.addInBackground(first)
         document.addInBackground(second)
-        #expect(document.closeIncognitoTabsLeftBehind().isEmpty)
-        #expect(document.switcherTabs.map(\.id) == [normal.id, first.id, second.id])
-
-        // Looked at: the page it came from was seen and left, so it closes; the other still waits.
+        #expect(document.selected == secret.id)
+        #expect(document.rowTabs.map(\.id) == [normal.id, secret.id, first.id, second.id])
         document.select(first.id, now: .distantFuture)
-        #expect(document.closeIncognitoTabsLeftBehind() == [secret.id])
-        #expect(document.switcherTabs.map(\.id) == [normal.id, second.id])
-
-        // Back to a normal tab: the private session ends, the unseen one with it.
         document.select(normal.id, now: .distantFuture)
-        #expect(Set(document.closeIncognitoTabsLeftBehind()) == [first.id, second.id])
-        #expect(document.tabs.map(\.id) == [normal.id])
-        #expect(document.switcherTabs.map(\.id) == [normal.id])
+        #expect(document.rowTabs.map(\.id) == [normal.id, secret.id, first.id, second.id])
     }
 
     /// A normal tab opened in the background is in the row like any other, private or not.
@@ -60,7 +50,7 @@ struct MobileLinkMenuTests {
         var document = MobileTabsDocument(tabs: [shown], selected: shown.id)
         let later = MobileTab(url: "https://two.example/", lastActive: .distantPast)
         document.addInBackground(later)
-        #expect(document.switcherTabs.map(\.id) == [shown.id, later.id])
+        #expect(document.rowTabs.map(\.id) == [shown.id, later.id])
         #expect(document.rowTabs.map(\.id) == [shown.id, later.id])
     }
 }

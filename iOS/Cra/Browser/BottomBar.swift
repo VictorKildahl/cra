@@ -576,6 +576,8 @@ final class TabStackButton: UIControl {
     /// The front card is empty: while the page that will be its picture flies into it, and while a swipe closes a
     /// tab, until it is done.
     var frontAway = false { didSet { showCards() } }
+    /// The private tabs among those previewed: their cards are blurred.
+    var frosted: Set<UUID> = [] { didSet { showCards() } }
     /// A card with no picture, and its corners.
     static let cardFill = Palette.dynamic(light: Palette.rgb(0xd9d9dc), dark: Palette.rgb(0x48484c))
     static let cardCorner: CGFloat = 5
@@ -679,6 +681,15 @@ final class TabStackButton: UIControl {
         let frontOut = out == .front
         front.image = frontOut ? nil : frontImage
         front.isHidden = frontOut || keptFront != nil
+        // A private tab's card is the blur over a clear card, as the card that flies in ends: nothing changes as it lands.
+        let frostedCards = (front: previewed.first.map(frosted.contains) == true,
+                            back: previewed.dropFirst().first.map(frosted.contains) == true)
+        UIView.performWithoutAnimation {
+            front.frostAmount = frostedCards.front ? 1 : 0
+            back.frostAmount = frostedCards.back ? 1 : 0
+            front.backgroundColor = frostedCards.front ? .clear : Self.cardFill
+            back.backgroundColor = frostedCards.back ? .clear : Self.cardFill
+        }
         front.superview?.isHidden = cardsAway || frontAway
         back.superview?.isHidden = cardsAway || out == .back || (frontOut && back.image == nil)
     }

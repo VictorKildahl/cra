@@ -58,7 +58,9 @@ final class PopupTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let normal = app.buttons["tab-card-0"]
         XCTAssertTrue(normal.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["tab-card-1"].exists, "neither private popup nor its retained source appears in the row")
+        // Private tabs are in the row: the source is, the popup that closed itself is not.
+        XCTAssertEqual(app.buttons["tab-card-1"].label, "Private Popup Source")
+        XCTAssertFalse(app.buttons["tab-card-2"].exists, "the closed private popup is gone")
         normal.tap()
         waitForPage("Popup Source")
     }

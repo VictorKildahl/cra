@@ -56,8 +56,8 @@ final class TabStore {
         changed()
     }
 
-    /// "Open in Background Tab": a tab at the end of the row, not shown. An incognito one waits
-    /// unseen while the private session goes on (`MobileTabsDocument.addInBackground`).
+    /// "Open in Background Tab": a tab at the end of the row, not shown, an incognito one too
+    /// (`MobileTabsDocument.addInBackground`).
     func addInBackground(url: String, incognito: Bool) -> MobileTab {
         let tab = MobileTab(url: url, lastActive: now(), isIncognito: incognito)
         document.addInBackground(tab)
@@ -78,11 +78,8 @@ final class TabStore {
         changed()
     }
 
-    /// The tab row's tabs: incognito tabs are never in it.
+    /// The tab row's tabs, which the tab switcher shows: every open tab, incognito ones too.
     var rowTabs: [MobileTab] { document.rowTabs }
-
-    /// The tab switcher's cards: the row, and on a private page the private tabs waiting unseen.
-    var switcherTabs: [MobileTab] { document.switcherTabs }
 
     /// Where a flick up on the tab button goes: the tab in front in the button.
     var previousTab: MobileTab? { document.previousTab }
@@ -187,18 +184,6 @@ final class TabStore {
     }
 
     private func changed() {
-        // A private popup's source is still live: window.close() must be able to return to it.
-        // Leaving that live chain for an unrelated tab still closes every private tab in it.
-        var retained = Set<UUID>()
-        var opener = document.selected.flatMap { pages[$0]?.opener }
-        while let page = opener {
-            retained.insert(page.tabID)
-            opener = page.opener
-        }
-        for id in document.closeIncognitoTabsLeftBehind(keeping: retained) {
-            pages[id] = nil
-            snapshots[id] = nil
-        }
         scheduleSave()
     }
 
@@ -299,11 +284,8 @@ final class TabStore {
 
     func saveNow() {
         saveScheduled = false
-        // Incognito tabs are never written down.
-        var saved = document
-        saved.tabs.removeAll(where: \.isIncognito)
-        if let selected = saved.selected, !saved.tabs.contains(where: { $0.id == selected }) { saved.selected = saved.tabs.last?.id }
-        guard let data = try? JSONEncoder().encode(saved) else { return }
+        // Incognito tabs are never written down (`MobileTabsDocument.forDisk`).
+        guard let data = try? JSONEncoder().encode(document.forDisk) else { return }
         try? data.write(to: fileURL, options: .atomic)
     }
 }
