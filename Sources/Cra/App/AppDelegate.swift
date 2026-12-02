@@ -2185,6 +2185,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return }
             // mcpPill=open|close|takeover: a click on the pill's face (opens the whole pill), on its ×, or ⌘.
             if let part = dict["mcpPill"] { main.pressAgentPill(part); return }
+            // mcpStep=<tool>&tab=<id, or text in its address>: a step of a test agent in that tab, noted as an MCP call is
+            // (the pill, the face on its row), with no agent connected.
+            if let tool = dict["mcpStep"], let v = dict["tab"] {
+                guard let t = UUID(uuidString: v) ?? store.allTabs().first(where: { $0.tab?.url.contains(v) == true })?.id else {
+                    CraLog.note("mcpStep: no tab \(v)"); return
+                }
+                MCPServer.shared.debugStep(tool: tool, tab: t); return
+            }
+            // mcpPillLook=<label>: the window's pill as it is on screen, "mcp pill look <label>: full", "face" or "none".
+            if let label = dict["mcpPillLook"] { CraLog.note("mcp pill look \(label): \(main.agentPillLook)"); return }
             // mcpWatched=on|off: a shown tab counts as watched even while its window is covered.
             if let watched = dict["mcpWatched"] { MainWindowController.agentTabsWatchedUnseen = watched == "on"; return }
             // translatePrompts=never:<host>|block:<lang>|reset|state[&profile=<name>][&label=<label>]: Settings ▸

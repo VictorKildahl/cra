@@ -1,0 +1,44 @@
+# Discussion #579: an agent's pill is whole (its words and Take Over) only over the tab the agent acts in, and
+# only its face over any other tab of the window. Cra chose the look only at the agent's steps, so a switch to
+# another tab left the whole pill, with the agent's words about its own site, over the page the user went to
+# until the agent's next step: seconds while it thinks, up to the linger (a minute at most) after its last one.
+# Here the pill follows each switch at once, also when the user had opened it from the face.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed mcp.json {"lingerSeconds": 60}
+cra://open?url=${PAGE}?n=agent
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=mail
+cra://open?url=${PAGE}?n=notes
+wait 1
+# The copy is behind other apps: a shown tab counts as watched, as for a user in front of it.
+cra://debug?mcpWatched=on
+cra://debug?selectTab=n=agent
+wait 1
+cra://debug?mcpStep=page_click&tab=n=agent
+expect-log mcp pill shows: Test agent is clicking on 127\.0\.0\.1
+cra://debug?mcpPillLook=on-the-agents-tab
+expect-log mcp pill look on-the-agents-tab: full$
+# Away to another tab, with no step of the agent's in between: only its face.
+cra://debug?selectTab=n=mail
+wait 0.5
+cra://debug?mcpPillLook=switched-away
+expect-log mcp pill look switched-away: face$
+# Back to the agent's tab: the whole pill again.
+cra://debug?selectTab=n=agent
+wait 0.5
+cra://debug?mcpPillLook=switched-back
+expect-log mcp pill look switched-back: full$
+# A click on the face opens the whole pill over the page it was clicked on; going on to another tab closes it to
+# the face again.
+cra://debug?selectTab=n=mail
+wait 0.5
+cra://debug?mcpPill=open
+expect-log mcp pill: opened from the face
+cra://debug?mcpPillLook=opened-from-the-face
+expect-log mcp pill look opened-from-the-face: full$
+cra://debug?selectTab=n=notes
+wait 0.5
+cra://debug?mcpPillLook=opened-then-switched
+expect-log mcp pill look opened-then-switched: face$
+cra://debug?checkStore=1

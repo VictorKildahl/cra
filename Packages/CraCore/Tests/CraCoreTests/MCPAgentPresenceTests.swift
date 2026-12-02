@@ -114,6 +114,27 @@ struct MCPAgentPresenceTests {
         #expect(MCPAgentPresence.pillLook(tabWatched: true, opened: true) == .full)
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    func thePillFollowsTheTabInFrontAtOnce() {
+        let agents = UUID(), mail = UUID(), notes = UUID()
+        func look(_ shown: [UUID], before: [UUID], watched: Bool) -> MCPAgentPresence.PillLook? {
+            MCPAgentPresence.pillLook(shown: shown, before: before, tabWatched: watched)
+        }
+        // Away from the agent's tab: its face at once. The whole pill, with the agent's words about
+        // another site, stayed over the page the user went to until the agent's next step.
+        #expect(look([mail], before: [agents], watched: false) == .face)
+        // Back to the agent's tab, or to a split with it in a pane: the whole pill at once.
+        #expect(look([agents], before: [mail], watched: true) == .full)
+        #expect(look([mail, agents], before: [mail], watched: true) == .full)
+        // From one tab out of sight to another: the face, also when the user had opened the whole
+        // pill from it, since that click opened it over the page they have left.
+        #expect(look([notes], before: [mail], watched: false) == .face)
+        // The same tabs in front (the window drew again for something else, or its panes swapped):
+        // nothing changes, so a pill opened from the face stays open.
+        #expect(look([mail], before: [mail], watched: false) == nil)
+        #expect(look([agents, mail], before: [mail, agents], watched: true) == nil)
+    }
+
     @Test func aWatchedPageScrollsOnlyToWhatIsOutOfView() throws {
         let view = CGSize(width: 1000, height: 800)
         // In view: nothing moves.

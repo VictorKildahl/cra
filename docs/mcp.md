@@ -54,7 +54,9 @@ agents keep working and the stopped one can connect again; only Settings turns i
 stays while the agent works and goes after its last action; reading, organizing tabs and notes
 never show it. While the agent acts in a tab you aren't looking at, the pill is only the agent's
 face, still, where the pill would be: no words and no motion over the page you read. A click on
-the face opens the whole pill, and ⌘. takes over either way. On hover the whole pill shows a ×,
+the face opens the whole pill, and ⌘. takes over either way. The pill follows the tab in front as
+soon as you switch, not at the agent's next step: whole on the agent's tab, the face on any other,
+also after a click on the face. On hover the whole pill shows a ×,
 which puts it away until that agent's session ends without stopping the agent; ⌘. still takes
 over while it acts in the window.
 

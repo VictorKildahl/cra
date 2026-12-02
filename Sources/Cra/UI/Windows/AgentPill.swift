@@ -11,7 +11,8 @@ import QuartzCore
 ///
 /// While the agent acts in a tab the user isn't looking at, the pill is only the agent's face,
 /// still, where the pill would be (MCPAgentPresence.pillLook, discussion #579): no words, no
-/// blinking. A click on the face opens the whole pill; ⌘. takes over either way. The whole pill
+/// blinking. A click on the face opens the whole pill; ⌘. takes over either way. A switch to
+/// another tab, or to the agent's, changes the look at once (follow). The whole pill
 /// shows a × on hover, as macOS's notifications do: the pill goes until the agent's session ends,
 /// and the agent keeps working.
 @MainActor
@@ -56,7 +57,7 @@ final class AgentPill {
     private let closeGlyph = CAShapeLayer()
     private(set) var text = ""
     private(set) var look: MCPAgentPresence.PillLook = .full
-    /// The user clicked the face: the whole pill until it goes.
+    /// The user clicked the face: the whole pill until it goes, or until the user goes to another tab (follow).
     private var opened = false
     private var lingers: TimeInterval = MCPAgentPresence.Linger.standard.seconds
     private var takeOver: (() -> Void)?
@@ -439,6 +440,20 @@ final class AgentPill {
         look = .full
         morph(text: text, available: frame.width, scale: window.backingScaleFactor)
     }
+
+    /// The window shows other tabs (MainWindowController.refresh): `wanted` at once, rather than at
+    /// the agent's next step, and a pill opened from the face no longer stays open
+    /// (MCPAgentPresence.pillLook(shown:before:tabWatched:)).
+    func follow(_ wanted: MCPAgentPresence.PillLook) {
+        guard isShown, pill.opacity > 0, let window = panel.parent, let frame = page?() else { return }
+        opened = false
+        guard wanted != look else { return }
+        look = wanted
+        morph(text: text, available: frame.width, scale: window.backingScaleFactor)
+    }
+
+    /// For cra://debug?mcpPillLook: the look on screen, nil while the pill isn't up.
+    var shownLook: MCPAgentPresence.PillLook? { isShown && pill.opacity > 0 ? look : nil }
 
     /// The × (or cra://debug?mcpPill=close): away until the agent's session ends; it keeps working.
     func pressClose() {

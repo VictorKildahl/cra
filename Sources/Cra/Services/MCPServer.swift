@@ -708,9 +708,16 @@ final class MCPServer {
         lastPillText[window.windowID] = text
         let watched = id.map { window.agentTabIsWatched($0) } ?? false
         let windowID = window.windowID
-        window.showAgentPill(text, tabWatched: watched, lingers: linger.seconds,
+        window.showAgentPill(text, tab: id, tabWatched: watched, lingers: linger.seconds,
                              takeOver: { [weak self] in self?.stopFromPill(session: session) },
                              close: { [weak self] in self?.closePill(session: session, in: windowID) })
+    }
+
+    /// cra://debug?mcpStep=<tool>&tab=<id>: a step of an agent with no connection ("Test agent"), noted as
+    /// a call is (the pill, the face on the tab's row), so a scenario can show the pill without an MCP client.
+    @ObservationIgnored private let debugSession = UUID()
+    func debugStep(tool: String, tab: UUID) {
+        noteActivity(agent: "Test agent", session: debugSession, tool: tool, arguments: ["tabId": tab.uuidString])
     }
 
     /// The pill's ×: away until this agent's session ends, without stopping it.
