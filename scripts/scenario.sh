@@ -577,7 +577,10 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       ! grep -Eq "$re" "$DATA"/cra*.log "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" 2>/dev/null || problem "a log line matching: $re" ;;
     expect-file)
       file="$2"; shift 2; re="$*"; found=""
-      for _ in $(seq 1 150); do grep -Eq -- "$re" "$DATA/$file" 2>/dev/null && { found=1; break; }; sleep 0.2; done
+      for _ in $(seq 1 150); do
+        [[ "$DATA/$file" -nt "$STARTED" ]] && grep -Eq -- "$re" "$DATA/$file" && { found=1; break; }
+        sleep 0.2
+      done
       [ -n "$found" ] || problem "no line in $file matching: $re" ;;
     snapshot)
       shot="$OUT/snapshots/$3.png"; ref="$ROOT/Tests/Snapshots/$3.png"
