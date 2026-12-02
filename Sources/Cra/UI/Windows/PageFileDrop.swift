@@ -28,16 +28,22 @@ enum PageFileDrop {
         }
     }
 
-    private final class Info: NSObject, NSDraggingInfo {
+    /// Also a sidebar row's drag over the empty Favorites card (FavoritesGridView.debugCardDrag, #1095), whose `items`
+    /// are the images a destination changes.
+    final class Info: NSObject, NSDraggingInfo {
         let draggingPasteboard: NSPasteboard
-        let draggingLocation: NSPoint
+        var draggingLocation: NSPoint
         let draggingDestinationWindow: NSWindow?
-        init(pasteboard: NSPasteboard, location: NSPoint, window: NSWindow) {
+        let draggingSourceOperationMask: NSDragOperation
+        let items: [NSDraggingItem]
+        init(pasteboard: NSPasteboard, location: NSPoint, window: NSWindow, mask: NSDragOperation = [.copy, .link, .generic],
+             items: [NSDraggingItem] = []) {
             draggingPasteboard = pasteboard
             draggingLocation = location
             draggingDestinationWindow = window
+            draggingSourceOperationMask = mask
+            self.items = items
         }
-        var draggingSourceOperationMask: NSDragOperation { [.copy, .link, .generic] }
         var draggedImageLocation: NSPoint { draggingLocation }
         var draggedImage: NSImage? { nil }
         var draggingSource: Any? { nil }
@@ -48,7 +54,10 @@ enum PageFileDrop {
         var numberOfValidItemsForDrop = 1
         func enumerateDraggingItems(options enumOpts: NSDraggingItemEnumerationOptions = [], for view: NSView?,
                                     classes classArray: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
-                                    using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+                                    using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {
+            var stop = ObjCBool(false)
+            for (i, item) in items.enumerated() where !stop.boolValue { block(item, i, &stop) }
+        }
         var springLoadingHighlight: NSSpringLoadingHighlight { .none }
         func resetSpringLoading() {}
     }

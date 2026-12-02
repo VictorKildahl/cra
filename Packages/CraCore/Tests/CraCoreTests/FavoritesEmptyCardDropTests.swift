@@ -35,4 +35,31 @@ struct FavoritesEmptyCardDropTests {
             #expect(!FavoritesEmptyCardDrop.comesBack(for: row, accepted: false))
         }
     }
+
+    /// Arc's card under a drag, the pointer elsewhere: the dashed line stays, its × goes, and the fill's edge takes the
+    /// space's colour. Cra kept the × and drew the card as at rest.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1095")) func aDragHidesTheCloseAndTintsTheCardsEdge() {
+        let rest = FavoritesEmptyCardDrop.Look(dragging: false, over: false)
+        #expect(rest == .rest)
+        #expect(rest.dashedLine && rest.showsClose && !rest.tintedEdge && !rest.dimmed)
+        #expect(rest.dragImage == .row)
+        let drag = FavoritesEmptyCardDrop.Look(dragging: true, over: false)
+        #expect(drag == .drag)
+        #expect(!drag.showsClose, "the Favorites card shows no × while a tab is dragged")
+        #expect(drag.tintedEdge, "the Favorites card's edge takes the space's colour while a tab is dragged")
+        #expect(drag.dashedLine && !drag.dimmed)
+        #expect(drag.dragImage == .row, "away from the card the dragged row stays the row")
+    }
+
+    /// Arc with the pointer over the card: the line turns solid, the inside dims, and the row that follows the pointer
+    /// becomes a favorite tile with the site's icon. Cra kept the full row there. A drag from another window that
+    /// reaches the card without passing the name is over it all the same.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1095")) func overTheCardTheLineTurnsSolidAndTheRowBecomesATile() {
+        for dragging in [false, true] {
+            let over = FavoritesEmptyCardDrop.Look(dragging: dragging, over: true)
+            #expect(over == .over)
+            #expect(!over.dashedLine && over.dimmed && over.tintedEdge && !over.showsClose)
+            #expect(over.dragImage == .tile, "over the Favorites card the dragged row becomes a tile with the site's icon")
+        }
+    }
 }

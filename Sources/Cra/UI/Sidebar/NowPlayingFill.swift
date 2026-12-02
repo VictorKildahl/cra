@@ -13,6 +13,9 @@ import AppKit
 /// so the open and fold animations never uncover it; the colour is a view sized with the card. The tint stays in
 /// the tree under the capture once made, as the sidebar's does: inserted fresh it drew nothing until the window
 /// server had resolved it (GitHub #156).
+/// In the auto-hiding sidebar's panel (FloatingSidebarPanel) the sidebar isn't that backdrop but the HUD material over
+/// the page, so there the card stands on the same material and lays the panel's own layers over it
+/// (`colors.floatingGlass`, GitHub #1114).
 @MainActor
 final class NowPlayingFillView: NSView {
     var colors: NowPlayingColors { didSet { refresh() } }
@@ -25,6 +28,9 @@ final class NowPlayingFillView: NSView {
     /// The window's full screen, from its will-enter and will-exit notifications as ShellView's windowFullscreen,
     /// so the card swaps its ground with the sidebar's rather than after the animation.
     private var fullScreen = false
+    /// In the auto-hiding sidebar's panel, which draws its own material (#1114).
+    private var floating = false
+    private var material: NSVisualEffectView?
     private let overlay = NSView()
 
     init(colors: NowPlayingColors) {
@@ -61,6 +67,7 @@ final class NowPlayingFillView: NSView {
             center.addObserver(self, selector: #selector(fullScreenSettled), name: NSWindow.didExitFullScreenNotification, object: window)
         }
         fullScreen = window?.styleMask.contains(.fullScreen) ?? false
+        floating = window is FloatingSidebarPanel
         refresh()
     }
 
@@ -99,16 +106,35 @@ final class NowPlayingFillView: NSView {
         CATransaction.commit()
     }
 
+    /// The auto-hiding sidebar's material, made the first time the card is glass in its panel; under everything.
+    private func makeMaterial() -> NSVisualEffectView {
+        if let material { return material }
+        let m = NSVisualEffectView(frame: bounds)
+        m.autoresizingMask = [.width, .height]
+        m.blendingMode = .behindWindow
+        m.state = .active
+        addSubview(m, positioned: .below, relativeTo: overlay)
+        material = m
+        return m
+    }
+
     private func refresh() {
         let reduce = ReduceTransparency.shared.isOn
-        let wantsGlass = colors.glass != nil
+        let floatingGlass = floating ? colors.floatingGlass : nil
+        let wantsGlass = (floating ? floatingGlass : colors.glass) != nil
         // The sidebar is glass only where it has its capture (ShellView.usesBackdropLayer), so the card asks the same.
-        let captureAvailable = wantsGlass && makeGround()
+        // The floating panel's material needs none.
+        let captureAvailable = wantsGlass && !floating && makeGround()
         ground = NowPlayingTint.glassGround(glass: wantsGlass, fullScreen: fullScreen, reduceTransparency: reduce,
-                                            captureAvailable: captureAvailable, tintAvailable: tint != nil)
+                                            captureAvailable: captureAvailable, tintAvailable: tint != nil,
+                                            floating: floating)
+        if ground == .floatingMaterial {
+            FloatingSidebarController.useGlassMaterial(makeMaterial(), dark: colors.isDark)
+        }
+        material?.isHidden = ground != .floatingMaterial
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if let glass = colors.glass, ground != .fill {
+        if let glass = floatingGlass ?? colors.glass, ground != .fill {
             layer?.backgroundColor = nil
             overlay.layer?.backgroundColor = glass.cgColor
             overlay.isHidden = false
@@ -119,7 +145,7 @@ final class NowPlayingFillView: NSView {
         capture?.isHidden = ground != .behindWindow
         // As in ShellView: under the capture at 0.05 (covered), in its place in full screen; out with Reduce transparency.
         if let tint {
-            tint.isHidden = ground == .fill || ground == .flat
+            tint.isHidden = ground == .fill || ground == .flat || ground == .floatingMaterial
             tint.opacity = ground == .desktopTint ? 1 : 0.05
         }
         CATransaction.commit()

@@ -54,11 +54,15 @@ extension MainWindowController {
     }
 
     /// Edit Theme Color…: Arc's editor in a panel against the sidebar's edge at the window's top.
+    func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil) {
+        showSpaceStyleEditor(space: space, beside: anchor, click: StyleEditorPanel.clickPoint())
+    }
+
     /// Every change shows in the space at once but is written only when the editor closes, as in
     /// Arc (offline Arc 1.171: StorableSidebar.json changed on Escape, not on the swatch press).
     /// It grows and fades in from where it was opened, the page behind it blurred under its card (#942): from the
-    /// height of the click that opened it (`click`, a screen point; by default the pointer's, when a click opened it).
-    func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, click: NSPoint? = StyleEditorPanel.clickPoint()) {
+    /// height of the click on screen, or the middle of the card when opened with the keyboard.
+    func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, click: NSPoint?) {
         guard let window else { return }
         if let open = window.childWindows?.first(where: { $0 is StyleEditorPanel }) { open.close() }
         let store = self.store, id = space.id
@@ -165,15 +169,7 @@ final class StyleEditorRevealView: NSView {
         blur.blendingMode = .behindWindow
         blur.state = .active
         blur.appearance = NSAppearance(named: .darkAqua)
-        let size = NSSize(width: corner * 2 + 1, height: corner * 2 + 1)
-        let mask = NSImage(size: size, flipped: false) { rect in
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner).fill()
-            return true
-        }
-        mask.capInsets = NSEdgeInsets(top: corner, left: corner, bottom: corner, right: corner)
-        mask.resizingMode = .stretch
-        blur.maskImage = mask
+        blur.maskImage = NSImage.roundedMask(radius: corner)
         addSubview(blur)
         host.autoresizingMask = [.width, .height]
         addSubview(host)

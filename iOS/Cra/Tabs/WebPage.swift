@@ -131,6 +131,8 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.defaultWebpagePreferences.preferredContentMode = .mobile
+        // Safari's user agent, not an in-app web view's: x.com sent that to Safari (#1071).
+        configuration.applicationNameForUserAgent = MobileUserAgent.applicationName(systemVersion: UIDevice.current.systemVersion)
         // A pinch zooms every page, one whose viewport forbids it too, as in Safari and Arc Search (#939).
         configuration.ignoresViewportScaleLimits = MobilePageZoom.ignoresPageScaleLimits
         webView = WKWebView(frame: .zero, configuration: configuration)

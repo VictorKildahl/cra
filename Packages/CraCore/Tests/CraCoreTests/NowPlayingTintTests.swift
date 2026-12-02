@@ -102,4 +102,47 @@ import Testing
             }
         }
     }
+
+    /// GitHub #1114 (Ady on Discord, 1 Dec 2026): in the auto-hiding sidebar the glass player didn't match the panel
+    /// around it. That panel isn't the docked sidebar's capture dimmed and lifted: it is the HUD material over the page,
+    /// the floating lift (none on a dark space) and the space's colour. There the card stands on that same material and
+    /// draws exactly those layers with the card's white on top, so over whatever the material shows it is the panel a
+    /// shade lighter, as the docked card is the docked sidebar a shade lighter.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1114"))
+    func floatingPlayerIsTheFloatingPanelsGlass() throws {
+        let teal = (r: 0.1, g: 0.6, b: 0.55)
+        for dark in [true, false] {
+            for reduce in [false, true] {
+                let lift = SidebarGlass.floatingLift(dark: dark, reduceTransparency: reduce, lift: 0.35)
+                let o = try #require(NowPlayingTint.glassOverlay(sidebarGlass: true, colour: teal, colourAlpha: 0.3,
+                                                                 dark: dark, reduceTransparency: reduce,
+                                                                 floatingLift: lift))
+                let w = NowPlayingTint.glassWhite(dark: dark)
+                for material in [0.0, 0.2, 0.5, 1.0] {
+                    func on(_ x: Double, _ c: Double, _ a: Double) -> Double { c * a + x * (1 - a) }
+                    func panel(_ c: Double) -> Double { on(on(material, 1, lift), c, 0.3) }
+                    let want = (on(panel(teal.r), 1, w), on(panel(teal.g), 1, w), on(panel(teal.b), 1, w))
+                    let got = (on(material, o.r, o.a), on(material, o.g, o.a), on(material, o.b, o.a))
+                    #expect(abs(got.0 - want.0) < 1e-9 && abs(got.1 - want.1) < 1e-9 && abs(got.2 - want.2) < 1e-9)
+                }
+                // Never the docked recipe's dim toward black: on a dark space that made the card darker than the panel.
+                #expect(o.a < 1)
+            }
+        }
+        #expect(NowPlayingTint.glassOverlay(sidebarGlass: false, colour: teal, colourAlpha: 0.3, dark: true,
+                                            reduceTransparency: false, floatingLift: 0) == nil)
+        // It stands on the panel's material wherever the card is glass: full screen and Reduce transparency included
+        // (that material goes opaque by itself), and needs no capture of what is behind the window.
+        for fullScreen in [false, true] {
+            for reduce in [false, true] {
+                for capture in [false, true] {
+                    #expect(NowPlayingTint.glassGround(glass: true, fullScreen: fullScreen, reduceTransparency: reduce,
+                                                       captureAvailable: capture, tintAvailable: true,
+                                                       floating: true) == .floatingMaterial)
+                }
+            }
+        }
+        #expect(NowPlayingTint.glassGround(glass: false, fullScreen: false, reduceTransparency: false,
+                                           captureAvailable: true, tintAvailable: true, floating: true) == .fill)
+    }
 }

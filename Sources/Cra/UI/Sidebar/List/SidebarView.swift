@@ -258,15 +258,20 @@ final class SidebarView: NSView {
             let shown = space.theme.shown
             bannerHost.themeColor = shown.accent ?? shown.colors.first
             // Under the translucent sidebar the player is glass too, whatever its tint: the sidebar's own layers at
-            // its bottom over a capture of what is behind the window (NowPlayingTint.glassOverlay).
-            let glass = SpaceBackground.stops(palette).last.map(\.color).flatMap { c in
-                NowPlayingTint.glassOverlay(sidebarGlass: palette.glass,
-                                            colour: (Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)),
-                                            colourAlpha: Double(c.alphaComponent), dark: palette.isDark,
-                                            reduceTransparency: playerLook.reduceTransparency)
+            // its bottom over a capture of what is behind the window (NowPlayingTint.glassOverlay). In the auto-hiding
+            // sidebar's panel, the panel's own layers over its material instead (#1114).
+            let bottom = SpaceBackground.stops(palette).last.map(\.color)
+            func glass(floatingLift: Double?) -> (r: Double, g: Double, b: Double, a: Double)? {
+                bottom.flatMap { c in
+                    NowPlayingTint.glassOverlay(sidebarGlass: palette.glass,
+                                                colour: (Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)),
+                                                colourAlpha: Double(c.alphaComponent), dark: palette.isDark,
+                                                reduceTransparency: playerLook.reduceTransparency, floatingLift: floatingLift)
+                }
             }
             player.setTheme(shown.accent ?? shown.colors.first, dark: palette.isDark, tint: playerLook.tint,
-                            ground: NSColor(palette.playerGround), glass: glass)
+                            ground: NSColor(palette.playerGround), glass: glass(floatingLift: nil),
+                            floatingGlass: glass(floatingLift: FloatingSidebarController.glassLift(dark: palette.isDark)))
             libraryHost?.palette = palette
             creationHost?.palette = palette
             newSpacePlus.ink = colors.textPrimary

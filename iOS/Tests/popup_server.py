@@ -218,6 +218,13 @@ function createPasskey() {
             # A script sends the page to a mailto: address with no tap.
             self.page('<title>Scheme Redirect</title><h1>Scheme Redirect</h1>'
                       "<script>setTimeout(() => { location.href = 'mailto:fixture@cra.test'; }, 300);</script>")
+        elif url.path == '/in-app-check':
+            # x.com's check (#1071): a user agent without Safari's version and name is an app's
+            # in-app web view, which the page sends off to Safari through x-safari-https://.
+            self.page('<title>In-App Check</title><h1>In-App Check</h1><p id="seen">Checking</p>'
+                      "<script>if (/Version\\/.* Safari\\//.test(navigator.userAgent)) {"
+                      " document.getElementById('seen').textContent = 'Seen as Safari'; }"
+                      " else { setTimeout(() => { location.href = 'x-safari-https://127.0.0.1/in-app-check'; }, 300); }</script>")
         elif url.path == '/cra-570/list.txt':
             # A block list in Adblock Plus syntax (BlockingTests, #570): a path rule for a script on
             # a host no list has, a hiding rule, and a scriptlet Cra can't run.
