@@ -1462,6 +1462,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             actions.tearOffTab(id, screenPoint)
         }
         ui.draggingID = nil
+        FavoritesGridView.sidebarDragEnded()
         // The drag switched spaces; picks don't outlive leaving their space.
         if store.focusedSpaceID(window: ui.windowID) != spaceID { ui.clearPicks() }
         if ui.listDrop != nil { ui.listDrop = nil }

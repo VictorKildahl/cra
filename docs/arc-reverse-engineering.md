@@ -1331,6 +1331,9 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
 - [O] No hover state on the card or the ×. A tab dragged over it: the line turns solid, the fill lightens
   (white ~0.32 on the light theme), everything inside drops to 50%. A drop puts the tab in as the first tile; the
   × hides the card. Both change the layout in one frame (60 fps recording), no slide.
+- [O] After the × hid the card, a tab dragged up to the space's name brings the card back under the pointer, and a
+  drop on it adds the favorite; a drop anywhere else hides the card again (screen recording, 2 fps). Cra:
+  FavoritesEmptyCardDrop.
 - [O] A multi-tab selection's menu has no Add to Favorites (Copy Links, Share 2 Items…, Change Icon…, Mute, Open
   in Split View, Duplicate, Move to, New Folder with 2 Items, Archive Tabs…). Issue #356's screenshot of two
   Today tabs, in sections: Open in Split View, Duplicate | Copy URLs ⇧⌘C, Share 2 Items… | Move to ›, New Folder
