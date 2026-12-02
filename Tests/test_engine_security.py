@@ -26,8 +26,11 @@ sys.modules["engine_security"] = es  # dataclasses look their module up
 spec.loader.exec_module(es)
 
 
-def run(*args, engine="159.0.8154.13", data=FIXTURES):
-    env = dict(os.environ, ENGINE_VERSION=engine, CRA_ENGINE_SECURITY_DATA=str(data))
+def run(*args, engine="159.0.8154.13", data=FIXTURES, patches=None):
+    if patches is None:  # an empty series: the fixtures predate Cra's own security patches
+        patches = Path(tempfile.mkdtemp())
+        (patches / "series").write_text("")
+    env = dict(os.environ, ENGINE_VERSION=engine, CRA_ENGINE_SECURITY_DATA=str(data), CRA_ENGINE_PATCHES=str(patches))
     return subprocess.run([str(SCRIPT), *args], env=env, capture_output=True, text=True, cwd=ROOT)
 
 
@@ -187,6 +190,55 @@ class OtherBranch(unittest.TestCase):
         report = es.assess(es.Source(f.dir), (159, 0, 8154, 13))
         self.assertEqual(report.fixes, [])
         self.assertFalse(report.behind)
+
+
+class CraPatches(unittest.TestCase):
+    """A fix Chrome stable shipped before any tag of the engine's branch had it: Cra carries Chromium's own commit as
+    a patch (engine/chromium/patches/series) whose header keeps the commit's Bug: line. On 2 Dec 2026 (#1086)
+    159.0.8154.74 lacked CVE-2026-141808 (WebXR), merged to branch-heads/8154 after the tag."""
+
+    def fixture(self):
+        f = OtherBranch.fixture(self, 1750000)  # bug 111: landed on main after the engine's branch, in no 159 tag
+        patches = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: subprocess.run(["rm", "-rf", str(patches)]))
+        return f, patches
+
+    def write(self, patches, name, header, body="", listed=True):
+        (patches / name).write_text(f"{header}\ndiff --git a/x.cc b/x.cc\n--- a/x.cc\n+++ b/x.cc\n@@ -1 +1 @@\n-a\n+b\n{body}")
+        if listed:
+            with open(patches / "series", "a") as s:
+                s.write(name + "\n")
+
+    def test_a_fix_cras_patch_carries_is_in_the_engine(self):
+        f, patches = self.fixture()
+        self.write(patches, "fix-it.patch", "Chromium's own fix for CVE-2026-1.\nBug: 999,111\n")
+        report = es.assess(es.Source(f.dir), (159, 0, 8154, 13), es.patched_bugs(patches))
+        [fix] = report.fixes
+        self.assertEqual(fix.status, es.IN_ENGINE)
+        self.assertIn("fix-it.patch", fix.why)
+        self.assertFalse(report.behind)
+
+    def test_a_patch_left_out_of_the_series_carries_nothing(self):
+        f, patches = self.fixture()
+        (patches / "series").write_text("")
+        self.write(patches, "fix-it.patch", "Bug: 111\n", listed=False)
+        report = es.assess(es.Source(f.dir), (159, 0, 8154, 13), es.patched_bugs(patches))
+        self.assertEqual([x.status for x in report.fixes], [es.MISSING])
+        self.assertTrue(report.behind)
+
+    def test_a_bug_line_inside_the_diff_is_not_the_patchs(self):
+        f, patches = self.fixture()
+        self.write(patches, "other.patch", "Cra: something else.\n", body="+// Bug: 111\n Bug: 111\n")
+        report = es.assess(es.Source(f.dir), (159, 0, 8154, 13), es.patched_bugs(patches))
+        self.assertEqual([x.status for x in report.fixes], [es.MISSING])
+
+    def test_check_reads_the_patches_folder(self):
+        f, patches = self.fixture()
+        self.assertEqual(run("--check", data=f.dir, patches=patches).returncode, 1)
+        self.write(patches, "fix-it.patch", "Bug: 111\n")
+        r = run("--check", data=f.dir, patches=patches)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("fix-it.patch", r.stdout)
 
 
 class NewerStable(unittest.TestCase):

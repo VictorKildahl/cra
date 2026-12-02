@@ -1,0 +1,98 @@
+Chromium's own fix for CVE-2026-141727 (High, use after free in Paint), fixed in Chrome stable 158.0.8127.108
+(1 Dec 2026) but not yet merged to 159's branch: "[M158] Don't paint selection for replaced elements in resource
+subtrees", bae452ef1dd1 on branch-heads/8127 (cherry-picked from main's 8a44651c0bbc), applied unchanged to
+159.0.8154.74. Drop it when the engine moves to a tag that has it (scripts/check-engine-update.sh says when).
+Bug: 589981067,579287132
+
+diff --git a/third_party/blink/renderer/core/paint/replaced_painter.cc b/third_party/blink/renderer/core/paint/replaced_painter.cc
+index cd2e935a9..2cf38389f 100644
+--- a/third_party/blink/renderer/core/paint/replaced_painter.cc
++++ b/third_party/blink/renderer/core/paint/replaced_painter.cc
+@@ -226,10 +226,14 @@ void ReplacedPainter::Paint(const PaintInfo& paint_info) {
+ 
+   // The selection tint never gets clipped by border-radius rounding, since we
+   // want it to run right up to the edges of surrounding content.
++  // Don't paint selections when rendering a mask, clip-path (as a mask),
++  // pattern or feImage (element reference.)
+   const bool draw_selection_tint =
+-      layout_replaced_.IsSelected() && layout_replaced_.CanBeSelectionLeaf();
+-  if (!draw_selection_tint)
++      layout_replaced_.IsSelected() && layout_replaced_.CanBeSelectionLeaf() &&
++      !local_paint_info.IsRenderingResourceSubtree();
++  if (!draw_selection_tint) {
+     return;
++  }
+ 
+   std::optional<SelectionBoundsRecorder> selection_recorder;
+   const FrameSelection& frame_selection =
+diff --git a/third_party/blink/renderer/core/paint/selection_bounds_recorder_test.cc b/third_party/blink/renderer/core/paint/selection_bounds_recorder_test.cc
+index 5da9ca689..9932b3e48 100644
+--- a/third_party/blink/renderer/core/paint/selection_bounds_recorder_test.cc
++++ b/third_party/blink/renderer/core/paint/selection_bounds_recorder_test.cc
+@@ -10,6 +10,7 @@
+ #include "third_party/blink/renderer/core/editing/testing/selection_sample.h"
+ #include "third_party/blink/renderer/core/page/focus_controller.h"
+ #include "third_party/blink/renderer/core/paint/paint_controller_paint_test.h"
++#include "third_party/blink/renderer/core/paint/paint_info.h"
+ 
+ using testing::ElementsAre;
+ 
+@@ -398,4 +399,58 @@ TEST_F(SelectionBoundsRecorderTest, BoundsVisibleWithLineHeightOverflow) {
+   EXPECT_FALSE(host->selection().end.hidden);
+ }
+ 
++TEST_F(SelectionBoundsRecorderTest, ReplacedElementInResourceSubtree) {
++  SetBodyInnerHTML(R"HTML(
++    <svg width="200" height="200">
++      <filter id="f"><feImage href="#g"/></filter>
++      <g id="g">
++        <foreignObject width="100" height="100">
++          <img id="target_img" width="50" height="50">
++        </foreignObject>
++      </g>
++    </svg>
++    <div style="width: 100px; height: 100px; filter: url(#f)"></div>
++  )HTML");
++
++  LocalFrame* local_frame = GetDocument().GetFrame();
++  local_frame->Selection().SetHandleVisibleForTesting();
++  local_frame->GetPage()->GetFocusController().SetFocusedFrame(local_frame);
++  local_frame->Selection().SelectAll();
++  UpdateAllLifecyclePhasesForTest();
++
++  LayoutObject* target_img = GetLayoutObjectByElementId("target_img");
++  ASSERT_TRUE(target_img);
++  EXPECT_TRUE(target_img->IsSelected());
++  EXPECT_THAT(ContentDisplayItems(),
++              testing::Contains(
++                  IsSameId(target_img->Id(), DisplayItem::kSelectionTint)));
++  auto* host = local_frame->View()->RootCcLayer()->layer_tree_host();
++  EXPECT_NE(gfx::SelectionBound::EMPTY, host->selection().start.type);
++  EXPECT_NE(gfx::SelectionBound::EMPTY, host->selection().end.type);
++
++  LayoutObject* resource_g = GetLayoutObjectByElementId("g");
++  ASSERT_TRUE(resource_g);
++
++  PaintController paint_controller;
++  {
++    GraphicsContext context(paint_controller);
++    paint_controller.UpdateCurrentPaintChunkProperties(
++        PaintChunk::Id(resource_g->Id(), DisplayItem::kDrawingFirst),
++        *resource_g, PropertyTreeState::Root());
++    PaintInfo info(
++        context, CullRect::Infinite(), PaintPhase::kForeground,
++        /*descendant_painting_blocked=*/false,
++        PaintFlag::kOmitCompositingInfo | PaintFlag::kPaintingResourceSubtree);
++    resource_g->Paint(info);
++  }
++  const PaintArtifact& artifact = paint_controller.CommitNewDisplayItems();
++  EXPECT_FALSE(artifact.GetDisplayItemList().IsEmpty());
++  EXPECT_THAT(artifact.GetDisplayItemList(),
++              testing::Not(testing::Contains(
++                  IsSameId(target_img->Id(), DisplayItem::kSelectionTint))));
++  for (const auto& chunk : artifact.GetPaintChunks()) {
++    EXPECT_FALSE(chunk.layer_selection_data);
++  }
++}
++
+ }  // namespace blink
