@@ -2751,8 +2751,8 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
 - Cra (Esc): Esc leaves the Library on every page as the back arrow does (`LibraryEscape` in CraCore). It reached only
   the Library's own views (`LibraryView.cancelOperation`, the search field), so once the Spaces page had hidden the
   search field, AppKit gave the keys to the window and Esc did nothing there or on the pages picked after it.
-  `CraWindow.cancelOperation` now takes an Esc nothing in the window used, and the page's unhandled keys an Esc the
-  page left alone, as for a Peek (#520). A rename, a field being edited, an Easel canvas, a menu, a popover, a sheet
+  `CraWindow.cancelOperation` now takes an Esc nothing in the window used. With the page holding the keys the page
+  keeps Esc, as before, until Arc is tried there. A rename, a field being edited, an Easel canvas, a menu, a popover, a sheet
   and a dialog keep theirs; ⇧⎋ and a held key's repeats don't leave. The search field leaves at once, text or not.
   Scenario library-escape-closes.
 - Cra: `LibraryView` in the sidebar (Downloads and Archived Tabs; Cra has no Media, Easels, Spaces or Boosts pages),

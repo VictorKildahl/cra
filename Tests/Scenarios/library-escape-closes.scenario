@@ -119,21 +119,12 @@ wait 1.5
 cra://debug?libraryShown=shift-esc-then-esc
 expect-log library shown shift-esc-then-esc: closed
 
-# The page has the keys: it sees Esc first, and one it leaves alone leaves the Library, as it leaves a Peek (#520).
+# The page has the keys: it keeps Esc, as before (Arc wasn't tried with the page holding the keys), and the
+# Library stays.
 cra://action/showArchive
 wait 1
 cra://debug?key=%1B,53,0&page=1
-expect-log library escape on archive: leaves it, the page left it alone
 wait 1.5
 cra://debug?libraryShown=page-esc
-expect-log library shown page-esc: closed
-
-# A page that keeps Esc (it cancels each one, as Gmail does) keeps it: the Library stays.
-cra://debug?cdp=Runtime.evaluate&params={"expression":"addEventListener('keydown',e=>{if(e.key==='Escape')e.preventDefault()},true);'kept'","returnByValue":true}
-wait 0.5
-cra://action/showArchive
-wait 1
-cra://debug?key=%1B,53,0&page=1
-wait 1
-cra://debug?libraryShown=page-kept
-expect-log library shown page-kept: archive
+expect-log library shown page-esc: archive
+reject-log library escape on archive: leaves it, the page

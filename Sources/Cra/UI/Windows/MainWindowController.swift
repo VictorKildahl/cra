@@ -2782,11 +2782,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if app.runExtensionCommandBeforePage(event) { return true }
         return app.handleReservedKey(event)
     }
-    func browserManagerHandleUnhandledKey(_ event: NSEvent) -> Bool {
-        // An Esc the page didn't use leaves the Library, as it leaves a Peek (#520); one the page keeps stays its own.
-        if escapeLeavesLibrary(event, from: "the page left it alone") { return true }
-        return app.handleUnhandledKey(event)
-    }
+    func browserManagerHandleUnhandledKey(_ event: NSEvent) -> Bool { app.handleUnhandledKey(event) }
     /// A page took the keyboard focus. Split view: clicking into another pane focuses it (Arc: focusedContentID follows
     /// the click); its toolbar gets the options button and shortcuts act on it. Not while the ⌘T bar is open (#923):
     /// see PageFocusSelection. A hidden page asking for focus: the Picture in Picture window's "back to tab" button.
@@ -3763,8 +3759,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     private var libraryInOrComing: Bool { librarySettleSpring.map { $0.target >= 1 } ?? (sidebarUI.libraryPage != nil) }
 
     /// Arc's Esc leaves the Library on every page, as its back arrow does (LibraryEscape): an Esc that reached this
-    /// window with nothing in it using it (CraWindow.cancelOperation), or one the page handed back. The Library's
-    /// own views hear it first (LibraryView.cancelOperation, its search field). `from` says which way, for cra.log.
+    /// window with nothing in it using it (CraWindow.cancelOperation). The Library's own views hear it first
+    /// (LibraryView.cancelOperation, its search field); with the page holding the keys, the page keeps Esc (Arc not
+    /// tried there). `from` says which way, for cra.log.
     func escapeLeavesLibrary(_ event: NSEvent?, from: String) -> Bool {
         guard let event, event.type == .keyDown,
               LibraryEscape.leaves(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue, isRepeat: event.isARepeat,
