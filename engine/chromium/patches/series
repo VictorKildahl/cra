@@ -93,7 +93,6 @@ extension-shared-remove-hint.patch
 cra-page-host-tab-strip.patch
 cra-allocator-zone-fallback.patch
 cra-service-worker-bfcache-evict.patch
-blink-detached-realm-serialization.patch
 blink-webxr-swap-chain-uaf.patch
 blink-xr-camera-update-uaf.patch
 blink-replaced-selection-resource-subtree.patch

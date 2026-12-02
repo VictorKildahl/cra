@@ -4,8 +4,8 @@
 # sandboxed iframe it removes right after setup. Chromium 159.0.8154.45 (crrev.com/1750554) gave such an event's
 # detail as null in every other world, so Tampermonkey's content.js threw "String.prototype.indexOf called on null or
 # undefined" on every page and no userscript ran (#908, upstream crbug.com/589373187). Chromium's fix
-# (crrev.com/c/8857303, engine/chromium/patches/blink-detached-realm-serialization.patch) copies it from the
-# removed iframe's realm. Here the page sends one event built with its own CustomEvent and one built with a removed
+# (crrev.com/c/8857303, carried as a patch from engine -27, in Chrome's own 159 branch from 159.0.8154.74) copies it
+# from the removed iframe's realm. Here the page sends one event built with its own CustomEvent and one built with a removed
 # iframe's, and Cra's isolated world reads both details.
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 cra://open?url=${PAGE}?n=detached-detail

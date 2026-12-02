@@ -435,3 +435,13 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   `CraOnTabHidden()` until `OnTabBecameActive()`, so `IsTabActiveAndVisible()` and the occlusion observer leave the
   window alone until Cra shows the tab. Scenarios `meet-auto-pip-space-switch` (another profile) and
   `meet-auto-pip-empty-space` (on -27: `closed after 20 ms` / `17 ms`).
+- 2 Dec 2026: **engine-159.0.8154.74-1**, Chrome 159.0.8154.74 for the security fixes of Chrome stable 158.0.8127.108
+  (1 Dec, 131 CVEs, 16 critical; #1086). The tag has all but three, which Chromium merged to its branches after it;
+  Cra carries those commits as patches, each with its CVE and Chromium's own `Bug:` line in its header:
+  `blink-webxr-swap-chain-uaf.patch` (CVE-2026-141808, ae0318515aca on branch-heads/8154),
+  `blink-xr-camera-update-uaf.patch` (CVE-2026-141848, M158's 9d087211a3ad) and
+  `blink-replaced-selection-resource-subtree.patch` (CVE-2026-141727, M158's bae452ef1dd1). `scripts/engine-security.py`
+  counts a fix a series patch names, so `scripts/check-engine-update.sh --check` (release.sh's gate) passes; drop
+  each patch once a tag has its fix. `blink-detached-realm-serialization.patch` (#908) is gone: 159.0.8154.74 has
+  Chromium's own merge of it (e924828a). `cra-links.patch` moved with 158's direct-launch change in
+  `HandleExternalProtocol`; nothing else moved, and .74's outputs built on .45's.
