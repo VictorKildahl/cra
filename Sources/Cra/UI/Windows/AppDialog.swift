@@ -5,12 +5,25 @@ import SwiftUI
 @MainActor
 @Observable
 final class AppDialog {
-    enum Icon { case mark, application, envelope, none }
+    enum Icon: Equatable {
+        case mark, application, envelope, none
+        /// Arc's install sheet (#998): Cra's icon, an arrow to it, and the extension's icon (nil draws a placeholder).
+        case extensionInstall(NSImage?)
+    }
+
+    /// Lines in a box under the title, in Dia's style: the install sheet's "It can:" (#998).
+    struct ListBox {
+        let heading: String
+        let lines: [ExtensionInstallAsk.Permission]
+    }
 
     let title: String
     let message: String
     let actions: DialogActions
     let icon: Icon
+    let list: ListBox?
+    /// Space between the title and the message or the box; nil for the confirmation sheets' own.
+    let messageSpacing: CGFloat?
     let width: CGFloat
     let buttonSpacing: CGFloat
     let buttonOutset: CGFloat
@@ -27,6 +40,8 @@ final class AppDialog {
     let requiresInput: Bool
     let suppressionTitle: String?
     var isSuppressed = false
+    /// The default button is off, and Return does nothing, while this is set: the install sheet's first half second (#998).
+    var holdsDefault = false
     /// Arc's sheet in the app's appearance, read when its window is made: dark in Dark mode, light in Light (#990).
     private(set) var palette = DialogPalette.dark
     private var presentedWindow: DialogPanel?
@@ -36,12 +51,14 @@ final class AppDialog {
 
     init(title: String, message: String = "", actions: [DialogAction] = [DialogAction("OK")],
          input: String? = nil, placeholder: String = "", requiresInput: Bool = false, suppressionTitle: String? = nil,
-         icon: Icon = .mark, width: CGFloat = 450, buttonSpacing: CGFloat = 38, buttonOutset: CGFloat = 10.5,
-         older: Bool = false, top: CGFloat? = nil, inputSpacing: CGFloat = 18) {
+         icon: Icon = .mark, list: ListBox? = nil, messageSpacing: CGFloat? = nil, width: CGFloat = 450, buttonSpacing: CGFloat = 38,
+         buttonOutset: CGFloat = 10.5, older: Bool = false, top: CGFloat? = nil, inputSpacing: CGFloat = 18) {
         self.title = title
         self.message = message
         self.actions = DialogActions(actions)
         self.icon = icon
+        self.list = list
+        self.messageSpacing = messageSpacing
         self.width = width
         self.buttonSpacing = buttonSpacing
         self.buttonOutset = buttonOutset
@@ -174,9 +191,14 @@ final class AppDialog {
         return window
     }
 
+    /// Whether the button at `index` takes a click or its key now.
+    func isEnabled(at index: Int) -> Bool {
+        actions.isEnabled(at: index, input: input, requiresInput: requiresInput, held: holdsDefault)
+    }
+
     func select(_ index: Int) {
         guard let window = presentedWindow, !window.isDismissing, actions.buttons.indices.contains(index),
-              actions.isEnabled(at: index, input: input, requiresInput: requiresInput) else { return }
+              isEnabled(at: index) else { return }
         result = NSApplication.ModalResponse(rawValue: NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + index)
         window.close()
     }
@@ -227,6 +249,9 @@ private struct AppDialogView: View {
                 ShareEnvelopeIcon()
                     .frame(width: 62, height: 49.5)
                     .accessibilityHidden(true)
+            } else if case .extensionInstall(let image) = dialog.icon {
+                ExtensionInstallIcons(extensionIcon: image)
+                    .accessibilityHidden(true)
             } else if dialog.icon != .none {
                 ZStack {
                     if dialog.icon == .application {
@@ -247,14 +272,18 @@ private struct AppDialogView: View {
                 .font(.system(size: 17.5, weight: .semibold))
                 .foregroundStyle(Color(dialog.palette.title))
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, dialog.icon == .none ? 0 : dialog.icon == .envelope ? 23.5 : dialog.icon == .application ? 18 : 17.5)
+                .padding(.top, titleSpacing)
             if !dialog.message.isEmpty {
                 Text(dialog.message)
                     .font(.system(size: 14))
                     .lineSpacing(0.7)
                     .foregroundStyle(Color(dialog.palette.body))
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, dialog.older ? 8 : 16)
+                    .padding(.top, dialog.messageSpacing ?? (dialog.older ? 8 : 16))
+            }
+            if let list = dialog.list {
+                DialogListBox(heading: list.heading, lines: list.lines)
+                    .padding(.top, dialog.messageSpacing ?? 16)
             }
             if let title = dialog.suppressionTitle, dialog.older {
                 DialogCheckbox(title: title, isOn: $dialog.isSuppressed, palette: dialog.palette)
@@ -272,11 +301,21 @@ private struct AppDialogView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var titleSpacing: CGFloat {
+        switch dialog.icon {
+        case .none: return 0
+        case .envelope: return 23.5
+        // Arc 1.176.0's install sheet (2x capture, 30 Nov 2026): the title's caps 120 pt down, 20 pt under the icons' art.
+        case .extensionInstall: return 16.5
+        case .application: return 18
+        case .mark: return 17.5
+        }
+    }
+
     private func buttons(_ order: [Int]) -> some View {
         ForEach(order, id: \.self) { index in
             let action = dialog.actions.buttons[index]
-            DialogButton(title: action.title, key: dialog.actions.key(at: index),
-                         enabled: dialog.actions.isEnabled(at: index, input: dialog.input, requiresInput: dialog.requiresInput),
+            DialogButton(title: action.title, key: dialog.actions.key(at: index), enabled: dialog.isEnabled(at: index),
                          style: style(action.role)) { dialog.select(index) }
         }
     }
@@ -317,6 +356,55 @@ struct ShareEnvelopeIcon: View {
                 wave.addLine(to: CGPoint(x: 50.75, y: 32.25 + dy))
                 context.stroke(wave, with: .color(.white.opacity(0.3)), style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
             }
+        }
+    }
+}
+
+/// The row over Arc 1.176.0's install sheet (#998), from its 2x capture (30 Nov 2026; a screenshot, so to about half a
+/// point): the app's icon with its art 62 pt across, an arrow pointing at it from the extension, and the extension's
+/// icon in a 62 pt square, as Chromium's 128 px icons put their art in the middle 96 px (Snake's art is 47 pt). The arrow
+/// is 25.5 × 20.5 pt with a 2.25 pt round stroke, 18.5 pt from the app's art and 17.75 pt from the extension's square.
+struct ExtensionInstallIcons: View {
+    let extensionIcon: NSImage?
+    @Environment(\.dialogPalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 0) {
+            // Cra's icon, on macOS's icon grid, has its art in the middle 824 of its 1024 px, so a 77 pt square shows Arc's
+            // 62 pt of art; the row lays out the art alone.
+            Image(nsImage: NSApp.applicationIconImage).resizable()
+                .frame(width: 77, height: 77)
+                .padding(-7.5)
+            InstallArrow()
+                .stroke(Color(palette.arrow), style: StrokeStyle(lineWidth: 2.25, lineCap: .round, lineJoin: .round))
+                .frame(width: 25.5, height: 20.5)
+                .padding(.leading, 18.5)
+                .padding(.trailing, 17.75)
+            Group {
+                if let extensionIcon {
+                    Image(nsImage: extensionIcon).resizable().interpolation(.high)
+                } else {
+                    // Chromium gives every extension an icon, its puzzle piece when it has none; a made-up prompt has none.
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(palette.listFill))
+                        .overlay(Image(systemName: "puzzlepiece.extension.fill").font(.system(size: 22)).foregroundStyle(Color(palette.arrow)))
+                        .padding(7.75)
+                }
+            }
+            .frame(width: 62, height: 62)
+        }
+    }
+
+    /// A left arrow drawn for its stroke: the tip at the left, the head 11 pt long.
+    private struct InstallArrow: Shape {
+        func path(in rect: CGRect) -> Path {
+            let inset = 1.125, mid = rect.midY
+            var path = Path()
+            path.move(to: CGPoint(x: rect.maxX - inset, y: mid))
+            path.addLine(to: CGPoint(x: rect.minX + inset, y: mid))
+            path.move(to: CGPoint(x: rect.minX + 11.25, y: rect.minY + inset))
+            path.addLine(to: CGPoint(x: rect.minX + inset, y: mid))
+            path.addLine(to: CGPoint(x: rect.minX + 11.25, y: rect.maxY - inset))
+            return path
         }
     }
 }

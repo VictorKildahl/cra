@@ -186,10 +186,16 @@ protocol BrowserManagerDelegate: AnyObject {
     /// from the page that did: the window shows the prompt while that page is in front, and takes
     /// it down otherwise (PageEngines.videoPages).
     func browserManagerProtectedVideoPromptChanged(_ tabID: UUID)
+    /// Chromium's extension install prompt for a page here (#998), as the engine hands it over: Cra's sheet over the
+    /// window when it takes the prompt, and the way to take the sheet down; nil leaves the prompt to Chromium.
+    func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
+                                            answer: @escaping (Bool) -> Void) -> (() -> Void)?
 }
 
 extension BrowserManagerDelegate {
     func browserManagerProtectedVideoPromptChanged(_ tabID: UUID) {}
+    func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
+                                            answer: @escaping (Bool) -> Void) -> (() -> Void)? { nil }
 }
 
 /// A page's permission request on its way to Cra's card (#371); `completion` answers it in Chromium.
@@ -2943,6 +2949,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// sheet goes, or it no longer waits. Nothing is answered.
     func browserWithdrewPermissionRequest(_ browser: CraBrowser) {
         dropPermissions(.withdrawn) { $0.browser === browser }
+    }
+
+    /// Chromium's extension install prompt for one of this window's pages (#998): the window asks it in Cra's sheet, or
+    /// leaves it to Chromium (nil).
+    func browser(_ browser: CraBrowser, asksExtensionInstall prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
+                 completion: @escaping (Bool) -> Void) -> (() -> Void)? {
+        guard tabID(of: browser) != nil else { return nil }
+        return delegate?.browserManagerAsksExtensionInstall(prompt, icon: icon, acceptDelay: acceptDelay, answer: completion)
     }
 
     /// Arc 1.174's prompt hanging from the address field's site controls (#943), or where they don't show, Arc's

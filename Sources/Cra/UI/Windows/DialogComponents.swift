@@ -135,6 +135,42 @@ struct DialogButton: View {
     }
 }
 
+/// Dia's "It can:" box on its install sheet (2x capture, 30 Nov 2026; a screenshot, so to about half a point), drawn on
+/// Arc's card for Cra's install sheet (#998): the heading's caps 12.5 pt and its ink 11 pt into the box, a bulleted line
+/// per permission in 13 pt on a 20 pt pitch with the bullets 18.5 pt and their text 27 pt in, the last line's descenders
+/// 7.5 pt above the box's bottom, 8 pt corners, and a fill a little lighter than the card (`DialogPalette.listFill`). The
+/// lines Chromium puts under a permission (its sites) follow it in 12 pt.
+struct DialogListBox: View {
+    let heading: String
+    let lines: [ExtensionInstallAsk.Permission]
+    @Environment(\.dialogPalette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(heading)
+            ForEach(lines.indices, id: \.self) { index in
+                HStack(alignment: .firstTextBaseline, spacing: 3.5) {
+                    Text("•")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(lines[index].line).fixedSize(horizontal: false, vertical: true)
+                        ForEach(lines[index].details.indices, id: \.self) { detail in
+                            Text(lines[index].details[detail]).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .padding(.leading, 7)
+            }
+        }
+        .font(.system(size: 13))
+        .foregroundStyle(Color(palette.body))
+        .padding(.horizontal, 10)
+        .padding(.top, 9)
+        .padding(.bottom, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(palette.listFill)))
+    }
+}
+
 struct DialogScrollContent<Content: View>: NSViewRepresentable {
     let width: CGFloat
     let maximumHeight: CGFloat

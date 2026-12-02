@@ -44,6 +44,12 @@ public struct DialogPalette: Equatable, Sendable {
     /// The unticked box of Arc's older sheet's checkbox (the share warning) and its label.
     public var checkboxFill: RGB
     public var checkboxLabel: RGB
+    /// The arrow from the extension to the app on the install sheet (#998). Dark: #575B6B, measured on Arc 1.176.0's 2x
+    /// capture (30 Nov 2026), which is the title ink at 28 % over the card; Light, not captured, is the same mix.
+    public var arrow: RGB
+    /// The fill of Dia's "It can:" box on the install sheet (#998): Dia draws it #272727 on its #1C1C1C card (2x capture,
+    /// 30 Nov 2026), 5 % white over the card. On Arc's cards, 5 % of the title ink over the card.
+    public var listFill: RGB
     public var isDark: Bool
 
     public static let dark = DialogPalette(dark: true)
@@ -103,5 +109,7 @@ public struct DialogPalette: Equatable, Sendable {
             checkboxFill = hex(0xE5E5E5)
             checkboxLabel = hex(0x171717)
         }
+        arrow = dark ? hex(0x575B6B) : card.mixed(with: title, 0.28)
+        listFill = card.mixed(with: title, 0.05)
     }
 }

@@ -1,0 +1,32 @@
+# promise: #998
+# Cra's own sheet for an extension's install prompt (#998): Arc 1.176.0's "Add the “<name>” extension to Arc?" with
+# Dia's "It can:" box for what the extension may do, Cancel `ESC` and a blue Add Extension `↩` that stays off for the
+# first half second, as Chromium's does. A made-up prompt (cra://debug?extensionInstallAsk=) goes the way the engine
+# hands over Chromium's own, through AppDelegate.askExtensionInstall.
+budget rss=600
+
+# No permissions: Arc's line, and Add Extension off at first. Cancel answers no and takes the sheet down.
+cra://debug?extensionInstallAsk=Snake
+expect-log extension install asked Snake: title=Add the “Snake” extension to Cra\? message=This extension requires no special permissions\. add=off
+wait 1
+cra://debug?extensionInstall=snake
+expect-log extension install snake: title=Add the “Snake” extension to Cra\? message=This extension requires no special permissions\. add=on frame=.* onScreen=1
+cra://debug?answerDialog=Cancel
+expect-log extension install Snake answered false
+cra://debug?extensionInstall=after-cancel
+expect-log extension install after-cancel: none
+
+# Two permissions: the "It can:" box with both lines instead of Arc's line. Add Extension answers yes.
+cra://debug?extensionInstallAsk=Claude&lines=Read and change all your data on all websites|Display notifications
+expect-log extension install asked Claude: title=Add the “Claude” extension to Cra\? heading=It can: lines=2 add=off
+wait 1
+cra://debug?extensionInstall=claude
+expect-log extension install claude: title=Add the “Claude” extension to Cra\? heading=It can: lines=2 add=on frame=.* onScreen=1
+cra://debug?answerDialog=Add Extension
+expect-log extension install Claude answered true
+cra://debug?extensionInstall=after-add
+expect-log extension install after-add: none
+
+# A prompt this sheet doesn't draw (turning an extension back on after it asks for more) stays Chromium's.
+cra://debug?extensionInstallAsk=Claude&type=reEnable
+expect-log extension install asked Claude: left to Chromium

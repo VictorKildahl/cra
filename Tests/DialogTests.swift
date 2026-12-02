@@ -101,6 +101,7 @@ enum DialogTests {
         expect(suppressed, "the suppression choice is available in the completion")
 
         checkShareWarning(over: parent)
+        checkExtensionInstallSheet(over: parent)
 
         let confirmation = AppDialog(title: "Quit Cra?", actions: [DialogAction("Quit"), .cancel])
         RunLoop.current.perform(inModes: [.modalPanel]) {
@@ -369,6 +370,83 @@ enum DialogTests {
         }
     }
 
+    // promise: #998
+    /// Cra's install sheet (Arc 1.176.0's dialog with Dia's "It can:" box): only a plain install is Cra's to ask, Add
+    /// Extension stays off for Chromium's half second (Return too), then answers yes; Cancel, Escape and the window
+    /// closing answer no, each once. With permissions the box is drawn; without, Arc's line and no box.
+    @MainActor
+    private static func checkExtensionInstallSheet(over parent: NSWindow) {
+        let clock = ManualScheduler()
+        let prompts = ExtensionInstallPrompts(clock: clock)
+        let lines: [ExtensionInstallAsk.Permission] = [.init("Read and change all your data on all websites"), .init("Display notifications"),
+                                                       .init("Manage your downloads")]
+        var answers: [Bool] = []
+        expect(prompts.offer(ExtensionInstallAsk(kind: .reEnable, name: "Snake"), icon: nil, over: parent) { answers.append($0) } == nil
+               && parent.attachedSheet == nil, "a prompt to turn an extension back on stays Chromium's")
+        expect(prompts.offer(ExtensionInstallAsk(name: "Snake", extras: ["siteAccess"]), icon: nil, over: parent) { answers.append($0) } == nil
+               && parent.attachedSheet == nil, "an install with a part the sheet doesn't draw stays Chromium's")
+        expect(prompts.readout() == "none", "no sheet reads none")
+
+        guard let snake = prompts.offer(ExtensionInstallAsk(name: "Snake"), icon: nil, over: parent, answer: { answers.append($0) }) else {
+            fatalError("a plain install shows Cra's sheet")
+        }
+        let window = sheet(over: parent)
+        expect(snake.title == "Add the “Snake” extension to Cra?" && snake.message == "This extension requires no special permissions." && snake.list == nil,
+               "with no permissions the sheet says Arc's line")
+        expect(snake.actions.buttons.map(\.title) == ["Add Extension", "Cancel"] && snake.actions.key(at: 0) == "↩" && snake.actions.key(at: 1) == "ESC",
+               "Add Extension takes Return and Cancel Escape")
+        expect(prompts.readout().contains("message=This extension requires no special permissions. add=off"), "Add Extension starts off: \(prompts.readout())")
+        expect(prompts.offer(ExtensionInstallAsk(name: "Claude"), icon: nil, over: parent) { answers.append($0) } == nil,
+               "a second prompt while a sheet is up is left to Chromium")
+        window.sendEvent(key(36, window: window))
+        clock.advance(by: 0.49)
+        window.sendEvent(key(36, window: window))
+        expect(answers.isEmpty && !window.isDismissing, "Return does nothing before Chromium's half second is up")
+        clock.advance(by: 0.01)
+        expect(prompts.readout().contains("add=on"), "Add Extension comes on after half a second")
+        window.sendEvent(key(36, window: window))
+        expect(answers == [true] && parent.attachedSheet == nil && prompts.readout() == "none", "then Return adds the extension")
+
+        _ = prompts.offer(ExtensionInstallAsk(name: "Snake"), icon: nil, over: parent) { answers.append($0) }
+        let escaped = sheet(over: parent)
+        escaped.sendEvent(key(53, window: escaped))
+        expect(answers == [true, false], "Escape cancels at once, held or not")
+        let cancelled = prompts.offer(ExtensionInstallAsk(name: "Snake"), icon: nil, over: parent) { answers.append($0) }
+        cancelled?.select(1)
+        expect(answers == [true, false, false], "Cancel answers no")
+
+        let other = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700), styleMask: [.titled, .closable],
+                             backing: .buffered, defer: false)
+        other.isReleasedWhenClosed = false
+        other.orderBack(nil)
+        _ = prompts.offer(ExtensionInstallAsk(name: "Snake"), icon: nil, over: other) { answers.append($0) }
+        other.close()
+        expect(answers == [true, false, false, false], "closing the window under the sheet answers no, once")
+
+        // Drawn: Dia's box (DialogPalette.listFill on the card) only when there are lines, and Arc's arrow in both.
+        func pixels(_ dialog: AppDialog, _ rgb: RGB) -> Int {
+            let window = dialog.prepareWindow()
+            window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+            defer { window.close() }
+            let image = bitmap(of: window.contentView!)
+            var n = 0
+            // The raw components, as the window's sRGB draws them (checkKeyBadges reads them the same way).
+            for y in 0..<image.pixelsHigh { for x in 0..<image.pixelsWide {
+                guard let c = image.colorAt(x: x, y: y) else { continue }
+                if abs(c.redComponent - rgb.r) * 255 < 2 && abs(c.greenComponent - rgb.g) * 255 < 2 && abs(c.blueComponent - rgb.b) * 255 < 2 { n += 1 }
+            } }
+            return n
+        }
+        func install(_ lines: [ExtensionInstallAsk.Permission]) -> AppDialog {
+            ExtensionInstallPrompts.sheet(for: ExtensionInstallAsk(name: "Claude", permissions: lines), icon: nil)
+        }
+        let palette = DialogPalette.dark
+        let boxed = pixels(install(lines), palette.listFill), plain = pixels(install([]), palette.listFill)
+        // The placeholder icon is drawn on the same fill, so both have some; the box adds a card-wide band.
+        expect(boxed > plain + 10_000, "three permissions draw Dia's box: \(boxed) pixels of its fill against \(plain)")
+        expect(pixels(install([]), palette.arrow) > 40, "the arrow is drawn in Arc's #575B6B")
+    }
+
     @MainActor
     private static func snapshots(in directory: String) throws {
         let examples: [(String, AppDialog)] = [
@@ -384,7 +462,11 @@ enum DialogTests {
                                        actions: [DialogAction("Move and Restart"), .cancel])),
             ("last-space", AppDialog(title: "You need at least one space.")),
             ("share-link", .shareLink()),
-            ("share-link-ticked", { let d = AppDialog.shareLink(); d.isSuppressed = true; return d }())
+            ("share-link-ticked", { let d = AppDialog.shareLink(); d.isSuppressed = true; return d }()),
+            ("extension-install", ExtensionInstallPrompts.sheet(for: ExtensionInstallAsk(name: "Snake"), icon: nil)),
+            ("extension-install-permissions", ExtensionInstallPrompts.sheet(for: ExtensionInstallAsk(name: "Claude", permissions: [
+                .init("Access the page debugger backend"), .init("Read and change all your data on all websites"), .init("Display notifications"),
+                .init("Manage your downloads")]), icon: nil))
         ]
         let folder = URL(fileURLWithPath: directory, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
