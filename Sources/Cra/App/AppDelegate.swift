@@ -4246,6 +4246,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // =release lets the pointer decide again without sending it away; =state:<step> logs it (#531).
             if let f = dict["floatingSidebar"], f.hasPrefix("state") { main.debugFloatingSidebarState(String(f.dropFirst(6))); return }
             // floatingSidebar=still<label> (#635): whether the edge strip waits for the pointer to move.
+            // restPointer (#635): the pointer rests where it is now, whatever the Mac's mouse does from here on.
+            if dict["floatingSidebar"] == "restPointer" {
+                main.floatingSidebar?.debugRestingPointer = NSEvent.mouseLocation
+                CraLog.note("floating sidebar rest pointer: \(main.floatingSidebar == nil ? "no controller" : "resting")")
+                return
+            }
             if dict["floatingSidebar"] == "stillreset" { main.floatingSidebar?.debugPointerMoved(); return }
             if let f = dict["floatingSidebar"], f.hasPrefix("still") {
                 CraLog.note("floating sidebar \(f): waits=\(main.floatingSidebar?.stillPointer == nil ? 0 : 1)")

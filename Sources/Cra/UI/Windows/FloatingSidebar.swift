@@ -207,7 +207,7 @@ final class FloatingSidebarController {
             }
             return
         }
-        let screenPoint = NSEvent.mouseLocation
+        let screenPoint = mouseLocation
         pointerSample(at: shell.convert(window.convertPoint(fromScreen: screenPoint), from: nil),
                       isOverWindow: pointerHitsWindow(at: screenPoint))
     }
@@ -269,7 +269,7 @@ final class FloatingSidebarController {
     }
 
     private func resignedActive() {
-        resignedActive(pointerAt: shell.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil))
+        resignedActive(pointerAt: shell.convert(window.convertPoint(fromScreen: mouseLocation), from: nil))
     }
 
     /// The shell saw the pointer move in the strip: a sample toward the same wait as the poll's, so a
@@ -298,7 +298,13 @@ final class FloatingSidebarController {
         return true
     }
 
-    private var pointerInShell: CGPoint { shell.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil) }
+    private var pointerInShell: CGPoint { shell.convert(window.convertPoint(fromScreen: mouseLocation), from: nil) }
+
+    /// Scenarios (`cra://debug?floatingSidebar=restPointer`, #635): the pointer, in screen points, rests where it was then,
+    /// whatever the Mac's own mouse does, so a hand on it during a run doesn't stand in for the move a scenario means.
+    var debugRestingPointer: CGPoint?
+    /// Where the pointer is, in screen points: the Mac's, or the one a scenario rests (`debugRestingPointer`).
+    private var mouseLocation: CGPoint { debugRestingPointer ?? NSEvent.mouseLocation }
 
     /// The shell saw the pointer leave the sidebar over the window itself, where no page window takes
     /// the pointer (an empty window, GitHub #483).
