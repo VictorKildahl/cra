@@ -1,0 +1,39 @@
+# promise: #1095
+# A tab dragged to the top of a space with no favorites, whose "Drag to add Favorites" card was closed (×), brings the
+# card back, and the card looks as Arc's does under the drag (2x captures, 2 Dec 2026): its dashed line, no ×, and the
+# fill's edge in the space's colour. Over the card the line turns solid and the dragged row becomes a 47 pt favorite tile
+# with the site's icon; off the card the row comes back. Let go elsewhere, the card closes again; let go on it, the tab
+# is the first favorite. The drop strip in front of the name's top (#1095) brings the card back too, so the drop lands on
+# the card and not on the strip's "Add to Favorites". The drag goes through the views' own dragging methods
+# (cra://debug?favoritesCardDrag), as AppKit calls them; no pointer moves. Cra kept the ×, drew the card as at rest, and
+# left the full row over it.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+seed windows.json {"favoritesEmptyStateDismissed": ["C0000000-0000-0000-0000-000000000011"]}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?favoritesCardDrag=start&step=start
+expect-log favorites card start: hidden$
+cra://debug?favoritesCardDrag=name&step=name
+expect-log favorites card name: look=drag line=dashed close=0 edge=1 image=row [0-9]+x36$
+cra://debug?favoritesCardDrag=over&step=card
+expect-log favorites card over: look=over line=solid close=0 edge=1 image=tile 47x47$
+cra://debug?favoritesCardDrag=off&step=list
+expect-log favorites card off: look=drag line=dashed close=0 edge=1 image=row [0-9]+x36$
+cra://debug?favoritesCardDrag=elsewhere&step=end
+expect-log favorites card elsewhere: hidden$
+cra://debug?favoritesIn=elsewhere
+expect-log favorites in elsewhere: none$
+cra://debug?favoritesCardDrag=again&step=start
+expect-log favorites card again: hidden$
+cra://debug?favoritesCardDrag=strip&step=strip
+expect-log favorites card strip: look=drag line=dashed close=0 edge=1 image=row [0-9]+x36$
+cra://debug?favoritesCardDrag=over2&step=card
+expect-log favorites card over2: look=over line=solid close=0 edge=1 image=tile 47x47$
+cra://debug?favoritesCardDrag=dropped&step=drop
+expect-log favorites card dropped: hidden$
+cra://debug?favoritesIn=dropped
+expect-log favorites in dropped: http://127\.0\.0\.1:[0-9]+/page\.html\?n=one$
+reject-log fault:
