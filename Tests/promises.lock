@@ -639,7 +639,7 @@
 #349   Packages/CraCore/Tests/CraCoreTests/ExtensionIconsTests.swift::choice  554e66819a98
 #349   Packages/CraCore/Tests/CraCoreTests/ExtensionIconsTests.swift::retinaTakesTheNextSizeUp  6e1e7d7bcd07
 #349   Packages/CraCore/Tests/CraCoreTests/ExtensionIconsTests.swift::threeTimesTakesTheLargerStill  26e4ac9aef72
-#349   Tests/Scenarios/extension-dialogs.scenario  63311e149d3c
+#349   Tests/Scenarios/extension-dialogs.scenario  fa087900d5c2
 #350   Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::aPointerThatKeepsMovingWaitsLonger  fb5962313913
 #350   Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::aSidebarThatIsOutStaysWhileThePointerIsBesideTheWindow  5dce2e770a2e
 #350   Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::aThrowPastTheEdgeBringsItOutOnceThePointerRests  c795e65cb81a
@@ -1301,7 +1301,7 @@
 #591   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::pinnedTabsComeFirstThenClosedOnes  6cb72984aefe
 #591   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theOpenTabsNeverShow  b21c69bef71e
 #591   iOS/CraUITests/BrowserTests.swift::testRecentTabsShowUnderTheEmptyField  1750813844a9
-#593   Tests/Scenarios/extension-crx-drop.scenario  69cfe2dc2f7a
+#593   Tests/Scenarios/extension-crx-drop.scenario  7ccdf8c9c6e1
 #594   Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::aModelThatNamesEveryTabLeavesThemLoose  c97e1f073cec
 #595   Packages/CraCore/Tests/CraCoreTests/ModelFixtureTests.swift::optInSharedExtensionsLoadAsRecorded  846e3d1e8c64
 #595   Packages/CraCore/Tests/CraCoreTests/ModelFixtureTests.swift::sharedExtensionsLoadAsRecorded  a35557705411
@@ -2339,7 +2339,7 @@
 #1059  Tests/EaselCanvasTests.swift::makeSpace  fcae227a6113
 #1061  Tests/BrowserManagerLifecycleTests.swift::returnTakesBackUnheardPictureInPictureCase  d861057fe2c6
 #1061  Tests/Scenarios/pip-auto-every-switch.scenario  bdc6eeffdd94
-#1065  Tests/Scenarios/extension-crx-drop-mv2.scenario  ea48eb4346e6
+#1065  Tests/Scenarios/extension-crx-drop-mv2.scenario  0ccc057bbaf6
 #1066  Packages/CraCore/Tests/CraCoreTests/ExtensionTabWindowTests.swift::anOffTheRecordTabStaysInIncognito  4e6022190105
 #1066  Tests/Scenarios/extension-tab-from-incognito.scenario  00ef43e216f8
 #1067  Packages/CraCore/Tests/CraCoreTests/SidebarOptionDropTests.swift::anOptionDraggedTabIsCopiedIntoASlotOrAFolder  8748e7530aa6

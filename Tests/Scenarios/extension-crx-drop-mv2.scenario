@@ -15,11 +15,11 @@ expect-log dropFile: entered=.* performed=true
 expect-log info bars: Package is invalid: 'CRX_SIGNATURE_VERIFICATION_FAILED'
 cra://debug?dropFile=${FIXTURES}/DroppedMV2.crx
 expect-log dropFile: entered=.* performed=true
-expect-log Chromium dialog [0-9]+ shown over window
-# Chrome enables Add a moment after the prompt shows.
+expect-log extension install asked Cra Dropped MV2 CRX: title=Add the “Cra Dropped MV2 CRX” extension to Cra\? .*add=off
+# Add Extension takes a click a moment after Cra's sheet shows (#998, engine .74-4), as Chromium's Add did.
 wait 1
-cra://debug?chromiumDialogs=Add extension
-expect-log Chromium dialog pressed Add extension
+cra://debug?answerDialog=Add Extension
+expect-log extension install Cra Dropped MV2 CRX answered true
 wait 3
 cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.developerPrivate.getExtensionsInfo().then(l=>'installed:'+JSON.stringify(l.filter(e=>e.name=='Cra Dropped MV2 CRX').map(e=>[e.state,e.manifestVersion||2,e.updateUrl||''])))","awaitPromise":true}
 expect-log Cra cdp Runtime.evaluate .*installed:\[\[\\"ENABLED\\".*updates\.invalid
