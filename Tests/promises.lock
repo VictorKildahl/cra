@@ -2386,8 +2386,11 @@
 #1091  Tests/Scenarios/download-save-panel-last-folder.scenario  df5ce2011528
 #1094  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::revealCurrentTabKeepsItUntilThePointerHasBeenOverIt  32c1f09ad85d
 #1094  Tests/Scenarios/reveal-tab-hidden-sidebar.scenario  a3a532ba8641
+#1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::aDragHidesTheCloseAndTintsTheCardsEdge  90a6ce9011e1
 #1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::aDragOverTheNameBringsTheClosedCardBack  2ad9809109d5
 #1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::onlyATabOrASplitBringsTheClosedCardBack  7520fcd78278
+#1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::overTheCardTheLineTurnsSolidAndTheRowBecomesATile  f31e80e237f4
+#1095  Tests/Scenarios/favorites-card-drag-look.scenario  3fedf45b2224
 #1095  Tests/Scenarios/favorites-drop-empty-dismissed.scenario  cb6674332d51
 #1095  Tests/Scenarios/favorites-name-drag-card.scenario  7f93f334ef89
 #1097  Packages/CraCore/Tests/CraCoreTests/AskOnPageTests.swift::aPeekAsksAsABrowserWindowDoes  b9aa40215d3e
