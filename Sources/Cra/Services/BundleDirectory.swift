@@ -117,7 +117,7 @@ final class BundleDirectory {
         defer { closedir(dir) }
         var names: [String] = []
         while let entry = readdir(dir) {
-            let name = withUnsafeBytes(of: entry.pointee.d_name) { String(decoding: $0.prefix(Int(entry.pointee.d_namlen)), as: UTF8.self) }
+            let name = DirectoryEntry.name(entry)
             if name != ".", name != ".." { names.append(name) }
         }
         return names

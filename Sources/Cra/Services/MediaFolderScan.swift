@@ -22,9 +22,7 @@ enum MediaFolderScan {
             while let entry = readdir(d) {
                 let type = entry.pointee.d_type
                 guard type == DT_REG || type == DT_UNKNOWN else { continue }
-                let name = withUnsafeBytes(of: entry.pointee.d_name) {
-                    String(decoding: $0.prefix(Int(entry.pointee.d_namlen)), as: UTF8.self)
-                }
+                let name = DirectoryEntry.name(entry)
                 guard !name.hasPrefix(".") else { continue }
                 // `wants` reads the name through NSString: without a pool of its own a million names stay until the end.
                 autoreleasepool {
