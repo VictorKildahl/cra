@@ -367,7 +367,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         blur.material = .hudWindow
         blur.blendingMode = .behindWindow
         blur.state = .active
-        blur.maskImage = Self.mask(radius: FolderPreviewMetrics.corner)
+        blur.maskImage = NSImage.roundedMask(radius: FolderPreviewMetrics.corner)
         addSubview(blur)
         // Over hudWindow (27 + 0.52 × backdrop) this leaves ≈ 19 + 0.12 × backdrop, as Arc.
         shade.wantsLayer = true
@@ -418,18 +418,6 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
-
-    private static func mask(radius r: CGFloat) -> NSImage {
-        let size = NSSize(width: r * 2 + 1, height: r * 2 + 1)
-        let image = NSImage(size: size, flipped: false) { rect in
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill()
-            return true
-        }
-        image.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
-        image.resizingMode = .stretch
-        return image
-    }
 
     func show(title: String, items: [FolderPreviewItem]) {
         field.placeholderAttributedString = NSAttributedString(string: "Search \(title)…", attributes: [
