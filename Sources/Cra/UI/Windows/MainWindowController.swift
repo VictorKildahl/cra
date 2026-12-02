@@ -3751,8 +3751,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The Library's back arrow and Esc: out the way its button takes it (#726). They went at once, and from a
     /// hidden sidebar the tab list showed over the Library for a few frames as the page widened in steps.
     func leaveLibrary() {
-        guard librarySettleSpring.map({ $0.target >= 1 }) ?? (sidebarUI.libraryPage != nil) else { return }
+        guard libraryInOrComing else { return }
         toggleLibrary()
+    }
+
+    /// The Library is in, or on its way in: what its back arrow and Esc leave.
+    private var libraryInOrComing: Bool { librarySettleSpring.map { $0.target >= 1 } ?? (sidebarUI.libraryPage != nil) }
+
+    /// Arc's Esc leaves the Library on every page, as its back arrow does (LibraryEscape): an Esc that reached this
+    /// window with nothing in it using it (CraWindow.cancelOperation). The Library's own views hear it first
+    /// (LibraryView.cancelOperation, its search field); with the page holding the keys, the page keeps Esc (Arc not
+    /// tried there). `from` says which way, for cra.log.
+    func escapeLeavesLibrary(_ event: NSEvent?, from: String) -> Bool {
+        guard let event, event.type == .keyDown,
+              LibraryEscape.leaves(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue, isRepeat: event.isARepeat,
+                                   libraryShown: libraryInOrComing, editingText: ownFieldHasKeys) else { return false }
+        CraLog.note("library escape on \(sidebarUI.libraryPage?.rawValue ?? "its way in"): leaves it, \(from)")
+        leaveLibrary()
+        return true
     }
 
     /// A page's shortcut (⇧⌘J, View Media…): that page, or the Library closed when it shows that page
@@ -7078,6 +7094,15 @@ final class CraWindow: NSWindow {
     /// inactive look changes.
     @objc(_hasActiveAppearanceForStandardWindowButton:)
     func hasActiveAppearance(forStandardWindowButton type: UInt) -> Bool { true }
+
+    /// Esc that nothing in the window used comes here: AppKit sends cancelOperation: up from the first responder, and
+    /// a rename, an Easel canvas or the Library's own views take it before the window (a field with no use for it
+    /// passes it on, and keeps it: LibraryEscape). With the Spaces page's search field hidden the window itself has
+    /// the keys, and Esc reached nothing that knew the Library.
+    override func cancelOperation(_ sender: Any?) {
+        if (windowController as? MainWindowController)?.escapeLeavesLibrary(NSApp.currentEvent, from: "nothing in the window used it") == true { return }
+        super.cancelOperation(sender)
+    }
 
     /// The real title bar is hidden under the content, so double-clicks on the
     /// header strip never reach AppKit's zoom handling. The SwiftUI header rows

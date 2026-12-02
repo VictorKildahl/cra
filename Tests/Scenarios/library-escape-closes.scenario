@@ -1,0 +1,130 @@
+# Esc leaves the Library on every page, as Arc's does (LibraryCloseSource.escape) and as its back arrow does. The
+# Library heard Esc only from a view of its own that had the keys: the Spaces page hides the search field, AppKit
+# gives the keys to the window, and Esc did nothing there, nor on a page picked after it on the rail. Each round
+# opens the Library on Downloads (its search field takes the keys), goes to Spaces and on to the page under test
+# through the call a rail tile makes (showLibrary), then presses Esc in the window. Before the fix no round logs
+# "library escape" and the Library stays open.
+budget rss=700 stalls50=30
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=library-escape
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# The search field has the keys: it leaves the Library itself, as before, and the window never hears the Esc.
+cra://action/viewDownloads
+wait 1
+cra://debug?libraryShown=search
+expect-log library shown search: downloads
+cra://debug?key=%1B,53,0
+wait 1.5
+cra://debug?libraryShown=search-esc
+expect-log library shown search-esc: closed
+reject-log library escape on downloads
+
+# Spaces: the search field is hidden and the window has the keys.
+cra://action/viewDownloads
+wait 1
+cra://action/manageSpaces
+wait 1
+cra://debug?libraryShown=spaces
+expect-log library shown spaces: spaces
+cra://debug?key=%1B,53,0
+expect-log library escape on spaces: leaves it, nothing in the window used it
+wait 1.5
+cra://debug?libraryShown=spaces-esc
+expect-log library shown spaces-esc: closed
+
+# Each other page, picked after Spaces: the search field shows again but has no keys.
+cra://action/viewDownloads
+wait 1
+cra://action/manageSpaces
+wait 1
+cra://action/viewMedia
+wait 1
+cra://debug?libraryShown=media
+expect-log library shown media: media
+cra://debug?key=%1B,53,0
+expect-log library escape on media: leaves it, nothing in the window used it
+wait 1.5
+cra://debug?libraryShown=media-esc
+expect-log library shown media-esc: closed
+
+cra://action/viewDownloads
+wait 1
+cra://action/manageSpaces
+wait 1
+cra://action/viewDownloads
+wait 1
+cra://debug?libraryShown=downloads
+expect-log library shown downloads: downloads
+cra://debug?key=%1B,53,0
+expect-log library escape on downloads: leaves it, nothing in the window used it
+wait 1.5
+cra://debug?libraryShown=downloads-esc
+expect-log library shown downloads-esc: closed
+
+cra://action/viewDownloads
+wait 1
+cra://action/manageSpaces
+wait 1
+cra://action/viewEasels
+wait 1
+cra://debug?libraryShown=easels
+expect-log library shown easels: easels
+cra://debug?key=%1B,53,0
+expect-log library escape on easels: leaves it, nothing in the window used it
+wait 1.5
+cra://debug?libraryShown=easels-esc
+expect-log library shown easels-esc: closed
+
+cra://action/viewDownloads
+wait 1
+cra://action/manageSpaces
+wait 1
+cra://action/viewBoosts
+wait 1
+cra://debug?libraryShown=boosts
+expect-log library shown boosts: boosts
+cra://debug?key=%1B,53,0
+expect-log library escape on boosts: leaves it, nothing in the window used it
+wait 1.5
+cra://debug?libraryShown=boosts-esc
+expect-log library shown boosts-esc: closed
+
+cra://action/viewDownloads
+wait 1
+cra://action/manageSpaces
+wait 1
+cra://action/showArchive
+wait 1
+cra://debug?libraryShown=archive
+expect-log library shown archive: archive
+cra://debug?key=%1B,53,0
+expect-log library escape on archive: leaves it, nothing in the window used it
+wait 1.5
+cra://debug?libraryShown=archive-esc
+expect-log library shown archive-esc: closed
+
+# ⇧⎋ is another key (Open Task Manager can have it, #855): the Library stays.
+cra://action/viewDownloads
+wait 1
+cra://action/manageSpaces
+wait 1
+cra://debug?key=%1B,53,131072
+wait 1
+cra://debug?libraryShown=shift-esc
+expect-log library shown shift-esc: spaces
+cra://debug?key=%1B,53,0
+wait 1.5
+cra://debug?libraryShown=shift-esc-then-esc
+expect-log library shown shift-esc-then-esc: closed
+
+# The page has the keys: it keeps Esc, as before (Arc wasn't tried with the page holding the keys), and the
+# Library stays.
+cra://action/showArchive
+wait 1
+cra://debug?key=%1B,53,0&page=1
+wait 1.5
+cra://debug?libraryShown=page-esc
+expect-log library shown page-esc: archive
+reject-log library escape on archive: leaves it, the page
