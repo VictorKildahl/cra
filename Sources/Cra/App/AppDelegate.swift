@@ -2187,6 +2187,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let part = dict["mcpPill"] { main.pressAgentPill(part); return }
             // mcpWatched=on|off: a shown tab counts as watched even while its window is covered.
             if let watched = dict["mcpWatched"] { MainWindowController.agentTabsWatchedUnseen = watched == "on"; return }
+            // agentWorking=<url part>|none: the tab whose address holds it counts as worked in by an agent, as an MCP call that
+            // names it makes it, so its row or its favorite's tile wears the face; none: that agent stops and its faces go.
+            // For scenarios, which have no MCP client.
+            if let part = dict["agentWorking"] { CraLog.note(MCPServer.shared.debugWorking(part)); return }
             // translatePrompts=never:<host>|block:<lang>|reset|state[&profile=<name>][&label=<label>]: Settings ▸
             // Advanced ▸ Reset Translated-site Prompts and the translate choices it forgets, in every profile.
             if let t = dict["translatePrompts"] {
@@ -2543,6 +2547,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
                 let badges = tiles.enumerated().compactMap { i, t in t.peekBadgeReadout.map { "tile\(i + 1) \($0)" } }
                 NSLog("Cra favorite badges %@: %@", label, badges.isEmpty ? "none" : badges.joined(separator: ", "))
+                return
+            }
+            // favoriteAgentFaces=<label>: the favorite tiles wearing an agent's face, in grid order, with the face's frame in
+            // the tile, how far in from its bottom right, whether it keeps clear of the icons, and what a click on it reaches.
+            if let label = dict["favoriteAgentFaces"] {
+                var tiles: [FavoriteTileView] = []
+                func collect(_ v: NSView) {
+                    if let t = v as? FavoriteTileView, !t.isHiddenOrHasHiddenAncestor { tiles.append(t) }
+                    v.subviews.forEach(collect)
+                }
+                main.window?.contentView?.layoutSubtreeIfNeeded()
+                main.window?.contentView.map(collect)
+                tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+                let faces = tiles.enumerated().compactMap { i, t in t.agentFaceReadout.map { "tile\(i + 1) \($0)" } }
+                NSLog("Cra favorite agent faces %@: %@", label, faces.isEmpty ? "none" : faces.joined(separator: ", "))
                 return
             }
             // minimize=1: Window ▸ Minimize Window as ⌘M runs it (performMiniaturize, which AppKit refuses

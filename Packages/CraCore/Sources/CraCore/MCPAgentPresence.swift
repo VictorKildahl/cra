@@ -2,10 +2,10 @@ import Foundation
 import CoreGraphics
 
 /// What Cra shows while an MCP agent works in a tab ("the cursor is the face", 17 Nov 2026): a
-/// little face marks the tab's sidebar row, Cra's toast leads with it and says what the agent
-/// does, and, only while the user is on that tab, the face is the agent's cursor and glides to
-/// what it clicks, so a page never changes without the user seeing what was clicked. These are the
-/// decisions; the app draws them.
+/// little face marks the tab's sidebar row or its favorite's tile, Cra's toast leads with it and
+/// says what the agent does, and, only while the user is on that tab, the face is the agent's
+/// cursor and glides to what it clicks, so a page never changes without the user seeing what was
+/// clicked. These are the decisions; the app draws them.
 public enum MCPAgentPresence {
     /// How long the agent stays on screen after its last step: the pill, the cursor over a watched
     /// tab and the face on its tab's row (Settings ▸ Agents, discussion #862). Agents
@@ -20,6 +20,27 @@ public enum MCPAgentPresence {
         public var title: String { self == .minute ? "1 minute" : "\(rawValue) seconds" }
         /// A saved number of seconds, or the standard when it is missing or not one of the choices.
         public init(saved: Int?) { self = saved.flatMap(Linger.init(rawValue:)) ?? .standard }
+    }
+
+    /// A favorite's tile wears the face while an agent works in its tab, or in any pane of a split favorite: a
+    /// favorite has a tile where a pinned or Today tab has a row.
+    public static func tileShowsFace(panes: [UUID], working: Set<UUID>) -> Bool {
+        panes.contains(where: working.contains)
+    }
+
+    /// The face on a tile is 11 pt, where a row's is 16: Arc's 47 pt tile has 15.5 pt beside its 16 pt icon, so
+    /// the row's face would not fit between the icon and the tile's edge.
+    public static let tileFaceSide: CGFloat = 11
+    public static let tileFaceInset: CGFloat = 4
+
+    /// Where the face sits on a tile of `size` (y down, as the tile lays out): 4 pt in from its bottom right
+    /// corner, away from the marks at the top right (the unread dot, Live Calendar's countdown, a Peek's badge).
+    /// On every tile of Arc's grid it stays a point clear of the icon and inside the open tile's rim. "Fit more
+    /// in a narrow sidebar" makes tiles as small as 32 pt, where it covers the icon's corner, as a Peek's badge
+    /// does there.
+    public static func tileFaceFrame(tile size: CGSize) -> CGRect {
+        CGRect(x: size.width - tileFaceInset - tileFaceSide, y: size.height - tileFaceInset - tileFaceSide,
+               width: tileFaceSide, height: tileFaceSide)
     }
 
     /// How the pill looks while an agent acts (discussion #579). In the tab the user is looking at,
