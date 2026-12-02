@@ -841,6 +841,8 @@ final class FavoritesGridView: NSView {
             guard let self else { return false }
             return !self.isFavorite(id) && !self.store.isBlank(space: self.spaceID)
         }
+        // With no favorites and the card closed, the strip in front of the name's top gives way to the card (#1095).
+        strip.givesWay = { [weak self] id in self?.dragOverName(id) ?? false }
         card.accepts = strip.accepts
         card.onDrop = strip.onDrop
         card.onDismiss = { [weak self] in
@@ -1224,13 +1226,19 @@ final class FavoritesGridView: NSView {
     /// The dragged favorite's session ended: dropped elsewhere, or let go outside the sidebar.
     func favoriteDragEnded() { drop = nil }
 
-    /// The space's name has the row `id` dragged over it. Arc brings its closed card back under the pointer then, so
-    /// a first favorite has somewhere to go: the strip that stands in for the card lies under the name.
-    func dragOverName(_ id: UUID) {
-        // Only a row the favorites take: a tab, or a split as one tile. A folder or a group leaves the card closed.
+    /// The space's name, or the strip in front of its top (#1095), has the row `id` dragged over it. Arc brings its
+    /// closed card back under the pointer then, and the first favorite lands on the card. Whether the card shows now.
+    @discardableResult func dragOverName(_ id: UUID) -> Bool {
+        if takes(id) { nameDragged = true }
+        return !card.isHidden
+    }
+
+    /// Whether these favorites take the row `id`: a tab, or a split as one tile. A folder or a group leaves the card
+    /// closed.
+    private func takes(_ id: UUID) -> Bool {
         let item = store.items[store.splitContaining(id)?.id ?? id]
         let row: FavoritesEmptyCardDrop.DraggedRow = item?.isTab == true ? .tab : item?.isSplit == true ? .split : .other
-        if FavoritesEmptyCardDrop.comesBack(for: row, accepted: strip.accepts(id)) { nameDragged = true }
+        return FavoritesEmptyCardDrop.comesBack(for: row, accepted: strip.accepts(id))
     }
 
     /// A sidebar row's or a favorite's drag session ended, wherever it was let go: every card it brought back closes
@@ -1264,7 +1272,7 @@ class FavoritesDropTarget: NSView {
 
     func refresh() {}
 
-    private func draggedID(_ info: NSDraggingInfo) -> UUID? {
+    fileprivate func draggedID(_ info: NSDraggingInfo) -> UUID? {
         guard let data = info.draggingPasteboard.data(forType: .craSidebarItem),
               let d = try? JSONDecoder().decode(SidebarDragItem.self, from: data), accepts(d.id) else { return nil }
         return d.id
@@ -1293,6 +1301,11 @@ final class FavoritesDropStrip: FavoritesDropTarget {
     private let border = CAShapeLayer()
     private let label = NSTextField.sidebarLabel(size: 11, weight: .medium)
 
+    /// With no favorites and the card closed, a drag that reaches the strip before the space's name brings the card
+    /// back in its place, as the name does (FavoritesEmptyCardDrop): the strip stays shut, and the card under the
+    /// pointer takes the drag from the next move. Whether the card came back.
+    var givesWay: (UUID) -> Bool = { _ in false }
+
     var height: CGFloat { targeted ? 36 : (hasFavorites ? 6 : 8) }
 
     override init(frame: NSRect) {
@@ -1309,6 +1322,11 @@ final class FavoritesDropStrip: FavoritesDropTarget {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if let id = draggedID(sender), givesWay(id) { return sender.draggingSourceOperationMask.contains(.move) ? .move : .copy }
+        return super.draggingEntered(sender)
+    }
 
     override func refresh() {
         guard let p = palette else { return }
