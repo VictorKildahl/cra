@@ -143,6 +143,11 @@ struct TabsPane: View {
                                   detail: "Restore Last Closed Tab (⇧⌘T) brings back the tab you closed last in the Space you’re in, instead of switching to another Space.",
                                   isOn: $store.settings.reopenClosedTabCurrentSpaceOnly)
                 SettingsCardDivider()
+                // Not in Arc: Arc's ⇧⌘T and ⌘Z select whatever they bring back (ReopenClosedTab.Decision.selects).
+                SettingsToggleRow("Reopen tabs without switching to them",
+                                  detail: "Restore Last Closed Tab (⇧⌘T) and ⌘Z put a tab you closed while on another tab back in its place, and you stay where you are. A tab you closed while on it opens again. Off, as in Arc, every tab they bring back opens.",
+                                  isOn: $store.settings.reopenClosedTabKeepsSelection)
+                SettingsCardDivider()
                 // GitHub #1015, not in Arc: Arc's first click from behind another app only brings it forward (PageFirstClick).
                 SettingsToggleRow("Switch tabs from behind other apps",
                                   detail: "While another app is in front, one click on a tab in the sidebar brings Cra forward and opens that tab. Off, as in Arc, that click only brings Cra forward and the next one opens the tab.",

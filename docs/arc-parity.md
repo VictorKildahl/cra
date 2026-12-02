@@ -141,6 +141,12 @@ default, lets the click on a sidebar row that brings Cra forward from behind ano
 (the row takes the first mouse, `PageFirstClick.sidebarRowTakesClick`). Off, Cra does what Arc 1.174.3 does: that click
 only brings Cra forward and the next one switches (scenarios sidebar-row-click-behind and -setting).
 
+Cra's own, not in Arc: Settings ▸ General ▸ "Reopen tabs without switching to them", off by default. A tab closed with the
+✕ on its row while another tab was open comes back on ⇧⌘T or ⌘Z in its place without opening, and the open tab stays
+open; a tab closed while open comes back open. Off, Cra does what Arc does: whatever ⇧⌘T or ⌘Z brings back opens
+(`ReopenClosedTab.Decision.selects`, StoreTests `reopenClosedTabKeepingTheSelection`, scenario
+reopen-closed-tab-unselected). Which tab closed unopened isn't saved, so after a relaunch every tab comes back open.
+
 Cra's own, not in Arc (Discussions #988, tronic1983's patches, Victor 1 Dec 2026): Settings ▸ Tabs ▸ "Fit more in a narrow
 sidebar", off by default. Favorites keep four columns of tiles at least 32 pt wide, 6 pt apart and square up to the Tab
 height's tile; pinned extensions take cells at least 18 pt wide, 3 pt apart, with 16 pt icons, so seven fit one row from
