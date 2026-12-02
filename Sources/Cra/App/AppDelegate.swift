@@ -4394,6 +4394,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], folder: true)
                 return
             }
+            // favoritesDropTarget=<label>: what takes a tab dragged onto the focused space's empty "Add to Favorites" strip (#1095).
+            if let label = dict["favoritesDropTarget"] {
+                CraLog.note("favorites drop target \(label): \(FavoritesGridView.debugDropTarget(space: main.focusedSpaceID))")
+                return
+            }
             // favoritesIn=<label>: "favorites in <label>: <url>|<url> …", every space's favorites in the store, whichever
             // window is in front (#1005: a favorite dragged out stays).
             if let label = dict["favoritesIn"] {

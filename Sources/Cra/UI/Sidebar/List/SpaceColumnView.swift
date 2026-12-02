@@ -32,8 +32,12 @@ final class SpaceColumnView: NSView {
         header.onHiddenChange = { [weak self] in self?.relayout(animated: true) }
         list.header = header
         addSubview(list)
-        addSubview(favorites)
         addSubview(header)
+        // Over the header: with no favorites the header is laid out at the column's top, over the 8 pt "Add to
+        // Favorites" strip, and as the frontmost view taking sidebar items it got every drag there, so a space whose
+        // empty-state card was closed took no first favorite (#1095). Clicks still reach the header: the grid lets
+        // them through where it has no tile.
+        addSubview(favorites)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -683,6 +687,20 @@ enum MenuItems {
 /// over the tiles in a grid of their own (PinnedExtensionGrid), as in Arc.
 final class FavoritesGridView: NSView {
     private static let all = NSHashTable<FavoritesGridView>.weakObjects()
+
+    /// `cra://debug?favoritesDropTarget=<label>` (#1095): what a tab dragged to the middle of the focused space's
+    /// "Add to Favorites" strip is offered to, as AppKit picks it: the frontmost view there that takes sidebar items.
+    static func debugDropTarget(space: UUID) -> String {
+        guard let grid = all.allObjects.first(where: { $0.spaceID == space && $0.window?.isVisible == true }),
+              let root = grid.window?.contentView, !grid.strip.isHidden else { return "no strip" }
+        let p = grid.convert(NSPoint(x: grid.strip.frame.midX, y: grid.strip.frame.midY), to: nil)
+        func destination(_ v: NSView) -> NSView? {
+            guard !v.isHidden, v.bounds.contains(v.convert(p, from: nil)) else { return nil }
+            for child in v.subviews.reversed() { if let d = destination(child) { return d } }
+            return v.registeredDraggedTypes.contains(.craSidebarItem) ? v : nil
+        }
+        return destination(root).map { String(describing: type(of: $0)) } ?? "none"
+    }
 
     /// Settings ▸ Tabs ▸ Tab height or Text size changed (Discussions #637): the tiles take their new
     /// height, and the column moves the list under them. "Fit more in a narrow sidebar" (#988) also sizes the
