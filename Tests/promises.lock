@@ -2318,6 +2318,9 @@
 #1057  Packages/CraCore/Tests/CraCoreTests/ProfileSearchEngineTests.swift::aProfileThatRanBeforeReadsItsMirroredDefault  18484c1f9cab
 #1057  Packages/CraCore/Tests/CraCoreTests/ProfileSearchEngineTests.swift::onlyDefaultsPickMovesTheAppSetting  e0a8d5c132a0
 #1057  Tests/Scenarios/profile-search-engine.scenario  ac0a11cf0e64
+#1059  Packages/CraCore/Tests/CraCoreTests/EaselMakeSpaceTests.swift::theHandleShowsAtTheLeftEdgeAtAnyZoom  84781bb9e5d9
+#1059  Packages/CraCore/Tests/CraCoreTests/EaselMakeSpaceTests.swift::theLineMovesWhatItCrossesAndWhatIsBelow  9a4f288a10ac
+#1059  Tests/EaselCanvasTests.swift::makeSpace  fcae227a6113
 #1061  Tests/BrowserManagerLifecycleTests.swift::returnTakesBackUnheardPictureInPictureCase  d861057fe2c6
 #1061  Tests/Scenarios/pip-auto-every-switch.scenario  bdc6eeffdd94
 #1065  Tests/Scenarios/extension-crx-drop-mv2.scenario  ea48eb4346e6

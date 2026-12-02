@@ -288,6 +288,12 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     private var dragBefore: Easel?
     /// Arc's alignment guides while an item moves.
     private var guides: [Easel.Guide] = []
+    /// Arc's space handle (#1059): the line's height while the pointer is at the canvas's left edge.
+    private(set) var spaceLine: Double?
+    /// A drag of the space handle: where it started, the easel before it and where the handle is now.
+    private(set) var spaceDrag: (from: Double, before: Easel, now: Double)?
+    /// Screen points to a canvas point (the zoom), so the handle and its line keep their size on screen.
+    private var spaceScale: Double { max(Double(convert(NSSize(width: 1, height: 0), to: nil).width), 0.01) }
     static let guidesKey = "easelAlignmentGuides"
     static var usesGuides: Bool {
         get { UserDefaults.standard.object(forKey: guidesKey) as? Bool ?? true }
@@ -487,6 +493,36 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             p.lineWidth = 1
             p.stroke()
         }
+        drawSpaceHandle()
+    }
+
+    /// Arc's space handle (#1059): over the canvas's left edge, a faint line across at the pointer with the selection
+    /// outline on what it would move; while the handle is dragged, the handle alone.
+    private func drawSpaceHandle() {
+        let k = spaceScale, h = Easel.SpaceHandle.self, view = visibleRect
+        let y: Double
+        if let line = spaceLine {
+            y = line
+            Self.arcSelection.setStroke()
+            for id in document.movedBySpace(at: line) {
+                guard let item = item(id) else { continue }
+                let path = NSBezierPath(rect: rect(item.frame).insetBy(dx: -1, dy: -1))
+                path.lineWidth = 2
+                path.stroke()
+            }
+            NSColor.black.withAlphaComponent(h.lineAlpha).setFill()
+            NSRect(x: view.minX, y: line - h.lineWidth / k / 2, width: view.width, height: h.lineWidth / k).fill()
+        } else if let drag = spaceDrag {
+            y = drag.now
+        } else {
+            return
+        }
+        let f = rect(h.frame(edge: Double(view.minX), y: y, scale: k))
+        Self.arcSelection.setFill()
+        NSBezierPath(roundedRect: f, xRadius: h.corner / k, yRadius: h.corner / k).fill()
+        NSColor.black.setFill()
+        let inner = f.insetBy(dx: h.ring / k, dy: h.ring / k), r = (h.corner - h.ring / 2) / k
+        NSBezierPath(roundedRect: inner, xRadius: r, yRadius: r).fill()
     }
 
     /// A shade as Arc draws it: its hex in sRGB, or in Display P3 for the two Arc keeps there.
@@ -572,6 +608,16 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         dragBefore = nil
         band = nil
         soloOnUp = nil
+        // The space handle at the canvas's left edge (#1059): what the line crosses and what is below it moves with the
+        // drag; nothing is picked meanwhile.
+        if tool == .pointer, !editsImage, Easel.SpaceHandle.reaches(x: p.x, edge: Double(visibleRect.minX), scale: spaceScale) {
+            picked = []
+            spaceLine = nil
+            spaceDrag = (p.y, document, p.y)
+            dragStart = nil
+            needsDisplay = true
+            return
+        }
         switch tool {
         case .pointer:
             // ⌘ or ⇧ adds the clicked item to the picks or takes it out, as everywhere on the Mac (#580).
@@ -648,6 +694,16 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if let space = spaceDrag {
+            autoscroll(with: event)
+            let y = point(event).y
+            spaceDrag?.now = y
+            document = space.before.makingSpace(at: space.from, by: y - space.from)
+            for item in document.items { texts[item.id]?.frame = rect(item.frame) }
+            needsDisplay = true
+            onDragged()
+            return
+        }
         guard let start = dragStart, let last = dragLast else { return }
         // A drag past the view's edge scrolls on: the canvas has no edge (#580).
         autoscroll(with: event)
@@ -709,6 +765,16 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let space = spaceDrag {
+            spaceDrag = nil
+            if space.before != document {
+                history.record(space.before, "Move")
+                onChange(document)
+                window?.invalidateCursorRects(for: self)
+            }
+            needsDisplay = true
+            return
+        }
         defer { dragStart = nil; dragLast = nil; preview = nil; stroke = []; resizing = nil; dragBefore = nil; guides = []; band = nil; soloOnUp = nil }
         switch tool {
         case .pointer:
@@ -740,6 +806,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     /// The capture under the pointer shows its hover bar.
     override func mouseMoved(with event: NSEvent) {
         let p = point(event)
+        let line = tool == .pointer && !editsImage && Easel.SpaceHandle.reaches(x: p.x, edge: Double(visibleRect.minX), scale: spaceScale) ? p.y : nil
+        if line != spaceLine { spaceLine = line; needsDisplay = true }
         let hit = document.item(at: p)
         if let hit, case .capture = hit.kind { hovered = hit.id } else { hovered = nil }
         // Arc's tooltip over a link card: its whole title and its address.
@@ -751,7 +819,10 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         }
     }
 
-    override func mouseExited(with event: NSEvent) { hovered = nil }
+    override func mouseExited(with event: NSEvent) {
+        hovered = nil
+        if spaceLine != nil { spaceLine = nil; needsDisplay = true }
+    }
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 51 || event.keyCode == 117, !picked.isEmpty {  // Delete, Forward Delete
