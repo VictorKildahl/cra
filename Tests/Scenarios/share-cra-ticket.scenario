@@ -1,0 +1,15 @@
+# Share Cra with a Friend (Settings' first tab) shows the whole message and the whole link in its ticket: the message
+# over two lines and the link under it, wrapped where it must, as Arc 1.176's "Share Arc with a friend" wraps its
+# message. The sheet's stack gave the ticket less height than its lines need, so each stopped at the end of its first
+# line with "…". The link Copy Link copies and Share… sends is ShareCra.link, unchanged (MemberCardTests).
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=share
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?shareCra=1
+wait 1
+cra://debug?windowState=share
+expect-log window state share: settings visible=1 .*tab=sync
+cra://debug?shareTicket=open
+expect-log share ticket open: message lines=2 cut=0, link lines=2 cut=0$

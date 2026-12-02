@@ -48,6 +48,20 @@ struct ThemeTonesTests {
         #expect(Self.close(TooltipTones(theme: theme).fill, (33.42, 25.72, -6.14), within: 3))
     }
 
+    /// Arc paints its hover tips dark in a light theme too: measured in Arc 1.175 on 2 Dec 2026, the sidebar's Library
+    /// button tip in Victor's light (beige) theme is a dark shade of the theme's hue with light text. So View ▸ Appearance
+    /// ▸ Light leaves a tab's "Archive this tab" tip dark, as the same colours do in Dark (#1100).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1100")) func tipsStayDarkInALightTheme() {
+        let light = SpaceTheme(colors: ["#F8D558", "#A4F554"], intensity: 0.25, noise: 0.35, appearance: "light", vibrant: true, accent: "#F8D558")
+        var dark = light
+        dark.appearance = "dark"
+        #expect(TooltipTones(theme: light) == TooltipTones(theme: dark))
+        func lum(_ c: RGB) -> Double { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
+        let tip = TooltipTones(theme: light)
+        #expect(lum(tip.fill) < 0.2)
+        #expect(lum(tip.title) > 0.7)
+    }
+
     /// Arc's shadedDark sits at 10 % luminance in the theme's hue; greys stay grey. Since #490 the hue
     /// and saturation kept are the colour's Display P3 HSL ones, as Arc keeps them (they were sRGB HSB
     /// hue at full saturation, which painted every green the same).

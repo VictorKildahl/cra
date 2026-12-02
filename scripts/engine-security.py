@@ -18,7 +18,9 @@ Three sources, all public:
     (Cr-Branched-From).
 
 A post's fix is in the engine when the post's build is on the engine's branch and not newer than the engine, when a
-commit in the engine's tag names the bug, or when the fix landed on main before the engine's branch left it. The old
+commit in the engine's tag names the bug, when the fix landed on main before the engine's branch left it, or when one
+of Cra's patches (engine/chromium/patches/series) carries Chromium's commit: its header, above the diff, keeps the
+commit's Bug: line (#1086: 159.0.8154.74 lacked fixes merged to its branch after the tag). The old
 check compared version numbers only: on 159 Beta it took 158.0.8127.88's critical fix (CVE-2026-134401) as old.
 
 CRA_ENGINE_SECURITY_DATA=<folder> reads the sources from files instead (Tests/Fixtures/EngineSecurity):
@@ -250,7 +252,23 @@ class Report:
         return self.stable > self.engine or bool(self.open_fixes)
 
 
-def assess(source: Source, engine: Version) -> Report:
+def patched_bugs(patches: Path) -> dict:
+    """Bug number -> the patch in `patches`/series whose header (the lines above its diff) names it on a Bug: line."""
+    carried = {}
+    for name in (line.strip() for line in (patches / "series").read_text().splitlines()):
+        if not name or name.startswith("#"):
+            continue
+        for line in (patches / name).read_text(errors="replace").splitlines():
+            if line.startswith(("diff --git ", "--- ", "+++ ", "@@ ")):
+                break
+            m = re.match(r"^Bug:\s*(.+)$", line)
+            if m:
+                for bug in re.findall(r"\d+", m.group(1)):
+                    carried.setdefault(bug, name)
+    return carried
+
+
+def assess(source: Source, engine: Version, patched: dict | None = None) -> Report:
     serving = source.serving_stable()
     stable = max((v for v, share in serving if share >= WIDE), default=max(v for v, _ in serving))
     early, early_share = max(((v, s) for v, s in serving if v > stable), default=(None, 0))
@@ -298,6 +316,9 @@ def assess(source: Source, engine: Version) -> Report:
                     fix.status, fix.why = IN_ENGINE, f"{where}; {show(engine)} was tagged after the post"
                 else:
                     fix.status, fix.why = UNVERIFIED, f"{where} (V8, Skia, ANGLE, ICU… or before that branch)"
+    for fix in fixes:
+        if fix.status != IN_ENGINE and str(fix.bug) in (patched or {}):
+            fix.status, fix.fixed_in, fix.why = IN_ENGINE, None, f"Cra's patch {patched[str(fix.bug)]}"
     target = None
     if stable > engine:
         target = stable
@@ -432,7 +453,8 @@ def main(argv: list) -> int:
     mode = argv[1] if len(argv) > 1 else ""
     data = os.environ.get("CRA_ENGINE_SECURITY_DATA")
     try:
-        report = assess(Source(Path(data) if data else None), pinned_engine())
+        patches = Path(os.environ.get("CRA_ENGINE_PATCHES") or ROOT / "engine/chromium/patches")
+        report = assess(Source(Path(data) if data else None), pinned_engine(), patched_bugs(patches))
     except Unreadable as error:
         print(error, file=sys.stderr)
         return 1

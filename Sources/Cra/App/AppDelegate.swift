@@ -2126,6 +2126,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 showSettingsWindow(on: p)
                 return
             }
+            // shareCra=1: Settings' first tab with its Share Cra with a Friend sheet up, as the card's button opens it;
+            // shareTicket=<label>: how many lines that sheet's ticket shows of the message and the link, and which are cut.
+            if dict["shareCra"] != nil {
+                showSettingsWindow(on: .sync)
+                settingsController?.showShareCra()
+                return
+            }
+            if let label = dict["shareTicket"] { CraLog.note(ShareCraSheet.readout(label)); return }
             // Scenario hooks (scripts/scenario.sh): what a journey needs without a pointer.
             if dict["checkStore"] != nil { logSidebarProblems(); return }
             // releaseFrames: hidden tabs' page windows release Chromium's evicted frames now (#195).
@@ -3070,6 +3078,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // (the title when it has none), so a scenario reads which tabs ⌘T found (#307), with its
             // mode and the selected row (#379, #382). An open Little Window's or Peek's bar gets a line
             // of its own ("<label> peek:").
+            // commandBarField=<label> (#1074): what the open bar's field shows, the highlighted row's fill or what was typed.
+            if let label = dict["commandBarField"] {
+                CraLog.note("command bar field \(label): \(main.commandBar.previewText ?? main.commandBar.query)")
+                return
+            }
             if let label = dict["commandBarRows"] {
                 func line(_ name: String, _ bar: CommandBarController) {
                     let rows = bar.result.items.map { row -> String in
@@ -4280,6 +4293,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if store.isPinnedCollapsed(sid) != (v == "1") { store.togglePinnedCollapsed(sid) }
                 return
             }
+            // favoritesGrids=<label> (#1077): how many Favorites grids live and how often they have synced.
+            if let label = dict["favoritesGrids"] { CraLog.note("favorites grids \(label): \(FavoritesGridView.debugCounts)"); return }
             // Settings ▸ Profiles' search engine picker, by keyword; profile=<id> is that profile's card, else Default's (#1057).
             if let keyword = dict["searchEngine"] {
                 let profile = dict["profile"].flatMap(UUID.init(uuidString:))

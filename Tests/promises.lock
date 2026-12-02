@@ -2350,6 +2350,9 @@
 #1070  Tests/Scenarios/floating-sidebar-click-behind-setting.scenario  d79d043886e1
 #1070  Tests/Scenarios/floating-sidebar-click-behind.scenario  bd47f71d22a6
 #1071  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::xStaysInCraUnlessALinkFromAnotherSiteGoesToItsApp  8b50825047ff
+#1074  Packages/CraCore/Tests/CraCoreTests/CommandBarFillTests.swift::httpsStaysAndHttpGoes  ecef80eea6f6
+#1074  Tests/Scenarios/command-bar-fill-https.scenario  0d8f9bfd5bc7
+#1077  Tests/Scenarios/favorites-grid-closed-windows.scenario  d61f0d96fce6
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aFileWithoutALastFolderSavesAsBefore  e7a59359d0f1
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aRemovedLastFolderFallsBackToTheProfilesFolder  a0810c7bed71
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::theSavePanelOpensWhereTheLastFileWasSaved  687a681a68c5
@@ -2357,6 +2360,7 @@
 #1094  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::revealCurrentTabKeepsItUntilThePointerHasBeenOverIt  32c1f09ad85d
 #1094  Tests/Scenarios/reveal-tab-hidden-sidebar.scenario  a3a532ba8641
 #1095  Tests/Scenarios/favorites-drop-empty-dismissed.scenario  cb6674332d51
+#1100  Packages/CraCore/Tests/CraCoreTests/ThemeTonesTests.swift::tipsStayDarkInALightTheme  b341a7844931
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

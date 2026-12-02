@@ -1,0 +1,20 @@
+# promise: #1074
+# A highlighted page row fills the field with its address as Arc's does: an https page keeps https://, so the field copies
+# and opens as itself; Cra dropped it ("haystack-ancient.example.com"), Arc showed "https://github.com/VictorKildahl/cra"
+# (GitHub #1074, plainspace). http:// still goes, as measured on Arc 1.175. The fixture's Chromium History has the two
+# https haystack pages; nothing goes through the window server.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+profile ${FIXTURES}/HistoryProfile
+cra://open?url=${PAGE}?n=start
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://commandbar?query=haystack
+wait 2
+cra://debug?commandBarField=typed
+expect-log command bar field typed: haystack$
+cra://debug?commandBarMove=1
+wait 1
+cra://debug?commandBarField=arrowed
+expect-log command bar field arrowed: https://haystack-ancient\.example\.com$
+reject-log fault:

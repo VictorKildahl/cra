@@ -1,0 +1,56 @@
+# promise: #1077
+# A closed window's sidebar stays in memory, and its Favorites grids synced on every change for as long as Cra ran: every
+# tab switch (⌃Tab) resynced every grid of every window that had come and gone, so it took longer the longer Cra was up
+# (GitHub #1077, hritsh: 110 ms fresh, 310-380 ms after 9 h; sample: FavoritesGridView.sync 13x). A grid whose window isn't
+# on screen now waits and catches up when it shows. Three spaces with Favorites; five windows open and close; tab
+# switches then sync no grid of a window that isn't on screen, and the window left still shows its grids.
+budget rss=1200 stalls50=60
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002","A0000000-0000-0000-0000-000000000003"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"S1","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"S2","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000003","title":"S3","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000031","pinnedContainerID":"C0000000-0000-0000-0000-000000000032","todayContainerID":"C0000000-0000-0000-0000-000000000033","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":["F0000000-0000-0000-0000-000000000101","F0000000-0000-0000-0000-000000000102","F0000000-0000-0000-0000-000000000103"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["B0000000-0000-0000-0000-000000000101","B0000000-0000-0000-0000-000000000102"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000101","parentID":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=fav-1-1","savedURL":"http://127.0.0.1/page.html?n=fav-1-1","savedTitle":"Fav 1-1"}}}},{"id":"F0000000-0000-0000-0000-000000000102","parentID":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=fav-1-2","savedURL":"http://127.0.0.1/page.html?n=fav-1-2","savedTitle":"Fav 1-2"}}}},{"id":"F0000000-0000-0000-0000-000000000103","parentID":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=fav-1-3","savedURL":"http://127.0.0.1/page.html?n=fav-1-3","savedTitle":"Fav 1-3"}}}},{"id":"B0000000-0000-0000-0000-000000000101","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=tab-1-1","savedURL":"http://127.0.0.1/page.html?n=tab-1-1","savedTitle":"Tab 1-1"}}}},{"id":"B0000000-0000-0000-0000-000000000102","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=tab-1-2","savedURL":"http://127.0.0.1/page.html?n=tab-1-2","savedTitle":"Tab 1-2"}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":["F0000000-0000-0000-0000-000000000201","F0000000-0000-0000-0000-000000000202","F0000000-0000-0000-0000-000000000203"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":["B0000000-0000-0000-0000-000000000201","B0000000-0000-0000-0000-000000000202"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"F0000000-0000-0000-0000-000000000201","parentID":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=fav-2-1","savedURL":"http://127.0.0.1/page.html?n=fav-2-1","savedTitle":"Fav 2-1"}}}},{"id":"F0000000-0000-0000-0000-000000000202","parentID":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=fav-2-2","savedURL":"http://127.0.0.1/page.html?n=fav-2-2","savedTitle":"Fav 2-2"}}}},{"id":"F0000000-0000-0000-0000-000000000203","parentID":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=fav-2-3","savedURL":"http://127.0.0.1/page.html?n=fav-2-3","savedTitle":"Fav 2-3"}}}},{"id":"B0000000-0000-0000-0000-000000000201","parentID":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=tab-2-1","savedURL":"http://127.0.0.1/page.html?n=tab-2-1","savedTitle":"Tab 2-1"}}}},{"id":"B0000000-0000-0000-0000-000000000202","parentID":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=tab-2-2","savedURL":"http://127.0.0.1/page.html?n=tab-2-2","savedTitle":"Tab 2-2"}}}},{"id":"C0000000-0000-0000-0000-000000000031","children":["F0000000-0000-0000-0000-000000000301","F0000000-0000-0000-0000-000000000302","F0000000-0000-0000-0000-000000000303"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000032","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000033","children":["B0000000-0000-0000-0000-000000000301","B0000000-0000-0000-0000-000000000302"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"F0000000-0000-0000-0000-000000000301","parentID":"C0000000-0000-0000-0000-000000000031","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=fav-3-1","savedURL":"http://127.0.0.1/page.html?n=fav-3-1","savedTitle":"Fav 3-1"}}}},{"id":"F0000000-0000-0000-0000-000000000302","parentID":"C0000000-0000-0000-0000-000000000031","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=fav-3-2","savedURL":"http://127.0.0.1/page.html?n=fav-3-2","savedTitle":"Fav 3-2"}}}},{"id":"F0000000-0000-0000-0000-000000000303","parentID":"C0000000-0000-0000-0000-000000000031","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=fav-3-3","savedURL":"http://127.0.0.1/page.html?n=fav-3-3","savedTitle":"Fav 3-3"}}}},{"id":"B0000000-0000-0000-0000-000000000301","parentID":"C0000000-0000-0000-0000-000000000033","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=tab-3-1","savedURL":"http://127.0.0.1/page.html?n=tab-3-1","savedTitle":"Tab 3-1"}}}},{"id":"B0000000-0000-0000-0000-000000000302","parentID":"C0000000-0000-0000-0000-000000000033","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=tab-3-2","savedURL":"http://127.0.0.1/page.html?n=tab-3-2","savedTitle":"Tab 3-2"}}}}]}
+pace 0.5
+wait 3
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 2
+cra://debug?favoritesGrids=start
+expect-log favorites grids start: grids=3 inWindow=3 shown=3 .* hiddenSyncs=0$
+repeat 5 cra://action/newWindow
+wait 2
+repeat 5 cra://action/closeWindow
+wait 2
+cra://action/nextTab
+wait 0.4
+cra://action/nextTab
+wait 0.4
+cra://action/nextTab
+wait 0.4
+cra://action/nextTab
+wait 0.4
+cra://action/nextTab
+wait 0.4
+cra://action/nextTab
+wait 0.4
+cra://debug?favoritesGrids=after-windows
+expect-log favorites grids after-windows: .* shown=3 syncs=\d+ hiddenSyncs=0$
+cra://debug?favoritesGrid=front
+expect-log favorites grid front: tiles=3 
+repeat 2 cra://action/newIncognitoWindow
+wait 2
+repeat 2 cra://action/closeWindow
+wait 2
+repeat 3 cra://action/nextSpace
+wait 1
+cra://action/nextTab
+wait 0.4
+cra://action/nextTab
+wait 0.4
+cra://action/nextTab
+wait 0.4
+cra://action/nextTab
+wait 0.4
+cra://action/nextTab
+wait 0.4
+cra://action/nextTab
+wait 0.4
+cra://debug?favoritesGrids=after-incognito
+expect-log favorites grids after-incognito: .* shown=3 syncs=\d+ hiddenSyncs=0$
+reject-log fault:
