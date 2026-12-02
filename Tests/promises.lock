@@ -2319,6 +2319,7 @@
 #1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::buttonsDarkenUnderThePointerAsArcs  a88054496de8
 #1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::thePanelMovesByItsBackgroundAndOpensInItsPlace  a98205e2ee65
 #1045  Tests/Scenarios/boost-editor.scenario  33ca79a5a208
+#1046  Tests/Scenarios/webrtc-candidates-without-stun.scenario  bdc7947409cb
 #1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::aDotOfColourOnAGlyphIsNotTheIconsColour  a611629386d1
 #1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::emptyOrBrokenPixelsHaveNoColour  00836382b038
 #1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::iconsWithoutColourKeepTheNeutralRim  c26e09793eaf

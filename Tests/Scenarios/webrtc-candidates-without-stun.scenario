@@ -1,0 +1,17 @@
+# promise: #1046
+# A page's peer connection with no STUN or TURN server (Twilio's Voice SDK unless its app passes one, so GoHighLevel's
+# dialer) still offers an address: this Mac's local one, masked as a random .local name, as Chrome and Arc do. Cra
+# offered no local address at all (WebRTC IP policy default_public_interface_only, mDNS names off, to keep macOS's
+# Local Network question away), so such an offer had no candidates and Twilio hung up ("Call is no longer valid").
+# The raw private address is never offered.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=webrtc
+expect-log "GET /page\.html\?n=webrtc HTTP
+wait 1
+cra://debug?pageEval=gather&js=(window.__c=[],(async()=>{const pc=new RTCPeerConnection();window.__pc=pc;pc.addTransceiver('audio');pc.onicecandidate=e=>{if(e.candidate)__c.push(e.candidate.candidate)};await pc.setLocalDescription(await pc.createOffer())})(),'gathering')
+expect-log page eval gather: gathering
+wait 4
+cra://debug?pageEval=candidates&js=['candidates',__c.length>0?'some':'none',__c.some(c=>/[0-9a-f-]+\.local /.test(c))?'local-name':'no-local-name',__c.some(c=>/ (10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9.]+ /.test(c))?'private-ip':'no-private-ip'].join(' ')
+expect-log page eval candidates: candidates some local-name no-private-ip$
+reject-log fault:
