@@ -1,0 +1,19 @@
+diff --git a/components/javascript_dialogs/tab_modal_dialog_manager.cc b/components/javascript_dialogs/tab_modal_dialog_manager.cc
+--- a/components/javascript_dialogs/tab_modal_dialog_manager.cc
++++ b/components/javascript_dialogs/tab_modal_dialog_manager.cc
+@@ -297,6 +297,15 @@ void TabModalDialogManager::LogDialogDismissalCause(DismissalCause cause) {
+   if (dialog_dismissed_)
+     std::move(dialog_dismissed_).Run(cause);
+ 
++  // Cra: a dialog still open or waiting when its WebContents goes away is
++  // closed from ~TabModalDialogManager, which WebContentsImpl destroys with its
++  // user data after ResetWebContents() has cleared this observer's
++  // web_contents(). Chrome's own dialogs were closed earlier by
++  // WebContentsModalDialogManager; Cra's page sheets and a pending dialog of a
++  // background tab weren't (crash-page-dialog-pending-closed).
++  if (!WebContentsObserver::web_contents())
++    return;
++
+   // Log to UKM.
+   //
+   // Note that this will return the outermost WebContents, not necessarily the

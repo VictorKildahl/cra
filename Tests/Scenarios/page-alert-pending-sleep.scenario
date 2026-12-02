@@ -1,0 +1,26 @@
+# promise: crash-page-dialog-pending-closed
+# A page's alert() waiting in a background tab when tab sleeping lets the page go. The tab wasn't in front, so its
+# dialog waited unshown; closing the slept page tore the dialog manager down after the page had let go of it, and it
+# read the page that was gone (TabModalDialogManager::LogDialogDismissalCause, 0.1.60 and 0.1.61 crash reports).
+# Cra must keep running, the tab comes back when selected, and Cra quits cleanly with it.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/dialogs.html?n=waiting
+expect-log GET /dialogs.html\?n=waiting
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"setTimeout(function(){alert('Alert from the page')},3000),'later'"}
+expect-log "value":"later"
+cra://open?url=${PAGE}?n=front
+wait 5
+cra://debug?pageDialogs=front
+expect-log page dialogs front: n=0
+cra://debug?sleepTabs=1
+wait 2
+cra://debug?closeSleptPages=1
+wait 3
+cra://action/previousTab
+expect-log GET /dialogs.html\?n=waiting
+wait 2
+reject-log fault:

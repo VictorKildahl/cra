@@ -445,3 +445,10 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   each patch once a tag has its fix. `blink-detached-realm-serialization.patch` (#908) is gone: 159.0.8154.74 has
   Chromium's own merge of it (e924828a). `cra-links.patch` moved with 158's direct-launch change in
   `HandleExternalProtocol`; nothing else moved, and .74's outputs built on .45's.
+- 2 Dec 2026: **engine-159.0.8154.74-2**, closing a tab with a page dialog still open or waiting no longer crashes
+  Cra (crash-page-dialog-pending-closed). WebContentsImpl clears its observers' `web_contents()` before it destroys
+  its user data, so `~TabModalDialogManager` closing Cra's native page sheet (#951) or a background tab's waiting
+  alert reached `LogDialogDismissalCause`'s UKM lookup on a null WebContents. Chrome's own dialogs are closed earlier
+  by WebContentsModalDialogManager. `cra-dialog-dismissal-detached-contents.patch` skips the UKM record once the
+  WebContents is gone (the dismissal callback still runs). Scenario `page-alert-pending-sleep` (a background tab's
+  alert waits, the tab sleeps and its page closes, then Cra quits): signal 11 on -1, passes on -2.

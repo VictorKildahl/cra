@@ -2388,6 +2388,7 @@ crash-first-responder-after-resigning Tests/Scenarios/appkit-first-responder-exc
 crash-hidden-page-closed-in-callback Tests/Scenarios/hidden-page-closes-in-callback.scenario  3e9967b994ed
 crash-mcp-bridge-closed-stderr Tests/MCPTransportTests.swift::bridgeWithoutStderr  28bfe7ac9a93
 crash-page-closed-while-loading Tests/Scenarios/page-closes-while-loading.scenario  315477abf178
+crash-page-dialog-pending-closed Tests/Scenarios/page-alert-pending-sleep.scenario  aae9c24a9781
 crash-perf-counter-overflow Packages/CraCore/Tests/CraCoreTests/PerfSessionTests.swift::hugeCountersSaturateInsteadOfOverflowing  03ac411a6675
 crash-perf-counter-overflow Packages/CraCore/Tests/CraCoreTests/PerfStateTests.swift::historyFootprintSaturatesInsteadOfOverflowing  2a8c526e26ad
 crash-pip-attach-exception Packages/CraCore/Tests/CraCoreTests/PictureInPictureAttachTests.swift::aThrowIsTriedAgainSoon  0d856a06fa79
