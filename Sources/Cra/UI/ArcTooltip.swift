@@ -134,6 +134,8 @@ final class ArcTooltipController {
     var debugShown: Bool { panel != nil }
     /// Testing: the shown tip's pointed corner (#944), "none" for a tip with every corner round.
     var debugPointing: String { (panel?.contentView as? ArcTooltipLabel)?.pointing.map { "\($0)" } ?? "none" }
+    /// Testing: whether the pointed outline covers the shown tip (ArcTooltipLabel.debugOutline).
+    var debugOutline: String { (panel?.contentView as? ArcTooltipLabel)?.debugOutline ?? "none" }
 
     /// Testing: what the shown tip reads (#944), "none" without one.
     var debugText: String { (panel?.contentView as? ArcTooltipLabel)?.debugText ?? "none" }
@@ -514,12 +516,29 @@ final class ArcTooltipLabel: NSView {
         applyPointing()
     }
 
+    /// The panel sizes the tip after its outline is cut (contentView = takes the panel's first 120 x 28 pt, the
+    /// pointed corner is set, then the panel takes the tip's size): the outline follows every resize, or a wider tip
+    /// loses its end and a wrapped one its top lines.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if pointing != nil { applyPointing() }
+    }
+
     /// The corner by the pointer of a tip that follows it (a tab's): nearly square, the others round, as Arc's tab
     /// tips are (#944: giladgd's screenshot, 4 pt at 1x). Top leading below the pointer, bottom leading above it.
     enum Pointing { case topLeading, bottomLeading }
     static let pointedRadius: CGFloat = 4
     var pointing: Pointing? { didSet { applyPointing() } }
     private let edge = CAShapeLayer()
+
+    /// Testing: "fits" when the pointed outline covers the whole tip, else the outline's size against the tip's
+    /// ("none" with every corner round).
+    var debugOutline: String {
+        guard pointing != nil, let box = (layer?.mask as? CAShapeLayer)?.path?.boundingBox else { return "none" }
+        let off = [box.minX - bounds.minX, box.minY - bounds.minY, box.maxX - bounds.maxX, box.maxY - bounds.maxY]
+        if off.allSatisfy({ abs($0) < 0.5 }) { return "fits" }
+        return "\(Int(box.width))x\(Int(box.height)) of \(Int(bounds.width))x\(Int(bounds.height))"
+    }
 
     private func applyPointing() {
         guard let layer else { return }

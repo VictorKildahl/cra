@@ -4176,6 +4176,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("tooltip \(label): shown=\(ArcTooltipController.shared.debugShown ? 1 : 0) pointing=\(ArcTooltipController.shared.debugPointing)")
                 return
             }
+            // tooltipOutline=<label>: whether the shown tip's pointed outline covers all of it ("fits"), or its size
+            // against the tip's; "none" for a tip with every corner round.
+            if let label = dict["tooltipOutline"] {
+                CraLog.note("tooltip outline \(label): \(ArcTooltipController.shared.debugOutline)")
+                return
+            }
             // tooltipRow=<url part>: that tab row's tip, as the pointer resting on it shows it (#944).
             if let part = dict["tooltipRow"] {
                 if let row = main.debugTabRow(part) {
