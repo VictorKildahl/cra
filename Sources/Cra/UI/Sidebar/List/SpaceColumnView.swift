@@ -86,6 +86,24 @@ final class SpaceColumnView: NSView {
         CATransaction.commit()
     }
 
+    /// While the strip settles onto this page from one with the same favorites on the render server, the tiles
+    /// run the strip's spring the other way, from `x` back, so they stay still on screen (#154, #1069).
+    func holdFavoritesStill(against spring: CASpringAnimation, from x: CGFloat) {
+        guard let still = spring.copy() as? CASpringAnimation else { return }
+        still.fromValue = -x
+        favorites.layer?.add(still, forKey: Self.holdKey)
+    }
+
+    func endFavoritesHold() { favorites.layer?.removeAnimation(forKey: Self.holdKey) }
+
+    /// How far right of their place the favorites show now, mid-hold.
+    var favoritesHoldOffset: CGFloat {
+        guard let layer = favorites.layer, let shown = layer.presentation() else { return 0 }
+        return shown.position.x - layer.position.x
+    }
+
+    private static let holdKey = "settle hold"
+
     /// Arc 1.171 (one space, live, 31 Oct) places everything under the favorites from the tiles'
     /// bottom, or with no favorites from the URL field's (the column starts 8 pt under it, where
     /// the first tile's top goes): the header's hover fill 8–44 pt below, 8 pt in from both

@@ -456,8 +456,10 @@ final class PagedGradientView: NSView {
 
     private func swipeChanged() {
         if ui.spaceSwipe == 0 { pendingVelocity = ui.spaceSettleVelocity }
-        // Under the fingers the tint follows at once; a settle waits for the space change.
-        if ui.spaceSwipe != 0 { update() } else { needsLayout = true }
+        // Under the fingers the tint follows at once. A release has already switched the space, so its
+        // settle starts now too, on the render server, before that switch's work holds the main thread (#1069).
+        update()
+        if ui.spaceSwipe == 0 { needsLayout = true }
     }
 
     override func layout() {

@@ -22,25 +22,31 @@ final class SpacePagerView: NSView {
     /// Release speed for the next settle, relative to the distance left (Dia's spring).
     private var pendingVelocity: Double = 0
     private var ownSettle: Int?
-    private var spring: Spring?
+    /// The settle running on the render server: its page, how far right of it the strip started, its number,
+    /// and whether the favorites are held still because both pages show the same ones (#154).
+    private var settling: (index: Int, x0: CGFloat, generation: Int, heldFavorites: Bool)?
+    private var settleGeneration = 0
+    private var settleStarted: CFTimeInterval = 0
+    /// Only for the settle's readout: the first frame Cra draws after it began (#613, #1069).
     private var link: CADisplayLink?
-    /// The settle's first frame, for its readout: how far of the way it went (#613).
     private var awaitingFirstSettleFrame = false
+    private static let settleKey = "settle"
 
-    /// Arc's page settle (LibrarySwipe.omega, #613; Dia's 0.4 s spring until then): critically damped,
-    /// so the offset from the page is (x0 + (v0 + ω·x0)·t)·e^(−ω·t), its time counted from the first frame it
-    /// draws (SettleClock): a release that held up the main thread no longer jumps it.
-    private struct Spring {
-        let index: Int
-        var clock: SettleClock
-        let x0: CGFloat
-        let v0: CGFloat
-        static let omega = LibrarySwipe.omega
-
-        func offset(after t: TimeInterval) -> CGFloat {
-            let t = CGFloat(max(0, t))
-            return (x0 + (v0 + Self.omega * x0) * t) * exp(-Self.omega * t)
-        }
+    /// Arc's page settle (LibrarySwipe.response, #613; Dia's 0.4 s spring until then), critically damped, picking
+    /// up the release speed. The strip's frame is at its page at once and the spring runs on the render server as
+    /// an additive offset, so it keeps moving while the main thread is busy: a release switches the space, and
+    /// showing the new space's tab can hold the main thread for several frames, where a spring stepped on the
+    /// main thread stood still and a flick stopped mid-way (#1069).
+    static func settleSpring(from x: CGFloat, velocity: Double) -> CASpringAnimation {
+        let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
+        spring.keyPath = "position.x"
+        spring.isAdditive = true
+        spring.fromValue = x
+        spring.toValue = 0
+        // CASpringAnimation's initialVelocity: the distance to travel per second, as the release's is.
+        spring.initialVelocity = velocity
+        spring.duration = spring.settlingDuration
+        return spring
     }
 
     init(store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache) {
@@ -80,6 +86,10 @@ final class SpacePagerView: NSView {
         let swipe = ui.spaceSwipe
         if swipe == 0 {
             pendingVelocity = ui.spaceSettleVelocity
+            // The settle starts now rather than at the next layout, which comes after the space change's
+            // work, so the release can hand it to the render server before that work holds the main thread (#1069).
+            let ids = store.pagedSpaces(window: ui.windowID).map(\.id)
+            if placedWidth > 0, placedWidth == bounds.width, ids.allSatisfy({ columns[$0] != nil }) { placeStrip() }
             needsLayout = true
             return
         }
@@ -87,13 +97,19 @@ final class SpacePagerView: NSView {
         // Under the fingers the strip follows at once, without a layout pass. The swipe counts
         // from the space shown, which a release can change before this view lays out.
         let index = store.pagedSpaces(window: ui.windowID).map(\.id).firstIndex(of: store.focusedSpaceID(window: ui.windowID)) ?? placedIndex
-        stopSpring()
+        stopSettle()
         place(index: index, offset: -swipe * placedWidth)
         placedSwipe = swipe
     }
 
+    /// How far the strip shows right of where its frame is, mid-settle.
+    private var settleOffset: CGFloat {
+        guard settling != nil, let layer = strip.layer, let shown = layer.presentation() else { return 0 }
+        return shown.position.x - layer.position.x
+    }
+
     /// How far left of its page the strip stands now, for a scenario's reading.
-    var debugShift: CGFloat { max(0, -(strip.frame.minX + CGFloat(placedIndex) * placedWidth)) }
+    var debugShift: CGFloat { max(0, -(strip.frame.minX + settleOffset + CGFloat(placedIndex) * placedWidth)) }
 
     /// The strip at `index`'s page, `offset` points to the right of it.
     private func place(index: Int, offset: CGFloat) {
@@ -109,7 +125,7 @@ final class SpacePagerView: NSView {
     /// Between two pages that show one favorites list (#154) the tiles stay where they are,
     /// as Arc's do: each page's copy is held back by the page's offset, the nearer one shown.
     private func holdSharedFavorites() {
-        guard placedWidth > 0 else { return }
+        guard placedWidth > 0, settling?.heldFavorites != true else { return }
         let ids = store.pagedSpaces(window: ui.windowID).map(\.id)
         let shown = -strip.frame.minX / placedWidth
         let left = Int(shown.rounded(.down))
@@ -124,6 +140,22 @@ final class SpacePagerView: NSView {
         }
     }
 
+    /// A settle from the page beside `index` that shows the same favorites: only the landing page's copy shows, and
+    /// it runs the strip's spring backwards, so on screen the tiles stay still (#154).
+    private func holdFavoritesStill(index: Int, from x: CGFloat, spring: CASpringAnimation) -> Bool {
+        let ids = store.pagedSpaces(window: ui.windowID).map(\.id)
+        let beside = x > 0 ? index - 1 : index + 1
+        guard ids.indices.contains(index), ids.indices.contains(beside),
+              let list = store.space(ids[index])?.favoritesContainerID,
+              list == store.space(ids[beside])?.favoritesContainerID,
+              let landing = columns[ids[index]] as? SpaceColumnView,
+              let other = columns[ids[beside]] as? SpaceColumnView else { return false }
+        other.holdFavorites(shift: 0, shown: false)
+        landing.holdFavorites(shift: 0, shown: true)
+        landing.holdFavoritesStill(against: spring, from: x)
+        return true
+    }
+
     private func column(for id: UUID) -> NSView {
         if let c = columns[id] { return c }
         let host = SpaceColumnView(spaceID: id, store: store, ui: ui, actions: actions, favicons: favicons)
@@ -136,14 +168,10 @@ final class SpacePagerView: NSView {
         super.layout()
         let width = bounds.width, height = bounds.height
         let ids = store.pagedSpaces(window: ui.windowID).map(\.id)
-        let index = ids.firstIndex(of: store.focusedSpaceID(window: ui.windowID)) ?? 0
         for (id, c) in columns where !ids.contains(id) {
             c.removeFromSuperview()
             columns[id] = nil
         }
-        // Where the strip shows now, in pages (mid-spring if one runs).
-        let shown = placedWidth > 0 ? -strip.frame.minX / placedWidth : nil
-        let swipe = ui.spaceSwipe
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         strip.setFrameSize(NSSize(width: CGFloat(max(1, ids.count)) * width, height: height))
@@ -153,64 +181,86 @@ final class SpacePagerView: NSView {
             if c.frame != f { c.frame = f }
         }
         CATransaction.commit()
+        placeStrip()
+    }
 
+    /// The strip where the space shown and the swipe put it: under the fingers, settling onto a page the space
+    /// changed to, or at rest.
+    private func placeStrip() {
+        let width = bounds.width
+        let index = store.pagedSpaces(window: ui.windowID).map(\.id).firstIndex(of: store.focusedSpaceID(window: ui.windowID)) ?? 0
+        // Where the strip shows now, in pages (mid-settle too).
+        let shown = placedWidth > 0 ? -(strip.frame.minX + settleOffset) / placedWidth : nil
+        let swipe = ui.spaceSwipe
         let moved = index != placedIndex || placedSwipe != 0
         placedIndex = index
         placedWidth = width
         placedSwipe = swipe
         if swipe != 0 {
             // Fingers on the trackpad: follow them exactly.
-            stopSpring()
+            stopSettle()
             place(index: index, offset: -swipe * width)
         } else if moved, let shown, abs(shown - CGFloat(index)) > 0.002, width > 0 {
             settle(index: index, from: -(shown - CGFloat(index)) * width)
-        } else if let spring, spring.index == index {
-            place(index: index, offset: spring.offset(after: spring.clock.elapsed(now: CACurrentMediaTime())))
+        } else if let settling, settling.index == index {
+            // The frame is at the page; the render server carries the rest.
+            place(index: index, offset: 0)
         } else {
-            stopSpring()
+            stopSettle()
             place(index: index, offset: 0)
         }
     }
 
     /// Dia settles pages with a zero-bounce spring that picks up the release speed.
     private func settle(index: Int, from x: CGFloat) {
-        // CASpringAnimation's initialVelocity: the distance to travel per second.
-        spring = Spring(index: index, clock: SettleClock(started: CACurrentMediaTime()), x0: x, v0: -CGFloat(pendingVelocity) * x)
+        stopSettle()
+        let spring = Self.settleSpring(from: x, velocity: pendingVelocity)
         pendingVelocity = 0
-        place(index: index, offset: x)
-        awaitingFirstSettleFrame = true
+        place(index: index, offset: 0)
         ownSettle = ui.beginSpaceSettle()
-        guard window != nil else { finishSpring(); return }
-        if link == nil {
-            let l = displayLink(target: self, selector: #selector(step))
+        guard window != nil, let layer = strip.layer else { finishSettle(); return }
+        settleGeneration &+= 1
+        let generation = settleGeneration
+        let held = holdFavoritesStill(index: index, from: x, spring: spring)
+        settling = (index, x, generation, held)
+        settleStarted = CACurrentMediaTime()
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated { if self?.settling?.generation == generation { self?.finishSettle() } }
+        }
+        layer.add(spring, forKey: Self.settleKey)
+        CATransaction.commit()
+        awaitingFirstSettleFrame = abs(x) > 0.5
+        if awaitingFirstSettleFrame {
+            let l = displayLink(target: self, selector: #selector(firstSettleFrame))
             l.add(to: .main, forMode: .common)
             link = l
         }
     }
 
-    @objc private func step(_ link: CADisplayLink) {
-        guard var spring else { stopSpring(); return }
-        let t = spring.clock.elapsed(atFrame: link.targetTimestamp, interval: link.targetTimestamp - link.timestamp)
-        self.spring = spring
-        let x = spring.offset(after: t)
-        if awaitingFirstSettleFrame, abs(spring.x0) > 0.5 {
-            awaitingFirstSettleFrame = false
-            let moved = Int(((1 - abs(x) / abs(spring.x0)) * 100).rounded())
-            let late = Int(((link.targetTimestamp - spring.clock.started) * 1000).rounded())
-            CraLog.note("space settle: the first frame went \(moved) % of the way, \(late) ms after the release")
-        }
-        let speed = abs(x - spring.offset(after: t - 0.01)) * 100
-        if abs(x) < 0.25 && speed < 5 {
-            finishSpring()
-        } else {
-            place(index: spring.index, offset: x)
+    /// The first frame Cra draws after the settle began: how far it had gone, for the readout.
+    @objc private func firstSettleFrame(_ link: CADisplayLink) {
+        link.invalidate()
+        self.link = nil
+        guard awaitingFirstSettleFrame, let settling, abs(settling.x0) > 0.5 else { return }
+        awaitingFirstSettleFrame = false
+        let moved = Int(((1 - abs(settleOffset) / abs(settling.x0)) * 100).rounded())
+        let late = Int(((link.targetTimestamp - settleStarted) * 1000).rounded())
+        CraLog.note("space settle: the first frame went \(moved) % of the way, \(late) ms after the release")
+        // Tiles both pages share stand where they were, however far the strip has gone (#154).
+        let ids = store.pagedSpaces(window: ui.windowID).map(\.id)
+        if settling.heldFavorites, ids.indices.contains(settling.index),
+           let landing = columns[ids[settling.index]] as? SpaceColumnView {
+            let drift = abs(settleOffset + landing.favoritesHoldOffset)
+            CraLog.note("space settle: the shared favorites stood \(Int(drift.rounded())) pt from their place, the strip \(Int(abs(settleOffset).rounded())) pt from its page")
         }
     }
 
-    private func finishSpring() {
-        let index = spring?.index ?? placedIndex
-        stopSpring()
+    private func finishSettle() {
+        let index = settling?.index ?? placedIndex
+        stopSettle()
         place(index: index, offset: 0)
+        holdSharedFavorites()
         if let generation = ownSettle {
             ownSettle = nil
             ui.endSpaceSettle(generation)
@@ -218,14 +268,19 @@ final class SpacePagerView: NSView {
         SpaceListView.refreshHover(for: ui)
     }
 
-    private func stopSpring() {
-        spring = nil
+    private func stopSettle() {
+        if settling?.heldFavorites == true {
+            for case let column as SpaceColumnView in columns.values { column.endFavoritesHold() }
+        }
+        settling = nil
+        strip.layer?.removeAnimation(forKey: Self.settleKey)
         link?.invalidate()
         link = nil
+        awaitingFirstSettleFrame = false
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil, spring != nil { finishSpring() }
+        if window == nil, settling != nil { finishSettle() }
     }
 }

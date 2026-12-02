@@ -10,10 +10,12 @@ cra://debug?windowSize=1280x800
 cra://open?url=${PAGE}?n=settle
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
-# A release that holds the main thread 80 ms: the first frame still goes a frame's way, not most of it.
+# A release that holds the main thread 80 ms. Since #1069 the settle runs on the render server from the release, so
+# it moves through the hold and the first frame Cra draws after it finds the strip most of the way there; nothing
+# stood still to jump (until #1069 it went a frame's way, 0-35 %, after standing still through the hold).
 cra://debug?swipe=-30,6&releaseStall=80
 wait 1
-expect-log space settle: the first frame went ([0-9]|[12][0-9]|3[0-5]) % of the way, ([89][0-9]|1[0-9][0-9]) ms after the release
+expect-log space settle: the first frame went ([4-9][0-9]|100) % of the way, ([89][0-9]|1[0-9][0-9]) ms after the release
 cra://debug?themeShown=work
 expect-log Cra theme shown work: space=Work
 # And back without a stall.

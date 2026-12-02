@@ -4852,6 +4852,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
         sidebarUI.spaceSwipe = 0
+        // The strip's and the tint's springs reach the render server now, before the new space's tab is shown:
+        // that can hold the main thread for several frames, and a settle that waited for it stood still (#1069).
+        CATransaction.flush()
         // Clicks and shortcuts that switch spaces later start from rest.
         DispatchQueue.main.async { [weak self] in self?.sidebarUI.spaceSettleVelocity = 0 }
     }
