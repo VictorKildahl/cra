@@ -1670,6 +1670,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("toast shown \(label): yes '\(main.toastText)'")
                 return
             }
+            // toastFrame=<label>: whether the toast up in the front window lies inside the window's frame, both on the
+            // screen ("inside" or "outside"), then the toast's frame from the window's bottom left and the window's size.
+            if let label = dict["toastFrame"] {
+                guard main.toastIsShown, let w = main.window?.frame else { CraLog.note("toast frame \(label): no toast"); return }
+                let inside = w.contains(main.toastFrame), t = main.toastFrame.offsetBy(dx: -w.minX, dy: -w.minY)
+                CraLog.note("toast frame \(label): \(inside ? "inside" : "outside") the window, the toast at \(Int(t.minX)),\(Int(t.minY)) "
+                            + "\(Int(t.width))x\(Int(t.height)) in \(Int(w.width))x\(Int(w.height))")
+                return
+            }
             // dragAt=x,y&by=dx,dy: a press there moved by dx,dy (down is +) and released, through the event
             // queue as clickAt's click (#547); target=floating as for clickAt.
             if let g = dict["dragAt"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,

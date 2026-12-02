@@ -2,7 +2,8 @@
 # Library stays open and the window stays on the tab it showed; Arc's toast says where the tab went ("Tab restored
 # to Work. Click to view."), and a click on it leaves the Library and shows the tab in its space, the toast going
 # with it. Before, Restore closed the Library and switched to the tab. TabRestoredToast (CraCore) decides the words; where the tab goes is
-# StoreTests.reopenClosedTabWhereItWas.
+# StoreTests.reopenClosedTabWhereItWas. Beside the Library the page runs past the window's right edge, and the toast stays
+# inside the window, as Arc's does (ToastPlacement).
 budget rss=1200 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
@@ -39,6 +40,8 @@ cra://debug?selectedTab=restored
 expect-log selected tab restored: \S+n=home$
 cra://debug?toastShown=restored
 expect-log toast shown restored: yes 'Tab restored to Work\. Click to view\.'$
+cra://debug?toastFrame=restored
+expect-log toast frame restored: inside the window,
 
 # A click on the toast leaves the Library and shows the tab in Work, and the toast goes with it.
 cra://debug?clickToast=1

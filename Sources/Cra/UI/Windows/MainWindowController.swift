@@ -6166,6 +6166,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// cra://debug?toastShown=<label>: whether a toast is up in this window.
     var toastIsShown: Bool { toast.isShown }
     var toastText: String { toast.text }
+    /// cra://debug?toastFrame=<label>: the toast's pill on the screen.
+    var toastFrame: NSRect { toast.frame }
 
     /// ⌥Return in the bar: the row opens as a split pane beside the current tab instead of in its
     /// place, an open tab of this space joining the split as it is. False takes it as Return: no
