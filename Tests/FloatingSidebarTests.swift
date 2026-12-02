@@ -10,7 +10,7 @@ enum FloatingSidebarTests {
         revealsOverAFullscreenPage()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
+        let window = ButtonWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let shell = ShellView(frame: NSRect(origin: .zero, size: window.frame.size))
@@ -24,6 +24,7 @@ enum FloatingSidebarTests {
         sidebar.show()
         expect(sidebar.isShown && shell.sidebarDetached, "show attaches the sidebar to its panel")
         let panel = window.childWindows!.first { $0 is FloatingSidebarPanel }!
+        windowButtonGroup(panel: panel, window: window, sidebar: sidebar)
         arcsReveal(window: window, sidebar: sidebar, panel: panel)
 
         sidebar.hide(animated: true)
@@ -665,6 +666,37 @@ enum FloatingSidebarTests {
         expect(sidebar.isShown && shadow?.parent === window, "the shadow comes back with the sidebar")
     }
 
+    private final class ButtonWindow: NSWindow {
+        var pressed: NSWindow.ButtonType?
+        override func performClose(_ sender: Any?) { pressed = .closeButton }
+        override func performMiniaturize(_ sender: Any?) { pressed = .miniaturizeButton }
+        override func toggleFullScreen(_ sender: Any?) { pressed = .zoomButton }
+    }
+
+    // promise: #1107
+    /// AppKit gives the window's own buttons their shared hover state and chooses the green
+    /// button's arrows when the window supports full screen. Detached copies showed only a plus.
+    @MainActor
+    private static func windowButtonGroup(panel: NSWindow, window: ButtonWindow, sidebar: FloatingSidebarController) {
+        guard let slider = shell_slider(panel) else { fatalError("missing sidebar") }
+        panel.layoutIfNeeded()
+        guard let close = panel.standardWindowButton(.closeButton) else { fatalError("missing native close button") }
+        let frame = close.convert(close.bounds, to: slider)
+        expect(frame.minX == TrafficLightLayout.leading && frame.midY == slider.bounds.maxY - CraMetrics.titleRowCenter,
+               "the lights line up with the docked sidebar after the window lays out its title bar")
+        expect(!panel.styleMask.contains(.resizable), "only the sidebar's resize handle changes its width")
+        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            let button = panel.standardWindowButton(type)
+            expect(button?.isDescendant(of: slider) == true,
+                   "the sidebar slides with the native window button for \(type)")
+            button?.performClick(nil)
+            expect(window.pressed == type && !sidebar.isShown, "clicking \(type) hides the sidebar and acts on the browser")
+            sidebar.show()
+        }
+        expect(panel.collectionBehavior.contains(.fullScreenPrimary),
+               "the green button shows the full-screen arrows on hover")
+    }
+
     // promise: #315
     /// GitHub #315: in full screen Arc's floating sidebar has no traffic lights (Arc 1.172.1, offline
     /// copy, 10 Nov 2026: the toggle 20 pt into the panel, as in the docked full-screen sidebar); in a
@@ -936,7 +968,10 @@ final class ShellView: NSView {
     var sidebarDetached = false
     var floatingSidebar = false
     var sidebarSide: SidebarSide = .left
-    struct Frames { let sidebar: NSRect; let sidebarCorner: CGFloat }
+    struct Frames {
+        let sidebar: NSRect
+        let sidebarCorner: CGFloat
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
