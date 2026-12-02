@@ -3698,6 +3698,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if let t { store.selectTab(t, window: main.windowID) } else { CraLog.note("selectTab: no tab \(v)") }
                 return
             }
+            // closeRow=<tab id, or text in the tab's address>: what a click on the ✕ of that tab's row in the front
+            // window does, whichever tab is open there ("Reopen tabs without switching to them").
+            if let v = dict["closeRow"] {
+                let t = UUID(uuidString: v) ?? store.allTabs().first { $0.tab?.url.contains(v) == true }?.id
+                if let t { main.sidebarActions.archiveTab(t) } else { CraLog.note("closeRow: no tab \(v)") }
+                return
+            }
             // Tab freezing with a short threshold (seconds) from now on, so it can be tried without
             // waiting: the minute's pass would otherwise take the votes back.
             if dict["freezingState"] != nil { for w in mainWindows { w.browsers.logFreezingStates() }; return }

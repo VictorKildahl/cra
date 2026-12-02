@@ -1,0 +1,55 @@
+# Settings ▸ General ▸ "Reopen tabs without switching to them" (not in Arc, off by default), on: a tab closed with the ✕
+# on its row while another tab is open comes back in its place on ⇧⌘T and on ⌘Z, and the open tab stays open. The open
+# tab closed with ⌘W comes back open. The decision is ReopenClosedTab (CraCore,
+# ReopenClosedTabTests.reopenWithoutSwitchingLeavesATabClosedUnselectedUnselected); the store's half, with the switch
+# off as in Arc, is StoreTests.reopenClosedTabKeepingTheSelection.
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "reopenClosedTabKeepsSelection": true}
+
+cra://open?url=${PAGE}?n=a
+cra://open?url=${PAGE}?n=b
+cra://open?url=${PAGE}?n=c
+expect-log n=c HTTP
+wait 1
+cra://debug?todayOrder=start
+expect-log today order start: \S+n=c \| \S+n=b \| \S+n=a$
+
+# The ✕ on the middle tab while the bottom one is open, then ⇧⌘T: it comes back in the middle, and the bottom one stays open.
+cra://debug?selectTab=n=a
+wait 1
+cra://debug?closeRow=n=b
+wait 1
+cra://debug?todayOrder=closed
+expect-log today order closed: \S+n=c \| \S+n=a$
+cra://debug?selectedTab=closed
+expect-log selected tab closed: \S+n=a$
+cra://action/reopenClosedTab
+wait 2
+cra://debug?todayOrder=reopened
+expect-log today order reopened: \S+n=c \| \S+n=b \| \S+n=a$
+cra://debug?selectedTab=reopened
+expect-log selected tab reopened: \S+n=a$
+
+# The same with ⌘Z, on the top tab.
+cra://debug?closeRow=n=c
+wait 1
+cra://debug?key=z,6,1048576
+wait 2
+cra://debug?todayOrder=undone
+expect-log today order undone: \S+n=c \| \S+n=b \| \S+n=a$
+cra://debug?selectedTab=undone
+expect-log selected tab undone: \S+n=a$
+
+# ⌘W on the open tab, then ⇧⌘T: it comes back open, as in Arc.
+cra://action/closeTab
+wait 1
+cra://debug?selectedTab=moved
+expect-log selected tab moved: (none|\S+n=[bc])$
+cra://action/reopenClosedTab
+wait 2
+cra://debug?todayOrder=back
+expect-log today order back: \S+n=c \| \S+n=b \| \S+n=a$
+cra://debug?selectedTab=back
+expect-log selected tab back: \S+n=a$
+reject-log fault:

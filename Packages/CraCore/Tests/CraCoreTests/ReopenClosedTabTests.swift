@@ -220,6 +220,41 @@ struct ReopenClosedTabTests {
         on.reopenClosedTabCurrentSpaceOnly = true
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).reopenClosedTabCurrentSpaceOnly)
     }
+
+    /// Settings ▸ General ▸ "Reopen tabs without switching to them" (not in Arc): a tab closed with its ✕ while another
+    /// tab was selected comes back unselected, so the selected tab stays selected, and a tab closed while selected comes
+    /// back selected. Off, as in Arc, both come back selected.
+    @Test func reopenWithoutSwitchingLeavesATabClosedUnselectedUnselected() {
+        let hovered = UUID(), open = UUID(), pinned = UUID()
+        let archived = [ReopenClosedTab.ArchivedTab(id: hovered, archivedAt: Date(timeIntervalSince1970: 200)),
+                        ReopenClosedTab.ArchivedTab(id: open, archivedAt: Date(timeIntervalSince1970: 100))]
+        let closedUnselected: (UUID) -> Bool = { $0 == hovered }
+
+        let arc = ReopenClosedTab.next(closedPinned: [], closedPeek: nil, archived: archived)
+        #expect(arc?.restoration == .archived(hovered) && arc?.selects == true, "off, as in Arc, it comes back selected")
+
+        let on = ReopenClosedTab.next(closedPinned: [], closedPeek: nil, archived: archived, wasClosedUnselected: closedUnselected)
+        #expect(on?.restoration == .archived(hovered) && on?.selects == false, "on, a tab closed unselected comes back unselected")
+
+        let next = ReopenClosedTab.next(closedPinned: [], closedPeek: nil, archived: Array(archived.dropFirst()),
+                                        wasClosedUnselected: closedUnselected)
+        #expect(next?.restoration == .archived(open) && next?.selects == true, "a tab closed while selected comes back selected")
+
+        // ⌘W on the open pinned tab is the only close that puts it on the stack, so it comes back selected.
+        let closedPinned = [ReopenClosedTab.ClosedPinnedTab(id: pinned, closedAt: Date(timeIntervalSince1970: 300))]
+        let pin = ReopenClosedTab.next(closedPinned: closedPinned, closedPeek: nil, archived: archived, wasClosedUnselected: { _ in true })
+        #expect(pin?.restoration.tabID == pinned && pin?.selects == true, "a pinned tab closed while open comes back selected")
+    }
+
+    /// "Reopen tabs without switching to them": off by default (Arc), kept, and reported like every switch.
+    @Test func reopenWithoutSwitchingIsOffByDefaultAndSaved() throws {
+        let older = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!older.reopenClosedTabKeepsSelection)
+        var on = AppSettings()
+        on.reopenClosedTabKeepsSelection = true
+        #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).reopenClosedTabKeepsSelection)
+        #expect(UsageStats.reportedSettings.contains("reopenClosedTabKeepsSelection"))
+    }
     // #806: ⌘Z right after Remove Favorite puts the favorite back. A space's own favorite is archived
     // in the same moment, so the tie goes to the favorite, not to the archive (which reopens in Pinned).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/806")) func undoBringsBackTheFavoriteRemovedLast() {
