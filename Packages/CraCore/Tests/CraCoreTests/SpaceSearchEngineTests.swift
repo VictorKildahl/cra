@@ -36,12 +36,12 @@ struct SpaceSearchEngineTests {
         // A profile that hasn't loaded yet has no rows; Cra's own engines still resolve.
         let kagi = ChromiumSearchEngine.forSpace(keyword: "kagi.com", default: E.google, among: [])
         #expect(kagi.searchURL("x") == "https://kagi.com/search?q=x")
-        #expect(ChromiumSearchEngine.spaceChoices(among: []).map(\.keyword) == ["google.com", "duckduckgo.com", "bing.com", "kagi.com"])
+        #expect(ChromiumSearchEngine.spaceChoices(among: []).map(\.keyword) == ["google.com", "duckduckgo.com", "bing.com", "kagi.com", "startpage.com"])
     }
 
     @Test func theMenuOffersBuiltInAndAddedEnginesOnly() {
         #expect(ChromiumSearchEngine.spaceChoices(among: Self.rows).map(\.keyword)
-                == ["google.com", "dk.yahoo.com", "bing.com", "duckduckgo.com", "wda"])
+                == ["google.com", "dk.yahoo.com", "bing.com", "duckduckgo.com", "wda", "startpage.com"])
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/306"))

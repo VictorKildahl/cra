@@ -1,8 +1,8 @@
 import Foundation
 
-/// The iPhone app's search engines: Arc Search's list, in its order.
+/// The iPhone app's search engines: Arc Search's list, in its order, then Startpage, which Cra adds on the Mac too.
 public enum MobileSearchEngine: String, Codable, CaseIterable, Identifiable {
-    case google, bing, duckduckgo, ecosia, perplexity, kagi
+    case google, bing, duckduckgo, ecosia, perplexity, kagi, startpage
 
     public var id: String { rawValue }
 
@@ -14,6 +14,7 @@ public enum MobileSearchEngine: String, Codable, CaseIterable, Identifiable {
         case .ecosia: return "Ecosia"
         case .perplexity: return "Perplexity"
         case .kagi: return "Kagi"
+        case .startpage: return "Startpage"
         }
     }
 
@@ -24,6 +25,7 @@ public enum MobileSearchEngine: String, Codable, CaseIterable, Identifiable {
         case .bing: return .bing
         case .duckduckgo: return .duckduckgo
         case .kagi: return .kagi
+        case .startpage: return .startpage
         case .ecosia, .perplexity: return nil
         }
     }

@@ -524,9 +524,9 @@ struct MobileSuggestionsTests {
         #expect(S.contentHeight(count: 1, rowHeight: 56, visibleHeight: 224) == CGFloat(56))
     }
 
-    /// Arc Search's engines, in its menu's order; the two the Mac app lacks have their own addresses.
+    /// Arc Search's engines, in its menu's order, then Startpage; the two the Mac app lacks have their own addresses.
     @Test func searchEnginesAreArcSearchs() {
-        #expect(MobileSearchEngine.allCases.map(\.label) == ["Google", "Bing", "DuckDuckGo", "Ecosia", "Perplexity", "Kagi"])
+        #expect(MobileSearchEngine.allCases.map(\.label) == ["Google", "Bing", "DuckDuckGo", "Ecosia", "Perplexity", "Kagi", "Startpage"])
         #expect(MobileSearchEngine.ecosia.searchURL("a b&c") == "https://www.ecosia.org/search?q=a%20b%26c")
         #expect(MobileSearchEngine.perplexity.searchURL("a b") == "https://www.perplexity.ai/search?q=a%20b")
         #expect(MobileSearchEngine.perplexity.suggestURL("a") == nil)
@@ -893,7 +893,7 @@ struct MobileSettingsTests {
         #expect(saved.searchChoice == .browseForMe)
         settings.searchChoice = .engine(.kagi)
         #expect(settings.searchEngine == .kagi && !settings.searchesWithBrowseForMe)
-        #expect(MobileSearchChoice.all(browseForMeAvailable: true).map(\.label) == ["Browse for Me", "Google", "Bing", "DuckDuckGo", "Ecosia", "Perplexity", "Kagi", "Custom"])
+        #expect(MobileSearchChoice.all(browseForMeAvailable: true).map(\.label) == ["Browse for Me", "Google", "Bing", "DuckDuckGo", "Ecosia", "Perplexity", "Kagi", "Startpage", "Custom"])
         #expect(MobileSearchChoice.all(browseForMeAvailable: false).first == .engine(.google))
         #expect(MobileSuggestions.destination(forTyped: "pizza ovens", engine: .bing, browsesForMe: true) == MobileBrowseForMe.tabAddress(query: "pizza ovens"))
         #expect(MobileSuggestions.destination(forTyped: "crabrowser.app", engine: .bing, browsesForMe: true) == "https://crabrowser.app")

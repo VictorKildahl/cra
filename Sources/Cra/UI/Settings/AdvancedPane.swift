@@ -192,8 +192,7 @@ struct SearchEnginePicker: View {
         // A profile that never loaded has no list of its own yet: Default's built-in engines are the same ones.
         var list = SearchEngines.shared.keywords(profilePath: path).filter(\.isBuiltIn)
         if list.isEmpty { list = SearchEngines.shared.keywords(profilePath: nil).filter(\.isBuiltIn) }
-        if !list.contains(where: { $0.keyword == current.keyword }) { list.insert(current, at: 0) }
-        engines = list
+        engines = ChromiumSearchEngine.settingsChoices(builtIn: list, current: current)
         selected = current.keyword
     }
 

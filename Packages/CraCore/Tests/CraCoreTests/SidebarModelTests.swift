@@ -151,6 +151,7 @@ struct SidebarModelTests {
         (.duckduckgo, "DuckDuckGo", "https://duckduckgo.com/?q=a%20b%26c", "https://duckduckgo.com/ac/?type=list&q=a%20b%26c"),
         (.bing, "Bing", "https://www.bing.com/search?q=a%20b%26c", "https://api.bing.com/osjson.aspx?query=a%20b%26c"),
         (.kagi, "Kagi", "https://kagi.com/search?q=a%20b%26c", "https://kagi.com/api/autosuggest?q=a%20b%26c"),
+        (.startpage, "Startpage", "https://www.startpage.com/sp/search?query=a%20b%26c", "https://www.startpage.com/osuggestions?q=a%20b%26c"),
     ])
     func searchEngines(engine: SearchEngine, label: String, search: String, suggest: String) {
         #expect(engine.label == label && engine.id == engine.rawValue)

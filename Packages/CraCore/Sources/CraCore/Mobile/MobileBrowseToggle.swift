@@ -64,8 +64,11 @@ extension MobileSearchEngine {
         case .ecosia: matches = host == "www.ecosia.org" && path == "/search"
         case .perplexity: matches = host == "www.perplexity.ai" && path == "/search"
         case .kagi: matches = host == "kagi.com" && path == "/search"
+        case .startpage: matches = (host == "www.startpage.com" || host == "startpage.com") && path == "/sp/search"
         }
-        guard matches, let raw = components.percentEncodedQueryItems?.first(where: { $0.name == "q" })?.value,
+        // Startpage names the search `query`; the others `q`.
+        let name = self == .startpage ? "query" : "q"
+        guard matches, let raw = components.percentEncodedQueryItems?.first(where: { $0.name == name })?.value,
               // A form's + is a space; URLComponents leaves it.
               let query = raw.replacingOccurrences(of: "+", with: " ").removingPercentEncoding?
                 .trimmingCharacters(in: .whitespaces), !query.isEmpty else { return nil }

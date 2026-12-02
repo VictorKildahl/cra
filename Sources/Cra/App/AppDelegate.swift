@@ -4382,7 +4382,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // Settings ▸ Profiles' search engine picker, by keyword; profile=<id> is that profile's card, else Default's (#1057).
             if let keyword = dict["searchEngine"] {
                 let profile = dict["profile"].flatMap(UUID.init(uuidString:))
-                if let e = SearchEngines.shared.keywords(profilePath: nil).first(where: { $0.keyword == keyword }) {
+                // Cra's own additions (Startpage) are in the picker though Chromium's table lacks them.
+                if let e = SearchEngines.shared.keywords(profilePath: nil).first(where: { $0.keyword == keyword })
+                    ?? SearchEngine.beyondChromium.map({ ChromiumSearchEngine($0) }).first(where: { $0.keyword == keyword }) {
                     SearchEngines.shared.setDefault(e, profileID: profile, store: store)
                 }
                 return

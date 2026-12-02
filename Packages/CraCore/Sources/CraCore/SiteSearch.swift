@@ -160,6 +160,9 @@ public struct ChromiumSearchEngine: Equatable, Sendable {
         case .kagi:
             self.init(name: "Kagi", keyword: "kagi.com", url: "https://kagi.com/search?q={searchTerms}",
                       suggestURL: "https://kagi.com/api/autosuggest?q={searchTerms}", faviconURL: "https://kagi.com/favicon.ico")
+        case .startpage:
+            self.init(name: "Startpage", keyword: "startpage.com", url: "https://www.startpage.com/sp/search?query={searchTerms}",
+                      suggestURL: "https://www.startpage.com/osuggestions?q={searchTerms}", faviconURL: "https://www.startpage.com/favicon.ico")
         }
     }
 
@@ -181,7 +184,31 @@ extension ChromiumSearchEngine {
     /// pack. Before the profile's Web Data can be read, Cra's own list stands in.
     public static func spaceChoices(among engines: [ChromiumSearchEngine]) -> [ChromiumSearchEngine] {
         let picked = engines.filter { $0.starterPackID == 0 && $0.isActive != 2 && ($0.isBuiltIn || !$0.safeForAutoreplace) }
-        return picked.isEmpty ? SearchEngine.allCases.map { ChromiumSearchEngine($0) } : picked
+        return picked.isEmpty ? SearchEngine.allCases.map { ChromiumSearchEngine($0) } : withCrasOwn(picked)
+    }
+
+    /// Settings ▸ Profiles' Search engine menu: the profile's built-in engines, then the ones Cra adds that Chromium's
+    /// list lacks (Startpage), and the current engine first when it is none of those.
+    public static func settingsChoices(builtIn: [ChromiumSearchEngine], current: ChromiumSearchEngine) -> [ChromiumSearchEngine] {
+        var list = withCrasOwn(builtIn)
+        if !list.contains(where: { $0.keyword == current.keyword }) { list.insert(current, at: 0) }
+        return list
+    }
+
+    /// `engines` and then Cra's own additions (SearchEngine.beyondChromium) that aren't among them already, by keyword
+    /// or by the site they search, so a Startpage the user added on the settings page isn't offered twice.
+    static func withCrasOwn(_ engines: [ChromiumSearchEngine]) -> [ChromiumSearchEngine] {
+        let hosts = Set(engines.compactMap(\.searchHost))
+        let keywords = Set(engines.map { $0.keyword.lowercased() })
+        let extra = SearchEngine.beyondChromium.map { ChromiumSearchEngine($0) }
+            .filter { !keywords.contains($0.keyword) && !hosts.contains($0.searchHost ?? "") }
+        return engines + extra
+    }
+
+    /// The host the engine's results come from, without `www.`.
+    var searchHost: String? {
+        guard let host = URL(string: url.replacingOccurrences(of: "{searchTerms}", with: "q"))?.host?.lowercased() else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
     /// The engine typed text searches in a space: the space's own (`keyword`) where its profile

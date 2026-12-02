@@ -1,0 +1,37 @@
+# Startpage is a search engine choice (2 Dec 2026, Startpage's public search address, no agreement needed): Chromium's
+# built-in list lacks it, so Settings ▸ Profiles' picker and a space's Search Engine menu offer it beside the profile's
+# own engines (ChromiumSearchEngine.settingsChoices / spaceChoices). Picked, typed searches go to Startpage, and the
+# pick lasts a relaunch as Chromium's default. Here the debug hooks pick it, by keyword, as the menus do.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+pace 0.5
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=home
+expect-log GET /page\.html\?n=home
+wait 2
+cra://debug?suggest=cra%20browser
+expect-log Cra suggest cra browser .*search=\S*google\.com/search\?q=cra%20browser
+
+# Default's card: Startpage.
+cra://debug?searchEngine=startpage.com
+wait 1
+cra://debug?suggest=cra%20startpage
+expect-log Cra suggest cra startpage .*search=https://www\.startpage\.com/sp/search\?query=cra%20startpage
+
+# Chromium keeps it as the profile's default across a relaunch.
+relaunch
+wait 3
+cra://debug?suggest=cra%20relaunched
+expect-log Cra suggest cra relaunched .*search=https://www\.startpage\.com/sp/search\?query=cra%20relaunched
+
+# Back to Google on the card; a space can still pick Startpage as its own.
+cra://debug?searchEngine=google.com
+wait 1
+cra://debug?suggest=cra%20google
+expect-log Cra suggest cra google .*search=\S*google\.com/search\?q=cra%20google
+cra://debug?spaceSearchEngine=startpage.com
+wait 0.5
+cra://debug?suggest=cra%20space
+expect-log Cra suggest cra space .*search=https://www\.startpage\.com/sp/search\?query=cra%20space
+reject-log fault:
