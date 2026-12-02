@@ -2158,6 +2158,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             if let label = dict["shareTicket"] { CraLog.note(ShareCraSheet.readout(label)); return }
+            // settingsSearch=<query>[&pick=<n>]: Settings search (Discussion #1089) with that query, and the nth
+            // result picked.
+            if let q = dict["settingsSearch"] {
+                showSettingsWindow()
+                settingsController?.debugSearch(q, pick: dict["pick"].flatMap(Int.init))
+                return
+            }
             // Scenario hooks (scripts/scenario.sh): what a journey needs without a pointer.
             if dict["checkStore"] != nil { logSidebarProblems(); return }
             // releaseFrames: hidden tabs' page windows release Chromium's evicted frames now (#195).

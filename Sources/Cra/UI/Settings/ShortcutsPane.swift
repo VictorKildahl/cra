@@ -86,7 +86,7 @@ struct ShortcutsPane: View {
             }
             .padding(.horizontal, 14).frame(height: 46)
             .background(Color.primary.opacity(0.08))
-            ScrollView(.vertical) {
+            SettingsScrollView {
                 LazyVStack(spacing: 0, pinnedViews: []) {
                     ForEach(visible, id: \.title) { group in
                         Text(group.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)

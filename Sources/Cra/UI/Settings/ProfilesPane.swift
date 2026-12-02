@@ -25,7 +25,7 @@ struct ProfilesPane: View {
             HStack(alignment: .top, spacing: 10) {
                 list(current: current)
                     .frame(width: 205)
-                ScrollView(.vertical) { detail(for: current).padding(.bottom, 1) }
+                SettingsScrollView { detail(for: current).padding(.bottom, 1) }
                     .scrollIndicators(.automatic)
                     .frame(maxWidth: .infinity)
             }

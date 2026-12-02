@@ -11,7 +11,7 @@ struct AgentsPane: View {
     private var server: MCPServer { MCPServer.shared }
 
     var body: some View {
-        ScrollView(.vertical) {
+        SettingsScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 AgentsBanner()
                 VStack(alignment: .leading, spacing: 0) {

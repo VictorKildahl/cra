@@ -9,7 +9,7 @@ struct SyncPane: View {
     private let system = SystemIntegration.shared
 
     var body: some View {
-        ScrollView(.vertical) {
+        SettingsScrollView {
             VStack(spacing: 0) {
                 if !system.isDefaultBrowser {
                     DefaultBrowserBanner(prompting: system.isPromptingDefault) {

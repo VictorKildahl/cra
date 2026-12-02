@@ -110,6 +110,10 @@ Cra had "Edit Space…" (30 Nov 2026), and the command bar finds them by its wor
 The window is Arc's since GitHub #372 (684 × 650 pt, eight tabs in a toolbar, measured on Arc 1.172.2: see "Arc Settings window" in
 arc-reverse-engineering.md). Arc's seven tabs after Account are Cra's in Arc's order; Cra's first tab has the member card, sync and Share Cra in Account's place (no account) and carries the user's first name, and
 Privacy and Extensions follow Advanced. Tabs, Plugins and Performance have no tab: their rows sit in General, Extensions and Advanced.
+Cra's own, not in Arc (Discussion #1089): a magnifier at the title bar's right end, and ⌘F, put a search field in the
+tabs' place; every word typed has to start a word of a row's name, details, section or tab (`SettingsSearch`), and a
+picked result opens its tab scrolled to the row, lit for a moment. The index is generated from the panes
+(`scripts/settings-index.py`; scripts/test.sh fails when it is stale).
 
 | Arc tab | Rows Cra lacks |
 |---|---|

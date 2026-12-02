@@ -1,0 +1,86 @@
+import Foundation
+
+/// One thing Settings names that a search can find (Discussion #1089): a row, a section, or a switch or button
+/// inside one, with the tab it is on. `SettingsIndex.entries` lists them, generated from the panes by
+/// scripts/settings-index.py.
+public struct SettingsEntry: Hashable, Sendable {
+    public let tab: SettingsTab
+    /// The section header it is under, if any ("" for none, and for a section itself).
+    public let section: String
+    public let title: String
+    public let detail: String
+    /// The row marks itself in its pane, so picking it scrolls to it and lights it. A plain button or switch
+    /// doesn't: picking it goes to its section's header instead.
+    public let marked: Bool
+
+    public init(tab: SettingsTab, section: String, title: String, detail: String, marked: Bool) {
+        self.tab = tab
+        self.section = section
+        self.title = title
+        self.detail = detail
+        self.marked = marked
+    }
+
+    /// The title of the row its pane scrolls to and lights when it is picked: its own, or its section's. Nil when
+    /// neither is on screen to find (a button outside any section, a title with a value spliced in).
+    public var target: String? {
+        if marked { return title.contains("…") && !title.hasSuffix("…") ? nil : title }
+        return section.isEmpty ? nil : section
+    }
+}
+
+/// The index Settings search looks through.
+public enum SettingsIndex {}
+
+/// Settings search (Discussion #1089, not in Arc: Arc's Settings has no search field). Every word typed has to
+/// start a word somewhere in the entry (its title, detail, section or tab), so "dark" finds "Dark Mode" and
+/// "Switch to Dark Mode" but "ark" finds neither; case and accents don't count. Titles rank above sections and
+/// tabs, which rank above details; a title the whole query starts ranks first.
+public enum SettingsSearch {
+    public static func results(for query: String, in entries: [SettingsEntry] = SettingsIndex.entries,
+                               limit: Int = 60) -> [SettingsEntry] {
+        let terms = words(query)
+        guard !terms.isEmpty else { return [] }
+        let phrase = terms.joined(separator: " ")
+        var scored: [(entry: SettingsEntry, score: Int, order: Int)] = []
+        for (order, e) in entries.enumerated() {
+            let title = words(e.title), place = words(e.section + " " + e.tab.title), detail = words(e.detail)
+            var score = 0
+            var all = true
+            for t in terms {
+                if title.contains(where: { $0.hasPrefix(t) }) { score += 3 }
+                else if place.contains(where: { $0.hasPrefix(t) }) { score += 2 }
+                else if detail.contains(where: { $0.hasPrefix(t) }) { score += 1 }
+                else { all = false; break }
+            }
+            guard all else { continue }
+            let joinedTitle = title.joined(separator: " ")
+            if joinedTitle.hasPrefix(phrase) { score += 6 } else if joinedTitle.contains(phrase) { score += 3 }
+            scored.append((e, score, order))
+        }
+        var seen = Set<String>()
+        return scored
+            .sorted { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
+            .map(\.entry)
+            .filter { seen.insert($0.tab.rawValue + "/" + $0.title).inserted }
+            .prefix(limit)
+            .map { $0 }
+    }
+
+    /// Lowercased, accent-free words: letters and digits, with ⌘ ⌥ ⇧ ⌃ kept as words of their own.
+    static func words(_ s: String) -> [String] {
+        let folded = s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        var out: [String] = []
+        var word = ""
+        for ch in folded {
+            if ch.isLetter || ch.isNumber {
+                word.append(ch)
+            } else {
+                if !word.isEmpty { out.append(word); word = "" }
+                if "⌘⌥⇧⌃".contains(ch) { out.append(String(ch)) }
+            }
+        }
+        if !word.isEmpty { out.append(word) }
+        return out
+    }
+}

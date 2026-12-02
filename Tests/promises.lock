@@ -2364,6 +2364,15 @@
 #1085  Tests/Scenarios/sidebar-row-accessibility.scenario  15b996b77a3a
 #1087  Packages/CraCore/Tests/CraCoreTests/ToggleRowClickTests.swift::aSlowerDoubleClickOnTheNameOpensAndCloses  b01ff57af13c
 #1087  Tests/Scenarios/folder-slow-double-click.scenario  b9aae19bad2a
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::aRowWithTheSameTitleOnATabShowsOnce  b80552c73df0
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::caseAccentsAndPunctuationDontCount  2a24a24cefaa
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::everyWordStartsAWord  d094f930f1f0
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::pickingGoesToTheRowOrItsSection  3299a166a343
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::shortcutGlyphsAreWords  c44037522c24
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::theIndexKnowsEveryTabAndCommonRows  0fd3a483570c
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::theTabsNameFindsItsRows  6f0db2df860c
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::titlesRankAboveSectionsAboveDetails  b49b52eb367f
+#1089  Tests/Scenarios/settings-search.scenario  cf742bcde67c
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aFileWithoutALastFolderSavesAsBefore  e7a59359d0f1
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aRemovedLastFolderFallsBackToTheProfilesFolder  a0810c7bed71
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::theSavePanelOpensWhereTheLastFileWasSaved  687a681a68c5

@@ -1,0 +1,17 @@
+# promise: #1089
+# Settings search (Discussion #1089, not in Arc): the query finds rows on every tab by the words they start, and
+# picking a result opens its tab with Settings on it. "little window" finds Links' rows first; "peek every"
+# finds the switch that lets Peek open from every tab; a query with no match finds nothing.
+budget rss=600 stalls50=10
+cra://open?url=${PAGE}?n=search
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?settingsSearch=little window
+expect-log settings search: "little window" found [1-9][0-9]*, first links / .*Little Window
+cra://debug?settingsSearch=zzqx
+expect-log settings search: "zzqx" found 0$
+cra://debug?settingsSearch=peek every&pick=1
+expect-log settings search: "peek every" found [1-9][0-9]*, first links / Peek at links to other sites in every tab
+expect-log settings search: showed links, lit Peek at links to other sites in every tab
+cra://debug?windowState=picked
+expect-log window state picked: settings visible=1 front=1 tab=links

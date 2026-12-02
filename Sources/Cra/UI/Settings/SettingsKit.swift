@@ -134,6 +134,7 @@ struct SettingsHeader: View {
         Text(text).font(.system(size: 11)).foregroundStyle(.secondary)
             .padding(.leading, SettingsMetrics.cardRowInset)
             .padding(.bottom, 6)
+            .settingsSearchTarget(text)
     }
 }
 
@@ -213,6 +214,7 @@ struct SettingsFeatureRow<Picture: View, Trailing: View, Below: View>: View {
         }
         .padding(.horizontal, SettingsMetrics.cardRowInset)
         .padding(.vertical, hasPicture ? 10 : 9)
+        .settingsSearchTarget(title)
     }
 }
 
@@ -341,7 +343,7 @@ struct SettingsCardPane<Content: View>: View {
             VStack(alignment: .leading, spacing: 0) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            ScrollView(.vertical) {
+            SettingsScrollView {
                 VStack(alignment: .leading, spacing: 0) { content }
                     .padding(.horizontal, SettingsMetrics.paneInset)
                     .padding(.top, SettingsMetrics.paneTop)
@@ -378,6 +380,7 @@ struct SettingsSwitchLine<Note: View>: View {
                 .toggleStyle(.arcSwitch).labelsHidden()
                 .disabled(!enabled).opacity(enabled ? 1 : 0.5)
         }
+        .settingsSearchTarget(title)
     }
 }
 
@@ -455,6 +458,7 @@ struct SettingsTileRow: View {
         } trailing: {
             Toggle(title, isOn: $isOn).toggleStyle(.arcSwitch).labelsHidden()
         }
+        .settingsSearchTarget(title)
     }
 }
 
@@ -505,5 +509,64 @@ struct SettingsPointsSlider: View {
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.5)
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Search (Discussion #1089)
+
+private struct SettingsHighlightKey: EnvironmentKey { static let defaultValue: String? = nil }
+
+extension EnvironmentValues {
+    /// The title of the row a Settings search picked: its pane scrolls to it and lights it for a moment.
+    var settingsHighlight: String? {
+        get { self[SettingsHighlightKey.self] }
+        set { self[SettingsHighlightKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// A row Settings search can go to by its title (SettingsEntry.target): its pane's scroll view finds it by
+    /// this anchor, and it lights up while it is the one picked.
+    func settingsSearchTarget(_ title: String) -> some View { modifier(SettingsSearchTarget(title: title)) }
+}
+
+/// What a row's anchor in its pane's scroll view is called (SwiftUI `.id`), so a picked result can be scrolled to.
+private func settingsSearchAnchor(_ title: String) -> String { "settings-row:" + title }
+
+private struct SettingsSearchTarget: ViewModifier {
+    let title: String
+    @Environment(\.settingsHighlight) private var highlight
+
+    func body(content: Content) -> some View {
+        let lit = highlight == title
+        content
+            .background {
+                RoundedRectangle(cornerRadius: SettingsMetrics.cardCorner, style: .continuous)
+                    .fill(Color.settingsBlue.opacity(lit ? 0.18 : 0))
+                    .animation(.easeOut(duration: lit ? 0.15 : 0.6), value: lit)
+            }
+            .id(settingsSearchAnchor(title))
+    }
+}
+
+/// A pane's vertical scroll view that brings the row a Settings search picked into view.
+struct SettingsScrollView<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.settingsHighlight) private var highlight
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) { content }
+                .onAppear { reveal(proxy) }
+                .onChange(of: highlight) { _, _ in reveal(proxy) }
+        }
+    }
+
+    private func reveal(_ proxy: ScrollViewProxy) {
+        guard let highlight else { return }
+        // After the pane has laid out its rows: a tab switch and the scroll come in one go otherwise.
+        DispatchQueue.main.async {
+            withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(settingsSearchAnchor(highlight), anchor: .center) }
+        }
     }
 }
