@@ -1,8 +1,30 @@
 diff --git a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.cc b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.cc
-index 359dba00ed..0cf13e37c8 100644
+index 3e54281..21a9441 100644
 --- a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.cc
 +++ b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.cc
-@@ -1063,6 +1063,18 @@ void AutoPictureInPictureTabHelper::OnUserClosedWindow() {
+@@ -493,8 +493,9 @@ void AutoPictureInPictureTabHelper::OnTabActivatedChanged(
+ void AutoPictureInPictureTabHelper::OnOcclusionStateChanged(
+     OcclusionState occlusion_state) {
+   // If the tab is not the active tab in its window, then the window becoming
+-  // occluded or unoccluded shouldn't trigger anything.
+-  if (!tab_observer_helper_->IsTabActivated()) {
++  // occluded or unoccluded shouldn't trigger anything. Cra: nor while the
++  // embedder keeps it out of sight; it says when it's shown.
++  if (!tab_observer_helper_->IsTabActivated() || cra_hidden_) {
+     return;
+   }
+ 
+@@ -690,6 +691,9 @@ void AutoPictureInPictureTabHelper::
+ }
+ 
+ bool AutoPictureInPictureTabHelper::IsTabActiveAndVisible() const {
++  if (cra_hidden_) {
++    return false;
++  }
+   return tab_observer_helper_->IsTabActivated() &&
+          (!window_occlusion_helper_ ||
+           window_occlusion_helper_->GetOcclusionState() ==
+@@ -1121,6 +1125,23 @@ void AutoPictureInPictureTabHelper::OnUserClosedWindow() {
  #endif  // !BUILDFLAG(IS_ANDROID)
  }
  
@@ -14,6 +36,11 @@ index 359dba00ed..0cf13e37c8 100644
 +          /*should_record_blocking_metrics=*/false)) {
 +    return false;
 +  }
++  // Its tab can stay the active tab of its Chrome window: Cra showed a page of
++  // another profile's window, or none (another space). Out of sight all the
++  // same until the embedder shows it again, so the window isn't closed as it
++  // opens (GitHub #1044).
++  cra_hidden_ = true;
 +  MaybeEnterAutoPictureInPicture();
 +  return true;
 +}
@@ -21,11 +48,19 @@ index 359dba00ed..0cf13e37c8 100644
  void AutoPictureInPictureTabHelper::OnTabBecameActive() {
  #if BUILDFLAG(IS_ANDROID)
    if (hide_button_clicked_time_) {
+@@ -1135,6 +1156,7 @@ void AutoPictureInPictureTabHelper::OnTabBecameActive() {
+   }
+ #endif  // BUILDFLAG(IS_ANDROID)
+ 
++  cra_hidden_ = false;
+   // We're the newly active tab, possibly before we've been notified by the tab
+   // strip helper.  See if there's an autopip instance to close, and close it.
+   // We may be called more than once for the same tab switch operation, once
 diff --git a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h
-index 6510bdeb1b..fb9a719852 100644
+index cc3e5c3..4235550 100644
 --- a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h
 +++ b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h
-@@ -162,6 +162,13 @@ class AutoPictureInPictureTabHelper
+@@ -176,6 +176,13 @@ class AutoPictureInPictureTabHelper
    // any auto-pip window we have open, though there might also not be one.
    void OnTabBecameActive();
  
@@ -39,3 +74,14 @@ index 6510bdeb1b..fb9a719852 100644
    void set_clock_for_testing(const base::TickClock* testing_clock) {
      clock_ = testing_clock;
    }
+@@ -394,6 +401,10 @@ class AutoPictureInPictureTabHelper
+   // to autopip.
+   bool is_in_auto_picture_in_picture_ = false;
+ 
++  // Cra: CraOnTabHidden() entered automatic Picture in Picture and the embedder
++  // hasn't shown the tab again (OnTabBecameActive()).
++  bool cra_hidden_ = false;
++
+   // This is used to determine whether the website has used an
+   // EnterAutoPictureInPicture action handler to open a picture-in-picture
+   // window. When we send the message, we set this time to be the length of a

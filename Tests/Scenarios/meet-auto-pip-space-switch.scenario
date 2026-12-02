@@ -1,0 +1,41 @@
+# promise: #1044
+# Settings ▸ Advanced ▸ "Also when you switch to another space" (#1044, off by default, not in Arc) reaches a call too.
+# Leaving a space whose tab is a call that uses the microphone and registered its own enterpictureinpicture handler
+# (Google Meet's "Automatic picture-in-picture", #198) opens the call's Picture in Picture window, which stays up while
+# the other space is on screen, as on a tab switch. Here the other space is on another profile (Work and Personal,
+# say), so its pages are in another of Chrome's windows: in 0.1.61 the call's window opened and Chrome closed it again
+# ~20 ms later, because it shuts an automatic Picture in Picture window whose tab is still the active tab of its
+# window, and nothing else had become active there (Brady Sewall, #1044; auto-pip-tab-hidden.patch).
+budget rss=900 stalls50=40
+arg --use-fake-device-for-media-stream
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoPictureInPictureOnSpaceSwitch": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "🏠", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "💼", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z", "profileID": "B0000000-0000-0000-0000-000000000001"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}], "profiles": [{"id": "B0000000-0000-0000-0000-000000000001", "name": "Hobbies"}]}
+# A page in the other space, on its profile.
+cra://action/nextSpace
+wait 2
+cra://open?url=${PAGE}?n=work
+expect-log "GET /page\.html\?n=work HTTP
+wait 1
+cra://action/previousSpace
+wait 2
+# Chrome offers it to https and file pages only.
+cra://open?url=file://${FIXTURES}/Pages/sounds.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__asked=false;navigator.mediaSession.setActionHandler('enterpictureinpicture',async()=>{window.__asked=true;const w=await documentPictureInPicture.requestWindow({width:320,height:240});window.__opened=Date.now();w.addEventListener('pagehide',()=>{window.__closed=Date.now()});});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')window.__back=Date.now()});navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{window.__mic=s});'armed'","returnByValue":true,"userGesture":true}
+wait 2
+cra://debug?permissionCard=1
+expect-log permission card: \S+ wants to use your microphone
+cra://debug?permissionCard=Allow
+expect-log permission card: .*; pressed Allow
+expect-log tab \S+ uses the camera or microphone
+wait 2
+# The other space: the call goes into its Picture in Picture window, because the setting is on.
+cra://action/nextSpace
+wait 3
+expect-log asks the page for Picture in Picture
+cra://action/previousSpace
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"['call window',window.__opened?'opened':'never opened',window.__opened?(window.__closed===undefined||window.__closed>=window.__back-100?'stayed until back':'closed after '+(window.__closed-window.__opened)+' ms'):''].join(' ')","returnByValue":true}
+expect-log "value":"call window opened stayed until back"
