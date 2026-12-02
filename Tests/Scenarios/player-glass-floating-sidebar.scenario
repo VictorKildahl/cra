@@ -1,0 +1,41 @@
+# promise: #1114
+# Ady on Discord, 1 Dec 2026: with Translucent sidebar on, the glass player matched the docked sidebar but not the
+# auto-hiding one that slides out over the page. That panel draws the HUD material over the page, not the docked
+# sidebar's capture dimmed and lifted, so in it the card stands on the same material with the panel's own layers
+# over it (NowPlayingTint.glassOverlay's floatingLift); docked again, it is back on its capture.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island", "nowPlayingTint": "theme", "translucentSidebar": true}
+pace 0.5
+
+cra://open?url=${ORIGIN}/now-playing.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"play()"}
+expect-log "value":"song:playing"
+cra://open?url=${PAGE}?n=other
+expect-log GET /page\.html\?n=other
+wait 3
+
+cra://debug?nowPlaying=state&label=docked
+expect-log Cra nowPlaying\[docked\] card island h=30 open=0 .* glass times=
+
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+expect-log floating sidebar out: a scenario
+wait 1
+cra://debug?nowPlaying=state&label=floating
+expect-log Cra nowPlaying\[floating\] card island h=30 open=0 .* glass/floating-material times=
+
+cra://debug?reduceTransparency=on
+wait 1
+cra://debug?nowPlaying=state&label=floating-reduced
+expect-log Cra nowPlaying\[floating-reduced\] card island h=30 open=0 .* glass/floating-material times=
+cra://debug?reduceTransparency=system
+
+cra://debug?floatingSidebar=0
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?nowPlaying=state&label=docked-again
+expect-log Cra nowPlaying\[docked-again\] card island h=30 open=0 .* glass times=

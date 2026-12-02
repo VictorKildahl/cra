@@ -2405,6 +2405,8 @@
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::controlJMovesDownAndControlKMovesUp  02df47533b68
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::otherKeysAndModifiersAreLeftToTheField  53bbf6a41904
 #1102  Tests/Scenarios/command-bar-ctrl-j-k.scenario  187d79b061dd
+#1114  Packages/CraCore/Tests/CraCoreTests/NowPlayingTintTests.swift::floatingPlayerIsTheFloatingPanelsGlass  e1c6372871f8
+#1114  Tests/Scenarios/player-glass-floating-sidebar.scenario  9cd1faccff25
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

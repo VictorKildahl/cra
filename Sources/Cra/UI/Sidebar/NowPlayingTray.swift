@@ -106,10 +106,12 @@ extension NowPlayingCard {
 /// is the sidebar's own colour under a selected tab's white (NowPlayingTint.themeFill); the rest stays.
 /// Under the translucent sidebar too, `glass` is the colour laid over the card's own capture of what is
 /// behind the window (NowPlayingTint.glassOverlay, NowPlayingFillView), and `fill` stands in where there's none.
+/// `floatingGlass` is the one laid over the auto-hiding sidebar's material when the card is in that panel (#1114).
 struct NowPlayingColors {
     let isDark: Bool
     private(set) var fill: NSColor
     private(set) var glass: NSColor?
+    private(set) var floatingGlass: NSColor?
     let foreground: NSColor
     let title: NSColor
     let hover: NSColor
@@ -119,7 +121,8 @@ struct NowPlayingColors {
     let knob: NSColor
 
     init(themeColor hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
-         glass: (r: Double, g: Double, b: Double, a: Double)? = nil) {
+         glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
+         floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil) {
         let c = HexColor.components(hex ?? "") ?? (0.5, 0.5, 0.5)
         let (h, s, _) = SpaceTheme.hsb(c.r, c.g, c.b)
         let grey = s < 0.05
@@ -153,6 +156,7 @@ struct NowPlayingColors {
             fill = NSColor(srgbRed: f.r, green: f.g, blue: f.b, alpha: 1)
         }
         self.glass = glass.map { NSColor(srgbRed: $0.r, green: $0.g, blue: $0.b, alpha: $0.a) }
+        self.floatingGlass = floatingGlass.map { NSColor(srgbRed: $0.r, green: $0.g, blue: $0.b, alpha: $0.a) }
     }
 
     /// The fill as "#RRGGBB", for cra://debug's player readout.
@@ -240,10 +244,12 @@ final class NowPlayingTrayView: NSView {
 
     /// The space's theme colour and scheme, for the cards' palette; `tint` and `ground` (the sidebar's
     /// colour where the cards sit) for the theme-coloured cards (Ideas #366), and `glass` for those under the
-    /// translucent sidebar.
+    /// translucent sidebar (`floatingGlass` in the auto-hiding sidebar's panel, #1114).
     func setTheme(_ hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
-                  glass: (r: Double, g: Double, b: Double, a: Double)? = nil) {
-        colors = NowPlayingColors(themeColor: hex, dark: dark, tint: tint, ground: ground, glass: glass)
+                  glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
+                  floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil) {
+        colors = NowPlayingColors(themeColor: hex, dark: dark, tint: tint, ground: ground, glass: glass,
+                                  floatingGlass: floatingGlass)
         for var c in cards.values { c.colors = colors }
     }
 

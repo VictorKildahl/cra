@@ -29,10 +29,17 @@ public enum NowPlayingTint: String, Codable, Sendable, CaseIterable {
     /// lighter wherever the window is. A capture only sees behind the window, never the tab rows or the cards
     /// stacked behind it, so the card needs no opaque fill to hide them. Nil keeps the opaque fill: no
     /// translucent sidebar.
+    /// `floatingLift`: the card is in the auto-hiding sidebar's panel, which draws the HUD material over the page
+    /// with this white lift (SidebarGlass.floatingLift), not the docked backdrop (GitHub #1114). Its layers are then
+    /// the lift, the space's colour and `glassWhite`, laid over that same material (`GlassGround.floatingMaterial`).
     public static func glassOverlay(sidebarGlass: Bool, colour c: (r: Double, g: Double, b: Double),
-                                    colourAlpha: Double, dark: Bool, reduceTransparency: Bool)
+                                    colourAlpha: Double, dark: Bool, reduceTransparency: Bool,
+                                    floatingLift: Double? = nil)
         -> (r: Double, g: Double, b: Double, a: Double)? {
         guard sidebarGlass else { return nil }
+        if let floatingLift {
+            return over([(1, 1, 1, floatingLift), (c.r, c.g, c.b, colourAlpha), (1, 1, 1, glassWhite(dark: dark))])
+        }
         let backdrop = SidebarGlass.backdrop(dark: dark, fullscreen: false, reduceTransparency: reduceTransparency, tintAvailable: false)
         return over([(0, 0, 0, backdrop.dim), (1, 1, 1, backdrop.liftBottom), (c.r, c.g, c.b, colourAlpha), (1, 1, 1, glassWhite(dark: dark))])
     }
@@ -42,8 +49,12 @@ public enum NowPlayingTint: String, Codable, Sendable, CaseIterable {
     /// and the sidebar draws the desktop's tint, that tint (the card had kept its opaque fill there); with Reduce
     /// transparency nothing, the overlay then being opaque. The fill where the card isn't glass, or where the
     /// sidebar can't be either (no capture, or full screen without the tint).
+    /// `floating`: the card is in the auto-hiding sidebar's panel, so it stands on that panel's own material wherever
+    /// it is glass (GitHub #1114): the material sees the page under the panel, in full screen too, and goes opaque by
+    /// itself with Reduce transparency, so it needs no capture.
     public static func glassGround(glass: Bool, fullScreen: Bool, reduceTransparency: Bool,
-                                   captureAvailable: Bool, tintAvailable: Bool) -> GlassGround {
+                                   captureAvailable: Bool, tintAvailable: Bool, floating: Bool = false) -> GlassGround {
+        if glass, floating { return .floatingMaterial }
         guard glass, captureAvailable else { return .fill }
         switch SidebarGlass.backdrop(dark: true, fullscreen: fullScreen, reduceTransparency: reduceTransparency,
                                      tintAvailable: tintAvailable).source {
@@ -62,6 +73,8 @@ public enum NowPlayingTint: String, Codable, Sendable, CaseIterable {
         case desktopTint = "desktop-tint"
         /// The overlay alone (Reduce transparency makes it opaque).
         case flat
+        /// The auto-hiding sidebar's material, as its panel draws it (GitHub #1114).
+        case floatingMaterial = "floating-material"
     }
 
     /// The white a glass card lays over the sidebar: about half a selected tab's (7 % dark, 40 % light; Victor,

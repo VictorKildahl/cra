@@ -715,6 +715,17 @@ final class FloatingSidebarController {
         return p
     }
 
+    /// The panel's material under the translucent sidebar (#366), which the glass player in it stands on too (#1114).
+    static func useGlassMaterial(_ view: NSVisualEffectView, dark: Bool) {
+        view.material = .hudWindow
+        view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    }
+
+    /// The white the panel lays over that material under the translucent sidebar.
+    static func glassLift(dark: Bool) -> Double {
+        SidebarGlass.floatingLift(dark: dark, reduceTransparency: ReduceTransparency.shared.isOn, lift: CraTuning.shared.liftActive)
+    }
+
     /// The space's colours behind the sidebar; the window calls it when the theme changes.
     func refreshBackdrop() {
         guard panel != nil else { return }
@@ -726,11 +737,15 @@ final class FloatingSidebarController {
         lift.isHidden = !pal.vibrant
         // Translucent sidebar (#366): the HUD material, which lets the page under the panel through;
         // underWindowBackground is close to opaque.
-        blur.material = pal.glass ? .hudWindow : pal.isDark ? .underWindowBackground : t.material
-        blur.appearance = NSAppearance(named: pal.glass ? (pal.isDark ? .darkAqua : .aqua) : t.darkBlur ? .darkAqua : .aqua)
+        if pal.glass {
+            Self.useGlassMaterial(blur, dark: pal.isDark)
+        } else {
+            blur.material = pal.isDark ? .underWindowBackground : t.material
+            blur.appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
+        }
         let reduce = ReduceTransparency.shared.isOn
         // Translucent sidebar (#366): the page under the panel shows through, darkened rather than greyed.
-        let amount = pal.glass ? SidebarGlass.floatingLift(dark: pal.isDark, reduceTransparency: reduce, lift: t.liftActive)
+        let amount = pal.glass ? Self.glassLift(dark: pal.isDark)
             : SidebarBackdrop.floatingLift(dark: pal.isDark, reduceTransparency: reduce, lift: t.liftActive)
         lift.layer?.backgroundColor = NSColor(white: 1, alpha: amount).cgColor
     }
