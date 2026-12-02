@@ -102,6 +102,8 @@ final class SidebarView: NSView {
         libraryHost.debugBack()
         return true
     }
+    /// The Library rail's gift button, pressed (see LibraryView.debugGift); nil with no Library up.
+    func debugLibraryGift() -> String? { libraryHost?.debugGift() }
     /// Arc's Create a Space page, over the space's column while one is being made.
     private var creationHost: SpaceCreationView?
     var debugSpaceCreation: String { creationHost?.debugLine ?? "none" }

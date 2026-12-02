@@ -320,6 +320,9 @@ private struct ShareCraCard: View {
 struct ShareCraSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
+    /// Set when AppKit hangs the sheet on a browser window (the Library's gift button): SwiftUI's dismiss closes only
+    /// what SwiftUI presented, as Settings' sheet is.
+    var close: (() -> Void)?
 
     private static let background = Color(.sRGB, red: 0.11, green: 0.11, blue: 0.12)
     private static let ticket = Color(.sRGB, red: 0.13, green: 0.19, blue: 0.2)
@@ -329,7 +332,7 @@ struct ShareCraSheet: View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                Button { dismiss() } label: {
+                Button { if let close { close() } else { dismiss() } } label: {
                     Image(systemName: "xmark").font(.system(size: 15, weight: .medium)).foregroundStyle(.white.opacity(0.8))
                 }
                 .buttonStyle(.plain)

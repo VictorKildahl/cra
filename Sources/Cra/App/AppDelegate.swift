@@ -2009,6 +2009,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("library back arrow: \(pressed ? "pressed" : "no library")")
                 return
             }
+            // libraryGift=1: the Library rail's gift button, as its click sends it; cra.log says its glyph, tip and
+            // place beside the back arrow, and "share cra sheet:" whether the sheet opened on the window.
+            if dict["libraryGift"] != nil {
+                let readout = (main.shell.sidebarHost as? SidebarView)?.debugLibraryGift()
+                CraLog.note("library gift: \(readout.map { "pressed \($0)" } ?? "no library")")
+                return
+            }
             if let name = dict["libraryRail"] {
                 guard let page = LibraryPage(rawValue: name), let sidebar = main.shell.sidebarHost as? SidebarView else {
                     CraLog.note("library rail: none"); return

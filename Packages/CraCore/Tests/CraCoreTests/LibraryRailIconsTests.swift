@@ -111,6 +111,18 @@ import Testing
         #expect(T.tooltipDelay == 0.45)
     }
 
+    /// Arc 1.170's foot (AX frames): the back arrow 32 x 32 pt at x 8, 8 pt above the bottom, and the gift button at
+    /// x 73 on its row, 8 pt in from the 113 pt rail's right edge.
+    @Test func theGiftButtonSitsRightOfTheBackArrowAsArcs() {
+        typealias T = LibraryRailTile
+        #expect(T.backFrame(railHeight: 1000) == CGRect(x: 8, y: 960, width: 32, height: 32))
+        #expect(T.giftFrame(railHeight: 1000) == CGRect(x: 73, y: 960, width: 32, height: 32))
+        // A short window moves the row with the bottom, and the gift stays clear of the arrow and inside the rail.
+        let back = T.backFrame(railHeight: 300), gift = T.giftFrame(railHeight: 300)
+        #expect(gift.minY == back.minY && gift.minX > back.maxX)
+        #expect(gift.maxX + 8 == CGFloat(LibraryWidth.rail))
+    }
+
     /// The icon's lines are the palette's maxContrastColor and its insides the cutoutColor: on a dark
     /// sidebar the theme's light tint over its darkest shade, on a light one the other way round.
     @Test func iconColoursAreTheThemesTwo() {

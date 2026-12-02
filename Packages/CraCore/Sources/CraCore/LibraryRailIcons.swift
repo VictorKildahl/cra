@@ -568,6 +568,23 @@ public enum LibraryRailTile {
         return Column(top: top, slot: slot, tileHeight: tile, showsLabel: slot > labelSlotFloor)
     }
 
+    /// The rail's foot (Arc 1.170, AX frames, 27 Oct 2026): the back arrow, 32 × 32 pt at x 8 and 8 pt above the
+    /// bottom, leaves the Library; the gift button at x 73, the arrow's place mirrored against the 113 pt rail, opens
+    /// Share Cra with a Friend where Arc's opens "Share Arc with a friend".
+    public static let footButton: CGFloat = 32
+    public static let footInset: CGFloat = 8
+
+    /// The back arrow in a rail `railHeight` tall, from the rail's top-left.
+    public static func backFrame(railHeight: CGFloat) -> CGRect {
+        CGRect(x: footInset, y: railHeight - footInset - footButton, width: footButton, height: footButton)
+    }
+
+    /// The gift button: on the back arrow's row, as far in from the rail's right edge as the arrow is from its left.
+    public static func giftFrame(railHeight: CGFloat) -> CGRect {
+        CGRect(x: CGFloat(LibraryWidth.rail) - footInset - footButton, y: railHeight - footInset - footButton,
+               width: footButton, height: footButton)
+    }
+
     /// The sidebar's ink is the system's label colour: white on a dark theme and black on a light one,
     /// at this strength. The tile's wash and its label are shares of it.
     public static let inkStrength = 0.85
