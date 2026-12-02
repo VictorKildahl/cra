@@ -55,13 +55,16 @@ final class MainLoopObserver: @unchecked Sendable {
     private let onSlow: (_ ms: Double, _ passStart: UInt64, _ mode: String) -> Void
     private let onHang: (_ ms: Double, _ passStart: UInt64, _ mode: String) -> Void
     private let onWatch: () -> Void
+    /// The watchdog thread's CPU clock (threadCPU); a test steps it back.
+    private let cpuClock: () -> UInt64
 
     /// `onStall` runs on the main thread when a pass of `stallMs` or more ends; `onSlow` and
     /// `onHang` on the watchdog thread, once per pass that reaches `slowMs` (below `hangMs`) and
     /// `hangMs` while it still lasts; `onWatch` there at every look (twice a second).
     init(stallMs: Double, slowMs: Double, hangMs: Double, onStall: @escaping (Double, UInt64, String) -> Void,
          onSlow: @escaping (Double, UInt64, String) -> Void, onHang: @escaping (Double, UInt64, String) -> Void,
-         onWatch: @escaping () -> Void) {
+         onWatch: @escaping () -> Void, cpuClock: @escaping () -> UInt64 = MainLoopObserver.threadCPU) {
+        self.cpuClock = cpuClock
         self.stallMs = stallMs
         self.slowMs = slowMs
         self.hangMs = hangMs
@@ -170,9 +173,9 @@ final class MainLoopObserver: @unchecked Sendable {
         // A stall's report is rare and costs more, so it is counted in full, never multiplied
         // out, and by the thread's CPU clock: time spent waiting or preempted in it is no cost.
         if stalled {
-            let cpu = Self.threadCPU()
+            let cpu = cpuClock()
             onStall(pass, now, launch ? "launch" : Self.currentMode())
-            let cost = Self.threadCPU() &- cpu
+            let cost = PerfClock.elapsed(from: cpu, to: cpuClock())
             withLock { $0.stallReportNs += cost }
         }
     }
@@ -180,7 +183,7 @@ final class MainLoopObserver: @unchecked Sendable {
     private func watch() {
         while true {
             usleep(500_000)
-            let start = Self.threadCPU()
+            let start = cpuClock()
             let (passStart, stopped, reported, slow, launch) = withLock {
                 ($0.passStart, $0.stopped, $0.reportedPass, $0.reportedSlow, $0.launching)
             }
@@ -197,7 +200,7 @@ final class MainLoopObserver: @unchecked Sendable {
                 }
             }
             onWatch()
-            let cost = Self.threadCPU() &- start
+            let cost = PerfClock.elapsed(from: start, to: cpuClock())
             withLock { $0.watchdogNs += cost + 2_000 }   // + the wakeup itself, about 2 µs
         }
     }

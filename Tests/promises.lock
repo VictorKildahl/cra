@@ -2379,6 +2379,8 @@ crash-tab-group-closed-window Tests/Scenarios/engine-tab-group-closed-window.sce
 crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aCardLeavesTheRowByItsIDWhateverLandedBeforeIt  a0adfcb94778
 crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aFlyingCardCantBeThrownTwice  550985764a2d
 crash-tooltip-over-sheet Tests/Scenarios/tooltip-over-sheet.scenario  c4535ba50b5b
+crash-watchdog-cpu-clock-back Packages/CraCore/Tests/CraCoreTests/PerfClockTests.swift::aClockThatStepsBackGivesNoTime  ce29e0bb5ad5
+crash-watchdog-cpu-clock-back Tests/PerfTests.swift::aThreadClockThatStepsBackIsNoCost  955883ebe8ab
 crash-web-store-install-after-tab-closes Tests/Scenarios/web-store-install-after-tab-closes.scenario  a5324abc50b7
 crash-webkit-tab-closed-entering-fullscreen Packages/CraCore/Tests/CraCoreTests/WebKitFullscreenCloseTests.swift::aTabClosedOnItsWayIntoFullScreenWaitsForWebKit  c1628003eb84
 crash-webkit-tab-closed-entering-fullscreen Tests/Scenarios/webkit-tab-closed-entering-fullscreen.scenario  73cc1d6fe93b

@@ -22,6 +22,7 @@ enum PerfTests {
         workAcrossATimerBoundaryIsOnePass()
         theFirstSlowPassGetsAStack()
         theObserversCostIsCPUNotWaiting()
+        aThreadClockThatStepsBackIsNoCost()
         print("Perf recorder: \(checks) checks passed")
     }
 
@@ -352,6 +353,37 @@ enum PerfTests {
         let perCallback = Double(d.observerNs) / Double(max(d.callbacks, 1))
         expect(d.callbacks >= 512, "the loop turned often enough to time some callbacks (\(d.callbacks))")
         expect(perCallback < 100_000, "a callback costs its CPU, not the 2 ms it waited (\(Int(perCallback)) ns each)")
+    }
+
+    // promise: crash-watchdog-cpu-clock-back
+    /// 0.1.59 trapped on the watchdog thread after weeks of running: the thread's CPU clock read a little lower than it
+    /// had a moment before, the cost of a look (end minus start) wrapped around to nearly 2^64, and adding the wakeup's
+    /// 2 µs to it overflowed. Here the clock steps back 1 µs at every other read: the watchdog keeps looking, and a
+    /// look that went back costs nothing, not 2^64.
+    @MainActor static func aThreadClockThatStepsBackIsNoCost() {
+        final class Clock: @unchecked Sendable {
+            let lock = NSLock()
+            var reads = 0
+            var at: UInt64 = 5_000_000_000
+            func read() -> UInt64 {
+                lock.lock(); defer { lock.unlock() }
+                reads += 1
+                at = reads % 2 == 0 ? at - 1_000 : at + 3_000
+                return at
+            }
+        }
+        let clock = Clock()
+        var looks = 0
+        let observer = MainLoopObserver(stallMs: 60_000, slowMs: 60_000, hangMs: 60_000,
+                                        onStall: { _, _, _ in }, onSlow: { _, _, _ in }, onHang: { _, _, _ in },
+                                        onWatch: { looks += 1 }, cpuClock: clock.read)
+        observer.start()
+        let limit = Date().addingTimeInterval(10)
+        while looks < 4, Date() < limit { spin(0.1) }
+        observer.stop()
+        let d = observer.drain()
+        expect(looks >= 4, "the watchdog kept looking (\(looks) looks)")
+        expect(d.watchdogNs < 1_000_000, "a look whose clock went back cost nothing, not 2^64 (\(d.watchdogNs) ns)")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
