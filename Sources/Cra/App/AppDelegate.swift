@@ -4126,8 +4126,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // extensionPopup=<step>: whether an extension's popup is up and where it hangs (#531).
             if let step = dict["extensionPopup"] { main.debugExtensionPopup(step); return }
             if let f = dict["floatingSidebar"] {
-                main.floatingSidebar?.heldOut = f == "hold"
-                if f == "1" || f == "hold" { main.floatingSidebar?.show(why: "a scenario") } else { main.floatingSidebar?.hide(animated: true) }
+                // window=<n>: that browser window (oldest first) instead of the one in use, as for one behind (#1081).
+                let target: MainWindowController = dict["window"].flatMap(Int.init).flatMap { mainWindows.indices.contains($0) ? mainWindows[$0] : nil } ?? main
+                CraLog.note("floating sidebar hook \(f): main\(mainWindows.firstIndex { $0 === target } ?? -1) sidebarShown=\(target.sidebarVisible ? 1 : 0) controller=\(target.floatingSidebar == nil ? 0 : 1)")
+                target.floatingSidebar?.heldOut = f == "hold"
+                if f == "1" || f == "hold" { target.floatingSidebar?.show(why: "a scenario") } else { target.floatingSidebar?.hide(animated: true) }
+                return
+            }
+            // frontWindow=<label> (#1081): which browser window (oldest first) is in front of the others.
+            if let label = dict["frontWindow"] {
+                let front = NSApp.orderedWindows.lazy.compactMap { w in self.mainWindows.firstIndex { $0.window === w } }.first
+                CraLog.note("front window \(label): \(front.map { "main\($0)" } ?? "none") of \(mainWindows.count)")
                 return
             }
             if let method = dict["bcdp"] {

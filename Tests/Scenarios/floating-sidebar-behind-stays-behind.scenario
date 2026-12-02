@@ -1,0 +1,31 @@
+# promise: #1081
+# A window behind another, its sidebar hidden: its sidebar can come out on hover (Victor's call, #936), but the window stays
+# behind the one in use. Bringing the floating sidebar's panels in ordered them to the front of the app, and a child window
+# going to the front takes its window with it, so the window behind came to the front before any click (GitHub #1081,
+# EzraNz). The first window hides its sidebar; a second one opens in front; the first one's floating sidebar comes out.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+pace 0.5
+cra://debug?mainFrame=0,0,900,700
+cra://open?url=${PAGE}?n=behind
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://action/newWindow
+wait 2
+cra://open?url=${PAGE}?n=front
+wait 2
+cra://debug?frontWindow=before
+expect-log front window before: main1 of 2
+cra://debug?floatingSidebar=1&window=0
+wait 1.5
+expect-log floating sidebar out: a scenario
+cra://debug?frontWindow=out
+cra://debug?appWindows=out
+expect-log front window out: main1 of 2
+cra://debug?floatingSidebar=0&window=0
+wait 1
+cra://debug?frontWindow=back
+expect-log front window back: main1 of 2
+reject-log fault:

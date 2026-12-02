@@ -630,7 +630,14 @@ final class FloatingSidebarController {
     private func attachPanels(_ p: NSPanel, _ s: NSPanel) {
         if s.parent !== window { window.addChildWindow(s, ordered: .above) }
         if p.parent !== window { window.addChildWindow(p, ordered: .above) }
-        s.orderFront(nil)
+        // A window behind another (its sidebar out on hover, #936) keeps its place: a child window ordered to the front
+        // takes its window with it, so it came forward before any click (#1081). The window in use orders them to the
+        // front as before, where an extension's popup hangs from them.
+        if window.isKeyWindow || window.isMainWindow {
+            s.orderFront(nil)
+        } else {
+            s.order(.above, relativeTo: window.windowNumber)
+        }
         p.order(.above, relativeTo: s.windowNumber)
     }
 
