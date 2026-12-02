@@ -2106,6 +2106,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 showSettingsWindow(on: p)
                 return
             }
+            // shareCra=1: Settings' first tab with its Share Cra with a Friend sheet up, as the card's button opens it;
+            // shareTicket=<label>: how many lines that sheet's ticket shows of the message and the link, and which are cut.
+            if dict["shareCra"] != nil {
+                showSettingsWindow(on: .sync)
+                settingsController?.showShareCra()
+                return
+            }
+            if let label = dict["shareTicket"] { CraLog.note(ShareCraSheet.readout(label)); return }
             // Scenario hooks (scripts/scenario.sh): what a journey needs without a pointer.
             if dict["checkStore"] != nil { logSidebarProblems(); return }
             // releaseFrames: hidden tabs' page windows release Chromium's evicted frames now (#195).

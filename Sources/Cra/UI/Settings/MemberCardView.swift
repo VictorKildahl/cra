@@ -5,8 +5,8 @@ import SwiftUI
 /// the window, the member card on the left with Share, Save and Copy under it, and on the right the cards: Sync where
 /// Arc has the account and Sync Sidebar, then "Share Cra with a Friend" where Arc has "Gift Arc to a Friend".
 struct SyncPane: View {
+    @Bindable var nav: SettingsNavigation
     private let system = SystemIntegration.shared
-    @State private var sharing = false
 
     var body: some View {
         ScrollView(.vertical) {
@@ -22,7 +22,7 @@ struct SyncPane: View {
                         .frame(width: MemberCardFace.size.width)
                     VStack(alignment: .leading, spacing: 0) {
                         SyncSection()
-                        ShareCraCard { sharing = true }.padding(.top, 20)
+                        ShareCraCard { nav.sharing = true }.padding(.top, 20)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -33,7 +33,7 @@ struct SyncPane: View {
         }
         .scrollIndicators(.automatic)
         .onAppear { system.refresh() }
-        .sheet(isPresented: $sharing) { ShareCraSheet() }
+        .sheet(isPresented: $nav.sharing) { ShareCraSheet() }
     }
 }
 
@@ -361,10 +361,15 @@ struct ShareCraSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 16) {
                 Text(ShareCra.message)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { Self.shown["message"] = $0 }
                 Text(ShareCra.link).textSelection(.enabled)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { Self.shown["link"] = $0 }
             }
-            .font(.system(size: 14))
+            .font(Self.font)
             .foregroundStyle(.white)
+            // As tall as its lines, so they wrap as Arc's do: the sheet's stack gave the ticket less height than they
+            // need, and each stopped at the end of its first line with "…".
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 24)
             Button {
@@ -388,6 +393,27 @@ struct ShareCraSheet: View {
         .clipShape(TicketEdges())
         .overlay(TicketEdges().stroke(Self.green, lineWidth: 1.5))
         .frame(width: 340)
+    }
+}
+
+extension ShareCraSheet {
+    /// The ticket's message and link.
+    private static let font = Font.system(size: 14)
+    /// The size the ticket's message and link were last laid out at.
+    private static var shown: [String: CGSize] = [:]
+
+    /// `cra://debug?shareTicket=<label>`: how many lines the ticket shows of the message and of the link, and cut=1
+    /// when one needs more lines than that at its width, so it ends in "…".
+    static func readout(_ label: String) -> String {
+        let lines = [("message", ShareCra.message), ("link", ShareCra.link)].map { name, text in
+            guard let size = shown[name] else { return "\(name) not shown" }
+            // SwiftUI measures the same text a point wider than it was laid out: one line of it, and all of it.
+            let measure = NSHostingController(rootView: Text(text).font(Self.font))
+            let line = measure.sizeThatFits(in: NSSize(width: size.width + 1, height: 0)).height
+            let whole = measure.sizeThatFits(in: NSSize(width: size.width + 1, height: .greatestFiniteMagnitude)).height
+            return "\(name) lines=\(Int((size.height / line).rounded())) cut=\(whole - size.height > line / 2 ? 1 : 0)"
+        }
+        return "share ticket \(label): " + lines.joined(separator: ", ")
     }
 }
 
