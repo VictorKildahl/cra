@@ -107,7 +107,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ArcTooltipController.shared.tones = { [unowned self] window in
             var w: NSWindow? = window
             while let x = w {
-                if let m = mainWindows.first(where: { $0.window === x }) { return TooltipTones(theme: m.focusedSpace.theme) }
+                // In the browser's appearance (View ▸ Appearance, or the Mac's), not the theme's: light in Light (#1100).
+                if let m = mainWindows.first(where: { $0.window === x }) {
+                    let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                    return TooltipTones(theme: m.focusedSpace.theme, darkAppearance: dark)
+                }
                 w = x.parent
             }
             return nil
@@ -4224,6 +4228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     _ = ArcTooltipController.shared.debugShow(for: row)
                     // A tab's tip: what it reads, how long it waits and whether it waits after another tip (#944).
                     CraLog.note("tab tip \(part): \(ArcTooltipController.shared.debugText) delay=\(row.idleDelay) waits=\(row.alwaysWaits ? 1 : 0)")
+                    CraLog.note("tab tip tones \(part): \(ArcTooltipController.shared.debugTones)")
                 }
                 return
             }
