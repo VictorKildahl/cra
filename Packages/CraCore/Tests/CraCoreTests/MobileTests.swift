@@ -2573,6 +2573,19 @@ struct MobileAppLinksTests {
         #expect(app.offersApp(isLinkTap: true, isMainFrame: true, from: nil, to: "https://www.youtube.com/"))
         #expect(!MobileAppLinks.browser.offersApp(isLinkTap: true, isMainFrame: true, from: "https://a.example/", to: "https://www.youtube.com/"))
     }
+
+    /// #1071: x.com typed in the address bar, and its own links, stay in Cra; a link to it tapped on another site goes to
+    /// the X app with "Native App" (Arc Search's default) and stays in Cra with "Open App Links in... Cra".
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1071"))
+    func xStaysInCraUnlessALinkFromAnotherSiteGoesToItsApp() {
+        let native = MobileAppLinks.nativeApp
+        #expect(MobileSettings().openAppLinksIn == .nativeApp, "Arc Search's default")
+        #expect(!native.offersApp(isLinkTap: false, isMainFrame: true, from: "https://www.google.com/", to: "https://x.com/"), "typed")
+        #expect(!native.offersApp(isLinkTap: true, isMainFrame: true, from: "https://x.com/home", to: "https://x.com/someone/status/1"), "within x.com")
+        #expect(native.offersApp(isLinkTap: true, isMainFrame: true, from: "https://www.google.com/search?q=x", to: "https://x.com/"))
+        #expect(!MobileAppLinks.browser.offersApp(isLinkTap: true, isMainFrame: true, from: "https://www.google.com/search?q=x", to: "https://x.com/"),
+                "with Cra chosen, it loads here")
+    }
 }
 
 /// App Settings ▸ Languages: what the answers are written in.
