@@ -249,6 +249,20 @@ struct AskOnPagePolicyTests {
         #expect(AskOnPagePolicy.placeholder(canAsk: true, inConversation: true) == "Ask a question…")
     }
 
+    /// A Peek's ⌘F is the card too, under the same setting and model as a browser window's (#1097).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1097")) func aPeekAsksAsABrowserWindowDoes() {
+        for window in [AskOnPagePolicy.Window.browser, .peek] {
+            #expect(AskOnPagePolicy.offered(in: window, setting: true, modelAvailable: true))
+            #expect(!AskOnPagePolicy.offered(in: window, setting: false, modelAvailable: true))
+            #expect(!AskOnPagePolicy.offered(in: window, setting: true, modelAvailable: false))
+            #expect(!AskOnPagePolicy.offered(in: window, setting: false, modelAvailable: false))
+        }
+    }
+
+    @Test func aLittleWindowKeepsThePlainFindBar() {
+        #expect(!AskOnPagePolicy.offered(in: .littleWindow, setting: true, modelAvailable: true))
+    }
+
     @Test func askOnPageIsOffByDefaultAndRoundTrips() throws {
         #expect(AppSettings().askOnPage == false)
         #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).askOnPage == false)

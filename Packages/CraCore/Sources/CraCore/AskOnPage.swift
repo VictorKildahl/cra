@@ -333,6 +333,16 @@ public enum AskOnPagePolicy {
     public static func showsAskButton(query: String, canAsk: Bool) -> Bool {
         canAsk && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
+
+    /// The windows whose ⌘F can be the card: a browser window's (#393) and a Peek's (#1097). A Little
+    /// Window keeps the plain find bar.
+    public enum Window: Equatable, Sendable { case browser, peek, littleWindow }
+
+    /// Whether that window's ⌘F shows the card rather than the plain find bar: Settings' Ask on Page on,
+    /// the on-device model ready, and a window that asks. Whether this page can be asked about is `canAsk`.
+    public static func offered(in window: Window, setting: Bool, modelAvailable: Bool) -> Bool {
+        setting && modelAvailable && window != .littleWindow
+    }
 }
 
 /// How often a streaming answer reaches the card: at most ten times a second. Each snapshot redrew

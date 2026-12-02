@@ -2370,6 +2370,8 @@
 #1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::onlyATabOrASplitBringsTheClosedCardBack  7520fcd78278
 #1095  Tests/Scenarios/favorites-drop-empty-dismissed.scenario  cb6674332d51
 #1095  Tests/Scenarios/favorites-name-drag-card.scenario  7f93f334ef89
+#1097  Packages/CraCore/Tests/CraCoreTests/AskOnPageTests.swift::aPeekAsksAsABrowserWindowDoes  b9aa40215d3e
+#1097  Tests/Scenarios/ask-on-page-peek.scenario  1262a3888217
 #1100  Packages/CraCore/Tests/CraCoreTests/ThemeTonesTests.swift::tipsStayDarkInALightTheme  b341a7844931
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::controlJMovesDownAndControlKMovesUp  02df47533b68
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::otherKeysAndModifiersAreLeftToTheField  53bbf6a41904

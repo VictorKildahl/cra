@@ -6426,7 +6426,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Ask on Page or the plain find bar, by the setting and the model; the card follows the page in
     /// front and the space's colour.
     func syncAskOnPage() {
-        let enabled = store.settings.askOnPage && AskOnPageLocalModel.isAvailable && TidyTabsService.shared.currentModelAvailable
+        let enabled = AskOnPagePolicy.offered(in: .browser, setting: store.settings.askOnPage,
+                                              modelAvailable: AskOnPageLocalModel.isAvailable && TidyTabsService.shared.currentModelAvailable)
         let state = askOnPage.state
         if state.enabled != enabled {
             state.enabled = enabled

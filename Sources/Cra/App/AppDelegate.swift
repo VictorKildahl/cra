@@ -2705,6 +2705,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // littleFindQuery=<text>: that text in its field, as typed (each change searches).
             if let q = dict["littleFindQuery"] { littleWindows.last?.finder.overlay.findQuery = q; return }
             if let label = dict["littleFind"] { CraLog.note(littleWindows.last?.finder.readout(label) ?? "little find \(label): no window"); return }
+            // Ask on Page in a Peek (#1097), as askOnPage=, askQuery=, ask= and askFindQuote= in a browser window:
+            // littleAskOnPage=<label> logs which the panel shows (card, bar or none) and the card's state;
+            // littleAskQuery=<text> opens ⌘F, types it and presses Return; littleAsk=<question> asks;
+            // littleAskFindQuote=<n> presses the last answer's nth Find on Page; littleFindState=<label> logs
+            // the page's search (its count, whether that count is final, ordinary or a quote's).
+            if let label = dict["littleAskOnPage"] {
+                CraLog.note(littleWindows.last?.finder.askReadout(label) ?? "ask \(label): no window"); return
+            }
+            if let label = dict["littleFindState"] {
+                CraLog.note(littleWindows.last?.finder.findStateReadout(label) ?? "little find state \(label): no window"); return
+            }
+            if let q = dict["littleAskQuery"], let finder = littleWindows.last?.finder {
+                finder.show()
+                finder.overlay.findQuery = q
+                finder.ask?.submit(shift: false)
+                return
+            }
+            if let q = dict["littleAsk"], let finder = littleWindows.last?.finder { finder.show(); finder.ask?.ask(q); return }
+            if let n = dict["littleAskFindQuote"].flatMap(Int.init) { littleWindows.last?.finder.ask?.debugFindQuote(n); return }
             // littleCard=<step>: the newest Little Window's card, see debugCardStep (#337).
             if let step = dict["littleCard"] { littleWindows.last?.debugCardStep(step); return }
             // littleToolbar=<command>: the newest Little Window's floating toolbar, see debugToolbar (#435).

@@ -1,0 +1,81 @@
+# promise: #1097
+# Ask on Page in a Peek, as in a browser window (#393), over HTTP with the test model. With the setting on,
+# ⌘F typed into the Peek's page opens the card over the Peek's page instead of the plain find bar, its field
+# taking the keys. Typing still finds on the Peek's page; Return after a search that found nothing asks about
+# that page; the answer's quote is found on it; a new document in the Peek ends the conversation; Escape in
+# the card closes it and ⌘F again starts empty. The browser window's find bar stays shut throughout. Before
+# #1097 a Peek's ⌘F was always the plain find bar ("Ask on Page stays with browser windows").
+budget rss=900 stalls50=40
+pace 0.5
+env CRA_TIDY_FAKE_MODEL=1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true, "askOnPage": true}
+
+cra://open?url=${PAGE}?n=hub
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${ORIGIN}/ask.html'))","userGesture":true}
+expect-log peek: from
+expect-log GET /ask\.html HTTP/1\.1
+wait 2
+cra://debug?peeks=open
+expect-log Cra peeks open: shown \S+/ask\.html$
+
+# ⌘F typed to the Peek's page: the card, top trailing over the Peek's page, its field with the keys.
+cra://debug?key=f,3,1048576&page=1&target=little
+wait 1.5
+cra://debug?littleAskOnPage=open
+expect-log ask open: panel=card enabled=true canAsk=true messages=0$
+cra://debug?littleFind=open
+expect-log little find open: visible=1 top=[0-9]+ trailing=10 child=1 focused=1
+cra://debug?findBar=main
+expect-log findBar main: visible=0
+
+# Typing finds on the Peek's page, as the plain bar does.
+cra://debug?littleFindQuery=StandBy
+wait 1.5
+cra://debug?littleFindState=found
+expect-log little find state found: count=1 ordinal=1 final=true purpose=ordinary$
+
+# Words the page doesn't have: once their search says none, Return in the card's field asks.
+cra://debug?littleFindQuery=How%20do%20reactions%20work%3F
+wait 1.5
+cra://debug?littleFindState=absent
+expect-log little find state absent: count=0 ordinal=0 final=true purpose=ordinary$
+cra://debug?key=%0D,36,0&target=littleFind
+wait 2.5
+cra://debug?littleAskOnPage=asked
+expect-log ask asked: panel=card enabled=true canAsk=true messages=1 finished=true quotes=1 read=- search=\[\] height=[0-9]+$
+reject-log ask asked: .*height=48$
+
+# The answer's quote, found on the Peek's page, the conversation kept.
+cra://debug?littleAskFindQuote=1
+wait 1.5
+cra://debug?littleFindState=quote
+expect-log little find state quote: count=1 ordinal=1 final=true purpose=quote$
+cra://debug?littleAskOnPage=quote
+expect-log ask quote: panel=card enabled=true canAsk=true messages=1 finished=true quotes=1 read=- search=\[found\] height=[0-9]+$
+
+# A new document in the Peek ends the conversation; the card can ask about the new one.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"location.href='${ORIGIN}/ask.html?n=2';'went'","returnByValue":true}
+expect-log GET /ask\.html\?n=2 HTTP/1\.1
+wait 2
+cra://debug?littleAskOnPage=navigated
+expect-log ask navigated: panel=card enabled=true canAsk=true messages=0$
+
+# Escape in the card's field closes it; ⌘F again opens an empty card.
+cra://debug?littleAsk=What%20is%20StandBy%3F
+wait 2.5
+cra://debug?littleAskOnPage=before-close
+expect-log ask before-close: panel=card enabled=true canAsk=true messages=1 finished=true quotes=1
+cra://debug?key=%1B,53,0&target=littleFind
+wait 1
+cra://debug?littleFind=escaped
+expect-log little find escaped: visible=0
+cra://debug?peeks=kept
+expect-log Cra peeks kept: shown \S+/ask\.html\?n=2$
+cra://debug?key=f,3,1048576&page=1&target=little
+wait 1.5
+cra://debug?littleAskOnPage=again
+expect-log ask again: panel=card enabled=true canAsk=true messages=0$
+cra://debug?findBar=main
+expect-log findBar main: visible=0

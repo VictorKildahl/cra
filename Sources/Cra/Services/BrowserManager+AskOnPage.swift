@@ -14,7 +14,7 @@ struct AskOnPageContext: Equatable {
     let incognito: Bool
 }
 
-extension BrowserManager {
+extension BrowserManager: AskOnPagePageSource {
     func askOnPageContext() -> AskOnPageContext? {
         guard let rt = visibleRuntime, !rt.browser.isLoading, let context = findPageContext(),
               let document = askOnPageDocument, document.context == context,
@@ -35,21 +35,12 @@ extension BrowserManager {
         invalidateAskOnPageDocument()
         let id = UUID()
         askOnPageDocumentRead = (id, context)
-        let params = String(data: try! JSONSerialization.data(withJSONObject: [
-            "expression": "(() => ({url: document.URL.slice(0, 8192), contentType: (document.contentType || '').slice(0, 128)}))()",
-            "returnByValue": true]), encoding: .utf8)!
-        rt.browser.evaluate(inIsolatedWorld: PageScript.world, params: params) { [weak self] result, error in
+        rt.browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.quoteEvaluation(AskOnPageDocument.probe)) { [weak self] result, error in
             DispatchQueue.main.async {
                 guard let self, self.askOnPageDocumentRead?.id == id else { return }
                 self.askOnPageDocumentRead = nil
                 guard self.findPageContext() == context, self.visibleRuntime?.browser.isLoading == false,
-                      error == nil, let result, result.utf8.count <= 20_000,
-                      let data = result.data(using: .utf8),
-                      let response = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      response["exceptionDetails"] == nil,
-                      let value = (response["result"] as? [String: Any])?["value"] as? [String: Any],
-                      value["url"] as? String == context.url,
-                      let mime = value["contentType"] as? String, !mime.isEmpty, mime.utf8.count <= 128 else { return }
+                      error == nil, let mime = AskOnPageDocument.mimeType(result, url: context.url) else { return }
                 self.askOnPageDocument = AskOnPageDocumentSnapshot(context: context, mimeType: mime)
                 self.delegate?.browserManagerDidUpdate(context.tabID)
             }
@@ -104,7 +95,7 @@ extension BrowserManager {
         }
     }
 
-    private static func quoteEvaluation(_ script: String) -> String {
+    static func quoteEvaluation(_ script: String) -> String {
         String(data: try! JSONSerialization.data(withJSONObject: ["expression": script, "returnByValue": true]), encoding: .utf8)!
     }
 
@@ -171,6 +162,21 @@ struct AskOnPageDocumentSnapshot {
 
 /// App-side UTType resolution; Core receives only the classification. No remote resource lookup.
 enum AskOnPageDocument {
+    /// The page's address and type, without its text, for `mimeType`.
+    static let probe = "(() => ({url: document.URL.slice(0, 8192), contentType: (document.contentType || '').slice(0, 128)}))()"
+
+    /// The type `probe` read, when the page still had that address.
+    static func mimeType(_ result: String?, url: String) -> String? {
+        guard let result, result.utf8.count <= 20_000,
+              let data = result.data(using: .utf8),
+              let response = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              response["exceptionDetails"] == nil,
+              let value = (response["result"] as? [String: Any])?["value"] as? [String: Any],
+              value["url"] as? String == url,
+              let mime = value["contentType"] as? String, !mime.isEmpty, mime.utf8.count <= 128 else { return nil }
+        return mime
+    }
+
     static func kind(url: URL, mimeType: String? = nil) -> AskOnPagePolicy.DocumentKind {
         let mime = mimeType?.split(separator: ";", maxSplits: 1).first.map(String.init)?
             .trimmingCharacters(in: .whitespacesAndNewlines)

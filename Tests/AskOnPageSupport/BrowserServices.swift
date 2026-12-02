@@ -38,3 +38,4 @@ struct AskOnPageContext: Equatable {
     func askOnPageSnapshot(_ context: AskOnPageContext, completion: @escaping (AskOnPagePrompt.Page?) -> Void) { pending = completion }
     func reply(_ page: AskOnPagePrompt.Page?) { let done = pending; pending = nil; done?(page) }
 }
+extension BrowserManager: AskOnPagePageSource {}
