@@ -1241,7 +1241,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 subtitleLabel.animator().alphaValue = 0
             }, completionHandler: { [weak self] in
-                Task { @MainActor [weak self] in
+                // AppKit calls this on the main thread; finishing here keeps the order of fades as before.
+                MainActor.assumeIsolated {
                     guard let self, self.subtitleFade == token else { return }
                     self.subtitleLabel.alphaValue = 1
                     self.refreshSubtitle()
