@@ -8,7 +8,7 @@ import CoreGraphics
 /// decisions; the app draws them.
 public enum MCPAgentPresence {
     /// How long the agent stays on screen after its last step: the pill, the cursor over a watched
-    /// tab and the face on its tab's row (Settings ▸ Advanced ▸ Agents, discussion #862). Agents
+    /// tab and the face on its tab's row (Settings ▸ Agents, discussion #862). Agents
     /// often think 5–15 s between steps, and a pill or cursor that went in each pause came back on
     /// the next step, over and over. The three go together, so the cursor never vanishes while
     /// the tab's face says the agent is still there (18 Nov 2026).

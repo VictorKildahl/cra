@@ -179,7 +179,7 @@ final class AgentFaceView: NSView {
 /// The agent's cursor: the face over the tab's page, gliding where the agent's pointer goes and
 /// squishing when it clicks, only while the user is on that tab (MCPServer asks isWatched). It
 /// lives in a click-through panel over the page, like the permission card, and fades
-/// MCPServer.linger after its last move (Settings ▸ Advanced ▸ Agents).
+/// MCPServer.linger after its last move (Settings ▸ Agents).
 @MainActor
 final class AgentCursor {
     static let side: CGFloat = 24

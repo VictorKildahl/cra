@@ -119,7 +119,7 @@ struct KnownNativeHostsTests {
     static let allThree: (String) -> Bool = { [helper, bitwardenProxy, claudeHost].contains($0) }
 
     /// Claude Code drives the browser through the Claude in Chrome extension, so Cra writes its manifest only while
-    /// Settings ▸ Advanced ▸ Allow local agents to control Cra is on, the switch that keeps Cra's own agent access off
+    /// Settings ▸ Agents ▸ Allow local agents to control Cra is on, the switch that keeps Cra's own agent access off
     /// (docs/mcp.md). Off, which is the default, there is no Claude manifest; 1Password and Bitwarden need no setting.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
     func claudeCodeOnlyWhileLocalAgentsAreAllowedPasswordManagersEitherWay() {

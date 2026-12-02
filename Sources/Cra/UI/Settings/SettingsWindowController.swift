@@ -36,6 +36,8 @@ extension SettingsTab {
         case .advanced: return "slider.horizontal.3"
         case .privacy: return "hand.raised"
         case .extensions: return "puzzlepiece.extension"
+        // An agent's cursor moving in a page, as Cra draws it while an agent works.
+        case .agents: return "cursorarrow.motionlines"
         }
     }
 }
@@ -168,6 +170,7 @@ struct SettingsRoot: View {
             }
         case .privacy: PrivacyPane(actions: actions)
         case .extensions: ExtensionsPane(actions: actions)
+        case .agents: AgentsPane(actions: actions)
         }
     }
 }

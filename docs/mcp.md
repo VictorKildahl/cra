@@ -5,9 +5,10 @@ your tabs, spaces and signed-in sessions, through the
 [Model Context Protocol](https://modelcontextprotocol.io). Cra runs no model and calls no AI
 service itself. The agent you connect reads what it opens, under that agent's own data rules.
 
-It is off until you turn it on: **Settings ▸ Advanced ▸ Allow local agents to control Cra**.
-Then click your agent under **Add Cra to an agent**, and Cra writes itself into that agent's
-own MCP settings, the way the agent's `mcp add` command would:
+Open **Settings ▸ Agents** (or **Cra ▸ Connect an Agent…**, also in the command bar) and click
+your agent under **Add Cra to an agent**. Cra writes itself into that agent's own MCP settings,
+the way the agent's `mcp add` command would, and turns on **Allow local agents to control Cra**,
+which is off until then:
 
 | Tile | File (in your home folder) |
 | --- | --- |
@@ -43,7 +44,7 @@ CraDev has its own profile and socket.
 The first time an agent connects, Cra asks: **Let "Claude Code" use Cra?** with the app it runs
 in. Until you answer, its calls are refused with a message to wait. Cra remembers the answer per
 agent (its name and the code-signing team of the program that started it, so an update doesn't
-ask again) in `mcp.json` in the data folder. Settings ▸ Advanced lists the agents you answered;
+ask again) in `mcp.json` in the data folder. Settings ▸ Agents lists the agents you answered;
 **Forget** asks again next time and closes the agent's open connections.
 
 While an agent acts in a page, a dark pill at the bottom of the window it works in shows the
@@ -59,7 +60,7 @@ over while it acts in the window.
 
 The same face sits at the end of the sidebar row of every tab an agent works in, reading too.
 The pill, the row's face and the cursor stay 10 seconds after the agent's last step, so they don't
-come and go while it thinks; Settings ▸ Advanced ▸ Agents ▸ Keep an agent on screen for picks 5,
+come and go while it thinks; Settings ▸ Agents ▸ Keep an agent on screen for picks 5,
 10 or 30 seconds or a minute (`lingerSeconds` in `mcp.json`). When you are looking at the tab the agent acts in,
 the face is its cursor: it glides to what the agent points at, slowly enough to follow, rests on it
 for a moment and squishes when it clicks, so a page never changes without you seeing what was

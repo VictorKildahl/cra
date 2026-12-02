@@ -1,6 +1,6 @@
 import Foundation
 
-/// Settings ▸ Advanced ▸ Allow local agents to control Cra is one value for three things: the switch, which shows
+/// Settings ▸ Agents ▸ Allow local agents to control Cra is one value for three things: the switch, which shows
 /// whether Cra's MCP listener runs; the saved setting; and Claude Code's native messaging host, which Cra links from the
 /// saved setting (KnownNativeHosts.claudeCode). Cra saved what the switch asked for before the listener started, so a
 /// listener that failed (a socket path that's too long) left the switch off, the setting on and Claude Code linked: a

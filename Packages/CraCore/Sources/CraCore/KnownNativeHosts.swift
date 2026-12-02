@@ -16,7 +16,7 @@ public enum KnownNativeHosts {
         public let paths: [String]
         public let allowedOrigins: [String]
         /// The app drives the browser through its extension, as an agent does through Cra's MCP: its manifest is written
-        /// only while Settings ▸ Advanced ▸ Allow local agents to control Cra is on.
+        /// only while Settings ▸ Agents ▸ Allow local agents to control Cra is on.
         public var needsLocalAgents = false
 
         public var fileName: String { name + ".json" }

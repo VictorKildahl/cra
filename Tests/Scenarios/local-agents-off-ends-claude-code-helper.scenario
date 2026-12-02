@@ -1,5 +1,5 @@
 # promise: #920
-# Turning Settings ▸ Advanced ▸ Allow local agents to control Cra off ends the connections the Claude in Chrome
+# Turning Settings ▸ Agents ▸ Allow local agents to control Cra off ends the connections the Claude in Chrome
 # extension already has to Claude Code. Taking Claude Code's native messaging manifest away only kept the extension
 # from connecting again: the helper Chromium had started for it kept its connection, so Claude Code went on working in
 # Cra's pages. Here a made-up chrome-native-host in the throwaway home's .claude/chrome stands in for Claude Code's,

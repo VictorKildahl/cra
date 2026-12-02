@@ -27,7 +27,7 @@ final class MCPServer {
         set { settings.allowsHistory = newValue }
     }
     /// How long the pill, the cursor and the row's face stay after an agent's last step
-    /// (Settings ▸ Advanced ▸ Agents, discussion #862).
+    /// (Settings ▸ Agents, discussion #862).
     var linger: MCPAgentPresence.Linger {
         get { settings.linger }
         set { settings.linger = newValue }
@@ -166,8 +166,8 @@ final class MCPServer {
         let protocolSession = MCPSession()
         protocolSession.disabledTools = { [weak self] in self?.settings.disabledTools ?? ["page_evaluate", "history_search"] }
         protocolSession.offReason = { name in
-            name == "history_search" ? "history_search is off. The user can turn on Settings ▸ Advanced ▸ Let agents read your history."
-                : "page_evaluate is off. The user can turn on Settings ▸ Advanced ▸ Let agents run JavaScript in pages; until then use page_read, page_snapshot and page_screenshot."
+            name == "history_search" ? "history_search is off. The user can turn on Settings ▸ Agents ▸ Let agents read your history."
+                : "page_evaluate is off. The user can turn on Settings ▸ Agents ▸ Let agents run JavaScript in pages; until then use page_read, page_snapshot and page_screenshot."
         }
         let owner = UUID()
         connections[owner] = client
@@ -271,7 +271,7 @@ final class MCPServer {
         switch MCPAgents.decision(for: id, in: agents) {
         case true?: return true
         case false?:
-            completion(MCPProtocol.content("The user didn't allow \(display) to use Cra. They can change that in Settings ▸ Advanced.", failed: true))
+            completion(MCPProtocol.content("The user didn't allow \(display) to use Cra. They can change that in Settings ▸ Agents.", failed: true))
             return false
         case nil:
             ask(id: id, name: display, via: peer.via)
@@ -284,7 +284,7 @@ final class MCPServer {
         guard asking[id] == nil else { return }
         let from = via.isEmpty ? "" : " It's asking from \(via)."
         let dialog = AppDialog(title: "Let \u{201C}\(name)\u{201D} use Cra?",
-                               message: "While it runs, it can open tabs, read your pages and act in them, signed in as you.\(from) You can take this back in Settings ▸ Advanced.",
+                               message: "While it runs, it can open tabs, read your pages and act in them, signed in as you.\(from) You can take this back in Settings ▸ Agents.",
                                actions: [DialogAction("Allow"), DialogAction("Don\u{2019}t Allow", role: .cancel)])
         asking[id] = dialog
         let answer: (NSApplication.ModalResponse) -> Void = { [weak self] response in

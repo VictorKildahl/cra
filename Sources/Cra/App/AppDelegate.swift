@@ -2039,7 +2039,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // mcpAnswer=allow|deny: answers MCP's open "Let … use Cra?" prompt (test copies).
             if let answer = dict["mcpAnswer"] { MCPServer.shared.answerPrompt(allow: answer == "allow"); return }
-            // mcpEnabled=on|off: Settings ▸ Advanced ▸ Allow local agents to control Cra, through the switch's own call. Only
+            // mcpEnabled=on|off: Settings ▸ Agents ▸ Allow local agents to control Cra, through the switch's own call. Only
             // in a copy started with -mcpEnabled, so the change stays in that run and the installed Cra's setting is kept.
             if let on = dict["mcpEnabled"] {
                 guard UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["mcpEnabled"] != nil else {
@@ -2047,9 +2047,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 MCPServer.shared.setEnabled(on == "on"); return
             }
-            // mcpScripts=on|off: Settings ▸ Advanced ▸ Let agents run JavaScript in pages.
+            // mcpConnectAgent=<id>: a click on that agent's tile in Settings ▸ Agents (MCPAgentInstaller.connect), in a
+            // copy started with -mcpEnabled (the switch it turns on stays in that run) and a throwaway home (`home`), so
+            // the real agents' settings are never touched. cra.log says what the click left.
+            if let id = dict["mcpConnectAgent"] {
+                guard UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["mcpEnabled"] != nil else {
+                    CraLog.note("mcp connect agent: start the copy with -mcpEnabled"); return
+                }
+                guard let agent = MCPAgentSetup.agents.first(where: { $0.id == id }) else {
+                    CraLog.note("mcp connect agent \(id): no such agent"); return
+                }
+                let installer = MCPAgentInstaller.shared
+                installer.connect(agent)
+                CraLog.note("mcp connect agent \(id): state=\(installer.state(agent)) enabled=\(MCPServer.shared.enabled ? 1 : 0) error=\(installer.messageIsError ? 1 : 0)")
+                return
+            }
+            // mcpScripts=on|off: Settings ▸ Agents ▸ Let agents run JavaScript in pages.
             if let scripts = dict["mcpScripts"] { MCPServer.shared.allowsScripts = scripts == "on"; return }
-            // mcpHistory=on|off: Settings ▸ Advanced ▸ Let agents read your history.
+            // mcpHistory=on|off: Settings ▸ Agents ▸ Let agents read your history.
             // historyHas=<text>: how many of Cra's history entries have that text in their address (an incognito Peek's
             // page must leave none, #907).
             if let text = dict["historyHas"] {
@@ -5347,6 +5362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "previousSplitPane": main.cycleSplitPane(-1)
         case "settings": showSettingsWindow()
         case "importData": main.showImport()
+        case "connectAgent": showSettingsWindow(on: .agents)
         case "rebuildArcProfiles": ArcProfileRebuilder.run(store: store) { [weak self] in self?.relaunch() }
         case "setDefaultBrowser": Task { await SystemIntegration.shared.makeDefaultBrowser() }
         case "checkForUpdates": SoftwareUpdater.shared.checkForUpdates(nil)
@@ -5540,6 +5556,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         appMenu.addItem(item("clearBrowsingData"))
         appMenu.addItem(.separator())
         appMenu.addItem(item("importData"))
+        appMenu.addItem(item("connectAgent"))
         appMenu.addItem(item("checkForUpdates"))
         appMenu.addItem(.separator())
         appMenu.addItem(std("Hide Cra", #selector(NSApplication.hide(_:)), "h", beforePage: true))

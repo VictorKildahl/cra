@@ -22,7 +22,7 @@ public struct MCPConfigFile: Sendable, Equatable, Hashable {
     public func hash(into hasher: inout Hasher) { hasher.combine(path) }
 }
 
-/// An agent Settings ▸ Advanced ▸ Agents can add Cra to with one click, like the setup screens
+/// An agent Settings ▸ Agents can add Cra to with one click, like the setup screens
 /// of apps that work inside agents: the agent's own MCP settings file, written the way the
 /// agent's `mcp add` command writes it.
 public struct MCPAgentApp: Sendable, Equatable, Identifiable {

@@ -2,7 +2,7 @@ import CraCore
 import Foundation
 import Testing
 
-/// Settings ▸ Advanced ▸ Allow local agents to control Cra: the switch, the saved setting and Claude Code's native
+/// Settings ▸ Agents ▸ Allow local agents to control Cra: the switch, the saved setting and Claude Code's native
 /// messaging host agree, whether Cra's MCP listener starts or fails.
 struct LocalAgentsSwitchTests {
     static let home = "/Users/someone"

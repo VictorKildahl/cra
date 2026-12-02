@@ -9,11 +9,28 @@ struct SettingsTabTests {
         let arc: [SettingsTab] = [.sync, .general, .profiles, .max, .links, .shortcuts, .icon, .advanced]
         let all = SettingsTab.allCases
         #expect(all.filter(arc.contains) == arc, "Arc's eight, in Arc's order")
-        #expect(all.prefix(8).map { $0 } == arc, "Cra's own tabs come after Advanced, so Arc's stay where they are")
+        #expect(Array(all.prefix(4)) == [.sync, .general, .profiles, .max], "Arc's first four open Settings as Arc's do")
     }
 
     @Test func craOwnPanesAreTheTabsAfterAdvanced() {
-        #expect(Array(SettingsTab.allCases.dropFirst(8)) == [.privacy, .extensions])
+        #expect(Array(SettingsTab.allCases.drop { $0 != .advanced }.dropFirst()) == [.privacy, .extensions])
+    }
+
+    /// Victor, 2 Dec 2026: Agents among the first tabs, beside Max, the other one about AI.
+    @Test func agentsSitsRightAfterMax() {
+        let all = SettingsTab.allCases
+        #expect(all.firstIndex(of: .agents) == all.firstIndex(of: .max).map { $0 + 1 })
+    }
+
+    /// Connecting an agent (Claude, Codex, Cursor…) to Cra was a section at the foot of Advanced, under import and
+    /// export, and its "Add Cra to an agent" tiles showed only once a switch was on: people didn't find it
+    /// (Victor, 1 Dec 2026). It is a tab of its own now, which the app menu's Connect an Agent… opens.
+    @Test func agentsIsATabOfItsOwn() {
+        #expect(SettingsTab.allCases.contains(.agents))
+        #expect(SettingsTab.agents.title == "Agents")
+        #expect(SettingsTab(pane: "agents") == .agents)
+        #expect(SettingsTab(pane: "mcp") == .agents, "what docs and agents call it")
+        #expect(SettingsTab(pane: "advanced") == .advanced, "Advanced keeps its own rows")
     }
 
     @Test func everyTabHasATitleAndTheOldPaneNamesStillOpenSomething() {

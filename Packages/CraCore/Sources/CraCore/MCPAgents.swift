@@ -48,12 +48,12 @@ public enum MCPAgents {
 /// `mcp.json` in the data folder: the user's MCP answers, kept with the profile (not in
 /// UserDefaults, which a test copy run with CRA_DATA_DIR would share with the installed Cra).
 public struct MCPSettings: Codable, Equatable, Sendable {
-    /// page_evaluate on (Settings ▸ Advanced ▸ Let agents run JavaScript in pages).
+    /// page_evaluate on (Settings ▸ Agents ▸ Let agents run JavaScript in pages).
     public var allowsScripts = false
-    /// history_search on (Settings ▸ Advanced ▸ Let agents read your history).
+    /// history_search on (Settings ▸ Agents ▸ Let agents read your history).
     public var allowsHistory = false
     public var agents: [MCPAgent] = []
-    /// How long the agent stays on screen after its last step (Settings ▸ Advanced ▸ Agents).
+    /// How long the agent stays on screen after its last step (Settings ▸ Agents).
     public var linger: MCPAgentPresence.Linger = .standard
 
     public init(allowsScripts: Bool = false, allowsHistory: Bool = false, agents: [MCPAgent] = [],
