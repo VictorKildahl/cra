@@ -707,7 +707,7 @@ final class FavoritesGridView: NSView {
     /// pinned extensions' icons again.
     static func densityChanged() {
         for g in all.allObjects {
-            if !g.syncQueued { g.syncQueued = true; g.sync() }
+            if g.window != nil, g.window?.isVisible != true { g.stale = true } else if !g.syncQueued { g.syncQueued = true; g.sync() }
             g.needsLayout = true
             g.onHeightChange(false)
         }
@@ -752,6 +752,9 @@ final class FavoritesGridView: NSView {
     private var favoritesID: UUID?
     private(set) var palette: SpacePalette?
     private var syncQueued = false
+    /// A change came while the grid's window wasn't on screen: it syncs when the window shows (#1077).
+    private var stale = false
+    private var windowObservers: [NSObjectProtocol] = []
     /// Keep notes above the tiles and pinned extensions so they can drift over the row above.
     private let notesHost = MusicNotesHost()
     private var notes: [UUID: MusicNotesView] = [:]
@@ -806,7 +809,43 @@ final class FavoritesGridView: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// A stale grid catches up as its window comes on screen (ordered in, out of the Dock), or moves to another window.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers = []
+        catchUp()
+        guard let window else { return }
+        for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didDeminiaturizeNotification, NSWindow.didBecomeMainNotification] {
+            windowObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.catchUp() }
+            })
+        }
+    }
+
+    private func catchUp() {
+        guard stale, window?.isVisible == true, !syncQueued else { return }
+        stale = false
+        syncQueued = true
+        sync()
+    }
+
+    /// Every grid's syncs since launch, and those that ran while the grid's window wasn't on screen, for
+    /// cra://debug?favoritesGrids= (#1077).
+    nonisolated(unsafe) static var syncCount = 0
+    nonisolated(unsafe) static var hiddenSyncCount = 0
+
+    /// Scenarios (cra://debug?favoritesGrids=<label>, #1077): "grids=<n> inWindow=<m> shown=<k> syncs=<total since launch>
+    /// hiddenSyncs=<those while their window wasn't on screen>".
+    static var debugCounts: String {
+        let grids = all.allObjects
+        return "grids=\(grids.count) inWindow=\(grids.filter { $0.window != nil }.count) "
+            + "shown=\(grids.filter { $0.window?.isVisible == true }.count) syncs=\(syncCount) hiddenSyncs=\(hiddenSyncCount)"
+    }
+
     private func sync() {
+        Self.syncCount += 1
+        if window != nil, window?.isVisible != true { Self.hiddenSyncCount += 1 }
         syncQueued = false
         var models: [(UUID, FavoriteTileModel)] = []
         var palette: SpacePalette?
@@ -874,6 +913,10 @@ final class FavoritesGridView: NSView {
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, !self.syncQueued else { return }
+                // A grid whose window isn't on screen (closed, minimized) catches up when it shows: a closed window's
+                // grids synced on every change for as long as Cra ran, each tab switch slower the more windows had come
+                // and gone (#1077).
+                guard self.window?.isVisible == true else { self.stale = true; return }
                 self.syncQueued = true
                 self.sync()
             }

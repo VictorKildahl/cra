@@ -4268,6 +4268,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if store.isPinnedCollapsed(sid) != (v == "1") { store.togglePinnedCollapsed(sid) }
                 return
             }
+            // favoritesGrids=<label> (#1077): how many Favorites grids live and how often they have synced.
+            if let label = dict["favoritesGrids"] { CraLog.note("favorites grids \(label): \(FavoritesGridView.debugCounts)"); return }
             // Settings ▸ Profiles' search engine picker, by keyword; profile=<id> is that profile's card, else Default's (#1057).
             if let keyword = dict["searchEngine"] {
                 let profile = dict["profile"].flatMap(UUID.init(uuidString:))
