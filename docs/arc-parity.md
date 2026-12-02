@@ -150,7 +150,11 @@ height's tile; pinned extensions take cells at least 18 pt wide, 3 pt apart, wit
 Cra's own, not in Arc (GitHub #971, after Dia, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Open folders on cards", off by
 default, puts an open folder and its rows on a rounded card in Dia 1.58.1's own colours (white 12 % on dark spaces,
 black 7 % on light ones, a 10 % hairline edge, no shadow, 10 pt corners, measured on a running Dia 30 Nov 2026); a folder
-open inside it gets a card of its own a pad further in (`SidebarFolderCards`). Off, folders stay Arc's flat rows.
+open inside it gets a card of its own a pad further in (`SidebarFolderCards`). A Tidy Tabs group sits on a card too, its
+tabs one level in, behind the folder glyph; a click on its header opens or closes it as one on a folder does, and it is
+open until a person closes it (windows.json's `collapsedTabGroups`), so a group made before the switch was turned on
+starts open (#1093, Victor 2 Dec 2026, `TabGroupCards`, scenario tab-group-cards). Off, folders stay Arc's flat rows and
+a Tidy Tabs group Arc's name over its tabs, always open.
 
 Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026; sliders 30 Nov): Settings ▸ Tabs ▸ "Tab height", 28 to
 Arc's 40 pt in whole points, sets tab, folder and pinned rows on a 1 pt step with a corner a quarter of the row (Arc's
