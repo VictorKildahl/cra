@@ -1,0 +1,22 @@
+# Settings ▸ Extensions ▸ Install from .crx File… (#1065): the picked package goes to Chrome's own installer the way Chrome
+# takes one, let go on chrome://extensions with Developer mode on, so Cra's install sheet asks (#998), Chrome checks the signature
+# and keeps the update address. installCrx is what the button does once a file is picked. An old CRX2 file or a file that
+# isn't a package says why and opens nothing.
+# promise: #1065
+budget rss=900 stalls50=40
+cra://debug?installCrx=${FIXTURES}/DroppedCrx2.crx
+expect-log crx install: DroppedCrx2\.crx: This \.crx is in an older format \(version 2\)
+cra://debug?installCrx=${FIXTURES}/Pages/page.html
+expect-log crx install: page\.html: That file isn't a Chrome extension package \(\.crx\)\.
+reject-log crx install: .*opening chrome://extensions
+cra://debug?installCrx=${FIXTURES}/DroppedMV2.crx
+expect-log crx install: DroppedMV2\.crx: opening chrome://extensions
+expect-log crx install: DroppedMV2\.crx: dropped on chrome://extensions
+expect-log extension install asked Cra Dropped MV2 CRX: title=Add the “Cra Dropped MV2 CRX” extension to Cra\? .*add=off
+# Add Extension takes a click a moment after Cra's sheet shows (#998, engine .74-4), as Chromium's Add did.
+wait 1
+cra://debug?answerDialog=Add Extension
+expect-log extension install Cra Dropped MV2 CRX answered true
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.developerPrivate.getExtensionsInfo().then(l=>'settings:'+JSON.stringify(l.filter(e=>e.name=='Cra Dropped MV2 CRX').map(e=>[e.state,e.updateUrl||''])))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*settings:\[\[\\"ENABLED\\",\\"https://updates\.invalid/cra-dropped-mv2\.xml\\"\]\]

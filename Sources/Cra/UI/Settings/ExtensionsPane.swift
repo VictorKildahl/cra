@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Installed unpacked extensions in Dia's card idiom, with the add/manage buttons under the
 /// card the way Dia places "Advanced Settings" under its Privacy card, then the Live Folder plugins.
@@ -19,7 +20,7 @@ struct ExtensionsPane: View {
                 SettingsHeader("Installed extensions")
                 SettingsCard {
                     SettingsCardRow {
-                        Text("No extensions installed. Add one from the Chrome Web Store, or an unpacked extension folder (the kind Chrome’s “Load unpacked” takes).")
+                        Text("No extensions installed. Add one from the Chrome Web Store, a signed .crx file, or an unpacked extension folder (the kind Chrome’s “Load unpacked” takes).")
                             .font(.system(size: 13)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     } trailing: { EmptyView() }
@@ -37,9 +38,15 @@ struct ExtensionsPane: View {
                     }
                 }
             }
-            HStack {
-                Button("Add Unpacked Extension…") { addExtension() }
-                Spacer()
+            // Three buttons don't fit one row at the window's width: the ways to add one, then Chrome's page.
+            VStack(alignment: .leading, spacing: 7.5) {
+                HStack {
+                    Button("Add Unpacked Extension…") { addExtension() }
+                    // A signed package through Chrome's own installer, which checks it and keeps its updates (#1065).
+                    Button("Install from .crx File…") { installCrx() }
+                        .disabled(!store.settings.chromeEngine)
+                    Spacer()
+                }
                 Button("Open Chrome’s Extension Manager") { actions.openURL("chrome://extensions") }
                     .disabled(!store.settings.chromeEngine)
             }
@@ -238,6 +245,17 @@ struct ExtensionsPane: View {
                   actions: [DialogAction("Remove", role: .destructive), .cancel]).present(over: window) { response in
             if response == .alertFirstButtonReturn { extensions.removeShared(e) }
         }
+    }
+
+    private func installCrx() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        if let crx = UTType(filenameExtension: "crx") { panel.allowedContentTypes = [crx] }
+        panel.prompt = "Install"
+        panel.message = "Choose a signed extension package (.crx). Cra asks before adding it."
+        if panel.runModal() == .OK, let url = panel.url { error = actions.installCrx(url) }
     }
 
     private func addExtension() {

@@ -3,9 +3,9 @@ import AppKit
 /// `cra://debug?dropFile=<path>`: a file from the Finder let go in the middle of the shown page, through the page
 /// view's own dragging methods (and Cra's PageDropRouter in front of them), as AppKit calls them for a real drag.
 /// Scenarios can't move the pointer; this is the drop a page's drop handler sees (#593: a .crx on
-/// chrome://extensions). Debug only.
+/// chrome://extensions). Settings ▸ Extensions ▸ Install from .crx File… lets a package go there this way too (#1065).
 @MainActor
-enum DebugFileDrop {
+enum PageFileDrop {
     static func drop(_ path: String, on container: NSView) {
         guard let page = EmbeddedPages.webContentsView(in: container), let window = page.window else {
             CraLog.note("dropFile: no page view"); return

@@ -182,6 +182,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .privacy, section: "Custom filters", title: "Use", detail: "", marked: false),
         SettingsEntry(tab: .extensions, section: "", title: "Installed extensions", detail: "", marked: true),
         SettingsEntry(tab: .extensions, section: "Installed extensions", title: "Add Unpacked Extension…", detail: "", marked: false),
+        SettingsEntry(tab: .extensions, section: "Installed extensions", title: "Install from .crx File…", detail: "", marked: false),
         SettingsEntry(tab: .extensions, section: "Installed extensions", title: "Open Chrome’s Extension Manager", detail: "", marked: false),
         SettingsEntry(tab: .extensions, section: "Installed extensions", title: "Turn … on or off in every profile it is shared with", detail: "", marked: false),
         SettingsEntry(tab: .extensions, section: "", title: "Live folder plugins", detail: "", marked: true),

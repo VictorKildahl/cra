@@ -8,6 +8,9 @@ struct SettingsActions {
     var openURL: (String) -> Void = { _ in }
     /// A page in a space on that profile (nil is Default), e.g. its chrome://settings/languages.
     var openProfilePage: (String, UUID?) -> Void = { _, _ in }
+    /// Extensions ▸ Install from .crx File…: the package to Chrome's installer through chrome://extensions; a message
+    /// back for a file that isn't a current package (#1065).
+    var installCrx: (URL) -> String? = { _ in nil }
     var exportDiagnostics: () -> Void = {}
     var newProfile: () -> Void = {}
     /// Advanced ▸ Reset Translated-site Prompts (Arc): the translate choices of every profile are forgotten.

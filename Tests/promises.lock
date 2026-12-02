@@ -2340,7 +2340,10 @@
 #1059  Tests/EaselCanvasTests.swift::makeSpace  fcae227a6113
 #1061  Tests/BrowserManagerLifecycleTests.swift::returnTakesBackUnheardPictureInPictureCase  d861057fe2c6
 #1061  Tests/Scenarios/pip-auto-every-switch.scenario  bdc6eeffdd94
+#1065  Packages/CraCore/Tests/CraCoreTests/CrxPackageTests.swift::aCurrentPackageGoesToChrome  a804b5d9c526
+#1065  Packages/CraCore/Tests/CraCoreTests/CrxPackageTests.swift::anOldPackageOrAnotherFileSaysWhy  bb9d52c9e761
 #1065  Tests/Scenarios/extension-crx-drop-mv2.scenario  0ccc057bbaf6
+#1065  Tests/Scenarios/extension-crx-settings.scenario  ce40afb6de49
 #1066  Packages/CraCore/Tests/CraCoreTests/ExtensionTabWindowTests.swift::anOffTheRecordTabStaysInIncognito  4e6022190105
 #1066  Tests/Scenarios/extension-tab-from-incognito.scenario  00ef43e216f8
 #1067  Packages/CraCore/Tests/CraCoreTests/SidebarOptionDropTests.swift::anOptionDraggedTabIsCopiedIntoASlotOrAFolder  8748e7530aa6

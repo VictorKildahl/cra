@@ -1061,6 +1061,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// The window links from other apps, the Library and Little Windows go to: the
     /// normal window in use last, never an incognito or Blank Window.
+    /// Settings ▸ Extensions ▸ Install from .crx File… (#1065): the package goes to Chrome's own installer the way Chrome
+    /// takes one, let go on chrome://extensions with Developer mode on, so Cra's install sheet asks (#998), Chrome checks
+    /// the signature and keeps the package's update address (an unpacked folder gets neither). A file that isn't a current
+    /// package (CrxPackage) isn't opened; its message comes back for Settings to show. Logged as "crx install: …".
+    @discardableResult
+    func installCrx(_ file: URL) -> String? {
+        let header = (try? FileHandle(forReadingFrom: file)).map { h -> [UInt8] in
+            defer { try? h.close() }
+            return [UInt8]((try? h.read(upToCount: 12)) ?? Data())
+        } ?? []
+        if let why = CrxPackage.message(CrxPackage.check(header: header)) {
+            CraLog.note("crx install: \(file.lastPathComponent): \(why)")
+            return why
+        }
+        let window = useNormalWindow()
+        settingsWindow?.close()
+        window.showWindow(nil)
+        let tab = store.createTab(url: "chrome://extensions", select: true, window: window.windowID)
+        CraLog.note("crx install: \(file.lastPathComponent): opening chrome://extensions")
+        dropCrxWhenReady(file, tab: tab.id, in: window, tries: 0)
+        return nil
+    }
+
+    /// Once the extensions page has loaded: Developer mode on (Chrome takes a dropped package only then), then the drop.
+    private func dropCrxWhenReady(_ file: URL, tab: UUID, in window: MainWindowController, tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self, weak window] in
+            guard let self, let window else { return }
+            guard let browser = window.browsers.runtime(for: tab)?.browser, browser.currentURL.hasPrefix("chrome://extensions"),
+                  !browser.isLoading, browser.containerView.window != nil else {
+                if tries < 60 { self.dropCrxWhenReady(file, tab: tab, in: window, tries: tries + 1) } else {
+                    CraLog.note("crx install: \(file.lastPathComponent): chrome://extensions didn't load")
+                }
+                return
+            }
+            browser.executeJavaScript("chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode:true})")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak browser] in
+                guard let browser else { return }
+                PageFileDrop.drop(file.path, on: browser.containerView)
+                CraLog.note("crx install: \(file.lastPathComponent): dropped on chrome://extensions")
+            }
+        }
+    }
+
     @discardableResult
     func useNormalWindow() -> MainWindowController {
         if main.isStandalone, let normal = mainWindows.first(where: { $0.windowID == store.lastNormalWindowID })
@@ -4649,8 +4692,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // dropFile=<path>: that file let go in the middle of the shown page, as from the Finder (#593).
+            // installCrx=<path>: what Settings ▸ Extensions ▸ Install from .crx File… does once a file is picked (#1065).
+            if let path = dict["installCrx"] { installCrx(URL(fileURLWithPath: path)); return }
             if let path = dict["dropFile"], let container = main.currentBrowser?.containerView {
-                DebugFileDrop.drop(path, on: container)
+                PageFileDrop.drop(path, on: container)
                 return
             }
             // dropSplit=<text>[&link=1][&name=<link text>]&x=<0…1>&y=<0…1>: the tab whose URL holds the
@@ -5653,6 +5698,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     self.settingsWindow?.close()
                     window.showWindow(nil)
                 },
+                installCrx: { [weak self] url in self?.installCrx(url) },
                 exportDiagnostics: { [weak self] in self?.exportDiagnostics() },
                 newProfile: { [weak self] in
                     guard let self, let w = self.settingsWindow else { return }
