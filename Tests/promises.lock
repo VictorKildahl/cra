@@ -2348,6 +2348,7 @@
 #1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::aDragOverTheNameBringsTheClosedCardBack  2ad9809109d5
 #1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::onlyATabOrASplitBringsTheClosedCardBack  7520fcd78278
 #1095  Tests/Scenarios/favorites-drop-empty-dismissed.scenario  cb6674332d51
+#1095  Tests/Scenarios/favorites-name-drag-card.scenario  7f93f334ef89
 #1100  Packages/CraCore/Tests/CraCoreTests/ThemeTonesTests.swift::tipsStayDarkInALightTheme  b341a7844931
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b

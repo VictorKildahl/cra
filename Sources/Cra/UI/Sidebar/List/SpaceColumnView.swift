@@ -43,6 +43,9 @@ final class SpaceColumnView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Scenarios (#1095): the row `id` dragged over the space's name, handed on as the header's draggingUpdated does.
+    func debugDragOverName(_ id: UUID) { header.onDragOver?(id) }
+
     override var isFlipped: Bool { true }
 
     // A press between the favorites, the header and the list (or in the favorites' gaps, which pass
@@ -700,12 +703,32 @@ final class FavoritesGridView: NSView {
         guard let grid = all.allObjects.first(where: { $0.spaceID == space && $0.window?.isVisible == true }),
               let root = grid.window?.contentView, !grid.strip.isHidden else { return "no strip" }
         let p = grid.convert(NSPoint(x: grid.strip.frame.midX, y: grid.strip.frame.midY), to: nil)
+        return debugDestination(at: p, in: root)
+    }
+
+    /// The frontmost view under `p` (window coordinates) that takes sidebar items, as AppKit picks a drag's destination.
+    private static func debugDestination(at p: NSPoint, in root: NSView) -> String {
         func destination(_ v: NSView) -> NSView? {
             guard !v.isHidden, v.bounds.contains(v.convert(p, from: nil)) else { return nil }
             for child in v.subviews.reversed() { if let d = destination(child) { return d } }
             return v.registeredDraggedTypes.contains(.craSidebarItem) ? v : nil
         }
         return destination(root).map { String(describing: type(of: $0)) } ?? "none"
+    }
+
+    /// `cra://debug?favoritesNameDrag=<label>&row=<id>|end` (#1095): the row `id` dragged over the focused space's name,
+    /// handed on as the header does, or `end` the drag ending. Reads whether the "Drag to add Favorites" card shows,
+    /// and what a drag at its middle is offered to.
+    static func debugNameDrag(space: UUID, row: String) -> String {
+        guard let grid = all.allObjects.first(where: { $0.spaceID == space && $0.window?.isVisible == true }),
+              let root = grid.window?.contentView else { return "no favorites" }
+        if row == "end" { sidebarDragEnded() } else if let id = UUID(uuidString: row) {
+            (grid.superview as? SpaceColumnView)?.debugDragOverName(id)
+        }
+        guard !grid.card.isHidden else { return "card=0" }
+        root.layoutSubtreeIfNeeded()
+        let p = grid.card.convert(NSPoint(x: grid.card.bounds.midX, y: grid.card.bounds.midY), to: nil)
+        return "card=1 target=\(debugDestination(at: p, in: root))"
     }
 
     /// Settings ▸ Tabs ▸ Tab height or Text size changed (Discussions #637): the tiles take their new

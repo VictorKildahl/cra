@@ -4421,6 +4421,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("favorites drop target \(label): \(FavoritesGridView.debugDropTarget(space: main.focusedSpaceID))")
                 return
             }
+            // favoritesNameDrag=<label>&row=<id>|end: a row dragged over the focused space's name, or its drag ending, and
+            // whether the closed "Drag to add Favorites" card shows for it (#1095).
+            if let label = dict["favoritesNameDrag"] {
+                CraLog.note("favorites name drag \(label): \(FavoritesGridView.debugNameDrag(space: main.focusedSpaceID, row: dict["row"] ?? ""))")
+                return
+            }
             // favoritesIn=<label>: "favorites in <label>: <url>|<url> …", every space's favorites in the store, whichever
             // window is in front (#1005: a favorite dragged out stays).
             if let label = dict["favoritesIn"] {

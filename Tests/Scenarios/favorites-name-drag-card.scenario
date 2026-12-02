@@ -1,0 +1,26 @@
+# promise: #1095
+# A space with no favorites whose "Drag to add Favorites" card was closed (×) gets the card back while a tab is dragged
+# over the space's name, and a drop on it makes the tab the first favorite; the card closes again when the drag ends, as
+# in Arc (screen recording, 2 Dec 2026). A folder dragged there leaves it closed: the favorites never take one. The
+# drag over the name goes through the header's own hand-off (SpaceHeaderView.onDragOver), and the drag's end through
+# the one every sidebar drag source calls (FavoritesGridView.sidebarDragEnded).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed windows.json {"favoritesEmptyStateDismissed": ["C0000000-0000-0000-0000-000000000011"]}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-28T09:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["B0000000-0000-0000-0000-000000000001", "F0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103"], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=pinned", "savedURL": "http://127.0.0.1/page.html?n=pinned", "savedTitle": "Pinned"}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=alpha", "savedURL": "http://127.0.0.1/page.html?n=alpha", "savedTitle": "Alpha"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=beta", "savedURL": "http://127.0.0.1/page.html?n=beta", "savedTitle": "Beta"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=gamma", "savedURL": "http://127.0.0.1/page.html?n=gamma", "savedTitle": "Gamma"}}}}, {"id": "F0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "title": "Work", "children": ["F0000000-0000-0000-0000-000000000101"], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"folder": {}}}, {"id": "F0000000-0000-0000-0000-000000000101", "parentID": "F0000000-0000-0000-0000-000000000001", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=pinned", "savedURL": "http://127.0.0.1/page.html?n=pinned", "savedTitle": "Work page"}}}}]}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+# Closed, at rest: no card, and the strip above the name takes a drag (favorites-drop-empty-dismissed).
+cra://debug?favoritesNameDrag=rest
+expect-log favorites name drag rest: card=0$
+# A folder over the name: still closed.
+cra://debug?favoritesNameDrag=folder&row=F0000000-0000-0000-0000-000000000001
+expect-log favorites name drag folder: card=0$
+# A tab over the name: the card is back, and a drag at its middle is the card's.
+cra://debug?favoritesNameDrag=tab&row=B0000000-0000-0000-0000-000000000101
+expect-log favorites name drag tab: card=1 target=FavoritesEmptyCard$
+# The drag ends, wherever it was let go: closed again.
+cra://debug?favoritesNameDrag=end&row=end
+expect-log favorites name drag end: card=0$
+reject-log fault:
