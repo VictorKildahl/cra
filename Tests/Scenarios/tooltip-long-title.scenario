@@ -1,0 +1,23 @@
+# promise: #1119
+# A tab's or a favorite's tip with a long title shows all of it: the pointed outline was cut from the panel's first
+# 120 x 28 pt, before the panel took the tip's size, so a wider tip lost its end and a wrapped one its top lines.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=a-title-long-enough-that-its-tip-wraps-onto-a-second-and-a-third-line-of-text
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?tooltipRow=n=a-title-long
+wait 0.5
+cra://debug?tooltipShown=long
+expect-log tooltip long: shown=1 pointing=topLeading$
+cra://debug?tooltipOutline=long
+expect-log tooltip outline long: fits$
+cra://open?url=${PAGE}?n=wider-than-the-panel
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?tooltipRow=n=wider-than
+wait 0.5
+cra://debug?tooltipShown=wide
+expect-log tooltip wide: shown=1 pointing=topLeading$
+cra://debug?tooltipOutline=wide
+expect-log tooltip outline wide: fits$
