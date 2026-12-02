@@ -1,0 +1,43 @@
+# A click on a Spaces page card's brush while its theme editor is open closes the editor, as in Arc
+# (ThemeEditorClick): the editor closed on the click's mouse-down and the brush opened it again on its mouse-up.
+# The next click on the brush opens it, another card's brush opens that space's editor, and a click elsewhere
+# closes it, as before. glyphs=…&click=1 clicks through the event queue, so the editor's mouse-down monitor sees it.
+# A background copy has no key window, so the brush takes no click (FirstClick): the scenario takes the screen.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=700 stalls50=10
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?activate=1
+wait 1
+cra://action/manageSpaces
+wait 1
+cra://debug?libraryShown=spaces
+expect-log library shown spaces: spaces
+cra://debug?glyphs=SpaceManagerCard,0&click=1
+expect-log Cra glyphs SpaceManagerCard,0: paintbrush\.pointed\.fill "Edit Theme Color"
+wait 1
+cra://debug?themeEditorShown=opened
+expect-log theme editor shown opened: yes Home$
+# The brush again: closed, and not opened again.
+cra://debug?glyphs=SpaceManagerCard,0&click=1
+wait 1
+cra://debug?themeEditorShown=closed
+expect-log theme editor shown closed: no$
+# The next click opens it.
+cra://debug?glyphs=SpaceManagerCard,0&click=1
+wait 1
+cra://debug?themeEditorShown=again
+expect-log theme editor shown again: yes Home$
+# The other card's brush: this editor closes and that space's opens (its title, not just an editor).
+cra://debug?glyphs=SpaceManagerCard,1&click=1
+expect-log Cra glyphs SpaceManagerCard,1: paintbrush\.pointed\.fill "Edit Theme Color"
+wait 1
+cra://debug?themeEditorShown=other
+expect-log theme editor shown other: yes Work$
+# A click past the Library, on the page's side of the window: it closes.
+cra://debug?clickAt=1100,400
+wait 1
+cra://debug?themeEditorShown=elsewhere
+expect-log theme editor shown elsewhere: no$
