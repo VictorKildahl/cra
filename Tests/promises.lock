@@ -2409,6 +2409,7 @@
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::controlJMovesDownAndControlKMovesUp  02df47533b68
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::otherKeysAndModifiersAreLeftToTheField  53bbf6a41904
 #1102  Tests/Scenarios/command-bar-ctrl-j-k.scenario  187d79b061dd
+#1107  Tests/FloatingSidebarTests.swift::windowButtonGroup  5e6daf09d8e2
 #1113  Packages/CraCore/Tests/CraCoreTests/SplitCopyPageTests.swift::nothingLiveToHandOver  aad37bd0bfb4
 #1113  Packages/CraCore/Tests/CraCoreTests/SplitCopyPageTests.swift::pictureInPictureStaysWithItsTab  9610fc54cade
 #1113  Packages/CraCore/Tests/CraCoreTests/SplitCopyPageTests.swift::theCopyTakesThePinnedTabsLivePage  9603bac58753
