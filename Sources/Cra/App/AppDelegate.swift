@@ -3043,6 +3043,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // commandBarKey=<letter>[&ctrl=1]: that key pressed in the open command bar, through the app's event queue
+            // (the field editor's key bindings, then the bar's doCommandBy), with the characters a real press carries (#1102).
+            if let letter = dict["commandBarKey"], let panel = main.openCommandPanel {
+                let codes: [String: UInt16] = ["j": 38, "k": 40, "n": 45, "p": 35, "a": 0, "e": 14]
+                let ctrl = dict["ctrl"] == "1"
+                // A real ⌃letter carries the control character (⌃J is a line feed) and the letter without modifiers.
+                let chars = ctrl ? String(UnicodeScalar((letter.unicodeScalars.first?.value ?? 0x60) - 0x60) ?? "?") : letter
+                for type in [NSEvent.EventType.keyDown, .keyUp] {
+                    if let ev = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: ctrl ? .control : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: panel.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: letter,
+                                                 isARepeat: false, keyCode: codes[letter] ?? 0) {
+                        // Through the app's event queue, as a real press arrives, so the bar sees it as the current
+                        // event; the bar's window has to be the key one (a scenario brings Cra forward first).
+                        NSApp.postEvent(ev, atStart: false)
+                    }
+                }
+                CraLog.note("command bar key \(ctrl ? "ctrl-" : "")\(letter): responder=\(panel.firstResponder.map { String(describing: type(of: $0)) } ?? "none")")
+                return
+            }
             // commandBarReturn=<label>: Return in the browser window's open bar, on the selected row (#667).
             if let label = dict["commandBarReturn"] {
                 CraLog.note("command bar return \(label): \(main.commandBar.isOpen ? "pressed" : "no bar")")

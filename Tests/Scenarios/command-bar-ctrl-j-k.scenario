@@ -1,0 +1,36 @@
+# ⌃J moves the command bar's selection down a row and ⌃K up, as ⌃N and ⌃P do, as in Arc 1.175 (measured 2 Dec 2026 on
+# an offline copy: with "page" typed, ⌃J, ⌃J, ⌃K went to the second row, the third, then the second again; #1102).
+# In the field ⌃K deleted to the end of the line and ⌃J did nothing. commandBarKey posts the key to the app's event queue, the bar's window in front.
+# promise: #1102
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+cra://open?url=${PAGE}?n=alpha
+cra://open?url=${PAGE}?n=beta
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?activate=1
+cra://commandbar?query=page
+wait 1.5
+cra://debug?commandBarRows=typed
+expect-log Cra command bar rows typed: open=1 mode=newTab selected=0 .*\| .*\|
+cra://debug?commandBarKey=j&ctrl=1
+wait 0.5
+cra://debug?commandBarRows=down1
+expect-log Cra command bar rows down1: open=1 mode=newTab selected=1
+cra://debug?commandBarKey=j&ctrl=1
+wait 0.5
+cra://debug?commandBarRows=down2
+expect-log Cra command bar rows down2: open=1 mode=newTab selected=2
+cra://debug?commandBarKey=k&ctrl=1
+wait 0.5
+cra://debug?commandBarRows=up1
+expect-log Cra command bar rows up1: open=1 mode=newTab selected=1
+# ⌃N and ⌃P, macOS's own, still move it too.
+cra://debug?commandBarKey=n&ctrl=1
+wait 0.5
+cra://debug?commandBarRows=n
+expect-log Cra command bar rows n: open=1 mode=newTab selected=2
+cra://debug?commandBarKey=p&ctrl=1
+wait 0.5
+cra://debug?commandBarRows=p
+expect-log Cra command bar rows p: open=1 mode=newTab selected=1
