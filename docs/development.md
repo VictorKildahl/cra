@@ -294,8 +294,10 @@ on stdout; `&label=` tells checks apart).
 
 ## Running a test instance
 
-`scripts/dev.sh` builds a separate `CraDev.app`, including Sparkle, without a production
-update feed or URL registrations. The script runs it on `build/dev-data` (set `CRA_DATA_DIR`
+`scripts/dev.sh` builds a separate `CraDev.app` on the same engine as `scripts/build.sh` (Chrome's
+framework from `vendor/engine`, or CEF with `CRA_ENGINE=cef`), including Sparkle, without a production
+update feed or URL registrations. `scripts/dev.sh --bundle` builds it without launching it;
+`scripts/test-dev-app.sh` checks how it is put together. The script runs it on `build/dev-data` (set `CRA_DATA_DIR`
 for another profile); opened directly from Finder, CraDev uses `~/Library/Application
 Support/CraDev`, never the installed Cra's profile. Ad-hoc development builds use a mock
 encryption key for fresh profiles; use test data and do not copy a daily browser profile
