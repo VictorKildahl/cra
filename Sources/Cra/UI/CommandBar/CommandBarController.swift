@@ -235,11 +235,9 @@ final class CommandBarController {
         case .search, .command, .switchSpace, .moveToSpace, .moveToFolder, .revealFolder:
             return s.title
         case .switchToTab, .archived, .history, .navigate, .topDomain:
+            // Arc's: https:// stays, so the field copies as a working link; http:// goes (#1074).
             guard let url = s.url else { return s.title }
-            var t = url
-            for p in ["https://www.", "http://www.", "https://", "http://"] where t.hasPrefix(p) { t = String(t.dropFirst(p.count)); break }
-            if t.hasSuffix("/") { t.removeLast() }
-            return t
+            return CommandBarFill.address(url)
         }
     }
 

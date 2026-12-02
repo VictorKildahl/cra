@@ -3058,6 +3058,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // (the title when it has none), so a scenario reads which tabs ⌘T found (#307), with its
             // mode and the selected row (#379, #382). An open Little Window's or Peek's bar gets a line
             // of its own ("<label> peek:").
+            // commandBarField=<label> (#1074): what the open bar's field shows, the highlighted row's fill or what was typed.
+            if let label = dict["commandBarField"] {
+                CraLog.note("command bar field \(label): \(main.commandBar.previewText ?? main.commandBar.query)")
+                return
+            }
             if let label = dict["commandBarRows"] {
                 func line(_ name: String, _ bar: CommandBarController) {
                     let rows = bar.result.items.map { row -> String in
