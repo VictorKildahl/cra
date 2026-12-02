@@ -1,3 +1,5 @@
+import Foundation
+
 /// What a click does on a sidebar row whose click opens and closes something: a space header (its
 /// pinned tabs; Arc 1.171, a click anywhere but the ••• toggles them) and a folder (Arc: a click
 /// opens or closes it). Cra adds a double-click on the name to rename it, as a double-click renames a
@@ -18,7 +20,18 @@ public enum ToggleRowClick: Equatable, Sendable {
     /// `clickCount` is AppKit's on the release (2 for the second click of a double-click). `onName`:
     /// the click is past the row's icon (the name and the row after it). `firstClickToggled`: this
     /// row's previous click opened or closed it.
-    public static func action(clickCount: Int, onName: Bool, firstClickToggled: Bool) -> ToggleRowClick {
-        clickCount == 2 && onName ? .rename(undoToggle: firstClickToggled) : .toggle
+    ///
+    /// `sincePreviousClick` and `renameWindow` (folders, Discussion #1087): a double-click whose clicks came further
+    /// apart than the window is two clicks, so a folder opened and closed with two clicks on its name doesn't start
+    /// a rename. AppKit counts a double-click over the Mac's whole double-click time (0.5 s unless changed).
+    public static func action(clickCount: Int, onName: Bool, firstClickToggled: Bool,
+                              sincePreviousClick: TimeInterval? = nil, renameWindow: TimeInterval? = nil) -> ToggleRowClick {
+        guard clickCount == 2, onName else { return .toggle }
+        if let gap = sincePreviousClick, let window = renameWindow, gap > window { return .toggle }
+        return .rename(undoToggle: firstClickToggled)
     }
+
+    /// How close a folder's name's two clicks must come to rename it: 0.25 s, or the Mac's double-click time if
+    /// that's shorter (#1087).
+    public static func renameWindow(system: TimeInterval) -> TimeInterval { min(0.25, system) }
 }

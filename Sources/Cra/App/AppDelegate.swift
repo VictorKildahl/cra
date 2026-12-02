@@ -1661,7 +1661,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 // button=right: a right-click (Back's history menu, #416). target=historyMenu: in that menu's window.
                 TestGesture.click(at: point, in: w, clicks: dict["clicks"].flatMap(Int.init) ?? 1,
                                   modifiers: NSEvent.ModifierFlags(rawValue: dict["mods"].flatMap(UInt.init) ?? 0),
-                                  right: dict["button"] == "right")
+                                  right: dict["button"] == "right",
+                                  // gap=<ms>: that long between a double-click's presses (#1087).
+                                  gap: (dict["gap"].flatMap(Double.init) ?? 0) / 1000)
                 return
             }
             if let st = dict["status"] { main.browserManager(statusMessage: st, tabID: nil); return }

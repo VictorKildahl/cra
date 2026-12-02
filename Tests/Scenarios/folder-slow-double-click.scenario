@@ -1,0 +1,33 @@
+# promise: #1087
+# A folder opened and closed with two clicks on its name, a little slower than a deliberate double-click, opens and
+# closes it and renames nothing (Discussion #1087, dkapo88): AppKit counts a double-click over the Mac's whole
+# double-click time (0.5 s unless changed), so before, those two clicks started a rename. Only a pair within 0.25 s
+# (or the Mac's shorter time) renames now; a quick double-click on the name still does.
+budget rss=800 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+# A new folder opens its name field; Escape keeps "Folder". It starts open.
+cra://action/newFolder
+wait 1
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?snapshot=FolderRowView&out=/dev/null
+expect-log snapshot: FolderRowView at 8,234 size 312x40
+
+# Two clicks on the name 0.4 s apart: the folder closes and opens again, and nothing is renamed.
+cra://debug?clickAt=100,254&clicks=2&gap=400
+wait 1.5
+reject-log folder double-click: rename
+cra://debug?browserWindows=slow
+expect-log Cra browser windows slow: .* openFolders=1/1
+
+# A quick double-click on the name still renames, and leaves the folder open as it was.
+cra://debug?clickAt=100,254&clicks=2
+expect-log folder double-click: rename, put back open
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?browserWindows=quick
+expect-log Cra browser windows quick: .* openFolders=1/1
+cra://debug?checkStore=1

@@ -24,15 +24,24 @@ enum TestGesture {
     /// sees what a real click there does, while the pointer and the front app stay put.
     /// `modifiers`: keys held through the click (an Option-click on a link, #298). `right`: the
     /// right button (Back's history menu, #416).
-    static func click(at point: NSPoint, in window: NSWindow, clicks: Int = 1, modifiers: NSEvent.ModifierFlags = [], right: Bool = false) {
+    /// `gap`: seconds between a multi-click's presses, still counted as one double-click (#1087: a slower pair).
+    static func click(at point: NSPoint, in window: NSWindow, clicks: Int = 1, modifiers: NSEvent.ModifierFlags = [],
+                      right: Bool = false, gap: TimeInterval = 0) {
         let (down, up): (NSEvent.EventType, NSEvent.EventType) = right ? (.rightMouseDown, .rightMouseUp) : (.leftMouseDown, .leftMouseUp)
         // A double-click is two presses, the second with clickCount 2, as AppKit counts them.
-        for count in 1...max(clicks, 1) {
+        func press(_ count: Int) {
             for (type, pressure) in [(down, Float(1)), (up, 0)] {
                 guard let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count,
                                                  pressure: pressure) else { return }
                 post(e)
+            }
+        }
+        for count in 1...max(clicks, 1) {
+            if gap > 0, count > 1 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + gap * Double(count - 1)) { press(count) }
+            } else {
+                press(count)
             }
         }
     }

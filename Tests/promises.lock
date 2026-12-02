@@ -2360,6 +2360,8 @@
 #1084  Tests/Scenarios/sidebar-row-accessibility.scenario  15b996b77a3a
 #1085  Packages/CraCore/Tests/CraCoreTests/SidebarRowAccessibilityTests.swift::theOpenTabsRowIsSelected  46a1299e3e6b
 #1085  Tests/Scenarios/sidebar-row-accessibility.scenario  15b996b77a3a
+#1087  Packages/CraCore/Tests/CraCoreTests/ToggleRowClickTests.swift::aSlowerDoubleClickOnTheNameOpensAndCloses  b01ff57af13c
+#1087  Tests/Scenarios/folder-slow-double-click.scenario  b9aae19bad2a
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aFileWithoutALastFolderSavesAsBefore  e7a59359d0f1
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aRemovedLastFolderFallsBackToTheProfilesFolder  a0810c7bed71
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::theSavePanelOpensWhereTheLastFileWasSaved  687a681a68c5

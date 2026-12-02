@@ -1898,7 +1898,12 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         }
         // The pair's first click toggled this folder only if it came within the double-click interval.
         let firstToggled = toggledAt.map { event.timestamp - $0 <= NSEvent.doubleClickInterval } ?? false
-        switch ToggleRowClick.action(clickCount: event.clickCount, onName: point.x >= glyph.frame.maxX, firstClickToggled: firstToggled) {
+        // Only a quick pair on the name renames (#1087): two slower clicks open and close the folder.
+        let sincePrevious = lastClickAt.map { event.timestamp - $0 }
+        lastClickAt = event.timestamp
+        switch ToggleRowClick.action(clickCount: event.clickCount, onName: point.x >= glyph.frame.maxX, firstClickToggled: firstToggled,
+                                     sincePreviousClick: sincePrevious,
+                                     renameWindow: ToggleRowClick.renameWindow(system: NSEvent.doubleClickInterval)) {
         case .toggle:
             // The store's state, not the row's: two quick clicks can both come before the row redraws.
             list.store.setExpanded(m.id, FolderPeek.clickOpens(expanded: list.store.isExpanded(m.id)))
@@ -1915,6 +1920,8 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     /// When this row's last click opened or closed the folder, for a double-click's second click to
     /// put it back.
     private var toggledAt: TimeInterval?
+    /// When this row was last clicked, to time a double-click on the name (#1087).
+    private var lastClickAt: TimeInterval?
 
     override func contextMenu(at point: NSPoint) -> NSMenu? {
         guard let m = model, let list, let item = list.store.item(m.id) else { return nil }
