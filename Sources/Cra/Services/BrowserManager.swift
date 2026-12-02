@@ -522,8 +522,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             runtimes[previous]?.hiddenAt = clock.now
             // Where the page was scrolled to goes with its history.
             saveHistory(previous)
-            if tabIDs.contains(where: { !visibleTabIDs.contains($0) && isSplitCopy($0, of: previous) }) {
-                hibernate(previous)
+            if let copy = tabIDs.first(where: { !visibleTabIDs.contains($0) && isSplitCopy($0, of: previous) }) {
+                if !handOver(previous, to: copy) { hibernate(previous) }
             } else if autoPictureInPicture {
                 runtimes[previous]?.lastShownSpaceID = currentSpace
                 leaveTab(previous)
@@ -1281,6 +1281,25 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private func isSplitCopy(_ paneID: UUID, of tabID: UUID) -> Bool {
         guard let split = store.splitContaining(paneID), !split.children.contains(tabID) else { return false }
         return store.paneID(for: tabID, in: split) == paneID
+    }
+
+    /// A split's copy of a pinned tab, coming on screen without a page of its own, takes over the pinned tab's live
+    /// page (SplitCopyPage, GitHub #1113): its back/forward list, sessionStorage and a sign-in only the page holds go
+    /// with it, and a video plays on, as in Arc. The pinned tab is left without a page, as a slept one that closed,
+    /// and loads again when it is selected. Otherwise false, and the pinned tab's page sleeps or stays (`hibernate`).
+    private func handOver(_ tabID: UUID, to copyID: UUID) -> Bool {
+        let page = runtimes[tabID].map { rt in
+            (live: !rt.discarded && rt.browser.isCreated && !rt.browser.isClosed, pictureInPicture: rt.browser.isInPictureInPicture)
+        }
+        guard SplitCopyPage.decide(copyHasPage: runtimes[copyID] != nil, pinnedPage: page) == .handOver,
+              let rt = release(tabID) else { return false }
+        redirectStates[tabID] = nil
+        sleptTabs.insert(tabID)
+        Perf.count(.tabSlept, TabSleepPolicy.Reason.splitCopy.rawValue)
+        log(tabID, "hands its page to its split copy")
+        adopt(rt.browser, for: copyID, from: "its pinned tab's")
+        delegate?.browserManagerDidUpdate(tabID)
+        return true
     }
 
     /// A pinned tab whose page the split's copy now shows (⌥Return in the command bar on a pinned

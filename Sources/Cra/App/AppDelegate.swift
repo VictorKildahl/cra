@@ -3537,6 +3537,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("split \(label): panes=\(urls) selected=\(selected?.tab?.url ?? "-") downloads=\(DownloadHistory.shared.live.count + DownloadHistory.shared.entries.count)")
                 return
             }
+            // splitPanes=<label>&eval=<js>: the expression in each pane of the selected split, left to right:
+            // "split pane <label> <n>: <url> → <result>", or "no page" for a pane without one (#1113).
+            if let label = dict["splitPanes"], let js = dict["eval"] {
+                let panes = main.selectedTab.map { store.paneTabIDs(for: $0.id) } ?? []
+                let params = (try? JSONSerialization.data(withJSONObject: ["expression": js, "returnByValue": true]))
+                    .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+                for (n, id) in panes.enumerated() {
+                    let url = store.item(id)?.tab?.url ?? "-"
+                    guard let browser = main.browsers.runtime(for: id)?.browser else {
+                        CraLog.note("split pane \(label) \(n): \(url) → no page"); continue
+                    }
+                    browser.sendDevToolsMethod("Runtime.evaluate", params: params) { result, error in
+                        CraLog.note("split pane \(label) \(n): \(url) → \(result ?? "error: \(error ?? "?")")")
+                    }
+                }
+                return
+            }
             // paneReloadMenu=<label>&pane=<n>: a right-click on pane n's ↻ (pointer over its bar). Logs the
             // menu's rows, then, once the window has caught up, the focused pane and the pane whose page the
             // menu's commands reach (BrowserManager.visibleRuntime).

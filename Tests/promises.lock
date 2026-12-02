@@ -2409,6 +2409,11 @@
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::controlJMovesDownAndControlKMovesUp  02df47533b68
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::otherKeysAndModifiersAreLeftToTheField  53bbf6a41904
 #1102  Tests/Scenarios/command-bar-ctrl-j-k.scenario  187d79b061dd
+#1113  Packages/CraCore/Tests/CraCoreTests/SplitCopyPageTests.swift::nothingLiveToHandOver  aad37bd0bfb4
+#1113  Packages/CraCore/Tests/CraCoreTests/SplitCopyPageTests.swift::pictureInPictureStaysWithItsTab  9610fc54cade
+#1113  Packages/CraCore/Tests/CraCoreTests/SplitCopyPageTests.swift::theCopyTakesThePinnedTabsLivePage  9603bac58753
+#1113  Tests/BrowserManagerLifecycleTests.swift::splitCopySleepsPinnedTabCase  146bbde8d9cb
+#1113  Tests/Scenarios/split-pinned-keeps-page.scenario  faa73e306f2c
 #1114  Packages/CraCore/Tests/CraCoreTests/NowPlayingTintTests.swift::floatingPlayerIsTheFloatingPanelsGlass  e1c6372871f8
 #1114  Tests/Scenarios/player-glass-floating-sidebar.scenario  9cd1faccff25
 #1119  Tests/Scenarios/tooltip-long-title.scenario  2a86a0224e30

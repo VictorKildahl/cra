@@ -1,7 +1,7 @@
 # A pinned tab playing a video, then Add Split View (⌥Return in the command bar takes the same
-# path): the split shows a Today copy of the page and the pinned tab sleeps, as in Arc. Before
-# 4 Nov 2026 the pinned tab's video also opened in Picture in Picture, two videos at once
-# (reported on X).
+# path): the split's Today copy takes over the pinned tab's page, so the video plays on in the split,
+# and the pinned tab sleeps without one, as in Arc (#1113). Before 4 Nov 2026 the pinned tab's video
+# also opened in Picture in Picture, two videos at once (reported on X).
 cra://open?url=file://${FIXTURES}/Pages/video.html
 expect-log loaded file:
 cra://action/pinTab
@@ -10,7 +10,8 @@ wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(v.muted=false,v.volume=1,v.play().then(()=>'playing:'+v.videoWidth)))(document.querySelector('video'))","awaitPromise":true,"userGesture":true}
 expect-log Cra cdp Runtime.evaluate .*"value":"playing:640"
 cra://action/addSplitView
-expect-log sleeps: its split copy shows the page
-expect-log tab sleep discards.* file:
+expect-log hands its page to its split copy
 wait 2
 reject-log enters Picture in Picture
+cra://debug?splitPanes=video&eval=(v=>v.paused?'paused':'playing '+(v.currentTime>0))(document.querySelector('video'))
+expect-log split pane video 0: .* → .*"value":"playing true"
