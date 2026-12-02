@@ -2563,8 +2563,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     let p = bar.convert(NSPoint(x: x, y: y), to: nil)
                     return frameView.hitTest(frameView.convert(p, from: nil)) === bar
                 }
-                guard let x = empty else { CraLog.note("toolbar double click \(label): no empty spot"); return }
-                let at = bar.convert(NSPoint(x: x, y: y), to: nil)
+                let at: NSPoint
+                if let key = dict["on"] {
+                    // &on=<control> (address, back, forward, reload…): the double click lands 2 pt inside that control's lower edge.
+                    guard let control = bar.debugControlFrameOnScreen(key) else { CraLog.note("toolbar double click \(label): no \(key)"); return }
+                    at = w.convertPoint(fromScreen: NSPoint(x: control.midX, y: control.minY + 2))
+                } else {
+                    guard let x = empty else { CraLog.note("toolbar double click \(label): no empty spot"); return }
+                    at = bar.convert(NSPoint(x: x, y: y), to: nil)
+                }
                 let before = w.frame
                 toolbarDoubleClickFrame = before
                 if label == "point" {

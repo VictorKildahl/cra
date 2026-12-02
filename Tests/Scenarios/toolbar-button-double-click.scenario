@@ -1,0 +1,27 @@
+# Edge to edge, a double click on a toolbar button or on the address leaves the window as it is: only the bar's empty
+# part stands in for the title bar (#685). The bar lies in the hidden title bar's band there, and AppKit zoomed the
+# window for a double click on anything that is no NSControl: going back two pages with two quick clicks zoomed it
+# (0.1.61). Each double click goes through the window as a mouse sends it, 2 pt inside the control's lower edge.
+budget rss=600 stalls50=6
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "edgeToEdgeContent": true}
+cra://open?url=${PAGE}?n=one
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=two'","userGesture":true}
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=three'","userGesture":true}
+wait 1.5
+cra://debug?back=before
+expect-log back before: selected=\S+n=three back=1 today=1$
+
+# Both clicks are Back's: two pages back, and the window as it was.
+cra://debug?toolbarDoubleClick=back&on=back
+expect-log toolbar double click back: zoomed=0 grew=0
+wait 1.5
+cra://debug?back=twice
+expect-log back twice: selected=\S+n=one back=0 today=1$
+
+cra://debug?toolbarDoubleClick=reload&on=reload
+expect-log toolbar double click reload: zoomed=0 grew=0
+wait 2
+cra://debug?toolbarDoubleClick=address&on=address
+expect-log toolbar double click address: zoomed=0 grew=0
