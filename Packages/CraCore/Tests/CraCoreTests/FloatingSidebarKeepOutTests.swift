@@ -91,4 +91,16 @@ import Testing
         #expect(FloatingSidebarKeepOut(addressOpen: true, panelFrame: panel).staysOut(now: now))
         #expect(!FloatingSidebarKeepOut(addressOpen: false, panelFrame: panel).staysOut(now: now))
     }
+
+    /// Arc 1.175 (measured 2 Dec 2026): Reveal Current Tab (⌃Space) with the sidebar hidden slides the floating
+    /// sidebar out over the page, and it stays out with the pointer elsewhere (4 s, a second ⌃Space, Esc) until
+    /// the pointer has been over it (#1094).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1094")) func revealCurrentTabKeepsItUntilThePointerHasBeenOverIt() {
+        #expect(FloatingSidebarKeepOut(revealedByKey: true).staysOut(now: Date()))
+        #expect(!FloatingSidebarKeepOut(revealedByKey: false).staysOut(now: Date()))
+        let panel = CGRect(x: 0, y: 0, width: 260, height: 800)
+        #expect(FloatingSidebarKeepOut.revealHolds(true, pointer: CGPoint(x: 900, y: 400), panelFrame: panel))
+        #expect(!FloatingSidebarKeepOut.revealHolds(true, pointer: CGPoint(x: 100, y: 400), panelFrame: panel))
+        #expect(!FloatingSidebarKeepOut.revealHolds(false, pointer: CGPoint(x: 900, y: 400), panelFrame: panel))
+    }
 }

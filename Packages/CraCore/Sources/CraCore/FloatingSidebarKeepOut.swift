@@ -19,25 +19,37 @@ public struct FloatingSidebarKeepOut: Equatable {
     public var panelFrame: CGRect?
     /// Until when a popup the sidebar asked for is still on its way, nil when none is.
     public var popupAwaitedUntil: Date?
+    /// Reveal Current Tab (⌃Space) brought it out with the sidebar hidden and the pointer hasn't been over it
+    /// since: Arc keeps it out wherever the pointer is (#1094).
+    public var revealedByKey = false
 
     /// How long the sidebar waits for a popup it asked for: as long as ExtensionActions watches for one.
     /// Chrome shows it a moment after the click, while the pointer is still over the closed menu.
     public static let popupWait: TimeInterval = 3
 
     public init(folderPreviewOpen: Bool = false, siteControlsOpen: Bool = false, addressOpen: Bool = false,
-                popupAnchor: CGPoint? = nil, panelFrame: CGRect? = nil, popupAwaitedUntil: Date? = nil) {
+                popupAnchor: CGPoint? = nil, panelFrame: CGRect? = nil, popupAwaitedUntil: Date? = nil,
+                revealedByKey: Bool = false) {
         self.folderPreviewOpen = folderPreviewOpen
         self.siteControlsOpen = siteControlsOpen
         self.addressOpen = addressOpen
         self.popupAnchor = popupAnchor
         self.panelFrame = panelFrame
         self.popupAwaitedUntil = popupAwaitedUntil
+        self.revealedByKey = revealedByKey
+    }
+
+    /// Whether a ⌃Space reveal still holds the sidebar: until the pointer is over its panel, from then on
+    /// the pointer decides as for a reveal at the window's edge (#1094).
+    public static func revealHolds(_ revealed: Bool, pointer: CGPoint, panelFrame: CGRect?) -> Bool {
+        guard revealed else { return false }
+        return !(panelFrame?.contains(pointer) ?? false)
     }
 
     /// Whether the sidebar stays out now. Once a popup is up, where it hangs decides, not the wait: one
     /// hanging from the sidebar keeps it, one under the toolbar (an extension's shortcut) doesn't.
     public func staysOut(now: Date) -> Bool {
-        if folderPreviewOpen || siteControlsOpen || addressOpen { return true }
+        if folderPreviewOpen || siteControlsOpen || addressOpen || revealedByKey { return true }
         if let anchor = popupAnchor {
             return panelFrame.map { $0.insetBy(dx: -1, dy: -1).contains(anchor) } ?? false
         }

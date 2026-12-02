@@ -2340,6 +2340,8 @@
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aRemovedLastFolderFallsBackToTheProfilesFolder  a0810c7bed71
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::theSavePanelOpensWhereTheLastFileWasSaved  687a681a68c5
 #1091  Tests/Scenarios/download-save-panel-last-folder.scenario  df5ce2011528
+#1094  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::revealCurrentTabKeepsItUntilThePointerHasBeenOverIt  32c1f09ad85d
+#1094  Tests/Scenarios/reveal-tab-hidden-sidebar.scenario  a3a532ba8641
 #1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::aDragOverTheNameBringsTheClosedCardBack  2ad9809109d5
 #1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::onlyATabOrASplitBringsTheClosedCardBack  7520fcd78278
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae

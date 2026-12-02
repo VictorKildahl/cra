@@ -3854,7 +3854,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             let keep = FloatingSidebarKeepOut(folderPreviewOpen: FolderPreviewController.shared.isOpen,
                                               siteControlsOpen: self?.siteControlCenter.isShown == true, addressOpen: addressOpen,
                                               popupAnchor: ExtensionPopupWindow.shownAnchor, panelFrame: f?.panelWindow?.frame,
-                                              popupAwaitedUntil: self?.floatingSidebarPopupHold)
+                                              popupAwaitedUntil: self?.floatingSidebarPopupHold,
+                                              revealedByKey: FloatingSidebarKeepOut.revealHolds(self?.floatingRevealedByKey == true,
+                                                                                                pointer: NSEvent.mouseLocation,
+                                                                                                panelFrame: f?.panelWindow?.frame))
+            if keep.revealedByKey == false { self?.floatingRevealedByKey = false }
             if keep.popupArrived { self?.floatingSidebarPopupHold = nil }
             // And while a swipe is bringing the Library in under it.
             // And while ⌘E's Site Control Center is on its way, until it opens from the sidebar (#995).
@@ -5121,6 +5125,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// ⌘E slid the hidden sidebar out and the Site Control Center opens from it once it is there (#995).
     private var siteControlsComing = false
 
+    /// ⌃Space slid the hidden sidebar out and the pointer hasn't been over it since (#1094).
+    private var floatingRevealedByKey = false
+
     private func openExtensions(_ press: ExtensionPicker.Press, isPickerKey: @escaping (NSEvent) -> Bool) {
         switch press {
         case .step: siteControlCenter.step()
@@ -5649,12 +5656,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func toggleStayOnTop() { window?.level = staysOnTop ? .normal : .floating }
 
     /// Arc's Reveal Tab in Sidebar / Reveal Current Tab (⌃Space): the sidebar comes out with the
-    /// open tab's folders and pinned section open, and scrolls to it.
+    /// open tab's folders and pinned section open, and scrolls to it. A hidden sidebar slides out over the
+    /// page as at the window's edge, without docking, and stays out until the pointer has been over it, as
+    /// in Arc 1.175 (#1094; it used to dock, and the page reflowed).
     func revealSelectedTab() {
         guard let id = selectedTabID else { return }
         store.revealInSidebar(store.splitContaining(id)?.id ?? id)
         if sidebarUI.libraryPage != nil { closeLibrary() }
-        if !sidebarVisible { toggleSidebar() }
+        if !sidebarVisible {
+            if let floating = floatingSidebar {
+                floatingRevealedByKey = true
+                floating.show(why: "Reveal Current Tab")
+            } else {
+                toggleSidebar()
+            }
+        }
         let ui = sidebarUI, space = focusedSpaceID
         DispatchQueue.main.async { SpaceListView.jumpToSelected(for: ui, space: space) }
     }
