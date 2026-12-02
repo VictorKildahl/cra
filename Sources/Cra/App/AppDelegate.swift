@@ -3263,6 +3263,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // pipPointer=readd|enter|move puts Chromium's tracking area back or sends its window the pointer (#535);
             // pipPinch=<m>,<m>… pinches it, one trackpad magnification per value (#534).
             if let label = dict["pip"] { NSLog("Cra pip %@: %@", label, PictureInPictureChrome.shared.readout()); return }
+            // animations=<label>: every layer in Cra's windows with an animation attached (#1068).
+            if let label = dict["animations"] { CraLog.note("animations \(label): \(RunningAnimations.readout())"); return }
             // docPip=<label>: the Document Picture in Picture windows (Meet's) and whether each is on screen;
             // docPipDrop=left|right|bottom lets the first go half past that edge, as a drag of its top bar does (#702).
             if let label = dict["docPip"] { NSLog("Cra docPip %@: %@", label, DocumentPictureInPictureSpring.shared.readout()); return }

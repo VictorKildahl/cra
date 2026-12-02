@@ -1,0 +1,24 @@
+# An idle Cra window animates nothing, so the window server has nothing to composite again (#1068: an idle,
+# visible window kept WindowServer at about 120 frames a second and 5 W of GPU on the reporter's Mac while Cra's own
+# processes did nothing, the signature of a Core Animation animation that repeats forever). cra://debug?animations
+# lists every layer in Cra's windows with an animation attached, shown or not. Not reproduced here (1 Dec 2026, M2 Max,
+# built-in 120 Hz and a 60 Hz external: about 24 main-thread passes a second, nothing animating), so this pins the
+# baseline: after a page has loaded, and after the next load's pill has swept and faded, nothing is left running.
+# promise: #1068
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=idle
+expect-log loaded 127\.0\.0\.1
+cra://debug?activate=1
+wait 6
+cra://debug?animations=idle
+expect-log animations idle: none$
+# A load that waits on the server: the pill pulses, sweeps, then fades and is gone.
+cra://navigate?url=${PAGE}?delay=2
+wait 1
+cra://debug?animations=loading
+expect-log animations loading: CraWindow/LoadingIndicatorView \[pulse\] shown
+wait 6
+cra://debug?animations=after
+expect-log animations after: none$
