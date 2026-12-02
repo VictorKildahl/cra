@@ -24,4 +24,15 @@ struct FavoritesEmptyCardDropTests {
             }
         }
     }
+
+    /// A folder or a group never becomes a favorite, so dragging one over the name leaves the closed card closed.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1095")) func onlyATabOrASplitBringsTheClosedCardBack() {
+        #expect(FavoritesEmptyCardDrop.comesBack(for: .tab, accepted: true))
+        #expect(FavoritesEmptyCardDrop.comesBack(for: .split, accepted: true))
+        #expect(!FavoritesEmptyCardDrop.comesBack(for: .other, accepted: true),
+                "a folder or a group dragged over the space's name does not bring the closed Favorites card back")
+        for row in [FavoritesEmptyCardDrop.DraggedRow.tab, .split, .other] {
+            #expect(!FavoritesEmptyCardDrop.comesBack(for: row, accepted: false))
+        }
+    }
 }

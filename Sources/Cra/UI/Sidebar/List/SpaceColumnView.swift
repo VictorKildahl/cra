@@ -1125,7 +1125,10 @@ final class FavoritesGridView: NSView {
     /// The space's name has the row `id` dragged over it. Arc brings its closed card back under the pointer then, so
     /// a first favorite has somewhere to go: the strip that stands in for the card lies under the name.
     func dragOverName(_ id: UUID) {
-        if strip.accepts(id) { nameDragged = true }
+        // Only a row the favorites take: a tab, or a split as one tile. A folder or a group leaves the card closed.
+        let item = store.items[store.splitContaining(id)?.id ?? id]
+        let row: FavoritesEmptyCardDrop.DraggedRow = item?.isTab == true ? .tab : item?.isSplit == true ? .split : .other
+        if FavoritesEmptyCardDrop.comesBack(for: row, accepted: strip.accepts(id)) { nameDragged = true }
     }
 
     /// A sidebar row's or a favorite's drag session ended, wherever it was let go: every card it brought back closes

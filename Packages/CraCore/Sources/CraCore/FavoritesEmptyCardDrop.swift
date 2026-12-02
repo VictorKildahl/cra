@@ -9,4 +9,14 @@ public enum FavoritesEmptyCardDrop {
     public static func shows(hasFavorites: Bool, standalone: Bool, closed: Bool, draggedOverName: Bool) -> Bool {
         !hasFavorites && !standalone && (!closed || draggedOverName)
     }
+
+    /// What is dragged over the space's name. The favorites take a tab, and a split as one tile (a pane brings its
+    /// split along); a folder or a group never becomes a favorite.
+    public enum DraggedRow: Sendable { case tab, split, other }
+
+    /// Whether a drag over the space's name brings the closed card back: only a row that the favorites would take. A
+    /// folder or a group dragged to the top of the sidebar raises no card that cannot hold it.
+    public static func comesBack(for row: DraggedRow, accepted: Bool) -> Bool {
+        accepted && row != .other
+    }
 }
