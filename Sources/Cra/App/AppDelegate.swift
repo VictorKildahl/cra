@@ -3892,6 +3892,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("section tabs \(label): pinned=\(names(space.pinnedContainerID)) today=\(names(space.todayContainerID))")
                 return
             }
+            // rowAx=<id>&label=<l>[&action=Expand|Collapse]: "row ax <l>: role=… selected=… expanded=… actions=… label=…" (#1084 #1085).
+            if let r = dict["rowAx"], let id = UUID(uuidString: r) {
+                let label = dict["label"] ?? r
+                CraLog.note("row ax \(label): " + (SpaceListView.debugRowAccessibility(id, action: dict["action"], ui: main.sidebarUI) ?? "no row"))
+                return
+            }
             // rowPoint=<id>: "row point: <x> <y>", where scenario.sh's `click row <id> move` rests the real pointer (#743).
             // rowPoint=open: the focused space's open tab.
             if let r = dict["rowPoint"] {

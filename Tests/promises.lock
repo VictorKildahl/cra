@@ -2339,6 +2339,10 @@
 #1074  Packages/CraCore/Tests/CraCoreTests/CommandBarFillTests.swift::httpsStaysAndHttpGoes  ecef80eea6f6
 #1074  Tests/Scenarios/command-bar-fill-https.scenario  0d8f9bfd5bc7
 #1077  Tests/Scenarios/favorites-grid-closed-windows.scenario  d61f0d96fce6
+#1084  Packages/CraCore/Tests/CraCoreTests/SidebarRowAccessibilityTests.swift::aFolderOffersTheActionThatTurnsIt  fcdf27b9d1c5
+#1084  Tests/Scenarios/sidebar-row-accessibility.scenario  15b996b77a3a
+#1085  Packages/CraCore/Tests/CraCoreTests/SidebarRowAccessibilityTests.swift::theOpenTabsRowIsSelected  46a1299e3e6b
+#1085  Tests/Scenarios/sidebar-row-accessibility.scenario  15b996b77a3a
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aFileWithoutALastFolderSavesAsBefore  e7a59359d0f1
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aRemovedLastFolderFallsBackToTheProfilesFolder  a0810c7bed71
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::theSavePanelOpensWhereTheLastFileWasSaved  687a681a68c5

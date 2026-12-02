@@ -1031,6 +1031,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         titleLabel.textColor = colors.textPrimary
         refreshSubtitle()
         setAccessibilityLabel(m.title)
+        // The open tab's row reads as selected, as Arc's does (#1085).
+        setAccessibilitySelected(SidebarRowAccessibility.selected(openInWindow: m.selected))
         if m.editing != (renameField != nil) { m.editing ? beginRename(m.renameText) : endRename() }
         // The keyboard's ring wins over developer mode's; they differ in tone and dash length.
         let ring: Bool? = m.focusRing ? false : (m.developerMode && m.selected ? true : nil)
@@ -1717,6 +1719,18 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         setAccessibilityRole(.button)
     }
 
+    /// Open or closed, as Arc's folder row reads (#1084), with the action that turns it the other way: Expand on a
+    /// closed folder, Collapse on an open one.
+    private func refreshAccessibilityState(_ m: FolderRowModel) {
+        setAccessibilityExpanded(m.expanded)
+        let action = SidebarRowAccessibility.folderAction(expanded: m.expanded)
+        setAccessibilityCustomActions([NSAccessibilityCustomAction(name: action.rawValue) { [weak self] in
+            guard let self, let id = self.model?.id, let list = self.list else { return false }
+            list.store.setExpanded(id, action.opens)
+            return true
+        }])
+    }
+
     required init?(coder: NSCoder) { fatalError() }
 
     func apply(_ m: FolderRowModel) {
@@ -1732,6 +1746,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         titleLabel.stringValue = m.title
         titleLabel.textColor = colors.textPrimary
         setAccessibilityLabel(m.title)
+        refreshAccessibilityState(m)
         if m.editing != (renameField != nil) { m.editing ? beginRename(m.renameText) : endRename() }
         rebuildAccessory()
         refreshBackground()
