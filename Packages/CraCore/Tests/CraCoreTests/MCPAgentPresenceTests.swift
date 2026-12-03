@@ -135,6 +135,128 @@ struct MCPAgentPresenceTests {
         #expect(look([agents, mail], before: [mail, agents], watched: true) == nil)
     }
 
+    /// A window's pill as the app draws it from `PillTabs`: an agent's step 3 s after the one
+    /// before, and the user going to another tab.
+    struct Pill {
+        var tabs = MCPAgentPresence.PillTabs<String>()
+        var look: MCPAgentPresence.PillLook?
+        var words: String?
+        var front: [UUID]
+        var clock = Date(timeIntervalSinceReferenceDate: 0)
+        let linger: TimeInterval = 10
+
+        init(front: UUID) { self.front = [front] }
+
+        /// The step, then the pill's look and words.
+        mutating func step(_ words: String, by session: UUID, in tab: UUID) -> String {
+            clock += 3
+            if let look = tabs.step(.init(session: session, tab: tab, at: clock, words: words), watched: Set(front), linger: linger) {
+                self.look = look
+                self.words = words
+            }
+            return shows
+        }
+
+        /// The user goes to `tab`, then the pill's look and words.
+        mutating func go(to tab: UUID) -> String {
+            let before = front
+            front = [tab]
+            if look != nil, let follow = tabs.follow(shown: front, before: before, watched: Set(front), at: clock, linger: linger) {
+                look = follow.look
+                if let step = follow.newStep { words = step.words }
+            }
+            return shows
+        }
+
+        var shows: String { "\(look.map { $0 == .full ? "full" : "face" } ?? "none"): \(words ?? "")" }
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    func aStepInATabOutOfSightLeavesThePillWholeOverTheAgentsTabInFront() {
+        let agent = UUID(), inbox = UUID(), search = UUID()
+        var pill = Pill(front: inbox)
+        // The agent works in two tabs by turns while the user reads the first. The whole pill
+        // stays, with the words of the tab in front; it grew and shrank at each turn.
+        #expect(pill.step("Claude Code is clicking “Inbox”", by: agent, in: inbox) == "full: Claude Code is clicking “Inbox”")
+        #expect(pill.step("Claude Code is typing in “Search”", by: agent, in: search) == "full: Claude Code is clicking “Inbox”")
+        #expect(pill.step("Claude Code is clicking “Compose”", by: agent, in: inbox) == "full: Claude Code is clicking “Compose”")
+        #expect(pill.step("Claude Code is pressing Enter", by: agent, in: search) == "full: Claude Code is clicking “Compose”")
+        #expect(pill.step("Claude Code is clicking “Send”", by: agent, in: inbox) == "full: Claude Code is clicking “Send”")
+        #expect(pill.step("Claude Code is scrolling example.com", by: agent, in: search) == "full: Claude Code is clicking “Send”")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    func theAgentsOtherTabInFrontKeepsThePillWholeToo() {
+        let agent = UUID(), inbox = UUID(), search = UUID()
+        var pill = Pill(front: search)
+        // Its first step is out of sight: the face, as before.
+        #expect(pill.step("Claude Code is clicking “Inbox”", by: agent, in: inbox) == "face: Claude Code is clicking “Inbox”")
+        // From its first step in the tab in front, the whole pill with that tab's words.
+        #expect(pill.step("Claude Code is typing in “Search”", by: agent, in: search) == "full: Claude Code is typing in “Search”")
+        #expect(pill.step("Claude Code is clicking “Compose”", by: agent, in: inbox) == "full: Claude Code is typing in “Search”")
+        #expect(pill.step("Claude Code is pressing Enter", by: agent, in: search) == "full: Claude Code is pressing Enter")
+        #expect(pill.step("Claude Code is clicking “Send”", by: agent, in: inbox) == "full: Claude Code is pressing Enter")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    func onATabNoAgentWorksInThePillIsTheFaceAndAnAgentsTabMakesItWhole() {
+        let agent = UUID(), inbox = UUID(), search = UUID(), news = UUID()
+        var pill = Pill(front: news)
+        // Out of sight: the face, its words those of the latest step, as before.
+        #expect(pill.step("Claude Code is clicking “Inbox”", by: agent, in: inbox) == "face: Claude Code is clicking “Inbox”")
+        #expect(pill.step("Claude Code is typing in “Search”", by: agent, in: search) == "face: Claude Code is typing in “Search”")
+        #expect(pill.step("Claude Code is clicking “Compose”", by: agent, in: inbox) == "face: Claude Code is clicking “Compose”")
+        #expect(pill.step("Claude Code is pressing Enter", by: agent, in: search) == "face: Claude Code is pressing Enter")
+        // To the tab of an earlier step: the whole pill at once, with that tab's words, and the
+        // next step elsewhere changes nothing. The face stayed until the agent's next step there.
+        #expect(pill.go(to: inbox) == "full: Claude Code is clicking “Compose”")
+        #expect(pill.step("Claude Code is scrolling example.com", by: agent, in: search) == "full: Claude Code is clicking “Compose”")
+        // Back to a tab no agent works in: the face.
+        #expect(pill.go(to: news) == "face: Claude Code is clicking “Compose”")
+        #expect(pill.step("Claude Code is clicking “Send”", by: agent, in: inbox) == "face: Claude Code is clicking “Send”")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    func withTwoAgentsThePillIsTheAgentsWhoseTabIsInFront() {
+        let claude = UUID(), codex = UUID(), inbox = UUID(), search = UUID(), news = UUID()
+        var pill = Pill(front: inbox)
+        // Two agents in one window, the user on the first one's tab: its whole pill, its words
+        // and its Take Over at every step. The pill grew, shrank and changed its agent at each turn.
+        #expect(pill.step("Claude Code is clicking “Inbox”", by: claude, in: inbox) == "full: Claude Code is clicking “Inbox”")
+        #expect(pill.step("Codex is typing in “Search”", by: codex, in: search) == "full: Claude Code is clicking “Inbox”")
+        #expect(pill.tabs.shown?.session == claude)
+        #expect(pill.step("Claude Code is clicking “Compose”", by: claude, in: inbox) == "full: Claude Code is clicking “Compose”")
+        #expect(pill.step("Codex is pressing Enter", by: codex, in: search) == "full: Claude Code is clicking “Compose”")
+        #expect(pill.tabs.shown?.session == claude)
+        // To the other agent's tab: its whole pill at once, and Take Over stops that agent.
+        #expect(pill.go(to: search) == "full: Codex is pressing Enter")
+        #expect(pill.tabs.shown?.session == codex)
+        #expect(pill.step("Claude Code is clicking “Send”", by: claude, in: inbox) == "full: Codex is pressing Enter")
+        // Neither agent's tab in front: the face of the latest step's agent, as before.
+        #expect(pill.go(to: news) == "face: Codex is pressing Enter")
+        #expect(pill.step("Claude Code is clicking “Inbox”", by: claude, in: inbox) == "face: Claude Code is clicking “Inbox”")
+        #expect(pill.tabs.shown?.session == claude)
+        #expect(pill.step("Codex is typing in “Search”", by: codex, in: search) == "face: Codex is typing in “Search”")
+        #expect(pill.tabs.shown?.session == codex)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    func aTabIsTheAgentsForTheLingerAfterItsLastStepThere() {
+        let agent = UUID(), inbox = UUID(), search = UUID()
+        var pill = Pill(front: inbox)
+        // One step in the tab in front, then only steps in another tab, 3 s apart: the whole pill
+        // until the step in front is older than the linger (10 s here), then the face, once, as
+        // the tab's row loses its face. The pill shrank at the first step in the other tab.
+        #expect(pill.step("Claude Code is clicking “Inbox”", by: agent, in: inbox) == "full: Claude Code is clicking “Inbox”")
+        #expect(pill.step("Claude Code is typing in “Search”", by: agent, in: search) == "full: Claude Code is clicking “Inbox”")
+        #expect(pill.step("Claude Code is pressing Enter", by: agent, in: search) == "full: Claude Code is clicking “Inbox”")
+        #expect(pill.step("Claude Code is scrolling example.com", by: agent, in: search) == "full: Claude Code is clicking “Inbox”")
+        #expect(pill.step("Claude Code is clicking “Result”", by: agent, in: search) == "face: Claude Code is clicking “Result”")
+        // A switch back to that tab finds no step of the agent there within the linger: the face.
+        #expect(pill.go(to: UUID()) == "face: Claude Code is clicking “Result”")
+        #expect(pill.go(to: inbox) == "face: Claude Code is clicking “Result”")
+    }
+
     @Test func aWatchedPageScrollsOnlyToWhatIsOutOfView() throws {
         let view = CGSize(width: 1000, height: 800)
         // In view: nothing moves.

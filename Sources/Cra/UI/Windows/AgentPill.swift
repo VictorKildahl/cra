@@ -448,13 +448,32 @@ final class AgentPill {
 
     /// The window shows other tabs (MainWindowController.refresh): `wanted` at once, rather than at
     /// the agent's next step, and a pill opened from the face no longer stays open
-    /// (MCPAgentPresence.pillLook(shown:before:tabWatched:)).
-    func follow(_ wanted: MCPAgentPresence.PillLook) {
+    /// (MCPAgentPresence.pillLook(shown:before:tabWatched:)). `step`: another agent's tab, or
+    /// another tab of the same agent, came to the front, so the pill takes its latest step's words,
+    /// and its Take Over and × act on that step's agent (MCPAgentPresence.PillTabs).
+    func follow(_ wanted: MCPAgentPresence.PillLook, step: (text: String, takeOver: () -> Void, close: () -> Void)? = nil) {
         guard isShown, pill.opacity > 0, let window = panel.parent, let frame = page?() else { return }
         opened = false
+        if let step {
+            takeOver = step.takeOver
+            close = step.close
+            if step.text != text {
+                waiting?.cancel()
+                waiting = nil
+                swap(to: step.text, sizes: Self.widths(text: step.text, available: frame.width), scale: window.backingScaleFactor)
+            }
+        }
         guard wanted != look else { return }
         look = wanted
         morph(text: text, available: frame.width, scale: window.backingScaleFactor)
+    }
+
+    /// A step the pill doesn't show, in a tab out of sight while an agent's tab is in front
+    /// (MCPAgentPresence.PillTabs): the pill stays `lingers` after it all the same, as after a step it shows.
+    func stay(lingers: TimeInterval) {
+        guard isShown, pill.opacity > 0 else { return }
+        self.lingers = lingers
+        scheduleHide()
     }
 
     /// For cra://debug?mcpPillLook: the look on screen, nil while the pill isn't up.

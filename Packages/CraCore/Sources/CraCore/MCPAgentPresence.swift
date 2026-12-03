@@ -88,6 +88,72 @@ public enum MCPAgentPresence {
     public static func pillLook(shown: [UUID], before: [UUID], tabWatched: Bool) -> PillLook? {
         Set(shown) == Set(before) ? nil : pillLook(tabWatched: tabWatched, opened: false)
     }
+
+    /// The agents' steps in one window's tabs, and the step its one pill shows: its agent, its
+    /// words and its Take Over. The look follows the tabs in front, not the last step. While a tab
+    /// an agent acts in is in front, the pill is whole with that tab's latest step, and a step in
+    /// a tab out of sight, of the same agent or another, changes nothing over it. Chosen at each
+    /// step alone, the pill of an agent that works in two tabs by turns, or of two agents in one
+    /// window, grew and shrank at each turn, and changed its agent, over the page the user reads.
+    /// The words stay those of the tab in front: they name what the agent clicks there, by the
+    /// page's own words, and the cursor there moves with them. With no agent's tab in front, the
+    /// pill is the face of the latest step, as before. A tab counts as an agent's while its latest
+    /// step is within the linger, as its row's face does. `Words` is what the app shows for a step.
+    public struct PillTabs<Words> {
+        public struct Step {
+            public let session: UUID
+            /// nil for a step with no tab of the window, which is never in front.
+            public let tab: UUID?
+            public let at: Date
+            public let words: Words
+
+            public init(session: UUID, tab: UUID?, at: Date, words: Words) {
+                self.session = session
+                self.tab = tab
+                self.at = at
+                self.words = words
+            }
+        }
+
+        /// The step the pill shows.
+        public private(set) var shown: Step?
+        /// Each tab's latest step within the linger.
+        private var latest: [UUID: Step] = [:]
+
+        public init() {}
+
+        /// A step that shows the pill (a read never does), with `watched` the window's tabs the
+        /// user sees: its look when the pill shows it, with its agent and words, or nil when the
+        /// pill keeps the step it shows, whole over an agent's tab in front.
+        public mutating func step(_ step: Step, watched: Set<UUID>, linger: TimeInterval) -> PillLook? {
+            latest = latest.filter { step.at.timeIntervalSince($0.value.at) < linger }
+            if let tab = step.tab { latest[tab] = step }
+            let inFront = step.tab.map(watched.contains) == true
+            if !inFront, let shown, Self.inFront(shown, watched: watched, at: step.at, linger: linger) { return nil }
+            shown = step
+            return inFront ? .full : .face
+        }
+
+        /// The window shows other tabs (`tabs`) than at the pill's last look (`before`), at `now`:
+        /// the look, and the step the pill shows from now on when that is another one (the latest
+        /// step in an agent's tab now in front, with its words and agent), or nil when the same
+        /// tabs are in front. With no agent's tab in front, the face keeps the step it shows.
+        public mutating func follow(shown tabs: [UUID], before: [UUID], watched: Set<UUID>, at now: Date,
+                                    linger: TimeInterval) -> (look: PillLook, newStep: Step?)? {
+            let kept = shown.map { Self.inFront($0, watched: watched, at: now, linger: linger) } == true
+            let front = kept ? shown : latest.values.filter { Self.inFront($0, watched: watched, at: now, linger: linger) }
+                .max { $0.at < $1.at }
+            guard let look = MCPAgentPresence.pillLook(shown: tabs, before: before, tabWatched: front != nil) else { return nil }
+            guard !kept, let front else { return (look, nil) }
+            shown = front
+            return (look, front)
+        }
+
+        /// The step's tab is in front, and the step is within the linger.
+        static func inFront(_ step: Step, watched: Set<UUID>, at now: Date, linger: TimeInterval) -> Bool {
+            step.tab.map(watched.contains) == true && now.timeIntervalSince(step.at) < linger
+        }
+    }
     /// The longest a watched page takes to scroll smoothly to an agent's target before it jumps
     /// the rest of the way, so a page that never settles can't hold the agent up.
     public static let revealLimit: TimeInterval = 1.2

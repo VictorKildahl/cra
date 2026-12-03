@@ -690,7 +690,8 @@ final class MCPServer {
     /// works in: its face, what it does ("Claude Code is clicking “Sign in”", MCPAgentPresence), and
     /// Take Over (⌘.), which stops it. Each step changes the words; it stays up while the agent works
     /// and goes `linger` after its last action. Reading never shows it. In a tab the user isn't
-    /// looking at it is only the agent's face (MCPAgentPresence.pillLook, discussion #579).
+    /// looking at it is only the agent's face (MCPAgentPresence.pillLook, discussion #579). While a tab
+    /// an agent acts in is in front, steps in tabs out of sight change nothing in it (MCPAgentPresence.PillTabs).
     @ObservationIgnored private var pillShown: [UUID: UUID] = [:]
     /// Sessions whose pill the user put away with its ×: it stays away until the session ends, and
     /// ⌘. still takes over in the window the agent acts in (each window's session, until when).
@@ -713,7 +714,8 @@ final class MCPServer {
         let url = id.flatMap { agentTabs[$0]?.browser.currentURL ?? app.runtime(for: $0)?.browser.currentURL ?? app.store.mcpTab($0)?.tab?.url }
         let target = id.flatMap { tab in (arguments["ref"] as? String).flatMap { pages[tab]?.name(of: $0) } }
         let text = MCPAgentPresence.activity(agent: agent, tool: tool, arguments: arguments, target: target, site: url.flatMap(MCPAgentPresence.site))
-        // Another agent acting in the window takes the pill at once, so Take Over stops the one it names.
+        // Another agent acting in a tab in front, or anywhere in the window while no agent's tab is in front, takes the
+        // pill at once, so Take Over stops the one it names (MainWindowController.showAgentPill).
         if pillShown[window.windowID] != session || lastPillText[window.windowID] != text { CraLog.note("mcp pill: \(text)") }
         lastPillSession = session
         if closedPills.contains(session) {
@@ -722,9 +724,8 @@ final class MCPServer {
         }
         pillShown[window.windowID] = session
         lastPillText[window.windowID] = text
-        let watched = id.map { window.agentTabIsWatched($0) } ?? false
         let windowID = window.windowID
-        window.showAgentPill(text, tab: id, tabWatched: watched, lingers: linger.seconds,
+        window.showAgentPill(text, tab: id, session: session, lingers: linger.seconds,
                              takeOver: { [weak self] in self?.stopFromPill(session: session) },
                              close: { [weak self] in self?.closePill(session: session, in: windowID) })
     }
