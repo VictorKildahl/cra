@@ -3379,11 +3379,65 @@ final class FavoriteOrderTests: BrowserTestCase {
         XCTAssertTrue(saved.contains("fav2.invalid"))
         // Closed and opened again, the drawer still leaves it out.
         app.otherElements["search-dismiss"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["bar-search"].waitForExistence(timeout: 5))
-        sleep(1)
+        waitUntilHittable(app.buttons["bar-search"])
         app.buttons["bar-search"].tap()
         XCTAssertTrue(row(0).staticTexts["Fav 2"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Fav 1"].exists)
+    }
+
+    /// A pinned site swiped open closes as another is dragged to a new place: its row takes the other site as the
+    /// rows make room, and kept open it showed Remove on a site never swiped, a tap from unpinning it.
+    func testAFavoriteSwipedOpenClosesWhenAnotherIsDragged() throws {
+        let data = try favoritesDir(count: 3)
+        defer { try? FileManager.default.removeItem(at: data) }
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("First"), "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        XCTAssertTrue(row(2).staticTexts["Fav 3"].waitForExistence(timeout: 5))
+        let delete = app.buttons["favorite-delete"]
+        row(0).swipeLeft()
+        XCTAssertTrue(delete.waitForExistence(timeout: 3), "Fav 1 swiped open")
+        row(2).press(forDuration: 0.8, thenDragTo: row(0), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(row(0).staticTexts["Fav 3"].waitForExistence(timeout: 3), "Fav 3 dragged to the top")
+        XCTAssertTrue(delete.waitForNonExistence(timeout: 3), "no Remove left open on the row Fav 3 moved into")
+    }
+
+    /// A pinned site swiped open while another is open takes Remove over from it: the other closes as this one opens,
+    /// and a swipe let go short leaves the other open.
+    func testSwipingAnotherFavoriteOpenClosesTheFirst() throws {
+        let data = try favoritesDir(count: 3)
+        defer { try? FileManager.default.removeItem(at: data) }
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("First"), "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        XCTAssertTrue(row(1).staticTexts["Fav 2"].waitForExistence(timeout: 5))
+        let delete = app.buttons["favorite-delete"]
+        row(0).swipeLeft()
+        waitUntilHittable(delete)
+        XCTAssertEqual(delete.frame.midY, row(0).frame.midY, accuracy: 1, "Remove on Fav 1")
+        // Let go a quarter of the way: Fav 2 springs back and Fav 1 opens again.
+        let start = row(1).coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -22, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        waitUntilHittable(delete)
+        XCTAssertEqual(app.buttons.matching(identifier: "favorite-delete").count, 1)
+        XCTAssertEqual(delete.frame.midY, row(0).frame.midY, accuracy: 1, "still on Fav 1")
+        row(1).swipeLeft()
+        waitUntilHittable(delete)
+        XCTAssertEqual(app.buttons.matching(identifier: "favorite-delete").count, 1, "Fav 1 closed")
+        XCTAssertEqual(delete.frame.midY, row(1).frame.midY, accuracy: 1, "Remove on Fav 2")
+    }
+
+    /// A data folder whose favorites are `count` sites, Fav 1 to Fav `count`.
+    private func favoritesDir(count: Int) throws -> URL {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        let sites = (1...count).map { ["url": "https://fav\($0).invalid/", "title": "Fav \($0)"] }
+        try JSONSerialization.data(withJSONObject: ["sites": sites]).write(to: data.appendingPathComponent("favorites.json"))
+        return data
     }
 
     /// Every pinned site shows under the empty search field, not only the four in view: the list scrolls to the

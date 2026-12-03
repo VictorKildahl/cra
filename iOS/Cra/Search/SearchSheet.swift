@@ -126,6 +126,8 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
     /// A favorite being dragged to a new place (TapSmart: favorites can be dragged to reorder):
     /// its picture follows the finger while the rows make room.
     private var dragged: (picture: UIView, from: Int, at: Int, grab: CGFloat)?
+    /// The row that was swiped open as another is being swiped, closing under that one's finger.
+    private weak var yieldingRow: SuggestionRowView?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -276,7 +278,19 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
             row.onPick = { [weak self] in self?.pick(index) }
             row.onBrowseForMe = { [weak self] in self?.browse(index) }
             row.onDelete = { [weak self] in self?.unpin(index) }
-            row.onSwipeOpen = { [weak self, weak row] in self?.rowViews.forEach { if $0 !== row { $0.closeSwipe() } } }
+            // A row swiped while another is open takes Remove over from it under the finger: the other closes as
+            // this one opens, and opens again if this one is let go short.
+            row.onSwipeBegan = { [weak self, weak row] in
+                self?.yieldingRow = self?.rowViews.first { $0 !== row && $0.isSwipeOpen }
+            }
+            row.onSwipeMoved = { [weak self] offset in
+                self?.yieldingRow?.followSwipe(MobileSwipe.FavoriteRow.yieldingOffset(to: offset))
+            }
+            row.onSwipeEnded = { [weak self, weak row] opens in
+                guard let self else { return }
+                if opens { rowViews.forEach { if $0 !== row { $0.closeSwipe() } } } else { yieldingRow?.openSwipe() }
+                yieldingRow = nil
+            }
             row.showsBrowseForMe = offersBrowseForMe
             row.frame = CGRect(x: 0, y: CGFloat(index) * MobileSearchSheet.rowHeight, width: bounds.width, height: MobileSearchSheet.rowHeight)
             rowViews.append(row)
@@ -374,7 +388,11 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         case .began:
             guard showsFavorites, count > 1, y < CGFloat(count) * MobileSearchSheet.rowHeight else { return }
             let row = rowViews[slot]
-            guard let picture = row.snapshotView(afterScreenUpdates: false) else { return }
+            // Rows take other favorites as they make room: one left swiped open would show Remove on a site never
+            // swiped. The lifted row closes before its picture is taken, the others as they move.
+            let liftedWasOpen = row.isSwipeOpen
+            rowViews.forEach { $0.closeSwipe(animated: $0 !== row) }
+            guard let picture = row.snapshotView(afterScreenUpdates: liftedWasOpen) else { return }
             picture.frame = row.frame
             picture.layer.shadowColor = UIColor.black.cgColor
             picture.layer.shadowOpacity = 0.18
@@ -1063,16 +1081,18 @@ final class SuggestionRowView: UIControl {
     private let chip = UIButton(type: .custom)
     var chipFrame: CGRect { content.convert(chip.frame, to: self) }
     var onDelete: (() -> Void)?
-    /// The row was swiped open: the sheet closes any other.
-    var onSwipeOpen: (() -> Void)?
+    /// The row's swipe as it starts, moves (how far it is slid) and ends (whether it settles open): the sheet has
+    /// a row that was open close under the same finger.
+    var onSwipeBegan: (() -> Void)?
+    var onSwipeMoved: ((CGFloat) -> Void)?
+    var onSwipeEnded: ((Bool) -> Void)?
     /// A favorite: swiped left, its row shows a red Remove, as iOS lists do.
     var swipeDeletes = false { didSet { if !swipeDeletes { closeSwipe(animated: false) } } }
     private let deleteButton = UIButton(type: .custom)
     private lazy var swipe = UIPanGestureRecognizer(target: self, action: #selector(swiped(_:)))
-    /// How far the contents are slid left: 0 closed, `deleteWidth` open.
+    /// How far the contents are slid left: 0 closed, `MobileSwipe.FavoriteRow.removeWidth` open.
     private var swipeOffset: CGFloat = 0 { didSet { layoutSwipe() } }
     private var swipeStart: CGFloat = 0
-    static let deleteWidth: CGFloat = 88
     var isSwipeOpen: Bool { swipeOffset > 0 }
     private let pin = UIImageView(image: UIImage(systemName: "pin.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .regular)))
     /// Shows a site's icon (20 pt) in place of a search glyph.
@@ -1220,36 +1240,37 @@ final class SuggestionRowView: UIControl {
         content.center = CGPoint(x: bounds.midX - swipeOffset, y: bounds.midY)
         deleteButton.isHidden = swipeOffset <= 0
         deleteButton.frame = CGRect(x: bounds.width - swipeOffset, y: 0, width: swipeOffset, height: bounds.height)
-        deleteButton.accessibilityElementsHidden = swipeOffset < Self.deleteWidth / 2
+        deleteButton.accessibilityElementsHidden = swipeOffset < MobileSwipe.FavoriteRow.removeWidth / 2
     }
 
-    func closeSwipe(animated: Bool = true) {
-        guard swipeOffset != 0 else { return }
-        guard animated else { swipeOffset = 0; return }
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-                       options: [.allowUserInteraction, .beginFromCurrentState]) { self.swipeOffset = 0 }
-    }
+    func closeSwipe(animated: Bool = true) { settleSwipe(at: 0, animated: animated) }
 
-    private func openSwipe() {
-        onSwipeOpen?()
+    func openSwipe() { settleSwipe(at: MobileSwipe.FavoriteRow.removeWidth, animated: true) }
+
+    /// Slid as far as another row's swipe leaves it, under that row's finger.
+    func followSwipe(_ offset: CGFloat) { swipeOffset = offset }
+
+    private func settleSwipe(at offset: CGFloat, animated: Bool) {
+        guard swipeOffset != offset else { return }
+        guard animated else { swipeOffset = offset; return }
         UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-                       options: [.allowUserInteraction, .beginFromCurrentState]) { self.swipeOffset = Self.deleteWidth }
+                       options: [.allowUserInteraction, .beginFromCurrentState]) { self.swipeOffset = offset }
     }
 
     @objc private func swiped(_ pan: UIPanGestureRecognizer) {
-        let x = pan.translation(in: self).x
         switch pan.state {
         case .began:
             swipeStart = swipeOffset
             isHighlighted = false
+            onSwipeBegan?()
         case .changed:
-            // With the finger past the button's width, on a rubber band.
-            let wanted = swipeStart - x
-            swipeOffset = wanted <= Self.deleteWidth ? max(0, wanted) : Self.deleteWidth + (wanted - Self.deleteWidth) * 0.3
+            swipeOffset = MobileSwipe.FavoriteRow.offset(start: swipeStart, translation: pan.translation(in: self).x)
+            onSwipeMoved?(swipeOffset)
         case .ended, .cancelled:
-            let velocity = pan.velocity(in: self).x
-            let opens = pan.state == .ended && (velocity < -300 || (velocity <= 300 && swipeOffset > Self.deleteWidth / 2))
+            let opens = MobileSwipe.FavoriteRow.opens(offset: swipeOffset, velocity: pan.velocity(in: self).x,
+                                                      cancelled: pan.state == .cancelled)
             if opens { openSwipe() } else { closeSwipe() }
+            onSwipeEnded?(opens)
         default: break
         }
     }
@@ -1266,8 +1287,6 @@ final class SuggestionRowView: UIControl {
     /// Only a favorite's row, and only a sideways drag: leftwards to open, either way once open.
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard gesture === swipe else { return super.gestureRecognizerShouldBegin(gesture) }
-        guard swipeDeletes else { return false }
-        let velocity = swipe.velocity(in: self)
-        return abs(velocity.x) > abs(velocity.y) * 1.5 && (velocity.x < 0 || isSwipeOpen)
+        return swipeDeletes && MobileSwipe.FavoriteRow.starts(velocity: swipe.velocity(in: self), isOpen: isSwipeOpen)
     }
 }
