@@ -1104,7 +1104,7 @@
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::laterLinksGoAfterTheOnesTheSourceOpenedBefore  7589c3bf1124
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::outsideTodayThereIsNoSlot  a0bd1c2da8e9
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::theSettingIsOffByDefault  e20d26a93b83
-#532   Tests/BrowserManagerLifecycleTests.swift::backgroundTabsBelowCurrentCase  178f219ac0cd
+#532   Tests/BrowserManagerLifecycleTests.swift::backgroundTabsBelowCurrentCase  83ed42a1c9bd
 #532   Tests/Scenarios/background-tabs-below-current.scenario  870f24656b87
 #533   Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::covered  5dce52db57cb
 #533   Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::pageHostWindowInFrontIsTheWindowsOwn  28fe34a47445
@@ -2169,7 +2169,7 @@
 #944   Tests/Scenarios/peek-leave-site.scenario  9fbedc33a5bf
 #944   Tests/Scenarios/peek-reopen-from-pointer.scenario  4c3296d6386d
 #944   Tests/Scenarios/peek-swipe-dismiss.scenario  bec41a7ac77f
-#944   Tests/Scenarios/quit-leave-site.scenario  323bc496a28d
+#944   Tests/Scenarios/quit-leave-site.scenario  270d551dd20e
 #944   Tests/Scenarios/rename-selection.scenario  407e8d16962f
 #944   Tests/Scenarios/space-icons-ionicons.scenario  671d1df14535
 #944   Tests/Scenarios/tab-leave-site.scenario  7eceed50cac2
@@ -2239,6 +2239,8 @@
 #998   Packages/CraCore/Tests/CraCoreTests/ExtensionInstallAskTests.swift::withPermissionsItListsThemUnderItCan  b28923afe777
 #998   Tests/DialogTests.swift::checkExtensionInstallSheet  a5ae32f84155
 #998   Tests/Scenarios/extension-install-dialog-drawn.scenario  9d2a1291732d
+#998   Tests/Scenarios/extension-install-engine-prompt-escape-close.scenario  2bd1c05d49eb
+#998   Tests/Scenarios/extension-install-engine-prompt.scenario  a584a434995f
 #999   Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aPinnedTabOrFavoritesSecondLinkGathersTheFirst  0032e171ef43
 #999   Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aPinnedTabsNextLinksJoinItsGroup  31db1c54eb14
 #999   Tests/Scenarios/link-group-command-click.scenario  d79a1e4a9bea
@@ -2369,6 +2371,7 @@
 #1074  Packages/CraCore/Tests/CraCoreTests/CommandBarFillTests.swift::httpsStaysAndHttpGoes  ecef80eea6f6
 #1074  Tests/Scenarios/command-bar-fill-https.scenario  0d8f9bfd5bc7
 #1077  Tests/Scenarios/favorites-grid-closed-windows.scenario  d61f0d96fce6
+#1080  Tests/Scenarios/expanded-folder-preview.scenario  f2b9d468bb64
 #1081  Tests/Scenarios/floating-sidebar-behind-stays-behind.scenario  cb651e2a9683
 #1082  Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::nextSpaceOnTheLastSpaceWrapsToTheFirst  faeb79227308
 #1082  Tests/Scenarios/next-space-wraps.scenario  cec070ade4d9
@@ -2389,6 +2392,7 @@
 #1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::theTabsNameFindsItsRows  6f0db2df860c
 #1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::titlesRankAboveSectionsAboveDetails  b49b52eb367f
 #1089  Tests/Scenarios/settings-search.scenario  cf742bcde67c
+#1090  Tests/Scenarios/quit-leave-site-stay-engine.scenario  3f8b8615c4d8
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aFileWithoutALastFolderSavesAsBefore  e7a59359d0f1
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aRemovedLastFolderFallsBackToTheProfilesFolder  a0810c7bed71
 #1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::theSavePanelOpensWhereTheLastFileWasSaved  687a681a68c5
@@ -2412,6 +2416,8 @@
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::controlJMovesDownAndControlKMovesUp  02df47533b68
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::otherKeysAndModifiersAreLeftToTheField  53bbf6a41904
 #1102  Tests/Scenarios/command-bar-ctrl-j-k.scenario  187d79b061dd
+#1106  Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aForegroundPopupTabGoesBelowItsSource  88076a1bc85e
+#1106  Tests/Scenarios/popup-tab-below-source.scenario  5a6a40b31c9d
 #1107  Tests/FloatingSidebarTests.swift::windowButtonGroup  5e6daf09d8e2
 #1111  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::aPaneInFullScreenTakesTheWholeArea  d573af066b40
 #1111  Tests/Scenarios/split-page-fullscreen.scenario  6f1fc968de88
@@ -2427,6 +2433,11 @@
 #1119  Tests/Scenarios/tooltip-long-title.scenario  2a86a0224e30
 #1122  Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::overlaysFromTheDocksLayerUpCoverNothing  f903fa5cd999
 #1122  Tests/Scenarios/find-video-no-pip.scenario  ad21257f92f1
+#1124  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::aClickFromAPeekOpensTheRowFirstTime  67a9fbb59dd1
+#1124  Tests/Scenarios/peek-sidebar-click.scenario  2e3d62acb7ef
+#1126  Packages/CraCore/Tests/CraCoreTests/WindowCoverageRecheckTests.swift::aHiddenAppLeavesNothing  0eb861dfd483
+#1126  Tests/Scenarios/pip-app-hidden.scenario  450ec71c0ef0
+#1129  Tests/StoreTests.swift::restoredWithoutSelectingOutlivesTheNextArchivePass  726bd8cafc0f
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

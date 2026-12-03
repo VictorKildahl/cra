@@ -1,0 +1,80 @@
+# Library ▸ Archived Tabs ▸ Restore, as in Arc 1.176: the tab goes back to the top of Today in its own space, the
+# Library stays open and the window stays on the tab it showed; Arc's toast says where the tab went ("Tab restored
+# to Work. Click to view."), and a click on it leaves the Library and shows the tab in its space, the toast going
+# with it. Before, Restore closed the Library and switched to the tab. TabRestoredToast (CraCore) decides the words; where the tab goes is
+# StoreTests.reopenClosedTabWhereItWas. Beside the Library the page runs past the window's right edge, and the toast stays
+# inside the window, as Arc's does (ToastPlacement). From a Blank Window, the click shows the tab in a normal window.
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=home
+expect-log n=home HTTP
+cra://open?url=${PAGE}?n=work&space=A0000000-0000-0000-0000-000000000002
+expect-log n=work HTTP
+wait 1
+
+# A tab in Work archived with ⌘W, then back to Home's tab.
+cra://debug?selectTab=n=work
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?selectTab=n=home
+wait 1
+cra://debug?selectedTab=before
+expect-log selected tab before: \S+n=home$
+
+# Restore on its row in the Library: the Library stays, Home's tab stays in front, and the toast names Work.
+cra://action/showArchive
+wait 1
+cra://debug?libraryShown=open
+expect-log library shown open: archive$
+cra://debug?libraryRestore=n=work
+expect-log library restore n=work: pressed$
+wait 1
+cra://debug?libraryShown=restored
+expect-log library shown restored: archive$
+cra://debug?selectedTab=restored
+expect-log selected tab restored: \S+n=home$
+cra://debug?toastShown=restored
+expect-log toast shown restored: yes 'Tab restored to Work\. Click to view\.'$
+cra://debug?toastFrame=restored
+expect-log toast frame restored: inside the window,
+
+# A click on the toast leaves the Library and shows the tab in Work, and the toast goes with it.
+cra://debug?clickToast=1
+expect-log restored tab toast clicked: \S+n=work$
+wait 1
+cra://debug?libraryShown=clicked
+expect-log library shown clicked: closed$
+cra://debug?selectedTab=clicked
+expect-log selected tab clicked: \S+n=work$
+cra://debug?toastShown=clicked
+expect-log toast shown clicked: no$
+
+# In a Blank Window, which shows only its own tabs: the toast's click shows the tab in a normal window, as Restore did.
+cra://open?url=${PAGE}?n=later&space=A0000000-0000-0000-0000-000000000002
+expect-log n=later HTTP
+wait 1
+cra://debug?selectTab=n=later
+wait 1
+cra://action/closeTab
+wait 1
+cra://action/newBlankWindow
+wait 2
+cra://action/showArchive
+wait 1
+cra://debug?libraryRestore=n=later
+expect-log library restore n=later: pressed$
+wait 1
+cra://debug?toastShown=blank
+expect-log toast shown blank: yes 'Tab restored to Work\. Click to view\.'$
+cra://debug?clickToast=1
+expect-log restored tab toast clicked: \S+n=later$
+wait 2
+cra://debug?browserWindows=blank-clicked
+expect-log Cra browser windows blank-clicked: kind=normal .*open=\S*n=later page=1
+cra://debug?checkStore=1
+reject-log fault:

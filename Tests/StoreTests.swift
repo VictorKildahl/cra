@@ -72,6 +72,7 @@ enum StoreTests {
         chromiumManifestV2Import()
         zenFaviconSize()
         autoArchive()
+        restoredWithoutSelectingOutlivesTheNextArchivePass()
         autoArchiveCounts()
         longAutoArchive()
         profileAutoArchive()
@@ -1897,6 +1898,32 @@ enum StoreTests {
         let later = store.createTab(url: "https://example.com/later", select: false)
         clock.advance(by: 48 * 3600)
         expect(!archived(later.id), "with auto-archive off nothing is archived")
+    }
+
+    // promise: #1129
+    /// Library ▸ Archived Tabs' Restore leaves the window on its tab (#1129, Arc 1.176), so the restored tab isn't shown and
+    /// noteShown doesn't stamp it. It came back all the same: the next 30-minute pass must not archive it again for an
+    /// age from before it was archived. Restore that selects it (⇧⌘T, the command bar) stamped it already.
+    @MainActor
+    private static func restoredWithoutSelectingOutlivesTheNextArchivePass() {
+        let clock = ManualScheduler()
+        let composition = AppComposition(clock: clock)
+        let store = composition.store
+        store.settings.autoArchiveEnabled = true
+        store.settings.autoArchive = .twelveHours
+        defer { store.settings.autoArchiveEnabled = false }
+        let idle = store.createTab(url: "https://example.com/idle-restored", select: false)
+        _ = store.createTab(url: "https://example.com/shown-while-restoring", select: true)
+        composition.startPeriodicWork {}
+        clock.advance(by: 12 * 3600 + AppComposition.autoArchiveInterval + 1)
+        guard store.item(idle.id) == nil, store.archive.contains(where: { $0.id == idle.id }) else {
+            return expect(false, "the idle tab is auto-archived first")
+        }
+        guard store.restoreArchived(idle.id, select: false) != nil else { return expect(false, "Restore brings it back") }
+        clock.advance(by: AppComposition.autoArchiveInterval + 1)
+        expect(store.item(idle.id) != nil, "a tab restored without selecting it stays past the next archive pass")
+        clock.advance(by: 12 * 3600 + AppComposition.autoArchiveInterval)
+        expect(store.item(idle.id) == nil, "and is archived again once it has been unused for the whole threshold since")
     }
 
     /// Each pass says how many tabs it sent to the Archive, for Arc's "Auto archived N tabs" toast (X, 25 Nov 2026:

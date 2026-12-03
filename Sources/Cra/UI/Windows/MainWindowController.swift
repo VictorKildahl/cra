@@ -504,10 +504,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.showLibrary = { [weak self] page in self?.showLibrary(page) }
         sidebarActions.closeLibrary = { [weak self] in self?.leaveLibrary() }
         sidebarActions.shareCra = { [weak self] in self?.showShareCra() }
+        // Library ▸ Archived Tabs' Restore (the row and its menu): Arc 1.176 leaves the Library up, and its toast says
+        // where the tab went and shows it when clicked.
         sidebarActions.restoreArchived = { [weak self] id in
-            guard let self else { return }
-            _ = self.store.restoreArchived(id)
-            self.closeLibrary()
+            guard let self, let tab = self.store.restoreArchived(id, select: false) else { return }
+            self.toastRestoredTab(tab.id)
         }
         sidebarActions.resetPinnedTab = { [weak self] id in self?.resetPinnedTab(id) }
         sidebarActions.shareTabInstead = { [weak self] id in self?.shareTabInstead(id) }
@@ -800,6 +801,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Chrome keeps an extension's side panel opened for one tab to that tab: it hides when
         // another tab comes to the front and comes back with its tab.
         sidePanel.followSelectedTab()
+        // An agent's pill over the page: the whole pill only over the agent's tab, from the moment it is in front.
+        followAgentPill()
         shell.layoutContentChildren()
         // After browsers.show: the bar finds on the page now in front (showFindBar does). Typing stays with the page.
         if findReturns { showFindBar(focus: false) }
@@ -3761,8 +3764,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// Arc's Esc leaves the Library on every page, as its back arrow does (LibraryEscape): an Esc that reached this
     /// window with nothing in it using it (CraWindow.cancelOperation). The Library's own views hear it first
-    /// (LibraryView.cancelOperation, its search field); with the page holding the keys, the page keeps Esc (Arc not
-    /// tried there). `from` says which way, for cra.log.
+    /// (LibraryView.cancelOperation, its search field); with the page holding the keys, the page keeps Esc and the
+    /// Library stays, as in Arc. `from` says which way, for cra.log.
     func escapeLeavesLibrary(_ event: NSEvent?, from: String) -> Bool {
         guard let event, event.type == .keyDown,
               LibraryEscape.leaves(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue, isRepeat: event.isARepeat,
@@ -6172,6 +6175,31 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
     }
 
+    /// Arc's "Tab restored to <space>. Click to view." (TabRestoredToast): a click leaves the Library and shows the
+    /// tab in its space, while it is still open (scenario library-restore-stays). Arc's toast is gone once the tab
+    /// shows (Arc 1.176, 1 Dec 2026: no toast in the picture of the shown tab; on its own it stays 4.85 s).
+    private func toastRestoredTab(_ id: UUID) {
+        let title = store.spaceID(ofItem: id).flatMap { store.space($0)?.title } ?? ""
+        showToast(TabRestoredToast.text(spaceTitle: title)) { [weak self] in
+            guard let self, let tab = self.store.item(id), tab.isTab else {
+                CraLog.note("restored tab toast clicked: nothing to open")
+                return
+            }
+            CraLog.note("restored tab toast clicked: \(tab.tab?.url ?? "")")
+            self.toast.dismiss()
+            self.closeLibrary()
+            // A Blank Window shows only its own tabs (SidebarStore.selectTab refuses a space's there): the tab shows in a
+            // normal window, as Restore showed it before.
+            guard self.isStandalone, let space = self.store.spaceID(ofItem: id) else {
+                self.store.selectTab(id, window: self.windowID)
+                return
+            }
+            let normal = self.app.useNormalWindow(forSpace: space)
+            self.store.selectTab(id, window: normal.windowID)
+            normal.showWindow(nil)
+        }
+    }
+
     /// The background-tab toasts this window showed, for cra.log (scenario background-tab-toast).
     private var backgroundTabToasts = 0
     /// The tabs the toast up now announced, oldest first: a click opens the newest (BackgroundTabToast.clickOpens).
@@ -6185,6 +6213,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// cra://debug?toastShown=<label>: whether a toast is up in this window.
     var toastIsShown: Bool { toast.isShown }
     var toastText: String { toast.text }
+    /// cra://debug?toastFrame=<label>: the toast's pill on the screen.
+    var toastFrame: NSRect { toast.frame }
 
     /// ⌥Return in the bar: the row opens as a split pane beside the current tab instead of in its
     /// place, an open tab of this space joining the split as it is. False takes it as Return: no
@@ -6278,9 +6308,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// with its × still acts here, stops the agent instead of the page.
     func takeOverFromAgent() -> Bool { agentPill.takeOverIfUp() || MCPServer.shared.takeOverClosedPill(in: windowID) }
 
+    /// The tab the pill's agent acts in, and the tabs in front at the pill's last look (followAgentPill);
+    /// nil until an agent first acts here, so a window no agent used never makes its pill.
+    private var agentPillTab: UUID?
+    private var agentPillShown: [UUID]?
+
     /// `tabWatched`: the agent acts in a tab the user is looking at (the whole pill), else only its face.
-    func showAgentPill(_ text: String, tabWatched: Bool, lingers: TimeInterval, takeOver: @escaping () -> Void, close: @escaping () -> Void) {
+    func showAgentPill(_ text: String, tab: UUID?, tabWatched: Bool, lingers: TimeInterval, takeOver: @escaping () -> Void,
+                       close: @escaping () -> Void) {
         guard let window else { return }
+        agentPillTab = tab
+        agentPillShown = browsers.visibleTabIDs
         agentPill.show(text, tabWatched: tabWatched, lingers: lingers, page: { [weak self] in
             guard let self else { return nil }
             return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
@@ -6293,6 +6331,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         case "close": agentPill.pressClose()
         case "takeover": CraLog.note("mcp pill: ⌘. \(takeOverFromAgent() ? "took over" : "found no agent")")
         default: agentPill.open()
+        }
+    }
+
+    /// The tabs in front changed (refresh): the pill follows the user at once instead of at the
+    /// agent's next step, the whole pill on the agent's tab and its face on any other (discussion #579).
+    private func followAgentPill() {
+        guard let before = agentPillShown, agentPill.isShown,
+              let look = MCPAgentPresence.pillLook(shown: browsers.visibleTabIDs, before: before,
+                                                   tabWatched: agentPillTab.map(agentTabIsWatched) ?? false) else { return }
+        agentPillShown = browsers.visibleTabIDs
+        agentPill.follow(look)
+    }
+
+    /// Tests (cra://debug?mcpPillLook=<label>): the pill's look on screen, "full", "face" or "none".
+    var agentPillLook: String {
+        switch agentPill.shownLook {
+        case .full: "full"
+        case .face: "face"
+        case nil: "none"
         }
     }
 
@@ -6772,8 +6829,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     private func coverageRecheckTick() {
         guard !isTornDown, let window, !window.isKeyWindow, !browsers.windowCovered else { coverageRecheckWork = nil; return }
         let coverage = Self.coverage(of: window)
-        let leaves = WindowCoverage.Recheck.leaves(key: window.isKeyWindow, screenLocked: Self.screenIsLocked, covered: coverage.covered)
-        CraLog.note("window coverage look \(coverageRecheck.attempt): \(leaves ? "out of sight" : "in sight"), \(coverage.summary)")
+        let leaves = WindowCoverage.Recheck.leaves(key: window.isKeyWindow, screenLocked: Self.screenIsLocked, appHidden: NSApp.isHidden,
+                                                   covered: coverage.covered)
+        CraLog.note("window coverage look \(coverageRecheck.attempt): \(leaves ? "out of sight" : NSApp.isHidden ? "Cra hidden" : "in sight"), \(coverage.summary)")
         guard leaves else { return scheduleCoverageRecheck() }
         coverageRecheckWork = nil
         // Off screen (another desktop, Mission Control): the off-screen wait decides, as for any other change (#698).
@@ -6787,11 +6845,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Picture, checked when it resigns key and when what covers it changes; the video comes home
     /// when the window is key again (windowDidBecomeKey). Arc 1.171, 2 Nov 2026: hiding an Arc that
     /// had not been active opened nothing; losing focus with its window on another desktop did.
-    /// A locked screen covers every window and leaves nothing. macOS 27.2.1 called a window on a second
-    /// display not visible when another app became active on the first, with nothing in front of it
+    /// A locked screen covers every window and leaves nothing, and so does hiding Cra (#1126). macOS 27.2.1 called a
+    /// window on a second display not visible when another app became active on the first, with nothing in front of it
     /// (#533): the windows in front decide (WindowCoverage).
     private func leaveIfCovered(settled: Bool = false) {
-        guard let window, !window.isKeyWindow, !window.occlusionState.contains(.visible), !Self.screenIsLocked else { return }
+        guard let window, !window.isKeyWindow, !window.occlusionState.contains(.visible), !Self.screenIsLocked, !NSApp.isHidden else { return }
         let coverage = Self.coverage(of: window)
         guard coverage.covered else {
             // Said in the log: the case the reporter's macOS made (#533), and what the scenarios watch for.
@@ -6904,8 +6962,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// window-covered scenarios (#117, #533), with no other app to drive. A window that can be key takes
     /// key from this one: `other` lies opaque over all of it, `child` does too as its child window (a
     /// part of it: macOS calls the window not visible, the window server shows only its own part),
-    /// `aside` is small and beside it, `late` starts aside and moves over all of it a second later (#1043). `minimise` puts it in the Dock. `off` takes the cover away and
-    /// brings this window back as key.
+    /// `aside` is small and beside it, `late` starts aside and moves over all of it a second later (#1043). `minimise` puts it in the Dock. `hide` hides Cra, as ⌘H does (#1126). `off` takes the cover
+    /// away and brings this window back as key.
     func debugCoverWindow(_ mode: String) {
         guard let window else { return }
         debugCover?.parent?.removeChildWindow(debugCover!)
@@ -6941,7 +6999,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         case "minimise":
             window.miniaturize(nil)
+        case "hide":
+            CraLog.note("cover window: hiding Cra, \(NSApp.isActive ? "active" : "not active"), this window \(window.isKeyWindow ? "key" : "not key")")
+            NSApp.hide(nil)
+            // AppKit hides the app after this returns: said once it has, for the scenario.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { CraLog.note("cover window: Cra \(NSApp.isHidden ? "hidden" : "not hidden")") }
         default:
+            if NSApp.isHidden { NSApp.unhide(nil) }
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
         }

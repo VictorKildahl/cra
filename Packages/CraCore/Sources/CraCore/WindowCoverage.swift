@@ -170,10 +170,13 @@ public enum WindowCoverage {
             return Self.delays[attempt] - (attempt == 0 ? 0 : Self.delays[attempt - 1])
         }
 
-        /// Whether a look decides the window is out of sight: not key, the screen not locked, and the windows in front
-        /// cover all of it, whatever macOS's occlusion state says (it can stay visible on macOS 26).
-        public static func leaves(key: Bool, screenLocked: Bool, covered: Bool) -> Bool {
-            !key && !screenLocked && covered
+        /// Whether a look decides the window is out of sight: not key, the screen not locked, Cra not hidden, and the
+        /// windows in front cover all of it, whatever macOS's occlusion state says (it can stay visible on macOS 26).
+        /// A hidden app's window isn't on screen, but ⌘H isn't leaving the tab: it sent a playing video to Picture in
+        /// Picture (#1126). Arc 1.171 opened nothing when hidden while another app was active (#117); ⌘H on an active
+        /// Arc wasn't measured.
+        public static func leaves(key: Bool, screenLocked: Bool, appHidden: Bool = false, covered: Bool) -> Bool {
+            !key && !screenLocked && !appHidden && covered
         }
     }
 

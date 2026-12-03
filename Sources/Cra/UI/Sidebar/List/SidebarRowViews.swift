@@ -691,10 +691,13 @@ class SidebarRowView: NSView {
     override var mouseDownCanMoveWindow: Bool { false }
     /// Settings ▸ Tabs ▸ "Switch tabs from behind other apps" (#1015): on, the row hears the click that brings Cra
     /// forward however macOS orders the two, so that click opens it every time. Off (Arc's), AppKit keeps it.
+    /// A click while a Peek or another of Cra's windows has the keys is taken either way (#1124).
     /// A press a test posted (`TestGesture.posted`) is taken too: AppKit activates a background copy for it, and kept,
     /// every scenario's click on a row did nothing.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        PageFirstClick.sidebarRowTakesFirstMouse(switchFromBehind: switchesFromBehind) || event.map(TestGesture.posted) == true
+        PageFirstClick.sidebarRowTakesFirstMouse(switchFromBehind: switchesFromBehind,
+                                                 broughtCraForward: PageFirstClickPatch.bringsCraForward(event))
+            || event.map(TestGesture.posted) == true
     }
     var switchesFromBehind: Bool { list?.store.settings.switchTabsFromBehind ?? false }
 
@@ -1738,6 +1741,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         // The same folder opening or closing turns its glyph; a row taking another folder doesn't.
         let toggled = model.map { $0.id == m.id && $0.expanded != m.expanded } ?? false
         model = m
+        if toggled, m.expanded { FolderPreviewController.shared.folderDidExpand(m.id) }
         let emblem: FolderEmblem? = m.live
             ? m.liveIcon.map { FolderEmblem(image: $0, coloring: .template) }
             : m.symbol.map { FolderEmblem(image: $0.image, coloring: .template) }

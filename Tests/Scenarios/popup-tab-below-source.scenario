@@ -1,0 +1,51 @@
+# A page's new tab in front of it (a plain click on a target=_blank link, or window.open from a click, as PeopleSoft's
+# "New Window" does) opens right below the tab it came from, after the tabs that tab opened before, as Arc 1.175 puts
+# every tab a page opens (offline Arc, 3 Dec 2026: target=_blank, window.open, ⇧⌘- and ⌘-click lined up below the
+# page in the order opened), with new tabs at the top and "Open background tabs below the current tab" off (#1106: it
+# went to the top of Today, as ⌘T's do). The clicks are trusted page clicks (DevTools'
+# Input.dispatchMouseEvent, a user gesture); on the engine these tabs come from Chromium's new pages
+# (popupHostForURL). The order is CraCore's (LinkTabPlacement.popupSlots).
+# promise: #1106
+budget rss=1200 stalls50=40
+pace 0.5
+home
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=source
+cra://open?url=${PAGE}?n=a
+cra://open?url=${PAGE}?n=b
+expect-log n=b HTTP
+wait 1
+# New tabs at the top: source is third. Show it.
+cra://debug?selectTab=n=source
+wait 1
+cra://debug?todayOrder=start
+expect-log today order start: \S+n=b \| \S+n=a \| \S+n=source$
+
+# A plain click on a target=_blank link: in front, right below source.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=blank',a.target='_blank',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed blank'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed blank"
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":400,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":400,"y":400,"button":"left","clickCount":1}
+expect-log n=blank HTTP
+wait 1
+cra://debug?todayOrder=blank
+expect-log today order blank: \S+n=b \| \S+n=a \| \S+n=source \| \S+n=blank$
+cra://debug?selectedTab=blank
+expect-log selected tab blank: \S+n=blank$
+
+# window.open(url, '', '') from a click in source, as PeopleSoft's "New Window": below source, after the tab it
+# opened before.
+cra://debug?selectTab=n=source
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(b=>(b.onclick=()=>void window.open('${PAGE}?n=opened','',''),b.textContent='new window',b.style.cssText='position:fixed;inset:0;z-index:10;background:lightblue',document.body.append(b),'placed opener'))(document.createElement('button'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed opener"
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":400,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":400,"y":400,"button":"left","clickCount":1}
+expect-log n=opened HTTP
+wait 1
+cra://debug?todayOrder=opened
+expect-log today order opened: \S+n=b \| \S+n=a \| \S+n=source \| \S+n=blank \| \S+n=opened$
+cra://debug?selectedTab=opened
+expect-log selected tab opened: \S+n=opened$
+reject-log fault:
