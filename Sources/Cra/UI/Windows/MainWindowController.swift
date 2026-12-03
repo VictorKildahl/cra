@@ -7213,8 +7213,13 @@ final class CraWindow: NSWindow {
         return unsafeBitCast(method_getImplementation(real), to: Answer.self)(self, Self.activeLook)
     }
 
-    /// What macOS 26's glass buttons ask the window before drawing in colour (cra://debug?windowButtons).
+    /// Whether the window's traffic lights draw in colour (cra://debug?windowButtons): what macOS 26's glass buttons ask
+    /// the window, and on macOS 14 and 15 the per-button hook those buttons read, while the window itself still
+    /// answers AppKit's inactive look there.
     static func buttonsDrawActive(_ window: NSWindow) -> Bool {
+        guard #available(macOS 26, *) else {
+            return (window as? CraWindow)?.hasActiveAppearance(forStandardWindowButton: 0) ?? false
+        }
         guard window.responds(to: activeLook), let imp = window.method(for: activeLook) else { return false }
         return unsafeBitCast(imp, to: Answer.self)(window, activeLook)
     }
