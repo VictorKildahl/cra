@@ -7192,13 +7192,26 @@ final class CraWindow: NSWindow {
     override var canBecomeMain: Bool { !Self.stayBehindWhileComingForward && super.canBecomeMain }
 
     /// AppKit's private per-button hook: the window buttons keep their colours
-    /// while the window or the app is inactive. Nothing else about the window's
+    /// while the window or the app is inactive (macOS 14 and 15). Nothing else about the window's
     /// inactive look changes.
     @objc(_hasActiveAppearanceForStandardWindowButton:)
     func hasActiveAppearance(forStandardWindowButton type: UInt) -> Bool { true }
 
     private static let activeLook = NSSelectorFromString("_hasActiveAppearanceIgnoringKeyFocus")
     private typealias Answer = @convention(c) (AnyObject, Selector) -> Bool
+
+    /// Set while ActiveAppearanceProbe reads AppKit's own answer, which the sidebar's inactive look follows (#156).
+    static var answeringProbe = false
+
+    /// macOS 26's glass buttons ignore the per-button hook and draw grey unless the window has its active
+    /// appearance (#1107), so there the window answers yes to everything but the probe. Cra's own materials
+    /// take their state from the probe, not from this. macOS 14 and 15 keep AppKit's answer.
+    @objc(_hasActiveAppearanceIgnoringKeyFocus)
+    func hasActiveAppearanceIgnoringKeyFocus() -> Bool {
+        if #available(macOS 26, *), !Self.answeringProbe { return true }
+        guard let real = class_getInstanceMethod(NSWindow.self, Self.activeLook) else { return false }
+        return unsafeBitCast(method_getImplementation(real), to: Answer.self)(self, Self.activeLook)
+    }
 
     /// What macOS 26's glass buttons ask the window before drawing in colour (cra://debug?windowButtons).
     static func buttonsDrawActive(_ window: NSWindow) -> Bool {
