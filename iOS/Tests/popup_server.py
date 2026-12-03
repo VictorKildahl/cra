@@ -161,6 +161,12 @@ function createPasskey() {
             self.page('<link rel="apple-touch-icon" sizes="180x180" href="/icon-shapes/touch.png">'
                       '<link rel="icon" sizes="32x32" href="/icon-shapes/triangle.png">'
                       '<title>Icon Shapes</title><h1>Icon Shapes</h1>')
+        elif url.path == '/private-traces':
+            # All a site can leave behind, for IncognitoTests.testAnIncognitoTabWritesNothingToDisk: an icon, a cookie
+            # kept a day, and local storage.
+            self.page('<link rel="icon" sizes="32x32" href="/icon-shapes/triangle.png"><title>Private Traces</title>'
+                      '<h1>Private Traces</h1><script>localStorage.setItem("trace", location.host)</script>',
+                      cookie='privateTrace=1; Path=/; Max-Age=86400')
         elif url.path == '/icon-shapes/touch.png':
             self.image(square_png(180, (20, 80, 230)))
         elif url.path == '/icon-shapes/triangle.png':
