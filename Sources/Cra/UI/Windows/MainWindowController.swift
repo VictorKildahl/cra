@@ -1178,6 +1178,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     private func syncSidebarUI() {
         let loaded = Set(app.mainWindows.flatMap { $0.browsers.runtimes.keys })
         if loaded != sidebarUI.loadedTabIDs { sidebarUI.loadedTabIDs = loaded }
+        let awake = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { !$0.value.discarded }.keys })
+        if awake != sidebarUI.awakeTabIDs { sidebarUI.awakeTabIDs = awake }
         let capturing = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.browser.isCapturingMedia }.keys })
         if capturing != sidebarUI.capturingTabIDs { sidebarUI.capturingTabIDs = capturing }
         syncTabSharing()
@@ -2519,6 +2521,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             self?.window?.contentView?.layoutSubtreeIfNeeded()
             done("row controls \(label): \(row.debugTrailing)")
         }
+    }
+
+    /// `cra://debug?fadedRows=<label>`: each shown tab row by its tab's address, with 1 where its icon and title are drawn
+    /// faded ("Fade pinned tabs that aren’t loaded", UnloadedTabFade), sorted.
+    func fadedRowsReadout(_ label: String) -> String {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        let rows = (window?.contentView.map { Self.views(TabRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let shown = rows.compactMap { row -> String? in
+            guard let id = row.model?.id, let url = store.item(id)?.tab?.url else { return nil }
+            return "\(url) \(row.drawsFaded ? 1 : 0)"
+        }.sorted().joined(separator: " | ")
+        return "faded rows \(label): \(shown)"
     }
 
     func tabSharingReadout(_ label: String, hover: String?, press: Bool, done: @escaping (String) -> Void) {

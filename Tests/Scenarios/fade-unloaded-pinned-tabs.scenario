@@ -1,0 +1,43 @@
+# Settings ▸ General ▸ "Fade pinned tabs that aren’t loaded" (Cra's own, not in Arc, off by default; asked on X by
+# @chandra_7852 and others, Victor 2 Dec 2026): a pinned tab whose page was put to sleep shows its icon and title faded,
+# the open tab and Today's tabs never do, and turning the switch off draws every row whole again (on, faded again). The decision is
+# UnloadedTabFade (CraCore, UnloadedTabFadeTests); this is the wiring: the windows' live pages, the row, the switch.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "fadeUnloadedPinnedTabs": true}
+
+cra://open?url=${PAGE}?n=pin
+expect-log n=pin HTTP
+cra://action/pinTab
+wait 1
+cra://open?url=${PAGE}?n=today
+expect-log n=today HTTP
+wait 1
+
+# Loaded and in the background: drawn whole.
+cra://debug?fadedRows=awake
+expect-log faded rows awake: \S+n=pin 0 \| \S+n=today 0$
+
+# Put to sleep (one tab-sleeping pass with a one-second threshold): the pinned tab fades.
+wait 2
+cra://debug?sleepTabs=1
+expect-log tab sleep (unloads|discards)
+wait 2
+cra://debug?fadedRows=slept
+expect-log faded rows slept: \S+n=pin 1 \| \S+n=today 0$
+
+# The switch off: every row whole, as in Arc; on again: faded again.
+cra://debug?fadeUnloadedPinnedTabs=off
+wait 1
+cra://debug?fadedRows=off
+expect-log faded rows off: \S+n=pin 0 \| \S+n=today 0$
+cra://debug?fadeUnloadedPinnedTabs=on
+wait 1
+cra://debug?fadedRows=on
+expect-log faded rows on: \S+n=pin 1 \| \S+n=today 0$
+
+# Opened again: whole at once, while its page loads.
+cra://debug?selectTab=n=pin
+wait 2
+cra://debug?fadedRows=opened
+expect-log faded rows opened: \S+n=pin 0 \| \S+n=today 0$

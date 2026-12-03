@@ -465,7 +465,9 @@ final class SidebarGlyphButton: NSView {
 /// FaviconView for AppKit rows: the cached favicon, one-colour glyphs flipped to suit the fill,
 /// a globe while there is none.
 final class SidebarFaviconView: NSImageView {
-    private var shown: (NSImage?, Bool, Bool)?
+    private var shown: (NSImage?, Bool, Bool, Double)?
+    /// The opacity `show` last drew the icon at (UnloadedTabFade).
+    var shownOpacity: Double { shown?.3 ?? 1 }
 
     init(size: CGFloat = CraMetrics.favicon) {
         super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
@@ -479,9 +481,11 @@ final class SidebarFaviconView: NSImageView {
     override var mouseDownCanMoveWindow: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func show(_ icon: NSImage?, flip: Bool, colors: SidebarColors) {
-        if let s = shown, s.0 === icon, s.1 == flip, s.2 == colors.isDark { return }
-        shown = (icon, flip, colors.isDark)
+    /// `opacity` below 1 draws the icon faded (UnloadedTabFade). It isn't the view's alpha, which a drag over the list sets
+    /// (DropDecor).
+    func show(_ icon: NSImage?, flip: Bool, colors: SidebarColors, opacity: Double = 1) {
+        if let s = shown, s.0 === icon, s.1 == flip, s.2 == colors.isDark, s.3 == opacity { return }
+        shown = (icon, flip, colors.isDark, opacity)
         let size = frame.width
         if let icon {
             imageScaling = .scaleProportionallyUpOrDown
@@ -489,9 +493,9 @@ final class SidebarFaviconView: NSImageView {
                 let t = icon.copy() as! NSImage
                 t.isTemplate = true
                 image = t
-                contentTintColor = colors.monoGlyph
+                contentTintColor = colors.monoGlyph.multipliedAlpha(opacity)
             } else {
-                image = icon
+                image = opacity < 1 ? Self.faded(icon, opacity) : icon
                 contentTintColor = nil
             }
             layer?.cornerRadius = size * 0.22
@@ -499,8 +503,15 @@ final class SidebarFaviconView: NSImageView {
         } else {
             imageScaling = .scaleNone
             image = SidebarSymbols.image("globe", size: size * 0.8)
-            contentTintColor = colors.textTertiary
+            contentTintColor = colors.textTertiary.multipliedAlpha(opacity)
             layer?.masksToBounds = false
+        }
+    }
+
+    private static func faded(_ icon: NSImage, _ opacity: Double) -> NSImage {
+        NSImage(size: icon.size, flipped: false) { rect in
+            icon.draw(in: rect, from: .zero, operation: .sourceOver, fraction: opacity)
+            return true
         }
     }
 
@@ -964,6 +975,9 @@ struct TabRowModel: Equatable {
     var peekIcon: NSImage?
     /// Tidy Tab Titles just renamed it: the row plays Arc's rename once.
     var tidyRename: TidyTitlesService.Effect? = nil
+    /// The icon's and title's opacity: below 1 for a pinned tab with no live page while "Fade pinned tabs that aren’t
+    /// loaded" is on (UnloadedTabFade).
+    var fade: Double = 1
 }
 
 final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
@@ -1036,7 +1050,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         refreshIcon()
         slash.color = (colors.isDark ? NSColor.white : .black).withAlphaComponent(0.3)
         titleLabel.stringValue = m.title
-        titleLabel.textColor = colors.textPrimary
+        titleLabel.textColor = colors.textPrimary.multipliedAlpha(m.fade)
         refreshSubtitle()
         setAccessibilityLabel(m.title)
         // The open tab's row reads as selected, as Arc's does (#1085).
@@ -1305,11 +1319,11 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private func refreshIcon() {
         guard let m = model else { return }
         if overIcon && !separating {
-            favicon.show(m.homeIcon, flip: m.homeFlipIcon, colors: colors)
+            favicon.show(m.homeIcon, flip: m.homeFlipIcon, colors: colors, opacity: m.fade)
         } else if let icon = m.liveIcon {
             favicon.showPluginMark(icon, colors: colors)
         } else {
-            favicon.show(m.icon, flip: m.flipIcon, colors: colors)
+            favicon.show(m.icon, flip: m.flipIcon, colors: colors, opacity: m.fade)
         }
         slash.isHidden = !m.navigatedAway || overIcon || (isHovered && !m.highlighted)
     }
@@ -1383,6 +1397,9 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     }()
     private var showsCaptureDot = false
     /// `cra://debug?recordingDot`: the dot shows, and where it and the favicon are in the row.
+    /// `cra://debug?fadedRows`: the icon and the title are drawn faded (UnloadedTabFade).
+    var drawsFaded: Bool { favicon.shownOpacity < 1 && (titleLabel.textColor?.alphaComponent ?? 1) < colors.textPrimary.alphaComponent }
+
     var recordingDotReadout: String {
         guard showsCaptureDot else { return "dot=0 icon=\(Int(favicon.frame.minX))" }
         let pulsing = captureDot.layer?.animation(forKey: "pulse") != nil
@@ -3592,4 +3609,9 @@ final class PinPlaceholderRowView: SidebarRowView {
         icon.frame = NSRect(x: x, y: 0, width: 14, height: bounds.height)
         label.frame = NSRect(x: x + 20, y: (bounds.height - ls.height) / 2, width: ls.width, height: ls.height)
     }
+}
+
+private extension NSColor {
+    /// The colour with its alpha scaled, for a faded row (UnloadedTabFade); 1 returns it as it is.
+    func multipliedAlpha(_ f: Double) -> NSColor { f >= 1 ? self : withAlphaComponent(alphaComponent * f) }
 }
