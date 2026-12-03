@@ -74,7 +74,7 @@
 #   click toolbar-empty double  a real double click the same way on the focused page's toolbar where no button is (#685)
 #   click page-top double       the same 5 pt into the focused page's top (#685)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
-#   click row <id> [move]       a real click the same way on the middle of the sidebar row for that item; with `move`
+#   click row <id> [move]       a real click the same way on the middle of the sidebar row (or favorite) for that item; with `move`
 #                               the pointer only moves there, as a hand rests it on the row (#743)
 #   click bar-delete <text>     a real click the same way on the ✕ of the open command bar's row whose address holds
 #                               <text>, after selecting that row (#779)

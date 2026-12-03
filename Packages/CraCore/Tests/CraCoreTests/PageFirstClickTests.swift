@@ -43,6 +43,18 @@ struct PageFirstClickTests {
         #expect(UsageStats.reportedSettings.contains("switchTabsFromBehind"), "reported like every switch (Victor, 1 Dec 2026)")
     }
 
+    /// A click on a sidebar row or favorite while a Peek (or another of Cra's windows) has the keys: the browser window
+    /// isn't key, so AppKit asks the row whether it takes that click. It's an ordinary click inside Cra and opens the row,
+    /// as in Arc, where the rows stay in reach of a Peek (#242). Since #1015 the row said no and the first click only made
+    /// the window key (#1124). The click that brings Cra forward still only does that unless the setting is on.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1124")) func aClickFromAPeekOpensTheRowFirstTime() {
+        #expect(PageFirstClick.sidebarRowTakesFirstMouse(switchFromBehind: false, broughtCraForward: false), "a Peek has the keys")
+        #expect(PageFirstClick.sidebarRowTakesFirstMouse(switchFromBehind: true, broughtCraForward: false))
+        #expect(!PageFirstClick.sidebarRowTakesFirstMouse(switchFromBehind: false, broughtCraForward: true), "Arc's, from behind")
+        #expect(PageFirstClick.sidebarRowTakesFirstMouse(switchFromBehind: true, broughtCraForward: true))
+        #expect(!PageFirstClick.broughtCraForward(craIsActive: true, clickedAt: 105, activatedAt: 100), "Cra in front, a Peek key")
+    }
+
     /// The floating sidebar's click while another app is in front brings Cra forward and opens the row only with the
     /// setting on, as the docked sidebar's does; with Cra in front it is an ordinary click (#1070).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1070")) func theFloatingSidebarGoesAsTheDockedOne() {
