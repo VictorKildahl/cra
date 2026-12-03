@@ -2955,6 +2955,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("page first mouse \(label): \(page.map { $0.acceptsFirstMouse(for: nil) ? "1" : "0" } ?? "no page")")
                 return
             }
+            // pageUnreadableMouse=<label>: the current tab's page view is handed a mouse event at a point that is not a
+            // number, as one reached a Google Doc when Cra came back with ⌘Tab (#1173). The page can't read
+            // such an event, and before the engine dropped it the page's renderer dropped its input for good: it painted
+            // but took no key or click again. First a move into the page, so Chromium passes the next event on (after an
+            // event it took, its ignored-event path sends a leave built from the event).
+            if let label = dict["pageUnreadableMouse"] {
+                let b = main.currentBrowser
+                let root = b?.hostWindow.flatMap { EmbeddedPages.pageViews(of: $0)?.last ?? $0.contentView } ?? b?.containerView
+                guard let page = root.flatMap({ EmbeddedPages.renderView(in: $0) }), let w = page.window else {
+                    CraLog.note("page unreadable mouse \(label): no page")
+                    return
+                }
+                let time = ProcessInfo.processInfo.systemUptime
+                let inside = page.convert(NSPoint(x: page.bounds.midX, y: page.bounds.midY), to: nil)
+                if let enter = NSEvent.enterExitEvent(with: .mouseEntered, location: inside, modifierFlags: [], timestamp: time,
+                                                      windowNumber: w.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0,
+                                                      userData: nil) {
+                    page.mouseEntered(with: enter)
+                }
+                if let exit = NSEvent.enterExitEvent(with: .mouseExited, location: NSPoint(x: CGFloat.nan, y: CGFloat.nan),
+                                                     modifierFlags: [], timestamp: time, windowNumber: w.windowNumber, context: nil,
+                                                     eventNumber: 0, trackingNumber: 0, userData: nil) {
+                    page.mouseExited(with: exit)
+                }
+                CraLog.note("page unreadable mouse \(label): sent")
+                return
+            }
             // renameSelection=<label>: the colours of the window's field editor's selection while a row's name is edited
             // (#944: Arc's is the row's ink at 20 %, not the system's accent colour).
             if let label = dict["renameSelection"] {

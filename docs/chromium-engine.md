@@ -481,3 +481,13 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   (`PageSession::LostItsPage`), and after a prerendered page is shown it puts Cra's page scripts on again. Cra's session
   keeps Chrome from prerendering in its tabs, so scenario `page-session-host-disconnected` disconnects the host
   through `cra://debug?pageSession=disconnect` and enables Page from a new client there: signal 11 without the fix.
+- 3 Dec 2026: **engine-159.0.8154.74-8**, a page keeps taking keys, clicks and scrolling after an input event it can't
+  read (#1173). Blink refuses a DispatchEvent whose event has a position that is not a finite number (gfx::PointF's
+  reader) or a type that is no key, mouse, wheel, gesture or touch, and the renderer then drops the widget's
+  WidgetInputHandler pipe for good: the page paints, takes no input, and ⌘R, which goes to the page first, never
+  comes back to the menu. Reported coming back to a Google Doc with ⌘Tab ("Message 10 rejected by interface
+  blink.mojom.WidgetInputHandler" in chromium.log). `cra-input-unreadable-events.patch` drops such an event in
+  `InputRouterImpl::FilterAndSendWebInputEvent`, answered as if the page had no handler for it, and logs it; the Mac
+  event builder logs the NSEvent and the page view's ancestors when it makes a position that is not a number, so the
+  next report says where the event came from. Scenario `page-input-unreadable-event` hands the page view a mouse
+  exit at a NaN point through `cra://debug?pageUnreadableMouse`: typing stops reaching the page on -7, passes on -8.

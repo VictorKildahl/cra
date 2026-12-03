@@ -1,0 +1,27 @@
+# promise: #1173
+# A mouse event at a point that is not a number reaches a page's view, as one reached a Google Doc when Cra came
+# back with ⌘Tab (#1173). The page's renderer can't read such an event: it dropped the page's input
+# for good ("Message 10 rejected by interface blink.mojom.WidgetInputHandler"), so the doc painted but took no key,
+# click or scroll again, and ⌘R, which goes to the page first, did nothing. The engine drops the one event instead
+# (cra-input-unreadable-events.patch), and the page keeps taking keys.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=unreadable
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const i=document.querySelector('input');i.focus();return 'focused-'+(document.activeElement===i)})()"}
+expect-log Cra cdp Runtime\.evaluate .*"value":"focused-true"
+
+# Typing reaches the page before.
+cra://debug?key=a,0,0&page=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'before-'+document.querySelector('input').value"}
+expect-log Cra cdp Runtime\.evaluate .*"value":"before-a"
+
+# The unreadable event, then more typing: the page still takes it.
+cra://debug?pageUnreadableMouse=nan
+expect-log page unreadable mouse nan: sent
+wait 1
+cra://debug?key=b,11,0&page=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after-'+document.querySelector('input').value"}
+expect-log Cra cdp Runtime\.evaluate .*"value":"after-ab"
