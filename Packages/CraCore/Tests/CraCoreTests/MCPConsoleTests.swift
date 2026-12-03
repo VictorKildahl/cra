@@ -541,5 +541,30 @@ struct MCPConsoleTests {
         let args = try #require(d2["args"] as? [Any])
         #expect((args[0] as? String)?.utf8.count ?? 999_999 <= MCPConsoleLog.maxExpandBytes)
         #expect((args[1] as? [String: Any])?["k"] as? Int == 1)
+
+        // Exhausting storage budget stops at the first omitted arg (preserving positional prefix)
+        // and immediately returns omitted tail objectIds for Runtime.releaseObject.
+        let tenKB = String(repeating: "a", count: 10_000)
+        let released = log.recordConsoleAPI(api(args: [
+            obj(id: "head-obj", props: [["name": "n", "type": "number", "value": "1"]]),
+            ["type": "string", "value": tenKB],
+            ["type": "string", "value": tenKB],
+            ["type": "string", "value": "omitted-prim"],
+            obj(id: "tail-obj-1", props: [["name": "x", "type": "number", "value": "2"]]),
+            obj(id: "tail-obj-2", props: [["name": "y", "type": "number", "value": "3"]]),
+        ]))
+        #expect(released == ["tail-obj-1", "tail-obj-2"])
+
+        guard case .found(let p3) = log.detailPlan(id: 3) else { Issue.record("Expected entry 3"); return }
+        #expect(p3.liveObjects.count == 1 && p3.liveObjects[0].argIndex == 0 && p3.liveObjects[0].objectId == "head-obj")
+        var e3 = p3.makeExpander()
+        while let oid = e3.nextObjectID() { e3.recordResponse(for: oid, response: ["result": [prop("n", value: ["type": "number", "value": 1])]]) }
+        let d3 = e3.buildPayload(liveFailed: false)
+        #expect(d3["argsTruncated"] as? Bool == true)
+        let prefixArgs = try #require(d3["args"] as? [Any])
+        #expect((prefixArgs[0] as? [String: Any])?["n"] as? Int == 1)
+        // Tail objects were omitted rather than shifting past "omitted-prim".
+        #expect(prefixArgs.count <= 3)
+        #expect(prefixArgs.dropFirst().allSatisfy { $0 is String })
     }
 }

@@ -308,10 +308,9 @@ public struct MCPConsoleLog {
     fileprivate struct Entry {
         let id: Int, level: String, detailText: String, detailTextTruncated: Bool, listText: String, listTextTruncated: Bool
         let url: String?, line: Int?, column: Int?, source: String?, contextID: Int?
-        let stack: [StackFrame], stackTruncated: Bool, argsStorageTruncated: Bool
+        let stack: [StackFrame], stackTruncated: Bool, hasStructuredArgs: Bool, argsStorageTruncated: Bool
         var args: [ArgRecord]
-        var hasStructuredArgs: Bool { args.contains(where: \.isStructured) }
-        var hasMore: Bool { listTextTruncated || detailTextTruncated || stack.count > 1 || args.contains { $0.hasHiddenDetail || $0.liveObjectId != nil } }
+        var hasMore: Bool { listTextTruncated || detailTextTruncated || argsStorageTruncated || stack.count > 1 || args.contains { $0.hasHiddenDetail || $0.liveObjectId != nil } }
     }
 
     private var entries: [Entry] = [], nextID = 1, dropped = 0
@@ -428,7 +427,8 @@ public struct MCPConsoleLog {
     }
 
     /// Bounds stored per-entry argument strings/previews at record time so large logged strings
-    /// cannot accumulate unbounded memory in the 300-entry ring buffer.
+    /// cannot accumulate unbounded memory in the 300-entry ring buffer. Stops at the first omitted
+    /// argument so stored `args` always stays a strict positional prefix `[0..<k]`.
     private static func boundStoredArgs(_ rawArgs: [ArgRecord], release: inout [String]) -> ([ArgRecord], Bool) {
         guard rawArgs.contains(where: \.isStructured) else { return ([], false) }
         var out: [ArgRecord] = [], budget = maxExpandBytes, truncated = false
@@ -439,20 +439,19 @@ public struct MCPConsoleLog {
             return text
         }
         for (idx, var arg) in rawArgs.enumerated() {
+            if budget <= 0 || out.count >= maxExpandPropertiesPerObject * 2 {
+                truncated = true
+                release += rawArgs.dropFirst(idx).compactMap(\.liveObjectId)
+                break
+            }
             let cap = max(64, min(budget, perArgCap))
             arg.preview = clamp(arg.preview, cap)
             if let desc = arg.meta.description { arg.meta.description = clamp(desc, perArgCap) }
             if let s = arg.primitiveValue as? String { arg.primitiveValue = clamp(s, cap) }
             if let leaf = arg.leafValue as? String { arg.leafValue = clamp(leaf, cap) }
             let cost = max(arg.preview.utf8.count, (arg.primitiveValue as? String)?.utf8.count ?? 8)
-            if !arg.isStructured && budget <= 0 { truncated = true; continue }
             budget = max(0, budget - cost)
             out.append(arg)
-            if out.count >= maxExpandPropertiesPerObject * 2 {
-                truncated = true
-                release += rawArgs.dropFirst(idx + 1).compactMap(\.liveObjectId)
-                break
-            }
         }
         return (out, truncated)
     }
@@ -462,6 +461,7 @@ public struct MCPConsoleLog {
         contextID: Int?, stack: [StackFrame], stackTruncated: Bool, args initialArgs: [ArgRecord]
     ) -> [String] {
         var release: [String] = []
+        let hasStructured = initialArgs.contains(where: \.isStructured)
         var (args, argsStorageTrunc) = Self.boundStoredArgs(initialArgs, release: &release)
         var kept = 0
         for j in args.indices where args[j].liveObjectId != nil {
@@ -469,7 +469,7 @@ public struct MCPConsoleLog {
         }
         let (detailText, detailTrunc) = Self.truncateJSONBytes(rawText, maxBytes: Self.detailTextByteLimit)
         let (listText, listTrunc) = Self.truncateJSONBytes(detailText, maxBytes: Self.listTextByteLimit)
-        entries.append(Entry(id: nextID, level: level, detailText: detailText, detailTextTruncated: detailTrunc, listText: listText, listTextTruncated: listTrunc, url: url, line: line, column: column, source: source, contextID: contextID, stack: stack, stackTruncated: stackTruncated, argsStorageTruncated: argsStorageTrunc, args: args))
+        entries.append(Entry(id: nextID, level: level, detailText: detailText, detailTextTruncated: detailTrunc, listText: listText, listTextTruncated: listTrunc, url: url, line: line, column: column, source: source, contextID: contextID, stack: stack, stackTruncated: stackTruncated, hasStructuredArgs: hasStructured, argsStorageTruncated: argsStorageTrunc, args: args))
         nextID += 1
         if entries.count > Self.bufferLimit {
             let overflow = entries.count - Self.bufferLimit
