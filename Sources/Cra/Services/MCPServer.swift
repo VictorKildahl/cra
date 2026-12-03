@@ -37,6 +37,12 @@ final class MCPServer {
         get { settings.linger }
         set { settings.linger = newValue }
     }
+    /// The page an agent controls glows softly from its edges while its pill is up (Settings ▸ Agents, off by
+    /// default; AgentGlow).
+    var pageGlow: Bool {
+        get { settings.pageGlow }
+        set { settings.pageGlow = newValue }
+    }
     /// For this run only (launch arguments of isolated test copies): agents allowed without a
     /// prompt (-mcpApprovesAgents YES), never persisted to mcp.json.
     @ObservationIgnored private let approvesAgentsForRun = MCPServer.launchArgument("mcpApprovesAgents")

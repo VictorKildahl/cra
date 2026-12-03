@@ -77,7 +77,8 @@ struct AgentsPane: View {
             .strokeBorder(on ? Color.green.opacity(0.35) : Color.settingsHairline, lineWidth: 1))
     }
 
-    /// JavaScript, history, auto-approval and how long an agent stays on screen, each with its picture. They wait for the switch.
+    /// JavaScript, history, auto-approval, how long an agent stays on screen and the glow on its page, each with its
+    /// picture. They wait for the switch.
     @ViewBuilder private var access: some View {
         let on = server.enabled
         SettingsFeatureCard {
@@ -107,6 +108,13 @@ struct AgentsPane: View {
                     ForEach(MCPAgentPresence.Linger.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .labelsHidden().fixedSize().disabled(!on)
+            }
+            SettingsCardDivider()
+            // Arc never had an agent, so this is off until turned on (MCPAgentPresence.PageGlow).
+            SettingsSwitchRow("Glow on the page an agent controls",
+                              detail: "The page an agent works in glows softly at its edges while the agent works.",
+                              isOn: Binding(get: { server.pageGlow }, set: { server.pageGlow = $0 }), enabled: on) {
+                AgentsArt.glow
             }
         }
     }

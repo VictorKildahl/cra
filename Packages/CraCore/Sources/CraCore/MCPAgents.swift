@@ -71,17 +71,21 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     public var agents: [MCPAgent] = []
     /// How long the agent stays on screen after its last step (Settings ▸ Agents).
     public var linger: MCPAgentPresence.Linger = .standard
+    /// The page an agent controls glows softly from its edges (Settings ▸ Agents, MCPAgentPresence.PageGlow).
+    /// Arc never had an agent, so it is off until the user turns it on.
+    public var pageGlow = false
 
     public init(allowsScripts: Bool = false, allowsHistory: Bool = false, approvesAgents: Bool = false,
-                agents: [MCPAgent] = [], linger: MCPAgentPresence.Linger = .standard) {
+                agents: [MCPAgent] = [], linger: MCPAgentPresence.Linger = .standard, pageGlow: Bool = false) {
         self.allowsScripts = allowsScripts
         self.allowsHistory = allowsHistory
         self.approvesAgents = approvesAgents
         self.agents = agents
         self.linger = linger
+        self.pageGlow = pageGlow
     }
 
-    private enum CodingKeys: String, CodingKey { case allowsScripts, allowsHistory, approvesAgents, agents, lingerSeconds }
+    private enum CodingKeys: String, CodingKey { case allowsScripts, allowsHistory, approvesAgents, agents, lingerSeconds, pageGlow }
 
     /// The tools the user's answers leave off.
     public var disabledTools: Set<String> {
@@ -99,6 +103,8 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         agents = try c.decodeIfPresent([MCPAgent].self, forKey: .agents) ?? []
         // A file from before the setting, or a number that isn't one of the choices: the standard.
         linger = MCPAgentPresence.Linger(saved: try? c.decodeIfPresent(Int.self, forKey: .lingerSeconds))
+        // A file from before the switch, or a value that isn't true or false: off, as it was.
+        pageGlow = (try? c.decodeIfPresent(Bool.self, forKey: .pageGlow)) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -108,6 +114,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         try c.encode(approvesAgents, forKey: .approvesAgents)
         try c.encode(agents, forKey: .agents)
         try c.encode(linger.rawValue, forKey: .lingerSeconds)
+        try c.encode(pageGlow, forKey: .pageGlow)
     }
 
     /// Missing or unreadable: nothing allowed, so every agent is asked again.
