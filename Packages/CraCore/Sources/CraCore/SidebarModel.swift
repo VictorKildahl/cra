@@ -215,6 +215,10 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     /// The pinned tab or favorite whose ⌘-clicked links a link group holds (#999): it stays where it is, so its later
     /// links find their group by this. nil for a group a Today tab started (that tab is in it). Saved only when set.
     public var linkGroupSource: UUID? = nil
+    /// A group's color on Open folders on cards (`GroupColor`), picked at the top of its menu. Saved only when set, so a
+    /// Cra that predates it reads the folder as a plain one; none inherits the nearest group around it that has one, or
+    /// is neutral (`GroupColor.drawn`).
+    public var groupColor: GroupColor? = nil
 
     public init(id: UUID, parentID: UUID?, title: String?, children: [UUID], isUnread: Bool, createdAt: Date, data: ItemData,
                 folderIcon: FolderIconStyle? = nil, folderSymbol: FolderSymbol? = nil, liveFolder: LiveFolderData? = nil, tabGroup: Bool? = nil) {
@@ -232,7 +236,8 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, folderSystemSymbol, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource
+        case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, folderSystemSymbol, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource,
+             groupColor
     }
 
     public init(from decoder: Decoder) throws {
@@ -252,6 +257,8 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         tabGroup = try c.decodeIfPresent(Bool.self, forKey: .tabGroup)
         linkGroup = try c.decodeIfPresent(Bool.self, forKey: .linkGroup)
         linkGroupSource = try c.decodeIfPresent(UUID.self, forKey: .linkGroupSource)
+        // A color a newer Cra adds loads as none, not as a sidebar.json that can't be read.
+        groupColor = try c.decodeIfPresent(String.self, forKey: .groupColor).flatMap(GroupColor.init(rawValue:))
     }
 
     /// A folder from a plugin with no GitHub or GitLab source of its own (Jira, an installed plugin)
@@ -273,6 +280,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         try c.encodeIfPresent(tabGroup, forKey: .tabGroup)
         try c.encodeIfPresent(linkGroup, forKey: .linkGroup)
         try c.encodeIfPresent(linkGroupSource, forKey: .linkGroupSource)
+        try c.encodeIfPresent(groupColor, forKey: .groupColor)
     }
 
     public var tab: TabData? {

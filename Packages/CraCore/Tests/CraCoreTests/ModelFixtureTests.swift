@@ -109,6 +109,40 @@ struct ModelFixtureTests {
         #expect(symbol(2) == .code)
     }
 
+    /// sidebar.json as a Cra without group colors reads an item: the keys it names, and nothing of `groupColor`.
+    private struct SidebarBeforeGroupColors: Decodable {
+        struct Item: Decodable {
+            var id: UUID
+            var title: String?
+            var children: [UUID]
+            var data: ItemData
+        }
+        var items: [Item]
+    }
+
+    /// A group's color (Open folders on cards, `GroupColor`) loads, and saves under a key of its own only when set, so
+    /// a Cra without colors reads the group as a plain folder with its name and tabs. A sidebar.json from before colors
+    /// loads with none, and a color a newer Cra adds loads as none, not as a file that can't be read.
+    @Test func groupColorsStayReadableByOlderCra() throws {
+        let (loaded, _) = try Self.load("sidebar.json", as: SidebarDocument.self)
+        let reading = UUID(uuidString: "D0000000-0000-0000-0000-000000000002")!
+        #expect(loaded.items.first { $0.id == reading }?.groupColor == .blue)
+        let saved = try Self.encoder.encode(loaded)
+        let items = try #require((JSONSerialization.jsonObject(with: saved) as? [String: Any])?["items"] as? [[String: Any]])
+        #expect(items.first { $0["id"] as? String == reading.uuidString }?["groupColor"] as? String == "blue")
+        #expect(items.filter { $0["groupColor"] != nil }.count == 1, "saved only when set")
+        let older = try Self.decoder.decode(SidebarBeforeGroupColors.self, from: saved)
+        let folder = try #require(older.items.first { $0.id == reading })
+        #expect(folder.data == .folder && folder.title == "Reading" && folder.children.count == 1)
+
+        let legacy = try Self.load("sidebar-legacy.json", as: SidebarDocument.self).loaded
+        #expect(!legacy.items.isEmpty && legacy.items.allSatisfy { $0.groupColor == nil })
+
+        let newer = #"{"id": "D0000000-0000-0000-0000-000000000002", "children": [], "isUnread": false, "createdAt": "2026-10-03T08:00:00Z", "data": {"folder": {}}, "groupColor": "teal"}"#
+        let item = try Self.decoder.decode(SidebarItem.self, from: Data(newer.utf8))
+        #expect(item.isFolder && item.groupColor == nil)
+    }
+
     /// A newer Cra's source this one doesn't know loads as a plugin folder, not as a corrupt file.
     @Test func unknownLiveFolderSourceLoads() throws {
         let live = try Self.decoder.decode(LiveFolderData.self, from: Data(#"{"source":"notion"}"#.utf8))
