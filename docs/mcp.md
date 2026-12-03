@@ -63,7 +63,11 @@ never show it. While the agent acts in a tab you aren't looking at, the pill is 
 face, still, where the pill would be: no words and no motion over the page you read. A click on
 the face opens the whole pill, and ⌘. takes over either way. The pill follows the tab in front as
 soon as you switch, not at the agent's next step: whole on the agent's tab, the face on any other,
-also after a click on the face. On hover the whole pill shows a ×,
+also after a click on the face. When an agent works in two tabs, or two agents work in one window,
+the tab in front decides, not the last step: on an agent's tab the pill stays whole with that
+agent's words about that tab and its Take Over, and a step in a tab you aren't looking at changes
+nothing over it. A tab counts as the agent's until its last step there is as old as the time the
+pill stays (below). On hover the whole pill shows a ×,
 which puts it away until that agent's session ends without stopping the agent; ⌘. still takes
 over while it acts in the window.
 

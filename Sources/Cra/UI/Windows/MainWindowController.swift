@@ -6330,21 +6330,41 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// with its × still acts here, stops the agent instead of the page.
     func takeOverFromAgent() -> Bool { agentPill.takeOverIfUp() || MCPServer.shared.takeOverClosedPill(in: windowID) }
 
-    /// The tab the pill's agent acts in, and the tabs in front at the pill's last look (followAgentPill);
-    /// nil until an agent first acts here, so a window no agent used never makes its pill.
-    private var agentPillTab: UUID?
+    /// A step's words, and the Take Over and × of its agent.
+    struct AgentPillWords {
+        let text: String
+        let takeOver: () -> Void
+        let close: () -> Void
+    }
+
+    /// The agents' steps in this window's tabs and the one the pill shows (MCPAgentPresence.PillTabs), and the tabs
+    /// in front at the pill's last look (followAgentPill); nil until an agent first acts here, so a window no agent
+    /// used never makes its pill.
+    private var agentPillTabs = MCPAgentPresence.PillTabs<AgentPillWords>()
     private var agentPillShown: [UUID]?
 
-    /// `tabWatched`: the agent acts in a tab the user is looking at (the whole pill), else only its face.
-    func showAgentPill(_ text: String, tab: UUID?, tabWatched: Bool, lingers: TimeInterval, takeOver: @escaping () -> Void,
+    /// The tabs of this window the user can see (agentTabIsWatched).
+    private var agentTabsWatched: Set<UUID> { Set(browsers.visibleTabIDs.filter(agentTabIsWatched)) }
+
+    /// A step of `session`'s agent in `tab`: the whole pill while an agent's tab is in front, with that tab's words,
+    /// else only the face (MCPAgentPresence.PillTabs).
+    func showAgentPill(_ text: String, tab: UUID?, session: UUID, lingers: TimeInterval, takeOver: @escaping () -> Void,
                        close: @escaping () -> Void) {
         guard let window else { return }
-        agentPillTab = tab
+        // A pill that went (its linger, its ×, Take Over) keeps no step: the next one shows.
+        if agentPill.shownLook == nil { agentPillTabs = .init() }
         agentPillShown = browsers.visibleTabIDs
-        agentPill.show(text, tabWatched: tabWatched, lingers: lingers, page: { [weak self] in
-            guard let self else { return nil }
-            return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
-        }, in: window, takeOver: takeOver, close: close)
+        let step = MCPAgentPresence.PillTabs<AgentPillWords>.Step(session: session, tab: tab, at: Date(),
+                                                                  words: AgentPillWords(text: text, takeOver: takeOver, close: close))
+        if let look = agentPillTabs.step(step, watched: agentTabsWatched, linger: lingers) {
+            agentPill.show(text, tabWatched: look == .full, lingers: lingers, page: { [weak self] in
+                guard let self else { return nil }
+                return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
+            }, in: window, takeOver: takeOver, close: close)
+        } else {
+            agentPill.stay(lingers: lingers)
+        }
+        // The glow takes every step, also one the pill doesn't show: a step that names no tab takes it down.
         agentGlowTab = tab
         updateAgentGlow(step: true)
     }
@@ -6392,13 +6412,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// The tabs in front changed (refresh): the pill follows the user at once instead of at the
-    /// agent's next step, the whole pill on the agent's tab and its face on any other (discussion #579).
+    /// agent's next step, the whole pill on an agent's tab, with that tab's words, and its face on any other
+    /// (discussion #579).
     private func followAgentPill() {
-        guard let before = agentPillShown, agentPill.isShown,
-              let look = MCPAgentPresence.pillLook(shown: browsers.visibleTabIDs, before: before,
-                                                   tabWatched: agentPillTab.map(agentTabIsWatched) ?? false) else { return }
+        guard let before = agentPillShown, agentPill.shownLook != nil,
+              let follow = agentPillTabs.follow(shown: browsers.visibleTabIDs, before: before, watched: agentTabsWatched,
+                                                at: Date(), linger: MCPServer.shared.linger.seconds) else { return }
         agentPillShown = browsers.visibleTabIDs
-        agentPill.follow(look)
+        agentPill.follow(follow.look, step: follow.newStep.map { ($0.words.text, $0.words.takeOver, $0.words.close) })
     }
 
     /// Tests (cra://debug?mcpPillLook=<label>): the pill's look on screen, "full", "face" or "none".
