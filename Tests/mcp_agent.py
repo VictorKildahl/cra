@@ -423,6 +423,77 @@ try:
     errors = eventually(lambda: (lambda e: e if any("boom" in x["text"] for x in e) else None)(value(client.tool("page_console", tabId=tab, level="warning"))["entries"]))
     check("console reports warnings and uncaught errors", any(e["level"] == "warning" and "fixture warning" in e["text"] for e in errors) and any(e["level"] == "error" and "fixture boom" in e["text"] for e in errors))
 
+    # Console previews, monotonic IDs, pure-CDP detail expansion (even with scripts off),
+    # navigation fallback, and clear. Uses its own hidden tab so the main fixture tab stays put.
+    console_tab = value(client.tool("tab_open", url=url + "/agent.html?console-details"))["tabId"]
+    value(client.tool("page_wait", tabId=console_tab, selector="#console-details", state="visible"))
+    value(client.tool("page_console", tabId=console_tab))
+    value(client.tool("page_click", tabId=console_tab, selector="#console-details", changes=False))
+    rich_errors = eventually(lambda: (lambda e: e if any("fixture detail" in x["text"] for x in e) and any("fixture stack boom" in x["text"] for x in e) else None)(value(client.tool("page_console", tabId=console_tab, level="error"))["entries"]))
+    rich_ids = [e["id"] for e in rich_errors]
+    detail_entry = next(e for e in rich_errors if "fixture detail" in e["text"])
+    boom_entry = next(e for e in rich_errors if "fixture stack boom" in e["text"])
+    check("console list returns monotonic ids, one-level previews and hasMore",
+          all(isinstance(i, int) and i >= 1 for i in rich_ids) and rich_ids == sorted(rich_ids) and len(set(rich_ids)) == len(rich_ids)
+          and "nested-root" in detail_entry["text"] and "{tag:" in detail_entry["text"] and "[1, 2, 3]" in detail_entry["text"]
+          and detail_entry.get("hasMore") is True and boom_entry.get("hasMore") is True,
+          {"detail": detail_entry, "boom": boom_entry})
+    check("page_console refuses id combined with level or clear",
+          "id doesn't go with level or clear" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], level="error"))
+          and "id doesn't go with level or clear" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], clear=True)))
+    # Detail expansion uses Runtime.getProperties without running page JS, so it works with page_evaluate off.
+    command("cra://debug?mcpScripts=off")
+    eventually(lambda: not any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    detail = value(client.tool("page_console", tabId=console_tab, id=detail_entry["id"]))
+    boom_detail = value(client.tool("page_console", tabId=console_tab, id=boom_entry["id"]))
+    command("cra://debug?mcpScripts=on")
+    eventually(lambda: any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    counters = js(console_tab, "(() => { const c = [window.consoleCounters.getter, window.consoleCounters.proxy, window.consoleCounters.descriptor]; window.restoreConsoleDescriptor(); return c; })()")
+    check("console detail inspection runs no getters, Proxy traps or tampered globals", counters == [0, 0, 0], counters)
+    detail_args = detail.get("args", [])
+    expanded_obj = detail_args[1] if len(detail_args) > 1 and isinstance(detail_args[1], dict) else {}
+    level2 = expanded_obj.get("level1", {}).get("level2", {}) if isinstance(expanded_obj.get("level1"), dict) else {}
+    self_val = expanded_obj.get("self")
+    self_bounded = (self_val == "[Circular]") or (isinstance(self_val, dict) and isinstance(self_val.get("self", {}).get("self"), str))
+    check("console detail expands nested objects to depth 3, skips getters/proxies and bounds cycles",
+          len(detail_args) == 4 and detail_args[0] == "fixture detail"
+          and expanded_obj.get("tag") == "nested-root"
+          and level2.get("leaf") == "ok" and isinstance(level2.get("level3"), str)
+          and expanded_obj.get("items") == [10, {"nested": "in-array"}]
+          and expanded_obj.get("trapped") == "[Getter]"
+          and isinstance(expanded_obj.get("proxy"), str) and "Proxy" in expanded_obj["proxy"]
+          and self_bounded and detail.get("argsTruncated") is True
+          and detail_args[2] == [1, 2, 3]
+          and isinstance(detail_args[3], str) and "Proxy" in detail_args[3],
+          detail)
+    detail_stack = detail.get("stack", [])
+    boom_stack = boom_detail.get("stack", [])
+    check("console detail returns multi-frame stacks with 1-based lines and columns",
+          len(detail_stack) >= 2 and detail_stack[0].get("function") == "innerConsoleDetail"
+          and detail_stack[1].get("function") == "outerConsoleDetail"
+          and all(f.get("line", 0) >= 1 and f.get("column", 0) >= 1 for f in detail_stack[:2])
+          and len(boom_stack) >= 2 and boom_stack[0].get("function") == "innerConsoleBoom"
+          and boom_stack[1].get("function") == "outerConsoleBoom"
+          and all(f.get("line", 0) >= 1 and f.get("column", 0) >= 1 for f in boom_stack[:2]),
+          {"detail_stack": detail_stack[:4], "boom_stack": boom_stack[:4]})
+    value(client.tool("page_navigate", tabId=console_tab, url=url + "/index.html?after-console"))
+    value(client.tool("page_wait", tabId=console_tab, url=url + "/index.html?after-console"))
+    after_nav = value(client.tool("page_console", tabId=console_tab, id=detail_entry["id"]))
+    check("console detail falls back to cached preview with note after navigation",
+          "navigated" in after_nav.get("note", "").lower()
+          and isinstance(after_nav.get("args", [None, None])[1], str)
+          and "nested-root" in after_nav["args"][1]
+          and len(after_nav.get("stack", [])) >= 2,
+          after_nav)
+    cleared = value(client.tool("page_console", tabId=console_tab, clear=True))
+    empty_console = value(client.tool("page_console", tabId=console_tab))
+    cleared_missing = failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"]))
+    check("console clear empties entries and querying a cleared id returns an error",
+          cleared["count"] >= 2 and empty_console["count"] == 0 and empty_console["entries"] == []
+          and "no longer in the buffer" in cleared_missing,
+          {"cleared_count": cleared["count"], "empty": empty_console, "missing": cleared_missing})
+    value(client.tool("tab_close", tabId=console_tab))
+
     # Instant input by default; paced like a person only when asked.
     # (changes=false: the report's wait for the page to settle isn't input time.)
     fast = client.tool("page_fill", tabId=tab, selector="#long", text="The quick brown fox jumps over the lazy dog, again and again.", changes=False)
@@ -529,6 +600,11 @@ try:
     value(client.tool("page_fill", tabId=probe, selector="#field", text="hello"))
     value(client.tool("page_read", tabId=probe))
     assert not client.tool("page_screenshot", tabId=probe)["result"]["isError"]
+    before_capture_1 = failure(client.tool("page_console", tabId=probe, id=1))
+    before_capture_2 = failure(client.tool("page_console", tabId=probe, id=1))
+    check("page_console with id before capture refuses without starting Runtime",
+          "hasn't started" in before_capture_1 and "hasn't started" in before_capture_2,
+          [before_capture_1, before_capture_2])
     time.sleep(.5)
     seen = js(probe, "({webdriver: probe.webdriver, mutations: probe.mutations, globals: probe.newGlobals(), clicks: probe.clicks})")
     check("pages see no automation: webdriver, globals or DOM changes", seen["webdriver"] is False and seen["mutations"] == loaded
