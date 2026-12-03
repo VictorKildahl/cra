@@ -44,7 +44,7 @@ CraDev has its own profile and socket.
 The first time an agent connects, Cra asks: **Let "Claude Code" use Cra?** with the app it runs
 in. Until you answer, its calls are refused with a message to wait. Cra remembers the answer per
 agent (its name and the code-signing team of the program that started it, so an update doesn't
-ask again) in `mcp.json` in the data folder. Settings ▸ Agents lists the agents you answered;
+ask again) in `mcp.json` in the data folder. Settings ▸ Agents lists the agents you answered along with each launcher's path or signing identity (hover for the full path, or right-click to copy or show it in Finder);
 **Forget** clears the saved answer and closes the agent's open connections; the agent asks again
 next time, or connects right away while auto-approval is on.
 

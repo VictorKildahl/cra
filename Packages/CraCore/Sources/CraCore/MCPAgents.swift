@@ -10,9 +10,36 @@ public struct MCPAgent: Codable, Equatable, Sendable, Identifiable {
     public var via: String
     public var allowed: Bool
     public var decided: Date
+    /// Executable path of the launcher process, kept for display even when `id` keys on team ID.
+    public var path: String?
+    /// Code-signing identifier of the launcher process (e.g. "com.example.tool"), when signed.
+    public var signingID: String?
 
-    public init(id: String, name: String, via: String, allowed: Bool, decided: Date) {
+    public init(id: String, name: String, via: String, allowed: Bool, decided: Date,
+                path: String? = nil, signingID: String? = nil) {
         self.id = id; self.name = name; self.via = via; self.allowed = allowed; self.decided = decided
+        self.path = path; self.signingID = signingID
+    }
+}
+
+public enum MCPAgentSigner: Equatable, Sendable {
+    case team(String)
+    case path(String)
+    case unknown
+}
+
+extension MCPAgent {
+    public var signer: MCPAgentSigner { MCPAgents.signer(for: id) }
+
+    public var launcherPath: String? {
+        if let path, !path.isEmpty { return path }
+        if case .path(let signedPath) = signer { return signedPath }
+        return nil
+    }
+
+    public var teamID: String? {
+        if case .team(let team) = signer { return team }
+        return nil
     }
 }
 
@@ -57,6 +84,67 @@ public enum MCPAgents {
         return trimmed.isEmpty ? "An agent" : trimmed
     }
 
+    public static func signer(for id: String) -> MCPAgentSigner {
+        if id.hasSuffix("|unknown") { return .unknown }
+        if let range = id.range(of: "|team:", options: .backwards) {
+            let team = String(id[range.upperBound...])
+            if !team.isEmpty, !team.contains("|"), !team.contains("/") { return .team(team) }
+        }
+        if let range = id.range(of: "|path:/", options: .backwards) {
+            return .path(String(id[id.index(range.lowerBound, offsetBy: 6)...]))
+        }
+        return .unknown
+    }
+
+    public static func abbreviatePath(_ path: String, homeDirectory: String = NSHomeDirectory()) -> String {
+        let home = homeDirectory.count > 1 && homeDirectory.hasSuffix("/") ? String(homeDirectory.dropLast()) : homeDirectory
+        guard !home.isEmpty else { return path }
+        if path == home { return "~" }
+        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
+        return path
+    }
+
+    private static func normalizedSigningID(_ value: String?) -> String? {
+        guard let value, !value.isEmpty, value != "-" else { return nil }
+        return value
+    }
+
+    public static func launcherDetail(for agent: MCPAgent, homeDirectory: String = NSHomeDirectory()) -> String? {
+        if let path = agent.launcherPath { return abbreviatePath(path, homeDirectory: homeDirectory) }
+        if let signingID = normalizedSigningID(agent.signingID) { return signingID }
+        if let teamID = agent.teamID { return "Team \(teamID)" }
+        return nil
+    }
+
+    public static func tooltip(for agent: MCPAgent) -> String? {
+        var parts: [String] = []
+        if let path = agent.launcherPath { parts.append(path) }
+        if let signingID = normalizedSigningID(agent.signingID) { parts.append(signingID) }
+        if let teamID = agent.teamID { parts.append("Team \(teamID)") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Refreshes display metadata on an existing entry without altering its identity or order.
+    /// Returns `nil` when nothing changed so callers avoid redundant disk writes.
+    public static func updatingMetadata(for id: String, path: String?, signingID: String?, in agents: [MCPAgent]) -> [MCPAgent]? {
+        guard let index = agents.firstIndex(where: { $0.id == id }) else { return nil }
+        var updated = agents[index]
+        var changed = false
+        let cleanPath = path.flatMap { $0.isEmpty ? nil : $0 }
+        let cleanSigningID = normalizedSigningID(signingID)
+        if let cleanPath, updated.path != cleanPath {
+            updated.path = cleanPath
+            changed = true
+        }
+        if let cleanSigningID, updated.signingID != cleanSigningID {
+            updated.signingID = cleanSigningID
+            changed = true
+        }
+        guard changed else { return nil }
+        var copy = agents
+        copy[index] = updated
+        return copy
+    }
 }
 
 /// `mcp.json` in the data folder: the user's MCP answers, kept with the profile (not in

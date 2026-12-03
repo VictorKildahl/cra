@@ -279,30 +279,43 @@ final class MCPServer {
         identities[client] = id
         if approvesAgentsForRun { return true }
         let display = MCPAgents.displayName(name)
-        switch MCPAgents.access(for: id, in: agents, approvesAgents: settings.approvesAgents) {
+        let access = MCPAgents.access(for: id, in: agents, approvesAgents: settings.approvesAgents)
+        if access != .ask, let updated = MCPAgents.updatingMetadata(for: id, path: peer.path, signingID: peer.signingID, in: settings.agents) {
+            settings.agents = updated
+        }
+        switch access {
         case .allow: return true
         case .deny:
             completion(MCPProtocol.content("The user didn't allow \(display) to use Cra. They can change that in Settings ▸ Agents.", failed: true))
             return false
         case .ask:
-            ask(id: id, name: display, via: peer.via)
+            ask(id: id, name: display, via: peer.via, path: peer.path, signingID: peer.signingID)
             completion(MCPProtocol.content("Cra is asking the user to allow \(display). Wait for their answer, then try again.", failed: true))
             return false
         }
     }
 
-    private func ask(id: String, name: String, via: String) {
+    private func ask(id: String, name: String, via: String, path: String?, signingID: String?) {
         guard asking[id] == nil else { return }
         let from = via.isEmpty ? "" : " It's asking from \(via)."
+        let launcher: String
+        if let path, !path.isEmpty {
+            launcher = " Started by \(MCPAgents.abbreviatePath(path))."
+        } else if let signingID, !signingID.isEmpty {
+            launcher = " Signed as \(signingID)."
+        } else {
+            launcher = ""
+        }
         let dialog = AppDialog(title: "Let \u{201C}\(name)\u{201D} use Cra?",
-                               message: "While it runs, it can open tabs, read your pages and act in them, signed in as you.\(from) You can take this back in Settings ▸ Agents.",
+                               message: "While it runs, it can open tabs, read your pages and act in them, signed in as you.\(from)\(launcher) You can take this back in Settings ▸ Agents.",
                                actions: [DialogAction("Allow"), DialogAction("Don\u{2019}t Allow", role: .cancel)])
         asking[id] = dialog
         let answer: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard let self else { return }
             self.asking.removeValue(forKey: id)
             guard response != .abort else { return }  // closed unanswered: ask again next time
-            self.record(MCPAgent(id: id, name: name, via: via, allowed: response == .alertFirstButtonReturn, decided: Date()))
+            self.record(MCPAgent(id: id, name: name, via: via, allowed: response == .alertFirstButtonReturn, decided: Date(),
+                                 path: path, signingID: signingID))
         }
         // A security question waits for the user, so this is the one time MCP brings Cra forward.
         guard let window = app?.mainWindows.first(where: { !$0.isIncognito })?.window else {

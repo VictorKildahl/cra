@@ -86,6 +86,8 @@ extension SettingsIndex {
         SettingsEntry(tab: .agents, section: "What agents may do", title: "Glow on the page an agent controls", detail: "The page an agent works in glows softly at its edges while the agent works.", marked: true),
         SettingsEntry(tab: .agents, section: "", title: "Agents that asked", detail: "", marked: true),
         SettingsEntry(tab: .agents, section: "Agents that asked", title: "How agents use Cra", detail: "", marked: false),
+        SettingsEntry(tab: .agents, section: "Agents that asked", title: "Copy Path", detail: "", marked: false),
+        SettingsEntry(tab: .agents, section: "Agents that asked", title: "Show in Finder", detail: "", marked: false),
         SettingsEntry(tab: .agents, section: "", title: "Copy MCP Configuration", detail: "", marked: false),
         SettingsEntry(tab: .agents, section: "", title: "Remove Cra from …", detail: "", marked: false),
         SettingsEntry(tab: .agents, section: "", title: "Show Settings File in Finder", detail: "", marked: false),

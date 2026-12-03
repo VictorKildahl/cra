@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Settings ▸ Agents, Cra's own tab (Arc has no agents), beside Max: AI agents on this Mac use Cra's tabs through MCP.
@@ -125,14 +126,7 @@ struct AgentsPane: View {
             SettingsCard {
                 ForEach(Array(server.agents.enumerated()), id: \.element.id) { index, agent in
                     if index > 0 { SettingsCardDivider() }
-                    SettingsCardRow {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(agent.via.isEmpty ? agent.name : "\(agent.name) in \(agent.via)").font(.system(size: 13))
-                            Text(agent.allowed ? "Allowed" : "Not allowed").font(.system(size: 11)).foregroundStyle(.secondary)
-                        }
-                    } trailing: {
-                        Button("Forget") { server.forget(agent) }
-                    }
+                    AnsweredAgentRow(agent: agent) { server.forget(agent) }
                 }
             }
             SettingsFootnote(server.approvesAgents
@@ -153,4 +147,49 @@ struct AgentsPane: View {
 
     /// The tools agents get and what each may reach (docs/mcp.md).
     static let guide = "https://github.com/VictorKildahl/cra/blob/main/docs/mcp.md"
+}
+
+private struct AnsweredAgentRow: View {
+    let agent: MCPAgent
+    let onForget: () -> Void
+
+    var body: some View {
+        let status = agent.allowed ? "Allowed" : "Not allowed"
+        let detail = MCPAgents.launcherDetail(for: agent)
+        let row = SettingsCardRow {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(agent.via.isEmpty ? agent.name : "\(agent.name) in \(agent.via)").font(.system(size: 13))
+                Text(detail.map { "\(status) · \($0)" } ?? status)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        } trailing: {
+            Button("Forget", action: onForget)
+        }
+        .contentShape(Rectangle())
+        if let path = agent.launcherPath {
+            rowWithHelp(row)
+                .contextMenu {
+                    Button("Copy Path") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(path, forType: .string)
+                    }
+                    Button("Show in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                    }
+                }
+        } else {
+            rowWithHelp(row)
+        }
+    }
+
+    @ViewBuilder private func rowWithHelp<Content: View>(_ content: Content) -> some View {
+        if let tip = MCPAgents.tooltip(for: agent) {
+            content.help(tip)
+        } else {
+            content
+        }
+    }
 }

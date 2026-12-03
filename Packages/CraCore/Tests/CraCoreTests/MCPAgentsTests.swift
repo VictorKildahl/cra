@@ -97,4 +97,77 @@ struct MCPAgentsTests {
         let odd = MCPSettings.decode(Data(#"{"allowsHistory":true,"pageGlow":"yes"}"#.utf8))
         #expect(!odd.pageGlow && odd.allowsHistory)
     }
+
+    @Test func signerParsesPathTeamAndUnknownSafely() {
+        #expect(MCPAgents.signer(for: "claude-code|team:Q6L2SF6YDW") == .team("Q6L2SF6YDW"))
+        #expect(MCPAgents.signer(for: "tool|path:/opt/homebrew/bin/python3") == .path("/opt/homebrew/bin/python3"))
+        #expect(MCPAgents.signer(for: "weird|name|path:/usr/local/bin/node") == .path("/usr/local/bin/node"))
+        #expect(MCPAgents.signer(for: "weird|path:/a|team:TEAM1") == .team("TEAM1"))
+        #expect(MCPAgents.signer(for: "weird|path:/a|unknown") == .unknown)
+        #expect(MCPAgents.signer(for: "weird|path:/a|path:/real/bin") == .path("/real/bin"))
+        #expect(MCPAgents.signer(for: "malformed") == .unknown)
+    }
+
+    @Test func launcherDetailTooltipAndPathAbbreviation() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(MCPAgents.abbreviatePath("/Users/alex/bin/tool", homeDirectory: "/Users/alex") == "~/bin/tool")
+        #expect(MCPAgents.abbreviatePath("/Users/alex", homeDirectory: "/Users/alex/") == "~")
+        #expect(MCPAgents.abbreviatePath("/Users/alex2/bin/tool", homeDirectory: "/Users/alex") == "/Users/alex2/bin/tool")
+        #expect(MCPAgents.abbreviatePath("/opt/homebrew/bin/node", homeDirectory: "/Users/alex") == "/opt/homebrew/bin/node")
+
+        let unsigned = MCPAgent(id: "py|path:/Users/alex/.local/bin/python3", name: "py", via: "Terminal", allowed: true, decided: now)
+        #expect(unsigned.launcherPath == "/Users/alex/.local/bin/python3")
+        #expect(unsigned.teamID == nil)
+        #expect(MCPAgents.launcherDetail(for: unsigned, homeDirectory: "/Users/alex") == "~/.local/bin/python3")
+        #expect(MCPAgents.tooltip(for: unsigned) == "/Users/alex/.local/bin/python3")
+
+        let signedWithPath = MCPAgent(id: "app|team:TEAM123", name: "App", via: "App", allowed: true, decided: now,
+                                      path: "/Applications/Example.app/Contents/MacOS/Example", signingID: "com.example.app")
+        #expect(signedWithPath.launcherPath == "/Applications/Example.app/Contents/MacOS/Example")
+        #expect(signedWithPath.teamID == "TEAM123")
+        #expect(MCPAgents.launcherDetail(for: signedWithPath, homeDirectory: "/Users/alex") == "/Applications/Example.app/Contents/MacOS/Example")
+        #expect(MCPAgents.tooltip(for: signedWithPath) == "/Applications/Example.app/Contents/MacOS/Example · com.example.app · Team TEAM123")
+
+        let adHocDash = MCPAgent(id: "py|path:/usr/local/bin/py", name: "py", via: "", allowed: true, decided: now, path: "/usr/local/bin/py", signingID: "-")
+        #expect(MCPAgents.tooltip(for: adHocDash) == "/usr/local/bin/py")
+
+        let legacyTeamOnly = MCPAgent(id: "app|team:TEAM123", name: "App", via: "App", allowed: true, decided: now)
+        #expect(legacyTeamOnly.launcherPath == nil)
+        #expect(MCPAgents.launcherDetail(for: legacyTeamOnly, homeDirectory: "/Users/alex") == "Team TEAM123")
+        #expect(MCPAgents.tooltip(for: legacyTeamOnly) == "Team TEAM123")
+    }
+
+    @Test func olderAgentsDecodeWithoutMetadataAndUpdatingMetadataBackfillsOnlyOnChange() throws {
+        let olderJSON = Data(#"{"agents":[{"id":"app|team:TEAM123","name":"App","via":"App","allowed":true,"decided":"2026-11-21T14:56:36Z"}],"allowsScripts":false}"#.utf8)
+        let decoded = MCPSettings.decode(olderJSON)
+        #expect(decoded.agents.count == 1)
+        #expect(decoded.agents[0].path == nil && decoded.agents[0].signingID == nil)
+
+        #expect(MCPAgents.updatingMetadata(for: "missing|team:X", path: "/a", signingID: "c", in: decoded.agents) == nil)
+        #expect(MCPAgents.updatingMetadata(for: "app|team:TEAM123", path: nil, signingID: nil, in: decoded.agents) == nil)
+
+        let backfilled = try #require(MCPAgents.updatingMetadata(
+            for: "app|team:TEAM123",
+            path: "/Applications/Example.app/Contents/MacOS/Example",
+            signingID: "com.example.app",
+            in: decoded.agents
+        ))
+        #expect(backfilled[0].path == "/Applications/Example.app/Contents/MacOS/Example")
+        #expect(backfilled[0].signingID == "com.example.app")
+        #expect(MCPAgents.updatingMetadata(
+            for: "app|team:TEAM123",
+            path: "/Applications/Example.app/Contents/MacOS/Example",
+            signingID: "com.example.app",
+            in: backfilled
+        ) == nil)
+
+        let moved = try #require(MCPAgents.updatingMetadata(
+            for: "app|team:TEAM123",
+            path: "/Users/alex/Applications/Example.app/Contents/MacOS/Example",
+            signingID: nil,
+            in: backfilled
+        ))
+        #expect(moved[0].path == "/Users/alex/Applications/Example.app/Contents/MacOS/Example")
+        #expect(moved[0].signingID == "com.example.app")
+    }
 }
