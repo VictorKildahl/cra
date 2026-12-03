@@ -211,12 +211,14 @@ final class ShinyToast {
         let secondWidth = self.second.map { ceil(($0.title as NSString).size(withAttributes: [.font: Self.buttonFont]).width) + 2 * Self.buttonPadding }
         let secondRoom = secondWidth.map { $0 + Self.buttonSpacing } ?? 0
         let height = glyph != nil ? Self.glyphHeight : Self.height
-        let width = glyph != nil ? Self.glyphPadding + textWidth + Self.glyphGap + Self.glyphButton.width + Self.glyphPadding
+        let wanted = glyph != nil ? Self.glyphPadding + textWidth + Self.glyphGap + Self.glyphButton.width + Self.glyphPadding
             : textWidth + 2 * Self.padding + (buttonWidth.map { $0 + Self.buttonGap - Self.padding + (Self.height - Self.buttonHeight) / 2 } ?? 0)
                 + secondRoom + closeRoom
-        // At the top right of what the window shows of the page, which runs past its edge beside the Library.
-        let local = ToastPlacement.frame(size: CGSize(width: width, height: height), page: page,
+        // At the top right of what the window shows of the page, which runs past its edge beside the Library, and cut to
+        // the window when it is wider: `cut` comes off the text, which then ends in "…".
+        let local = ToastPlacement.frame(size: CGSize(width: wanted, height: height), page: page,
                                          window: NSRect(origin: .zero, size: window.frame.size))
+        let width = local.width, cut = wanted - local.width
         panel.setFrame(window.convertToScreen(local.insetBy(dx: -Self.margin, dy: -Self.margin)), display: false)
         let scale = window.backingScaleFactor
         CATransaction.begin()
@@ -233,22 +235,28 @@ final class ShinyToast {
         label.string = text
         self.text = text
         let lineHeight = ceil(Self.font.ascender - Self.font.descender)
-        label.frame = CGRect(x: buttonWidth == nil ? 0 : glyph != nil ? Self.glyphPadding : Self.padding, y: (height - lineHeight) / 2,
-                             width: buttonWidth == nil ? width : textWidth, height: lineHeight)
+        let textX = glyph != nil ? Self.glyphPadding : Self.padding
+        label.frame = cut > 0 ? CGRect(x: textX, y: (height - lineHeight) / 2, width: ToastPlacement.texts([textWidth], cut: cut)[0], height: lineHeight)
+            : CGRect(x: buttonWidth == nil ? 0 : textX, y: (height - lineHeight) / 2, width: buttonWidth == nil ? width : textWidth, height: lineHeight)
+        // An uncut toast's text is drawn as before.
+        label.truncationMode = cut > 0 ? .end : .none
+        labelAfter.truncationMode = label.truncationMode
         cap.isHidden = keyCap == nil
         capLabel.isHidden = keyCap == nil
         labelAfter.isHidden = keyCap == nil
         if let keyCap, let capWidth {
+            // Cut, the words after the cap give up their width first, then the words before it.
+            let kept = ToastPlacement.texts([lead, afterWidth], cut: cut)
             label.alignmentMode = .left
-            label.frame = CGRect(x: Self.padding, y: (height - lineHeight) / 2, width: lead, height: lineHeight)
-            cap.frame = CGRect(x: Self.padding + capLead, y: (height - Self.capHeight) / 2, width: capWidth, height: Self.capHeight)
+            label.frame = CGRect(x: Self.padding, y: (height - lineHeight) / 2, width: kept[0], height: lineHeight)
+            cap.frame = CGRect(x: Self.padding + capLead - (lead - kept[0]), y: (height - Self.capHeight) / 2, width: capWidth, height: Self.capHeight)
             cap.backgroundColor = colors.text.withAlphaComponent(0.1).cgColor
             let capLine = ceil(Self.capFont.ascender - Self.capFont.descender)
             capLabel.frame = CGRect(x: cap.frame.minX, y: (height - capLine) / 2, width: capWidth, height: capLine)
             capLabel.string = keyCap.keys
             capLabel.foregroundColor = colors.text.cgColor
             capLabel.contentsScale = scale
-            labelAfter.frame = CGRect(x: cap.frame.maxX + Self.capGap, y: (height - lineHeight) / 2, width: afterWidth, height: lineHeight)
+            labelAfter.frame = CGRect(x: cap.frame.maxX + Self.capGap, y: (height - lineHeight) / 2, width: kept[1], height: lineHeight)
             labelAfter.string = keyCap.after
             labelAfter.foregroundColor = colors.text.cgColor
             labelAfter.contentsScale = scale
