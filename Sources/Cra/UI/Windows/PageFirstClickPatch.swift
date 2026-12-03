@@ -44,8 +44,12 @@ enum PageFirstClickPatch {
             let answer = chromium(view, sel, event)
             guard Thread.isMainThread else { return answer }
             return MainActor.assumeIsolated {
-                PageFirstClick.reachesPage(craIsActive: NSApp.isActive, clickedAt: event?.timestamp, activatedAt: activatedAt,
-                                           chromiumAnswer: answer)
+                // A click a test posted (to a copy kept behind other apps, never active) brings nothing forward: it gets
+                // Chromium's answer, as a sidebar row's does (`broughtCraForward`). Taken for the click that brought Cra
+                // forward, every scenario's click on a page went nowhere unless the copy happened to be in front.
+                if let event, TestGesture.posted(event) { return answer }
+                return PageFirstClick.reachesPage(craIsActive: NSApp.isActive, clickedAt: event?.timestamp, activatedAt: activatedAt,
+                                                  chromiumAnswer: answer)
             }
         }
         // Replaces the class's own, or adds one over the inherited (whose code `chromium` holds).
