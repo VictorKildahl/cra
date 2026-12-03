@@ -28,25 +28,38 @@ extension TabGroupCards {
         public var createFolder: Bool
         /// The ✕ under the pointer that closes the group's tabs.
         public var close: Bool
+        /// Arc's three dots in the glyph of a closed folder that keeps a tab in sight (FolderPeek). Dia's closed group is
+        /// a plain row: the tab listed under it is enough.
+        public var peekDots: Bool
+        /// Dia's box around a closed group under the pointer: the open group's card, one row tall.
+        public var boxOnHover: Bool
 
-        public init(icon: Bool, semibold: Bool, chevron: Chevron?, countOnHover: Bool, createFolder: Bool, close: Bool) {
+        public init(icon: Bool, semibold: Bool, chevron: Chevron?, countOnHover: Bool, createFolder: Bool, close: Bool,
+                    peekDots: Bool, boxOnHover: Bool) {
             self.icon = icon; self.semibold = semibold; self.chevron = chevron
             self.countOnHover = countOnHover; self.createFolder = createFolder; self.close = close
+            self.peekDots = peekDots; self.boxOnHover = boxOnHover
         }
     }
 
     /// A group's header. On cards every group's is Dia's: the icon, the name in semibold, a chevron after it and no tab
     /// count. A Tidy Tabs header keeps Arc's Create Folder and ✕ under the pointer: its menu has no other way to make a
-    /// folder of it.
+    /// folder of it. A closed group is a plain row, with no dots in its icon, and the pointer gives it a box.
     public static func header(_ group: Group, expanded: Bool, cards: Bool) -> Header {
         if cards {
             return Header(icon: true, semibold: true, chevron: expanded ? .open : .closed, countOnHover: false,
-                          createFolder: group == .tidyTabs, close: group == .tidyTabs)
+                          createFolder: group == .tidyTabs, close: group == .tidyTabs, peekDots: false, boxOnHover: !expanded)
         }
         switch group {
-        case .folder: return Header(icon: true, semibold: false, chevron: nil, countOnHover: true, createFolder: false, close: false)
-        case .liveFolder: return Header(icon: true, semibold: false, chevron: nil, countOnHover: false, createFolder: false, close: false)
-        case .tidyTabs: return Header(icon: false, semibold: true, chevron: nil, countOnHover: false, createFolder: true, close: true)
+        case .folder:
+            return Header(icon: true, semibold: false, chevron: nil, countOnHover: true, createFolder: false, close: false,
+                          peekDots: true, boxOnHover: false)
+        case .liveFolder:
+            return Header(icon: true, semibold: false, chevron: nil, countOnHover: false, createFolder: false, close: false,
+                          peekDots: true, boxOnHover: false)
+        case .tidyTabs:
+            return Header(icon: false, semibold: true, chevron: nil, countOnHover: false, createFolder: true, close: true,
+                          peekDots: false, boxOnHover: false)
         }
     }
 }

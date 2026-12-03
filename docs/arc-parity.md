@@ -162,8 +162,9 @@ open until a person closes it (windows.json's `collapsedTabGroups`), so a group 
 starts open (#1093, Victor 2 Dec 2026, `TabGroupCards`, scenario tab-group-cards). On cards every folder's and group's
 header is Dia's: its glyph, the name in semibold at the tabs' text size, and a chevron 4 pt after the name, ⌄ open and ›
 closed, with no tab count under the pointer (`TabGroupCards.header`, scenario tab-group-header). The chevron's size,
-weight, tone and gap are from screenshots of Dia, not measured on a running Dia. Off, folders stay Arc's flat rows and a
-Tidy Tabs group Arc's name over its tabs, always open.
+weight, tone and gap are from screenshots of Dia, not measured on a running Dia. A closed folder or group is one plain
+row: its glyph has no peek dots, and the pointer gives it a box, the open folder's card one row tall (scenario
+tab-group-closed-row). Off, folders stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open.
 
 Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026; sliders 30 Nov): Settings ▸ Tabs ▸ "Tab height", 28 to
 Arc's 40 pt in whole points, sets tab, folder and pinned rows on a 1 pt step with a corner a quarter of the row (Arc's

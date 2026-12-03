@@ -709,6 +709,14 @@ class SidebarRowView: NSView {
     func hoverChanged() { refreshBackground() }
     /// The row's resting fill (hover, selection).
     func baseFill() -> NSColor { .clear }
+    /// Dia's box around a closed group under the pointer (Open folders on cards, TabGroupCards.Header.boxOnHover): the
+    /// open group's card one row tall, in place of the fill, with the corners of a card `level` cards deep. Nil while
+    /// the row draws its fill.
+    func boxLevel() -> Int? { nil }
+    /// The fill layer is drawn as the box.
+    private var boxed = false
+    /// cra://debug?groupHeaders=: the box is drawn, read from the layer.
+    var drawsBox: Bool { fillLayer.borderWidth > 0 }
     /// Pointer moved within a hovered row (split rows track which pane it is over).
     func hoverMoved(to point: NSPoint) {}
     /// The item a press at `point` drags; nil when the row can't be dragged.
@@ -726,7 +734,21 @@ class SidebarRowView: NSView {
     func refreshBackground() {
         var fill = baseFill()
         if decor.combine != nil { fill = .clear } else if decor.badge != nil, fill == .clear { fill = colors.selectedFill }
-        fillLayer.backgroundColor = fill.cgColor
+        let level = decor.combine == nil && decor.badge == nil ? boxLevel() : nil
+        if level != nil || boxed {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            if let level {
+                SpaceListView.paintCard(fillLayer, dark: colors.isDark)
+                fillLayer.cornerRadius = SidebarFolderCards.cornerRadius(level: level)
+            } else {
+                fillLayer.borderWidth = 0
+                fillLayer.cornerRadius = CraMetrics.rowCorner
+            }
+            CATransaction.commit()
+            boxed = level != nil
+        }
+        if !boxed { fillLayer.backgroundColor = fill.cgColor }
     }
 
     /// Arc's bounce when a close button keeps the item (TabCellView, `deselect`): the row jumps to
@@ -1757,7 +1779,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         let emblem: FolderEmblem? = m.live
             ? m.liveIcon.map { FolderEmblem(image: $0, coloring: .template) }
             : m.symbol.map { FolderEmblem(image: $0.image, coloring: .template) }
-        glyph.show(expanded: m.expanded, peeked: m.peeked, emblem: emblem,
+        glyph.show(expanded: m.expanded, peeked: m.peeked && header.peekDots, emblem: emblem,
                    tint: m.tint, fillColor: m.fill, backColor: m.back, animated: toggled && window != nil)
         titleLabel.stringValue = m.title
         titleLabel.textColor = colors.textPrimary
@@ -1782,6 +1804,11 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     override var fillLeading: CGFloat { CGFloat(model?.depth ?? 0) * CraMetrics.indent }
     var iconRect: NSRect { glyph.frame }
     override func baseFill() -> NSColor { isHovered ? colors.hoverFill : .clear }
+    /// On cards every open folder and group around the row is a card, so it lies on one card per level of depth.
+    override func boxLevel() -> Int? {
+        guard let m = model, header.boxOnHover, isHovered, !m.editing else { return nil }
+        return m.depth
+    }
 
     override func hoverChanged() {
         super.hoverChanged()
@@ -1956,7 +1983,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         let resting = isHovered
         isHovered = true
         let count = accessory is NSTextField
-        let hover = (accessory as? SidebarGlyphButton).map { [$0.debugSymbol] } ?? []
+        let hover = (drawsBox ? ["box"] : []) + ((accessory as? SidebarGlyphButton).map { [$0.debugSymbol] } ?? [])
         isHovered = resting
         return GroupChevronView.readout(m.title, dia: header.chevron != nil, icon: glyph, label: titleLabel, chevron: chevron,
                                         row: self, count: count, hover: hover)
@@ -3309,8 +3336,12 @@ final class GroupHeaderRowView: SidebarRowView {
         showHeaderMark(m, animated: toggled && window != nil)
         chevron = GroupChevronView.update(chevron, header.chevron, in: self, colors: colors)
         refreshAccessibilityState(m)
+        refreshBackground()
         needsLayout = true
     }
+
+    /// A Tidy Tabs group lives only in Today's top level, on no card.
+    override func boxLevel() -> Int? { header.boxOnHover && isHovered ? 0 : nil }
 
     /// On cards, the folder glyph before the name, open or closed with the group, in the space's folder tones; with
     /// cards off, Arc's header has none.
@@ -3321,7 +3352,8 @@ final class GroupHeaderRowView: SidebarRowView {
             return
         }
         let g = glyph ?? FolderGlyphView(frame: NSRect(x: 0, y: 0, width: CraMetrics.favicon, height: 20))
-        g.show(expanded: m.expanded, peeked: m.peeked, tint: m.tint, fillColor: m.fill, backColor: m.back, animated: animated)
+        g.show(expanded: m.expanded, peeked: m.peeked && header.peekDots, tint: m.tint, fillColor: m.fill, backColor: m.back,
+               animated: animated)
         if g.superview !== self { addSubview(g) }
         glyph = g
     }
@@ -3420,7 +3452,7 @@ final class GroupHeaderRowView: SidebarRowView {
         guard let m = model else { return nil }
         let resting = isHovered
         isHovered = true
-        let hover = buttons.map(\.debugSymbol)
+        let hover = (drawsBox ? ["box"] : []) + buttons.map(\.debugSymbol)
         isHovered = resting
         return GroupChevronView.readout(m.title, dia: header.chevron != nil, icon: glyph, label: titleLabel, chevron: chevron,
                                         row: self, count: false, hover: hover)
@@ -3521,20 +3553,22 @@ final class GroupChevronView: NSView {
     /// A click near the chevron, a gap's width either side of it.
     func takes(_ point: NSPoint) -> Bool { !isHidden && point.x >= frame.minX - Self.gap && point.x <= frame.maxX + Self.gap }
 
-    /// "<title>[<arc|dia> icon=<0|1> <weight> <pt> h<row height> chevron=<none|open+<gap>|closed+<gap>> count=<0|1>
-    /// hover=<none|symbols>]": a group's header as its row draws it, Arc's or Dia's, with the gap in points from the
-    /// name's text to the chevron. `count` and `hover` are what the row's own views show with the pointer put on it: the
-    /// tab count, and the buttons' symbols (SidebarGlyphButton.debugSymbol).
+    /// "<title>[<arc|dia> icon=<0|1|1+dots> <weight> <pt> h<row height> chevron=<none|open+<gap>|closed+<gap>>
+    /// count=<0|1> hover=<none|parts>]": a group's header as its row draws it, Arc's or Dia's, with Arc's peek dots in its
+    /// glyph and the gap in points from the name's text to the chevron. `count` and `hover` are what the row's own views
+    /// show with the pointer put on it: the tab count, and Dia's box ("box") and the buttons' symbols
+    /// (SidebarGlyphButton.debugSymbol).
     static func readout(_ title: String, dia: Bool, icon: NSView?, label: NSTextField, chevron: GroupChevronView?, row: NSView,
                         count: Bool, hover: [String]) -> String {
         let weights: [(String, NSFont.Weight)] = [("regular", .regular), ("medium", .medium), ("semibold", .semibold), ("bold", .bold)]
         let font = label.font
         let weight = font.flatMap { f in weights.first { NSFont.systemFont(ofSize: f.pointSize, weight: $0.1) == f }?.0 } ?? "other"
         let iconShown = icon.map { $0.superview === row && !$0.isHidden } ?? false
+        let dots = (icon as? FolderGlyphView)?.showsDots == true ? "+dots" : ""
         let shown = chevron.map { c in
             "\(c.shown == .open ? "open" : "closed")+\(Int((c.frame.minX - (label.frame.maxX - SidebarText.inset)).rounded()))"
         } ?? "none"
-        return "\(title)[\(dia ? "dia" : "arc") icon=\(iconShown ? 1 : 0) \(weight) \(Int(font?.pointSize ?? 0)) h\(Int(row.bounds.height))"
+        return "\(title)[\(dia ? "dia" : "arc") icon=\(iconShown ? 1 : 0)\(dots) \(weight) \(Int(font?.pointSize ?? 0)) h\(Int(row.bounds.height))"
             + " chevron=\(shown) count=\(count ? 1 : 0) hover=\(hover.isEmpty ? "none" : hover.joined(separator: ","))]"
     }
 }

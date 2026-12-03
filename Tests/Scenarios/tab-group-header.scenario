@@ -2,9 +2,9 @@
 # header is Arc's: the pinned folders Project, Design open inside it and the closed Archive show their glyph and a medium
 # name, Archive its tab count under the pointer, and the Tidy Tabs group Reading a grey 13 pt name over its tabs, offering
 # Create Folder and ✕. On, every header is Dia's: the glyph, the name in semibold at the tabs' text size, ⌄ or › 4 pt after
-# it, and no tab count, the ⌘-click group Group 1 and Reading too; Reading keeps Create Folder and ✕. Still on after a
-# relaunch, and Arc's again with the switch off. A header's count and buttons are read from its row with the pointer put
-# on it (cra://debug?groupHeaders=).
+# it, and no tab count, the ⌘-click group Group 1 and Reading too; Reading keeps Create Folder and ✕, and the closed
+# Archive gets its box under the pointer (tab-group-closed-row). Still on after a relaunch, and Arc's again with the switch
+# off. A header's count, box and buttons are read from its row with the pointer put on it (cra://debug?groupHeaders=).
 budget rss=700 stalls50=15
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
 seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002","F0000000-0000-0000-0000-000000000004"]}
@@ -21,14 +21,14 @@ wait 1
 cra://debug?groupHeaders=on
 expect-log group headers on: .*Project\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=none\]
 expect-log group headers on: .*Design\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=none\]
-expect-log group headers on: .*Archive\[dia icon=1 semibold 12 h32 chevron=closed\+4 count=0 hover=none\]
+expect-log group headers on: .*Archive\[dia icon=1 semibold 12 h32 chevron=closed\+4 count=0 hover=box\]
 expect-log group headers on: .*Group 1\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=none\]
 expect-log group headers on: .*Reading\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=folder\.badge\.plus,xmark\]
 relaunch
 wait 3
 cra://debug?groupHeaders=relaunched
 expect-log group headers relaunched: .*Project\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=none\]
-expect-log group headers relaunched: .*Archive\[dia icon=1 semibold 12 h32 chevron=closed\+4 count=0 hover=none\]
+expect-log group headers relaunched: .*Archive\[dia icon=1 semibold 12 h32 chevron=closed\+4 count=0 hover=box\]
 expect-log group headers relaunched: .*Reading\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=folder\.badge\.plus,xmark\]
 
 # Off again, every header is Arc's.

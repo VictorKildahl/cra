@@ -872,7 +872,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Dia 1.58.1's own colours for an open tab group (BoostBrowser_TabUI's asset catalog, measured on a running Dia
     /// on 30 Nov 2026): TabGroupNeutralBackgroundEmphasized, white 12 % over a dark space and black 7 % over a light
     /// one, edged with TabGroupSidebarStroke, white or black 10 %, 1 pt. No shadow: Dia's card lies flat.
-    private static func paintCard(_ layer: CALayer, dark: Bool) {
+    static func paintCard(_ layer: CALayer, dark: Bool) {
         layer.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)).cgColor
         layer.borderColor = (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.1).cgColor
         layer.borderWidth = 1
