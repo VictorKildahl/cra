@@ -100,3 +100,4 @@ cra-dialog-dismissal-detached-contents.patch
 cra-extension-install-prompt.patch
 cra-page-enable-detached-host.patch
 cra-link-handlers.patch
+cra-pip-session-gone.patch
