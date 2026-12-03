@@ -68,6 +68,7 @@ final class SidebarView: NSView {
     func debugURLFieldPress(_ item: ToolbarComposition.Item) -> Bool { topBar.debugURLFieldPress(item) }
     func debugURLFieldClick() -> String { topBar.debugURLFieldClick() }
     var debugURLFieldState: String { topBar.debugURLFieldState }
+    var debugURLFieldShows: String { topBar.debugURLFieldShows }
     /// The URL field edited in place puts the address back (#344).
     func endAddressEditing() { topBar.endAddressEditing() }
     /// The URL field is being edited in place (#344).
@@ -685,6 +686,8 @@ final class SidebarTopBarView: NSView {
     func endAddressEditing() { pill.endEditing(commit: false) }
     var isEditingAddress: Bool { !pill.isHidden && pill.isEditing }
     var debugURLFieldState: String { pill.isHidden ? "hidden" : pill.editingText.map { "editing \($0)" } ?? "not editing" }
+    /// Scenarios (#1148): what the field reads.
+    var debugURLFieldShows: String { pill.isHidden ? "hidden" : pill.shownText }
 
     /// Scenarios (#648): the address row as it stands, "url=<the field's address> back=1 forward=0".
     var debugAddressRow: String {
@@ -834,7 +837,7 @@ final class SidebarTopBarView: NSView {
         if !compact { pill.endEditing(commit: false) }
         if compact, let peek {
             // The Peek's page, with Copy Link only: the pins and the Site Control Center are the tab's (PeekAddress).
-            let host = URL(string: peek.url)?.host ?? ""
+            let host = IDNDisplay.host(URL(string: peek.url)?.host ?? "")
             let text = peek.url.isEmpty ? "Search or Enter URL…"
                 : host.isEmpty ? SuggestionEngine.humanURL(peek.url) : host.replacingOccurrences(of: "www.", with: "")
             pill.show(text: text, url: peek.url, hasTab: !peek.url.isEmpty, colors: colors, active: active, pinned: [], tabID: peek.id,
@@ -842,7 +845,8 @@ final class SidebarTopBarView: NSView {
             pill.onTranslate = {}
         } else if compact {
             let url = tab?.tab?.url ?? ""
-            let host = URL(string: url)?.host ?? ""
+            // The host as people read it: Cyrillic, not Punycode (IDNDisplay, #1148).
+            let host = IDNDisplay.host(URL(string: url)?.host ?? "")
             let text = tab == nil ? "Search or Enter URL…" : (host.isEmpty ? SuggestionEngine.humanURL(url) : host.replacingOccurrences(of: "www.", with: ""))
             let ext = ExtensionStore.shared
             let profile = tab.map { store.profileDirectoryName(item: $0.id) }
@@ -1068,6 +1072,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private var url = ""
     /// The address the field stands for (its tip), for scenarios.
     var shownURL: String { url }
+    /// What the field reads, for scenarios (#1148).
+    var shownText: String { label.stringValue }
     private var tabID: UUID?
     /// Settings ▸ Tabs "Edit the address in place" (#344): a click edits in place.
     private var editInPlace = false
@@ -1294,7 +1300,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// developer bar's address does (ToolbarURLButton.beginEditing). The buttons step aside.
     func beginEditing() {
         guard field == nil, let window else { return }
-        let f = NSTextField(string: url)
+        // Edited as read: a Cyrillic host in Cyrillic (#1148). Chromium encodes it again when it goes.
+        let f = NSTextField(string: IDNDisplay.url(url))
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none

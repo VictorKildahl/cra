@@ -5477,6 +5477,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                         + (commandBar.isOpen ? ", " + debugCommandPanelPlace : ""))
             return
         }
+        if step == "shows" {
+            CraLog.note("url field shows: " + (sidebar?.debugURLFieldShows ?? "none"))
+            return
+        }
         if step == "state" {
             CraLog.note("url field state: " + (sidebar?.debugURLFieldState ?? "none") + ", command bar " + (commandBar.isOpen ? "open" : "closed")
                         + (commandBar.isOpen ? ", " + debugCommandPanelPlace : ""))
@@ -5510,6 +5514,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         switch step {
         case "click": CraLog.note("toolbar address click: " + (bar?.debugAddressClick() ?? "none") + place)
         case "state": CraLog.note("toolbar address state: " + (bar?.debugAddressState ?? "none") + place)
+        case "shows": CraLog.note("toolbar address shows: " + (bar?.debugAddressShows ?? "none"))
         default:
             let commit = step.hasPrefix("type:")
             let text = String(step.drop(while: { $0 != ":" }).dropFirst())
