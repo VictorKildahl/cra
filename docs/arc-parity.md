@@ -54,7 +54,7 @@ or Arc-only service), per CONTRIBUTING.md.
 | Help menu | Getting Started, Release Notes, Contact the Team, Visit Help Center, Restore Data | done | Cra Help (Arc's Help Center and Getting Started guide), Release Notes, Report an Issue… (Contact the Team), Essential Keyboard Shortcuts, Troubleshooting ▸ Task Manager / Reveal Data / Copy Info. *skip*: Restore Data and Export Arc Notes (Arc's account and Notes), Record Trace (chrome://tracing is a developer tool). |
 | Ad blocker upsell card, Account, Sign Out, Send to Dia, Share Space | | *skip* | Account/cloud. |
 | Membership card, Gift Arc to a Friend | Settings ▸ Account | done (Cra's own) | Settings' first tab, named after the user like Arc's (GitHub #372): a member card made on the Mac (macOS name, a nickname, EARLY '26, a months stamp in the first year, then anniversaries, the day Cra first ran), its share, save and copy buttons, the default-browser banner, and "Share Cra with a Friend", whose sheet copies or shares crabrowser.app tagged `utm_campaign=share`. The Library's gift button, right of its back arrow as in Arc, opens the same sheet on the browser window (scenario library-gift). No account, server or gift unlocks. |
-| Space icon: Emoji and Icon tabs | Space header icon, Change Space Icon… | done, plus an Image tab (Cra's own) | Arc's picker has Emoji and Icon. Cra adds Image (GitHub PR #395, Victor agreed 12 Nov 2026): a PNG, SVG or other picture, chosen or dropped, stored as a 96 px PNG in `Space.iconImage`. The dock fades it like an emoji while its space is closed. An older Cra shows the space with no icon (a dot) and drops the picture when it saves. |
+| Space icon: Emoji and Icon tabs | Space header icon, Change Space Icon… | done, plus an Image tab (Cra's own) | Arc's picker has Emoji and Icon. Cra adds Image (GitHub PR #395, Victor agreed 12 Nov 2026): a PNG, SVG or other picture, chosen or dropped, stored as a 96 px PNG in `Space.iconImage`. The dock fades it like an emoji while its space is closed. An older Cra shows the space with no icon (a dot) and drops the picture when it saves. Esc closes the picker, as in Arc, and with text in the search field the first Esc clears it first, as in Arc; a split's, a tab's and a folder's picker too (IconPickerEscape). |
 | Max: 5-Second Previews | Settings ▸ Max | done | Arc's hover cards on the Mac's Apple Intelligence: Arc's links on Google, X and Hacker News, or Shift on any link (the small card within the site); Arc's prompt, card, timing and share menu (arc-reverse-engineering.md). |
 | Max: Ask on Page | ⌘F, Settings ▸ Max | done | Arc's find-or-ask card on the Mac's Apple Intelligence (#393): typing finds, Ask asks about the page with Arc's prompt, quotes with Find on Page, "This page was long, so I read the first N%." (arc-reverse-engineering.md). |
 | Max: Instant Links | ⌘T, Settings ▸ Max | done | Shift-Return on a search in ⌘T, on the Mac's Apple Intelligence (#407): the "Searching the web for you…" row with Arc's spinning flower, then the top Google results as tabs, a split or a folder, placed as Arc places them. Only the queries leave the Mac, to the search engine. Differences: counts the phrase states are honoured (Arc ignores them), only the top result opens otherwise (Arc often opens every result on the page), a split holds at most 4 panes, a model that fails falls back to searching the phrase as typed, and there is no Brave fallback: when Google's page can't be read Cra opens Google's results page for that search (one tab, whatever the count), and an incognito space or another engine opens that engine's results page, one per search (arc-reverse-engineering.md). |
@@ -156,7 +156,11 @@ height's tile; pinned extensions take cells at least 18 pt wide, 3 pt apart, wit
 Cra's own, not in Arc (GitHub #971, after Dia, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Open folders on cards", off by
 default, puts an open folder and its rows on a rounded card in Dia 1.58.1's own colours (white 12 % on dark spaces,
 black 7 % on light ones, a 10 % hairline edge, no shadow, 10 pt corners, measured on a running Dia 30 Nov 2026); a folder
-open inside it gets a card of its own a pad further in (`SidebarFolderCards`). Off, folders stay Arc's flat rows.
+open inside it gets a card of its own a pad further in (`SidebarFolderCards`). A Tidy Tabs group sits on a card too, its
+tabs one level in, behind the folder glyph; a click on its header opens or closes it as one on a folder does, and it is
+open until a person closes it (windows.json's `collapsedTabGroups`), so a group made before the switch was turned on
+starts open (#1093, Victor 2 Dec 2026, `TabGroupCards`, scenario tab-group-cards). Off, folders stay Arc's flat rows and
+a Tidy Tabs group Arc's name over its tabs, always open.
 
 Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026; sliders 30 Nov): Settings ▸ Tabs ▸ "Tab height", 28 to
 Arc's 40 pt in whole points, sets tab, folder and pinned rows on a 1 pt step with a corner a quarter of the row (Arc's
@@ -605,7 +609,7 @@ intensity slider dragged end to end (CraCore `SpaceStyleControls`; the app's `Wa
   itself. Cra: CraCore MediaPreview, Esc/← →/Space, ⋯ = Open, Show in Finder, Copy, Move to Trash.
 - Esc leaves the Library on every page as its back arrow does (Arc's `LibraryCloseSource.escape`; tried live in
   Arc on Spaces and the other pages). Cra: CraCore `LibraryEscape`; an Esc that reached the window leaves, the page keeps
-  its own while it has the keys (Arc not tried there), and a rename, a field being edited, an Easel canvas, a menu, a popover, a sheet or a dialog keeps its own.
+  its own while it has the keys and the Library stays (as in Arc 1.175), and a rename, a field being edited, an Easel canvas, a menu, a popover, a sheet or a dialog keeps its own.
   Before, Esc did nothing on Spaces or on any page picked after it. Scenario library-escape-closes.
 - No ⋯ beside the search on Media and Boosts; the first item starts 15 pt (a media tile) or 10.5 pt
   (a boost's card) under the search field.

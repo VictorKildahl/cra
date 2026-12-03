@@ -46,12 +46,17 @@ final class FolderPreviewController {
               NSEvent.pressedMouseButtons == 0 else { return }
         let work = DispatchWorkItem { [weak self, weak row, weak list] in
             MainActor.assumeIsolated {
-                guard let self, let row, let list, row.isHovered, row.model?.id == id else { return }
+                guard let self, let row, let list, row.isHovered, row.model?.id == id,
+                      !list.store.isExpanded(id) else { return }
                 self.open(id, row: row, list: list)
             }
         }
         showWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + FolderPreviewMetrics.openDelay, execute: work)
+    }
+
+    func folderDidExpand(_ id: UUID) {
+        if folderID == id { close(keepingNext: true) }
     }
 
     private var panelHovered: Bool {

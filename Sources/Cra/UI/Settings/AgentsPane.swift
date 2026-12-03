@@ -48,7 +48,7 @@ struct AgentsPane: View {
                     // The server's own words when it couldn't listen, as the switch row used to show them.
                     Text(server.status).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text(on ? (allowed.isEmpty ? "Pick your agent below, then ask it to do something in Cra." : "Last tool: \(server.lastTool.isEmpty ? "none yet" : server.lastTool)")
+                    Text(on ? ((allowed.isEmpty && !server.approvesAgents) ? "Pick your agent below, then ask it to do something in Cra." : "Last tool: \(server.lastTool.isEmpty ? "none yet" : server.lastTool)")
                             : "Pick your agent below and Cra turns this on.")
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                 }
@@ -77,7 +77,8 @@ struct AgentsPane: View {
             .strokeBorder(on ? Color.green.opacity(0.35) : Color.settingsHairline, lineWidth: 1))
     }
 
-    /// JavaScript, history and how long an agent stays on screen, each with its picture. They wait for the switch.
+    /// JavaScript, history, auto-approval, how long an agent stays on screen and the glow on its page, each with its
+    /// picture. They wait for the switch.
     @ViewBuilder private var access: some View {
         let on = server.enabled
         SettingsFeatureCard {
@@ -93,6 +94,12 @@ struct AgentsPane: View {
                 AgentsArt.history
             }
             SettingsCardDivider()
+            SettingsSwitchRow("Approve local agents without asking",
+                              detail: "Any program on this Mac can use Cra right away, without asking you first.",
+                              isOn: Binding(get: { server.approvesAgents }, set: { server.approvesAgents = $0 }), enabled: on) {
+                AgentsArt.approvesAgents
+            }
+            SettingsCardDivider()
             // Discussion #862: agents think for seconds between steps.
             SettingsFeatureRow("Keep an agent on screen for",
                                detail: "How long the agent’s pill, cursor and face stay after its last step, so they don’t come and go while it thinks.",
@@ -101,6 +108,13 @@ struct AgentsPane: View {
                     ForEach(MCPAgentPresence.Linger.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .labelsHidden().fixedSize().disabled(!on)
+            }
+            SettingsCardDivider()
+            // Arc never had an agent, so this is off until turned on (MCPAgentPresence.PageGlow).
+            SettingsSwitchRow("Glow on the page an agent controls",
+                              detail: "The page an agent works in glows softly at its edges while the agent works.",
+                              isOn: Binding(get: { server.pageGlow }, set: { server.pageGlow = $0 }), enabled: on) {
+                AgentsArt.glow
             }
         }
     }
@@ -121,7 +135,9 @@ struct AgentsPane: View {
                     }
                 }
             }
-            SettingsFootnote("An agent you forget asks again the next time it wants to use Cra.")
+            SettingsFootnote(server.approvesAgents
+                             ? "Forgetting an agent clears its saved answer; while auto-approval is on, it can use Cra right away."
+                             : "An agent you forget asks again the next time it wants to use Cra.")
         }
     }
 

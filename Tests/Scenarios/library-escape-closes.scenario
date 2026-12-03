@@ -119,8 +119,8 @@ wait 1.5
 cra://debug?libraryShown=shift-esc-then-esc
 expect-log library shown shift-esc-then-esc: closed
 
-# The page has the keys: it keeps Esc, as before (Arc wasn't tried with the page holding the keys), and the
-# Library stays.
+# The page has the keys: it keeps Esc and the Library stays, as in Arc (tried live in Arc 1.175,
+# 3 Dec 2026, also with a page that doesn't cancel Esc).
 cra://action/showArchive
 wait 1
 cra://debug?key=%1B,53,0&page=1

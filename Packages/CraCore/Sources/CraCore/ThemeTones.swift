@@ -182,6 +182,7 @@ public struct FolderTones: Equatable, Sendable {
 /// - badge: light.hover, white with 20 % of shadedDark: the profile pill and the key caps;
 /// - ink: shadedDark itself: the profile's name, the avatar and the caps' glyphs.
 /// The tip mixes two of Arc's schemes, which is why the pill reads as a light chip on a dark capsule.
+/// That is the tip in a dark appearance. In a light one Arc swaps fill and title end for end (`init(shadedLight:)`, #1100).
 public struct TooltipTones: Equatable, Sendable {
     public var fill: RGB
     public var title: RGB
@@ -197,5 +198,18 @@ public struct TooltipTones: Equatable, Sendable {
                   badge: RGB.white.mixed(with: ink, 0.20), ink: ink)
     }
 
-    public init(theme: SpaceTheme) { self.init(shadedDark: theme.shadedDark) }
+    /// The light tip, in a light appearance: the dark tip's tones swapped end for end. Measured in Arc 1.175 on
+    /// 2 Dec 2026 with View ▸ Appearance ▸ Light, "Archive this tab" and "View Library" over a lavender theme
+    /// whose shadedDark is (33, 42, 251): fill (233, 234, 254) = white with 10 % of it, title (10, 13, 75) = black
+    /// with 30 %, caps (211, 212, 253) = white with 20 % as in the dark tip, glyphs the colour itself (#1100).
+    public init(shadedLight ink: RGB) {
+        self.init(fill: RGB.white.mixed(with: ink, 0.10), title: RGB.black.mixed(with: ink, 0.30),
+                  badge: RGB.white.mixed(with: ink, 0.20), ink: ink)
+    }
+
+    /// The space's tip in the browser's appearance (View ▸ Appearance, or the Mac's): dark in a dark one, light
+    /// in a light one, whatever the theme's own appearance, as in Arc (#1100).
+    public init(theme: SpaceTheme, darkAppearance: Bool = true) {
+        if darkAppearance { self.init(shadedDark: theme.shadedDark) } else { self.init(shadedLight: theme.shadedDark) }
+    }
 }

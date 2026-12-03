@@ -1,0 +1,36 @@
+# promise: #998
+# Chromium's own extension install prompt goes to Cra's sheet (#998): an engine with cra-extension-install-prompt.patch
+# hands the prompt over, Cra asks it as Arc does with Add Extension off for Chromium's half second, and the answer goes
+# back to Chromium once: Cancel installs nothing, Add Extension installs. A .crx let go on chrome://extensions with
+# developer mode on asks it, as in extension-crx-drop (#593). On an engine without the patch Chromium's own prompt
+# shows instead, and none of the lines below comes.
+budget rss=600
+cra://open?url=chrome://extensions/
+wait 3
+cra://debug?pageJS=chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode:true})
+wait 1
+
+# Cancel: the sheet goes, and Chromium installs nothing.
+cra://debug?dropFile=${FIXTURES}/Dropped.crx
+expect-log extension install asked Cra Dropped CRX: title=Add the “Cra Dropped CRX” extension to Cra\? message=This extension requires no special permissions\. add=off
+cra://debug?answerDialog=Cancel
+expect-log extension install Cra Dropped CRX answered false
+cra://debug?extensionInstall=after-cancel
+expect-log extension install after-cancel: none
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.developerPrivate.getExtensionsInfo().then(l=>'dropped='+l.filter(e=>e.name=='Cra Dropped CRX').length)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*dropped=0
+
+# Add Extension, once Chromium's half second is up: the extension is installed and on.
+cra://debug?dropFile=${FIXTURES}/Dropped.crx
+# Chromium's half second starts when the sheet shows, after it unpacks the .crx, not at the drop: ask until Add is on.
+pace 0.5
+repeat 10 cra://debug?extensionInstall=dropped
+pace 0.2
+expect-log extension install dropped: title=Add the “Cra Dropped CRX” extension to Cra\? message=This extension requires no special permissions\. add=on frame=.* onScreen=1
+cra://debug?answerDialog=Add Extension
+expect-log extension install Cra Dropped CRX answered true
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.developerPrivate.getExtensionsInfo().then(l=>JSON.stringify(l.map(e=>[e.name,e.state])))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*Cra Dropped CRX.*ENABLED
+reject-log Chromium dialog [0-9]+ shown over window

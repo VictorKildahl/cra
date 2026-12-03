@@ -36,6 +36,8 @@ void SetExtensionSettingsHandler(void (^handler)(void));
 
 // Quitting: no more handler calls.
 void StopProfilePrefs();
+// A quit a page stopped ("Leave site?" ▸ Cancel, #1090): Cra's settings and the handlers work again.
+void ResumeProfilePrefs();
 
 }  // namespace cra
 

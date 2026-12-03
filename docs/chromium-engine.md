@@ -468,8 +468,10 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   what the dialog would have and runs `done` once, as the dialog does: Add Extension accepts; Cancel, Escape and the
   window closing cancel, and so do the extension being uninstalled and its profile shutting down, which take the
   sheet down on the next turn. An app without the method gets Chromium's dialog, and an app on an engine without the
-  patch is never asked. On an engine with it, `extension-crx-drop` (#593) and `extension-dialogs` (#349) meet Cra's
-  sheet instead of Chromium's dialog they expect.
+  patch is never asked. Scenarios `extension-install-engine-prompt` (Cancel and Add Extension) and
+  `extension-install-engine-prompt-escape-close` (Escape and the window closing), no line on an engine without the
+  patch. On an engine with it, `extension-crx-drop` (#593) and `extension-crx-drop-mv2` (#1065) answer Cra's sheet and
+  `extension-dialogs` (#349) reads it on the screen, where they met Chromium's dialog before.
 - 2 Dec 2026: **engine-159.0.8154.74-4** = -3 + Cra's extension install sheet (#998, PR #1101) + WebRTC as in Chrome
   and Arc (#1046: mDNS-masked local address, Chrome's default IP policy) + a DevTools session that outlives its page
   no longer crashes Cra (crash-page-enable-no-host). When Chrome shows a prerendered page in a tab it moves that page's

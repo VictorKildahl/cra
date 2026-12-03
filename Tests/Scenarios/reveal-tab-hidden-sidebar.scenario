@@ -1,23 +1,50 @@
 # promise: #1094
 # Reveal Current Tab (⌃Space) with the sidebar hidden: the sidebar slides out over the page as at the window's edge,
-# without docking (the page keeps its width), and stays out with the pointer elsewhere, as in Arc 1.175 (measured
-# 2 Dec 2026: still out after 4 s, a second ⌃Space and Esc). Cra docked it, and the page reflowed.
+# without docking (the page keeps its width). With the pointer elsewhere it holds about 3 s, then slides back, and a
+# second ⌃Space while it is out slides it back at once, as in Arc 1.175 (measured 2 Dec 2026 with real keys: out at
+# 2.48 s, gone at 3.29 s; a second press had it gone 0.3 s later). Esc, or a click in the page outside it, also sends it
+# back (the reporter's Arc recording). Cra docked it until 0.1.61, and 0.1.62 kept it out until the pointer had been
+# over it.
 budget rss=900 stalls50=30
 pace 0.5
 cra://open?url=${PAGE}?n=hidden
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 cra://action/toggleSidebar
 wait 1.5
+# The pointer over the page, away from the sidebar, as Arc was measured, whatever the Mac's mouse does.
+cra://debug?floatingSidebar=restPointerPage
+expect-log floating sidebar rest pointer: over the page
 cra://debug?floatingSidebar=state-before
 expect-log floating sidebar before: in$
 cra://action/revealTab
 expect-log floating sidebar out: Reveal Current Tab
-wait 3
+wait 1
 cra://debug?floatingSidebar=state-held
 expect-log floating sidebar held: out$
-# A second ⌃Space leaves it out.
+wait 3
+cra://debug?floatingSidebar=state-after-hold
+expect-log floating sidebar after-hold: in$
+# A second ⌃Space while it is out slides it back.
+cra://action/revealTab
+expect-log floating sidebar out: Reveal Current Tab
 cra://action/revealTab
 wait 1
-cra://debug?floatingSidebar=state-again
-expect-log floating sidebar again: out$
+cra://debug?floatingSidebar=state-toggled
+expect-log floating sidebar toggled: in$
+# Esc slides it back.
+cra://action/revealTab
+expect-log floating sidebar out: Reveal Current Tab
+cra://debug?key=%1B,53,0
+expect-log floating sidebar reveal ended: Esc
+wait 1
+cra://debug?floatingSidebar=state-esc
+expect-log floating sidebar esc: in$
+# So does a click in the page, outside it.
+cra://action/revealTab
+expect-log floating sidebar out: Reveal Current Tab
+cra://debug?clickAt=760,400
+expect-log floating sidebar reveal ended: click outside
+wait 1
+cra://debug?floatingSidebar=state-click
+expect-log floating sidebar click: in$
 reject-log fault:
