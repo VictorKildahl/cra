@@ -1768,8 +1768,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 } else {
                     // The ⌘T bar, while it is open, has the keyboard; target=find sends it to the find bar's panel.
                     // target=popup: an extension's popup has the keyboard, as after a click in it (#727).
+                    // target=sheet: the sheet over the window has it, as a sheet that is up does (Escape on the install sheet, #998).
                     let target = dict["target"] == "popup" ? ExtensionPopupWindow.keyboardWindow
                         : dict["target"] == "find" ? main.debugFindPanel
+                        : dict["target"] == "sheet" ? w.attachedSheet
                         : dict["target"] == "littleFind" ? littleWindows.last?.finder.debugPanel : main.openCommandPanel
                     // source=keyboard: typed on the keyboard (source process 0), not posted by an app as a mouse driver does (#714).
                     TestGesture.key(String(k[0]), keyCode: code, modifiers: flags, in: target ?? w, fromKeyboard: dict["source"] == "keyboard")
@@ -4617,6 +4619,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             if let label = dict["extensionInstall"] {
                 CraLog.note("extension install \(label): \(extensionInstallPrompts.readout())")
+                return
+            }
+            // windowClose=<label>: the browser window in use closes at once, by NSWindow.close() with no windowShouldClose:,
+            // as a quit into the menu bar or a Blank Window's Move to… closes one; logs whether a sheet was up on it first.
+            // A sheet goes with its window and answers as it goes (#998).
+            if let label = dict["windowClose"], let w = main.window {
+                CraLog.note("window close \(label): sheet=\(w.attachedSheet == nil ? 0 : 1)")
+                w.close()
                 return
             }
             // answerDialog=<button>: presses that button of the open dialog sheet and logs its title and

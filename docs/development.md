@@ -376,6 +376,10 @@ and `extension install <name> answered true|false` once `cra://debug?answerDialo
 `add=on|off` (off for the first half second), its frame and `onScreen=`, or `none`.
 `cra://debug?browserWindows=<label>` logs each browser window's kind (normal, blank, incognito),
 space, tabs, open tab and frame; cra.log gets the kinds and counts only.
+`cra://debug?key=%1B,53,0&target=sheet` sends Escape to the sheet over the window in use, and
+`cra://debug?windowClose=<label>` closes that window at once (`NSWindow.close()`, no `windowShouldClose:`) after it
+logs `window close <label>: sheet=1|0`; scenario `extension-install-engine-prompt-escape-close` answers the sheet with
+both.
 
 `cra://debug?menuAt=315,24` opens the menu a click at that window point would open (the
 developer-mode ⌄ here), and `&button=right` the context menu, a tab row's for instance.
