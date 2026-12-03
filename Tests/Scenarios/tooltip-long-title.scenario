@@ -1,4 +1,4 @@
-# promise: #1119
+# promise: #1119 #1159
 # A tab's or a favorite's tip with a long title shows all of it: the pointed outline was cut from the panel's first
 # 120 x 28 pt, before the panel took the tip's size, so a wider tip lost its end and a wrapped one its top lines.
 budget rss=800 stalls50=30
