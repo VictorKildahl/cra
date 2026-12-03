@@ -40,6 +40,17 @@ struct SidebarSplitHoldTests {
         let held = Self.run([(a, 10), (a, 10.1), (a, 10.25)])
         #expect(held == [false, false, true])
     }
+
+    /// A rest of exactly `delay` splits whatever the clock reads. Scenarios step the uptime by `delay`, and at
+    /// 65,536 s (18 h up) (t + 0.2) - t is 0.19999999999708962: the rest counted as short and the row reordered.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1125"))
+    func aRestOfExactlyTheDelaySplitsAtAnyUptime() {
+        let a = UUID()
+        for start in [0, 65_536, 1_000_000, 86_400 * 30] as [TimeInterval] {
+            let held = Self.run([(a, start), (a, start + SidebarSplitHold.delay)])
+            #expect(held == [false, true], "at \(start) s up")
+        }
+    }
 }
 
 /// The dragged row keeps its size, as Arc's does (#942).

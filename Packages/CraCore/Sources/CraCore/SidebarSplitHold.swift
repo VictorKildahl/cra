@@ -11,6 +11,9 @@ import Foundation
 /// a guess its recording never held long enough to check.
 public struct SidebarSplitHold: Equatable, Sendable {
     public static let delay: TimeInterval = 0.2
+    /// A microsecond: a rest of exactly `delay` is held at any uptime. 0.2 isn't exact in binary, so (t + 0.2) - t
+    /// falls a hair short of it for many t (0.19999999999708962 at 65,536 s up).
+    static let slack: TimeInterval = 1e-6
 
     /// The tab whose middle the pointer rests on, and since when.
     public private(set) var row: UUID?
@@ -29,7 +32,7 @@ public struct SidebarSplitHold: Equatable, Sendable {
             self.row = row
             since = now
         }
-        return now - since >= Self.delay
+        return now - since >= Self.delay - Self.slack
     }
 
     /// Seconds left before the split shows, for a drag that rests without moving; nil when no tab's
