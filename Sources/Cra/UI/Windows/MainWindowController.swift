@@ -7096,6 +7096,15 @@ final class CraWindow: NSWindow {
     @objc(_hasActiveAppearanceForStandardWindowButton:)
     func hasActiveAppearance(forStandardWindowButton type: UInt) -> Bool { true }
 
+    private static let activeLook = NSSelectorFromString("_hasActiveAppearanceIgnoringKeyFocus")
+    private typealias Answer = @convention(c) (AnyObject, Selector) -> Bool
+
+    /// What macOS 26's glass buttons ask the window before drawing in colour (cra://debug?windowButtons).
+    static func buttonsDrawActive(_ window: NSWindow) -> Bool {
+        guard window.responds(to: activeLook), let imp = window.method(for: activeLook) else { return false }
+        return unsafeBitCast(imp, to: Answer.self)(window, activeLook)
+    }
+
     /// Esc that nothing in the window used comes here: AppKit sends cancelOperation: up from the first responder, and
     /// a rename, an Easel canvas or the Library's own views take it before the window (a field with no use for it
     /// passes it on, and keeps it: LibraryEscape). With the Spaces page's search field hidden the window itself has
