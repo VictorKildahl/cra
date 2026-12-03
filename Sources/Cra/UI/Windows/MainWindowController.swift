@@ -500,7 +500,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.manageSpaces = { [weak self] in self?.showManageSpaces() }
         sidebarActions.deleteSpace = { [weak self] s in self?.app.confirmDeleteSpace(s, in: self?.window) }
         sidebarActions.toggleSidebar = { [weak self] in self?.toggleSidebar() }
-        sidebarActions.toggleLibrary = { [weak self] in self?.toggleLibrary() }
+        sidebarActions.toggleLibrary = { [weak self] in
+            guard let self else { return }
+            // The Library button with a download over it opens Downloads, as Arc's indicator does (#1172).
+            if self.sidebarUI.libraryPage == nil {
+                self.sidebarUI.lastLibraryPage = DownloadBin.page(binShown: self.sidebarUI.recentDownload != nil, last: self.sidebarUI.lastLibraryPage)
+            }
+            self.toggleLibrary()
+        }
         sidebarActions.showLibrary = { [weak self] page in self?.showLibrary(page) }
         sidebarActions.closeLibrary = { [weak self] in self?.leaveLibrary() }
         sidebarActions.shareCra = { [weak self] in self?.showShareCra() }

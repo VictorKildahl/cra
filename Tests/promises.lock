@@ -2477,6 +2477,10 @@
 #1171  Packages/CraCore/Tests/CraCoreTests/SidebarPresentationTests.swift::aSecondPressSlidesItBack  dd7249f6d13f
 #1171  Packages/CraCore/Tests/CraCoreTests/SidebarPresentationTests.swift::commandSOverAFullscreenPageSlidesTheSidebarOut  fdc2ce2b49b6
 #1171  Tests/Scenarios/fullscreen-video-toggle-sidebar.scenario  f2e4637e15e6
+#1172  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::aClickOnTheIndicatorOpensDownloads  7f19285ef2d7
+#1172  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::aRunningDownloadShowsItsSpeed  304ca6e84dab
+#1172  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::theBadgeStandsInForTheFileWhileItRuns  aacfcb596cad
+#1172  Tests/Scenarios/download-indicator-opens-downloads.scenario  37f4afe27785
 #1173  Tests/Scenarios/page-input-unreadable-event.scenario  fc29908d71f3
 #1175  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::overAFullScreenWindowThePanelRidesAlong  389abef5da79
 #1175  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::theyGoAsFullScreenStartsToEnd  7bc4caeed491

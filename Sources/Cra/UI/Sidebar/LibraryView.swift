@@ -454,7 +454,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         guard let cell = table.view(atColumn: 0, row: i, makeIfNecessary: true) as? LibraryItemCell else { return "no cell" }
         let shown = cell.debugHoverMore()
         let items = cell.downloadMenu()?.items.map { $0.isSeparatorItem ? "|" : $0.title } ?? []
-        return "more=\(shown ? 1 : 0) menu=\(items.joined(separator: ", "))"
+        return "more=\(shown ? 1 : 0) menu=\(items.joined(separator: ", ")) tip=\(cell.debugTip) icon=\(cell.debugIcon)"
     }
 
     /// Scenarios: the archived row whose address holds `text`, its Restore pressed as the button's click sends it.
@@ -1059,6 +1059,8 @@ private final class LibraryHeaderCell: NSView {
 private final class LibraryItemCell: NSView, NSDraggingSource {
     private let card = FlippedView()
     private let tile = NSView()
+    /// A running download's ring in the tile's place (#1172).
+    private let progressBadge = DownloadProgressBadgeView(side: DownloadBin.rowBadgeSize)
     private let icon = NSImageView()
     private let title = NSTextField.sidebarLabel(size: 14)
     private let detail = NSTextField.sidebarLabel(size: 12)
@@ -1094,6 +1096,8 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         card.addSubview(tile)
         icon.imageScaling = .scaleProportionallyUpOrDown
         tile.addSubview(icon)
+        progressBadge.isHidden = true
+        card.addSubview(progressBadge)
         card.addSubview(title)
         card.addSubview(detail)
         for (b, symbol, label) in [(binButton, "trash", "Delete"), (restoreButton, "arrow.uturn.backward", "Restore")] {
@@ -1134,6 +1138,11 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         return !moreButton.isHidden
     }
 
+    /// Scenarios (#1172): the tip the row shows on hover, "none" without one.
+    var debugTip: String { tip.map { $0.text.isEmpty ? "none" : $0.text } ?? "none" }
+    /// Scenarios (#1172): what stands in the row's tile, a running download's ring or the file's picture.
+    var debugIcon: String { progressBadge.isHidden ? "file" : "ring \(Int(progressBadge.side))pt" }
+
     /// Scenarios: an archived row's Restore, as its click sends it.
     func debugRestore() { restore?() }
 
@@ -1146,6 +1155,7 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         download = nil
         listed = nil
         isDownloadRow = false
+        progressBadge.isHidden = true
         self.restore = restore
         self.remove = remove
         let ink: NSColor = colors.isDark ? .white : .black
@@ -1173,6 +1183,7 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         let ink: NSColor = colors.isDark ? .white : .black
         icon.isHidden = true
         let image: NSImage?
+        var progress: Double?
         switch listed {
         case .finished(let e):
             download = e
@@ -1181,10 +1192,21 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
             detail.stringValue = DownloadRowMenu.libraryDetail(for: e)
         case .live(let l):
             download = nil
-            image = NSWorkspace.shared.icon(for: UTType(filenameExtension: (l.name as NSString).pathExtension) ?? .data)
+            // Running: Arc's ring in the tile's place, as on the Library button (#1172); else the file type's icon.
+            if case let .downloading(received, total, _) = l.row {
+                image = nil
+                progress = total > 0 ? Double(received) / Double(total) : 0
+            } else {
+                image = NSWorkspace.shared.icon(for: UTType(filenameExtension: (l.name as NSString).pathExtension) ?? .data)
+            }
             detail.stringValue = DownloadRow.subtitle(l.row, now: Date())
         }
-        if let image {
+        progressBadge.isHidden = progress == nil
+        if let progress { progressBadge.set(progress: progress) }
+        if progress != nil {
+            tile.layer?.contents = nil
+            tile.layer?.backgroundColor = nil
+        } else if let image {
             var rect = NSRect(x: 0, y: 0, width: 32, height: 32)
             let scale = window?.backingScaleFactor ?? 2
             tile.layer?.contents = image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)])
@@ -1196,7 +1218,10 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         }
         title.stringValue = listed.name
         title.lineBreakMode = .byTruncatingMiddle
-        tip?.text = ""
+        // A running download's speed on hover, Arc's tip off the row's corner (#1172).
+        let speed: String? = if case .live(let l) = listed, case .downloading = l.row { DownloadRow.speedText(l.bytesPerSecond) } else { nil }
+        if let speed, tip == nil { tip = ArcTooltipAnchorView.attach(to: self, help: speed) }
+        tip?.text = speed ?? ""
         apply(ink: ink)
     }
 
@@ -1220,6 +1245,8 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         let t: CGFloat = isDownload ? 32 : 24
         let x: CGFloat = isDownload ? 5 : 9
         tile.frame = NSRect(x: x, y: (h - t) / 2, width: t, height: t)
+        let b = progressBadge.side
+        progressBadge.frame = NSRect(x: tile.frame.midX - b / 2, y: tile.frame.midY - b / 2, width: b, height: b)
         icon.frame = NSRect(x: (t - 16) / 2, y: (t - 16) / 2, width: 16, height: 16)
         // Arc's archived row on hover: the bin and the restore arrow 34 pt apart, 14 pt from the right.
         let showsButtons = hovering && remove != nil && !isDownloadRow

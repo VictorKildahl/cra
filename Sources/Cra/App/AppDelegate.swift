@@ -2127,6 +2127,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let key = dict["easelTool"], let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
                 canvas.debugTool(key: key, hover: dict["hover"]); return
             }
+            // libraryButtonClick=bin|glyph (#1172): a click on the Library button's download bin or its glyph, through
+            // the button's mouseUp; libraryShown then says which page opened.
+            if let at = dict["libraryButtonClick"] {
+                let done = (main.sidebarUI.libraryAnchor as? LibraryButtonView)?.debugClick(onBin: at == "bin") ?? false
+                CraLog.note("library button click \(at): \(done ? "clicked" : "nothing there")")
+                return
+            }
             // libraryHover=1|0: the pointer on the sidebar's Library button, or gone; cra.log says where its
             // glyph was drawn once at rest and in how many frames it got there (#608).
             if let on = dict["libraryHover"] {
