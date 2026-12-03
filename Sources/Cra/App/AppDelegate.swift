@@ -4505,6 +4505,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("floating sidebar \(f): waits=\(main.floatingSidebar?.stillPointer == nil ? 0 : 1)")
                 return
             }
+            // floatingSidebar=pressZoom: its green button pressed, as a click does (#1175).
+            if dict["floatingSidebar"] == "pressZoom" { main.floatingSidebar?.trafficLights?.debugPressZoom(); return }
             if dict["floatingSidebar"] == "release" { main.floatingSidebar?.heldOut = false; return }
             // floatingSidebar=pointerAway: the pointer left it, as the poll would find, so it goes unless something
             // keeps it out (FloatingSidebarKeepOut: its address being edited, #691).

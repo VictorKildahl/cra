@@ -6874,7 +6874,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         updateFullscreenLayout(.willEnter)
         (window as? CraWindow)?.fullScreenChanged()
     }
-    func windowWillExitFullScreen(_ notification: Notification) { updateFullscreenLayout(.willExit) }
+    func windowWillExitFullScreen(_ notification: Notification) {
+        CraLog.note("full screen: leaving")
+        updateFullscreenLayout(.willExit)
+        (window as? CraWindow)?.fullScreenWillExit()
+    }
     func windowDidEnterFullScreen(_ notification: Notification) {
         updateFullscreenLayout(.didEnter)
         (window as? CraWindow)?.fullScreenChanged()
@@ -6899,10 +6903,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         runAfterFullScreen()
     }
     func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        CraLog.note("full screen: failed to leave")
         updateFullscreenLayout(.didFailToExit)
         (self.window as? CraWindow)?.fullScreenChanged()
     }
     func windowDidExitFullScreen(_ notification: Notification) {
+        CraLog.note("full screen: left")
         updateFullscreenLayout(.didExit)
         (window as? CraWindow)?.fullScreenChanged()
         // Put away into the menu bar, it leaves full screen only to order out: it comes back in it.
@@ -7539,11 +7545,20 @@ final class CraWindow: NSWindow {
     /// Entering or leaving full screen changes whether the lights show (#308), so they are
     /// recomputed then rather than waiting for a layout pass to reach `layoutIfNeeded`.
     func fullScreenChanged() {
+        leavingFullScreen = false
         updateTrafficLights(animated: false)
     }
 
+    /// AppKit announced the way out of full screen: with the sidebar hidden the lights go now, not once it has ended (#1175).
+    func fullScreenWillExit() {
+        leavingFullScreen = true
+        updateTrafficLights(animated: false)
+    }
+    private var leavingFullScreen = false
+
     private func updateTrafficLights(animated: Bool) {
-        let hide = trafficLightsHidden && !styleMask.contains(.fullScreen)
+        let hide = TrafficLightLayout.windowButtonsHidden(sidebarHidden: trafficLightsHidden, fullScreen: styleMask.contains(.fullScreen),
+                                                          leavingFullScreen: leavingFullScreen)
         guard hide != appliedTrafficLightsHidden else { return }
         appliedTrafficLightsHidden = hide
         let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }

@@ -2478,6 +2478,9 @@
 #1171  Packages/CraCore/Tests/CraCoreTests/SidebarPresentationTests.swift::commandSOverAFullscreenPageSlidesTheSidebarOut  fdc2ce2b49b6
 #1171  Tests/Scenarios/fullscreen-video-toggle-sidebar.scenario  f2e4637e15e6
 #1173  Tests/Scenarios/page-input-unreadable-event.scenario  fc29908d71f3
+#1175  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::overAFullScreenWindowThePanelRidesAlong  389abef5da79
+#1175  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::theyGoAsFullScreenStartsToEnd  7bc4caeed491
+#1175  Tests/Scenarios/fullscreen-exit-floating-lights.scenario  5b1a0902b5c3
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
