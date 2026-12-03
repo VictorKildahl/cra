@@ -412,3 +412,15 @@ public enum SyncEaselChoice: Equatable, Sendable {
     /// No bundle held it, so no Mac merges against it and leaving it out deletes nothing.
     case leaveOut
 }
+
+/// The line under Settings ▸ Sync's "Sync with iCloud" switch when the switch can't turn on.
+public enum ICloudSyncUnavailable {
+    /// `hasIdentity` is whether macOS gives Cra an iCloud identity (`ubiquityIdentityToken`). It
+    /// gives none when nobody is signed in and also when iCloud Drive is off, and Cra can't tell
+    /// the two apart, so the line names both (#1167).
+    public static func reason(hasIdentity: Bool) -> String {
+        hasIdentity
+            ? "This build of Cra cannot use iCloud. The signed release can."
+            : "Sign in to iCloud and turn on iCloud Drive in System Settings to sync this way."
+    }
+}

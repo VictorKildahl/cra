@@ -2456,6 +2456,7 @@
 #1126  Tests/Scenarios/pip-app-hidden.scenario  450ec71c0ef0
 #1129  Tests/StoreTests.swift::restoredWithoutSelectingOutlivesTheNextArchivePass  726bd8cafc0f
 #1138  Tests/Scenarios/recorder-stalls-after-relaunch.scenario  3d7adf20a6c0
+#1167  Packages/CraCore/Tests/CraCoreTests/SettingsSyncTests.swift::noIdentityNamesICloudDriveAsWellAsSigningIn  5de53ae325bb
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

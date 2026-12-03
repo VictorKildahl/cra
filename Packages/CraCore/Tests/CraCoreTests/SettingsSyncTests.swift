@@ -479,3 +479,19 @@ struct SettingsSyncTests {
         #expect(history.remembers(easel: held.id) && !history.remembers(easel: other))
     }
 }
+
+/// The line under the "Sync with iCloud" switch says what would turn it on.
+struct ICloudSyncUnavailableTests {
+    /// macOS gives apps no iCloud identity when iCloud Drive is off, just as when nobody is signed
+    /// in, and the line told a signed-in Mac to sign in to iCloud.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1167"))
+    func noIdentityNamesICloudDriveAsWellAsSigningIn() {
+        let line = ICloudSyncUnavailable.reason(hasIdentity: false)
+        #expect(line.contains("iCloud Drive"))
+        #expect(line.contains("Sign in to iCloud"))
+    }
+
+    @Test func anIdentityWithoutTheContainerIsThisBuild() {
+        #expect(ICloudSyncUnavailable.reason(hasIdentity: true) == "This build of Cra cannot use iCloud. The signed release can.")
+    }
+}
