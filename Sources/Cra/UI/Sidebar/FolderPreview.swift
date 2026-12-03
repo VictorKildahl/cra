@@ -7,7 +7,8 @@ import AppKit
 /// the keys. ↑↓ and ↩ pick a tab, Escape, leaving or a click elsewhere closes it; a row's menu has
 /// Copy Link, Open in Split View, Duplicate and Archive (FolderPreviewAction.ContextMenuAction).
 /// Timing and geometry: docs/arc-reverse-engineering.md, "Folder previews". On Open folders on cards a closed Tidy
-/// Tabs group has one too, and the list ends in Dia's + row, which opens a new tab at the group's end (TabGroupCards).
+/// Tabs group has one too, and the list ends in Dia's + row, which opens a new tab at the group's end (TabGroupCards);
+/// ↑↓ reach it as the last row and ↩ there opens the new tab (FolderPreviewRows.pick).
 @MainActor
 final class FolderPreviewController {
     static let shared = FolderPreviewController()
@@ -464,7 +465,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
             let hay = (item.title + " " + item.url).lowercased()
             return words.allSatisfy(hay.contains)
         }
-        selected = keepSelection ? (shown.firstIndex { $0.id == previous } ?? min(selected, max(0, shown.count - 1))) : 0
+        selected = keepSelection ? (shown.firstIndex { $0.id == previous } ?? FolderPreviewRows.keyboardRow(selected, tabs: shown.count, adds: adds) ?? 0) : 0
         let count = shown.count + (adds ? 1 : 0)
         while rows.count < count {
             let r = FolderPreviewRowView(preview: self)
@@ -474,7 +475,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         while rows.count > count { rows.removeLast().removeFromSuperview() }
         let now = Date()
         for (i, (r, item)) in zip(rows, shown).enumerated() { r.show(item, now: now, selected: i == selected) }
-        if adds { rows[shown.count].showNewTab() }
+        if adds { rows[shown.count].showNewTab(selected: selected == shown.count) }
         empty.isHidden = !shown.isEmpty
         needsLayout = true
         refreshHover()
@@ -491,7 +492,11 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         case #selector(NSResponder.moveDown(_:)): move(by: 1)
         case #selector(NSResponder.moveUp(_:)): move(by: -1)
         case #selector(NSResponder.insertNewline(_:)):
-            if shown.indices.contains(selected) { FolderPreviewController.shared.pick(shown[selected].id) }
+            switch FolderPreviewRows.pick(selected, tabs: shown.count, adds: adds) {
+            case .tab(let i): FolderPreviewController.shared.pick(shown[i].id)
+            case .newTab: FolderPreviewController.shared.newTab()
+            case nil: break
+            }
         case #selector(NSResponder.cancelOperation(_:)): FolderPreviewController.shared.close()
         default: return false
         }
@@ -499,9 +504,8 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
     }
 
     private func move(by delta: Int) {
-        guard !shown.isEmpty else { return }
+        guard let i = FolderPreviewRows.keyboardRow(selected + delta, tabs: shown.count, adds: adds) else { return }
         FolderPreviewController.shared.extended = true
-        let i = min(max(0, selected + delta), shown.count - 1)
         selected = i
         for (j, r) in rows.enumerated() { r.isSelected = j == i }
         rowsView.scrollToVisible(rows[i].frame.insetBy(dx: 0, dy: -FolderPreviewMetrics.listInset))
@@ -736,8 +740,9 @@ final class FolderPreviewRowView: NSView {
         favicon.show(item.icon, flip: item.glyphDark == colors.isDark, colors: colors)
     }
 
-    /// Dia's + row: "New Tab" after a plus, one line.
-    func showNewTab() {
+    /// Dia's + row: "New Tab" after a plus, one line. ↑↓ select it as the last row, and with no tab found it is the
+    /// selection.
+    func showNewTab(selected: Bool) {
         opensNewTab = true
         item = nil
         favicon.isHidden = true
@@ -746,7 +751,7 @@ final class FolderPreviewRowView: NSView {
         age.stringValue = ""
         age.isHidden = true
         badge.isHidden = true
-        isSelected = false
+        isSelected = selected
         refresh()
         needsLayout = true
     }

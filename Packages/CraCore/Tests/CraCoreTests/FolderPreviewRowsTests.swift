@@ -31,4 +31,29 @@ struct FolderPreviewRowsTests {
         #expect(FolderPreviewRows.row(atY: height, offset: 0, height: height, count: 10) == nil)
         #expect(FolderPreviewRows.row(atY: 10, offset: 0, height: height, count: 0) == nil)
     }
+
+    /// A group's preview ends in Dia's + row: ↓ stops on it as the last row, and ↩ there opens a new tab.
+    @Test func theKeysReachTheNewTabRowAfterTheTabs() {
+        #expect(FolderPreviewRows.keyboardRow(1 + 1, tabs: 2, adds: true) == 2)
+        #expect(FolderPreviewRows.keyboardRow(2 + 1, tabs: 2, adds: true) == 2)
+        #expect(FolderPreviewRows.keyboardRow(2 - 1, tabs: 2, adds: true) == 1)
+        #expect(FolderPreviewRows.pick(1, tabs: 2, adds: true) == .tab(1))
+        #expect(FolderPreviewRows.pick(2, tabs: 2, adds: true) == .newTab)
+    }
+
+    /// A search that finds no tab leaves the + row as the only row: it is the selection, and ↩ opens a new tab.
+    @Test func withNoTabFoundTheNewTabRowIsTheSelection() {
+        #expect(FolderPreviewRows.keyboardRow(0, tabs: 0, adds: true) == 0)
+        #expect(FolderPreviewRows.keyboardRow(0 + 1, tabs: 0, adds: true) == 0)
+        #expect(FolderPreviewRows.pick(0, tabs: 0, adds: true) == .newTab)
+    }
+
+    /// A folder's or a live folder's preview has no + row: the keys stop on the last tab, and with no tab found ↩
+    /// does nothing.
+    @Test func withoutTheNewTabRowTheKeysStopOnTheLastTab() {
+        #expect(FolderPreviewRows.keyboardRow(1 + 1, tabs: 2, adds: false) == 1)
+        #expect(FolderPreviewRows.pick(2, tabs: 2, adds: false) == nil)
+        #expect(FolderPreviewRows.keyboardRow(0, tabs: 0, adds: false) == nil)
+        #expect(FolderPreviewRows.pick(0, tabs: 0, adds: false) == nil)
+    }
 }
