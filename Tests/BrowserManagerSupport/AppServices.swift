@@ -62,6 +62,9 @@ enum TestRoot { case today }
     static func proceduralExpression(_ selectors: [String]) -> String? { nil }
 }
 
+/// CraCore's LinkTabPlacement as the manager names it: its slot is the stub store's, and its order for a page's new
+/// tab (LinkTabPlacement+Popups.swift) is the real one.
+enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
 @MainActor final class SidebarStore {
     static let documentReplaced = Notification.Name("CraSidebarDocumentReplaced")
     struct Settings {

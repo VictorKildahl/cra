@@ -187,6 +187,21 @@ class Profiles : public ProfileManagerObserver, public ProfileObserver {
     prefs_.clear();
   }
 
+  // After a cancelled quit: what Stop let go of, for the profiles still loaded. The manager is still observed.
+  void Resume() {
+    if (!manager_) {
+      return;
+    }
+    for (Profile* profile : manager_->GetLoadedProfiles()) {
+      Added(profile, /*notify=*/false);
+    }
+    for (const char* name : {"dns_over_https.mode", "dns_over_https.templates"}) {
+      if (!local_state_.IsObserved(name)) {
+        local_state_.Add(name, base::BindRepeating(&NotifySecureDNS));
+      }
+    }
+  }
+
   // ProfileManagerObserver:
   void OnProfileAdded(Profile* profile) override { Added(profile, /*notify=*/true); }
   void OnProfileManagerDestroying() override {
@@ -250,6 +265,15 @@ void StartProfilePrefs() {
 void StopProfilePrefs() {
   g_stopped = true;
   TheProfiles().Stop();
+}
+
+void ResumeProfilePrefs() {
+  if (!g_stopped) {
+    return;
+  }
+  g_stopped = false;
+  TheProfiles().Resume();
+  NotifySecureDNS();
 }
 
 void SetHttpsOnly(bool enabled) {

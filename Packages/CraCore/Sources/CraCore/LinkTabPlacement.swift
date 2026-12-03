@@ -61,4 +61,5 @@ public enum LinkTabPlacement {
               let todayID = group.parentID, case .today? = item(todayID)?.container else { return nil }
         return Slot(parent: groupID, index: atTop ? 0 : group.children.count)
     }
+
 }

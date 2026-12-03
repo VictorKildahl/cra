@@ -8,7 +8,7 @@ import Foundation
 /// Esc reaches the Library only once whatever holds the keys has left it alone: a text field being edited keeps
 /// it (a rename ends; the Library's own search field leaves the Library), an Easel canvas drops its picks, a
 /// menu, popover, sheet or dialog closes, and the page beside the Library keeps it while the page has the keys
-/// (Arc wasn't tried there). What reaches the browser window leaves the Library.
+/// and the Library stays, as in Arc. What reaches the browser window leaves the Library.
 public enum LibraryEscape {
     /// Whether a key press leaves the Library: Esc with none of ⇧⌃⌥⌘ (⇧⎋ can be Open Task Manager's, #855;
     /// ⌘. is Stop Loading's), not a held key's repeat (a rename that the press ended, or a page's own use of

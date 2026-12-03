@@ -26,13 +26,23 @@ public enum MCPAgentPresence {
     /// the whole pill: what the agent does, each step, and Take Over. In a tab out of sight, only
     /// the agent's face, still, where the pill would be: an agent that works in the background for
     /// minutes doesn't move words over the page the user reads. A click on the face opens the
-    /// whole pill until it goes; ⌘. takes over either way.
+    /// whole pill until it goes or the user goes to another tab; ⌘. takes over either way.
     public enum PillLook: Sendable, Equatable {
         case full, face
     }
 
     public static func pillLook(tabWatched: Bool, opened: Bool) -> PillLook {
         tabWatched || opened ? .full : .face
+    }
+
+    /// The pill's look when its window shows other tabs (`shown`) than at its last look (`before`),
+    /// or nil when the same tabs are in front. It follows the user at once rather than at the
+    /// agent's next step: the whole pill when the agent's tab comes to the front, the face when
+    /// the user goes to another tab, so the agent's words about one site never sit over another.
+    /// A pill opened from the face goes back to the face too: the click opened it over the page
+    /// the user has left.
+    public static func pillLook(shown: [UUID], before: [UUID], tabWatched: Bool) -> PillLook? {
+        Set(shown) == Set(before) ? nil : pillLook(tabWatched: tabWatched, opened: false)
     }
     /// The longest a watched page takes to scroll smoothly to an agent's target before it jumps
     /// the rest of the way, so a page that never settles can't hold the agent up.
@@ -168,5 +178,52 @@ public enum MCPAgentPresence {
         let length = hypot(dx, dy)
         guard length >= 0.5, reach > 0 else { return CGVector(dx: 0, dy: 0) }
         return CGVector(dx: dx / length * reach, dy: dy / length * reach)
+    }
+
+    /// A soft glow from the four edges of the page an agent controls, in Dia's gradient (Settings ▸ Agents ▸
+    /// Glow on the page an agent controls, off by default), as Comet, Claude in Chrome and Chrome mark the page
+    /// their agent drives. It comes and goes with the pill, brightens a little at each step and stays still
+    /// between steps, so it adds no motion while the agent thinks (the complaint of discussion #579).
+    public enum PageGlow {
+        /// How far in from each edge it reaches.
+        public static let depth: CGFloat = 24
+        /// Its strength across that depth: (points in from the edge, alpha), as Dia's mask has it.
+        public static let falloff: [(inset: CGFloat, alpha: Double)] = [(0, 0.85), (8, 0.35), (24, 0)]
+        /// Dia's gradient, clockwise round the page from `startAngle`: blue, violet, pink, orange (sRGB).
+        public static let colours: [(red: Double, green: Double, blue: Double)] = [
+            (0x5B / 255.0, 0x9D / 255.0, 1), (0xA2 / 255.0, 0x74 / 255.0, 1),
+            (0xF0 / 255.0, 0x6B / 255.0, 0xB5 / 255.0), (1, 0x9A / 255.0, 0x4D / 255.0),
+        ]
+        /// Where the gradient starts, in degrees clockwise from the top: below the page's middle, a little left.
+        public static let startAngle: Double = 200
+
+        /// Only with its switch on, only while the agent's pill is up, and only while the agent's tab is in
+        /// front, which is the rule the whole pill follows: on any other tab the pill's face says where the
+        /// agent is, and a glow there would mark a page the agent doesn't touch. Take Over and the pill's ×
+        /// take the pill away, and the glow with it.
+        public static func shows(enabled: Bool, pillUp: Bool, tabWatched: Bool) -> Bool {
+            enabled && pillUp && tabWatched
+        }
+
+        /// Its opacity between steps (`rest`) and at the top of a step's brightening (`step`). With Reduce
+        /// Motion on it doesn't brighten: one strength throughout, as the pill's words stop sliding then.
+        public struct Strength: Equatable, Sendable {
+            public let rest: Double
+            public let step: Double
+        }
+
+        public static func strength(reduceMotion: Bool) -> Strength {
+            reduceMotion ? Strength(rest: 0.7, step: 0.7) : Strength(rest: 0.55, step: 0.92)
+        }
+
+        /// In with the pill, a step's quick rise and slower settle, and out with the pill.
+        public static let fadeIn: TimeInterval = 0.48
+        public static let rise: TimeInterval = 0.2
+        public static let settle: TimeInterval = 0.68
+        public static let fadeOut: TimeInterval = 0.64
+
+        /// How long it takes to go: at once on Take Over, which hands the page back to the user; with the
+        /// pill's own pace when the pill goes after the agent's last step, or with its ×.
+        public static func fadeOut(tookOver: Bool) -> TimeInterval { tookOver ? 0 : fadeOut }
     }
 }

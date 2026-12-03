@@ -30,8 +30,14 @@ final class FloatingSidebarController {
     var didAttachPanel: (() -> Void)?
 
     private(set) var isShown = false {
-        didSet { if isShown != oldValue { refreshPointerTracking() } }
+        didSet {
+            guard isShown != oldValue else { return }
+            refreshPointerTracking()
+            if !isShown { didHide?() }
+        }
     }
+    /// It went back (or is going): a ⌃Space reveal is over (#1094).
+    var didHide: (() -> Void)?
     /// A completed hide must not take the panel away from a newer reveal or anchor.
     private var transitionGeneration: UInt64 = 0
     private var panel: FloatingSidebarPanel?
@@ -197,6 +203,10 @@ final class FloatingSidebarController {
     /// The anchored sidebar was shown or hidden, or a page entered or left full screen.
     func sidebarVisibilityChanged() { refreshPointerTracking() }
 
+    /// One look at the pointer now, moved or not: a ⌃Space reveal's hold has run out, and a still pointer over the
+    /// page sends no event to look at (#1094).
+    func lookAtPointer() { pointerMoved() }
+
     private func pointerMoved() {
         guard window.isVisible, !NSApp.isHidden else {
             if staged || waitingAtEdge {
@@ -305,6 +315,8 @@ final class FloatingSidebarController {
     var debugRestingPointer: CGPoint?
     /// Where the pointer is, in screen points: the Mac's, or the one a scenario rests (`debugRestingPointer`).
     private var mouseLocation: CGPoint { debugRestingPointer ?? NSEvent.mouseLocation }
+    /// Where the pointer is for the sidebar's decisions (a ⌃Space reveal's hold, #1094).
+    var pointer: CGPoint { mouseLocation }
 
     /// The shell saw the pointer leave the sidebar over the window itself, where no page window takes
     /// the pointer (an empty window, GitHub #483).

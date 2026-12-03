@@ -851,6 +851,18 @@ final class FavoritesGridView: NSView {
         return nil
     }
 
+    /// Scenarios (cra://debug?rowPoint=<id>, #1124): the middle of the shown favorite's tile, top-left screen coordinates
+    /// as SpaceListView.debugRowPoint gives a row's, or nil when it isn't shown.
+    static func debugTilePoint(_ itemID: UUID, ui: SidebarUIState) -> NSPoint? {
+        for g in all.allObjects where g.ui === ui {
+            guard let t = g.tiles[itemID], let w = t.window, w.isVisible, !t.isHiddenOrHasHiddenAncestor,
+                  let top = NSScreen.screens.first?.frame.maxY else { continue }
+            let p = w.convertPoint(toScreen: t.convert(NSPoint(x: t.bounds.midX, y: t.bounds.midY), to: nil))
+            return NSPoint(x: p.x, y: top - p.y)
+        }
+        return nil
+    }
+
     /// Scenarios (cra://debug?favoritesGrid=<label>, Discussions #988): the shown grid as drawn, "tiles=<n> perRow=<k>
     /// tile=<w>x<h>", "tiles=0" when no space's grid has a tile. Every space's column has a grid, so it is the one with tiles.
     static func debugGrid(ui: SidebarUIState) -> String? {
@@ -2196,6 +2208,10 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         pushedIn = down
         springPress(down, scale: SidebarRowPress.scale(.favorite))
     }
+
+    /// A click while a Peek or another of Cra's windows has the keys opens the favorite, as a row's does (#1124); the one
+    /// that brings Cra forward from behind another app only does that.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { !PageFirstClickPatch.bringsCraForward(event) }
 
     override func mouseDown(with event: NSEvent) {
         FavoritePreviewCard.shared.cancel(self)

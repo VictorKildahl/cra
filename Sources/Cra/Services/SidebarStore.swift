@@ -854,8 +854,25 @@ final class SidebarStore {
             items[p] = split
         }
         // In a closed folder the tab shows under the outermost closed one (Arc, GitHub #85).
-        let peeks = FolderPeek.opening(id, folders: folderChain(of: id), isExpanded: { self._prefs.expandedFolders.contains($0) },
-                                       peeks: _prefs.peekedFolders)
+        let peeks = peeksOpening(id, peeks: _prefs.peekedFolders)
+        if peeks != _prefs.peekedFolders { prefs.peekedFolders = peeks }
+    }
+
+    /// The peeks once `tab` is open (FolderPeek), each folder around it open or closed as recorded: a Tidy Tabs group
+    /// closed on Open folders on cards keeps the tab in sight also while cards are off, for when they are back.
+    private func peeksOpening(_ tab: UUID, peeks: [UUID: [UUID]]) -> [UUID: [UUID]] {
+        FolderPeek.opening(tab, folders: folderChain(of: tab),
+                           isExpanded: { self._prefs.isRecordedExpanded($0, tabGroup: self.items[$0]?.isTabGroup == true) }, peeks: peeks)
+    }
+
+    /// The open tabs among `ids`, or inside them, stay in sight under the closed folder they went into, as when a folder
+    /// closes around one: items dropped on a folder, tabs Tidy Tabs put in a group.
+    private func peekOpenTabs(in ids: [UUID]) {
+        let open = Set(_prefs.windows.flatMap { $0.selectedTabPerSpace.values })
+        var peeks = _prefs.peekedFolders
+        for tab in open where ids.contains(where: { $0 == tab || isDescendant(tab, of: $0) }) {
+            peeks = peeksOpening(tab, peeks: peeks)
+        }
         if peeks != _prefs.peekedFolders { prefs.peekedFolders = peeks }
     }
 
@@ -1435,12 +1452,7 @@ final class SidebarStore {
     /// an open tab it took in sight under it, as when a folder closes around one.
     func dropIntoFolder(_ ids: [UUID], folder: UUID) {
         moveItems(ids, to: folder, index: 0)
-        let open = Set(_prefs.windows.flatMap { $0.selectedTabPerSpace.values })
-        var peeks = _prefs.peekedFolders
-        for tab in open where ids.contains(where: { $0 == tab || isDescendant(tab, of: $0) }) {
-            peeks = FolderPeek.opening(tab, folders: folderChain(of: tab), isExpanded: { self._prefs.expandedFolders.contains($0) }, peeks: peeks)
-        }
-        if peeks != _prefs.peekedFolders { prefs.peekedFolders = peeks }
+        peekOpenTabs(in: ids)
     }
 
     /// Tabs let go on a space's name while its pinned tabs are collapsed join them, at the end as Pin Tab puts one, in
@@ -2112,9 +2124,10 @@ final class SidebarStore {
     // the item's signal, not on `prefs`, which changes on every tab switch and window move;
     // `notifyItemReaders` signals the items whose state actually changed.
 
-    /// A tab group is always open: it has a header, not a folder's disclosure (Arc's TabGroupHeaderCellView).
+    /// Arc's tab group is always open: it has a header, not a folder's disclosure (Arc's TabGroupHeaderCellView). On
+    /// Settings ▸ Tabs ▸ "Open folders on cards" it opens and closes as a folder does (#1093, TabGroupCards).
     func isExpanded(_ id: UUID) -> Bool {
-        items[id]?.isTabGroup == true || _prefs.expandedFolders.contains(id)
+        _prefs.isExpanded(id, tabGroup: items[id]?.isTabGroup == true, cards: settings.folderCards)
     }
 
     /// The tabs a closed folder lists under itself (FolderPeek), in sidebar order.
@@ -2134,7 +2147,7 @@ final class SidebarStore {
             if c.isTab { return [c.id] }
             if c.isSplit { return [focusedPane(of: c)].compactMap { $0 } }
             guard c.isFolder else { return [] }
-            return c.isTabGroup || _prefs.expandedFolders.contains(c.id) ? shownTabs(under: c.id) : peekedTabs(in: c.id).map(\.id)
+            return isExpanded(c.id) ? shownTabs(under: c.id) : peekedTabs(in: c.id).map(\.id)
         }
     }
 
@@ -2172,6 +2185,7 @@ final class SidebarStore {
 
     private func notifyItemReaders(of old: WindowPrefs) {
         for id in old.expandedFolders.symmetricDifference(prefs.expandedFolders) { items.notify(id) }
+        for id in old.collapsedTabGroups.symmetricDifference(prefs.collapsedTabGroups) { items.notify(id) }
         for id in old.collapsedPinnedSpaces.symmetricDifference(prefs.collapsedPinnedSpaces) { items.notify(id) }
         for id in old.favoritesEmptyStateDismissed.symmetricDifference(prefs.favoritesEmptyStateDismissed) { items.notify(id) }
         for id in Set(old.peekedFolders.keys).union(prefs.peekedFolders.keys) where old.peekedFolders[id] != prefs.peekedFolders[id] {
@@ -2192,19 +2206,21 @@ final class SidebarStore {
     }
     func setExpanded(_ id: UUID, _ expanded: Bool) {
         var p = prefs
-        if expanded { p.expandedFolders.insert(id) } else { p.expandedFolders.remove(id) }
+        p.setExpanded(id, expanded, tabGroup: items[id]?.isTabGroup == true)
         // Open, it shows everything; closed again, only the open tab stays in sight (Arc).
         let open = selectedTabID.flatMap { folderChain(of: $0).contains(id) ? $0 : nil }
         p.peekedFolders = FolderPeek.expanding(id, expanded, openTabInside: open, peeks: p.peekedFolders)
         if p != prefs { prefs = p }
     }
 
-    /// Arc's Collapse All Folders / Expand All Folders: every folder in the space, nested ones too.
+    /// Arc's Collapse All Folders / Expand All Folders: every folder in the space, nested ones too. On Open folders on
+    /// cards a Tidy Tabs group is one of them (#1093).
     func setAllFoldersExpanded(_ expanded: Bool, inSpace sid: UUID) {
         guard let space = spaces[sid] else { return }
+        let cards = settings.folderCards
         var folders: [UUID] = []
         func walk(_ id: UUID) {
-            for c in children(of: id) where c.isFolder && !c.isTabGroup { folders.append(c.id); walk(c.id) }
+            for c in children(of: id) where c.isFolder && (!c.isTabGroup || cards) { folders.append(c.id); walk(c.id) }
         }
         walk(space.pinnedContainerID)
         walk(space.todayContainerID)
@@ -2613,6 +2629,9 @@ final class SidebarStore {
             t.liveGoneAt = nil
             it.data = .tab(t)
         }
+        // Back unselected (the Library's Restore, #1129): it came back now, so auto-archive counts from now, as for a
+        // background tab opened now; selected, noteShown stamps it.
+        if !select, var t = it.tab { t.timeLastActiveAt = clock.now; it.data = .tab(t) }
         it.parentID = parent
         it.children = []
         it.isUnread = false
@@ -2897,6 +2916,8 @@ final class SidebarStore {
             moveItems(tabs, to: group.id, index: nil)
             moved += tabs
         }
+        // A group closed on Open folders on cards keeps the open tab it took in sight, as a closed folder does.
+        peekOpenTabs(in: moved)
         // Prompt priority can differ from Today order; it must not reorder the resulting rows.
         let proposals = plan.newGroups.map { (name: $0.name, tabs: ids($0.tabs)) }
             .filter { !$0.tabs.isEmpty }

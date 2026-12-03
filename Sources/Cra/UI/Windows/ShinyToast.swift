@@ -42,8 +42,6 @@ final class ShinyToast {
     static let glyphGap: CGFloat = 14.5
 
     static let height: CGFloat = 42
-    static let topInset: CGFloat = 8
-    static let trailingInset: CGFloat = 9
     static let padding: CGFloat = 12
     static let cornerRadius: CGFloat = 10
     /// Room around the pill in its panel, so the spring's overshoot isn't clipped.
@@ -158,6 +156,8 @@ final class ShinyToast {
     var isShown: Bool { panel.parent != nil }
     /// What the toast says now (`cra://debug?toastShown`).
     private(set) var text = ""
+    /// The pill on the screen, without the panel's margin (`cra://debug?toastFrame`).
+    var frame: NSRect { panel.frame.insetBy(dx: Self.margin, dy: Self.margin) }
 
     /// A click on the middle of the pill through the event queue, as the pointer's (cra://debug?clickToast=1,
     /// scenario background-tab-toast). False when no toast is up to take it.
@@ -171,9 +171,7 @@ final class ShinyToast {
     /// toggles included; one that goes on its time isn't moved.
     func follow(page: NSRect, in window: NSWindow) {
         guard isShown, persistent, panel.parent === window else { return }
-        let size = pill.bounds.size
-        let local = NSRect(x: page.maxX - Self.trailingInset - size.width, y: page.maxY - Self.topInset - size.height,
-                           width: size.width, height: size.height)
+        let local = ToastPlacement.frame(size: pill.bounds.size, page: page, window: NSRect(origin: .zero, size: window.frame.size))
         panel.setFrame(window.convertToScreen(local.insetBy(dx: -Self.margin, dy: -Self.margin)), display: false)
     }
 
@@ -216,8 +214,9 @@ final class ShinyToast {
         let width = glyph != nil ? Self.glyphPadding + textWidth + Self.glyphGap + Self.glyphButton.width + Self.glyphPadding
             : textWidth + 2 * Self.padding + (buttonWidth.map { $0 + Self.buttonGap - Self.padding + (Self.height - Self.buttonHeight) / 2 } ?? 0)
                 + secondRoom + closeRoom
-        let local = NSRect(x: page.maxX - Self.trailingInset - width, y: page.maxY - Self.topInset - height,
-                           width: width, height: height)
+        // At the top right of what the window shows of the page, which runs past its edge beside the Library.
+        let local = ToastPlacement.frame(size: CGSize(width: width, height: height), page: page,
+                                         window: NSRect(origin: .zero, size: window.frame.size))
         panel.setFrame(window.convertToScreen(local.insetBy(dx: -Self.margin, dy: -Self.margin)), display: false)
         let scale = window.backingScaleFactor
         CATransaction.begin()

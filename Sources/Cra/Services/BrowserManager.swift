@@ -2542,14 +2542,26 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if background { delegate?.browserManagerOpenedInBackground(tab.id) } else { show(tab.id, focus: true) }
             return host
         }
-        // A ⌘-click or middle click goes where new tabs go, or with "Open background tabs below the
-        // current tab" on right below `source`, after the tabs it opened before (#532).
-        // Grouped with the tab it came from first, with Settings ▸ Links ▸ "Group links you ⌘-click" on (LinkGroupFolder).
-        // From a tab in a Tidy Tabs group, where new tabs go is inside that group (LinkTabPlacement.inTabGroup).
-        let grouped = background && !standalone ? source.flatMap { store.linkGroupSlot(for: $0) } : nil
-        let slot = grouped ?? (background && store.settings.backgroundTabsBelowCurrent
-            ? source.flatMap { store.linkTabSlot(below: $0, afterEarlierLinks: true) } : nil)
-            ?? (standalone ? nil : source.flatMap { store.linkTabGroupSlot(for: $0) })
+        // A tab in front of the page goes right below `source`, as Arc puts a link's tab (#1106). A ⌘-click or middle
+        // click goes where new tabs go, or with "Open background tabs below the current tab" on right below `source`,
+        // after the tabs it opened before (#532), grouped with the tab it came from first with Settings ▸ Links ▸
+        // "Group links you ⌘-click" on (LinkGroupFolder). From a tab in a Tidy Tabs group, where new tabs go is inside
+        // that group (LinkTabPlacement.inTabGroup). The order is CraCore's (LinkTabPlacement.popupSlots).
+        // Each kind is asked once, in order, until one gives a slot (asking can note a link for its ⌘-click group).
+        var grouped: LinkTabPlacement.Slot?
+        var slot: LinkTabPlacement.Slot?
+        if let source {
+            for kind in LinkTabPlacement.popupSlots(background: background, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent,
+                                                    standalone: standalone) where slot == nil {
+                switch kind {
+                case .linkGroup:
+                    grouped = store.linkGroupSlot(for: source)
+                    slot = grouped
+                case .belowSource(let afterEarlierLinks): slot = store.linkTabSlot(below: source, afterEarlierLinks: afterEarlierLinks)
+                case .sourcesTabGroup: slot = store.linkTabGroupSlot(for: source)
+                }
+            }
+        }
         let tab = store.createTab(url: url, in: sourceSpace, select: !background, parent: slot?.parent, index: slot?.index,
                                   window: windowID, referrer: source)
         if background, !standalone, grouped == nil, let source { store.linkOpenedUngrouped(tab.id, from: source) }

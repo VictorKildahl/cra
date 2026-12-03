@@ -1,0 +1,18 @@
+# promise: #1100
+# A tab's tip takes the browser's appearance, not the space theme's, as Arc's does (Arc 1.175, measured 2 Dec 2026):
+# with View ▸ Appearance ▸ Light, "Archive this tab" and the other tips are light, a pale tint of the space's colour
+# with dark text; with Dark they are dark. Cra drew them dark in Light too.
+budget rss=650 stalls50=12
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "websiteAppearance": "light"}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=tipl
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?tooltipRow=n=tipl
+expect-log tab tip tones n=tipl: light$
+# View ▸ Appearance ▸ Dark: the same space's tip goes dark.
+cra://action/appearanceDark
+wait 1
+cra://debug?tooltipRow=n=tipl
+expect-log tab tip tones n=tipl: dark$
+reject-log fault:

@@ -144,4 +144,28 @@ struct LinkTabPlacementTests {
         #expect(s.slot(below: UUID()) == nil, "a source tab that's gone")
         #expect(s.slot(below: s.today) == nil, "only a tab is a source")
     }
+
+    /// A page's new tab Chromium makes in front of it (a plain click on a target=_blank link, window.open from a click,
+    /// ⇧⌘-click) goes right below the tab it came from, after the tabs that tab opened before, whatever the background
+    /// setting, as Arc 1.175 puts every tab a page opens (measured 3 Dec 2026; #1106: PeopleSoft's "New Window" went to
+    /// the top of Today). Behind the page (⌘-click, middle click) it keeps
+    /// its rules: the ⌘-click group first, below the source only with the setting on (#532), else the source's Tidy
+    /// Tabs group, else where new tabs go.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1106"))
+    func aForegroundPopupTabGoesBelowItsSource() {
+        typealias P = LinkTabPlacement
+        for setting in [false, true] {
+            for standalone in [false, true] {
+                #expect(P.popupSlots(background: false, backgroundTabsBelowCurrent: setting, standalone: standalone)
+                        == [.belowSource(afterEarlierLinks: true)] + (standalone ? [] : [.sourcesTabGroup]))
+            }
+        }
+        #expect(P.popupSlots(background: true, backgroundTabsBelowCurrent: false, standalone: false)
+                == [.linkGroup, .sourcesTabGroup])
+        #expect(P.popupSlots(background: true, backgroundTabsBelowCurrent: true, standalone: false)
+                == [.linkGroup, .belowSource(afterEarlierLinks: true), .sourcesTabGroup])
+        #expect(P.popupSlots(background: true, backgroundTabsBelowCurrent: true, standalone: true)
+                == [.belowSource(afterEarlierLinks: true)])
+        #expect(P.popupSlots(background: true, backgroundTabsBelowCurrent: false, standalone: true) == [])
+    }
 }

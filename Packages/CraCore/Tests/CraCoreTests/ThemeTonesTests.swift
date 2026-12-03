@@ -48,18 +48,31 @@ struct ThemeTonesTests {
         #expect(Self.close(TooltipTones(theme: theme).fill, (33.42, 25.72, -6.14), within: 3))
     }
 
-    /// Arc paints its hover tips dark in a light theme too: measured in Arc 1.175 on 2 Dec 2026, the sidebar's Library
-    /// button tip in Victor's light (beige) theme is a dark shade of the theme's hue with light text. So View ▸ Appearance
-    /// ▸ Light leaves a tab's "Archive this tab" tip dark, as the same colours do in Dark (#1100).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1100")) func tipsStayDarkInALightTheme() {
-        let light = SpaceTheme(colors: ["#F8D558", "#A4F554"], intensity: 0.25, noise: 0.35, appearance: "light", vibrant: true, accent: "#F8D558")
-        var dark = light
-        dark.appearance = "dark"
-        #expect(TooltipTones(theme: light) == TooltipTones(theme: dark))
+    /// Arc's hover tips follow the browser's appearance, not the theme's: measured in Arc 1.175 on 2 Dec 2026, View ▸
+    /// Appearance ▸ Light paints "Archive this tab" and "View Library" light, fill (233, 234, 254), title (10, 13, 75),
+    /// caps (211, 212, 253), glyphs (33, 42, 251), and Dark (or Automatic on a dark Mac) paints them dark, whatever the
+    /// space's theme. The first look, in Victor's light theme on a dark Mac, took the dark tip for the theme's (#1100).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1100")) func tipsFollowTheBrowsersAppearance() {
+        func near(_ c: RGB, _ r: Double, _ g: Double, _ b: Double) -> Bool {
+            abs(c.r * 255 - r) <= 1.5 && abs(c.g * 255 - g) <= 1.5 && abs(c.b * 255 - b) <= 1.5
+        }
+        let ink = RGB(33 / 255, 42 / 255, 251 / 255)
+        let light = TooltipTones(shadedLight: ink)
+        #expect(near(light.fill, 233, 234, 254))
+        #expect(near(light.title, 10, 13, 75))
+        #expect(near(light.badge, 211, 212, 253))
+        #expect(light.ink == ink)
+        // The same theme gives the light tip in a light appearance and the dark one in a dark appearance, and the
+        // theme's own appearance doesn't change either.
+        let theme = SpaceTheme(colors: ["#F8D558", "#A4F554"], intensity: 0.25, noise: 0.35, appearance: "light", vibrant: true, accent: "#F8D558")
+        var darkTheme = theme
+        darkTheme.appearance = "dark"
         func lum(_ c: RGB) -> Double { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
-        let tip = TooltipTones(theme: light)
-        #expect(lum(tip.fill) < 0.2)
-        #expect(lum(tip.title) > 0.7)
+        #expect(lum(TooltipTones(theme: theme, darkAppearance: false).fill) > 0.85)
+        #expect(lum(TooltipTones(theme: theme, darkAppearance: false).title) < 0.1)
+        #expect(lum(TooltipTones(theme: theme, darkAppearance: true).fill) < 0.2)
+        #expect(TooltipTones(theme: theme, darkAppearance: false) == TooltipTones(theme: darkTheme, darkAppearance: false))
+        #expect(TooltipTones(theme: theme, darkAppearance: true) == TooltipTones(theme: darkTheme, darkAppearance: true))
     }
 
     /// Arc's shadedDark sits at 10 % luminance in the theme's hue; greys stay grey. Since #490 the hue

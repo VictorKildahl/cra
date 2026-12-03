@@ -1,0 +1,47 @@
+# promise: #998
+# Escape and the window closing answer Chromium's own extension install prompt in Cra's sheet (#998) as they answer
+# Chromium's dialog: no, once, and nothing is installed. An engine with cra-extension-install-prompt.patch hands the
+# prompt over; a .crx let go on chrome://extensions with developer mode on asks it, as in extension-crx-drop (#593).
+# extension-install-engine-prompt answers with Cancel and Add Extension; the dialog harness (checkExtensionInstallSheet)
+# presses Escape and closes the window on a made-up prompt, without the engine. On an engine without the patch none of
+# the lines below comes.
+budget rss=600
+cra://open?url=chrome://extensions/
+wait 3
+cra://debug?pageJS=chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode:true})
+wait 1
+
+# Escape while Add Extension is still off: the sheet goes, the prompt is answered no, and Chromium installs nothing.
+cra://debug?dropFile=${FIXTURES}/Dropped.crx
+expect-log extension install asked Cra Dropped CRX: title=Add the “Cra Dropped CRX” extension to Cra\? .*add=off
+cra://debug?key=%1B,53,0&target=sheet
+expect-log extension install Cra Dropped CRX answered false
+cra://debug?extensionInstall=after-escape
+expect-log extension install after-escape: none
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.developerPrivate.getExtensionsInfo().then(l=>'escaped='+l.filter(e=>e.name=='Cra Dropped CRX').length)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*escaped=0
+
+# The window under the sheet closes, and it is the only browser window: Cra only hides the last one and tears nothing
+# of it down (AppDelegate.mainWindowWillClose), so the sheet's own watch on its window closing (DialogPanel) is what
+# takes the sheet down and answers no. A window closing beside another would take its sheet down in its teardown too.
+# DroppedMV2.crx is another extension, so its answer is a line of its own.
+cra://debug?dropFile=${FIXTURES}/DroppedMV2.crx
+expect-log extension install asked Cra Dropped MV2 CRX: title=Add the “Cra Dropped MV2 CRX” extension to Cra\? .*add=off
+cra://debug?windowClose=asking
+expect-log window close asking: sheet=1
+expect-log extension install Cra Dropped MV2 CRX answered false
+wait 2
+cra://debug?extensionInstall=after-close
+expect-log extension install after-close: none
+cra://debug?browserWindows=after-close
+expect-log browser windows after-close: count=0$
+# New Window shows the hidden window again, its page still open, and the extensions are read from it.
+cra://action/newWindow
+wait 2
+cra://debug?browserWindows=after-reopen
+expect-log browser windows after-reopen: count=1$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.developerPrivate.getExtensionsInfo().then(l=>'closed='+l.filter(e=>e.name.startsWith('Cra Dropped')).length)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*closed=0
+reject-log extension install .* answered true
+reject-log Chromium dialog [0-9]+ shown

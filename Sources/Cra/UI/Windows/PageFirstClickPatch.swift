@@ -21,6 +21,13 @@ enum PageFirstClickPatch {
             && NSApp.isActive && PageFirstClick.broughtCraForward(craIsActive: true, clickedAt: event.timestamp, activatedAt: activatedAt)
     }
 
+    /// Whether the click a view is asked to take first (`acceptsFirstMouse`) is the one bringing Cra forward: Cra isn't
+    /// active yet, or became active for it. One made while another of Cra's windows has the keys, a Peek's, isn't (#1124).
+    static func bringsCraForward(_ event: NSEvent?) -> Bool {
+        PageFirstClick.broughtCraForward(craIsActive: NSApp.isActive,
+                                         clickedAt: event?.timestamp ?? ProcessInfo.processInfo.systemUptime, activatedAt: activatedAt)
+    }
+
     static func install() {
         guard !installed else { return }
         installed = true
