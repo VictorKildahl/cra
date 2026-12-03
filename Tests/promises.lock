@@ -2107,10 +2107,9 @@
 #942   Packages/CraCore/Tests/CraCoreTests/PageTranslationTests.swift::fieldKeepsItsHeight  770a53e23bb6
 #942   Packages/CraCore/Tests/CraCoreTests/PageTranslationTests.swift::lineSaysTranslatedOnceTranslated  a89223d4271a
 #942   Packages/CraCore/Tests/CraCoreTests/PageTranslationTests.swift::translatedPopoverOffersUseOriginal  2eb0581d9944
-#942   Packages/CraCore/Tests/CraCoreTests/SidebarSplitHoldTests.swift::anotherRowStartsOver  76665cb7899e
-#942   Packages/CraCore/Tests/CraCoreTests/SidebarSplitHoldTests.swift::delayIsOneSecond  2da38c7c8a22
+#942   Packages/CraCore/Tests/CraCoreTests/SidebarSplitHoldTests.swift::anotherRowStartsOver  4da2d5dc6623
 #942   Packages/CraCore/Tests/CraCoreTests/SidebarSplitHoldTests.swift::draggedRowKeepsItsSize  8992976a9578
-#942   Packages/CraCore/Tests/CraCoreTests/SidebarSplitHoldTests.swift::splitWaitsForTheHold  aa1b051384b1
+#942   Packages/CraCore/Tests/CraCoreTests/SidebarSplitHoldTests.swift::splitWaitsForTheHold  2c4033095571
 #942   Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::itFadesInWithItsSize  bb2c4808574e
 #942   Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::itGrowsFromTheClick  59f39236630f
 #942   Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::itGrowsOnArcsSpring  2a888ebd25d9
@@ -2120,7 +2119,7 @@
 #942   Tests/Scenarios/library-swipe-incognito.scenario  acf63de36fcd
 #942   Tests/Scenarios/library-swipe-recedes.scenario  83e2b101e240
 #942   Tests/Scenarios/sidebar-hover-field-buttons.scenario  d573414eb6b9
-#942   Tests/Scenarios/sidebar-split-hold.scenario  101361492f6b
+#942   Tests/Scenarios/sidebar-split-hold.scenario  35baae9da1b8
 #942   Tests/Scenarios/sidebar-top-menus.scenario  8da86e6f6722
 #942   Tests/Scenarios/site-controls-arrow.scenario  86bfdf79ec75
 #942   Tests/Scenarios/theme-editor-reveal.scenario  c639938b00cd
@@ -2425,6 +2424,7 @@
 #1119  Tests/Scenarios/tooltip-long-title.scenario  2a86a0224e30
 #1122  Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::overlaysFromTheDocksLayerUpCoverNothing  f903fa5cd999
 #1122  Tests/Scenarios/find-video-no-pip.scenario  ad21257f92f1
+#1125  Packages/CraCore/Tests/CraCoreTests/SidebarSplitHoldTests.swift::splitShowsAsSoonAsArcs  074321065576
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

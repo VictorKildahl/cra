@@ -540,8 +540,11 @@ No decompiler, so property names and types are observed; the algorithms are infe
 - [O] Sidebar side: dragging a tab over another tab's left/right half (`SidebarDropTargetRegion = left|right`,
   `TabSplitViewPosition = left|right`) shows `SplitDragPreviewView` (title, favicon, "tab info" and "empty"
   background containers) after `splitDropTargetDelaySatisfied`; dropping makes a split item. #942: the wait is
-  "1-2 seconds" by the reporter (his recording never holds long enough to show it); Cra takes 1 s
-  (SidebarSplitHold), and the row's halves reorder until then. The same recording: Arc's dragged row keeps the
+  "1-2 seconds" by the reporter (his recording never holds long enough to show it), and the row's halves
+  reorder until then. [M] #1125's Arc recording (3 Dec 2026, read frame by frame at 60 fps): the preview starts
+  13 frames (about 0.22 s) after the insertion line goes, as the pointer leaves the row's top quarter for its
+  middle; the same count on the reporter's Cra clip reads about 1 s, Cra's old wait. Cra takes 0.2 s
+  (SidebarSplitHold). The same recording: Arc's dragged row keeps the
   row's size (title 317 px against 317) where Cra's shrank to 83 %: AppKit shrinks a drag's `.icon` image component to 200 pt once the pointer leaves its source view (SidebarDragImage). Flags:
   `drag-to-combine-tabs-into-split-enabled`, `sidebar-drag-to-split-preview-ui-enabled`, `win-drag-to-split-enabled`.
   Onboarding copy: "Drag a tab from your sidebar into the middle of the screen to create a Split View."

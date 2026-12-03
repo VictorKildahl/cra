@@ -1,7 +1,7 @@
 # promise: #942
 # GitHub #942: a tab dragged onto another tab's middle offers a split only once it has rested there,
 # as in Arc (its sidebar waits for splitDropTargetDelaySatisfied before SplitDragPreviewView; Cra takes
-# 1 s, SidebarSplitHold). Passing over a tab's middle reorders, as its top and bottom do: Cra offered the
+# 0.2 s, SidebarSplitHold, measured on #1125's recording). Passing over a tab's middle reorders, as its top and bottom do: Cra offered the
 # split the moment the pointer reached a middle, so a tab dragged down the list kept turning rows
 # into split previews. The hook offers each place as a drag would, resting `hold` seconds at each.
 budget rss=800 stalls50=10
@@ -15,7 +15,7 @@ expect-log reorder pass: ticks=1 places=insert 1$
 cra://debug?reorder=across&hold=0&drag=F0000000-0000-0000-0000-000000000303&path=F0000000-0000-0000-0000-000000000301:0.5,F0000000-0000-0000-0000-000000000302:0.5
 expect-log reorder across: ticks=1 places=insert 1,none$
 # Resting on a's middle for less than the wait: still a place.
-cra://debug?reorder=short&hold=0.5&drag=F0000000-0000-0000-0000-000000000303&path=F0000000-0000-0000-0000-000000000301:0.5
+cra://debug?reorder=short&hold=0.1&drag=F0000000-0000-0000-0000-000000000303&path=F0000000-0000-0000-0000-000000000301:0.5
 expect-log reorder short: ticks=1 places=insert 1$
 # Resting the whole wait: the split, on the side the pointer is.
 cra://debug?reorder=rest&drag=F0000000-0000-0000-0000-000000000303&path=F0000000-0000-0000-0000-000000000301:0.5
