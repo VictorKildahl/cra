@@ -504,6 +504,31 @@ renderers() {
 }
 alive() { kill -0 "$PID" 2>/dev/null; }
 
+# The recorder and hitch log both start over with Cra. Compare each pair while its process is alive.
+check_recorded_stalls() {
+  local report="$1" hitch comparison seen mismatch
+  send "cra://debug?perfReport=$report"
+  for _ in $(seq 1 25); do [ -s "$report" ] && break; sleep 0.2; done
+  if [ ! -s "$report" ]; then problem "no ${report##*/} from the performance recorder"; return 1; fi
+  if ! hitch=$(awk '$2 == "stall" && $3 >= 250 { n++ } END { print n + 0 }' "$HITCH"); then
+    problem "could not read the hitch log for pid $PID"; return 1
+  fi
+  if ! comparison=$(python3 -I - "$report" "$hitch" <<'PY'
+import json, sys
+with open(sys.argv[1]) as report:
+    main = json.load(report)["mainThread"]
+seen = main["freezes"] + main["outsideFreezes"]
+hitch = int(sys.argv[2])
+print(seen, int(abs(seen - hitch) > max(2, hitch // 5)))
+PY
+  ); then problem "could not read recorder stalls from ${report##*/}"; return 1; fi
+  read -r seen mismatch <<< "$comparison"
+  echo "  stalls ≥250 ms (pid $PID): recorder $seen, HitchMonitor $hitch"
+  if [ "$mismatch" = 1 ]; then
+    budget_problem "the recorder counted $seen stalls of 250 ms or more, HitchMonitor $hitch (pid $PID)"
+  fi
+}
+
 # Ready once Cra reads the command file (it empties the file when it starts reading).
 ready() {
   for _ in $(seq 1 150); do grep -q "pid $1 reads commands" "$DATA"/cra*.log 2>/dev/null && return 0; sleep 0.2; done
@@ -556,6 +581,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       count_faults
       # The next Cra starts its hitch log afresh: keep this one's.
       { cat "$HITCH" 2>/dev/null; echo "0 relaunch"; } >> "$OUT/hitch.earlier"
+      check_recorded_stalls "$OUT/perf-$PID.json"
       old="$PID"; send "${2:-cra://debug?relaunch=1}"
       PID=""
       for _ in $(seq 1 200); do
@@ -724,35 +750,29 @@ if [ -n "$STALLS16" ]; then
   [ "${over16:-0}" -le "$STALLS16" ] || budget_problem "${over16} stalls over 16 ms, budget ${STALLS16}"
 fi
 
-# The performance recorder (#91): what it costs, and whether it saw the stalls HitchMonitor saw.
-if alive; then
-  send "cra://debug?perfReport=$OUT/perf.json"
-  for _ in $(seq 1 25); do [ -s "$OUT/perf.json" ] && break; sleep 0.2; done
-  hitch250=$(cat "$OUT/hitch.earlier" "$HITCH" 2>/dev/null | awk '$2 == "stall" && $3 >= 250 { n++ } END { print n + 0 }')
-  if [ ! -s "$OUT/perf.json" ]; then problem "no perf.json from the performance recorder"
-  else
-    other_chrome=$(grep -c '^replace-app chrome' "$FILE")
-    ends_a_page=$(grep -c '^ends-a-page' "$FILE")
-    verdict=$(python3 -I - "$OUT/perf.json" "$PERFCPU" "$hitch250" "$other_chrome" "$ends_a_page" <<'PY'
+# Check the final launch and its recorder cost and page terminations (#91).
+if alive; then check_recorded_stalls "$OUT/perf.json"; fi
+if [ -s "$OUT/perf.json" ]; then
+  other_chrome=$(grep -c '^replace-app chrome' "$FILE")
+  ends_a_page=$(grep -c '^ends-a-page' "$FILE")
+  if ! verdict=$(python3 -I - "$OUT/perf.json" "$PERFCPU" "$other_chrome" "$ends_a_page" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))
-cpu, budget, hitch = r["selfCost"]["cpuPct"], float(sys.argv[2]), int(sys.argv[3])
-m = r["mainThread"]
-seen = m["freezes"] + m["outsideFreezes"]
-print(f"perf: recording costs {cpu:.3f} % of a core (budget {budget}); stalls ≥250 ms: recorder {seen}, HitchMonitor {hitch}")
+cpu, budget = r["selfCost"]["cpuPct"], float(sys.argv[2])
+print(f"perf: recording costs {cpu:.3f} % of a core (budget {budget})")
 if cpu > budget: print(f"PROBLEM the performance recorder costs {cpu:.3f} % of a core, budget {budget} %")
-# This run's HitchMonitor log starts after the launch the recorder also saw; a few either way is timing.
-if abs(seen - hitch) > max(2, hitch // 5): print(f"PROBLEM the recorder counted {seen} stalls of 250 ms or more, HitchMonitor {hitch}")
 # What the app does, so never a budget: no scenario crashes a page, and a renderer Cra let go
 # (tab sleep's discard) is no crash either (0.1.44 counted each one).
 ended = r["counters"].get("rendererTerminated", {})
 # A Cra.app replaced by one on another Chrome (replace-app chrome) has no helpers for this copy: that is the case.
-if sys.argv[4] != "0": ended.pop("launch failed", None)
+if sys.argv[3] != "0": ended.pop("launch failed", None)
 # A page the scenario ended itself (ends-a-page: Task Manager's End task) was killed, not crashed.
-if sys.argv[5] != "0": ended.pop("killed", None)
+if sys.argv[4] != "0": ended.pop("killed", None)
 if ended: print("CRASH pages crashed (“Aw, Snap!”) per the recorder: " + ", ".join(f"{k} ×{n}" for k, n in sorted(ended.items())))
 PY
-)
+  ); then
+    problem "could not read costs and page terminations from perf.json"
+  else
     echo "  $(head -1 <<< "$verdict")"
     while IFS= read -r l; do
       [[ "$l" == PROBLEM* ]] && budget_problem "${l#PROBLEM }"
