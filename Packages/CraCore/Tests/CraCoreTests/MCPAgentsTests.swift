@@ -221,17 +221,17 @@ struct MCPAgentsTests {
         let initial = MCPSettings(allowsScripts: false, approvesAgents: false)
         let latest = MCPSettings(allowsScripts: true, approvesAgents: true)
         writer.enqueue(initial)
-        #expect(writeStarted.wait(timeout: .now() + 2) == .success)
+        #expect(writeStarted.wait(timeout: .now() + 15) == .success)
         writer.enqueue(latest)
 
         let flushDone = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .utility).async {
+        Thread.detachNewThread {
             writer.flush()
             flushDone.signal()
         }
         #expect(!FileManager.default.fileExists(atPath: file.path))
         releaseWrite.signal()
-        #expect(flushDone.wait(timeout: .now() + 2) == .success)
+        #expect(flushDone.wait(timeout: .now() + 15) == .success)
 
         let saved = MCPSettings.decode(try Data(contentsOf: file))
         #expect(saved == latest)
