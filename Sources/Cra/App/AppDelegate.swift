@@ -2713,6 +2713,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // littlePuzzle=point: where the newest Little Window's puzzle piece is, the same way (#1157).
+            if dict["littlePuzzle"] != nil {
+                guard let p = littleWindows.last(where: { !$0.isPeek })?.puzzlePointOnScreen, let top = NSScreen.screens.first?.frame.maxY
+                else { CraLog.note("little puzzle point: none"); return }
+                CraLog.note("little puzzle point: \(Int(p.x)) \(Int(top - p.y))")
+                return
+            }
             if dict["littleClose"] != nil {
                 guard let w = littleWindows.last(where: { !$0.isPeek })?.window, let button = w.standardWindowButton(.closeButton),
                       let top = NSScreen.screens.first?.frame.maxY else { CraLog.note("little close point: none"); return }
@@ -2910,6 +2917,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let step = dict["littleCard"] { littleWindows.last?.debugCardStep(step); return }
             // littleToolbar=<command>: the newest Little Window's floating toolbar, see debugToolbar (#435).
             if let command = dict["littleToolbar"] { littleWindows.last?.debugToolbar(command); return }
+            // littleExtensions=<label>[&press=1][&click=puzzle][&run=<id>]: the newest Little Window's puzzle piece
+            // and Arc's extensions menu under it (#1157).
+            if let label = dict["littleExtensions"] {
+                let line = littleWindows.last?.debugExtensions(press: dict["press"] == "1", click: dict["click"], run: dict["run"]) ?? "no little window"
+                CraLog.note("little extensions \(label): \(line)")
+                return
+            }
             // deactivate=<label> (any but 1, which hands activation to Finder above): Cra stops being the
             // active app without bringing another one forward, so nothing of Cra's is key; then logs whether
             // the actions (⌘[, ⌘W…) still find the Little Window in front (keyLittleWindow's front-window
