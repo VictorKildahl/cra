@@ -4,10 +4,12 @@ shadow DOM, any key and mouse button, dialogs and the console. Uses a temporary 
 two localhost servers (two sites), and keeps Cra behind other apps (CRA_TEST_BACKGROUND)."""
 import argparse
 import base64
+import ctypes
 import http.server
 import json
 import os
 from pathlib import Path
+import sys
 import plistlib
 import shutil
 import socket
@@ -27,6 +29,32 @@ folder = Path(tempfile.mkdtemp(prefix="cra-mcp-agent-", dir="/tmp"))
 profile = folder / "data"
 profile.mkdir()
 (profile / "settings.json").write_text(json.dumps({"hasSeenImportPrompt": True, "toolbarDefaultMigrated": True}))
+def current_launcher():
+    buf = ctypes.create_string_buffer(4096)
+    libproc = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+    if libproc.proc_pidpath(os.getpid(), buf, len(buf)) > 0:
+        path = buf.value.decode("utf-8", "replace")
+    else:
+        path = os.path.realpath(sys.executable)
+    cs = subprocess.run(["codesign", "-dv", path], capture_output=True, text=True).stderr
+    team = None
+    for line in cs.splitlines():
+        if line.startswith("TeamIdentifier=") and "not set" not in line:
+            team = line.split("=", 1)[1].strip()
+            break
+    return path, (f"team:{team}" if team else f"path:{path}")
+
+launcher_path, launcher_signer = current_launcher()
+mcp_json = profile / "mcp.json"
+mcp_json.write_text(json.dumps({
+    "agents": [{
+        "id": f"preapproved-agent|{launcher_signer}",
+        "name": "preapproved-agent",
+        "via": "",
+        "allowed": True,
+        "decided": "2026-11-21T14:56:36Z",
+    }]
+}))
 commands = folder / "commands"
 commands.touch()
 socket_path = profile / "mcp.sock"
@@ -143,8 +171,24 @@ def window_titles():
               "for w in l where (w[kCGWindowOwnerPID as String] as? Int32) == " + str(process.pid) + " { print(w[kCGWindowName as String] as? String ?? \"\") }")
     return subprocess.run(["swift", "-e", script], capture_output=True, text=True).stdout
 
+def saved_agent(name):
+    if not mcp_json.is_file():
+        return None
+    try:
+        entries = json.loads(mcp_json.read_text()).get("agents", [])
+    except json.JSONDecodeError:
+        return None
+    return next((a for a in entries if a.get("name") == name), None)
+
 try:
     eventually(listening, timeout=30)
+    preapproved = Client("preapproved-agent")
+    check("a legacy entry without metadata connects and backfills path",
+          not preapproved.tool("tabs_list")["result"]["isError"]
+          and eventually(lambda: (saved_agent("preapproved-agent") or {}).get("path") == launcher_path)
+          and (saved_agent("preapproved-agent") or {}).get("signingID") != "-")
+    preapproved.close()
+
     client = Client()
     # A new agent gets nothing until the user allows it; Cra asks once and remembers.
     asked = client.tool("tabs_list")
@@ -152,6 +196,9 @@ try:
     check("Cra asks the user", eventually(lambda: "Let \u201ccra-agent\u201d use Cra?" in window_titles(), timeout=20))
     command("cra://debug?mcpAnswer=allow")
     eventually(lambda: not client.tool("tabs_list")["result"]["isError"])
+    check("approving an agent persists launcher path without '-' signingID",
+          eventually(lambda: (saved_agent("cra-agent") or {}).get("path") == launcher_path)
+          and (saved_agent("cra-agent") or {}).get("signingID") != "-")
     client.close()
     client = Client()
     check("an allowed agent is remembered", not client.tool("tabs_list")["result"]["isError"])
@@ -161,11 +208,11 @@ try:
     eventually(lambda: "other-agent" in window_titles(), timeout=20)
     command("cra://debug?mcpAnswer=deny")
     check("refusing an agent closes its connection", eventually(lambda: stranger.proc.poll() is not None))
+    check("refusing an agent persists launcher path",
+          eventually(lambda: (saved_agent("other-agent") or {}).get("path") == launcher_path))
     stranger = Client("other-agent")
     check("a refused agent is refused again", "didn't allow other-agent" in failure(stranger.tool("tabs_list")))
     stranger.close()
-
-    mcp_json = profile / "mcp.json"
     command("cra://debug?mcpApprovesAgents=on")
     eventually(lambda: mcp_json.is_file() and json.loads(mcp_json.read_text()).get("approvesAgents") is True)
     auto = Client("auto-agent")

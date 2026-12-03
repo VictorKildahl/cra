@@ -94,6 +94,7 @@ if [ "${1:-}" != core ]; then
   suite "Key bindings" scripts/test-key-bindings.sh
   suite "Perf recorder" scripts/test-perf.sh
   suite "MCP transport" scripts/test-mcp-transport.sh
+  suite "MCP agent row" scripts/test-mcp-agent-row.sh
   suite "CEF download" python3 Tests/test_cef_download.py
   suite "CEF update check" python3 Tests/test_cef_update_check.py
   suite "Sponsors" python3 Tests/test_sponsors.py

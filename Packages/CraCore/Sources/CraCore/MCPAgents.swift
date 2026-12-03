@@ -124,6 +124,20 @@ public enum MCPAgents {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    public static func approvalMessage(via: String, path: String?, signingID: String?,
+                                       homeDirectory: String = NSHomeDirectory()) -> String {
+        let from = via.isEmpty ? "" : " It's asking from \(via)."
+        let launcher: String
+        if let path, !path.isEmpty {
+            launcher = " Started by \(abbreviatePath(path, homeDirectory: homeDirectory))."
+        } else if let cleanSigningID = normalizedSigningID(signingID) {
+            launcher = " Signed as \(cleanSigningID)."
+        } else {
+            launcher = ""
+        }
+        return "While it runs, it can open tabs, read your pages and act in them, signed in as you.\(from)\(launcher) You can take this back in Settings ▸ Agents."
+    }
+
     /// Refreshes display metadata on an existing entry without altering its identity or order.
     /// Returns `nil` when nothing changed so callers avoid redundant disk writes.
     public static func updatingMetadata(for id: String, path: String?, signingID: String?, in agents: [MCPAgent]) -> [MCPAgent]? {

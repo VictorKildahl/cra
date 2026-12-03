@@ -170,4 +170,30 @@ struct MCPAgentsTests {
         #expect(moved[0].path == "/Users/alex/Applications/Example.app/Contents/MacOS/Example")
         #expect(moved[0].signingID == "com.example.app")
     }
+
+    @Test func approvalMessageIncludesLauncherPathOrSigningIDAndSkipsDash() {
+        let withPath = MCPAgents.approvalMessage(
+            via: "Terminal",
+            path: "/Users/alex/.local/bin/python3",
+            signingID: "com.example.ignored",
+            homeDirectory: "/Users/alex"
+        )
+        #expect(withPath == "While it runs, it can open tabs, read your pages and act in them, signed in as you. It's asking from Terminal. Started by ~/.local/bin/python3. You can take this back in Settings ▸ Agents.")
+
+        let withSigningID = MCPAgents.approvalMessage(
+            via: "",
+            path: nil,
+            signingID: "com.example.tool",
+            homeDirectory: "/Users/alex"
+        )
+        #expect(withSigningID == "While it runs, it can open tabs, read your pages and act in them, signed in as you. Signed as com.example.tool. You can take this back in Settings ▸ Agents.")
+
+        let withDashOnly = MCPAgents.approvalMessage(
+            via: "Cursor",
+            path: nil,
+            signingID: "-",
+            homeDirectory: "/Users/alex"
+        )
+        #expect(withDashOnly == "While it runs, it can open tabs, read your pages and act in them, signed in as you. It's asking from Cursor. You can take this back in Settings ▸ Agents.")
+    }
 }

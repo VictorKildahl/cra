@@ -22,7 +22,7 @@ FILES = [
                  "Sources/Cra/UI/Settings/KeepActiveSitesView.swift"]),
     ("profiles", ["Sources/Cra/UI/Settings/ProfilesPane.swift"]),
     ("max", ["Sources/Cra/UI/Settings/MaxPane.swift"]),
-    ("agents", ["Sources/Cra/UI/Settings/AgentsPane.swift", "Sources/Cra/UI/Settings/MCPAgentTiles.swift"]),
+    ("agents", ["Sources/Cra/UI/Settings/AgentsPane.swift", "Sources/Cra/UI/Settings/AnsweredAgentRow.swift", "Sources/Cra/UI/Settings/MCPAgentTiles.swift"]),
     ("links", ["Sources/Cra/UI/Settings/LinksPane.swift", "Sources/Cra/UI/Settings/AirTrafficControlView.swift"]),
     ("shortcuts", ["Sources/Cra/UI/Settings/ShortcutsPane.swift"]),
     ("icon", ["Sources/Cra/UI/Settings/AppIconPicker.swift"]),

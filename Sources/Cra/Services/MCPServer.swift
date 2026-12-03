@@ -59,10 +59,13 @@ final class MCPServer {
         if launchArgument("mcpAllowsHistory") { loaded.allowsHistory = true }
         return loaded
     }
+    private static let saveQueue = DispatchQueue(label: "cra.mcp.settings", qos: .utility)
     private static func save(_ settings: MCPSettings) {
         let url = settingsFile
-        try? settings.encoded().write(to: url, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        saveQueue.async {
+            try? settings.encoded().write(to: url, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        }
     }
     @ObservationIgnored private var asking: [String: AppDialog] = [:]
     @ObservationIgnored private var identities: [Int32: String] = [:]
@@ -276,11 +279,13 @@ final class MCPServer {
     /// (Allow / Don't Allow) and remembers the answer; until then calls get a message to wait.
     private func authorize(client: Int32, name: String, peer: MCPPeer, completion: @escaping ([String: Any]) -> Void) -> Bool {
         let id = MCPAgents.identity(clientName: name, signer: peer.signer)
+        let isFirstCheckForConnection = identities[client] != id
         identities[client] = id
         if approvesAgentsForRun { return true }
         let display = MCPAgents.displayName(name)
         let access = MCPAgents.access(for: id, in: agents, approvesAgents: settings.approvesAgents)
-        if access != .ask, let updated = MCPAgents.updatingMetadata(for: id, path: peer.path, signingID: peer.signingID, in: settings.agents) {
+        if isFirstCheckForConnection, access != .ask,
+           let updated = MCPAgents.updatingMetadata(for: id, path: peer.path, signingID: peer.signingID, in: settings.agents) {
             settings.agents = updated
         }
         switch access {
@@ -297,17 +302,8 @@ final class MCPServer {
 
     private func ask(id: String, name: String, via: String, path: String?, signingID: String?) {
         guard asking[id] == nil else { return }
-        let from = via.isEmpty ? "" : " It's asking from \(via)."
-        let launcher: String
-        if let path, !path.isEmpty {
-            launcher = " Started by \(MCPAgents.abbreviatePath(path))."
-        } else if let signingID, !signingID.isEmpty {
-            launcher = " Signed as \(signingID)."
-        } else {
-            launcher = ""
-        }
         let dialog = AppDialog(title: "Let \u{201C}\(name)\u{201D} use Cra?",
-                               message: "While it runs, it can open tabs, read your pages and act in them, signed in as you.\(from)\(launcher) You can take this back in Settings ▸ Agents.",
+                               message: MCPAgents.approvalMessage(via: via, path: path, signingID: signingID),
                                actions: [DialogAction("Allow"), DialogAction("Don\u{2019}t Allow", role: .cancel)])
         asking[id] = dialog
         let answer: (NSApplication.ModalResponse) -> Void = { [weak self] response in
