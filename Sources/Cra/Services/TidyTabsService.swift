@@ -32,6 +32,7 @@ final class TidyTabsService {
         }
     }
     @ObservationIgnored private var activeBackendIdentity: (MaxModelProvider, MaxLocalEndpointConfig) = (.appleIntelligence, MaxLocalEndpointConfig())
+    @ObservationIgnored private var activeAPIKey = ""
     var modelAvailable: Bool { status == .available }
     /// Re-read where it matters (a download's rename, an Ask request and its answer), even before the
     /// cached status refreshes.
@@ -75,11 +76,12 @@ final class TidyTabsService {
         }
     }
 
-    func applySettings(_ settings: AppSettings, apiKey: String) {
+    func applySettings(_ settings: AppSettings, apiKey: String? = nil) {
+        if let apiKey { activeAPIKey = apiKey }
         let nextIdentity = (settings.maxProvider, settings.maxLocalEndpoint)
         let backendChanged = nextIdentity != activeBackendIdentity
         activeBackendIdentity = nextIdentity
-        MaxLocalEndpointRegistry.shared.configure(provider: settings.maxProvider, endpoint: settings.maxLocalEndpoint, apiKey: apiKey)
+        MaxLocalEndpointRegistry.shared.configure(provider: settings.maxProvider, endpoint: settings.maxLocalEndpoint, apiKey: activeAPIKey)
         if backendChanged {
             invalidateActiveWork()
         }
@@ -87,6 +89,7 @@ final class TidyTabsService {
     }
 
     func applyAPIKey(_ apiKey: String) {
+        activeAPIKey = apiKey
         let registry = MaxLocalEndpointRegistry.shared
         registry.configure(provider: registry.provider, endpoint: registry.config, apiKey: apiKey)
         refresh()

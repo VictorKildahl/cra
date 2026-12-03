@@ -23,10 +23,13 @@ enum MaxLocalCredentials {
         let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let fm = FileManager.default
         if trimmed.isEmpty {
-            if fm.fileExists(atPath: url.path) {
-                try? fm.removeItem(at: url)
+            guard fm.fileExists(atPath: url.path) else { return true }
+            do {
+                try fm.removeItem(at: url)
+                return true
+            } catch {
+                return false
             }
-            return true
         }
         let dir = url.deletingLastPathComponent()
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)

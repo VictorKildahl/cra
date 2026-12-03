@@ -104,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         TidyTabsService.shared.titlesUnavailable = { TidyTitlesService.shared.cancelAll() }
         TidyTabsService.shared.applySettings(store.settings, apiKey: MaxLocalCredentials.loadAPIKey())
         store.maxModelChanged = { settings in
-            TidyTabsService.shared.applySettings(settings, apiKey: MaxLocalCredentials.loadAPIKey())
+            TidyTabsService.shared.applySettings(settings)
         }
         // A tip takes the tones of the space its browser window is in (the sidebar may be a
         // floating panel, a child of that window).

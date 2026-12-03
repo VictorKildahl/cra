@@ -52,6 +52,28 @@ enum MaxLocalEndpointHarnessTests {
         let encodedSettings = String(decoding: try JSONEncoder().encode(settings), as: UTF8.self)
         expect(!encodedSettings.contains("secret-token-xyz"), "API key never appears in AppSettings JSON")
 
+        // Read-only parent directory surfaces failure on both write and clear instead of silent success
+        if geteuid() != 0 {
+            let lockedDir = root.appendingPathComponent("locked")
+            try FileManager.default.createDirectory(at: lockedDir, withIntermediateDirectories: true)
+            let lockedCred = lockedDir.appendingPathComponent("max-endpoint.json")
+            expect(MaxLocalCredentials.saveAPIKey("keep-me", to: lockedCred), "writes key while directory is writable")
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: lockedDir.path)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: lockedDir.path) }
+            expect(!MaxLocalCredentials.saveAPIKey("new-key", to: lockedCred), "unwritable directory reports save failure")
+            expect(!MaxLocalCredentials.saveAPIKey("", to: lockedCred), "unwritable directory reports clear failure")
+        }
+
+        // applySettings without apiKey preserves an in-memory key updated via applyAPIKey
+        var probeSettings = AppSettings()
+        probeSettings.maxProvider = .localEndpoint
+        probeSettings.maxLocalEndpoint = MaxLocalEndpointConfig(format: .openAICompatible, baseURL: "http://127.0.0.1:11434/v1", model: "qwen3:8b")
+        TidyTabsService.shared.applyAPIKey("in-memory-pending-key")
+        TidyTabsService.shared.applySettings(probeSettings)
+        expect(MaxLocalEndpointRegistry.shared.activeEndpoint?.apiKey == "in-memory-pending-key",
+               "applySettings(settings) preserves pending in-memory API key")
+        MaxLocalEndpointRegistry.shared.reset()
+
         expect(MaxLocalCredentials.saveAPIKey("", to: credURL), "empty API key clears file")
         expect(!FileManager.default.fileExists(atPath: credURL.path), "empty API key deletes credentials file")
     }

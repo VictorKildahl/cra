@@ -134,6 +134,7 @@ private struct MaxModelCard: View {
     @State private var modelDraft = ""
     @State private var apiKeyDraft = ""
     @State private var testState: ConnectionTestState = .idle
+    @State private var keySaveError: String?
     @State private var connectionTask: Task<Void, Never>?
     @State private var apiKeySaveTask: Task<Void, Never>?
     @State private var loaded = false
@@ -281,7 +282,12 @@ private struct MaxModelCard: View {
                 .foregroundStyle(.red)
                 .fixedSize(horizontal: false, vertical: true)
         case .idle:
-            if let error = validationError, !baseURLDraft.isEmpty || !modelDraft.isEmpty {
+            if let keySaveError {
+                Text(keySaveError)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let error = validationError, !baseURLDraft.isEmpty || !modelDraft.isEmpty {
                 Text(error.message)
                     .font(.system(size: 11))
                     .foregroundStyle(.red)
@@ -297,6 +303,10 @@ private struct MaxModelCard: View {
 
     private func syncFromStore() {
         loaded = false
+        connectionTask?.cancel()
+        connectionTask = nil
+        testState = .idle
+        keySaveError = nil
         baseURLDraft = endpoint.baseURL
         modelDraft = endpoint.model
         apiKeyDraft = MaxLocalCredentials.loadAPIKey()
@@ -312,11 +322,17 @@ private struct MaxModelCard: View {
     }
 
     private func scheduleAPIKeySave(_ value: String) {
+        keySaveError = nil
         apiKeySaveTask?.cancel()
         apiKeySaveTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            MaxLocalCredentials.saveAPIKey(value)
+            if MaxLocalCredentials.saveAPIKey(value) {
+                keySaveError = nil
+            } else {
+                keySaveError = "Could not save the API key in Cra’s data folder."
+            }
+            TidyTabsService.shared.applyAPIKey(value)
             apiKeySaveTask = nil
         }
     }
@@ -324,10 +340,15 @@ private struct MaxModelCard: View {
     private func flushPendingChanges() {
         connectionTask?.cancel()
         connectionTask = nil
+        if testState == .testing { testState = .idle }
         if apiKeySaveTask != nil {
             apiKeySaveTask?.cancel()
             apiKeySaveTask = nil
-            MaxLocalCredentials.saveAPIKey(apiKeyDraft)
+            if MaxLocalCredentials.saveAPIKey(apiKeyDraft) {
+                keySaveError = nil
+            } else {
+                keySaveError = "Could not save the API key in Cra’s data folder."
+            }
         }
     }
 
@@ -337,8 +358,14 @@ private struct MaxModelCard: View {
             apiKeySaveTask?.cancel()
             apiKeySaveTask = nil
         }
-        MaxLocalCredentials.saveAPIKey(apiKeyDraft)
         TidyTabsService.shared.applyAPIKey(apiKeyDraft)
+        guard MaxLocalCredentials.saveAPIKey(apiKeyDraft) else {
+            let message = "Could not save the API key in Cra’s data folder."
+            keySaveError = message
+            testState = .failed(message)
+            return
+        }
+        keySaveError = nil
         switch MaxLocalEndpoint.validate(draftConfig) {
         case .failure(let error):
             testState = .failed(error.message)
