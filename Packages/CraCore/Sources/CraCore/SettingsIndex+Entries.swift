@@ -80,7 +80,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .agents, section: "What agents may do", title: "Allow local agents to control Cra", detail: "", marked: false),
         SettingsEntry(tab: .agents, section: "What agents may do", title: "Let agents run JavaScript in pages", detail: "A script can read anything a page holds, including passwords Cra fills in.", marked: true),
         SettingsEntry(tab: .agents, section: "What agents may do", title: "Let agents read your history", detail: "Agents can search the pages you visited, not only the tabs that are open.", marked: true),
-        SettingsEntry(tab: .agents, section: "What agents may do", title: "Approve local agents without asking", detail: "New local agents and unsigned tools can use Cra right away without a prompt. Agents you refused stay blocked until forgotten.", marked: true),
+        SettingsEntry(tab: .agents, section: "What agents may do", title: "Approve local agents without asking", detail: "Any program on this Mac can use Cra right away, without asking you first.", marked: true),
         SettingsEntry(tab: .agents, section: "What agents may do", title: "Keep an agent on screen for", detail: "How long the agent’s pill, cursor and face stay after its last step, so they don’t come and go while it thinks.", marked: true),
         SettingsEntry(tab: .agents, section: "", title: "Agents that asked", detail: "", marked: true),
         SettingsEntry(tab: .agents, section: "Agents that asked", title: "How agents use Cra", detail: "", marked: false),

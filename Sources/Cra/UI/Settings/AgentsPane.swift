@@ -94,7 +94,7 @@ struct AgentsPane: View {
             }
             SettingsCardDivider()
             SettingsSwitchRow("Approve local agents without asking",
-                              detail: "New local agents and unsigned tools can use Cra right away without a prompt. Agents you refused stay blocked until forgotten.",
+                              detail: "Any program on this Mac can use Cra right away, without asking you first.",
                               isOn: Binding(get: { server.approvesAgents }, set: { server.approvesAgents = $0 }), enabled: on) {
                 AgentsArt.approvesAgents
             }
