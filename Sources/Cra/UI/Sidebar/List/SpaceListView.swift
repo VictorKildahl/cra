@@ -442,7 +442,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     tabCount: row.folderTabCount,
                     liveBusy: refreshing.contains(item.id), liveWarning: item.liveFolder.flatMap(LiveFolderText.warning),
                     liveHelp: LiveFolderText.refreshHelp(item.liveFolder), liveIcon: item.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon },
-                    symbol: item.folderSymbol))
+                    symbol: item.folderSymbol, cards: cards))
             case .tab:
                 guard let tab = item.tab else { return nil }
                 let selected = row.selected, pinned = row.pinned
@@ -906,6 +906,21 @@ final class SpaceListView: NSView, NSDraggingSource {
             return "\(list.store.item(id)?.title ?? list.store.item(id)?.tab?.savedTitle ?? "?") d\(r.depth)" + glyph
         }
         return rows.isEmpty ? "none" : rows.joined(separator: ", ")
+    }
+
+    /// cra://debug?groupHeaders=: each folder and Tidy Tabs header with a view in the shown list, top to bottom, as drawn
+    /// (GroupChevronView.readout). Only rows near the screen have views (#618).
+    static func debugGroupHeaders(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let headers = list.rows.compactMap { r -> String? in
+            switch list.views[r.key] {
+            case let v as FolderRowView: return v.debugHeader
+            case let v as GroupHeaderRowView: return v.debugHeader
+            default: return nil
+            }
+        }
+        return headers.isEmpty ? "none" : headers.joined(separator: " ")
     }
 
     private func updateDropChrome() {
