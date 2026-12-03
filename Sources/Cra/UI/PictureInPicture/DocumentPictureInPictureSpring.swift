@@ -106,24 +106,38 @@ final class DocumentPictureInPictureSpring {
     func readout() -> String {
         let shown = Self.windows()
         let displays = NSScreen.screens.map(PictureInPictureChrome.display)
+        // `frame` is measured from the bottom left corner of the window's own screen, so a check reads the same on
+        // every arrangement of displays (a test copy opens on CRA_TEST_SCREEN, often not the main one).
         return "windows=\(shown.count)" + shown.map { w in
-            " frame=\(Int(w.frame.minX)),\(Int(w.frame.minY)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: displays) == nil ? 1 : 0)"
+            let s = (w.screen ?? NSScreen.main)?.frame.origin ?? .zero
+            return " frame=\(Int(w.frame.minX - s.x)),\(Int(w.frame.minY - s.y)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: displays) == nil ? 1 : 0) at=\(Int(w.frame.minX)),\(Int(w.frame.minY)) on \(w.screen?.localizedName ?? "no screen")"
         }.joined()
     }
 
     /// `cra://debug?docPipDrop=left|right|bottom`: the first Document PiP window let go half past that
-    /// edge of its screen, as a mouse drag of its top bar does: moved with the button down, then let go.
+    /// edge of the desktop, as a mouse drag of its top bar does: moved with the button down, then let go. Left and
+    /// right take the outermost screen on that side, at the window's height in it; bottom the window's own screen.
+    /// Half past an edge with another display beyond it is still on screen and stays (the scenario on a Mac with
+    /// three displays). The log measures from that screen's bottom left corner, as `readout` does.
     func debugDrop(_ edge: String) {
-        guard let window = Self.windows().first, let screen = window.screen ?? NSScreen.main else { return }
+        guard let window = Self.windows().first, let own = window.screen ?? NSScreen.main else { return }
+        let screens = NSScreen.screens
+        let screen: NSScreen = switch edge {
+        case "right": screens.max { $0.frame.maxX < $1.frame.maxX } ?? own
+        case "bottom": own
+        default: screens.min { $0.frame.minX < $1.frame.minX } ?? own
+        }
         let f = window.frame, s = screen.frame
+        // Clear of that screen's top and bottom, so only the one edge is crossed.
+        let y = min(max(f.minY - own.frame.minY + s.minY, s.minY + 40), s.maxY - f.height - 40)
         let origin: NSPoint = switch edge {
-        case "right": NSPoint(x: s.maxX - f.width / 2, y: f.minY)
+        case "right": NSPoint(x: s.maxX - f.width / 2, y: y)
         case "bottom": NSPoint(x: f.minX, y: s.minY - f.height / 2)
-        default: NSPoint(x: s.minX - f.width / 2, y: f.minY)
+        default: NSPoint(x: s.minX - f.width / 2, y: y)
         }
         window.setFrameOrigin(origin)
         moved(window, buttonDown: true)
-        CraLog.note("pip: document window let go at \(Int(window.frame.minX)),\(Int(window.frame.minY))")
+        CraLog.note("pip: document window let go at \(Int(origin.x - s.minX)),\(Int(origin.y - s.minY))")
         letGo()
     }
 }
