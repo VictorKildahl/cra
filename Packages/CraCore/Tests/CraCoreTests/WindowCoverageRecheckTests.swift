@@ -22,4 +22,16 @@ struct WindowCoverageRecheckTests {
         #expect(!WindowCoverage.Recheck.leaves(key: false, screenLocked: true, covered: true), "a locked screen covers every window")
         #expect(!WindowCoverage.Recheck.leaves(key: false, screenLocked: false, covered: false), "something of it still shows")
     }
+
+    /// GitHub #1126 (0.1.62): ⌘H while a video played opened Picture in Picture. Hiding Cra took the keys from its window
+    /// and ordered it off screen, and the looks after it lost key called a window that isn't on screen out of sight.
+    /// Hiding the app isn't leaving the tab, as the issue asks. A minimised window, also not on screen, still sends its
+    /// video away.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1126"))
+    func aHiddenAppLeavesNothing() {
+        #expect(!WindowCoverage.Recheck.leaves(key: false, screenLocked: false, appHidden: true, covered: true),
+                "Cra hidden (⌘H): the video stays in its tab")
+        #expect(WindowCoverage.Recheck.leaves(key: false, screenLocked: false, appHidden: false, covered: true),
+                "minimised or covered, Cra not hidden: Picture in Picture")
+    }
 }
