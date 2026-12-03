@@ -434,6 +434,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             // A click on the address field while it shows a Peek edits the Peek's address, as ⌘L there does (#648).
             if mode == .editURL, let peek = self?.sidebarPeek { peek.openCommandBar() } else { self?.openCommandBar(mode) }
         }
+        sidebarActions.newTabInGroup = { [weak self] group in self?.openCommandBar(.newTab, group: group) }
         sidebarActions.openAddressPanel = { [weak self] mode in
             if mode == .editURL, let peek = self?.sidebarPeek { peek.openCommandBar() } else { self?.openCommandBar(mode, fromSidebarAddress: true) }
         }
@@ -5906,7 +5907,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         commandBar.openScoped(to: ChatGPTCommandBar.site)
     }
 
-    func openCommandBar(_ mode: CommandBarMode, fromSidebarAddress: Bool = false) {
+    /// `group`: the group whose + row opened the bar (Open folders on cards); its new tab goes at the group's end.
+    func openCommandBar(_ mode: CommandBarMode, fromSidebarAddress: Bool = false, group: UUID? = nil) {
         guard let window else { return }
         // The bar takes over from the sidebar's address field edited in place (#344).
         (shell.sidebarHost as? SidebarView)?.endAddressEditing()
@@ -5933,10 +5935,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         } : nil
         commandBar.theme = focusedSpace.theme.shown
         commandBar.focusedSpaceID = focusedSpaceID
-        commandBar.open(mode: effectiveMode, prefill: prefill)
+        commandBar.open(mode: effectiveMode, prefill: prefill, group: group)
         // Arc draws the New Tab row as the active one while the bar makes a new tab; the
-        // sidebar scrolls to it (SpaceListView.revealActiveRow).
-        sidebarUI.newTabPlaceholderActive = effectiveMode == .newTab && !fillingEmptyPane
+        // sidebar scrolls to it (SpaceListView.revealActiveRow). A group's new tab goes elsewhere.
+        sidebarUI.newTabPlaceholderActive = effectiveMode == .newTab && !fillingEmptyPane && group == nil
         // Centred in the window, also when opened from the toolbar; from the sidebar's address, Arc's
         // panel over the top of the sidebar, as wide as the address (#663).
         commandBar.attached = false
@@ -6084,8 +6086,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             let route = isStandalone ? nil : store.settings.space(forTypedURL: url).flatMap { id in
                 store.orderedSpaces.contains(where: { $0.id == id }) ? id : nil
             }
+            // A group's + row asked for a tab at the group's end, while the group is still there.
+            let group = commandBar.group.flatMap { store.item($0)?.isFolder == true ? $0 : nil }
             let destination = TypedDestination.of(loadsInSelectedTab: (mode == .editURL || fillsEmptyPane) && selectedTabID != nil && !leavesPinned,
-                                                  route: route, focused: focusedSpaceID)
+                                                  route: route, focused: focusedSpaceID, group: group)
             // Counted in the profile it opens in, not the one it was typed in (#864).
             if entered { store.recordTyped(url: url, profile: store.profileID(space: destination.space(focused: focusedSpaceID))) }
             switch destination {
@@ -6093,6 +6097,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             case .routed(let space): store.createTab(url: url, in: space, window: windowID)
             case .newTab:
                 let tab = store.createTab(url: url, window: windowID)
+                if !isStandalone { browsers.beginRedirectRouting(for: tab.id, space: focusedSpaceID) }
+            case .group(let id):
+                let tab = store.createTab(url: url, in: store.spaceID(ofItem: id), parent: id, index: store.item(id)?.children.count,
+                                          window: windowID)
                 if !isStandalone { browsers.beginRedirectRouting(for: tab.id, space: focusedSpaceID) }
             }
         }

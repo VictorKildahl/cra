@@ -62,4 +62,10 @@ extension TabGroupCards {
                           peekDots: false, boxOnHover: false)
         }
     }
+
+    /// Whether a closed group's preview (Arc's FolderPreview) ends in Dia's + row, which opens a new tab at the group's
+    /// end. A live folder fills itself from its service, so a tab of the person's has no place in it.
+    public static func previewAddsTab(_ group: Group, cards: Bool) -> Bool {
+        cards && group != .liveFolder
+    }
 }

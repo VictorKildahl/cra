@@ -1164,10 +1164,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
     }
 
-    /// Tests without the pointer (cra://debug?folderPreview=<id>): the folder's preview as if hovered.
+    /// Tests without the pointer (cra://debug?folderPreview=<id>): the folder's or group's preview as if hovered.
     static func debugFolderPreview(_ folderID: UUID, ui: SidebarUIState) {
         for l in all.allObjects where l.ui === ui {
-            guard let row = l.views[.item(folderID)] as? FolderRowView else { continue }
+            guard let row = l.views[.item(folderID)] else { continue }
             FolderPreviewController.shared.debugOpen(folderID, row: row, list: l)
         }
     }

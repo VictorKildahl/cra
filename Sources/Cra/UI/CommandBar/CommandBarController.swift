@@ -90,13 +90,17 @@ final class CommandBarController {
         }
     }
 
-    func open(mode: CommandBarMode, prefill: String?) {
+    /// The group whose + row opened the bar (Open folders on cards), where its new tab goes; every opening sets it.
+    private(set) var group: UUID?
+
+    func open(mode: CommandBarMode, prefill: String?, group: UUID? = nil) {
         engine.resetIndex()
         // Its keys are built off the main thread while the bar comes up (#617).
         engine.prepareIndex()
         searchEngineWatcher?.cancel()
         searchEngineWatcher = engine.watchSearchEngines { [weak self] in self?.relist() }
         self.mode = mode
+        self.group = group
         scope = nil
         openedPrefill = prefill
         query = prefill ?? ""
@@ -277,7 +281,7 @@ final class CommandBarController {
     /// Escape in a scope goes back to how the bar opened rather than closing it (Arc).
     func cancelScope() {
         guard scope != nil else { return }
-        open(mode: mode, prefill: openedPrefill)
+        open(mode: mode, prefill: openedPrefill, group: group)
     }
 
     private func pushFieldText(_ text: String) {

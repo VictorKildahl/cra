@@ -164,7 +164,9 @@ header is Dia's: its glyph, the name in semibold at the tabs' text size, and a c
 closed, with no tab count under the pointer (`TabGroupCards.header`, scenario tab-group-header). The chevron's size,
 weight, tone and gap are from screenshots of Dia, not measured on a running Dia. A closed folder or group is one plain
 row: its glyph has no peek dots, and the pointer gives it a box, the open folder's card one row tall (scenario
-tab-group-closed-row). Off, folders stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open.
+tab-group-closed-row). Its preview, Arc's folder preview, a closed Tidy Tabs group's too, ends in Dia's + row: it opens
+⌘T's bar, and the address typed there opens at the group's end; a live folder's preview has none. Off, folders stay
+Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open, with no preview.
 
 Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026; sliders 30 Nov): Settings ▸ Tabs ▸ "Tab height", 28 to
 Arc's 40 pt in whole points, sets tab, folder and pinned rows on a 1 pt step with a corner a quarter of the row (Arc's

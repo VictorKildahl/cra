@@ -717,6 +717,8 @@ class SidebarRowView: NSView {
     private var boxed = false
     /// cra://debug?groupHeaders=: the box is drawn, read from the layer.
     var drawsBox: Bool { fillLayer.borderWidth > 0 }
+    /// The closed group whose preview (FolderPreview) the pointer resting on this row opens; nil for every other row.
+    var previewFolderID: UUID? { nil }
     /// Pointer moved within a hovered row (split rows track which pane it is over).
     func hoverMoved(to point: NSPoint) {}
     /// The item a press at `point` drags; nil when the row can't be dragged.
@@ -1804,6 +1806,11 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     override var fillLeading: CGFloat { CGFloat(model?.depth ?? 0) * CraMetrics.indent }
     var iconRect: NSRect { glyph.frame }
     override func baseFill() -> NSColor { isHovered ? colors.hoverFill : .clear }
+    override var previewFolderID: UUID? {
+        guard let m = model, !m.expanded, !m.editing, m.tabCount > 0 else { return nil }
+        return m.id
+    }
+
     /// On cards every open folder and group around the row is a card, so it lies on one card per level of depth.
     override func boxLevel() -> Int? {
         guard let m = model, header.boxOnHover, isHovered, !m.editing else { return nil }
@@ -3342,6 +3349,9 @@ final class GroupHeaderRowView: SidebarRowView {
 
     /// A Tidy Tabs group lives only in Today's top level, on no card.
     override func boxLevel() -> Int? { header.boxOnHover && isHovered ? 0 : nil }
+
+    /// Closed, which only cards allow, it lists its tabs in the preview as a closed folder does.
+    override var previewFolderID: UUID? { model.flatMap { $0.expanded ? nil : $0.id } }
 
     /// On cards, the folder glyph before the name, open or closed with the group, in the space's folder tones; with
     /// cards off, Arc's header has none.

@@ -48,4 +48,27 @@ struct TabGroupHeaderTests {
         #expect([0, 1, 2, 3].map { SidebarFolderCards.cornerRadius(level: $0) } == [10, 6, 4, 4])
         #expect(SidebarFolderCards.Card(first: 0, last: 1, level: 1, bottomPads: 1).cornerRadius == SidebarFolderCards.cornerRadius(level: 1))
     }
+
+    /// On cards a closed group's preview ends in a + row that opens a new tab at the group's end. A live folder fills
+    /// itself and has none, and Arc's preview has none.
+    @Test func thePreviewOffersANewTabOnCards() {
+        #expect(TabGroupCards.previewAddsTab(.folder, cards: true))
+        #expect(TabGroupCards.previewAddsTab(.tidyTabs, cards: true))
+        #expect(!TabGroupCards.previewAddsTab(.liveFolder, cards: true))
+        for group: TabGroupCards.Group in [.folder, .liveFolder, .tidyTabs] {
+            #expect(!TabGroupCards.previewAddsTab(group, cards: false))
+        }
+    }
+
+    /// The + row opens ⌘T's bar for its group: the typed address opens at the group's end, also with an empty split
+    /// pane in front, which it would otherwise fill. A route to another space still takes it there, as it takes every
+    /// typed address; the address counts in the space in use.
+    @Test func thePlusRowsTabGoesToItsGroup() {
+        let home = UUID(), work = UUID(), group = UUID()
+        #expect(TypedDestination.of(loadsInSelectedTab: false, route: nil, focused: home, group: group) == .group(group))
+        #expect(TypedDestination.of(loadsInSelectedTab: false, route: home, focused: home, group: group) == .group(group))
+        #expect(TypedDestination.of(loadsInSelectedTab: true, route: nil, focused: home, group: group) == .group(group))
+        #expect(TypedDestination.of(loadsInSelectedTab: false, route: work, focused: home, group: group) == .routed(space: work))
+        #expect(TypedDestination.group(group).space(focused: home) == home)
+    }
 }
