@@ -343,7 +343,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             bar.onForward = { [weak self] in self?.browser?.goForward() }
             bar.onReload = { [weak self] in
                 guard let b = self?.browser else { return }
-                if b.isLoading { b.stopLoading() } else { b.reload() }
+                if b.showsPageLoading { b.stopLoading() } else { b.reload() }
             }
             bar.onEditURL = { [weak self] in self?.openCommandBar() }
             bar.onCopy = { [weak self] in self?.copyURL() }
@@ -2529,8 +2529,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     }
 
     func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool) {
-        if loading, !state.isLoading, browser === self.browser { finder.pageChanged() }
-        state.isLoading = loading
+        if !loading { browser.mainDocumentFinished() }
+        let showsLoading = browser.showsPageLoading
+        if showsLoading, !state.isLoading, browser === self.browser { finder.pageChanged() }
+        state.isLoading = showsLoading
         state.canGoBack = canGoBack
         state.canGoForward = canGoForward
         if !loading { state.progress = 0 }
@@ -2549,6 +2551,11 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     }
 
     func browser(_ browser: CraBrowser, didChangeCommittedLoad committed: Bool) {
+        if !committed {
+            browser.mainDocumentStarted()
+            state.isLoading = browser.showsPageLoading
+            peekParent?.syncPeekAddress()
+        }
         if committed, browser === self.browser { stripColor.committed() }
         if committed { AppLinkPrompt.pageLoaded(browser) }
         syncSlowResponse(browser)
@@ -2599,6 +2606,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func browser(_ browser: CraBrowser, didChangeProgress progress: Double) { state.progress = progress }
 
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
+        browser.mainDocumentFinished()
+        state.isLoading = browser.showsPageLoading
+        peekParent?.syncPeekAddress()
         guard !isIncognito else { return }
         store.recordVisit(url: url, title: title, profile: state.profileID)
     }
