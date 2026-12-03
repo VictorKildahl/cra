@@ -2194,9 +2194,9 @@
 #954   Tests/StoreTests.swift::blankWindowKeepsItsSpacesProfile  2c02bf68b38b
 #957   Tests/StoreTests.swift::syncWaitsForTheFolderOffTheMainThread  1fc6136bd0db
 #964   Tests/Scenarios/page-zoom-no-chrome-bubble.scenario  888a6cfa5611
-#971   Packages/CraCore/Tests/CraCoreTests/SidebarFolderCardsTests.swift::aFolderInsideAnotherIsACardOnItsCard  eaba498e5ee8
+#971   Packages/CraCore/Tests/CraCoreTests/SidebarFolderCardsTests.swift::aFolderInsideAnotherIsACardOnItsCard  bdab89ec346d
 #971   Packages/CraCore/Tests/CraCoreTests/SidebarFolderCardsTests.swift::anOpenFolderAndItsTabsAreOneCard  ef81f4185e1a
-#971   Tests/Scenarios/folder-cards.scenario  61ad1bd439f4
+#971   Tests/Scenarios/folder-cards.scenario  230c390c885b
 #974   Packages/CraCore/Tests/CraCoreTests/CommandBarScoreTests.swift::unicodeScoresAsStringsDo  9237776a566f
 #976   Packages/CraCore/Tests/CraCoreTests/MCPUploadTargetTests.swift::selectionIsConfirmedAtTheTrustedChange  f3d3a10b025c
 #979   Tests/Scenarios/arc-import-split.scenario  c65ea27b7806

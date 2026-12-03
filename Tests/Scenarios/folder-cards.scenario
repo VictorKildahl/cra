@@ -1,7 +1,8 @@
 # promise: #971
 # Settings ▸ Tabs ▸ "Open folders on cards" (GitHub #971, after Dia; Cra's own, off by default). Off, the sidebar is
 # Arc's: no cards, every row full width. On, the open folder Project and its rows sit on a card, and Design, open
-# inside it, on a card of its own a pad further in (SidebarFolderCards); the rows on a card sit a pad in per card.
+# inside it, on a card of its own that starts where Project's rows start their fill, a level (a 4 pt pad and the
+# 16 pt indent) further in, as in Dia (SidebarFolderCards); the rows on a card sit a pad in per card.
 # Still on after a relaunch; off again, the cards go.
 budget rss=700 stalls50=15
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
@@ -13,11 +14,11 @@ expect-log folder cards off: none rows: none$
 cra://debug?folderCardsOn=1
 wait 1
 cra://debug?folderCards=on
-expect-log folder cards on: Project L0 8,[0-9]+ [0-9]+x[0-9]+ \| Design L1 12,[0-9]+ [0-9]+x[0-9]+ rows: Project\+4, Overview\+4, Design\+8, Mock\+8$
+expect-log folder cards on: Project L0 8,[0-9]+ [0-9]+x[0-9]+ \| Design L1 28,[0-9]+ [0-9]+x[0-9]+ rows: Project\+4, Overview\+4, Design\+8, Mock\+8$
 relaunch
 wait 3
 cra://debug?folderCards=relaunched
-expect-log folder cards relaunched: Project L0 8,[0-9]+ [0-9]+x[0-9]+ \| Design L1 12,
+expect-log folder cards relaunched: Project L0 8,[0-9]+ [0-9]+x[0-9]+ \| Design L1 28,
 cra://debug?folderCardsOn=0
 wait 1
 cra://debug?folderCards=back

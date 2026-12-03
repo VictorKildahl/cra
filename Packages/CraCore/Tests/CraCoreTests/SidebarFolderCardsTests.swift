@@ -18,8 +18,9 @@ struct SidebarFolderCardsTests {
         #expect(plan.below == [0, 0, 0, pad, 0])
     }
 
-    /// A folder open inside an open folder gets a card on its parent's card, a pad further in. Ending on the same
-    /// row, the outer card's bottom sits a pad below the inner one's.
+    /// A folder open inside an open folder gets a card on its parent's card, a level further in on the left (a pad
+    /// and a row's indent) and a pad on the right. Ending on the same row, the outer card's bottom sits a pad below
+    /// the inner one's.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/971"))
     func aFolderInsideAnotherIsACardOnItsCard() {
         // Project (open), tab, Design (open), tab, then a top-level tab
@@ -32,8 +33,29 @@ struct SidebarFolderCardsTests {
 
         let rows = (0..<5).map { CGRect(x: 8, y: CGFloat($0) * 41, width: 224, height: 40) }
         let area = CGRect(x: 8, y: 0, width: 224, height: 205)
-        #expect(Cards.frame(of: plan.cards[0], rows: rows, area: area) == CGRect(x: 8, y: -pad, width: 224, height: 3 * 41 + 40 + 3 * pad))
-        #expect(Cards.frame(of: plan.cards[1], rows: rows, area: area) == CGRect(x: 8 + pad, y: 82 - pad, width: 224 - 2 * pad, height: 81 + 2 * pad))
+        #expect(Cards.frame(of: plan.cards[0], rows: rows, area: area, indent: 16) == CGRect(x: 8, y: -pad, width: 224, height: 3 * 41 + 40 + 3 * pad))
+        #expect(Cards.frame(of: plan.cards[1], rows: rows, area: area, indent: 16) == CGRect(x: 8 + pad + 16, y: 82 - pad, width: 224 - 2 * pad - 16, height: 81 + 2 * pad))
+    }
+
+    /// Dia 1.58.1 starts a group's card inside another group under its parent's tabs: 16 pt in from the parent's
+    /// card, one level of its rows, and 3 pt in on the right (a 2x capture, 3 Dec 2026). So each card here starts
+    /// where its parent's rows start their fill, a level (16 pt indent and a 4 pt pad) further in, and ends a pad in,
+    /// the rows' own right edge. Before, a nested card was a pad in on both sides and did not look nested.
+    @Test func eachNestedCardStartsWhereItsParentsRowsStartTheirFill() {
+        // Project (open), Overview, Design (open), Mock, Sketches (open), Draft: three levels of cards
+        let depths = [0, 1, 1, 2, 2, 3]
+        let plan = Cards.plan(depths: depths, open: [true, false, true, false, true, false])
+        let area = CGRect(x: 8, y: 0, width: 312, height: 300)
+        let rows = plan.inset.indices.map {
+            CGRect(x: area.minX + plan.inset[$0], y: CGFloat($0) * 41, width: area.width - 2 * plan.inset[$0], height: 40)
+        }
+        let cards = plan.cards.map { Cards.frame(of: $0, rows: rows, area: area, indent: 16) }
+        #expect(cards.map(\.minX) == [8, 28, 48])
+        #expect(cards.map(\.maxX) == [320, 316, 312])
+        // A row's fill starts its depth's indent into the row: Overview's where Design's card starts, Mock's where
+        // Sketches' does.
+        #expect(cards[1].minX == rows[1].minX + CGFloat(depths[1]) * 16)
+        #expect(cards[2].minX == rows[3].minX + CGFloat(depths[3]) * 16)
     }
 
     /// A closed folder opens no card, even with its open tab peeking under it; an open one with nothing in it is a

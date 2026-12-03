@@ -81,12 +81,17 @@ public enum SidebarFolderCards {
         return plan
     }
 
-    /// A card's frame from its rows' laid-out frames (y down, as the sidebar's list): `area` is the rows' full width.
-    public static func frame(of card: Card, rows: [CGRect], area: CGRect) -> CGRect {
+    /// A card's frame from its rows' laid-out frames (y down, as the sidebar's list): `area` is the rows' full width,
+    /// `indent` a nested row's step in. A card inside another starts where its parent's rows start their fill, a pad
+    /// and an indent further in per level, so the cards step in as the folders' rows do; on the right it ends a pad in
+    /// per level, with its rows. Dia 1.58.1 starts a group inside a group the same way: under its parent's tabs, one
+    /// level in, and a little inside on the right (a 2x capture, 3 Dec 2026).
+    public static func frame(of card: Card, rows: [CGRect], area: CGRect, indent: CGFloat) -> CGRect {
         guard rows.indices.contains(card.first), rows.indices.contains(card.last) else { return .zero }
-        let x = area.minX + CGFloat(card.level) * pad
+        let left = CGFloat(card.level) * (pad + indent)
+        let right = CGFloat(card.level) * pad
         let top = rows[card.first].minY - pad
         let bottom = rows[card.last].maxY + CGFloat(card.bottomPads) * pad
-        return CGRect(x: x, y: top, width: max(0, area.width - 2 * CGFloat(card.level) * pad), height: max(0, bottom - top))
+        return CGRect(x: area.minX + left, y: top, width: max(0, area.width - left - right), height: max(0, bottom - top))
     }
 }
