@@ -1013,6 +1013,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     static func menuReadout(_ menu: NSMenu) -> String {
         menu.items.map { item -> String in
             if item.isSeparatorItem { return "──" }
+            if let swatches = item.view as? GroupColorSwatches { return swatches.debugReadout }
             return item.title + (item.submenu != nil ? " ▸" : "") + (item.isEnabled ? "" : " (off)") + (item.isAlternate ? " ⌥" : "")
         }.joined(separator: "|")
     }
@@ -1020,12 +1021,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// `cra://debug?tabMenu=<n>`: logs the menu a right-click on the focused space's n-th listed tab
     /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page, Move to and Move to
     /// Folder submenus). `run` picks a row by title, in a submenu too, and logs the space's pinned and Today
-    /// rows (page queries) and the open tab (#600).
-    func testTabMenu(_ n: Int, label: String, run: String?, split: Bool = false, folder: Bool = false) {
-        let kind = folder ? "folder menu" : split ? "split menu" : "tab menu"
+    /// rows (page queries) and the open tab (#600). `group`: the n-th Tidy Tabs header's menu. `run=Color <name>`
+    /// picks a color from a group's swatches (Open folders on cards), as a click on it does.
+    func testTabMenu(_ n: Int, label: String, run: String?, split: Bool = false, folder: Bool = false, group: Bool = false) {
+        let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {
-            if let r = v as? TabRowView, !split, !folder { return [r] }
+            if let r = v as? TabRowView, !split, !folder, !group { return [r] }
             if let r = v as? FolderRowView, folder, !r.isHiddenOrHasHiddenAncestor { return [r] }
+            if let r = v as? GroupHeaderRowView, group, !r.isHiddenOrHasHiddenAncestor { return [r] }
             if let r = v as? SplitRowView, split, !r.isHiddenOrHasHiddenAncestor { return [r] }
             return v.subviews.flatMap { rows(in: $0) }
         }
@@ -1034,6 +1037,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if folder {
             let folders = found.compactMap { $0 as? FolderRowView }.sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
             row = folders.indices.contains(n - 1) ? folders[n - 1] : nil
+        } else if group {
+            // The n-th Tidy Tabs header from the top of the list.
+            let headers = found.compactMap { $0 as? GroupHeaderRowView }.sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
+            row = headers.indices.contains(n - 1) ? headers[n - 1] : nil
         } else if split {
             // The n-th split row from the top of the list.
             let splits = found.compactMap { $0 as? SplitRowView }.sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
@@ -1055,8 +1062,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             CraLog.note("\(kind) \(label) \(item.title): \(rows)")
         }
         let all = menu.items + menu.items.flatMap { $0.submenu?.items ?? [] }
-        guard let run, let item = all.first(where: { $0.title == run }), let owner = item.menu else { return }
-        owner.performActionForItem(at: owner.index(of: item))
+        guard let run else { return }
+        if run.hasPrefix("Color "), let swatches = all.lazy.compactMap({ $0.view as? GroupColorSwatches }).first {
+            if !swatches.debugPick(String(run.dropFirst("Color ".count))) { CraLog.note("\(kind) \(label): no swatch \(run)") }
+        } else {
+            guard let item = all.first(where: { $0.title == run }), let owner = item.menu else { return }
+            owner.performActionForItem(at: owner.index(of: item))
+        }
         guard let space = store.space(focusedSpaceID) else { return }
         let query = { (id: UUID) in self.store.item(id)?.tab.flatMap { URL(string: $0.url)?.query } ?? "-" }
         let list = { (container: UUID) in

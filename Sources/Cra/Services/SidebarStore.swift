@@ -2128,6 +2128,15 @@ final class SidebarStore {
         touch()
     }
 
+    /// Open folders on cards: a group's own color, as a click on its swatches leaves it (GroupColor.clicked); nil
+    /// removes it, so the group inherits the nearest group around it that has one, or has none (GroupColor.drawn).
+    func setGroupColor(_ color: GroupColor?, for id: UUID) {
+        guard var it = items[id], it.isFolder, it.groupColor != color else { return }
+        it.groupColor = color
+        items[id] = it
+        touch()
+    }
+
     func setFolderSymbol(_ symbol: FolderSymbol?, for id: UUID) {
         setFolderIconPick(symbol.map(FolderIconPick.arc), for: id)
     }
@@ -3052,6 +3061,8 @@ final class SidebarStore {
         guard let g = items[id], g.isTabGroup, let sid = spaceID(ofItem: id), let space = spaces[sid] else { return nil }
         lastTidy = nil
         let f = createFolder(named: g.title ?? "Folder", in: space.pinnedContainerID, index: 0)
+        // The folder keeps the group's color (GroupColor), so on cards it looks as the group did.
+        items[f.id]?.groupColor = g.groupColor
         moveItems(g.children, to: f.id, index: nil)
         touch()
         return items[f.id]

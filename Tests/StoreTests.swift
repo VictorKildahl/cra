@@ -140,6 +140,7 @@ enum StoreTests {
         tidyTabsGroupOpensAndClosesOnCards()
         tidyTabsIntoAClosedGroupKeepsTheOpenTabInSight()
         aTabPickedWhileCardsAreOffIsInSightWhenTheyAreBack()
+        aGroupKeepsTheColorPicked()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -4493,6 +4494,33 @@ enum StoreTests {
         store.settings.folderCards = false
         store.selectTab(inside[1])
         expect(store.peekedTabs(in: group).isEmpty, "a tab picked in a group left open is kept in sight under none")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: a folder keeps the color picked from its swatches, after a relaunch too; neutral picked is
+    /// its own, and none saves none. A tab takes none. Create Folder on a Tidy Tabs group makes a folder with the
+    /// group's color and tabs.
+    @MainActor
+    private static func aGroupKeepsTheColorPicked() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        guard let made = tidyGroup(in: store, space: "Group colors") else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        let (sid, tidy, inside) = (made.sid, made.group, made.inside)
+        let folder = store.createFolder(named: "Trip", in: store.space(sid)!.pinnedContainerID).id
+
+        store.setGroupColor(.blue, for: folder)
+        expect(store.item(folder)?.groupColor == .blue, "the color picked is saved on the folder")
+        store.setGroupColor(.red, for: inside[0])
+        expect(store.item(inside[0])?.groupColor == nil, "a tab takes none")
+        store.saveAll()
+        expect(AppComposition(clock: ManualScheduler()).store.item(folder)?.groupColor == .blue, "and reads back after a relaunch")
+        store.setGroupColor(.neutral, for: folder)
+        expect(store.item(folder)?.groupColor == .neutral, "neutral picked is the folder's own")
+        store.setGroupColor(nil, for: folder)
+        expect(store.item(folder).map { $0.groupColor == nil } == true, "none saves none")
+
+        store.setGroupColor(.green, for: tidy)
+        let pinned = store.folderFromGroup(tidy)
+        expect(pinned?.groupColor == .green && pinned?.children == inside, "Create Folder on the group keeps its color and tabs")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
