@@ -14,6 +14,8 @@ protocol SearchSheetDelegate: AnyObject {
     func searchSheetDidAskForVoice(_ sheet: SearchSheet)
     /// A favorite dragged to another place under the empty field.
     func searchSheet(_ sheet: SearchSheet, didMoveFavoriteFrom source: Int, to destination: Int)
+    /// A favorite swiped left and its Remove tapped: it is unpinned.
+    func searchSheet(_ sheet: SearchSheet, didUnpinFavorite site: MobileFavorites.Site)
 }
 
 /// The sheet that rises with the keyboard: the search field and four suggestions under it.
@@ -130,6 +132,8 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
     /// A favorite being dragged to a new place (TapSmart: favorites can be dragged to reorder):
     /// its picture follows the finger while the rows make room.
     private var dragged: (picture: UIView, from: Int, at: Int, grab: CGFloat)?
+    /// The row that was swiped open as another is being swiped, closing under that one's finger.
+    private weak var yieldingRow: SuggestionRowView?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -209,15 +213,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(favoriteHeld(_:)))
         hold.minimumPressDuration = 0.4
         list.addGestureRecognizer(hold)
-        for index in 0..<MobileSearchSheet.listedRows {
-            let row = SuggestionRowView()
-            row.isHidden = true
-            row.accessibilityIdentifier = "suggestion-\(index)"
-            row.onPick = { [weak self] in self?.pick(index) }
-            row.onBrowseForMe = { [weak self] in self?.browse(index) }
-            rowViews.append(row)
-            list.addSubview(row)
-        }
+        addRowViews(upTo: MobileSearchSheet.listedRows)
         applyIncognito()
         updateAccessories()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (sheet: SearchSheet, _) in
@@ -285,14 +281,46 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         showRows()
     }
 
+    /// Row views for the first `count` rows: every favorite shows, however many there are.
+    private func addRowViews(upTo count: Int) {
+        guard rowViews.count < count else { return }
+        for index in rowViews.count..<count {
+            let row = SuggestionRowView()
+            row.isHidden = true
+            row.accessibilityIdentifier = "suggestion-\(index)"
+            row.onPick = { [weak self] in self?.pick(index) }
+            row.onBrowseForMe = { [weak self] in self?.browse(index) }
+            row.onDelete = { [weak self] in self?.unpin(index) }
+            // A row swiped while another is open takes Remove over from it under the finger: the other closes as
+            // this one opens, and opens again if this one is let go short.
+            row.onSwipeBegan = { [weak self, weak row] in
+                self?.yieldingRow = self?.rowViews.first { $0 !== row && $0.isSwipeOpen }
+            }
+            row.onSwipeMoved = { [weak self] offset in
+                self?.yieldingRow?.followSwipe(MobileSwipe.FavoriteRow.yieldingOffset(to: offset))
+            }
+            row.onSwipeEnded = { [weak self, weak row] opens in
+                guard let self else { return }
+                if opens { rowViews.forEach { if $0 !== row { $0.closeSwipe() } } } else { yieldingRow?.openSwipe() }
+                yieldingRow = nil
+            }
+            row.showsBrowseForMe = offersBrowseForMe
+            row.frame = CGRect(x: 0, y: CGFloat(index) * MobileSearchSheet.rowHeight, width: bounds.width, height: MobileSearchSheet.rowHeight)
+            rowViews.append(row)
+            list.addSubview(row)
+        }
+    }
+
     private func showRows() {
-        let favoriteCount = min(favorites.count, rowsInView)
+        let favoriteCount = favorites.count
         let count = showsFavorites ? (showsStarters ? min(starters.count, rowsInView) : favoriteCount + recentTabs.count) : rows.count
+        addRowViews(upTo: count)
         list.isScrollEnabled = showsFavorites ? !showsStarters && count > rowsInView : count > 1
         list.contentSize = CGSize(width: list.bounds.width, height: showsFavorites ? CGFloat(count) * MobileSearchSheet.rowHeight
             : MobileSuggestions.Scroll.contentHeight(count: count, rowHeight: MobileSearchSheet.rowHeight, visibleHeight: list.bounds.height))
         for (index, view) in rowViews.enumerated() {
             if showsStarters {
+                view.swipeDeletes = false
                 if index < min(starters.count, rowsInView) {
                     view.configure(starters[index])
                     view.emphasizesChip = index == 0
@@ -303,7 +331,8 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
                 continue
             }
             view.emphasizesChip = false
-            if showsFavorites, index < min(favorites.count, rowsInView) {
+            view.swipeDeletes = showsFavorites && index < favoriteCount
+            if showsFavorites, index < favoriteCount {
                 view.configure(favorite: favorites[index].0, icon: favorites[index].1)
                 view.isHidden = false
             } else if showsFavorites, index - favoriteCount < recentTabs.count {
@@ -329,7 +358,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
             return delegate?.searchSheet(self, didPick: starters[index]) ?? ()
         }
         if showsFavorites {
-            let favoriteCount = min(favorites.count, rowsInView)
+            let favoriteCount = favorites.count
             if index < favoriteCount { return delegate?.searchSheet(self, didPickFavorite: favorites[index].0) ?? () }
             let recentIndex = index - favoriteCount
             guard recentIndex < recentTabs.count else { return }
@@ -337,6 +366,15 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         }
         guard index < rows.count else { return }
         delegate?.searchSheet(self, didPick: rows[index])
+    }
+
+    /// A favorite's Remove, swiped out: it leaves the list at once, and the store.
+    private func unpin(_ index: Int) {
+        guard showsFavorites, favorites.indices.contains(index) else { return }
+        let site = favorites.remove(at: index).0
+        rowViews.forEach { $0.closeSwipe(animated: false) }
+        showRows()
+        delegate?.searchSheet(self, didUnpinFavorite: site)
     }
 
     private func browse(_ index: Int) {
@@ -356,14 +394,18 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
     // MARK: Reordering favorites
 
     @objc private func favoriteHeld(_ hold: UILongPressGestureRecognizer) {
-        let count = min(favorites.count, rowsInView)
+        let count = favorites.count
         let y = hold.location(in: list).y
         let slot = min(max(0, Int(y / MobileSearchSheet.rowHeight)), max(0, count - 1))
         switch hold.state {
         case .began:
             guard showsFavorites, count > 1, y < CGFloat(count) * MobileSearchSheet.rowHeight else { return }
             let row = rowViews[slot]
-            guard let picture = row.snapshotView(afterScreenUpdates: false) else { return }
+            // Rows take other favorites as they make room: one left swiped open would show Remove on a site never
+            // swiped. The lifted row closes before its picture is taken, the others as they move.
+            let liftedWasOpen = row.isSwipeOpen
+            rowViews.forEach { $0.closeSwipe(animated: $0 !== row) }
+            guard let picture = row.snapshotView(afterScreenUpdates: liftedWasOpen) else { return }
             picture.frame = row.frame
             picture.layer.shadowColor = UIColor.black.cgColor
             picture.layer.shadowOpacity = 0.18
@@ -404,6 +446,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
     // MARK: Scrolling through the suggestions
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if scrollView === list, scrollView.isDragging { rowViews.forEach { $0.closeSwipe() } }
         guard scrollView === list, !showsFavorites || passedRows > 0 else { return }
         let passed = MobileSuggestions.Scroll.passedRows(offset: scrollView.contentOffset.y, rowHeight: MobileSearchSheet.rowHeight, count: rows.count)
         guard passed != passedRows else { return }
@@ -1048,6 +1091,14 @@ final class SuggestionListView: UIScrollView {
 }
 
 /// One suggestion: a magnifier, the text with its typed part in grey, and "Browse for Me".
+/// Takes no touch itself, so a row's tap reaches the row through its contents; a button in it still takes its own.
+private final class PassThroughView: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
+    }
+}
+
 final class SuggestionRowView: UIControl {
     var onPick: (() -> Void)?
     var onBrowseForMe: (() -> Void)?
@@ -1063,11 +1114,27 @@ final class SuggestionRowView: UIControl {
         }
     }
 
+    /// The row's icon, text, chip and pin, which slide left as a favorite is swiped, uncovering its Remove.
+    private let content = PassThroughView()
     private let icon = UIImageView()
     private let label = UILabel()
     private let placeLabel = UILabel()
     private let chip = UIButton(type: .custom)
-    var chipFrame: CGRect { chip.frame }
+    var chipFrame: CGRect { content.convert(chip.frame, to: self) }
+    var onDelete: (() -> Void)?
+    /// The row's swipe as it starts, moves (how far it is slid) and ends (whether it settles open): the sheet has
+    /// a row that was open close under the same finger.
+    var onSwipeBegan: (() -> Void)?
+    var onSwipeMoved: ((CGFloat) -> Void)?
+    var onSwipeEnded: ((Bool) -> Void)?
+    /// A favorite: swiped left, its row shows a red Remove, as iOS lists do.
+    var swipeDeletes = false { didSet { if !swipeDeletes { closeSwipe(animated: false) } } }
+    private let deleteButton = UIButton(type: .custom)
+    private lazy var swipe = UIPanGestureRecognizer(target: self, action: #selector(swiped(_:)))
+    /// How far the contents are slid left: 0 closed, `MobileSwipe.FavoriteRow.removeWidth` open.
+    private var swipeOffset: CGFloat = 0 { didSet { layoutSwipe() } }
+    private var swipeStart: CGFloat = 0
+    var isSwipeOpen: Bool { swipeOffset > 0 }
     private let pin = UIImageView(image: UIImage(systemName: "pin.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .regular)))
     /// Shows a site's icon (20 pt) in place of a search glyph.
     private var isSite = false
@@ -1080,11 +1147,12 @@ final class SuggestionRowView: UIControl {
         super.init(frame: frame)
         icon.tintColor = Palette.glyph
         icon.contentMode = .center
-        addSubview(icon)
+        addSubview(content)
+        content.addSubview(icon)
         label.lineBreakMode = .byTruncatingTail
         label.isUserInteractionEnabled = false
-        addSubview(label)
-        addSubview(placeLabel)
+        content.addSubview(label)
+        content.addSubview(placeLabel)
         placeLabel.isHidden = true
         placeLabel.lineBreakMode = .byTruncatingTail
 
@@ -1098,15 +1166,26 @@ final class SuggestionRowView: UIControl {
         chip.accessibilityIdentifier = "browse-for-me"
         chip.isHidden = true
         chip.addTarget(self, action: #selector(browseTapped), for: .touchUpInside)
-        addSubview(chip)
+        content.addSubview(chip)
         // The chip's border is a layer colour, resolved in layout.
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (row: SuggestionRowView, _) in row.setNeedsLayout() }
 
         pin.tintColor = Palette.placeholder
         pin.contentMode = .center
         pin.isHidden = true
-        addSubview(pin)
+        content.addSubview(pin)
 
+        clipsToBounds = true
+        deleteButton.backgroundColor = .systemRed
+        deleteButton.setTitle("Remove", for: .normal)
+        deleteButton.setTitleColor(.white, for: .normal)
+        deleteButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .medium)
+        deleteButton.titleLabel?.lineBreakMode = .byClipping
+        deleteButton.accessibilityIdentifier = "favorite-delete"
+        deleteButton.isHidden = true
+        deleteButton.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)
+        addSubview(deleteButton)
+        addGestureRecognizer(swipe)
         addTarget(self, action: #selector(tapped), for: .touchUpInside)
         isAccessibilityElement = false
     }
@@ -1168,6 +1247,8 @@ final class SuggestionRowView: UIControl {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        content.bounds = CGRect(origin: .zero, size: bounds.size)
+        layoutSwipe()
         // A favorite's site icon is 20 pt; a search row's glyph is centred in the same place.
         icon.frame = isSite ? CGRect(x: 28.8 - 10, y: bounds.midY - 10, width: 20, height: 20)
                             : CGRect(x: 28.8 - 14, y: bounds.midY - 14, width: 28, height: 28)
@@ -1191,9 +1272,62 @@ final class SuggestionRowView: UIControl {
     }
 
     override var isHighlighted: Bool {
-        didSet { backgroundColor = isHighlighted ? Palette.barControlFill : .clear }
+        didSet { backgroundColor = isHighlighted && !isSwipeOpen ? Palette.barControlFill : .clear }
     }
 
-    @objc private func tapped() { onPick?() }
+    // MARK: Swiping a favorite open
+
+    private func layoutSwipe() {
+        content.center = CGPoint(x: bounds.midX - swipeOffset, y: bounds.midY)
+        deleteButton.isHidden = swipeOffset <= 0
+        deleteButton.frame = CGRect(x: bounds.width - swipeOffset, y: 0, width: swipeOffset, height: bounds.height)
+        deleteButton.accessibilityElementsHidden = swipeOffset < MobileSwipe.FavoriteRow.removeWidth / 2
+    }
+
+    func closeSwipe(animated: Bool = true) { settleSwipe(at: 0, animated: animated) }
+
+    func openSwipe() { settleSwipe(at: MobileSwipe.FavoriteRow.removeWidth, animated: true) }
+
+    /// Slid as far as another row's swipe leaves it, under that row's finger.
+    func followSwipe(_ offset: CGFloat) { swipeOffset = offset }
+
+    private func settleSwipe(at offset: CGFloat, animated: Bool) {
+        guard swipeOffset != offset else { return }
+        guard animated else { swipeOffset = offset; return }
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
+                       options: [.allowUserInteraction, .beginFromCurrentState]) { self.swipeOffset = offset }
+    }
+
+    @objc private func swiped(_ pan: UIPanGestureRecognizer) {
+        switch pan.state {
+        case .began:
+            swipeStart = swipeOffset
+            isHighlighted = false
+            onSwipeBegan?()
+        case .changed:
+            swipeOffset = MobileSwipe.FavoriteRow.offset(start: swipeStart, translation: pan.translation(in: self).x)
+            onSwipeMoved?(swipeOffset)
+        case .ended, .cancelled:
+            let opens = MobileSwipe.FavoriteRow.opens(offset: swipeOffset, velocity: pan.velocity(in: self).x,
+                                                      cancelled: pan.state == .cancelled)
+            if opens { openSwipe() } else { closeSwipe() }
+            onSwipeEnded?(opens)
+        default: break
+        }
+    }
+
+    @objc private func deleteTapped() { onDelete?() }
+
+    @objc private func tapped() {
+        // A tap on a row swiped open closes it, as in iOS lists.
+        if isSwipeOpen { return closeSwipe() }
+        onPick?()
+    }
     @objc private func browseTapped() { onBrowseForMe?() }
+
+    /// Only a favorite's row, and only a sideways drag: leftwards to open, either way once open.
+    override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        guard gesture === swipe else { return super.gestureRecognizerShouldBegin(gesture) }
+        return swipeDeletes && MobileSwipe.FavoriteRow.starts(velocity: swipe.velocity(in: self), isOpen: isSwipeOpen)
+    }
 }

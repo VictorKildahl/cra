@@ -1458,6 +1458,39 @@ struct MobileBlocklistTests {
 }
 
 struct MobileSwipeTests {
+    @Test func aFavoriteSwipesOnlySidewaysAndOnlyLeftUntilOpen() {
+        typealias Row = MobileSwipe.FavoriteRow
+        #expect(Row.starts(velocity: CGPoint(x: -400, y: 50), isOpen: false))
+        #expect(!Row.starts(velocity: CGPoint(x: 400, y: 50), isOpen: false), "rightwards on a closed row")
+        #expect(Row.starts(velocity: CGPoint(x: 400, y: 50), isOpen: true), "rightwards closes an open row")
+        #expect(!Row.starts(velocity: CGPoint(x: -300, y: 250), isOpen: false), "too steep: the list scrolls")
+    }
+
+    @Test func aFavoriteSwipeFollowsTheFingerThenStretches() {
+        typealias Row = MobileSwipe.FavoriteRow
+        #expect(Row.offset(start: 0, translation: -40) == 40)
+        #expect(Row.offset(start: 0, translation: 30) == 0, "no further than closed")
+        #expect(Row.offset(start: 88, translation: 20) == 68, "an open row dragged back")
+        #expect(Row.offset(start: 0, translation: -188) == 118, "past Remove's width, a third as far")
+    }
+
+    @Test func aFavoriteSettlesOpenPastHalfOrFlickedLeft() {
+        typealias Row = MobileSwipe.FavoriteRow
+        #expect(Row.opens(offset: 50, velocity: 0, cancelled: false))
+        #expect(!Row.opens(offset: 40, velocity: 0, cancelled: false))
+        #expect(Row.opens(offset: 10, velocity: -500, cancelled: false), "flicked left")
+        #expect(!Row.opens(offset: 80, velocity: 500, cancelled: false), "flicked right")
+        #expect(!Row.opens(offset: 80, velocity: 0, cancelled: true))
+    }
+
+    @Test func anOpenFavoriteClosesAsAnotherIsSwipedOpen() {
+        typealias Row = MobileSwipe.FavoriteRow
+        #expect(Row.yieldingOffset(to: 0) == 88)
+        #expect(Row.yieldingOffset(to: 30) == 58)
+        #expect(Row.yieldingOffset(to: 88) == 0)
+        #expect(Row.yieldingOffset(to: 110) == 0, "on the rubber band")
+    }
+
     @Test func aDragCommitsByDistanceOrByAFlickInItsOwnDirection() {
         #expect(MobileSwipe.direction(translation: 150, velocity: 0, width: 393) == 1)
         #expect(MobileSwipe.direction(translation: -150, velocity: 0, width: 393) == -1)
@@ -1967,11 +2000,12 @@ struct MobileFavoritesTests {
         #expect(favorites.sites[0].title == "example.org")
     }
 
-    @Test func fourShowUnderTheFieldInTheirOrder() throws {
+    /// Every favorite shows under the field, more than the four in view too, in their order.
+    @Test func everyFavoriteShowsUnderTheFieldInItsOrder() throws {
         var favorites = MobileFavorites()
-        for name in ["a", "b", "c", "d", "e"] { favorites.toggle(url: "https://\(name).example", title: name) }
+        for name in ["a", "b", "c", "d", "e", "f"] { favorites.toggle(url: "https://\(name).example", title: name) }
         favorites.move(from: 4, to: 0)
-        #expect(favorites.shown().map(\.title) == ["e", "a", "b", "c"])
+        #expect(favorites.shown().map(\.title) == ["e", "a", "b", "c", "d", "f"])
         let saved = try JSONEncoder().encode(favorites)
         #expect(try JSONDecoder().decode(MobileFavorites.self, from: saved) == favorites)
         #expect(try JSONDecoder().decode(MobileFavorites.self, from: Data("{}".utf8)).sites.isEmpty)
