@@ -90,6 +90,8 @@ extension SettingsIndex {
         SettingsEntry(tab: .agents, section: "", title: "Remove Cra from …", detail: "", marked: false),
         SettingsEntry(tab: .agents, section: "", title: "Show Settings File in Finder", detail: "", marked: false),
         SettingsEntry(tab: .links, section: "", title: "Air Traffic Control…", detail: "", marked: false),
+        SettingsEntry(tab: .links, section: "", title: "Websites that open links", detail: "Sites like Gmail that you let open email and other links, instead of an app on your Mac.", marked: true),
+        SettingsEntry(tab: .links, section: "", title: "Websites…", detail: "", marked: false),
         SettingsEntry(tab: .links, section: "", title: "Open Little Window when I press … in any app", detail: "Wherever you are on your Mac, … opens a Little Window over it for a quick look.", marked: true),
         SettingsEntry(tab: .links, section: "", title: "Open Little Window when clicking on links with ⌥⌘ held", detail: "A link you click with ⌥⌘ held opens in a Little Window. Off, a ⌥⌘-click opens the link in Split View.", marked: true),
         SettingsEntry(tab: .links, section: "", title: "Links from other apps open in Little Window", detail: "A link you click in Mail, Slack or any other app opens in a Little Window instead of a new tab.", marked: true),

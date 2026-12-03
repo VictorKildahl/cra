@@ -4328,6 +4328,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // swipePages=<label>: "swipe pages <label>: spacesAndLibrary|libraryOnly|none", what a sideways swipe over the
             // window's sidebar pages (#1003: none with Settings' Swipe between spaces off).
             if let label = dict["swipePages"] { CraLog.note("swipe pages \(label): \(main.debugSwipePages)"); return }
+            // wheelPages=<label>: "wheel pages <label>: <lines>|none", what a mouse's sideways wheel flick pages by over
+            // the window's sidebar (#1003: none with Swipe between spaces off).
+            if let label = dict["wheelPages"] { CraLog.note("wheel pages \(label): \(main.debugWheelPages)"); return }
             if let label = dict["swipeTicks"] { CraLog.note("swipe ticks \(label): \(SidebarSwipeTick.count)"); return }
             // hiddenLibraryReveal=<0…1>: the Library held that far in from a hidden sidebar, and where
             // it, the page and the floating sidebar are; hiddenLibraryReveal=lift lets go.
@@ -4446,6 +4449,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if dict["pageSession"] == "disconnect" {
                 main.currentBrowser?.disconnectDevToolsHost { answer in
                     CraLog.note("Cra page session disconnected: Page.enable on the old host → \(answer)")
+                }
+                return
+            }
+            // linkHandlers=<label>: the sites each profile let open a kind of link, as Settings ▸ Links ▸ Websites… lists
+            // them (#1103): "link handlers <label>: <profile> <host> <scheme> <detail> | …", or "none".
+            // removeLinkHandler=<scheme>: Default's first site for that scheme removed, as that sheet's minus button.
+            if let label = dict["linkHandlers"] {
+                let rows = LinkHandlersView.groups(store: store).flatMap { g in g.sites.map { "\(g.name) \($0.host) \($0.scheme) \($0.detail)" } }
+                CraLog.note("link handlers \(label): \(rows.isEmpty ? "none" : rows.joined(separator: " | "))")
+                return
+            }
+            // linkHandlersSheet=1: Settings ▸ Links with its Websites… sheet up.
+            if dict["linkHandlersSheet"] != nil {
+                showSettingsWindow(on: .links)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NotificationCenter.default.post(name: LinkHandlersView.show, object: nil) }
+                return
+            }
+            if let scheme = dict["removeLinkHandler"] {
+                if let site = LinkHandlersView.groups(store: store).first(where: { $0.profilePath == nil })?.sites.first(where: { $0.scheme == scheme }) {
+                    _ = LinkHandlersView.remove(site, profilePath: nil)
+                } else {
+                    CraLog.note("link handlers: none for \(scheme):")
                 }
                 return
             }
