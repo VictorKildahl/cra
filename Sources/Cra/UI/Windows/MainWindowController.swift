@@ -3764,8 +3764,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// Arc's Esc leaves the Library on every page, as its back arrow does (LibraryEscape): an Esc that reached this
     /// window with nothing in it using it (CraWindow.cancelOperation). The Library's own views hear it first
-    /// (LibraryView.cancelOperation, its search field); with the page holding the keys, the page keeps Esc (Arc not
-    /// tried there). `from` says which way, for cra.log.
+    /// (LibraryView.cancelOperation, its search field); with the page holding the keys, the page keeps Esc and the
+    /// Library stays, as in Arc. `from` says which way, for cra.log.
     func escapeLeavesLibrary(_ event: NSEvent?, from: String) -> Bool {
         guard let event, event.type == .keyDown,
               LibraryEscape.leaves(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue, isRepeat: event.isARepeat,

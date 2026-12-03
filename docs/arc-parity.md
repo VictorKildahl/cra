@@ -599,7 +599,7 @@ intensity slider dragged end to end (CraCore `SpaceStyleControls`; the app's `Wa
   itself. Cra: CraCore MediaPreview, Esc/← →/Space, ⋯ = Open, Show in Finder, Copy, Move to Trash.
 - Esc leaves the Library on every page as its back arrow does (Arc's `LibraryCloseSource.escape`; tried live in
   Arc on Spaces and the other pages). Cra: CraCore `LibraryEscape`; an Esc that reached the window leaves, the page keeps
-  its own while it has the keys (Arc not tried there), and a rename, a field being edited, an Easel canvas, a menu, a popover, a sheet or a dialog keeps its own.
+  its own while it has the keys and the Library stays (as in Arc 1.175), and a rename, a field being edited, an Easel canvas, a menu, a popover, a sheet or a dialog keeps its own.
   Before, Esc did nothing on Spaces or on any page picked after it. Scenario library-escape-closes.
 - No ⋯ beside the search on Media and Boosts; the first item starts 15 pt (a media tile) or 10.5 pt
   (a boost's card) under the search field.
