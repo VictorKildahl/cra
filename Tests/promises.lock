@@ -2433,6 +2433,8 @@
 #1119  Tests/Scenarios/tooltip-long-title.scenario  2a86a0224e30
 #1122  Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::overlaysFromTheDocksLayerUpCoverNothing  f903fa5cd999
 #1122  Tests/Scenarios/find-video-no-pip.scenario  ad21257f92f1
+#1126  Packages/CraCore/Tests/CraCoreTests/WindowCoverageRecheckTests.swift::aHiddenAppLeavesNothing  0eb861dfd483
+#1126  Tests/Scenarios/pip-app-hidden.scenario  450ec71c0ef0
 #1129  Tests/StoreTests.swift::restoredWithoutSelectingOutlivesTheNextArchivePass  726bd8cafc0f
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b

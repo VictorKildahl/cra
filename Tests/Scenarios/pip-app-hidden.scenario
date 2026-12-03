@@ -20,9 +20,11 @@ cra://debug?coverWindow=hide
 expect-log cover window: hiding Cra, active, this window key
 expect-log cover window: Cra hidden
 wait 7
-expect-log window coverage look 1:
+expect-log window coverage look \d+: Cra hidden, not on screen
 reject-log enters Picture in Picture
-reject-log window out of sight
+# Back as a click on the Dock brings it: Cra active again, its window key. Unhidden but not active, the window would sit
+# behind whatever is in front and rightly count as out of sight.
+cra://debug?activate=1
 cra://debug?coverWindow=off
 wait 1
 reject-log enters Picture in Picture
