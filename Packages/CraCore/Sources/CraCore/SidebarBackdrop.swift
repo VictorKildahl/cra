@@ -127,6 +127,15 @@ public struct SidebarBackdrop: Equatable, Sendable {
         !miniaturized && (appActive && holdsKeyOrMain || activeAppearance)
     }
 
+    /// Whether the floating sidebar's panel lays its theme over the dark material. A theme drawn over the material (one
+    /// colour, a gradient made in the editor, the translucent sidebar) takes the material the docked sidebar takes:
+    /// light on Light, dark on Dark, whatever the colour (`lightMaterial`, #455). The panel judged by the colour
+    /// alone, so the editor's sun and moon changed the docked sidebar but never the floating one (GitHub #1144). Any
+    /// other theme is opaque or vibrant over a material picked by its own darkness, as before.
+    public static func floatingMaterialDark(paletteDark: Bool, overMaterial: Bool, lightMaterial: Bool) -> Bool {
+        overMaterial ? !lightMaterial : paletteDark
+    }
+
     /// The white lift over the floating sidebar's material (dark hudWindow), light themes. Under
     /// Reduce transparency that material is its opaque dark fill, 38, which is Arc's floating panel
     /// under the space colour (GitHub #156: 156/64/72 at #F25E6B 0.8), so the lift goes.

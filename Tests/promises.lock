@@ -2456,6 +2456,8 @@
 #1126  Tests/Scenarios/pip-app-hidden.scenario  450ec71c0ef0
 #1129  Tests/StoreTests.swift::restoredWithoutSelectingOutlivesTheNextArchivePass  726bd8cafc0f
 #1138  Tests/Scenarios/recorder-stalls-after-relaunch.scenario  3d7adf20a6c0
+#1144  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::lightAndDarkPickTheFloatingPanelsMaterial  ed4d851cde13
+#1144  Tests/Scenarios/theme-editor-appearance-sidebar.scenario  c7cbbe659e9f
 #1148  Packages/CraCore/Tests/CraCoreTests/IDNDisplayTests.swift::aCyrillicDomainReadsInCyrillic  a376530d4d93
 #1148  Packages/CraCore/Tests/CraCoreTests/IDNDisplayTests.swift::anAddressEditedInCyrillicGoesToTheSameHost  47e393313da8
 #1148  Packages/CraCore/Tests/CraCoreTests/IDNDisplayTests.swift::shownAddressesReadInUnicode  bae7b76a43b3

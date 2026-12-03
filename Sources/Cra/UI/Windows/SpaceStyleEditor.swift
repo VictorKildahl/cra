@@ -118,6 +118,11 @@ struct SpaceStyleEditor: View {
                 pad.wheel = page.wheel
                 pressed = true
             }
+            // …or presses the sun, the moon or Auto, as a click does (#1144).
+            if let a = note.userInfo?["appearance"] as? String, ["light", "dark", "auto"].contains(a) {
+                pad.appearance = a
+                CraLog.note("theme editor appearance \(a): card \(SpaceTheme.isLight(a, systemDark: SystemAppearance.shared.isDark) ? "light" : "dark")")
+            }
             if note.userInfo?["add"] != nil { (pad.key, pad.wheel) = SpaceColorWheel.adding(to: pad.key, wheel: pad.wheel); pressed = true }
             if note.userInfo?["remove"] != nil { pad.key = SpaceColorWheel.removing(from: pad.key, wheel: pad.wheel); pressed = true }
             // …or presses the pad that many points right of its centre, as ColorPad's press does (#754).

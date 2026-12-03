@@ -74,8 +74,11 @@ extension MainWindowController {
         // The card sits 12 pt into its 382 × 534 pt window (19 pt above the bottom), room for the shadow.
         let size = NSSize(width: 382, height: 534)
         let inset = (top: CGFloat(12), bottom: CGFloat(19), side: CGFloat(13.5))
-        // From a Spaces page card Arc puts it flush with the card's right edge.
+        // From a Spaces page card Arc puts it flush with the card's right edge. Beside the sidebar otherwise, also one out
+        // over the page while it is hidden, which it covered from the window's edge (#1144).
+        let floatingEdge = floatingSidebar?.isShown == true ? floatingSidebar?.panelWindow?.frame.maxX : nil
         let x = (anchor.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)).maxX } }
+            ?? floatingEdge
             ?? window.frame.minX + (shell.sidebarVisible ? shell.sidebarWidth : 0)).rounded()
         let frame = NSRect(x: x, y: window.frame.maxY - size.height, width: size.width, height: size.height)
         let panel = StyleEditorPanel(contentRect: frame, opener: opener) {
@@ -102,6 +105,8 @@ extension MainWindowController {
         let from = ThemeEditorReveal.anchor(click: click.map { CGPoint(x: 0, y: frame.maxY - $0.y) },
                                             cardTop: inset.top, cardBottom: size.height - inset.bottom)
         content.reveal(from: from)
+        CraLog.note("theme editor beside the sidebar: x=\(Int(frame.minX - window.frame.minX)) pt into the window, sidebar "
+                    + (floatingEdge != nil ? "out over the page" : shell.sidebarVisible ? "docked" : "hidden"))
         CraLog.note("theme editor opens from (\(Int(from.x)), \(Int(from.y.rounded()))) of its \(Int(size.width)) × \(Int(size.height)) pt panel"
                     + String(format: ": scale %.2f and opacity %.2f to 1 on a %.2f s spring (damping %.2f), card over the page %@ at %.2f",
                              Double(ThemeEditorReveal.startScale), Double(ThemeEditorReveal.startOpacity), ThemeEditorReveal.response,
