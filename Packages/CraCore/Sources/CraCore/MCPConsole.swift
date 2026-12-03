@@ -8,6 +8,7 @@ public struct MCPConsoleLog {
     public static let maxStackFrames = 25, liveEntryWindow = 40, liveObjectLimit = 64
     public static let maxExpandDepth = 3, maxExpandCalls = 16, maxExpandPropertiesPerObject = 50, maxExpandBytes = 16_384
     public static let urlByteLimit = 500, functionNameByteLimit = 200
+    private static let listPayloadByteLimit = 195_000
 
     /// RemoteObject subtypes that are leaves or must never be probed with `Runtime.getProperties`.
     private static let leafSubtypes: Set<String> = ["null", "date", "regexp", "node", "proxy", "weakmap", "weakset"]
@@ -48,7 +49,7 @@ public struct MCPConsoleLog {
             }
             guard entry.hasStructuredArgs else { return out }
 
-            var args: [Any] = [], truncated = false, used = 2, reason: UnavailableReason?, missed = false
+            var args: [Any] = [], truncated = entry.argsStorageTruncated, used = 2, reason: UnavailableReason?, missed = false
             for (i, arg) in entry.args.enumerated() {
                 let value: Any
                 if let exp = expanded[i] { if exp.truncated { truncated = true }; value = MCPConsoleLog.sanitizeJSON(exp.value) }
@@ -89,7 +90,7 @@ public struct MCPConsoleLog {
             case literal(Any), truncated(Any), ref(String, fallback: Any)
             case object([(String, Node)], truncated: Bool)
             case array([Node], truncated: Bool)
-            case collection(isMap: Bool, size: Int?, entriesRef: String?, fallback: [(Any?, Any)], extra: [(String, Node)], truncated: Bool)
+            case collection(isMap: Bool, size: Int?, entriesRef: String?, fallback: [(Any?, Any)], fallbackTruncated: Bool, extra: [(String, Node)], truncated: Bool)
         }
 
         private let plan: DetailPlan, rootIDs: Set<String>
@@ -158,13 +159,27 @@ public struct MCPConsoleLog {
             switch meta.subtype {
             case "map-entries", "set-entries":
                 let isMap = meta.subtype == "map-entries"
-                let indexed = descriptors.compactMap { d in (d["name"] as? String).flatMap(Int.init).flatMap { $0 >= 0 ? ($0, d) : nil } }.sorted { $0.0 < $1.0 }
+                let indexed = descriptors.compactMap { d in (d["name"] as? String).flatMap(MCPConsoleLog.canonicalArrayIndex).map { ($0, d) } }.sorted { $0.0 < $1.0 }
                 let items: [Node] = indexed.prefix(MCPConsoleLog.maxExpandPropertiesPerObject).compactMap { _, d in
                     guard let r = d["value"] as? [String: Any] else { return nil }
-                    let (k, v) = MCPConsoleLog.previewEntryPair(r["preview"] as? [String: Any], isMap: isMap)
-                    return .literal(isMap ? [k ?? "undefined", v] : v)
+                    let (k, v, previewTrunc) = MCPConsoleLog.previewEntryPair(r["preview"] as? [String: Any], isMap: isMap)
+                    let fallback: Any = isMap ? [k ?? "undefined", v] : v
+                    if let oid = MCPConsoleLog.nonEmpty(r["objectId"]), depth < MCPConsoleLog.maxExpandDepth {
+                        enqueue(oid, depth: depth, meta: ObjectMeta(subtype: isMap ? "map-entry" : "set-entry"))
+                        return .ref(oid, fallback: fallback)
+                    }
+                    return (previewTrunc || MCPConsoleLog.nonEmpty(r["objectId"]) != nil) ? .truncated(fallback) : .literal(fallback)
                 }
                 return .array(items, truncated: indexed.count > MCPConsoleLog.maxExpandPropertiesPerObject)
+
+            case "map-entry", "set-entry":
+                let isMap = meta.subtype == "map-entry"
+                var keyNode: Node?, valueNode: Node = .literal("undefined")
+                for d in descriptors {
+                    if isMap && d["name"] as? String == "key" { keyNode = parseDescriptor(d, childDepth: depth + 1) }
+                    else if d["name"] as? String == "value" { valueNode = parseDescriptor(d, childDepth: depth + 1) }
+                }
+                return isMap ? .array([keyNode ?? .literal("undefined"), valueNode], truncated: false) : valueNode
 
             case "map", "set":
                 let isMap = meta.subtype == "map", ev = internals.first { $0["name"] as? String == "[[Entries]]" }?["value"] as? [String: Any]
@@ -172,18 +187,18 @@ public struct MCPConsoleLog {
                 let ref = MCPConsoleLog.nonEmpty(ev?["objectId"])
                 if let ref { enqueue(ref, depth: depth, meta: ObjectMeta(subtype: isMap ? "map-entries" : "set-entries")) }
                 let (extra, trunc) = enumerableProps(descriptors, depth: depth)
-                return .collection(isMap: isMap, size: size, entriesRef: ref, fallback: meta.previewEntries, extra: extra, truncated: trunc)
+                return .collection(isMap: isMap, size: size, entriesRef: ref, fallback: meta.previewEntries, fallbackTruncated: meta.previewEntriesTruncated, extra: extra, truncated: trunc)
 
             case "array", "typedarray":
-                var declared: Int?, indexed: [(Int, [String: Any])] = []
+                var declared: Int?, byIdx: [Int: [String: Any]] = [:], maxIdx = -1
                 for d in descriptors {
                     guard let n = d["name"] as? String, n != "__proto__" else { continue }
-                    if n == "length" { declared = MCPConsoleLog.intValue((d["value"] as? [String: Any])?["value"]); continue }
-                    if let idx = Int(n), idx >= 0 { indexed.append((idx, d)) }
+                    if n == "length" { declared = MCPConsoleLog.intValue((d["value"] as? [String: Any])?["value"]).map { max(0, $0) }; continue }
+                    guard let idx = MCPConsoleLog.canonicalArrayIndex(n) else { continue }
+                    if idx > maxIdx { maxIdx = idx }
+                    if idx < MCPConsoleLog.maxExpandPropertiesPerObject, byIdx[idx] == nil { byIdx[idx] = d }
                 }
-                indexed.sort { $0.0 < $1.0 }
-                let total = max(declared ?? 0, (indexed.last?.0).map { $0 + 1 } ?? 0), cap = min(total, MCPConsoleLog.maxExpandPropertiesPerObject)
-                let byIdx = Dictionary(uniqueKeysWithValues: indexed.filter { $0.0 < cap })
+                let total = max(declared ?? 0, maxIdx + 1), cap = min(total, MCPConsoleLog.maxExpandPropertiesPerObject)
                 return .array((0..<cap).map { byIdx[$0].map { parseDescriptor($0, childDepth: depth + 1) } ?? .literal("[Empty]") }, truncated: total > MCPConsoleLog.maxExpandPropertiesPerObject)
 
             case "error":
@@ -227,7 +242,8 @@ public struct MCPConsoleLog {
             guard let oid = MCPConsoleLog.nonEmpty(r["objectId"]) else { return .literal(fallback) }
             if enqueued.contains(oid) { return .ref(oid, fallback: fallback) }
             if childDepth < MCPConsoleLog.maxExpandDepth {
-                enqueue(oid, depth: childDepth, meta: ObjectMeta(subtype: subtype, className: cls, description: desc, previewEntries: preview.map(MCPConsoleLog.extractPreviewEntries) ?? []))
+                let (entries, entriesTrunc) = preview.map(MCPConsoleLog.extractPreviewEntries) ?? ([], false)
+                enqueue(oid, depth: childDepth, meta: ObjectMeta(subtype: subtype, className: cls, description: desc, previewEntries: entries, previewEntriesTruncated: entriesTrunc))
                 return .ref(oid, fallback: fallback)
             }
             if let preview, MCPConsoleLog.boolValue(preview["overflow"]) != true,
@@ -253,11 +269,14 @@ public struct MCPConsoleLog {
             case .array(let items, let t):
                 if t { truncated = true }
                 return items.map { assemble($0, ancestors: &ancestors, truncated: &truncated) }
-            case .collection(let isMap, let size, let ref, let fallback, let extra, let t):
+            case .collection(let isMap, let size, let ref, let fallback, let fallbackTrunc, let extra, let t):
                 if t { truncated = true }
                 let list: [Any]
                 if let ref, let resolved = nodes[ref] { list = assemble(resolved, ancestors: &ancestors, truncated: &truncated) as? [Any] ?? [] }
-                else { if ref != nil { truncated = true }; list = fallback.map { isMap ? [$0.0 ?? "undefined", $0.1] : $0.1 } }
+                else {
+                    if ref != nil || fallbackTrunc { truncated = true }
+                    list = fallback.map { isMap ? [$0.0 ?? "undefined", $0.1] : $0.1 }
+                }
                 let finalSize = size ?? list.count
                 if list.count < finalSize { truncated = true }
                 var out: [String: Any] = ["$type": isMap ? "Map" : "Set", "size": finalSize, isMap ? "entries" : "values": list]
@@ -280,16 +299,16 @@ public struct MCPConsoleLog {
     }
 
     fileprivate struct StackFrame { let function: String?, url: String?, line: Int, column: Int, asyncDescription: String? }
-    fileprivate struct ObjectMeta { var subtype: String? = nil, className: String? = nil, description: String? = nil, previewEntries: [(Any?, Any)] = [] }
+    fileprivate struct ObjectMeta { var subtype: String? = nil, className: String? = nil, description: String? = nil, previewEntries: [(Any?, Any)] = [], previewEntriesTruncated = false }
     fileprivate struct ArgRecord {
-        let preview: String, primitiveValue: Any
+        var preview: String, primitiveValue: Any
         var isStructured = false, isExpandable = false, hasHiddenDetail = false
         var leafValue: Any? = nil, meta = ObjectMeta(), liveObjectId: String? = nil, unavailable: UnavailableReason? = nil
     }
     fileprivate struct Entry {
         let id: Int, level: String, detailText: String, detailTextTruncated: Bool, listText: String, listTextTruncated: Bool
         let url: String?, line: Int?, column: Int?, source: String?, contextID: Int?
-        let stack: [StackFrame], stackTruncated: Bool
+        let stack: [StackFrame], stackTruncated: Bool, argsStorageTruncated: Bool
         var args: [ArgRecord]
         var hasStructuredArgs: Bool { args.contains(where: \.isStructured) }
         var hasMore: Bool { listTextTruncated || detailTextTruncated || stack.count > 1 || args.contains { $0.hasHiddenDetail || $0.liveObjectId != nil } }
@@ -324,7 +343,7 @@ public struct MCPConsoleLog {
                 rawText = prefix.map { parsed.preview.hasPrefix($0) ? parsed.preview : "\($0) \(parsed.preview)" } ?? parsed.preview
             }
         }
-        let url = Self.nonEmpty(details["url"]).map { Self.truncateUTF8($0, maxBytes: Self.urlByteLimit).text } ?? stack.first?.url
+        let url = Self.nonEmpty(details["url"]).map { Self.truncateJSONBytes($0, maxBytes: Self.urlByteLimit).text } ?? stack.first?.url
         let line = Self.intValue(details["lineNumber"]).map { max(1, $0 + 1) } ?? stack.first?.line
         let col = Self.intValue(details["columnNumber"]).map { max(1, $0 + 1) } ?? stack.first?.column
         return release + appendEntry(level: "error", rawText: rawText, url: url, line: line, column: col, source: nil, contextID: Self.intValue(details["executionContextId"]), stack: stack, stackTruncated: stackTrunc, args: args)
@@ -333,7 +352,7 @@ public struct MCPConsoleLog {
     public mutating func recordLogEntry(_ params: [String: Any]) -> [String] {
         guard let entry = params["entry"] as? [String: Any] else { return [] }
         let (stack, stackTrunc) = Self.parseStackTrace(entry["stackTrace"] as? [String: Any])
-        let url = Self.nonEmpty(entry["url"]).map { Self.truncateUTF8($0, maxBytes: Self.urlByteLimit).text } ?? stack.first?.url
+        let url = Self.nonEmpty(entry["url"]).map { Self.truncateJSONBytes($0, maxBytes: Self.urlByteLimit).text } ?? stack.first?.url
         let line = Self.intValue(entry["lineNumber"]).map { max(1, $0 + 1) } ?? stack.first?.line
         return appendEntry(level: entry["level"] as? String ?? "info", rawText: entry["text"] as? String ?? "", url: url, line: line, column: stack.first?.column, source: Self.nonEmpty(entry["source"]), contextID: nil, stack: stack, stackTruncated: stackTrunc, args: [])
     }
@@ -362,7 +381,7 @@ public struct MCPConsoleLog {
         let droppedCount = dropped
         let wanted: Set<String> = level == "error" ? ["error", "assert"] : level == "warning" ? ["error", "assert", "warning"] : []
         let matching = entries.filter { wanted.isEmpty || wanted.contains($0.level) }
-        let shown = matching.suffix(Self.listLimit).map { e -> [String: Any] in
+        var shown = matching.suffix(Self.listLimit).map { e -> [String: Any] in
             var d: [String: Any] = ["id": e.id, "level": e.level, "text": e.listText]
             if let url = e.url { d["url"] = url }
             if let line = e.line { d["line"] = line }
@@ -370,10 +389,19 @@ public struct MCPConsoleLog {
             if e.hasMore { d["hasMore"] = true }
             return d
         }
-        var payload: [String: Any] = ["entries": shown, "count": matching.count, "contentTrust": "untrusted"]
-        if matching.count > Self.listLimit { payload["truncated"] = "Showing the last \(Self.listLimit)." }
-        if droppedCount > 0 { payload["dropped"] = droppedCount }
-        if let note, !note.isEmpty { payload["note"] = note }
+        func makePayload() -> [String: Any] {
+            var p: [String: Any] = ["entries": shown, "count": matching.count, "contentTrust": "untrusted"]
+            if matching.count > shown.count { p["truncated"] = "Showing the last \(shown.count)." }
+            if droppedCount > 0 { p["dropped"] = droppedCount }
+            if let note, !note.isEmpty { p["note"] = note }
+            return p
+        }
+        // Guard against any oversized serialized reply before clearAll() empties the buffer.
+        var payload = makePayload()
+        while !shown.isEmpty && Self.jsonBytes(payload) > Self.listPayloadByteLimit {
+            shown.removeFirst()
+            payload = makePayload()
+        }
         return (payload, clear ? clearAll() : [])
     }
 
@@ -399,17 +427,49 @@ public struct MCPConsoleLog {
         return ids
     }
 
+    /// Bounds stored per-entry argument strings/previews at record time so large logged strings
+    /// cannot accumulate unbounded memory in the 300-entry ring buffer.
+    private static func boundStoredArgs(_ rawArgs: [ArgRecord], release: inout [String]) -> ([ArgRecord], Bool) {
+        guard rawArgs.contains(where: \.isStructured) else { return ([], false) }
+        var out: [ArgRecord] = [], budget = maxExpandBytes, truncated = false
+        let perArgCap = maxExpandBytes / 2
+        func clamp(_ s: String, _ limit: Int) -> String {
+            let (text, t) = truncateJSONBytes(s, maxBytes: limit)
+            if t { truncated = true }
+            return text
+        }
+        for (idx, var arg) in rawArgs.enumerated() {
+            let cap = max(64, min(budget, perArgCap))
+            arg.preview = clamp(arg.preview, cap)
+            if let desc = arg.meta.description { arg.meta.description = clamp(desc, perArgCap) }
+            if let s = arg.primitiveValue as? String { arg.primitiveValue = clamp(s, cap) }
+            if let leaf = arg.leafValue as? String { arg.leafValue = clamp(leaf, cap) }
+            let cost = max(arg.preview.utf8.count, (arg.primitiveValue as? String)?.utf8.count ?? 8)
+            if !arg.isStructured && budget <= 0 { truncated = true; continue }
+            budget = max(0, budget - cost)
+            out.append(arg)
+            if out.count >= maxExpandPropertiesPerObject * 2 {
+                truncated = true
+                release += rawArgs.dropFirst(idx + 1).compactMap(\.liveObjectId)
+                break
+            }
+        }
+        return (out, truncated)
+    }
+
     private mutating func appendEntry(
         level: String, rawText: String, url: String?, line: Int?, column: Int?, source: String?,
         contextID: Int?, stack: [StackFrame], stackTruncated: Bool, args initialArgs: [ArgRecord]
     ) -> [String] {
-        var release: [String] = [], args = initialArgs, kept = 0
+        var release: [String] = []
+        var (args, argsStorageTrunc) = Self.boundStoredArgs(initialArgs, release: &release)
+        var kept = 0
         for j in args.indices where args[j].liveObjectId != nil {
             if kept < Self.liveObjectLimit { kept += 1 } else { release.append(args[j].liveObjectId!); args[j].liveObjectId = nil; args[j].unavailable = .evicted }
         }
-        let (detailText, detailTrunc) = Self.truncateUTF8(rawText, maxBytes: Self.detailTextByteLimit)
-        let (listText, listTrunc) = Self.truncateUTF8(detailText, maxBytes: Self.listTextByteLimit)
-        entries.append(Entry(id: nextID, level: level, detailText: detailText, detailTextTruncated: detailTrunc, listText: listText, listTextTruncated: listTrunc, url: url, line: line, column: column, source: source, contextID: contextID, stack: stack, stackTruncated: stackTruncated, args: args))
+        let (detailText, detailTrunc) = Self.truncateJSONBytes(rawText, maxBytes: Self.detailTextByteLimit)
+        let (listText, listTrunc) = Self.truncateJSONBytes(detailText, maxBytes: Self.listTextByteLimit)
+        entries.append(Entry(id: nextID, level: level, detailText: detailText, detailTextTruncated: detailTrunc, listText: listText, listTextTruncated: listTrunc, url: url, line: line, column: column, source: source, contextID: contextID, stack: stack, stackTruncated: stackTruncated, argsStorageTruncated: argsStorageTrunc, args: args))
         nextID += 1
         if entries.count > Self.bufferLimit {
             let overflow = entries.count - Self.bufferLimit
@@ -456,7 +516,8 @@ public struct MCPConsoleLog {
             return ArgRecord(preview: summary, primitiveValue: summary, isStructured: structured, isExpandable: oid != nil, hasHiddenDetail: structured, meta: ObjectMeta(subtype: subtype, className: cls, description: desc), liveObjectId: oid)
         }
         let (summary, hidden) = preview.map { formatPreview($0, fallback: desc ?? cls) } ?? (desc ?? cls ?? "Object", true)
-        return ArgRecord(preview: summary, primitiveValue: summary, isStructured: true, isExpandable: true, hasHiddenDetail: hidden, meta: ObjectMeta(subtype: subtype, className: cls, description: desc, previewEntries: preview.map(extractPreviewEntries) ?? []), liveObjectId: oid)
+        let (entries, entriesTrunc) = preview.map(extractPreviewEntries) ?? ([], false)
+        return ArgRecord(preview: summary, primitiveValue: summary, isStructured: true, isExpandable: true, hasHiddenDetail: hidden, meta: ObjectMeta(subtype: subtype, className: cls, description: desc, previewEntries: entries, previewEntriesTruncated: entriesTrunc), liveObjectId: oid)
     }
 
     fileprivate static func formatLeaf(subtype: String, description: String?) -> String {
@@ -464,7 +525,7 @@ public struct MCPConsoleLog {
         if subtype == "node" {
             guard let d = description, !d.isEmpty else { return "[Element]" }
             if let special = ["#document": "[Document]", "#text": "[Text]", "#document-fragment": "[DocumentFragment]"][d] { return special }
-            let trimmed = truncateUTF8(d, maxBytes: 120).text
+            let trimmed = truncateJSONBytes(d, maxBytes: 120).text
             return trimmed.hasPrefix("<") ? trimmed : "<\(trimmed)>"
         }
         return description ?? ["date": "Date", "regexp": "RegExp", "proxy": "[Proxy]", "weakmap": "WeakMap", "weakset": "WeakSet"][subtype] ?? subtype
@@ -473,12 +534,12 @@ public struct MCPConsoleLog {
     fileprivate static func formatFunction(_ description: String?) -> String {
         guard let d = description, let r = d.range(of: #"(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)"#, options: .regularExpression),
               let name = d[r].split(whereSeparator: { $0.isWhitespace || $0 == "*" }).last, name != "function" else { return "[Function]" }
-        return "[Function: \(truncateUTF8(String(name), maxBytes: 80).text)]"
+        return "[Function: \(truncateJSONBytes(String(name), maxBytes: 80).text)]"
     }
 
     fileprivate static func objectTag(subtype: String?, className: String?, description: String?) -> String {
-        if let d = description, d != "Object" { return "[\(truncateUTF8(d, maxBytes: 80).text)]" }
-        if let c = className, c != "Object" { return "[\(truncateUTF8(c, maxBytes: 80).text)]" }
+        if let d = description, d != "Object" { return "[\(truncateJSONBytes(d, maxBytes: 80).text)]" }
+        if let c = className, c != "Object" { return "[\(truncateJSONBytes(c, maxBytes: 80).text)]" }
         return subtype == "array" ? "[Array]" : "[Object]"
     }
 
@@ -487,35 +548,51 @@ public struct MCPConsoleLog {
         return Int(d[d.index(after: o)..<c])
     }
 
-    fileprivate static func extractPreviewEntries(_ preview: [String: Any]) -> [(Any?, Any)] {
-        (preview["entries"] as? [[String: Any]] ?? []).map { item in
-            let k = (item["key"] as? [String: Any]).map { previewValue($0["type"] as? String ?? "", $0["subtype"] as? String, $0["description"] as? String, $0) }
-            let v = (item["value"] as? [String: Any]).map { previewValue($0["type"] as? String ?? "", $0["subtype"] as? String, $0["description"] as? String, $0) } ?? "undefined"
-            return (k, v)
-        }
+    fileprivate static func canonicalArrayIndex(_ name: String) -> Int? {
+        guard let idx = UInt32(name), idx < UInt32.max, String(idx) == name else { return nil }
+        return Int(idx)
     }
 
-    fileprivate static func previewEntryPair(_ preview: [String: Any]?, isMap: Bool) -> (Any?, Any) {
-        var key: Any?, val: Any = "undefined"
-        for p in preview?["properties"] as? [[String: Any]] ?? [] {
-            let parsed = previewValue(p["type"] as? String ?? "", p["subtype"] as? String, p["value"] as? String, nil)
+    fileprivate static func extractPreviewEntries(_ preview: [String: Any]) -> ([(Any?, Any)], Bool) {
+        var truncated = boolValue(preview["overflow"]) == true
+        func convert(_ p: [String: Any]) -> Any {
+            let (val, nested) = previewValue(p["type"] as? String ?? "", p["subtype"] as? String, p["description"] as? String, p)
+            if nested || boolValue(p["overflow"]) == true { truncated = true }
+            return val
+        }
+        let list = (preview["entries"] as? [[String: Any]] ?? []).map { item -> (Any?, Any) in
+            ((item["key"] as? [String: Any]).map(convert), (item["value"] as? [String: Any]).map(convert) ?? "undefined")
+        }
+        return (list, truncated)
+    }
+
+    fileprivate static func previewEntryPair(_ preview: [String: Any]?, isMap: Bool) -> (Any?, Any, Bool) {
+        guard let preview else { return (nil, "undefined", true) }
+        var key: Any?, val: Any = "undefined", truncated = boolValue(preview["overflow"]) == true
+        for p in preview["properties"] as? [[String: Any]] ?? [] {
+            let (parsed, nested) = previewValue(p["type"] as? String ?? "", p["subtype"] as? String, p["value"] as? String, nil)
+            if nested { truncated = true }
             if isMap && p["name"] as? String == "key" { key = parsed } else if p["name"] as? String == "value" { val = parsed }
         }
-        return (key, val)
+        return (key, val, truncated)
     }
 
-    private static func previewValue(_ type: String, _ subtype: String?, _ text: String?, _ preview: [String: Any]?) -> Any {
-        if subtype == "null" { return NSNull() }
-        if type == "undefined" { return "undefined" }
-        if type == "accessor" { return "[Getter]" }
-        if type == "boolean" { return text == "true" }
-        if type == "number", let text, let d = Double(text), d.isFinite { return (d.rounded() == d && abs(d) <= Double(Int.max)) ? Int(d) : d }
-        if type == "string" { return text ?? "" }
-        if type == "object" {
-            if let subtype, leafSubtypes.contains(subtype) { return formatLeaf(subtype: subtype, description: text) }
-            return preview.map { formatPreview($0, fallback: text).summary } ?? ((text?.isEmpty == false && text != "Object") ? text! : "{…}")
+    private static func previewValue(_ type: String, _ subtype: String?, _ text: String?, _ preview: [String: Any]?) -> (Any, Bool) {
+        if subtype == "null" { return (NSNull(), false) }
+        if type == "undefined" { return ("undefined", false) }
+        if type == "accessor" { return ("[Getter]", true) }
+        if type == "boolean" { return (text == "true", false) }
+        if type == "number", let text, let d = Double(text), d.isFinite {
+            if let exact = Int(exactly: d) { return (exact, false) }
+            return (d, false)
         }
-        return text ?? type
+        if type == "string" { return (text ?? "", false) }
+        if type == "object" {
+            if let subtype, leafSubtypes.contains(subtype) { return (formatLeaf(subtype: subtype, description: text), false) }
+            let rendered = preview.map { formatPreview($0, fallback: text).summary } ?? ((text?.isEmpty == false && text != "Object") ? text! : "{…}")
+            return (rendered, true)
+        }
+        return (text ?? type, false)
     }
 
     fileprivate static func formatPreview(_ preview: [String: Any], fallback: String?) -> (summary: String, hasHiddenDetail: Bool) {
@@ -530,7 +607,7 @@ public struct MCPConsoleLog {
             if subtype == "null" { return "null" }
             if type == "undefined" { return "undefined" }
             if type == "accessor" { return "[Getter]" }
-            if type == "string" { return quote(truncateUTF8(text ?? "", maxBytes: 80).text) }
+            if type == "string" { return quote(truncateJSONBytes(text ?? "", maxBytes: 80).text) }
             if type == "function" { return nonEmpty(text) ?? "[Function]" }
             if type == "object" {
                 if let subtype, leafSubtypes.contains(subtype) { return formatLeaf(subtype: subtype, description: text) }
@@ -552,7 +629,7 @@ public struct MCPConsoleLog {
         let isArray = subtype == "array" || subtype == "typedarray"
         var items = properties.map { p -> String in
             let v = slot(p["type"] as? String ?? "", p["subtype"] as? String, p["value"] as? String), name = p["name"] as? String ?? ""
-            return isArray ? (Int(name) == nil ? "\(name): \(v)" : v) : "\(name): \(v)"
+            return isArray ? (canonicalArrayIndex(name) == nil ? "\(name): \(v)" : v) : "\(name): \(v)"
         }
         if overflow { items.append("…") }
         let body = isArray ? "[\(items.joined(separator: ", "))]" : "{\(items.joined(separator: ", "))}"
@@ -570,12 +647,12 @@ public struct MCPConsoleLog {
         var frames: [StackFrame] = [], pendingAsync: String?, isParent = false, hops = 0
         while hops < 50 {
             hops += 1
-            if isParent, let d = nonEmpty(cur["description"]) { pendingAsync = truncateUTF8(d, maxBytes: functionNameByteLimit).text }
+            if isParent, let d = nonEmpty(cur["description"]) { pendingAsync = truncateJSONBytes(d, maxBytes: functionNameByteLimit).text }
             for f in cur["callFrames"] as? [[String: Any]] ?? [] {
                 if frames.count >= maxStackFrames { return (frames, true) }
                 frames.append(StackFrame(
-                    function: nonEmpty(f["functionName"]).map { truncateUTF8($0, maxBytes: functionNameByteLimit).text },
-                    url: nonEmpty(f["url"]).map { truncateUTF8($0, maxBytes: urlByteLimit).text },
+                    function: nonEmpty(f["functionName"]).map { truncateJSONBytes($0, maxBytes: functionNameByteLimit).text },
+                    url: nonEmpty(f["url"]).map { truncateJSONBytes($0, maxBytes: urlByteLimit).text },
                     line: max(1, (intValue(f["lineNumber"]) ?? 0) + 1), column: max(1, (intValue(f["columnNumber"]) ?? 0) + 1),
                     asyncDescription: pendingAsync
                 ))
@@ -589,13 +666,25 @@ public struct MCPConsoleLog {
 
     // MARK: - UTF-8 & JSON helpers
 
-    private static func truncateUTF8(_ text: String, maxBytes: Int) -> (text: String, truncated: Bool) {
-        if text.utf8.count <= maxBytes { return (text, false) }
+    private static func jsonScalarBytes(_ scalar: UnicodeScalar) -> Int {
+        switch scalar.value {
+        case 0x08, 0x09, 0x0A, 0x0C, 0x0D, 0x22, 0x2F, 0x5C: return 2
+        case 0x00..<0x20: return 6
+        default: return scalar.utf8.count
+        }
+    }
+
+    /// Truncates by JSON-encoded UTF-8 byte cost so control-character escaping cannot blow reply limits.
+    private static func truncateJSONBytes(_ text: String, maxBytes: Int) -> (text: String, truncated: Bool) {
+        var total = 0
+        for s in text.unicodeScalars { total += jsonScalarBytes(s) }
+        if total <= maxBytes { return (text, false) }
         let budget = max(0, maxBytes - 3)
         var used = 0, scalars = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
-            if used + scalar.utf8.count > budget { break }
-            scalars.append(scalar); used += scalar.utf8.count
+            let step = jsonScalarBytes(scalar)
+            if used + step > budget { break }
+            scalars.append(scalar); used += step
         }
         return (String(scalars) + (maxBytes >= 3 ? "…" : ""), true)
     }
@@ -611,8 +700,8 @@ public struct MCPConsoleLog {
     private static func isBool(_ n: NSNumber) -> Bool { CFGetTypeID(n) == CFBooleanGetTypeID() }
     fileprivate static func boolValue(_ raw: Any?) -> Bool? { (raw as? NSNumber).flatMap { isBool($0) ? $0.boolValue : nil } }
     fileprivate static func intValue(_ raw: Any?) -> Int? {
-        guard let n = raw as? NSNumber, !isBool(n), n.doubleValue.isFinite, n.doubleValue.rounded() == n.doubleValue else { return nil }
-        return n.intValue
+        guard let n = raw as? NSNumber, !isBool(n) else { return nil }
+        return Int(exactly: n.doubleValue)
     }
 
     fileprivate static func sanitizeJSON(_ value: Any) -> Any {
@@ -637,7 +726,7 @@ public struct MCPConsoleLog {
         if let s = value as? String {
             var limit = max(0, maxBytes - 2)
             while limit > 0 {
-                let candidate = truncateUTF8(s, maxBytes: limit).text, bytes = jsonBytes(candidate)
+                let candidate = truncateJSONBytes(s, maxBytes: limit).text, bytes = jsonBytes(candidate)
                 if bytes <= maxBytes { return candidate }
                 limit = max(0, limit - max(1, bytes - maxBytes))
             }

@@ -293,11 +293,14 @@ struct MCPConsoleTests {
             ]],
             "map": ["result": [], "internalProperties": [["name": "[[Entries]]", "value": ["type": "object", "subtype": "array", "description": "Array(1)", "objectId": "map-e"]]]],
             "map-e": ["result": [prop("0", value: ["type": "object", "objectId": "me0", "preview": ["properties": [["name": "key", "type": "string", "value": "k"], ["name": "value", "type": "number", "value": "42"]]]])]],
+            "me0": ["result": [prop("key", value: ["type": "string", "value": "k"]), prop("value", value: ["type": "number", "value": 42])]],
             "set": ["result": [], "internalProperties": [["name": "[[Entries]]", "value": ["type": "object", "subtype": "array", "description": "Array(2)", "objectId": "set-e"]]]],
             "set-e": ["result": [
                 prop("0", value: ["type": "object", "objectId": "se0", "preview": ["properties": [["name": "value", "type": "string", "value": "a"]]]]),
                 prop("1", value: ["type": "object", "objectId": "se1", "preview": ["properties": [["name": "value", "type": "number", "value": "7"]]]]),
             ]],
+            "se0": ["result": [prop("value", value: ["type": "string", "value": "a"])]],
+            "se1": ["result": [prop("value", value: ["type": "number", "value": 7])]],
             "map-fb": ["result": []],
             "leaves": ["result": [
                 prop("p", value: ["type": "object", "subtype": "proxy", "description": "Proxy(Object)", "objectId": "l-proxy"]),
@@ -312,7 +315,7 @@ struct MCPConsoleTests {
 
         var called: [String] = []
         while let oid = expander.nextObjectID() { called.append(oid); expander.recordResponse(for: oid, response: responses[oid] ?? ["result": []]) }
-        #expect(!called.contains("l-proxy") && !called.contains("l-el") && !called.contains("me0"))
+        #expect(!called.contains("l-proxy") && !called.contains("l-el") && called.contains("me0"))
         let ids = Set(expander.intermediateObjectIDs)
         for expected in ["g1", "s1", "g2", "s2", "arr-g", "err-g", "map-e", "me0", "set-e", "se0", "se1", "l-proxy", "l-el", "l-d", "l-re", "l-wm", "l-ws", "l-fn"] {
             #expect(ids.contains(expected))
@@ -420,5 +423,123 @@ struct MCPConsoleTests {
         let proxyPayload = proxyExp.buildPayload(liveFailed: false)
         #expect((proxyPayload["args"] as? [String]) == ["Proxy(Object)"] && proxyPayload["note"] == nil)
         #expect(log.releaseAllLiveObjects() == ["kept-obj"])
+    }
+
+    @Test func nonCanonicalArrayIndicesAndIntBoundaryNumbersDoNotTrap() throws {
+        var log = MCPConsoleLog()
+        // Array with non-canonical keys ("00", Int64.max, UInt32.max) alongside valid "0" and "1".
+        _ = log.recordConsoleAPI(api(args: [
+            obj(id: "weird-arr", desc: "Array(2)", subtype: "array", props: [
+                ["name": "0", "type": "number", "value": "10"],
+                ["name": "00", "type": "number", "value": "20"],
+                ["name": "1", "type": "number", "value": "30"],
+            ]),
+            // Set preview with 2^63 and -(2^63 + 1) that previously trapped Int(Double(Int.max)).
+            obj(id: "big-set", desc: "Set(2)", subtype: "set", entries: [
+                ["value": ["type": "number", "description": "9223372036854775808"]],
+                ["value": ["type": "number", "description": "-9223372036854775809"]],
+            ]),
+        ]))
+
+        guard case .found(let plan) = log.detailPlan(id: 1) else { Issue.record("Expected 1"); return }
+        var exp = plan.makeExpander()
+        while let oid = exp.nextObjectID() {
+            if oid == "weird-arr" {
+                exp.recordResponse(for: oid, response: ["result": [
+                    prop("0", value: ["type": "number", "value": 10]),
+                    prop("00", value: ["type": "number", "value": 20]),
+                    prop("9223372036854775807", value: ["type": "number", "value": 99]),
+                    prop("4294967295", value: ["type": "number", "value": 88]),
+                    prop("1", value: ["type": "number", "value": 30]),
+                    prop("length", value: ["type": "number", "value": 2], enumerable: false),
+                ]])
+            } else {
+                exp.recordResponse(for: oid, response: ["result": []])
+            }
+        }
+        let payload = exp.buildPayload(liveFailed: false)
+        let args = try #require(payload["args"] as? [Any])
+        let arr = try #require(args[0] as? [Int])
+        #expect(arr == [10, 30])
+        let setObj = try #require(args[1] as? [String: Any])
+        let values = try #require(setObj["values"] as? [Any])
+        #expect(values.count == 2)
+        #expect((values[0] as? NSNumber)?.doubleValue == 9223372036854775808.0)
+    }
+
+    @Test func jsonEscapedControlCharsStayUnder200KBWithClearTrue() throws {
+        var log = MCPConsoleLog()
+        let ctrl = String(repeating: "\u{0001}", count: 600)
+        for _ in 0..<100 {
+            _ = log.recordConsoleAPI(api(args: [["type": "string", "value": ctrl]]))
+        }
+        let (payload, _) = log.list(level: "all", clear: true, note: nil)
+        let encoded = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+        #expect(encoded.count <= 200_000)
+        #expect(MCPProtocol.content(String(decoding: encoded, as: UTF8.self))["isError"] as? Bool == false)
+        let entries = try #require(payload["entries"] as? [[String: Any]])
+        #expect(entries.count == 100)
+        #expect(entries[0]["hasMore"] as? Bool == true)
+    }
+
+    @Test func collectionEntriesExpandNestedObjectsAndReportOverflowTruncation() throws {
+        var log = MCPConsoleLog()
+        // Set containing a nested object -> expands through [[Entries]] -> entry -> object.
+        _ = log.recordConsoleAPI(api(args: [obj(id: "set-nested", desc: "Set(1)", subtype: "set")]))
+        // Map falling back to overflowing preview -> sets argsTruncated: true.
+        _ = log.recordConsoleAPI(api(args: [
+            obj(id: "map-ov", desc: "Map(10)", subtype: "map", entries: [
+                ["key": ["type": "string", "description": "a"], "value": ["type": "object", "description": "Object"]],
+            ], overflow: true),
+        ]))
+
+        guard case .found(let p1) = log.detailPlan(id: 1) else { Issue.record("Expected 1"); return }
+        var e1 = p1.makeExpander()
+        let r1: [String: [String: Any]] = [
+            "set-nested": ["result": [], "internalProperties": [["name": "[[Entries]]", "value": ["type": "object", "subtype": "array", "description": "Array(1)", "objectId": "sn-arr"]]]],
+            "sn-arr": ["result": [prop("0", value: ["type": "object", "subtype": "internal#entry", "objectId": "sn-e0"])]],
+            "sn-e0": ["result": [prop("value", value: ["type": "object", "objectId": "sn-obj", "description": "Object"])]],
+            "sn-obj": ["result": [prop("nested", value: ["type": "object", "objectId": "sn-inner", "description": "Object"])]],
+            "sn-inner": ["result": [prop("ok", value: ["type": "boolean", "value": true])]],
+        ]
+        while let oid = e1.nextObjectID() { e1.recordResponse(for: oid, response: r1[oid] ?? ["result": []]) }
+        let d1 = e1.buildPayload(liveFailed: false)
+        #expect(d1["argsTruncated"] == nil)
+        let setValues = try #require(((d1["args"] as? [Any])?.first as? [String: Any])?["values"] as? [Any])
+        let inner = try #require(((setValues.first as? [String: Any])?["nested"] as? [String: Any]))
+        #expect(inner["ok"] as? Bool == true)
+
+        guard case .found(let p2) = log.detailPlan(id: 2) else { Issue.record("Expected 2"); return }
+        var e2 = p2.makeExpander()
+        while let oid = e2.nextObjectID() { e2.recordResponse(for: oid, response: ["result": []]) }
+        let d2 = e2.buildPayload(liveFailed: false)
+        #expect(d2["argsTruncated"] as? Bool == true)
+    }
+
+    @Test func largeArgumentsAreBoundedAtRecordTime() throws {
+        var log = MCPConsoleLog()
+        let huge = String(repeating: "z", count: 200_000)
+        // Primitive-only entry drops stored args completely while keeping truncated detailText.
+        _ = log.recordConsoleAPI(api(args: [["type": "string", "value": huge]]))
+        // Mixed entry bounds stored string arg at record time and flags argsTruncated.
+        _ = log.recordConsoleAPI(api(args: [
+            ["type": "string", "value": huge],
+            obj(id: "mix-obj", props: [["name": "k", "type": "number", "value": "1"]]),
+        ]))
+
+        guard case .found(let p1) = log.detailPlan(id: 1), case .found(let p2) = log.detailPlan(id: 2) else {
+            Issue.record("Expected entries 1 & 2"); return
+        }
+        let d1 = p1.buildPayload(expanded: [:], liveFailed: false)
+        #expect(d1["args"] == nil && d1["textTruncated"] as? Bool == true)
+        #expect((d1["text"] as? String)?.utf8.count ?? 999_999 <= MCPConsoleLog.detailTextByteLimit)
+
+        var e2 = p2.makeExpander()
+        while let oid = e2.nextObjectID() { e2.recordResponse(for: oid, response: ["result": [prop("k", value: ["type": "number", "value": 1])]]) }
+        let d2 = e2.buildPayload(liveFailed: false)
+        #expect(d2["argsTruncated"] as? Bool == true)
+        let args = try #require(d2["args"] as? [Any])
+        #expect((args[0] as? String)?.utf8.count ?? 999_999 <= MCPConsoleLog.maxExpandBytes)
+        #expect((args[1] as? [String: Any])?["k"] as? Int == 1)
     }
 }
