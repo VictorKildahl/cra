@@ -165,6 +165,7 @@ time, on one core.
 - `scripts/test-tidy-downloads.sh`: `TidyDownloadsService` and `TidyDownloadFiles` on real files
   with a fake model: renames, Revert, and a newer download at the same path while a rename or
   undo is waiting. No Chromium or windows.
+- `scripts/test-max-local-endpoint.sh`: all six Max services, `MaxLocalCredentials` (`0o600`), and `SidebarStore` against a loopback mock HTTP server for OpenAI-compatible and Anthropic-compatible endpoints with Apple Intelligence off.
 - `scripts/test-tidy-tabs.sh`: Tidy Tabs' service on the real `SidebarStore` with a scripted
   model: the broom's minimum run, cancellation when the setting goes off or the space goes away,
   a failed run hiding Tidy like Arc's, undo. `scripts/test-tidy-tabs-model.sh` checks the

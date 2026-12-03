@@ -42,7 +42,10 @@ final class AskOnPageService {
         switch failure {
         case .unreadablePage: return AskOnPagePrompt.unreadable
         case .inputTooLong: return "This question is too long. Try a shorter question."
-        case .unavailable: return "Apple Intelligence isn’t available right now."
+        case .unavailable:
+            return MaxLocalEndpointRegistry.shared.provider == .localEndpoint
+                ? "The local model isn’t available right now."
+                : "Apple Intelligence isn’t available right now."
         case .timedOut: return "Sorry, the answer took too long. Try again."
         default: return AskOnPagePrompt.failed
         }
@@ -54,7 +57,7 @@ final class AskOnPageService {
     @ObservationIgnored private let available: @MainActor () -> Bool
     @ObservationIgnored private let generate: Generate
     @ObservationIgnored private let countTokens: AskOnPagePrompt.TokenCount
-    @ObservationIgnored private let estimatedTokenCount: Bool
+    @ObservationIgnored private let usesCustomTokenCount: Bool
     @ObservationIgnored private let clock: Scheduler
     @ObservationIgnored private var context: AskOnPageContext?
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -71,7 +74,7 @@ final class AskOnPageService {
         self.browsers = browsers; self.enabled = enabled; self.available = available
         self.clock = clock ?? LiveScheduler.shared
         self.countTokens = countTokens ?? AskOnPageLocalModel.tokenCount
-        self.estimatedTokenCount = countTokens == nil && AskOnPageLocalModel.estimatesTokens
+        self.usesCustomTokenCount = countTokens != nil
         self.generate = generate ?? AskOnPageLocalModel.stream
         if let settingsStore {
             invalidationObservers.append(NotificationCenter.default.addObserver(
@@ -183,7 +186,7 @@ final class AskOnPageService {
 
     private func start(page: AskOnPagePrompt.Page, question: String, language: String, date: String, id: UUID) {
         let history = history
-        let generate = generate, countTokens = countTokens, estimated = estimatedTokenCount
+        let generate = generate, countTokens = countTokens, estimated = usesCustomTokenCount ? false : AskOnPageLocalModel.estimatesTokens
         task = Task { [weak self] in
             do {
                 var overflowed = false, echoes = 0
@@ -301,6 +304,7 @@ enum AskOnPageLocalModel {
     private static var fakeEchoes = 0
     static var isAvailable: Bool {
         if TidyTabsService.fakeModel { return true }
+        if MaxLocalEndpointRegistry.shared.activeEndpoint != nil { return true }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *), case .available = SystemLanguageModel.default.availability { return true }
         #endif
@@ -308,6 +312,7 @@ enum AskOnPageLocalModel {
     }
     static var estimatesTokens: Bool {
         if TidyTabsService.fakeModel { return true }
+        if MaxLocalEndpointRegistry.shared.activeEndpoint != nil { return true }
         if #available(macOS 26.4, *) { return false }
         return true
     }
@@ -315,7 +320,9 @@ enum AskOnPageLocalModel {
         { instructions, prompt in
             try Task.checkCancellation()
             // Deterministic UI fixture only: no tokenizer or on-device model is invoked.
-            if TidyTabsService.fakeModel { return (instructions.utf8.count + prompt.utf8.count + 2) / 3 + 256 }
+            if TidyTabsService.fakeModel || MaxLocalEndpointRegistry.shared.activeEndpoint != nil {
+                return (instructions.utf8.count + prompt.utf8.count + 2) / 3 + 256
+            }
             #if canImport(FoundationModels)
             if #available(macOS 26.0, *) {
                 if #available(macOS 26.4, *) {
@@ -399,6 +406,9 @@ enum AskOnPageLocalModel {
             update(draft)
             return draft
         }
+        if let local = MaxLocalEndpointRegistry.shared.activeEndpoint {
+            return try await streamLocal(fitted, endpoint: local.endpoint, apiKey: local.apiKey, update: update)
+        }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             do {
@@ -448,6 +458,64 @@ enum AskOnPageLocalModel {
         }
         #endif
         throw AskOnPageService.Failure.unavailable
+    }
+
+    private static func streamLocal(_ fitted: AskOnPagePrompt.Fitted, endpoint: ValidatedMaxEndpoint, apiKey: String,
+                                    update: @escaping @MainActor (AskOnPage.Draft) -> Void) async throws -> AskOnPage.Draft {
+        let system = MaxLocalJSON.askOnPageInstructions(
+            fitted.instructions,
+            includeQuotes: fitted.form == .quoted,
+            isSummary: fitted.form == .summary,
+            isPlain: fitted.form == .plain
+        )
+        let turns = fitted.turns.map { MaxLocalChatTurn(user: $0.question, assistant: $0.answer) }
+        do {
+            let finalText = try await MaxLocalClient.stream(
+                endpoint: endpoint, apiKey: apiKey, system: system, turns: turns,
+                prompt: fitted.prompt, maxTokens: max(1024, AskOnPagePrompt.maximumResponseTokens),
+                timeout: AskOnPageService.requestTimeout
+            ) { @MainActor text in
+                switch fitted.form {
+                case .plain:
+                    let visible = MaxLocalJSON.visibleText(from: text, streaming: true)
+                    if !visible.isEmpty { update(.init(excerpts: [], answer: visible)) }
+                case .summary:
+                    if let payload = MaxLocalJSON.decodePartialAskOnPageSummary(from: text) {
+                        update(.init(excerpts: [], answer: AskOnPage.listed(points: payload.points)))
+                    }
+                case .quoted:
+                    if let payload = MaxLocalJSON.decodePartialAskOnPageAnswer(from: text) {
+                        update(.init(excerpts: payload.excerpts, answer: payload.answer, keyAnswer: payload.keyAnswer))
+                    }
+                }
+            }
+            switch fitted.form {
+            case .plain:
+                let plain = MaxLocalJSON.visibleText(from: finalText, streaming: false)
+                guard !plain.isEmpty else { throw AskOnPageService.Failure.incompleteAnswer }
+                return AskOnPage.plainDraft(plain)
+            case .summary:
+                guard let payload = MaxLocalJSON.decodeAskOnPageSummary(from: finalText) else {
+                    throw AskOnPageService.Failure.invalidAnswer
+                }
+                return .init(excerpts: [], answer: AskOnPage.listed(points: payload.points))
+            case .quoted:
+                guard let payload = MaxLocalJSON.decodeAskOnPageAnswer(from: finalText) else {
+                    throw AskOnPageService.Failure.invalidAnswer
+                }
+                return .init(excerpts: payload.excerpts, answer: payload.answer, keyAnswer: payload.keyAnswer)
+            }
+        } catch let error as MaxLocalClientError {
+            CraLog.note("Ask on Page: local endpoint failed: \(error)")
+            switch error {
+            case .contextOverflow: throw AskOnPageService.Failure.contextOverflow
+            case .timedOut: throw AskOnPageService.Failure.timedOut
+            case .unauthorized, .notFound, .invalidEndpoint, .redirectBlocked:
+                throw AskOnPageService.Failure.unavailable
+            default:
+                throw AskOnPageService.Failure.generationFailed
+            }
+        }
     }
 }
 

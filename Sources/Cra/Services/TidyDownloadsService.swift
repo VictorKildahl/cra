@@ -250,6 +250,23 @@ final class TidyDownloadsService {
                 .filter { !$0.isNumber }.split(separator: " ").joined(separator: " ").capitalized
             return ext.isEmpty ? stem : "\(stem).\(ext)"
         }
+        if let local = MaxLocalEndpointRegistry.shared.activeEndpoint {
+            do {
+                let raw = try await MaxLocalClient.complete(
+                    endpoint: local.endpoint, apiKey: local.apiKey,
+                    system: MaxLocalJSON.tidyDownloadsInstructions(TidyDownloads.instructions(for: request)),
+                    prompt: TidyDownloads.prompt(request), maxTokens: 1024
+                )
+                guard let name = MaxLocalJSON.decodeTidyDownloadName(from: raw) else {
+                    CraLog.note("Tidy Downloads: the model failed")
+                    return nil
+                }
+                return name
+            } catch {
+                CraLog.note("Tidy Downloads: the model failed")
+                return nil
+            }
+        }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             do {

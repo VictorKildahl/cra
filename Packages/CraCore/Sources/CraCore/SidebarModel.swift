@@ -897,6 +897,11 @@ public struct AppSettings: Codable, Equatable {
     /// Arc Max's ChatGPT in the Command Bar (gptSiteSearchEnabled, #828): "ChatGPT" and Tab in ⌘T, or ⌥⌘G, asks
     /// ChatGPT on chatgpt.com, as in Arc. Off by default, like Arc Max.
     public var chatGPTInCommandBar: Bool = false
+    /// Where Max features run on this Mac: Apple Intelligence by default, or an opt-in local
+    /// loopback endpoint (`localhost` / `127.0.0.1` / `[::1]`).
+    public var maxProvider: MaxModelProvider = .appleIntelligence
+    /// Configuration for the custom local Max endpoint (no secrets; API keys live separately with 0600 permissions).
+    public var maxLocalEndpoint: MaxLocalEndpointConfig = MaxLocalEndpointConfig()
     /// Arc's per-profile Download location (#190), by DownloadLocation.key(profileID:). A profile
     /// that isn't here saves to the Downloads folder without asking.
     public var downloadLocations: [String: DownloadLocation] = [:]
@@ -1249,6 +1254,8 @@ extension AppSettings {
         askOnPage = try c.decodeIfPresent(Bool.self, forKey: .askOnPage) ?? false
         instantLinks = try c.decodeIfPresent(Bool.self, forKey: .instantLinks) ?? false
         chatGPTInCommandBar = try c.decodeIfPresent(Bool.self, forKey: .chatGPTInCommandBar) ?? false
+        maxProvider = (try? c.decodeIfPresent(MaxModelProvider.self, forKey: .maxProvider)) ?? .appleIntelligence
+        maxLocalEndpoint = (try? c.decodeIfPresent(MaxLocalEndpointConfig.self, forKey: .maxLocalEndpoint)) ?? MaxLocalEndpointConfig()
         downloadLocations = (try? c.decodeIfPresent([String: DownloadLocation].self, forKey: .downloadLocations)) ?? [:]
         newDocumentApps = NewDocumentApp.decodeMap(try? c.decodeIfPresent([String: String].self, forKey: .newDocumentApps))
         profileAutoArchive = (try? c.decodeIfPresent([String: String].self, forKey: .profileAutoArchive)) ?? [:]

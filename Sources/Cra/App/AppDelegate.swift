@@ -102,6 +102,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ScreenshotWatcher.shared.start(store: store)
         store.tidyTabTitlesChanged = { enabled in if !enabled { TidyTitlesService.shared.cancelAll() } }
         TidyTabsService.shared.titlesUnavailable = { TidyTitlesService.shared.cancelAll() }
+        TidyTabsService.shared.applySettings(store.settings, apiKey: MaxLocalCredentials.loadAPIKey())
+        store.maxModelChanged = { settings in
+            TidyTabsService.shared.applySettings(settings, apiKey: MaxLocalCredentials.loadAPIKey())
+        }
         // A tip takes the tones of the space its browser window is in (the sidebar may be a
         // floating panel, a child of that window).
         ArcTooltipController.shared.tones = { [unowned self] window in

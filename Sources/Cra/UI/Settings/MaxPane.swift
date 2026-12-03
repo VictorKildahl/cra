@@ -20,7 +20,9 @@ struct MaxPane: View {
             VStack(alignment: .leading, spacing: 0) {
                 MaxBanner()
                 VStack(alignment: .leading, spacing: 0) {
-                    SettingsBlurb("Let Cra do more for you with Max, so you can do less. Power up your browsing with Apple Intelligence on this Mac and spend time on the things that matter — on or off screen.")
+                    SettingsBlurb(store.settings.maxProvider == .localEndpoint
+                                  ? "Let Cra do more for you with Max, so you can do less. Power up your browsing with a local model on this Mac and spend time on the things that matter — on or off screen."
+                                  : "Let Cra do more for you with Max, so you can do less. Power up your browsing with Apple Intelligence on this Mac and spend time on the things that matter — on or off screen.")
                         .padding(.top, 20)
                     // Arc's "Enable Max" with its button: Turn On All / Turn On Max / Turn Off Max, by how many are on.
                     SettingsCard {
@@ -48,6 +50,8 @@ struct MaxPane: View {
                         }
                     }
                     .padding(.top, 20)
+                    MaxModelCard(provider: $store.settings.maxProvider, endpoint: $store.settings.maxLocalEndpoint)
+                        .padding(.top, 9)
                     SettingsFeatureCard {
                         // Arc's first Max row (MaxSettingsUnit.askOnPage), with its text.
                         SettingsSwitchRow("Ask on Page",
@@ -95,7 +99,7 @@ struct MaxPane: View {
                 }
                     }
                     .padding(.top, 9)
-            MaxFooter(status: service.status, instantLinks: store.settings.instantLinks, chatGPT: store.settings.chatGPTInCommandBar) { service.openSystemSettings() }
+            MaxFooter(status: service.status, provider: store.settings.maxProvider, instantLinks: store.settings.instantLinks, chatGPT: store.settings.chatGPTInCommandBar) { service.openSystemSettings() }
                 .padding(.top, 14)
                 }
                 .padding(.horizontal, SettingsMetrics.paneInset)
@@ -114,17 +118,259 @@ struct MaxPane: View {
     }
 }
 
+private enum ConnectionTestState: Equatable {
+    case idle
+    case testing
+    case succeeded(ms: Int)
+    case failed(String)
+}
+
+/// Model selector and loopback-only OpenAI/Anthropic-compatible configuration card.
+private struct MaxModelCard: View {
+    @Binding var provider: MaxModelProvider
+    @Binding var endpoint: MaxLocalEndpointConfig
+
+    @State private var baseURLDraft = ""
+    @State private var modelDraft = ""
+    @State private var apiKeyDraft = ""
+    @State private var testState: ConnectionTestState = .idle
+    @State private var connectionTask: Task<Void, Never>?
+    @State private var apiKeySaveTask: Task<Void, Never>?
+    @State private var loaded = false
+
+    private var draftConfig: MaxLocalEndpointConfig {
+        MaxLocalEndpointConfig(format: endpoint.format, baseURL: baseURLDraft, model: modelDraft)
+    }
+
+    private var validationError: MaxEndpointValidationError? {
+        if case .failure(let error) = MaxLocalEndpoint.validate(draftConfig) { return error }
+        return nil
+    }
+
+    private var baseURLPrompt: String {
+        switch endpoint.format {
+        case .openAICompatible: return "http://127.0.0.1:11434/v1"
+        case .anthropicCompatible: return "http://127.0.0.1:11434"
+        }
+    }
+
+    var body: some View {
+        SettingsFeatureCard {
+            SettingsPlainRow("Model",
+                             detail: "Choose whether Max runs on Apple Intelligence or a local loopback endpoint on this Mac.") {
+                Picker("Model", selection: $provider) {
+                    ForEach(MaxModelProvider.allCases, id: \.self) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            if provider == .localEndpoint {
+                SettingsCardDivider()
+                SettingsCardRow {
+                    Text("Protocol").font(.system(size: 13))
+                } trailing: {
+                    Picker("Protocol", selection: $endpoint.format) {
+                        ForEach(MaxEndpointFormat.allCases, id: \.self) { format in
+                            Text(format.title).tag(format)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                SettingsCardDivider()
+                SettingsCardRow {
+                    Text("Base URL").font(.system(size: 13))
+                } trailing: {
+                    TextField("Base URL", text: $baseURLDraft, prompt: Text(baseURLPrompt))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+                        .frame(width: 340)
+                        .onSubmit { testConnection() }
+                }
+                SettingsCardDivider()
+                SettingsCardRow {
+                    Text("Model name").font(.system(size: 13))
+                } trailing: {
+                    TextField("Model name", text: $modelDraft, prompt: Text("llama3.2"))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+                        .frame(width: 340)
+                        .onSubmit { testConnection() }
+                }
+                SettingsCardDivider()
+                SettingsCardRow {
+                    Text("API Key").font(.system(size: 13))
+                } trailing: {
+                    HStack(spacing: 6) {
+                        SecureField("API Key", text: $apiKeyDraft, prompt: Text("Optional"))
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 12))
+                            .frame(width: apiKeyDraft.isEmpty ? 340 : 316)
+                            .onSubmit { testConnection() }
+                        if !apiKeyDraft.isEmpty {
+                            Button {
+                                apiKeyDraft = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Clear API Key")
+                            .accessibilityLabel("Clear API Key")
+                        }
+                    }
+                }
+                SettingsCardDivider()
+                SettingsCardRow {
+                    statusSummary
+                } trailing: {
+                    Button("Test Connection") { testConnection() }
+                        .disabled(testState == .testing || validationError != nil)
+                }
+            }
+        }
+        .onAppear { syncFromStore() }
+        .onDisappear { flushPendingChanges() }
+        .onChange(of: endpoint.format) { _, _ in resetTestState() }
+        .onChange(of: endpoint.baseURL) { _, updated in
+            let trimmed = baseURLDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed != updated { baseURLDraft = updated }
+        }
+        .onChange(of: endpoint.model) { _, updated in
+            let trimmed = modelDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed != updated { modelDraft = updated }
+        }
+        .onChange(of: baseURLDraft) { _, updated in
+            guard loaded else { return }
+            let trimmed = updated.trimmingCharacters(in: .whitespacesAndNewlines)
+            if endpoint.baseURL != trimmed { endpoint.baseURL = trimmed }
+            resetTestState()
+        }
+        .onChange(of: modelDraft) { _, updated in
+            guard loaded else { return }
+            let trimmed = updated.trimmingCharacters(in: .whitespacesAndNewlines)
+            if endpoint.model != trimmed { endpoint.model = trimmed }
+            resetTestState()
+        }
+        .onChange(of: apiKeyDraft) { _, updated in
+            guard loaded else { return }
+            resetTestState()
+            TidyTabsService.shared.applyAPIKey(updated)
+            scheduleAPIKeySave(updated)
+        }
+    }
+
+    @ViewBuilder private var statusSummary: some View {
+        switch testState {
+        case .testing:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Testing connection…")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+        case .succeeded(let ms):
+            Label("Connected (\(ms) ms)", systemImage: "checkmark.circle.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(.green)
+        case .failed(let message):
+            Text(message)
+                .font(.system(size: 11))
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+        case .idle:
+            if let error = validationError, !baseURLDraft.isEmpty || !modelDraft.isEmpty {
+                Text(error.message)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Only loopback URLs (localhost, 127.0.0.1, [::1]) are permitted.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func syncFromStore() {
+        loaded = false
+        baseURLDraft = endpoint.baseURL
+        modelDraft = endpoint.model
+        apiKeyDraft = MaxLocalCredentials.loadAPIKey()
+        loaded = true
+    }
+
+    private func resetTestState() {
+        if testState != .idle {
+            connectionTask?.cancel()
+            connectionTask = nil
+            testState = .idle
+        }
+    }
+
+    private func scheduleAPIKeySave(_ value: String) {
+        apiKeySaveTask?.cancel()
+        apiKeySaveTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            MaxLocalCredentials.saveAPIKey(value)
+            apiKeySaveTask = nil
+        }
+    }
+
+    private func flushPendingChanges() {
+        connectionTask?.cancel()
+        connectionTask = nil
+        if apiKeySaveTask != nil {
+            apiKeySaveTask?.cancel()
+            apiKeySaveTask = nil
+            MaxLocalCredentials.saveAPIKey(apiKeyDraft)
+        }
+    }
+
+    private func testConnection() {
+        connectionTask?.cancel()
+        if apiKeySaveTask != nil {
+            apiKeySaveTask?.cancel()
+            apiKeySaveTask = nil
+        }
+        MaxLocalCredentials.saveAPIKey(apiKeyDraft)
+        TidyTabsService.shared.applyAPIKey(apiKeyDraft)
+        switch MaxLocalEndpoint.validate(draftConfig) {
+        case .failure(let error):
+            testState = .failed(error.message)
+        case .success(let validated):
+            let key = apiKeyDraft
+            testState = .testing
+            connectionTask = Task { @MainActor in
+                let result = await MaxLocalClient.testConnection(endpoint: validated, apiKey: key)
+                guard !Task.isCancelled else { return }
+                switch result {
+                case .success(let ms):
+                    testState = .succeeded(ms: ms)
+                case .failure(let error):
+                    testState = .failed(error.userMessage)
+                }
+            }
+        }
+    }
+}
+
 /// Under the card, where Arc says Max sends data to its AI partners: what runs where, or why it
 /// can't and the way to System Settings ▸ Apple Intelligence & Siri.
 private struct MaxFooter: View {
     let status: TidyTabsService.Status
+    let provider: MaxModelProvider
     let instantLinks: Bool
     let chatGPT: Bool
     let openSettings: () -> Void
 
     var body: some View {
         VStack(spacing: 3) {
-            Text(status.explanation)
+            Text(status.explanation(for: provider))
                 .font(.system(size: 12)).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

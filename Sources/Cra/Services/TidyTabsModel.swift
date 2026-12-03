@@ -17,6 +17,7 @@ enum TidyTabsModel {
     typealias Attempt = @MainActor (TidyTabs.Request) async throws -> Answer
 
     static var promptByteLimit: Int {
+        if MaxLocalEndpointRegistry.shared.activeEndpoint != nil { return TidyTabs.maximumPromptBytes }
         #if canImport(FoundationModels)
         if #available(macOS 26.4, *) { return TidyTabs.maximumPromptBytes }
         #endif
@@ -25,7 +26,12 @@ enum TidyTabsModel {
 
     /// One context-specific retry only. Other errors and cancellation propagate to the caller.
     static func group(_ request: TidyTabs.Request, attempt: Attempt? = nil) async throws -> Answer {
-        let respond = attempt ?? nativeAttempt
+        let respond = attempt ?? { activeRequest in
+            if let local = MaxLocalEndpointRegistry.shared.activeEndpoint {
+                return try await localAttempt(activeRequest, endpoint: local.endpoint, apiKey: local.apiKey)
+            }
+            return try await nativeAttempt(activeRequest)
+        }
         try Task.checkCancellation()
         do {
             return try await respond(request)
@@ -33,6 +39,24 @@ enum TidyTabsModel {
             try Task.checkCancellation()
             guard let reduced = failed.reduced() else { throw Failure.contextLimit(failed) }
             return try await respond(reduced)
+        }
+    }
+
+    private static func localAttempt(_ request: TidyTabs.Request, endpoint: ValidatedMaxEndpoint, apiKey: String) async throws -> Answer {
+        try Task.checkCancellation()
+        do {
+            let instructions = MaxLocalJSON.tidyTabsInstructions(TidyTabs.instructions)
+            let raw = try await MaxLocalClient.complete(
+                endpoint: endpoint, apiKey: apiKey, system: instructions,
+                prompt: request.prompt, maxTokens: max(1024, request.responseTokens)
+            )
+            try Task.checkCancellation()
+            guard let assignments = MaxLocalJSON.decodeTidyTabsAssignments(from: raw) else {
+                throw Failure.unavailable
+            }
+            return Answer(request: request, proposals: TidyTabs.proposals(assignments.map { ($0.tab, $0.group) }))
+        } catch MaxLocalClientError.contextOverflow {
+            throw Failure.contextLimit(request)
         }
     }
 

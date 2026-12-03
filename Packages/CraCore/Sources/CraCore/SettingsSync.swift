@@ -346,6 +346,8 @@ public extension AppSettings {
         s.chromeEngine = AppSettings().chromeEngine
         s.perfRecording = AppSettings.perfRecordingDefault
         s.perfHidesSiteNames = false
+        s.maxProvider = .appleIntelligence
+        s.maxLocalEndpoint = MaxLocalEndpointConfig()
         s.toolbarDefaultMigrated = true
         s.newTabButtonDefaultMigrated = true
         s.commandBarScopeMigrated = true
@@ -363,6 +365,8 @@ public extension AppSettings {
         s.chromeEngine = chromeEngine
         s.perfRecording = perfRecording
         s.perfHidesSiteNames = perfHidesSiteNames
+        s.maxProvider = maxProvider
+        s.maxLocalEndpoint = maxLocalEndpoint
         s.toolbarDefaultMigrated = true
         s.newTabButtonDefaultMigrated = true
         s.commandBarScopeMigrated = true

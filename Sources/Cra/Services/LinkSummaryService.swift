@@ -237,6 +237,7 @@ final class LinkSummaryService {
     }
 
     private static func isContextOverflow(_ error: Error) -> Bool {
+        if case .contextOverflow? = error as? MaxLocalClientError { return true }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *), let error = error as? LanguageModelSession.GenerationError,
            case .exceededContextWindowSize = error { return true }
@@ -254,12 +255,39 @@ final class LinkSummaryService {
             try Task.checkCancellation()
             return answer
         }
+        if let local = MaxLocalEndpointRegistry.shared.activeEndpoint {
+            let system = MaxLocalJSON.linkSummaryInstructions(LinkSummaryPrompt.instructions)
+            let raw = try await MaxLocalClient.stream(
+                endpoint: local.endpoint, apiKey: local.apiKey,
+                system: system, prompt: input.prompt,
+                maxTokens: max(1024, LinkSummaryPrompt.responseTokenLimit)
+            ) { @MainActor text in
+                if let partialPayload = MaxLocalJSON.decodePartialLinkSummary(from: text) {
+                    partial(LinkSummaryPrompt.Answer(partialPayload))
+                }
+            }
+            guard let payload = MaxLocalJSON.decodeLinkSummary(from: raw) else {
+                throw MaxLocalClientError.invalidResponse
+            }
+            return LinkSummaryPrompt.Answer(payload)
+        }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) { return try await LinkSummaryModel.respond(input, partial: partial) }
         #endif
         throw CocoaError(.featureUnsupported)
     }
 
+}
+
+extension LinkSummaryPrompt.Answer {
+    init(_ p: MaxLocalJSON.LinkSummaryPayload) {
+        self.init(
+            blocked: p.blocked,
+            userQuestion: p.userQuestion,
+            quickSummary: p.quickSummary,
+            details: p.details.map { .init(label: $0.label, icon: $0.icon, info: $0.info) }
+        )
+    }
 }
 
 #if canImport(FoundationModels)

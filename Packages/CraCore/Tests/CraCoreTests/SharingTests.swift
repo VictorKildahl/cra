@@ -193,15 +193,19 @@ struct SharingTests {
         #expect(UsageStats.changedSettings(s).isEmpty)
         s.blockCookieBanners = true
         s.tabSleepAfter = AppSettings().tabSleepAfter == .fourHours ? .oneHour : .fourHours
+        s.maxProvider = .localEndpoint
+        s.maxLocalEndpoint = MaxLocalEndpointConfig(format: .openAICompatible, baseURL: "http://127.0.0.1:11434/v1", model: "secret-model")
         s.developerHosts = ["intranet.example.com"]
         s.mediaHidden = ["/Users/someone/Movies/private.mov"]
         s.setDownloadLocation(DownloadLocation(folder: "/Users/someone/Secret", askWhereToSave: true), profileID: nil)
         let changed = UsageStats.changedSettings(s)
         #expect(changed["blockCookieBanners"] == "true")
+        #expect(changed["maxProvider"] == "localEndpoint")
+        #expect(!changed.keys.contains("maxLocalEndpoint"))
         #expect(changed["tabSleepAfter"] != nil)
         #expect(changed.keys.allSatisfy { UsageStats.reportedSettings.contains($0) })
         let text = changed.values.joined(separator: " ")
-        #expect(!text.contains("example.com") && !text.contains("/Users"))
+        #expect(!text.contains("example.com") && !text.contains("/Users") && !text.contains("127.0.0.1") && !text.contains("secret-model"))
     }
 
     /// Victor, 1 Dec 2026: the switches of features Arc never had are reported like every other one, so their use

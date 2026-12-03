@@ -385,10 +385,13 @@ struct SettingsSyncTests {
         s.hasSeenImportPrompt = true
         s.perfRecording = !AppSettings.perfRecordingDefault
         s.perfHidesSiteNames = true
+        s.maxProvider = .localEndpoint
+        s.maxLocalEndpoint = MaxLocalEndpointConfig(format: .anthropicCompatible, baseURL: "http://127.0.0.1:8080", model: "local")
         let synced = s.forSync()
         #expect(synced.httpsOnly && synced.searchEngine == .duckduckgo)
         #expect(synced.downloadLocations.isEmpty && !synced.hasSeenImportPrompt)
         #expect(synced.perfRecording == AppSettings.perfRecordingDefault && !synced.perfHidesSiteNames)
+        #expect(synced.maxProvider == .appleIntelligence && synced.maxLocalEndpoint == MaxLocalEndpointConfig())
     }
 
     @Test func applyingSyncedSettingsKeepsThisMacsOwn() {
@@ -397,6 +400,8 @@ struct SettingsSyncTests {
         mine.hasSeenImportPrompt = true
         mine.chromeEngine = false
         mine.perfHidesSiteNames = true
+        mine.maxProvider = .localEndpoint
+        mine.maxLocalEndpoint = MaxLocalEndpointConfig(format: .openAICompatible, baseURL: "http://localhost:11434/v1", model: "llama3.2")
         var remote = AppSettings()
         remote.httpsOnly = true
         remote.autoArchive = .sevenDays
@@ -405,6 +410,7 @@ struct SettingsSyncTests {
         #expect(merged.httpsOnly && merged.autoArchive == .sevenDays)
         #expect(merged.downloadLocation(profileID: nil).askWhereToSave && merged.hasSeenImportPrompt)
         #expect(!merged.chromeEngine && merged.perfHidesSiteNames)
+        #expect(merged.maxProvider == .localEndpoint && merged.maxLocalEndpoint.model == "llama3.2")
         #expect(merged.toolbarDefaultMigrated, "a migration never runs again because of a synced file")
     }
 

@@ -44,6 +44,7 @@ final class SidebarStore {
             if settings.tidyTabs != oldValue.tidyTabs { tidyTabsChanged(settings.tidyTabs) }
             if settings.fiveSecondPreviews != oldValue.fiveSecondPreviews { fiveSecondPreviewsChanged(settings.fiveSecondPreviews) }
             if settings.tidyTabTitles != oldValue.tidyTabTitles { tidyTabTitlesChanged(settings.tidyTabTitles) }
+            if settings.maxProvider != oldValue.maxProvider || settings.maxLocalEndpoint != oldValue.maxLocalEndpoint { maxModelChanged(settings) }
         }
     }
     @ObservationIgnored var fiveSecondPreviewsChanged: (Bool) -> Void = { _ in }
@@ -87,6 +88,7 @@ final class SidebarStore {
     @ObservationIgnored var tidyDownloadsChanged: (Bool) -> Void = { _ in }
     @ObservationIgnored var tidyTabsChanged: (Bool) -> Void = { _ in }
     @ObservationIgnored var tidyTabsSpaceRemoved: (UUID) -> Void = { _ in }
+    @ObservationIgnored var maxModelChanged: (AppSettings) -> Void = { _ in }
     /// The UI window performing a synchronous tree edit; nested edits restore their caller's origin.
     @ObservationIgnored private(set) var pinningWindowID: UUID?
 

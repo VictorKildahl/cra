@@ -9,6 +9,19 @@ import FoundationModels
 @MainActor
 enum TidyTitlesModel {
     static func respond(instructions: String, prompt: String, responseLimit: Int) async throws -> TidyTitles.Answer {
+        if let local = MaxLocalEndpointRegistry.shared.activeEndpoint {
+            try Task.checkCancellation()
+            let raw = try await MaxLocalClient.complete(
+                endpoint: local.endpoint, apiKey: local.apiKey,
+                system: MaxLocalJSON.tidyTitlesInstructions(instructions),
+                prompt: prompt, maxTokens: max(1024, responseLimit)
+            )
+            try Task.checkCancellation()
+            guard let parsed = MaxLocalJSON.decodeTidyTitleAnswer(from: raw) else {
+                throw CocoaError(.coderInvalidValue)
+            }
+            return TidyTitles.Answer(filtered: parsed.filtered, rewritten: parsed.rewritten)
+        }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             try Task.checkCancellation()
@@ -34,6 +47,7 @@ enum TidyTitlesModel {
     }
 
     static func isContextOverflow(_ error: Error) -> Bool {
+        if case .contextOverflow? = error as? MaxLocalClientError { return true }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *), let generationError = error as? LanguageModelSession.GenerationError,
            case .exceededContextWindowSize = generationError { return true }

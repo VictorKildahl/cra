@@ -69,7 +69,7 @@ final class InstantLinksService {
     /// The model's first answer after launch took 7.7 s, a warm one 2.1: the bar opening loads it. The
     /// session is kept until the next run uses it.
     func prewarm(_ store: SidebarStore) {
-        guard isAvailable(store), !TidyTabsService.fakeModel else { return }
+        guard isAvailable(store), !TidyTabsService.fakeModel, MaxLocalEndpointRegistry.shared.activeEndpoint == nil else { return }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *), warmSession == nil {
             let session = LanguageModelSession(instructions: InstantLinks.instructions)
@@ -189,6 +189,9 @@ final class InstantLinksService {
             if Self.modelFailsOnPurpose { return fallbackPlan(for: phrase, failure: "test") }
             return InstantLinks.plainPlan(for: phrase)
         }
+        if let local = MaxLocalEndpointRegistry.shared.activeEndpoint {
+            return await makeLocalPlan(for: phrase, endpoint: local.endpoint, apiKey: local.apiKey)
+        }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             let session = (warmSession as? LanguageModelSession) ?? LanguageModelSession(instructions: InstantLinks.instructions)
@@ -213,6 +216,30 @@ final class InstantLinksService {
         }
         #endif
         return nil
+    }
+
+    private func makeLocalPlan(for phrase: String, endpoint: ValidatedMaxEndpoint, apiKey: String) async -> InstantLinks.Plan? {
+        do {
+            let raw = try await MaxLocalClient.complete(
+                endpoint: endpoint, apiKey: apiKey,
+                system: MaxLocalJSON.instantLinksInstructions(InstantLinks.instructions),
+                prompt: phrase, maxTokens: 1024, timeout: 20
+            )
+            if Task.isCancelled { return nil }
+            guard let payload = MaxLocalJSON.decodeInstantLinks(from: raw) else {
+                return fallbackPlan(for: phrase, failure: "decoding")
+            }
+            let format: InstantLinks.Format = switch payload.format.lowercased() {
+            case "folder": .folder
+            case "split": .split
+            default: .tab
+            }
+            let searches = payload.searches.map { InstantLinks.Search(query: $0.query, count: $0.count) }
+            return InstantLinks.plan(title: payload.title, format: format, searches: searches, phrase: phrase)
+        } catch {
+            if Task.isCancelled { return nil }
+            return fallbackPlan(for: phrase, failure: "local-endpoint")
+        }
     }
 
     /// The plan without the model; the phrase as one search (CraCore InstantLinks.plainPlan).
