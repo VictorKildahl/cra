@@ -3,7 +3,7 @@
 # to Work. Click to view."), and a click on it leaves the Library and shows the tab in its space, the toast going
 # with it. Before, Restore closed the Library and switched to the tab. TabRestoredToast (CraCore) decides the words; where the tab goes is
 # StoreTests.reopenClosedTabWhereItWas. Beside the Library the page runs past the window's right edge, and the toast stays
-# inside the window, as Arc's does (ToastPlacement).
+# inside the window, as Arc's does (ToastPlacement). From a Blank Window, the click shows the tab in a normal window.
 budget rss=1200 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
@@ -53,5 +53,28 @@ cra://debug?selectedTab=clicked
 expect-log selected tab clicked: \S+n=work$
 cra://debug?toastShown=clicked
 expect-log toast shown clicked: no$
+
+# In a Blank Window, which shows only its own tabs: the toast's click shows the tab in a normal window, as Restore did.
+cra://open?url=${PAGE}?n=later&space=A0000000-0000-0000-0000-000000000002
+expect-log n=later HTTP
+wait 1
+cra://debug?selectTab=n=later
+wait 1
+cra://action/closeTab
+wait 1
+cra://action/newBlankWindow
+wait 2
+cra://action/showArchive
+wait 1
+cra://debug?libraryRestore=n=later
+expect-log library restore n=later: pressed$
+wait 1
+cra://debug?toastShown=blank
+expect-log toast shown blank: yes 'Tab restored to Work\. Click to view\.'$
+cra://debug?clickToast=1
+expect-log restored tab toast clicked: \S+n=later$
+wait 2
+cra://debug?browserWindows=blank-clicked
+expect-log Cra browser windows blank-clicked: kind=normal .*open=\S*n=later page=1
 cra://debug?checkStore=1
 reject-log fault:

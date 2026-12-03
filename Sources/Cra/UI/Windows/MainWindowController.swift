@@ -6148,8 +6148,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
             CraLog.note("restored tab toast clicked: \(tab.tab?.url ?? "")")
             self.toast.dismiss()
-            self.store.selectTab(id, window: self.windowID)
             self.closeLibrary()
+            // A Blank Window shows only its own tabs (SidebarStore.selectTab refuses a space's there): the tab shows in a
+            // normal window, as Restore showed it before.
+            guard self.isStandalone, let space = self.store.spaceID(ofItem: id) else {
+                self.store.selectTab(id, window: self.windowID)
+                return
+            }
+            let normal = self.app.useNormalWindow(forSpace: space)
+            self.store.selectTab(id, window: normal.windowID)
+            normal.showWindow(nil)
         }
     }
 
