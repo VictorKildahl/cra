@@ -4321,6 +4321,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // swipePages=<label>: "swipe pages <label>: spacesAndLibrary|libraryOnly|none", what a sideways swipe over the
             // window's sidebar pages (#1003: none with Settings' Swipe between spaces off).
             if let label = dict["swipePages"] { CraLog.note("swipe pages \(label): \(main.debugSwipePages)"); return }
+            // wheelPages=<label>: "wheel pages <label>: <lines>|none", what a mouse's sideways wheel flick pages by over
+            // the window's sidebar (#1003: none with Swipe between spaces off).
+            if let label = dict["wheelPages"] { CraLog.note("wheel pages \(label): \(main.debugWheelPages)"); return }
             if let label = dict["swipeTicks"] { CraLog.note("swipe ticks \(label): \(SidebarSwipeTick.count)"); return }
             // hiddenLibraryReveal=<0…1>: the Library held that far in from a hidden sidebar, and where
             // it, the page and the floating sidebar are; hiddenLibraryReveal=lift lets go.

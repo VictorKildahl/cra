@@ -4012,8 +4012,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 return event
             }
             // Sideways wheels and Shift + wheel page over the sidebar (#93, #925), including
-            // the phase-less pixel events sent by smoothing software (#746).
-            if let dx = event.sidebarWheelLines {
+            // the phase-less pixel events sent by smoothing software (#746), unless Swipe between spaces is off (#1003).
+            if let dx = self.sidebarWheelLines(event) {
                 return self.wheelSwitchesSpace(event, dx: dx) ? nil : event
             }
             // The floating sidebar is in its own panel (FloatingSidebarController): its swipes
@@ -4162,6 +4162,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
     /// cra://debug?swipePages (#1003): what a sideways swipe over this window's sidebar may page through.
     var debugSwipePages: String { "\(swipePages)" }
+
+    /// The lines a wheel event pages by over this window's sidebar, nil with Swipe between spaces off (#1003).
+    private func sidebarWheelLines(_ event: NSEvent) -> CGFloat? {
+        event.sidebarPagingLines(swipeOff: !store.settings.swipeBetweenSpaces)
+    }
+
+    /// cra://debug?wheelPages (#1003): the lines a mouse's sideways wheel flick of three lines pages by over this
+    /// window's sidebar, "none" when the window leaves it to the list.
+    var debugWheelPages: String {
+        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 0, wheel2: -3, wheel3: 0),
+              let event = NSEvent(cgEvent: cg) else { return "no event" }
+        return sidebarWheelLines(event).map { "\(Int($0))" } ?? "none"
+    }
 
     private var swipePages: LibrarySwipe.Pages {
         LibrarySwipe.pages(incognito: isIncognito, blank: isBlank, swipeOff: !store.settings.swipeBetweenSpaces)

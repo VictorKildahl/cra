@@ -2250,7 +2250,10 @@
 #1002  iOS/CraUITests/PageZoomTests.swift::testAZoomedPageIsLaidOutAgainWhenTurned  9a539a81ba03
 #1002  iOS/CraUITests/PageZoomTests.swift::testZoomingOutLaysThePageOutWider  d535641d699f
 #1003  Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::swipeBetweenSpacesOffPagesNothing  6176c6d2e385
+#1003  Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::swipeBetweenSpacesOffStopsTheWheel  dbc5c416800c
+#1003  Tests/Scenarios/swipe-between-spaces-off-wheel.scenario  7e90723666af
 #1003  Tests/Scenarios/swipe-between-spaces-off.scenario  c7c598c395c2
+#1003  Tests/Scenarios/swipe-between-spaces-on-wheel.scenario  d90ee6d2192d
 #1003  Tests/Scenarios/swipe-between-spaces-on.scenario  08f3ca7422ad
 #1005  Packages/CraCore/Tests/CraCoreTests/TabTearOffTests.swift::aFavoriteDraggedOutStaysAndOpensACopy  09f4ae975f2b
 #1005  Tests/Scenarios/blank-window-favorite.scenario  a0cba0a3880e

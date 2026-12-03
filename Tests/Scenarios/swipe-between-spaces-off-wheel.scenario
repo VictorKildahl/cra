@@ -1,0 +1,11 @@
+# promise: #1003
+# Settings ▸ Advanced ▸ "Swipe between spaces in the sidebar" off: a mouse's sideways wheel (and Shift + wheel, and a
+# smoothing tool's sideways events) over the sidebar pages nothing either. 0.1.61 and 0.1.62 stopped only the trackpad's
+# and Magic Mouse's swipe, so a sideways scroll still switched spaces. Readout: the lines the window's wheel handling
+# pages a three-line sideways flick by; the decision is WheelSpaceSwitchTests.swipeBetweenSpacesOffStopsTheWheel.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "swipeBetweenSpaces": false}
+cra://open?url=${PAGE}?n=wheel
+wait 2
+cra://debug?wheelPages=off
+expect-log wheel pages off: none$
