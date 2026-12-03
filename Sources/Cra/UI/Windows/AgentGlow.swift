@@ -109,7 +109,11 @@ final class AgentGlow {
         self.pageFrame = pageFrame
         self.stillShows = stillShows
         self.radius = radius
-        guard place(in: window) else { return hide(why: "the agent's page is not on screen", tookOver: false) }
+        guard place(in: window) else {
+            // Out for now, and back when the page is: the pill is still up.
+            out(why: "the agent's page is not on screen", atOnce: true)
+            return keepUp(in: window)
+        }
         let strength = MCPAgentPresence.PageGlow.strength(reduceMotion: reduceMotion)
         let from = glow.presentation()?.opacity ?? glow.opacity
         if glow.opacity == 0 {
@@ -154,8 +158,14 @@ final class AgentGlow {
         return true
     }
 
-    /// Follows the page as the window resizes, and looks again five times a second while up, as the agent's cursor does.
+    /// The browser window the glow belongs to while the pill is up, also while the glow is out for another tab in front.
+    private weak var host: NSWindow?
+
+    /// Follows the page as the window resizes, and looks again five times a second for as long as the pill is up, as the
+    /// agent's cursor does: out at once when the agent's tab leaves the front or the window can't be seen (covered,
+    /// minimised), and back when it can. Only the pill going, Take Over or the window closing stops it (`stop`).
     private func keepUp(in window: NSWindow) {
+        host = window
         if resize == nil {
             resize = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -166,34 +176,58 @@ final class AgentGlow {
         }
         if watch == nil {
             watch = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, let window = self.panel.parent else { return }
-                    if !self.stillShows() || !self.place(in: window) { self.hide(why: "the agent's tab is not in front", tookOver: false) }
-                }
+                MainActor.assumeIsolated { self?.look() }
             }
         }
     }
 
-    /// Out: at once on Take Over, else fading as the pill goes. `why` is for the log.
+    private func look() {
+        guard let window = host else { return stop() }
+        if stillShows() {
+            if !isShown { show(pageFrame: pageFrame, radius: radius, step: false, stillShows: stillShows, in: window) }
+            else if !place(in: window) { out(why: "the agent's page is not on screen", atOnce: true) }
+        } else if panel.parent != nil {
+            out(why: "the agent's tab is not in front", atOnce: true)
+        }
+    }
+
+    /// Out at once while the pill stays up, for the agent's tab leaving the front: the looks bring it back with the tab.
+    func away(why: String) {
+        out(why: why, atOnce: true)
+    }
+
+    /// Out for good while the pill lasts: at once on Take Over, else fading as the pill goes. `why` is for the log.
     func hide(why: String, tookOver: Bool) {
+        stop()
+        out(why: why, atOnce: tookOver)
+    }
+
+    /// No more looks: the pill went, or the window closes (MainWindowController.tearDown).
+    func stop() {
         watch?.invalidate()
         watch = nil
         if let resize { NotificationCenter.default.removeObserver(resize) }
         resize = nil
-        guard isShown else { return }
+        host = nil
+    }
+
+    /// Out of the window: `atOnce` for a page the agent no longer has in front (another tab, Take Over), which a glow
+    /// fading over it would mark for the fade's length; else with the pill's own pace. A fade-out already running is cut.
+    private func out(why: String, atOnce: Bool) {
+        guard panel.parent != nil else { return }
+        let duration = atOnce ? 0 : MCPAgentPresence.PageGlow.fadeOut(tookOver: false)
+        guard atOnce || glow.opacity > 0 else { return }
         CraLog.note("mcp glow: out, \(why)")
-        let duration = MCPAgentPresence.PageGlow.fadeOut(tookOver: tookOver)
         let from = glow.presentation()?.opacity ?? glow.opacity
         CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.glow.opacity == 0 else { return }
-                Self.showing.remove(self.panel)
-                self.panel.parent?.removeChildWindow(self.panel)
-                self.panel.orderOut(nil)
-            }
-        }
+        CATransaction.setDisableActions(true)
         if duration > 0 {
+            CATransaction.setCompletionBlock { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.glow.opacity == 0 else { return }
+                    self.detach()
+                }
+            }
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = from
             fade.toValue = 0
@@ -201,17 +235,24 @@ final class AgentGlow {
             fade.timingFunction = CAMediaTimingFunction(name: .easeIn)
             glow.add(fade, forKey: "opacity")
         } else {
-            glow.removeAnimation(forKey: "opacity")
+            glow.removeAllAnimations()
         }
-        CATransaction.setDisableActions(true)
         glow.opacity = 0
         CATransaction.commit()
+        if duration == 0 { detach() }
+    }
+
+    private func detach() {
+        Self.showing.remove(panel)
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
     }
 
     /// For cra://debug?mcpGlow: "shown" with whether it covers the agent's page (to half a point, as the window server may
-    /// round a panel's frame), or "none".
+    /// round a panel's frame), "fading" while a fade-out is still on screen, or "none".
     var state: String {
-        guard isShown else { return "none" }
+        guard panel.parent != nil else { return "none" }
+        guard glow.opacity > 0 else { return "fading" }
         let fits = pageFrame().map { page in
             [page.minX - panel.frame.minX, page.minY - panel.frame.minY, page.width - panel.frame.width, page.height - panel.frame.height]
                 .allSatisfy { abs($0) <= 0.5 }

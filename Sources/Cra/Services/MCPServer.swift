@@ -727,8 +727,8 @@ final class MCPServer {
     /// cra://debug?mcpStep=<tool>&tab=<id>: a step of an agent with no connection ("Test agent"), noted as
     /// a call is (the pill, the face on the tab's row), so a scenario can show the pill without an MCP client.
     @ObservationIgnored private let debugSession = UUID()
-    func debugStep(tool: String, tab: UUID) {
-        noteActivity(agent: "Test agent", session: debugSession, tool: tool, arguments: ["tabId": tab.uuidString])
+    func debugStep(tool: String, tab: UUID?) {
+        noteActivity(agent: "Test agent", session: debugSession, tool: tool, arguments: tab.map { ["tabId": $0.uuidString] } ?? [:])
     }
 
     /// The pill's ×: away until this agent's session ends, without stopping it.

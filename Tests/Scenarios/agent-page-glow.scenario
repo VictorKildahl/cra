@@ -1,7 +1,8 @@
 # The page an agent controls glows softly from its edges in Dia's gradient (Settings ▸ Agents ▸ Glow on the page an
 # agent controls, off until the user turns it on). With the switch off, the pill alone, as before. With it on, the glow
 # comes in with the pill over the agent's tab, exactly over its page, brightens at the agent's next step, goes when
-# another tab comes to the front, comes back with the agent's tab while the pill is up, and goes at once on Take Over.
+# another tab comes to the front (at once, not fading over that page), comes back with the agent's tab or with the window
+# while the pill is up, goes for a step that names no tab, and goes at once on Take Over.
 # A test agent's steps (cra://debug?mcpStep) show the pill without an MCP client; cra://debug?mcpGlow reads the glow.
 budget rss=900 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
@@ -34,14 +35,33 @@ expect-log mcp glow: brighter at a step
 # Another tab in front: out at once, while the pill stays up for the agent.
 cra://debug?selectTab=n=mail
 expect-log mcp glow: out, the agent's tab is not in front
-wait 0.8
 cra://debug?mcpGlow=switched-away
 expect-log mcp glow switched-away: none$
+reject-log mcp glow switched-away: fading
 # Back to the agent's tab while the pill is up: the glow comes back.
 cra://debug?selectTab=n=agent
 wait 0.8
 cra://debug?mcpGlow=switched-back
 expect-log mcp glow switched-back: shown fits=1$
+# A step that names no tab (tab_open): the page it glowed on is no longer the agent's, so the glow goes; the agent's
+# next step in its tab brings it back.
+cra://debug?mcpStep=tab_open
+expect-log mcp glow: out, the agent acts without a tab
+cra://debug?mcpGlow=no-tab
+expect-log mcp glow no-tab: none$
+cra://debug?mcpStep=page_click&tab=n=agent
+wait 0.6
+cra://debug?mcpGlow=back-in-tab
+expect-log mcp glow back-in-tab: shown fits=1$
+# Minimised, the page can't be seen: out, and back with the window while the pill is up.
+cra://debug?coverWindow=minimise
+wait 1.5
+cra://debug?mcpGlow=minimised
+expect-log mcp glow minimised: none$
+cra://debug?coverWindow=off
+wait 1.5
+cra://debug?mcpGlow=restored
+expect-log mcp glow restored: shown fits=1$
 # Take Over hands the page back: the glow goes at once.
 cra://debug?mcpPill=takeover
 expect-log mcp glow: out, at once on Take Over

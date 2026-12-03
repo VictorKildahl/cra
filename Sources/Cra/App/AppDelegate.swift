@@ -2225,7 +2225,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let part = dict["mcpPill"] { main.pressAgentPill(part); return }
             // mcpStep=<tool>&tab=<id, or text in its address>: a step of a test agent in that tab, noted as an MCP call is
             // (the pill, the face on its row), with no agent connected.
-            if let tool = dict["mcpStep"], let v = dict["tab"] {
+            // Without tab=, a step that names no tab (tab_open).
+            if let tool = dict["mcpStep"] {
+                guard let v = dict["tab"] else { MCPServer.shared.debugStep(tool: tool, tab: nil); return }
                 guard let t = UUID(uuidString: v) ?? store.allTabs().first(where: { $0.tab?.url.contains(v) == true })?.id else {
                     CraLog.note("mcpStep: no tab \(v)"); return
                 }

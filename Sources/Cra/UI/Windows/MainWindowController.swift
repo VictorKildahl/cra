@@ -6344,9 +6344,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The glow over the agent's tab when MCPAgentPresence.PageGlow says so: in with the pill, brighter at a step,
     /// out when the pill goes or another tab comes to the front, and back when the agent's tab does.
     private func updateAgentGlow(step: Bool) {
-        guard let window, let tab = agentGlowTab else { return }
+        guard let window else { return }
+        // A step that names no tab (tab_open, a read of the window): the page the glow marks is no longer the agent's.
+        guard let tab = agentGlowTab else { agentGlow?.hide(why: "the agent acts without a tab", tookOver: true); return }
         guard agentGlowShows(on: tab) else {
-            agentGlow?.hide(why: MCPServer.shared.pageGlow ? "the agent's tab is not in front" : "its switch is off", tookOver: false)
+            // Out at once, not fading over the page now in front; back with the agent's tab while the pill is up.
+            if MCPServer.shared.pageGlow, agentPill.isUp { agentGlow?.away(why: "the agent's tab is not in front") }
+            else { agentGlow?.hide(why: MCPServer.shared.pageGlow ? "the pill is down" : "its switch is off", tookOver: true) }
             return
         }
         let glow = agentGlow ?? AgentGlow()
@@ -7192,6 +7196,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// the sidebar) and it lets go of everything that would keep it alive.
     func tearDown() {
         isTornDown = true
+        // The glow's looks and resize observer end with the window.
+        agentGlow?.hide(why: "the window closes", tookOver: true)
         endOffScreenWait()
         dismissTransientUI()
         sidePanel.closeAll()
