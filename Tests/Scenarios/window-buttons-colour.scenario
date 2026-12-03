@@ -1,0 +1,11 @@
+# promise: #1107
+# The browser window's traffic lights stay in colour while the window is inactive, as in Dia, and the docked sidebar
+# still goes to its inactive look (#156). Since Cra records SDK 27.2 (#876) the buttons are AppKit's glass ones, which
+# ask the window's _hasActiveAppearanceIgnoringKeyFocus and not _hasActiveAppearanceForStandardWindowButton:, so they
+# turned to grey discs whenever the window wasn't key or main. A scenario's window sits behind the app in use.
+budget rss=600 stalls50=10
+cra://open?url=${PAGE}?n=colour
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?windowButtons=behind
+expect-log window buttons behind: main0 colour=yes material=inactive$

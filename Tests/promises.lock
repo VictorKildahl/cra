@@ -2422,6 +2422,7 @@
 #1106  Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aForegroundPopupTabGoesBelowItsSource  88076a1bc85e
 #1106  Tests/Scenarios/popup-tab-below-source.scenario  5a6a40b31c9d
 #1107  Tests/FloatingSidebarTests.swift::windowButtonGroup  5e6daf09d8e2
+#1107  Tests/Scenarios/window-buttons-colour.scenario  9b1cc753b11d
 #1111  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::aPaneInFullScreenTakesTheWholeArea  d573af066b40
 #1111  Tests/Scenarios/split-page-fullscreen.scenario  6f1fc968de88
 #1112  Packages/CraCore/Tests/CraCoreTests/NewPanePlacementTests.swift::addSplitViewAddsAtTheEnd  37598f290406
