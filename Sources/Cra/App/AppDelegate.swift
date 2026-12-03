@@ -1925,6 +1925,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("group rows \(label): \(SpaceListView.debugGroupRows(ui: main.sidebarUI) ?? "no list")")
                 return
             }
+            // todayClear=<label>: "today clear <label>: sidebar=shown|hidden|no line cards=<shown>/<lines>", whether the line
+            // above Today shows ↓ Clear in the shown space and on the Library ▸ Spaces cards.
+            if let label = dict["todayClear"] {
+                CraLog.note("today clear \(label): " + SpaceListView.debugTodayClear(ui: main.sidebarUI))
+                return
+            }
+            // todayClearLook=<label>[&hover=1|0]: "today clear look <label>: arrow=0|1 ink=rest|primary tip=<text> keys=<keys>
+            // arrowInk=rest|primary", the shown space's ↓ Clear as drawn, the pointer put on it or off it first.
+            if let label = dict["todayClearLook"] {
+                let look = SpaceListView.debugTodayClearLook(ui: main.sidebarUI, hover: dict["hover"].map { $0 == "1" })
+                CraLog.note("today clear look \(label): " + look)
+                return
+            }
             // sidebarSide=left|right: Settings ▸ Sidebar on the right, as its switch sets it (#464).
             if let v = dict["sidebarSide"].flatMap(SidebarSide.init(rawValue:)) { store.settings.sidebarSide = v; return }
             if let v = dict["instantLinksFail"] {

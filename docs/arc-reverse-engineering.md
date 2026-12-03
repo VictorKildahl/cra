@@ -1745,6 +1745,34 @@ Arc 1.176.0 driven by hand, one space with five Today tabs, each step read from 
   Pinned, as Cra did before. A tab in a folder goes back to its place in the folder on every path; one whose folder
   or space is gone goes to the top of Today or the end of Pinned.
 
+### ↓ Clear on the line above Today (Arc 1.176.0, 30 Nov 2026, a screen recording and strings)
+A screen recording of Arc 1.176.0 beside Cra, 54 frames read one by one, and the strings of Arc's executable.
+- [O recording] "↓ Clear" shows at the right end of the line above Today while the pointer is anywhere over that
+  window's sidebar: on New Tab, the space's name, its Done, its ••• menu. Once the pointer is over another window it is
+  gone (one frame later). Cra showed it only with the pointer on the 18 pt line itself.
+- [O recording] The arrow is thin with an open head, in the word's grey. Its ink is 0.9 of the "C"'s height across and
+  1.2 of it high, centred on the capitals, half a capital's height before "C". Over a dark space both are about white
+  0.29 at rest (the space's name about 0.45), and nearly white with the pointer on them.
+- [O strings] UnpinnedSectionHeaderCellView.swift holds the button titles "Clear" and "Tidy" and two tips for Clear:
+  "Clear Today tabs" ("Clear unpinned tabs in this space") and "Clear unselected Today tabs" ("Clear unselected tabs
+  in this list"). Field names include isSidebarHovered and windowHoverState; which one the line reads wasn't found.
+- [O capture] The tip over Clear reads "Clear Today tabs" with ⇧⌘K in keycaps (a capture of Arc 1.176.0's sidebar,
+  30 Nov 2026, not the recording).
+- [O capture] Library ▸ Spaces (a capture of Arc 1.176.0, 1 Dec 2026): every card whose Today has tabs shows "↓ Clear"
+  at the right end of its line at once, not only the card under the pointer. By hand: it shows wherever the pointer is,
+  and the pointer on Clear itself turns its word and arrow white; no capture of that. At rest the arrow and the word are
+  one grey: #686573 over a dark card's #272436 (white 0.31), and about black 0.38 over a light card.
+- [U] Not measured: the pointer over the page of the same window (the recording leaves the sidebar into another
+  window).
+- [O capture] The same capture of Library ▸ Spaces: a card with many Today tabs shows "↓ Clear" alone on its line, no
+  Tidy before it. Cra shows Tidy on a card only while it sorts; on the shown space's line it shows with Clear.
+- Cra: the sidebar's tracking area (SidebarView, the one that brings out the URL field's buttons, #942) sets
+  SidebarUIState.pointerInSidebar, and the line above Today in that window follows it (TodayClear.buttonShown). A
+  Spaces card's line shows Clear whenever its Today has tabs. The arrow is SF Symbol arrow.down at 10 pt semibold; the
+  button is white 0.30 at rest over a dark space and black 0.38 over a light one (SidebarTones.todayClear), the
+  palette's primary text under the pointer, and its tip is "Clear Today tabs" with Clear Today's keys (⇧⌘K unless
+  rebound).
+
 ### Pressing a sidebar row (Arc 1.172.1, 11 Nov 2026, static: method lists and disassembly)
 
 - [O] Rows: `SidebarBouncyClickCell.performBounceAnimation(isPressedIn:)` on `SelectableCellView` (tabs, splits,
