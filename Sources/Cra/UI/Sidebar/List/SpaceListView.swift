@@ -1093,6 +1093,19 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
+    /// Scenarios (cra://debug?developerRow=<label>, #1174): the shown list's first tab row in developer mode, its
+    /// lines and ring (TabRowView.debugTextReadout).
+    static func debugDeveloperRow(ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let w = l.window, w.isVisible, !l.isHiddenOrHasHiddenAncestor else { continue }
+            for r in l.rows {
+                guard case .item(let id) = r.key, let row = l.views[.item(id)] as? TabRowView, row.isDeveloperRow else { continue }
+                return row.debugTextReadout
+            }
+        }
+        return nil
+    }
+
     /// Scenarios (cra://debug?spaceHeader=<label>): "header=shown|hidden" for the shown list's space header.
     static func debugHeader(ui: SidebarUIState) -> String? {
         for l in all.allObjects where l.ui === ui {

@@ -1900,6 +1900,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("sidebar rows \(label): \(rows) \(tiles) \(text)")
                 return
             }
+            // developerRow=<label>: the shown list's first developer-mode tab, "row=<h> subtitle=shown|hidden inside=1|0
+            // ring=1|0", whether its lines sit inside the row's fill at this Tab height and Text size (#1174).
+            if let label = dict["developerRow"] {
+                CraLog.note("developer row \(label): \(SpaceListView.debugDeveloperRow(ui: main.sidebarUI) ?? "none")")
+                return
+            }
             // narrowSidebarOn=1|0: Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" switched (Discussions #988).
             // spaceDock=<label>: "space dock <label>: <mark>@<width> … buttons=<library><plus>", the window's dock.
             if let v = dict["narrowSidebarOn"] { store.settings.narrowSidebar = v == "1"; return }

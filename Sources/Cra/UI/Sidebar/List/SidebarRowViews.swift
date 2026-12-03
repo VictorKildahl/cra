@@ -1337,7 +1337,28 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// Arc's hover subtitle (HoverSubtitleState.reset, ⌘: resetAndSeparate) stands in for the
     /// line under the title while the pointer is on the icon.
     private var shownSubtitle: String? {
-        overIcon ? (separating ? "Separate From Pinned Tab" : "Back to Pinned URL") : model?.subtitle
+        overIcon ? (separating ? "Separate From Pinned Tab" : "Back to Pinned URL") : fittingSubtitle
+    }
+
+    /// The row's own line under its title, while the row has room for both inside its fill (#1174).
+    private var fittingSubtitle: String? {
+        guard let s = model?.subtitle, bounds.height > 0,
+              TabSize.fitsSubtitle(rowHeight: bounds.height, titleLine: titleLabel.intrinsicContentSize.height,
+                                   subtitleLine: subtitleLabel.intrinsicContentSize.height) else { return nil }
+        return s
+    }
+
+    var isDeveloperRow: Bool { model?.developerMode == true }
+
+    /// Scenarios (cra://debug?developerRow, #1174): whether the line under the title shows, and whether every
+    /// shown line sits inside the row's fill, where developer mode's ring runs.
+    var debugTextReadout: String {
+        layoutSubtreeIfNeeded()
+        let fill = fillRect
+        let lines = [titleLabel, subtitleLabel].filter { !$0.isHidden }
+        let inside = lines.allSatisfy { $0.frame.minY >= fill.minY - 0.5 && $0.frame.maxY <= fill.maxY + 0.5 }
+        return "row=\(Int(bounds.height)) subtitle=\(subtitleLabel.isHidden ? "hidden" : "shown") inside=\(inside ? 1 : 0) "
+            + "ring=\(focusRing?.developer == true ? 1 : 0)"
     }
 
     private func refreshSubtitle() {
@@ -1542,6 +1563,11 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         }
         let textWidth = trailing.textWidth
         let th = titleLabel.intrinsicContentSize.height
+        // The row's own line comes and goes with the row's height (#1174); the icon's hover line keeps its fades.
+        if !overIcon, model?.subtitle != nil {
+            subtitleLabel.stringValue = shownSubtitle ?? ""
+            subtitleLabel.isHidden = shownSubtitle == nil || renameField != nil
+        }
         if shownSubtitle != nil {
             let sh = subtitleLabel.intrinsicContentSize.height
             let top = (h - th - 1 - sh) / 2
