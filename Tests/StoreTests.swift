@@ -4676,7 +4676,7 @@ enum StoreTests {
         guard let space = store.space(sid) else { return expect(false, "the space is made") }
         let open = store.createTab(url: "https://example.com/keep-open", in: sid).id
         let hovered = store.createTab(url: "https://example.com/keep-hovered", in: sid).id
-        _ = store.createTab(url: "https://example.com/keep-other", in: sid)
+        let other = store.createTab(url: "https://example.com/keep-other", in: sid).id
         let order = store.children(of: space.todayContainerID).map(\.id)
         func close(_ id: UUID) {
             store.archiveTab(id, reason: .manual)
@@ -4700,6 +4700,20 @@ enum StoreTests {
         expect(store.selectedTabID != open, "⌘W on the open tab opens another")
         expect(store.reopenLastClosed() == .archived(open) && store.selectedTabID == open,
                "on, a tab closed while open comes back open")
+
+        // A mark goes with its archive entry, and none is kept while the switch is off (#1133's review).
+        close(hovered)
+        close(other)
+        expect(store.closedWhileUnselected == [hovered, other], "on, tabs closed with another one open are marked")
+        store.removeFromArchive(hovered)
+        expect(store.closedWhileUnselected == [other], "Remove from the Archive takes its mark")
+        store.clearArchive()
+        expect(store.closedWhileUnselected.isEmpty, "Clear the Archive takes every mark")
+        store.settings.reopenClosedTabKeepsSelection = false
+        let later = store.createTab(url: "https://example.com/keep-later", in: sid).id
+        store.selectTab(open)
+        close(later)
+        expect(store.closedWhileUnselected.isEmpty, "off, a background close leaves no mark")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
