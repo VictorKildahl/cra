@@ -2613,6 +2613,9 @@ final class SidebarStore {
             t.liveGoneAt = nil
             it.data = .tab(t)
         }
+        // Back unselected (the Library's Restore, #1129): it came back now, so auto-archive counts from now, as for a
+        // background tab opened now; selected, noteShown stamps it.
+        if !select, var t = it.tab { t.timeLastActiveAt = clock.now; it.data = .tab(t) }
         it.parentID = parent
         it.children = []
         it.isUnread = false
