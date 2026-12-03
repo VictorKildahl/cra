@@ -19,3 +19,37 @@ public enum TitleBarDoubleClick: Equatable, Sendable {
     /// click (a drag moves the window instead, #685).
     public static func runs(clickCount: Int, dragged: Bool) -> Bool { clickCount == 2 && !dragged }
 }
+
+/// A press the window takes for the strip above the card (a drag of the window, or the double click that zooms it) keeps
+/// the rest of itself from the views under it: its drags and its release. AppKit sends a release to the view that got
+/// the last press AppKit saw, not to the one under the pointer, so a release let through after the strip took its press
+/// went to whatever had a press before. After a click on the window's top edge that was AppKit's own title bar, which ran
+/// the double click a second time: with Rectangle's halves, where that edge is easy to hit, the window zoomed to the
+/// screen and straight back (3 Dec 2026). The page's top does the same for its double click (WindowContentGrabber).
+public struct TitleStripPress: Equatable, Sendable {
+    public enum Event: Equatable, Sendable {
+        /// A left press; `takenByStrip` when the strip above the card took it.
+        case press(takenByStrip: Bool)
+        case drag
+        case release
+    }
+
+    /// Whether the press going on is the strip's.
+    public private(set) var held = false
+
+    public init() {}
+
+    /// Whether the window keeps `event` from the views under it (and so from AppKit's own title bar).
+    public mutating func keeps(_ event: Event) -> Bool {
+        switch event {
+        case .press(let taken):
+            held = taken
+            return taken
+        case .drag:
+            return held
+        case .release:
+            defer { held = false }
+            return held
+        }
+    }
+}
