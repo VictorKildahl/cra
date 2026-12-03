@@ -424,6 +424,8 @@ final class MCPServer {
                 }
                 space = requestedSpace
             }
+            // The agent, not the user, changes the tabs in front: the pill's words keep their hold (followAgentPill).
+            if select { window.agentMovesTheFront = true }
             if let splitWithID {
                 // Without select=true nothing is picked: the window stays on what the user looks at, in
                 // whatever space, and the split shows when they next pick it.
@@ -490,9 +492,12 @@ final class MCPServer {
                 }
                 transfers.removeValue(forKey: id)?.close()
                 if let page = pages[id] { page.detach() }
+                // The tab now in front is the agent's doing: the pill's words keep their hold (followAgentPill).
+                window.agentMovesTheFront = true
                 if inSplit { window.closeSplitPane(id) } else { window.closeTab(id) }
                 ownedTabs[owner]?.remove(id); pages.removeValue(forKey: id); pointerPositions.removeValue(forKey: id)
             } else {
+                window.agentMovesTheFront = true
                 app.store.selectTab(id, window: window.windowID)
                 if arguments["activate"] as? Bool == true {
                     window.window?.makeKeyAndOrderFront(nil)
