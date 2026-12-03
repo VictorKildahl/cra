@@ -1010,7 +1010,7 @@
 #498   Packages/CraCore/Tests/CraCoreTests/SplitPaneOptionsTests.swift::aSplitHoldsArcsFourUnlessMorePanesIsOn  ab44765a9a5c
 #498   Packages/CraCore/Tests/CraCoreTests/SplitPaneOptionsTests.swift::offByDefault  b19a78f103c5
 #498   Packages/CraCore/Tests/CraCoreTests/SplitPaneOptionsTests.swift::openInSplitViewTakesUpToTheLimit  3ca722af278c
-#498   Tests/Scenarios/split-middle-click-pane.scenario  30e8f2ef8629
+#498   Tests/Scenarios/split-middle-click-pane.scenario  34ef0aece73d
 #498   Tests/StoreTests.swift::fullSplitTakesNoMorePanes  7b27b455e777
 #499   Packages/CraCore/Tests/CraCoreTests/SidebarEdgeDragTests.swift::edges  541bacddf659
 #499   Packages/CraCore/Tests/CraCoreTests/SidebarEdgeDragTests.swift::leavingTheEdgeStartsOver  e93abb2a1742

@@ -3101,11 +3101,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browserDidClose(_ browser: CraBrowser) {
         closingBrowsers[ObjectIdentifier(browser)] = nil
         guard let id = tabID(of: browser) else { return }
-        _ = release(id)
+        let released = release(id) != nil
         delegate?.browserManagerDidUpdate(id)
         delegate?.browserManagerPageWindowsChanged(focus: false)
-        // Its tab was being closed and the page let it (#944): whoever asked closes the tab.
-        if let ask = closeQuestions.removeValue(forKey: id) { ask.pageClosed(); return }
+        // Its tab was being closed and the page let it (#944): whoever asked closes the tab. The page went here, not in
+        // `unload` (which finds nothing left to release), so its line is said here: rename-waking-tab (#424) waits for it.
+        if let ask = closeQuestions.removeValue(forKey: id) {
+            if released { log(id, "closes its page") }
+            ask.pageClosed()
+            return
+        }
         // window.close() (a sign-in or payment popup finishing): the tab goes, like Chrome.
         if browser.closedByPage { log(id, "closed by its page"); delegate?.browserManagerPageClosedTab(id) }
     }

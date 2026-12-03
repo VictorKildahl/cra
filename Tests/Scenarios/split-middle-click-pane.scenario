@@ -14,6 +14,11 @@ cra://debug?windowSize=1200x800
 cra://open?url=${PAGE}?n=source
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
+# Cra behind another app, as a background test copy often is on a busy Mac: a click a test posts still reaches the
+# page (PageFirstClickPatch leaves a posted click to Chromium, 67aadb3bb; it failed about one run in two before,
+# whenever another app had the front, and every run with Cra put behind like this).
+cra://debug?deactivate=behind
+expect-log deactivated behind: active=0
 # Not in a split yet: an Option-click makes one (#298).
 cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=p2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed p2'))(document.createElement('a'))"}
 expect-log Cra cdp Runtime.evaluate .*"value":"placed p2"
