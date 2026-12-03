@@ -3348,10 +3348,16 @@ final class GroupHeaderRowView: SidebarRowView {
     }
 
     /// On cards a click opens or closes the group, as one on a folder's glyph does; Arc's header takes no click.
-    override func click(_ event: NSEvent, at point: NSPoint) {
-        guard let m = model, m.cards, let list else { return }
+    override func click(_ event: NSEvent, at point: NSPoint) { _ = toggle() }
+
+    /// On cards the row reads as a button, and VoiceOver's press on it is a click; Arc's header, static text, takes none.
+    override func accessibilityPerformPress() -> Bool { toggle() }
+
+    private func toggle() -> Bool {
+        guard let m = model, m.cards, let list else { return false }
         // The store's state, not the row's: two quick clicks can both come before the row redraws.
         list.store.setExpanded(m.id, FolderPeek.clickOpens(expanded: list.store.isExpanded(m.id)))
+        return true
     }
 
     override func contextMenu(at point: NSPoint) -> NSMenu? {

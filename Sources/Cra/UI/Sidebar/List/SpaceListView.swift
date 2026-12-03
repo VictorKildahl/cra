@@ -1078,10 +1078,11 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// `cra://debug?rowAx=<id>&label=<l>`: what accessibility reads on the row (#1084 #1085); with `action`, that custom
-    /// action run first, as an assistive app runs it.
+    /// action run first, as an assistive app runs it, or with `Press` the row pressed, as VoiceOver presses a button.
     static func debugRowAccessibility(_ itemID: UUID, action: String?, ui: SidebarUIState) -> String? {
         for l in all.allObjects where l.ui === ui {
             guard let row = l.views[.item(itemID)] else { continue }
+            if action == "Press" { _ = row.accessibilityPerformPress() }
             if let action, let a = row.accessibilityCustomActions()?.first(where: { $0.name == action }) { _ = a.handler?() }
             let actions = (row.accessibilityCustomActions() ?? []).map(\.name).joined(separator: ",")
             return "role=\(row.accessibilityRole()?.rawValue ?? "-") selected=\(row.isAccessibilitySelected()) "

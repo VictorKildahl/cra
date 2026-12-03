@@ -3,9 +3,10 @@
 # group Reading is Arc's: a name over its tabs at its own depth, always open, read as static text, and a click on it
 # changes nothing. On, Reading sits on a card with its tabs one level in, as the open pinned folder Project and the open
 # ⌘-click group Group 1 do, behind the folder glyph, and reads as a button. A click with Fixture wiki open closes it
-# around that tab, which stays in sight; VoiceOver's Expand opens it again; a click with the open tab elsewhere closes
-# all of it. It stays closed after a relaunch, is Arc's open group again with cards off, and closed again with them back
-# (TabGroupCards, WindowPrefs.collapsedTabGroups).
+# around that tab, which stays in sight; VoiceOver's Expand opens it again, and VoiceOver's press on the button closes
+# and opens it as a click does; a click with the open tab elsewhere closes all of it. It stays closed after a relaunch,
+# is Arc's open group again with cards off, and closed again with them back (TabGroupCards,
+# WindowPrefs.collapsedTabGroups).
 budget rss=1200 stalls50=40
 port 47143
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
@@ -54,6 +55,16 @@ cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&label=expanding&action=Ex
 wait 1
 cra://debug?groupRows=expanded
 expect-log group rows expanded: .*Reading d0 glyph=open, Fixture wiki d1, Fixture news d1, Fixture loose d0$
+
+# VoiceOver's press on the button is a click: with Fixture wiki open it closes Reading around it, and opens it again.
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&label=pressing&action=Press
+wait 1
+cra://debug?groupRows=pressed
+expect-log group rows pressed: .*Reading d0 glyph=closed, Fixture wiki d1, Fixture loose d0$
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&label=pressed&action=Press
+wait 1
+cra://debug?groupRows=pressed-again
+expect-log group rows pressed-again: .*Reading d0 glyph=open, Fixture wiki d1, Fixture news d1, Fixture loose d0$
 
 # With the open tab in no group, a click closes all of Reading.
 cra://debug?selectTab=n=loose
