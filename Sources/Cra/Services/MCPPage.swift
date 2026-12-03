@@ -452,6 +452,7 @@ final class MCPPage {
         let view = try await cdp.inspect("({scale:devicePixelRatio})") as? [String: Any] ?? [:]
         let dpr = (view["scale"] as? NSNumber)?.doubleValue ?? 1.0
         let rect: CGRect
+        let document: String?
         switch options.target {
         case .viewport:
             let metrics = try await cdp.call("Page.getLayoutMetrics")
@@ -464,7 +465,10 @@ final class MCPPage {
             rect = CGRect(x: (viewport["pageX"] as? NSNumber)?.doubleValue ?? 0,
                           y: (viewport["pageY"] as? NSNumber)?.doubleValue ?? 0,
                           width: width, height: height)
+            document = nil
         case .fullPage:
+            let before = try await cdp.frame()
+            document = before["loaderId"] as? String
             let metrics = try await cdp.call("Page.getLayoutMetrics")
             guard let content = (metrics["cssContentSize"] ?? metrics["contentSize"]) as? [String: Any],
                   let width = (content["width"] as? NSNumber)?.doubleValue,
@@ -475,6 +479,7 @@ final class MCPPage {
             rect = CGRect(x: 0, y: 0, width: width, height: height)
         case .ref(let ref):
             let reference = try await resolve(ref, cdp: cdp)
+            document = reference.document
             _ = try? await cdp.call("DOM.scrollIntoViewIfNeeded", ["backendNodeId": reference.node])
             await settleFrames(cdp)
             let box: [String: Any]
@@ -489,6 +494,11 @@ final class MCPPage {
             }
             rect = try await elementClipRect(from: box, cdp: cdp)
         case .selector(let selector):
+            let before = try await cdp.frame()
+            guard let loader = before["loaderId"] as? String else {
+                throw MCPCDP.Failure(message: "No document identity.")
+            }
+            document = loader
             let box = try await boxModel(forSelector: selector, cdp: cdp)
             rect = try await elementClipRect(from: box, cdp: cdp)
         }
@@ -497,7 +507,10 @@ final class MCPPage {
         case .success(let planned): plan = planned
         case .failure(let error): throw MCPCDP.Failure(message: error.message)
         }
+        // Guard against navigation racing between measuring the box/document and capturing it.
+        try await ensureSameDocument(document, cdp: cdp)
         let shot = try await cdp.call("Page.captureScreenshot", MCPScreenshot.cdpParams(plan: plan, format: options.format), timeout: options.isExtended ? 30 : 10)
+        try await ensureSameDocument(document, cdp: cdp)
         guard let data = shot["data"] as? String else {
             throw MCPCDP.Failure(message: "Screenshot data unavailable.")
         }
@@ -525,6 +538,14 @@ final class MCPPage {
         return ["content": [["type": "image", "mimeType": options.format.mimeType, "data": data],
                             ["type": "text", "text": String(decoding: try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys]), as: UTF8.self)]],
                 "isError": false]
+    }
+
+    private func ensureSameDocument(_ expected: String?, cdp: MCPCDP) async throws {
+        guard let expected else { return }
+        let current = try await cdp.frame()
+        guard current["loaderId"] as? String == expected else {
+            throw MCPCDP.Failure(message: "Document changed during screenshot. Take a new screenshot.")
+        }
     }
 
     private func boxModel(forSelector selector: String, cdp: MCPCDP) async throws -> [String: Any] {

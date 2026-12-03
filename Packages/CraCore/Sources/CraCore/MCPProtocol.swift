@@ -234,12 +234,8 @@ public enum MCPProtocol {
         let name = params?["name"] as? String ?? ""
         guard request?["method"] as? String == "tools/call" else { return 20 }
         if name == "page_screenshot" {
-            let arguments = params?["arguments"] as? [String: Any]
-            let isTrue: (Any?) -> Bool = { value in
-                guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
-                return number.boolValue
-            }
-            return isTrue(arguments?["fullPage"]) || isTrue(arguments?["export"]) ? 120 : 20
+            let arguments = params?["arguments"] as? [String: Any] ?? [:]
+            return MCPScreenshot.parse(arguments)?.isExtended == true ? 120 : 20
         }
         return name == "page_batch" ? 600 : inputTools.contains(name) || name == "page_pdf" ? 120 : 20
     }

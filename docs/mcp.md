@@ -346,7 +346,7 @@ Cra's files and preferences.
 
 Clients can use MCP 2024-11-05, 2025-03-26, 2025-06-18 or 2025-11-25. Messages are at most
 1 MiB, text results 200,000 UTF-8 bytes. Input calls may run up to 100 seconds, PDFs and
-full-page or exported screenshots 120, everything else 20. A per-tab lease keeps two calls from interleaving input in one tab; other
+non-default screenshots (full-page, element, PNG or exported) 120, everything else 20. A per-tab lease keeps two calls from interleaving input in one tab; other
 tabs and `ping` stay responsive. `notifications/cancelled` stops an input call between events.
 
 Not reachable: cross-site iframe content through refs (use x/y), closed shadow roots, Chrome
