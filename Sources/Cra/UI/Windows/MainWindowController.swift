@@ -801,6 +801,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Chrome keeps an extension's side panel opened for one tab to that tab: it hides when
         // another tab comes to the front and comes back with its tab.
         sidePanel.followSelectedTab()
+        // An agent's pill over the page: the whole pill only over the agent's tab, from the moment it is in front.
+        followAgentPill()
         shell.layoutContentChildren()
         // After browsers.show: the bar finds on the page now in front (showFindBar does). Typing stays with the page.
         if findReturns { showFindBar(focus: false) }
@@ -6306,9 +6308,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// with its × still acts here, stops the agent instead of the page.
     func takeOverFromAgent() -> Bool { agentPill.takeOverIfUp() || MCPServer.shared.takeOverClosedPill(in: windowID) }
 
+    /// The tab the pill's agent acts in, and the tabs in front at the pill's last look (followAgentPill);
+    /// nil until an agent first acts here, so a window no agent used never makes its pill.
+    private var agentPillTab: UUID?
+    private var agentPillShown: [UUID]?
+
     /// `tabWatched`: the agent acts in a tab the user is looking at (the whole pill), else only its face.
-    func showAgentPill(_ text: String, tabWatched: Bool, lingers: TimeInterval, takeOver: @escaping () -> Void, close: @escaping () -> Void) {
+    func showAgentPill(_ text: String, tab: UUID?, tabWatched: Bool, lingers: TimeInterval, takeOver: @escaping () -> Void,
+                       close: @escaping () -> Void) {
         guard let window else { return }
+        agentPillTab = tab
+        agentPillShown = browsers.visibleTabIDs
         agentPill.show(text, tabWatched: tabWatched, lingers: lingers, page: { [weak self] in
             guard let self else { return nil }
             return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
@@ -6321,6 +6331,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         case "close": agentPill.pressClose()
         case "takeover": CraLog.note("mcp pill: ⌘. \(takeOverFromAgent() ? "took over" : "found no agent")")
         default: agentPill.open()
+        }
+    }
+
+    /// The tabs in front changed (refresh): the pill follows the user at once instead of at the
+    /// agent's next step, the whole pill on the agent's tab and its face on any other (discussion #579).
+    private func followAgentPill() {
+        guard let before = agentPillShown, agentPill.isShown,
+              let look = MCPAgentPresence.pillLook(shown: browsers.visibleTabIDs, before: before,
+                                                   tabWatched: agentPillTab.map(agentTabIsWatched) ?? false) else { return }
+        agentPillShown = browsers.visibleTabIDs
+        agentPill.follow(look)
+    }
+
+    /// Tests (cra://debug?mcpPillLook=<label>): the pill's look on screen, "full", "face" or "none".
+    var agentPillLook: String {
+        switch agentPill.shownLook {
+        case .full: "full"
+        case .face: "face"
+        case nil: "none"
         }
     }
 
