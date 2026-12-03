@@ -66,7 +66,7 @@ delegate	GetFullscreenState	scenarios page-fullscreen-keyboard-lock	a page's ful
 delegate	GetDisplayMode	n/a: installed web apps only (display-mode media query)	@media (display-mode)
 delegate	GetApplicationContext	n/a: installed web apps only	an app's context
 delegate	GetProtocolHandlerSecurityLevel	scenarios page-permission-prompts	registerProtocolHandler's allowed schemes
-delegate	RegisterProtocolHandler	scenarios page-permission-prompts	navigator.registerProtocolHandler
+delegate	RegisterProtocolHandler	scenarios page-permission-prompts,link-handler-sites	navigator.registerProtocolHandler
 delegate	UnregisterProtocolHandler	n/a: no prompt: it only forgets a handler	navigator.unregisterProtocolHandler
 delegate	FindMatchRectsReply	n/a: Android only	find-in-page match rectangles
 delegate	UpdatePreferredSize	scenarios extension-popup-shown	an extension popup sizing itself

@@ -1,0 +1,46 @@
+Cra: a page of Cra's that registers a link handler without a click (Gmail does it
+as it loads) asks in Cra's card, as one with a click does. Chrome puts that
+request behind an icon in its address bar, in a window Cra never shows, so the
+site could never be made the handler (GitHub #1103). A copy of Cra on a data
+folder of its own (a test's) never makes itself the Mac's app for the scheme.
+
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -1524,7 +1524,11 @@
+   // PageSpecificContentSettingsDelegate
+   auto* page_content_settings_delegate =
+       PageSpecificContentSettingsDelegate::FromWebContents(web_contents);
+-  if (!user_gesture) {
++  // Cra: its pages ask in Cra's card whether the request came with a click or
++  // not (Gmail asks as it loads): Chrome's quiet address bar icon is in a
++  // window that's never seen (cra_engine_hooks.h, GitHub #1103).
++  const bool cra_asks = cra::g_is_cra_page && cra::g_is_cra_page(web_contents);
++  if (!user_gesture && !cra_asks) {
+     // A request without a user gesture must not change the registry, not even
+     // to replace a handler of the same origin: the user decides in the bubble.
+     page_content_settings_delegate->set_pending_protocol_handler(handler);
+diff --git a/chrome/browser/custom_handlers/chrome_protocol_handler_registry_delegate.cc b/chrome/browser/custom_handlers/chrome_protocol_handler_registry_delegate.cc
+--- a/chrome/browser/custom_handlers/chrome_protocol_handler_registry_delegate.cc
++++ b/chrome/browser/custom_handlers/chrome_protocol_handler_registry_delegate.cc
+@@ -9,6 +9,7 @@
+ #include "base/check_op.h"
+ #include "base/functional/bind.h"
+ #include "build/build_config.h"
++#include "chrome/browser/cra_engine_hooks.h"  // nogncheck: Cra's layer (engine/chromium)
+ #include "chrome/browser/profiles/profile_io_data.h"
+ #include "chrome/common/pref_names.h"
+ #include "components/prefs/pref_service.h"
+@@ -46,6 +47,12 @@
+ void ChromeProtocolHandlerRegistryDelegate::RegisterWithOSAsDefaultClient(
+     const std::string& protocol,
+     DefaultClientCallback callback) {
++  // Cra: a copy on a data folder of its own (a test's) leaves the Mac's app
++  // for the scheme alone (cra_engine_hooks.h, GitHub #1103).
++  if (cra::g_test_copy) {
++    std::move(callback).Run(true);
++    return;
++  }
+   // The worker pointer is reference counted. While it is running, the
+   // sequence it runs on will hold references it will be automatically freed
+   // once all its tasks have finished.

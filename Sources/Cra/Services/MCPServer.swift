@@ -26,15 +26,26 @@ final class MCPServer {
         get { settings.allowsHistory }
         set { settings.allowsHistory = newValue }
     }
+    /// Approve local agents without a confirmation prompt (Settings ▸ Agents).
+    var approvesAgents: Bool {
+        get { settings.approvesAgents }
+        set { settings.approvesAgents = newValue }
+    }
     /// How long the pill, the cursor and the row's face stay after an agent's last step
     /// (Settings ▸ Agents, discussion #862).
     var linger: MCPAgentPresence.Linger {
         get { settings.linger }
         set { settings.linger = newValue }
     }
+    /// The page an agent controls glows softly from its edges while its pill is up (Settings ▸ Agents, off by
+    /// default; AgentGlow).
+    var pageGlow: Bool {
+        get { settings.pageGlow }
+        set { settings.pageGlow = newValue }
+    }
     /// For this run only (launch arguments of isolated test copies): agents allowed without a
-    /// prompt (-mcpApprovesAgents YES), and page_evaluate on (-mcpAllowsScripts YES).
-    @ObservationIgnored private let approvesAgents = MCPServer.launchArgument("mcpApprovesAgents")
+    /// prompt (-mcpApprovesAgents YES), never persisted to mcp.json.
+    @ObservationIgnored private let approvesAgentsForRun = MCPServer.launchArgument("mcpApprovesAgents")
 
     /// A YES/NO launch argument (-key YES), never a saved preference.
     private static func launchArgument(_ key: String) -> Bool {
@@ -266,14 +277,14 @@ final class MCPServer {
     private func authorize(client: Int32, name: String, peer: MCPPeer, completion: @escaping ([String: Any]) -> Void) -> Bool {
         let id = MCPAgents.identity(clientName: name, signer: peer.signer)
         identities[client] = id
-        if approvesAgents { return true }
+        if approvesAgentsForRun { return true }
         let display = MCPAgents.displayName(name)
-        switch MCPAgents.decision(for: id, in: agents) {
-        case true?: return true
-        case false?:
+        switch MCPAgents.access(for: id, in: agents, approvesAgents: settings.approvesAgents) {
+        case .allow: return true
+        case .deny:
             completion(MCPProtocol.content("The user didn't allow \(display) to use Cra. They can change that in Settings ▸ Agents.", failed: true))
             return false
-        case nil:
+        case .ask:
             ask(id: id, name: display, via: peer.via)
             completion(MCPProtocol.content("Cra is asking the user to allow \(display). Wait for their answer, then try again.", failed: true))
             return false
@@ -716,8 +727,8 @@ final class MCPServer {
     /// cra://debug?mcpStep=<tool>&tab=<id>: a step of an agent with no connection ("Test agent"), noted as
     /// a call is (the pill, the face on the tab's row), so a scenario can show the pill without an MCP client.
     @ObservationIgnored private let debugSession = UUID()
-    func debugStep(tool: String, tab: UUID) {
-        noteActivity(agent: "Test agent", session: debugSession, tool: tool, arguments: ["tabId": tab.uuidString])
+    func debugStep(tool: String, tab: UUID?) {
+        noteActivity(agent: "Test agent", session: debugSession, tool: tool, arguments: tab.map { ["tabId": $0.uuidString] } ?? [:])
     }
 
     /// The pill's ×: away until this agent's session ends, without stopping it.
@@ -781,6 +792,23 @@ final class MCPServer {
     /// cra://debug?mcpStop=1: the latest pill's Stop.
     func stopLatestPill() {
         if let session = lastPillSession { stopFromPill(session: session) }
+    }
+
+    /// The session of cra://debug?agentWorking, a scenario's agent without a connection.
+    @ObservationIgnored private let debugWorkingSession = UUID()
+
+    /// cra://debug?agentWorking=<url part>|none: the tab whose address holds `part` is worked in, as a call naming it
+    /// makes it (noteActivity), until the linger runs out; `none` stops that agent, as Take Over does.
+    func debugWorking(_ part: String) -> String {
+        guard let app else { return "agent working \(part): no app" }
+        if part == "none" {
+            stopWorking(session: debugWorkingSession)
+            return "agent working none: stopped"
+        }
+        guard let tab = app.store.items.values.first(where: { $0.tab?.url.contains(part) == true }),
+              app.store.mcpTab(tab.id) != nil else { return "agent working \(part): no tab" }
+        noteWorking(tab.id, session: debugWorkingSession)
+        return "agent working \(part): marked"
     }
 
     // MARK: Tools without a tab

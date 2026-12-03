@@ -761,6 +761,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if shell.edgeToEdge != store.settings.edgeToEdgeContent { shell.edgeToEdge = store.settings.edgeToEdgeContent }
         shell.edgeToEdgeRoundedCorners = store.settings.edgeToEdgeRoundedCorners
         shell.pageMargin = store.settings.pageMargin
+        shell.sidePanelLook = ExtensionSidePanelLook(headerAbove: store.settings.sidePanelHeaderAbove)
         if shell.sidebarSide != store.settings.sidebarSide { moveSidebar(to: store.settings.sidebarSide) }
         // Before setPanes: a pane whose page is not live yet gets its bar colour now, not white.
         let bars = toolbarColors(panes: panes)
@@ -804,6 +805,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // An agent's pill over the page: the whole pill only over the agent's tab, from the moment it is in front.
         followAgentPill()
         shell.layoutContentChildren()
+        // The glow on the page an agent controls: only while the agent's tab is in front, in or out at once.
+        if agentGlowTab != nil { updateAgentGlow(step: false) }
         // After browsers.show: the bar finds on the page now in front (showFindBar does). Typing stays with the page.
         if findReturns { showFindBar(focus: false) }
         syncPeeks(onScreen: panes)
@@ -1908,7 +1911,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // The command bar ⌘T opened from a Peek stays above the Peek (#379).
         let bar: [NSWindow] = commandBar.isOpen && commandPanel.parent === window ? [commandPanel] : []
         let wanted = panels.compactMap { $0 } + peeks.flatMap(\.peekWindows) + (floatingSidebar?.attachedPanels ?? [])
-            + AgentCursor.panels(over: window) + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
+            + AgentGlow.panels(over: window) + AgentCursor.panels(over: window) + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
         // Already the last children, in order, and showing: re-adding each one rebuilt the
         // window's ordering group, a window server round trip, on every tab switch.
         let children = window.childWindows ?? []
@@ -4010,8 +4013,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 return event
             }
             // Sideways wheels and Shift + wheel page over the sidebar (#93, #925), including
-            // the phase-less pixel events sent by smoothing software (#746).
-            if let dx = event.sidebarWheelLines {
+            // the phase-less pixel events sent by smoothing software (#746), unless Swipe between spaces is off (#1003).
+            if let dx = self.sidebarWheelLines(event) {
                 return self.wheelSwitchesSpace(event, dx: dx) ? nil : event
             }
             // The floating sidebar is in its own panel (FloatingSidebarController): its swipes
@@ -4160,6 +4163,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
     /// cra://debug?swipePages (#1003): what a sideways swipe over this window's sidebar may page through.
     var debugSwipePages: String { "\(swipePages)" }
+
+    /// The lines a wheel event pages by over this window's sidebar, nil with Swipe between spaces off (#1003).
+    private func sidebarWheelLines(_ event: NSEvent) -> CGFloat? {
+        event.sidebarPagingLines(swipeOff: !store.settings.swipeBetweenSpaces)
+    }
+
+    /// cra://debug?wheelPages (#1003): the lines a mouse's sideways wheel flick of three lines pages by over this
+    /// window's sidebar, "none" when the window leaves it to the list.
+    var debugWheelPages: String {
+        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 0, wheel2: -3, wheel3: 0),
+              let event = NSEvent(cgEvent: cg) else { return "no event" }
+        return sidebarWheelLines(event).map { "\(Int($0))" } ?? "none"
+    }
 
     private var swipePages: LibrarySwipe.Pages {
         LibrarySwipe.pages(incognito: isIncognito, blank: isBlank, swipeOff: !store.settings.swipeBetweenSpaces)
@@ -6302,7 +6318,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// An MCP agent's pill at the bottom of the page (AgentPill): its face, what it does, Take Over (⌘.).
-    private lazy var agentPill = AgentPill()
+    private lazy var agentPill: AgentPill = {
+        let pill = AgentPill()
+        pill.onGone = { [weak self] tookOver in
+            self?.agentGlow?.hide(why: tookOver ? "at once on Take Over" : "the pill went", tookOver: tookOver)
+        }
+        return pill
+    }()
 
     /// ⌘. (Stop Loading) while an agent's pill is up here, or while an agent whose pill was closed
     /// with its × still acts here, stops the agent instead of the page.
@@ -6323,7 +6345,41 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return nil }
             return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
         }, in: window, takeOver: takeOver, close: close)
+        agentGlowTab = tab
+        updateAgentGlow(step: true)
     }
+
+    /// The soft glow at the edges of the page an agent controls (Settings ▸ Agents, off by default), made the first
+    /// time it shows, so with its switch off nothing is added to the window.
+    private var agentGlow: AgentGlow?
+    /// The tab the pill's agent acted in last (showAgentPill's `tab`), whose page the glow marks.
+    private var agentGlowTab: UUID?
+
+    /// The glow over the agent's tab when MCPAgentPresence.PageGlow says so: in with the pill, brighter at a step,
+    /// out when the pill goes or another tab comes to the front, and back when the agent's tab does.
+    private func updateAgentGlow(step: Bool) {
+        guard let window else { return }
+        // A step that names no tab (tab_open, a read of the window): the page the glow marks is no longer the agent's.
+        guard let tab = agentGlowTab else { agentGlow?.hide(why: "the agent acts without a tab", tookOver: true); return }
+        guard agentGlowShows(on: tab) else {
+            // Out at once, not fading over the page now in front; back with the agent's tab while the pill is up.
+            if MCPServer.shared.pageGlow, agentPill.isUp { agentGlow?.away(why: "the agent's tab is not in front") }
+            else { agentGlow?.hide(why: MCPServer.shared.pageGlow ? "the pill is down" : "its switch is off", tookOver: true) }
+            return
+        }
+        let glow = agentGlow ?? AgentGlow()
+        agentGlow = glow
+        glow.show(pageFrame: { [weak self] in self?.browsers.runtime(for: tab)?.pageScreenFrame }, radius: shell.paneCornerRadius,
+                  step: step, stillShows: { [weak self] in self?.agentGlowShows(on: tab) ?? false }, in: window)
+        raiseOverlayPanels()
+    }
+
+    private func agentGlowShows(on tab: UUID) -> Bool {
+        MCPAgentPresence.PageGlow.shows(enabled: MCPServer.shared.pageGlow, pillUp: agentPill.isUp, tabWatched: agentTabIsWatched(tab))
+    }
+
+    /// Tests (cra://debug?mcpGlow=<label>): the glow on screen, "shown fits=1" over the agent's page, or "none".
+    var agentGlowState: String { agentGlow?.state ?? "none" }
 
     /// Tests (cra://debug?mcpPill=open|close|takeover): a click on the pill's face, on its ×, or ⌘.
     func pressAgentPill(_ part: String) {
@@ -7154,6 +7210,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// the sidebar) and it lets go of everything that would keep it alive.
     func tearDown() {
         isTornDown = true
+        // The glow's looks and resize observer end with the window.
+        agentGlow?.hide(why: "the window closes", tookOver: true)
         endOffScreenWait()
         dismissTransientUI()
         sidePanel.closeAll()
@@ -7192,10 +7250,37 @@ final class CraWindow: NSWindow {
     override var canBecomeMain: Bool { !Self.stayBehindWhileComingForward && super.canBecomeMain }
 
     /// AppKit's private per-button hook: the window buttons keep their colours
-    /// while the window or the app is inactive. Nothing else about the window's
+    /// while the window or the app is inactive (macOS 14 and 15). Nothing else about the window's
     /// inactive look changes.
     @objc(_hasActiveAppearanceForStandardWindowButton:)
     func hasActiveAppearance(forStandardWindowButton type: UInt) -> Bool { true }
+
+    private static let activeLook = NSSelectorFromString("_hasActiveAppearanceIgnoringKeyFocus")
+    private typealias Answer = @convention(c) (AnyObject, Selector) -> Bool
+
+    /// Set while ActiveAppearanceProbe reads AppKit's own answer, which the sidebar's inactive look follows (#156).
+    static var answeringProbe = false
+
+    /// macOS 26's glass buttons ignore the per-button hook and draw grey unless the window has its active
+    /// appearance (#1107), so there the window answers yes to everything but the probe. Cra's own materials
+    /// take their state from the probe, not from this. macOS 14 and 15 keep AppKit's answer.
+    @objc(_hasActiveAppearanceIgnoringKeyFocus)
+    func hasActiveAppearanceIgnoringKeyFocus() -> Bool {
+        if #available(macOS 26, *), !Self.answeringProbe { return true }
+        guard let real = class_getInstanceMethod(NSWindow.self, Self.activeLook) else { return false }
+        return unsafeBitCast(method_getImplementation(real), to: Answer.self)(self, Self.activeLook)
+    }
+
+    /// Whether the window's traffic lights draw in colour (cra://debug?windowButtons): what macOS 26's glass buttons ask
+    /// the window, and on macOS 14 and 15 the per-button hook those buttons read, while the window itself still
+    /// answers AppKit's inactive look there.
+    static func buttonsDrawActive(_ window: NSWindow) -> Bool {
+        guard #available(macOS 26, *) else {
+            return (window as? CraWindow)?.hasActiveAppearance(forStandardWindowButton: 0) ?? false
+        }
+        guard window.responds(to: activeLook), let imp = window.method(for: activeLook) else { return false }
+        return unsafeBitCast(imp, to: Answer.self)(window, activeLook)
+    }
 
     /// Esc that nothing in the window used comes here: AppKit sends cancelOperation: up from the first responder, and
     /// a rename, an Easel canvas or the Library's own views take it before the window (a field with no use for it

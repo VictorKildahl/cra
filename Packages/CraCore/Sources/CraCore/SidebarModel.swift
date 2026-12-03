@@ -622,6 +622,10 @@ public struct AppSettings: Codable, Equatable {
     /// Host pages in Chrome-style windows: Chrome extensions and Chrome's own
     /// DevTools docking. Needs a restart to change.
     public var chromeEngine: Bool = true
+    /// Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name above its page" (after Dia 1.59; Arc has no
+    /// side panel), off by default: the panel's header sits on the window's colour above a card that holds only the
+    /// page (`ExtensionSidePanelLook.headerAbove`). Off, the header is inside the card, as Chrome's is.
+    public var sidePanelHeaderAbove: Bool = false
     /// Air Traffic Control's "Default": where links from other apps open when no route
     /// matches. Arc's "Links from other apps open in Little Arc" switch is this set to
     /// Little Arc (on) or the most recent space (off).
@@ -819,6 +823,10 @@ public struct AppSettings: Codable, Equatable {
     /// there (`ReopenClosedTab.next(isInCurrentSpace:)`). Off is Arc's, which switches to the space
     /// the tab closed last was in.
     public var reopenClosedTabCurrentSpaceOnly: Bool = false
+    /// Settings ▸ General ▸ "Reopen tabs without switching to them", Cra's own, not in Arc, off by default: ⇧⌘T and ⌘Z
+    /// bring back a tab closed with its ✕ while another tab was selected in its place, and the selected tab stays
+    /// selected (`ReopenClosedTab.next(wasClosedUnselected:)`). Off is Arc's, which selects whatever comes back.
+    public var reopenClosedTabKeepsSelection: Bool = false
     /// Settings ▸ Advanced ▸ Command bar ▸ "Fill the command bar with the site’s color" (not in Arc,
     /// GitHub #457): while Tab's site search is on, the bar takes the site's colour
     /// (`ScopedSearchFill`). Off, the bar stays Arc's: the site only in the pill and a one-second wash.
@@ -1143,6 +1151,7 @@ extension AppSettings {
         disabledDefaultDeveloperHosts = try c.decodeIfPresent(Set<String>.self, forKey: .disabledDefaultDeveloperHosts) ?? []
         ignoreCacheHosts = try c.decodeIfPresent(Set<String>.self, forKey: .ignoreCacheHosts) ?? []
         chromeEngine = try c.decodeIfPresent(Bool.self, forKey: .chromeEngine) ?? true
+        sidePanelHeaderAbove = try c.decodeIfPresent(Bool.self, forKey: .sidePanelHeaderAbove) ?? false
         autoPictureInPicture = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPicture) ?? true
         autoPictureInPictureOnSpaceSwitch = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPictureOnSpaceSwitch) ?? false
         autoPictureInPictureSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .autoPictureInPictureSites)) ?? [:]
@@ -1226,6 +1235,7 @@ extension AppSettings {
             commandBarCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .commandBarCurrentSpaceOnly) ?? true
         }
         reopenClosedTabCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabCurrentSpaceOnly) ?? false
+        reopenClosedTabKeepsSelection = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabKeepsSelection) ?? false
         commandBarSiteColor = try c.decodeIfPresent(Bool.self, forKey: .commandBarSiteColor) ?? false
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false
         showSpaceHeaderOnSingleSpace = try c.decodeIfPresent(Bool.self, forKey: .showSpaceHeaderOnSingleSpace) ?? true

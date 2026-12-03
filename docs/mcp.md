@@ -45,7 +45,14 @@ The first time an agent connects, Cra asks: **Let "Claude Code" use Cra?** with 
 in. Until you answer, its calls are refused with a message to wait. Cra remembers the answer per
 agent (its name and the code-signing team of the program that started it, so an update doesn't
 ask again) in `mcp.json` in the data folder. Settings ▸ Agents lists the agents you answered;
-**Forget** asks again next time and closes the agent's open connections.
+**Forget** clears the saved answer and closes the agent's open connections; the agent asks again
+next time, or connects right away while auto-approval is on.
+
+If you run unsigned local tools or version-managed runtimes whose path changes on every update,
+**Settings ▸ Agents ▸ Approve local agents without asking** (`approvesAgents` in `mcp.json`, off by
+default) lets any agent you haven't answered connect without the prompt. An agent you refused is
+still refused under the same name and launcher, but a program chooses the name it sends, so with
+this on, any program on the Mac can use Cra.
 
 While an agent acts in a page, a dark pill at the bottom of the window it works in shows the
 agent's face and what it does ("Claude Code is clicking “Sign in”"; each new step slides in), with
@@ -71,6 +78,13 @@ cursor looks that way, and its wheel scrolls are paced under the cursor, so the 
 somewhere you didn't see it go. Steps a few milliseconds apart change the pill's words at most once
 every 0.7 s, the latest winning. On a tab you aren't looking at there is no cursor and the agent
 works at full speed.
+
+Settings ▸ Agents ▸ Glow on the page an agent controls (off until you turn it on, `pageGlow` in
+`mcp.json`) adds a soft glow from the edges of that page, in Dia's gradient, while the pill is up
+over it. It brightens a little at each step and stays still between steps (one strength throughout
+with Reduce Motion on), goes when another tab comes to the front and comes back with the agent's
+tab, and goes at once on Take Over. It is drawn above the page, so pages can't see it and
+`page_screenshot` never captures it.
 
 ## How an agent works in Cra
 

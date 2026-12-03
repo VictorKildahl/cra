@@ -1,0 +1,89 @@
+# An agent at work in a favorite's tab puts its face on the favorite's tile, as it puts it on a pinned or Today tab's
+# row: 11 pt, 4 pt in from the tile's bottom right corner, clear of the site's icon and of the marks at the top right
+# (MCPAgentPresence.tileFaceFrame). A split favorite wears it for an agent in any pane, clear of every pane's icon:
+# on a short tile, between them. The face stays while the
+# pointer is on the tile, a click on it is the tile's click, and it goes when the agent stops. The agent is marked
+# through cra://debug?agentWorking, the state an MCP call that names a tab sets.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+
+# A Today tab: its row wears the face, as it does for an MCP call.
+cra://open?url=${PAGE}?n=today
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?agentWorking=n=today
+expect-log agent working n=today: marked$
+cra://debug?rowControls=today&row=n=today
+expect-log row controls today: agent@\d+$
+cra://debug?agentWorking=none
+wait 0.5
+
+# A favorite, open: no face until an agent works in it, then the face in the tile's bottom right corner.
+cra://open?url=${PAGE}?n=fav
+wait 1
+cra://action/favoriteTab
+wait 1
+cra://debug?favoriteAgentFaces=rest
+expect-log Cra favorite agent faces rest: none$
+cra://debug?agentWorking=n=fav
+expect-log agent working n=fav: marked$
+wait 0.5
+cra://debug?favoriteAgentFaces=working
+expect-log Cra favorite agent faces working: tile1 frame=\d+,\d+,11x11 inset=4,4 clear=1 hit=tile$
+
+# The pointer on the tile: the face stays, as a tile has no × to make way for.
+cra://debug?hover=FavoriteTileView,0
+wait 0.5
+cra://debug?favoriteAgentFaces=hovered
+expect-log Cra favorite agent faces hovered: tile1 frame=\d+,\d+,11x11 inset=4,4 clear=1 hit=tile$
+
+# Another tab open, and the agent's next call: the favorite, not open now, still wears it.
+cra://open?url=${PAGE}?n=other
+wait 1
+cra://debug?agentWorking=n=fav
+wait 0.5
+cra://debug?favoriteAgentFaces=behind
+expect-log Cra favorite agent faces behind: tile1 frame=\d+,\d+,11x11 inset=4,4 clear=1 hit=tile$
+cra://debug?agentWorking=none
+wait 0.5
+cra://debug?favoriteAgentFaces=stopped
+expect-log Cra favorite agent faces stopped: none$
+
+# A split favorite is one tile: an agent in its second pane puts the face on it.
+cra://open?url=${PAGE}?n=left
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+wait 1
+cra://action/favoriteTab
+wait 1
+cra://debug?agentWorking=n=right
+expect-log agent working n=right: marked$
+wait 0.5
+cra://debug?favoriteAgentFaces=split
+expect-log Cra favorite agent faces split: tile2 frame=\d+,\d+,11x11 inset=4,4 clear=1 hit=tile$
+
+# Four favorites to a row and a lower Tab height (32 pt): the split's tile is 36 pt tall, its right pane's icon reaches
+# the corner, so the face goes between the two icons, over the cut, clear of both. In the corner it covered that icon.
+cra://open?url=${PAGE}?n=third
+wait 1
+cra://action/favoriteTab
+wait 0.5
+cra://open?url=${PAGE}?n=fourth
+wait 1
+cra://action/favoriteTab
+wait 0.5
+cra://debug?tabHeight=32
+wait 1
+cra://debug?agentWorking=n=right
+wait 0.5
+cra://debug?favoritesGrid=short
+cra://debug?favoriteAgentFaces=short
+expect-log Cra favorite agent faces short: tile2 frame=\d+,\d+,11x11 inset=([5-9]|\d\d+),4 clear=1 hit=tile$
+
+# The agent stops, as Take Over stops it: the face goes.
+cra://debug?agentWorking=none
+wait 0.5
+cra://debug?favoriteAgentFaces=split-stopped
+expect-log Cra favorite agent faces split-stopped: none$

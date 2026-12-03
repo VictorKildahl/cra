@@ -2,10 +2,10 @@ import Foundation
 import CoreGraphics
 
 /// What Cra shows while an MCP agent works in a tab ("the cursor is the face", 17 Nov 2026): a
-/// little face marks the tab's sidebar row, Cra's toast leads with it and says what the agent
-/// does, and, only while the user is on that tab, the face is the agent's cursor and glides to
-/// what it clicks, so a page never changes without the user seeing what was clicked. These are the
-/// decisions; the app draws them.
+/// little face marks the tab's sidebar row or its favorite's tile, Cra's toast leads with it and
+/// says what the agent does, and, only while the user is on that tab, the face is the agent's
+/// cursor and glides to what it clicks, so a page never changes without the user seeing what was
+/// clicked. These are the decisions; the app draws them.
 public enum MCPAgentPresence {
     /// How long the agent stays on screen after its last step: the pill, the cursor over a watched
     /// tab and the face on its tab's row (Settings ▸ Agents, discussion #862). Agents
@@ -20,6 +20,50 @@ public enum MCPAgentPresence {
         public var title: String { self == .minute ? "1 minute" : "\(rawValue) seconds" }
         /// A saved number of seconds, or the standard when it is missing or not one of the choices.
         public init(saved: Int?) { self = saved.flatMap(Linger.init(rawValue:)) ?? .standard }
+    }
+
+    /// A favorite's tile wears the face while an agent works in its tab, or in any pane of a split favorite: a
+    /// favorite has a tile where a pinned or Today tab has a row.
+    public static func tileShowsFace(panes: [UUID], working: Set<UUID>) -> Bool {
+        panes.contains(where: working.contains)
+    }
+
+    /// The face on a tile is 11 pt, where a row's is 16: Arc's 47 pt tile has 15.5 pt beside its 16 pt icon, so
+    /// the row's face would not fit between the icon and the tile's edge.
+    public static let tileFaceSide: CGFloat = 11
+    public static let tileFaceInset: CGFloat = 4
+
+    /// The smallest the face gets on a split tile with no room for it beside its icons.
+    public static let tileFaceMinimum: CGFloat = 8
+
+    /// Where the face sits on a tile of `size` (y down, as the tile lays out), a point clear of the tile's `icons`
+    /// (FavoriteTileCells.iconFrames: one, or one per pane of a split favorite):
+    /// - 4 pt in from its bottom right corner, away from the marks at the top right (the unread dot, Live Calendar's
+    ///   countdown, a Peek's badge). On every one-icon tile of Arc's grid it stays clear of the icon and inside the
+    ///   open tile's rim.
+    /// - A split's right pane's icon can reach that corner on a tile shorter than 47 pt (a lower Tab height). Then
+    ///   between two icons side by side, over the cut, nearest the corner first;
+    /// - else smaller in the corner, down to `tileFaceMinimum`;
+    /// - else in the corner as it is, over the icon's corner, as a Peek's badge sits on the small tiles of "Fit more
+    ///   in a narrow sidebar" (32 pt), where the one-icon tile also has no room. Two panes side by side reach that only
+    ///   on tiles under 56 pt wide (four to a row) at a lower Tab height.
+    public static func tileFaceFrame(tile size: CGSize, icons: [CGRect] = []) -> CGRect {
+        func corner(_ side: CGFloat) -> CGRect {
+            CGRect(x: size.width - tileFaceInset - side, y: size.height - tileFaceInset - side, width: side, height: side)
+        }
+        func clear(_ face: CGRect) -> Bool { icons.allSatisfy { !face.intersects($0.insetBy(dx: -1, dy: -1)) } }
+        let full = corner(tileFaceSide)
+        if clear(full) { return full }
+        let row = icons.sorted { $0.minX < $1.minX }
+        for (a, b) in zip(row, row.dropFirst()).reversed() {
+            let face = CGRect(x: ((a.maxX + b.minX - tileFaceSide) / 2).rounded(.down), y: full.minY,
+                              width: tileFaceSide, height: tileFaceSide)
+            if clear(face) { return face }
+        }
+        for side in stride(from: tileFaceSide - 1, through: tileFaceMinimum, by: -1) where clear(corner(side)) {
+            return corner(side)
+        }
+        return full
     }
 
     /// How the pill looks while an agent acts (discussion #579). In the tab the user is looking at,
@@ -178,5 +222,52 @@ public enum MCPAgentPresence {
         let length = hypot(dx, dy)
         guard length >= 0.5, reach > 0 else { return CGVector(dx: 0, dy: 0) }
         return CGVector(dx: dx / length * reach, dy: dy / length * reach)
+    }
+
+    /// A soft glow from the four edges of the page an agent controls, in Dia's gradient (Settings ▸ Agents ▸
+    /// Glow on the page an agent controls, off by default), as Comet, Claude in Chrome and Chrome mark the page
+    /// their agent drives. It comes and goes with the pill, brightens a little at each step and stays still
+    /// between steps, so it adds no motion while the agent thinks (the complaint of discussion #579).
+    public enum PageGlow {
+        /// How far in from each edge it reaches.
+        public static let depth: CGFloat = 24
+        /// Its strength across that depth: (points in from the edge, alpha), as Dia's mask has it.
+        public static let falloff: [(inset: CGFloat, alpha: Double)] = [(0, 0.85), (8, 0.35), (24, 0)]
+        /// Dia's gradient, clockwise round the page from `startAngle`: blue, violet, pink, orange (sRGB).
+        public static let colours: [(red: Double, green: Double, blue: Double)] = [
+            (0x5B / 255.0, 0x9D / 255.0, 1), (0xA2 / 255.0, 0x74 / 255.0, 1),
+            (0xF0 / 255.0, 0x6B / 255.0, 0xB5 / 255.0), (1, 0x9A / 255.0, 0x4D / 255.0),
+        ]
+        /// Where the gradient starts, in degrees clockwise from the top: below the page's middle, a little left.
+        public static let startAngle: Double = 200
+
+        /// Only with its switch on, only while the agent's pill is up, and only while the agent's tab is in
+        /// front, which is the rule the whole pill follows: on any other tab the pill's face says where the
+        /// agent is, and a glow there would mark a page the agent doesn't touch. Take Over and the pill's ×
+        /// take the pill away, and the glow with it.
+        public static func shows(enabled: Bool, pillUp: Bool, tabWatched: Bool) -> Bool {
+            enabled && pillUp && tabWatched
+        }
+
+        /// Its opacity between steps (`rest`) and at the top of a step's brightening (`step`). With Reduce
+        /// Motion on it doesn't brighten: one strength throughout, as the pill's words stop sliding then.
+        public struct Strength: Equatable, Sendable {
+            public let rest: Double
+            public let step: Double
+        }
+
+        public static func strength(reduceMotion: Bool) -> Strength {
+            reduceMotion ? Strength(rest: 0.7, step: 0.7) : Strength(rest: 0.55, step: 0.92)
+        }
+
+        /// In with the pill, a step's quick rise and slower settle, and out with the pill.
+        public static let fadeIn: TimeInterval = 0.48
+        public static let rise: TimeInterval = 0.2
+        public static let settle: TimeInterval = 0.68
+        public static let fadeOut: TimeInterval = 0.64
+
+        /// How long it takes to go: at once on Take Over, which hands the page back to the user; with the
+        /// pill's own pace when the pill goes after the agent's last step, or with its ×.
+        public static func fadeOut(tookOver: Bool) -> TimeInterval { tookOver ? 0 : fadeOut }
     }
 }

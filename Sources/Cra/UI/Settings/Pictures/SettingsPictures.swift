@@ -366,3 +366,37 @@ extension SettingsArt {
         }
     }
 }
+
+// MARK: - Extensions
+
+extension SettingsArt {
+    /// After Dia 1.59: an extension's side panel beside the page, its icon, name and ✕ on the window's colour and its
+    /// page on a rounded card of its own under them (ExtensionSidePanelLook.headerAbove).
+    static var sidePanelHeaderAbove: some View {
+        let t = ArtTint.peach
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, rows: 3) {
+                ZStack(alignment: .topLeading) {
+                    t.theme
+                    ArtLines(count: 5, width: 22).padding(.leading, 4).padding(.top, 4)
+                        .frame(width: 30, height: 42, alignment: .topLeading)
+                        .background(RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(Color.white))
+                    HStack(spacing: 1.5) {
+                        RoundedRectangle(cornerRadius: 0.6, style: .continuous).fill(t.ink).frame(width: 2.6, height: 2.6)
+                        Capsule().fill(Color.black.opacity(0.35)).frame(width: 7, height: 1.6)
+                        Spacer(minLength: 0)
+                        ArtSymbol(name: "xmark", size: 2.6, color: Color.black.opacity(0.45), weight: .bold)
+                    }
+                    .padding(.horizontal, 1.5)
+                    .frame(width: 18, height: 6)
+                    .at(32, 0)
+                    ArtLines(count: 3, width: 12, height: 1.4, spacing: 2).padding(.leading, 2.5).padding(.top, 3)
+                        .frame(width: 18, height: 36, alignment: .topLeading)
+                        .background(RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(Color.white))
+                        .at(32, 6)
+                }
+            }
+            .at(9, 5)
+        }
+    }
+}

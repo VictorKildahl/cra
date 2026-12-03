@@ -2250,7 +2250,10 @@
 #1002  iOS/CraUITests/PageZoomTests.swift::testAZoomedPageIsLaidOutAgainWhenTurned  9a539a81ba03
 #1002  iOS/CraUITests/PageZoomTests.swift::testZoomingOutLaysThePageOutWider  d535641d699f
 #1003  Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::swipeBetweenSpacesOffPagesNothing  6176c6d2e385
+#1003  Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::swipeBetweenSpacesOffStopsTheWheel  dbc5c416800c
+#1003  Tests/Scenarios/swipe-between-spaces-off-wheel.scenario  7e90723666af
 #1003  Tests/Scenarios/swipe-between-spaces-off.scenario  c7c598c395c2
+#1003  Tests/Scenarios/swipe-between-spaces-on-wheel.scenario  d90ee6d2192d
 #1003  Tests/Scenarios/swipe-between-spaces-on.scenario  08f3ca7422ad
 #1005  Packages/CraCore/Tests/CraCoreTests/TabTearOffTests.swift::aFavoriteDraggedOutStaysAndOpensACopy  09f4ae975f2b
 #1005  Tests/Scenarios/blank-window-favorite.scenario  a0cba0a3880e
@@ -2420,9 +2423,14 @@
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::controlJMovesDownAndControlKMovesUp  02df47533b68
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::otherKeysAndModifiersAreLeftToTheField  53bbf6a41904
 #1102  Tests/Scenarios/command-bar-ctrl-j-k.scenario  187d79b061dd
+#1103  Packages/CraCore/Tests/CraCoreTests/LinkHandlerSitesTests.swift::allowedSitesComeFirstEmailFirstTheDefaultFirst  4da7d782a0b4
+#1103  Packages/CraCore/Tests/CraCoreTests/LinkHandlerSitesTests.swift::eachKindOfLinkHasItsWords  ff2bee038ebd
+#1103  Packages/CraCore/Tests/CraCoreTests/LinkHandlerSitesTests.swift::rowsFromTheEngineReadAsSites  d38b2cbd3fe1
+#1103  Tests/Scenarios/link-handler-sites.scenario  62b1864429ee
 #1106  Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aForegroundPopupTabGoesBelowItsSource  88076a1bc85e
 #1106  Tests/Scenarios/popup-tab-below-source.scenario  5a6a40b31c9d
 #1107  Tests/FloatingSidebarTests.swift::windowButtonGroup  5e6daf09d8e2
+#1107  Tests/Scenarios/window-buttons-colour.scenario  9b1cc753b11d
 #1111  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::aPaneInFullScreenTakesTheWholeArea  d573af066b40
 #1111  Tests/Scenarios/split-page-fullscreen.scenario  6f1fc968de88
 #1112  Packages/CraCore/Tests/CraCoreTests/NewPanePlacementTests.swift::addSplitViewAddsAtTheEnd  37598f290406

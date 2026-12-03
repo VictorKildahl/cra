@@ -144,6 +144,8 @@ enum StoreTests {
         reopenClosedTabs()
         reopenClosedPinnedTabs()
         reopenClosedTabInThisSpaceOnly()
+        reopenClosedTabKeepingTheSelection()
+        reopenedUnselectedTabOutlastsTheNextArchivePass()
         reopenClosedTabWhereItWas()
         reopenClosedTabAfterTheListChanged()
         duplicateFavoritesAndSplits()
@@ -4658,6 +4660,95 @@ enum StoreTests {
         expect(store.reopenLastClosed() == .archived(tab2.id) && store.focusedSpaceID == b,
                "and Space B's tab is still there for Space B")
         store.settings.reopenClosedTabCurrentSpaceOnly = false
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Settings ▸ General ▸ "Reopen tabs without switching to them" (not in Arc): a tab closed with its ✕ while another
+    /// tab was selected comes back in its place, and the selected tab stays selected; a tab closed while selected (⌘W)
+    /// comes back selected. Off, as in Arc, ⇧⌘T and ⌘Z select whatever they bring back.
+    @MainActor
+    private static func reopenClosedTabKeepingTheSelection() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        store.clearArchive()
+        let keeps = store.settings.reopenClosedTabKeepsSelection
+        defer { store.settings.reopenClosedTabKeepsSelection = keeps }
+        let sid = store.createSpace(title: "Reopen Keeps", emoji: "👆", focus: true).id
+        guard let space = store.space(sid) else { return expect(false, "the space is made") }
+        let open = store.createTab(url: "https://example.com/keep-open", in: sid).id
+        let hovered = store.createTab(url: "https://example.com/keep-hovered", in: sid).id
+        let other = store.createTab(url: "https://example.com/keep-other", in: sid).id
+        let order = store.children(of: space.todayContainerID).map(\.id)
+        func close(_ id: UUID) {
+            store.archiveTab(id, reason: .manual)
+            clock.advance(by: 1)
+        }
+
+        store.settings.reopenClosedTabKeepsSelection = false
+        store.selectTab(open)
+        close(hovered)
+        expect(store.selectedTabID == open, "the ✕ on a tab that isn't open leaves the open tab open")
+        expect(store.reopenLastClosed() == .archived(hovered) && store.selectedTabID == hovered,
+               "off, as in Arc, ⇧⌘T opens the tab it brings back")
+
+        store.settings.reopenClosedTabKeepsSelection = true
+        store.selectTab(open)
+        close(hovered)
+        expect(store.reopenLastClosed() == .archived(hovered) && store.selectedTabID == open
+               && store.children(of: space.todayContainerID).map(\.id) == order,
+               "on, it comes back in its place and the open tab stays open")
+        close(open)
+        expect(store.selectedTabID != open, "⌘W on the open tab opens another")
+        expect(store.reopenLastClosed() == .archived(open) && store.selectedTabID == open,
+               "on, a tab closed while open comes back open")
+
+        // A mark goes with its archive entry, and none is kept while the switch is off (#1133's review).
+        close(hovered)
+        close(other)
+        expect(store.closedWhileUnselected == [hovered, other], "on, tabs closed with another one open are marked")
+        store.removeFromArchive(hovered)
+        expect(store.closedWhileUnselected == [other], "Remove from the Archive takes its mark")
+        store.clearArchive()
+        expect(store.closedWhileUnselected.isEmpty, "Clear the Archive takes every mark")
+        store.settings.reopenClosedTabKeepsSelection = false
+        let later = store.createTab(url: "https://example.com/keep-later", in: sid).id
+        store.selectTab(open)
+        close(later)
+        expect(store.closedWhileUnselected.isEmpty, "off, a background close leaves no mark")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// "Reopen tabs without switching to them": a Today tab the archive pass took comes back on ⇧⌘T without being
+    /// opened, and is active from then for the archive pass, as a tab opened in the background is. With its old time, the
+    /// next pass took it again. restoreArchived(select: false) stamps it for the Library's Restore (#1129,
+    /// restoredWithoutSelectingOutlivesTheNextArchivePass); this pins the same stamp on ⇧⌘T's way through reopenLastClosed.
+    @MainActor
+    private static func reopenedUnselectedTabOutlastsTheNextArchivePass() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        store.clearArchive()
+        let keeps = store.settings.reopenClosedTabKeepsSelection
+        let after = store.settings.autoArchive(profileID: nil)
+        defer {
+            store.settings.reopenClosedTabKeepsSelection = keeps
+            store.settings.setAutoArchive(after, profileID: nil, otherProfiles: [])
+        }
+        store.settings.reopenClosedTabKeepsSelection = true
+        store.settings.setAutoArchive(.after(.twelveHours), profileID: nil, otherProfiles: [])
+        let sid = store.createSpace(title: "Reopen Idle", emoji: "💤", focus: true).id
+        let open = store.createTab(url: "https://example.com/idle-open", in: sid).id
+        let idle = store.createTab(url: "https://example.com/idle-closed", in: sid, select: false).id
+        clock.advance(by: 12 * 3600 + 1)
+        // As the pass takes it; the pass itself would also take what earlier tests left in other spaces.
+        store.archiveTab(idle, reason: .auto)
+        expect(store.reopenLastClosed() == .archived(idle) && store.selectedTabID == open,
+               "⇧⌘T brings back the tab the pass took, and the open tab stays open")
+        clock.advance(by: AppComposition.autoArchiveInterval)
+        store.runAutoArchive()
+        expect(store.item(idle) != nil, "the next pass leaves it: it came back just now")
+        clock.advance(by: 12 * 3600)
+        store.runAutoArchive()
+        expect(store.item(idle) == nil && store.item(open) != nil, "12 idle hours later the pass takes it again, not the open tab")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

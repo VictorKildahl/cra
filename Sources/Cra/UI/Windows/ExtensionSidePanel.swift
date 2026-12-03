@@ -4,10 +4,9 @@ import CraCEF
 /// An extension's side panel (Chrome's chrome.sidePanel) as a card on the right of the window's
 /// panes: a header with the extension's icon, name and a close button, and the panel page under
 /// it. Arc has no side panel, so extensions that open in one (MetaMask by default) did nothing
-/// there; Chrome shows it beside the page, and so does Cra.
+/// there; Chrome shows it beside the page, and so does Cra. Settings ▸ Extensions ▸ Side panels puts
+/// the header on the window's colour above a card of the page alone, as Dia does (`look`).
 final class ExtensionSidePanelCard: NSView {
-    static let headerHeight: CGFloat = 36
-
     /// Where the panel page's views go (EmbeddedPages), or where its window is laid over.
     let pageArea = NSView()
     private let header = NSView()
@@ -17,22 +16,29 @@ final class ExtensionSidePanelCard: NSView {
     private let hairline = NSView()
     private let shadowView = CardShadowView()
     var cornerRadius: CGFloat = CraMetrics.contentCornerRadius {
-        didSet { layer?.cornerRadius = cornerRadius; syncShadow() }
+        didSet { if cornerRadius != oldValue { applyLook() } }
     }
     var castsShadow = true { didSet { syncShadow() } }
+    /// Where the header sits: in the card (Cra's), or above it on the window's colour (Dia's).
+    var look = ExtensionSidePanelLook.headerInCard {
+        didSet {
+            guard look != oldValue else { return }
+            applyLook()
+            refreshColors()
+            needsLayout = true
+        }
+    }
     private var appearanceObservation: NSKeyValueObservation?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = cornerRadius
         layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true
         pageArea.wantsLayer = true
+        pageArea.layer?.cornerCurve = .continuous
         pageArea.autoresizesSubviews = false
         hairline.wantsLayer = true
         icon.imageScaling = .scaleProportionallyUpOrDown
-        title.font = .systemFont(ofSize: 13, weight: .medium)
         title.lineBreakMode = .byTruncatingTail
         title.cell?.usesSingleLineMode = true
         header.addSubview(icon)
@@ -41,6 +47,7 @@ final class ExtensionSidePanelCard: NSView {
         addSubview(pageArea)
         addSubview(header)
         addSubview(hairline)
+        applyLook()
         refreshColors()
         appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.refreshColors() }
@@ -55,33 +62,72 @@ final class ExtensionSidePanelCard: NSView {
         refreshColors()
     }
 
-    /// The panel page follows the app's appearance, as pages do; the header matches it.
+    /// The round goes on the card: the whole panel with the header in it, or the page under a header above it.
+    private func applyLook() {
+        let above = look == .headerAbove
+        layer?.cornerRadius = above ? 0 : cornerRadius
+        layer?.masksToBounds = !above
+        pageArea.layer?.cornerRadius = above ? cornerRadius : 0
+        pageArea.layer?.masksToBounds = above
+        hairline.isHidden = above
+        title.font = .systemFont(ofSize: look.titleSize, weight: look.titleIsMedium ? .medium : .regular)
+        syncShadow()
+    }
+
+    /// The panel page follows the app's appearance, as pages do. A header in the card matches it; a header
+    /// above the card is on the window's colour, so it takes the space theme's ink as the sidebar does.
     private func refreshColors() {
-        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        layer?.backgroundColor = CraBrowser.pageCanvasColor.cgColor
+        let above = look == .headerAbove
+        let canvas = CraBrowser.pageCanvasColor.cgColor
+        let pageDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let dark = above ? effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua : pageDark
+        layer?.backgroundColor = above ? nil : canvas
+        pageArea.layer?.backgroundColor = above ? canvas : nil
         header.wantsLayer = true
-        header.layer?.backgroundColor = CraBrowser.pageCanvasColor.cgColor
+        header.layer?.backgroundColor = above ? nil : canvas
         let ink = dark ? NSColor(white: 1, alpha: 0.85) : NSColor(white: 0, alpha: 0.8)
         title.textColor = ink
-        hairline.layer?.backgroundColor = NSColor(white: dark ? 1 : 0, alpha: 0.08).cgColor
-        closeButton.configure(symbol: "xmark", image: nil, help: "Close Side Panel", enabled: true, width: 26, iconSize: 11,
-                              tint: ink.withAlphaComponent(0.7), hover: NSColor(white: dark ? 1 : 0, alpha: 0.08))
+        hairline.layer?.backgroundColor = NSColor(white: pageDark ? 1 : 0, alpha: 0.08).cgColor
+        closeButton.configure(symbol: "xmark", image: nil, help: "Close Side Panel", enabled: true, width: ExtensionSidePanelLook.closeSide,
+                              iconSize: look.closeGlyphSize, tint: ink.withAlphaComponent(look.closeAlpha),
+                              hover: NSColor(white: dark ? 1 : 0, alpha: 0.08))
+    }
+
+    /// The space's theme reaches the panel through the shell's appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if look == .headerAbove { refreshColors() }
     }
 
     override func layout() {
         super.layout()
-        let b = bounds, h = Self.headerHeight
-        header.frame = NSRect(x: 0, y: b.height - h, width: b.width, height: h)
-        icon.frame = NSRect(x: 12, y: (h - 16) / 2, width: 16, height: 16)
-        closeButton.frame = NSRect(x: b.width - 8 - 26, y: (h - 26) / 2, width: 26, height: 26)
-        let titleH = ceil(title.intrinsicContentSize.height)
-        title.frame = NSRect(x: icon.frame.maxX + 8, y: (h - titleH) / 2, width: max(0, closeButton.frame.minX - icon.frame.maxX - 16), height: titleH)
-        hairline.frame = NSRect(x: 0, y: b.height - h - 1, width: b.width, height: 1)
-        pageArea.frame = NSRect(x: 0, y: 0, width: b.width, height: max(0, b.height - h - 1))
+        let l = look.layout(size: bounds.size, titleHeight: ceil(title.intrinsicContentSize.height), scale: window?.backingScaleFactor ?? 2)
+        header.frame = l.header
+        icon.frame = l.icon
+        closeButton.frame = l.closeButton
+        title.frame = l.title
+        if let line = l.hairline { hairline.frame = line }
+        pageArea.frame = l.page
         EmbeddedPages.place(pageArea.subviews, in: pageArea.bounds)
+        syncShadow()
     }
 
-    // The same shadow as a page card (PaneCardView): a sibling behind it.
+    /// The corners of the panel page's own window that meet the card's round: the bottom two under a header in
+    /// the card, all four on a card of the page alone.
+    func pageCorners(flipped: Bool) -> CACornerMask {
+        if look == .headerAbove { return [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner] }
+        return flipped ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+    }
+
+    /// The rounded card in the panel's coordinates: the whole panel, or the page under a header above it.
+    private var cardFrame: NSRect { look == .headerAbove ? pageArea.frame : bounds }
+
+    /// For `cra://debug?sidePanelLook=`: the header, the card and the page, in `view`'s coordinates.
+    func debugFrames(in view: NSView) -> (header: NSRect, card: NSRect, page: NSRect) {
+        (convert(header.frame, to: view), convert(cardFrame, to: view), convert(pageArea.frame, to: view))
+    }
+
+    // The same shadow as a page card (PaneCardView): a sibling behind the card.
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
         if let superview {
@@ -101,7 +147,8 @@ final class ExtensionSidePanelCard: NSView {
         shadowView.isHidden = !on
         guard on else { return }
         shadowView.cornerRadius = cornerRadius
-        let f = frame.insetBy(dx: -CardShadowView.pad, dy: -CardShadowView.pad)
+        let card = look == .headerAbove ? superview.map { convert(cardFrame, to: $0) } ?? frame : frame
+        let f = card.insetBy(dx: -CardShadowView.pad, dy: -CardShadowView.pad)
         if shadowView.frame != f { shadowView.frame = f }
     }
 }
@@ -380,7 +427,7 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
             cv.wantsLayer = true
             cv.layer?.cornerRadius = shell.sidePanel.cornerRadius
             cv.layer?.cornerCurve = .continuous
-            cv.layer?.maskedCorners = cv.isFlipped ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            cv.layer?.maskedCorners = shell.sidePanel.pageCorners(flipped: cv.isFlipped)
             cv.layer?.masksToBounds = true
         }
         mainWindow.addChildWindow(host, ordered: .above)
@@ -418,8 +465,12 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
         let target = mainWindow.convertToScreen(rect)
         if host.frame != target { host.setFrame(target, display: false) }
         if let cv = host.contentView, cv.frame.size != target.size { cv.frame = NSRect(origin: .zero, size: target.size) }
-        // The panel's round, which a narrow margin makes larger (#366).
-        if let layer = host.contentView?.layer, layer.cornerRadius != shell.sidePanel.cornerRadius { layer.cornerRadius = shell.sidePanel.cornerRadius }
+        // The panel's round, which a narrow margin makes larger (#366), on the corners the card's look rounds.
+        if let cv = host.contentView, let layer = cv.layer {
+            if layer.cornerRadius != shell.sidePanel.cornerRadius { layer.cornerRadius = shell.sidePanel.cornerRadius }
+            let corners = shell.sidePanel.pageCorners(flipped: cv.isFlipped)
+            if layer.maskedCorners != corners { layer.maskedCorners = corners }
+        }
         host.contentView?.isHidden = false
         if !host.isVisible {
             host.orderFront(nil)

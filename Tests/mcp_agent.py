@@ -165,6 +165,23 @@ try:
     check("a refused agent is refused again", "didn't allow other-agent" in failure(stranger.tool("tabs_list")))
     stranger.close()
 
+    mcp_json = profile / "mcp.json"
+    command("cra://debug?mcpApprovesAgents=on")
+    eventually(lambda: mcp_json.is_file() and json.loads(mcp_json.read_text()).get("approvesAgents") is True)
+    auto = Client("auto-agent")
+    check("auto-approval allows an unknown agent without asking", not auto.tool("tabs_list")["result"]["isError"])
+    saved_names = [a["name"] for a in json.loads(mcp_json.read_text()).get("agents", [])]
+    check("auto-approval does not save an approval for the agent", "auto-agent" not in saved_names, saved_names)
+    refused = Client("other-agent")
+    check("auto-approval still blocks an explicitly refused agent", "didn't allow other-agent" in failure(refused.tool("tabs_list")))
+    refused.close()
+    command("cra://debug?mcpApprovesAgents=off")
+    eventually(lambda: json.loads(mcp_json.read_text()).get("approvesAgents") is False)
+    check("turning auto-approval off asks an unsaved agent again", "asking the user to allow auto-agent" in failure(auto.tool("tabs_list")))
+    eventually(lambda: "auto-agent" in window_titles(), timeout=20)
+    command("cra://debug?mcpAnswer=deny")
+    check("dismissing the re-prompted agent closes its connection", eventually(lambda: auto.proc.poll() is not None))
+
     advertised = client.call("tools/list")["result"]["tools"]
     check("33 tools advertised (history off)", len(advertised) == 33, [tool["name"] for tool in advertised])
     command("cra://debug?mcpScripts=off")

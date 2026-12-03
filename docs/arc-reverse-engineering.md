@@ -2082,6 +2082,8 @@ search results) or cosmetic ad slots; requests from service workers and extensio
 - [O] Window buttons: Dia's `Window.PlatformWindow` overrides only key/main bookkeeping, `styleMask` (pass-through)
   and `_usesCustomDrawing` (returns NO); no active-appearance override. Cra keeps its buttons coloured while
   inactive by overriding AppKit's private `_hasActiveAppearanceForStandardWindowButton:` (checked on a test window).
+  macOS 26's glass buttons, which Cra gets since it records SDK 27.2 (#876), ignore that hook and ask the window's
+  `_hasActiveAppearanceIgnoringKeyFocus`, so `CraWindow` answers that too, except to `ActiveAppearanceProbe` (#1107).
 
 ## Arc Settings window (Arc 1.172.2 build 90755, 11 and 12 Nov 2026)
 
@@ -5962,4 +5964,6 @@ page and pressed with posted Return / ⇧⌘Return / ⌘Return, beacons to a loc
   Preferences before launch (kept by Arc), a mailto link still went to macOS: "“127.0.0.1” wants to open “Cra”"
   (the Mac's mail app here), Open / Always open / Cancel, and the handler page was never asked for. The binary
   holds the permission string "Make %@ your default mail app?" and Chrome's ProtocolHandlerRegistry, so an https
-  site (Gmail) wasn't tried. Cra (#1103): AppLinks.openedSchemes hands mailto: to macOS, as Arc did here.
+  site (Gmail) wasn't tried. Cra (#1103, Victor's call, not Arc): Cra's card asks with or without a click
+  (patches/cra-link-handlers.patch), an allowed site gets the links (bridge LinkHandlerPage), and Settings ▸ Links ▸
+  Websites… lists them (LinkHandlerSites).
