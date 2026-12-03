@@ -140,7 +140,7 @@ final class PageSplitDrop: PageDropTarget {
             }
         case .link(let link):
             let ref = index < panes.count ? panes[index] : panes[panes.count - 1]
-            guard let tab = store.addEmptyPane(nextTo: ref, after: index >= panes.count, url: link.url, title: link.title, window: window) else { return nil }
+            guard let tab = store.addEmptyPane(nextTo: ref, placement: index >= panes.count ? .afterAnchor : .beforeAnchor, url: link.url, title: link.title, window: window) else { return nil }
             pane = tab.id
         }
         guard let split = store.splitContaining(pane) else { return nil }

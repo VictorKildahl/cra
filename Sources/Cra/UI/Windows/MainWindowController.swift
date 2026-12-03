@@ -1379,7 +1379,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             showToast("Cannot Add New Pane")
             return
         }
-        guard store.addEmptyPane(nextTo: current) != nil else { return }
+        // At the end of the split, whichever pane has focus, as in Arc (#1112).
+        guard store.addEmptyPane(nextTo: current, placement: .end) != nil else { return }
         refresh()
         openCommandBar(.editURL)
     }
@@ -6173,7 +6174,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         guard let url = pageURL(s, typed: typed) else { return false }
         store.recordQuerySelection(query: commandBar.query, url: url)
-        guard store.addEmptyPane(nextTo: current, url: url) != nil else { return false }
+        guard store.addEmptyPane(nextTo: current, placement: .end, url: url) != nil else { return false }
         refresh()
         return true
     }

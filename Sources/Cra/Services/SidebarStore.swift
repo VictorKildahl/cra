@@ -1582,7 +1582,8 @@ final class SidebarStore {
     /// (after it by default). Returns the new tab. `select: false` (an agent's split, #799) leaves the
     /// window as it is: the split shows when the user next picks it.
     @discardableResult
-    func addEmptyPane(nextTo tabID: UUID, after: Bool = true, url: String = "", title: String = "", window: UUID? = nil, select: Bool = true) -> SidebarItem? {
+    func addEmptyPane(nextTo tabID: UUID, placement: NewPanePlacement = .afterAnchor, url: String = "", title: String = "",
+                      window: UUID? = nil, select: Bool = true) -> SidebarItem? {
         guard let anchor = items[tabID], anchor.isTab else { return nil }
         let split: SidebarItem
         if let s = splitContaining(tabID) { split = s } else if let s = createSplit(with: [tabID]) { split = s } else { return nil }
@@ -1592,7 +1593,7 @@ final class SidebarStore {
         tab.data = .tab({ var t = TabData(url: url, title: title); t.activeTabBeforeCreationID = tabID; return t }())
         items[tab.id] = tab
         var sp = items[split.id]!
-        sp.children.insert(tab.id, at: after ? idx + 1 : idx)
+        sp.children.insert(tab.id, at: placement.index(anchor: idx, count: sp.children.count))
         items[split.id] = sp
         if select { selectTab(tab.id, window: window) } else { touch() }
         return tab

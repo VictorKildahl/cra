@@ -1,0 +1,26 @@
+# promise: #1112
+# Add Split View (⌃⇧=) adds the new pane at the end of the split whichever pane has focus, as Arc does (1.172.2,
+# docs/arc-reverse-engineering.md: focus on the first of two, the new one at the end). With the left pane focused it
+# went between the two (Discord, 2 Dec 2026, on 0.1.62). The index is CraCore's (NewPanePlacementTests).
+budget rss=900 stalls50=30
+pace 0.5
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=left
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+expect-log GET /page.html\?n=right
+wait 1
+# Focus the left pane, then add a pane.
+cra://action/previousSplitPane
+wait 1
+cra://debug?split=focused
+expect-log split focused: panes=\S+n=left \| \S+n=right selected=\S+n=left 
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=third
+expect-log GET /page.html\?n=third
+wait 1
+cra://debug?split=added
+expect-log split added: panes=\S+n=left \| \S+n=right \| \S+n=third selected=\S+n=third 
+reject-log fault:
