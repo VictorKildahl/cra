@@ -32,6 +32,8 @@ final class ActiveAppearanceProbe: NSVisualEffectView {
     var isActive: Bool? {
         guard Self.available, window != nil, let imp = class_getMethodImplementation(NSVisualEffectView.self, Self.answerSel) else { return nil }
         typealias Answer = @convention(c) (AnyObject, Selector) -> Bool
+        CraWindow.answeringProbe = true
+        defer { CraWindow.answeringProbe = false }
         return unsafeBitCast(imp, to: Answer.self)(self, Self.answerSel)
     }
 

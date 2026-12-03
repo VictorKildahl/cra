@@ -2065,6 +2065,8 @@ search results) or cosmetic ad slots; requests from service workers and extensio
 - [O] Window buttons: Dia's `Window.PlatformWindow` overrides only key/main bookkeeping, `styleMask` (pass-through)
   and `_usesCustomDrawing` (returns NO); no active-appearance override. Cra keeps its buttons coloured while
   inactive by overriding AppKit's private `_hasActiveAppearanceForStandardWindowButton:` (checked on a test window).
+  macOS 26's glass buttons, which Cra gets since it records SDK 27.2 (#876), ignore that hook and ask the window's
+  `_hasActiveAppearanceIgnoringKeyFocus`, so `CraWindow` answers that too, except to `ActiveAppearanceProbe` (#1107).
 
 ## Arc Settings window (Arc 1.172.2 build 90755, 11 and 12 Nov 2026)
 
