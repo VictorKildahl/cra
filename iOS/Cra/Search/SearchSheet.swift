@@ -30,6 +30,12 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
     private let fieldBackground = FieldBackgroundView()
     private let clearButton = UIButton(type: .custom)
     private let incognitoButton = UIButton(type: .custom)
+    /// For `-CraTraceIncognitoToggle`: how far the mask's right edge strayed from its resting place, at most, on any
+    /// frame of the last switch on or off (`watchToggle`): `shift 0` when it held still.
+    private let toggleTrace = UIView()
+    private var toggleWatch: CADisplayLink?
+    private var toggleWatchEnds: CFTimeInterval = 0
+    private var toggleShift: CGFloat = 0
     /// The mask itself: one set of eyes whose lids blink rather than two swapped pictures.
     private let incognitoEyes = IncognitoEyesView()
     /// The word beside the mask, clipped just left of it so it slides out and back cleanly.
@@ -184,6 +190,13 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         incognitoNote.accessibilityIdentifier = "incognito-note"
         incognitoNote.isHidden = true
         addSubview(incognitoNote)
+        if LaunchOptions.value("CraTraceIncognitoToggle") == "YES" {
+            toggleTrace.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+            toggleTrace.isAccessibilityElement = true
+            toggleTrace.accessibilityIdentifier = "incognito-toggle-trace"
+            toggleTrace.accessibilityValue = "shift 0"
+            addSubview(toggleTrace)
+        }
 
         list.delegate = self
         list.showsVerticalScrollIndicator = false
@@ -530,11 +543,39 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
     /// Switches the sheet's incognito look. The look itself changes at once; the mask's lids
     /// and the word are what move, so the sheet is not crossfaded over the toggle.
     func setIncognito(_ on: Bool) {
+        watchToggle()
         incognitoEyes.setClosed(on, animated: true)
         isIncognito = on
-        // The word's place is settled before it starts to move.
-        layoutIfNeeded()
+        // The word's place is settled before it starts to move. Not animated, even inside the sheet's crossfade: the
+        // toggle widens for its word around the mask by its anchor point (`place`), which UIKit does not animate, so
+        // animating its bounds and centre took the mask along, its room to the field's end changing mid-switch.
+        UIView.performWithoutAnimation { layoutIfNeeded() }
         animateIncognitoLabel()
+    }
+
+    /// For `-CraTraceIncognitoToggle`: watches the mask on every frame of the switch and a little past it.
+    private func watchToggle() {
+        guard toggleTrace.superview != nil else { return }
+        toggleShift = 0
+        toggleTrace.accessibilityValue = "watching"
+        toggleWatchEnds = CACurrentMediaTime() + MobileSearchMotion.incognitoCloseFade + 0.3
+        if toggleWatch == nil {
+            toggleWatch = CADisplayLink(target: self, selector: #selector(stepToggleWatch(_:)))
+            toggleWatch?.add(to: .main, forMode: .common)
+        }
+    }
+
+    /// The mask as shown, its right edge against where it rests in the open field (`incognitoToggleFrame`).
+    @objc private func stepToggleWatch(_ link: CADisplayLink) {
+        let rest = MobileSearchSheet.openFieldFrame(width: bounds.width, sideInsets: sideInsets).maxX
+            - MobileSearchSheet.incognitoTrailingInset
+        if let eyes = incognitoEyes.layer.presentation(), let sheet = layer.presentation() {
+            toggleShift = max(toggleShift, abs(eyes.convert(eyes.bounds, to: sheet).maxX - rest))
+        }
+        guard link.timestamp >= toggleWatchEnds else { return }
+        link.invalidate()
+        toggleWatch = nil
+        toggleTrace.accessibilityValue = "shift \(Int(toggleShift.rounded()))"
     }
 
     /// Fades the word out as the new tab drawer closes, with the bar's incognito tint, and leaves
