@@ -1684,7 +1684,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // toastFrame=<label>: whether the toast up in the front window lies inside the window's frame, both on the
             // screen ("inside" or "outside"), then the toast's frame from the window's bottom left and the window's size.
+            // resizeFirst=<w>x<h>: the window takes that size first, and what follows a resize runs in the same turn, before
+            // AppKit's next layout pass (MainWindowController.followResize), as it does when a page's work comes first.
             if let label = dict["toastFrame"] {
+                if let size = dict["resizeFirst"]?.split(separator: "x").compactMap({ Double($0) }), size.count == 2, let w = main.window {
+                    w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - size[1], width: size[0], height: size[1]), display: false)
+                    main.followResize()
+                }
                 guard main.toastIsShown, let w = main.window?.frame else { CraLog.note("toast frame \(label): no toast"); return }
                 let inside = w.contains(main.toastFrame), t = main.toastFrame.offsetBy(dx: -w.minX, dy: -w.minY)
                 CraLog.note("toast frame \(label): \(inside ? "inside" : "outside") the window, the toast at \(Int(t.minX)),\(Int(t.minY)) "

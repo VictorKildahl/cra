@@ -225,6 +225,9 @@ time, on one core.
 - `scripts/test-emoji-label.sh`: a space's emoji label in the dock and the space header, drawn
   clipped to its frame and with the cell's text cut at the baseline, as macOS 27 draws it: `EmojiLabel`
   shows the emoji's whole picture, in the same place (#399).
+- `scripts/test-shiny-toast.sh`: the toast's own layers in a window that is never ordered in: cut by a
+  narrow window, its text (and the words after a key cap) ends in "…" before Stop Loading and the ✕;
+  whole again in a wide one, its text has its full width and is drawn as before.
 - `scripts/test-pip-corners.sh`: the Picture in Picture hover controls in a transparent window like the
   overlay, read back through the window server: shown, the dark layer stays inside the window's 6 pt
   corners at every size class (#463).
