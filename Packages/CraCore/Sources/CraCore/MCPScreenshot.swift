@@ -1,0 +1,380 @@
+import CoreFoundation
+import CoreGraphics
+import Foundation
+
+/// Decisions for `page_screenshot`: argument validation, capture-clip and scale planning, CDP
+/// parameter building, binary header parsing, and response payloads.
+///
+/// Inline viewport captures stay capped at 1280 CSS pixels so vision models can read them quickly
+/// and `page_click`/`page_hover`/`page_scroll` x/y coordinates keep a single predictable scale.
+/// Full-page, element and disk-exported captures use their own pixel ceiling (16,384 px per edge,
+/// 16 MP total) so Chromium's Skia/Metal backing surface cannot OOM on extreme pages, and never
+/// overwrite the tab's viewport coordinate scale.
+public enum MCPScreenshot {
+    public enum Format: String, Equatable, Sendable {
+        case jpeg
+        case png
+
+        public var mimeType: String {
+            switch self {
+            case .jpeg: "image/jpeg"
+            case .png: "image/png"
+            }
+        }
+
+        public var fileExtension: String {
+            switch self {
+            case .jpeg: "jpg"
+            case .png: "png"
+            }
+        }
+    }
+
+    public enum Target: Equatable, Sendable {
+        case viewport
+        case fullPage
+        case ref(String)
+        case selector(String)
+    }
+
+    public struct Options: Equatable, Sendable {
+        public let target: Target
+        public let format: Format
+        public let export: Bool
+
+        public init(target: Target = .viewport, format: Format = .jpeg, export: Bool = false) {
+            self.target = target
+            self.format = format
+            self.export = export
+        }
+
+        /// Only inline viewport screenshots map image pixels back to viewport CSS pixels for
+        /// `page_click`, `page_hover` and `page_scroll`.
+        public var isInlineViewport: Bool { target == .viewport && !export }
+
+        /// True whenever any option beyond the default inline viewport JPEG is requested.
+        public var isExtended: Bool { target != .viewport || format != .jpeg || export }
+    }
+
+    public struct Plan: Equatable, Sendable {
+        public let clipX: Double
+        public let clipY: Double
+        public let clipWidth: Double
+        public let clipHeight: Double
+        public let cdpScale: Double
+        public let imageScale: Double
+        public let expectedWidth: Int
+        public let expectedHeight: Int
+        public let captureBeyondViewport: Bool
+        public let updatesScreenshotScale: Bool
+        public let scaledDown: Bool
+
+        public init(clipX: Double, clipY: Double, clipWidth: Double, clipHeight: Double,
+                    cdpScale: Double, imageScale: Double, expectedWidth: Int, expectedHeight: Int,
+                    captureBeyondViewport: Bool, updatesScreenshotScale: Bool, scaledDown: Bool) {
+            self.clipX = clipX
+            self.clipY = clipY
+            self.clipWidth = clipWidth
+            self.clipHeight = clipHeight
+            self.cdpScale = cdpScale
+            self.imageScale = imageScale
+            self.expectedWidth = expectedWidth
+            self.expectedHeight = expectedHeight
+            self.captureBeyondViewport = captureBeyondViewport
+            self.updatesScreenshotScale = updatesScreenshotScale
+            self.scaledDown = scaledDown
+        }
+    }
+
+    public struct PlanError: Error, Equatable, Sendable {
+        public let message: String
+
+        public init(message: String) {
+            self.message = message
+        }
+    }
+
+    public struct ImageSize: Equatable, Sendable {
+        public let width: Int
+        public let height: Int
+
+        public init(width: Int, height: Int) {
+            self.width = width
+            self.height = height
+        }
+    }
+
+    /// Longest edge of inline screenshots, matching Cra's original viewport cap so inline responses
+    /// stay compact and fast to inspect.
+    public static let inlineMaxEdge: Double = 1280
+    /// Maximum UTF-8 byte length of base64 image data returned inline over MCP stdio.
+    public static let inlineBase64Limit = 750_000
+    /// Maximum edge length (CSS or output pixels) for extended/exported captures, staying within
+    /// Chromium/Metal's 16,384 px texture limit.
+    public static let exportMaxEdge: Double = 16_384
+    /// Maximum pixel count (16 MP) for extended/exported captures so GPU readback cannot OOM.
+    public static let exportMaxPixels: Double = 16_777_216
+    /// Maximum encoded file size (16 MiB) written to disk, matching `page_pdf`.
+    public static let exportByteLimit = 16_777_216
+    /// JPEG encoding quality passed to Chromium's `Page.captureScreenshot`.
+    public static let jpegQuality = 75
+
+    /// Why a `page_screenshot` call's arguments are refused, or nil when they are valid.
+    public static func problem(arguments: [String: Any]) -> String? {
+        var fullPage = false
+        if let value = arguments["fullPage"] {
+            guard let flag = boolFlag(value) else { return "fullPage must be true or false." }
+            fullPage = flag
+        }
+        if let value = arguments["export"], boolFlag(value) == nil {
+            return "export must be true or false."
+        }
+        if let value = arguments["format"] {
+            guard let raw = value as? String, Format(rawValue: raw) != nil else {
+                return "format must be one of jpeg, png."
+            }
+        }
+        let hasRef = arguments["ref"] != nil
+        let hasSelector = arguments["selector"] != nil
+        if hasRef && hasSelector {
+            return "Give one target: ref or selector."
+        }
+        if fullPage && (hasRef || hasSelector) {
+            return "fullPage cannot be combined with ref or selector."
+        }
+        if let value = arguments["ref"] {
+            guard let ref = value as? String else { return "ref must be a string." }
+            if ref.isEmpty || ref.count > 100 { return "ref is not one page_snapshot returned." }
+        }
+        if let value = arguments["selector"] {
+            guard let selector = value as? String else { return "selector must be a string." }
+            if selector.isEmpty || selector.utf8.count > 2048 { return "selector must be 1–2048 bytes." }
+        }
+        return nil
+    }
+
+    /// Parses validated `page_screenshot` arguments into typed options, or nil if invalid.
+    public static func parse(_ arguments: [String: Any]) -> Options? {
+        guard problem(arguments: arguments) == nil else { return nil }
+        let format = (arguments["format"] as? String).flatMap(Format.init(rawValue:)) ?? .jpeg
+        let export = boolFlag(arguments["export"]) ?? false
+        let target: Target
+        if boolFlag(arguments["fullPage"]) == true {
+            target = .fullPage
+        } else if let ref = arguments["ref"] as? String {
+            target = .ref(ref)
+        } else if let selector = arguments["selector"] as? String {
+            target = .selector(selector)
+        } else {
+            target = .viewport
+        }
+        return Options(target: target, format: format, export: export)
+    }
+
+    /// Converts an 8-value CDP quad (`[x1, y1, ..., x4, y4]`) plus scroll offset into a positive
+    /// document-space axis-aligned clip rectangle, clamping negative origin coordinates to `0`.
+    public static func clipRect(quad: [Double], offsetX: Double, offsetY: Double) -> CGRect? {
+        guard quad.count == 8, offsetX.isFinite, offsetY.isFinite, quad.allSatisfy(\.isFinite) else {
+            return nil
+        }
+        let xs = [quad[0], quad[2], quad[4], quad[6]]
+        let ys = [quad[1], quad[3], quad[5], quad[7]]
+        let rawMinX = xs.min()! + offsetX
+        let rawMaxX = xs.max()! + offsetX
+        let rawMinY = ys.min()! + offsetY
+        let rawMaxY = ys.max()! + offsetY
+        let minX = max(0, rawMinX)
+        let minY = max(0, rawMinY)
+        let width = rawMaxX - minX
+        let height = rawMaxY - minY
+        guard minX.isFinite, minY.isFinite, width.isFinite, height.isFinite, width > 0, height > 0 else {
+            return nil
+        }
+        return CGRect(x: minX, y: minY, width: width, height: height)
+    }
+
+    /// Plans clip geometry, CDP scale, and coordinate-scale side effects for a target rectangle.
+    ///
+    /// CDP multiplies `clip.scale` by Chromium's device pixel ratio (`dpr`), so `cdpScale` divides
+    /// the desired output `imageScale` by `safeDPR`. Exported captures prefer native Retina density
+    /// (`safeDPR`) and only scale down when needed to stay inside `exportMaxEdge` and
+    /// `exportMaxPixels`.
+    public static func plan(rect: CGRect, dpr: Double, options: Options) -> Result<Plan, PlanError> {
+        let clipX = Double(rect.origin.x)
+        let clipY = Double(rect.origin.y)
+        let clipWidth = Double(rect.size.width)
+        let clipHeight = Double(rect.size.height)
+        guard clipX.isFinite, clipY.isFinite, clipWidth.isFinite, clipHeight.isFinite,
+              clipWidth > 0, clipHeight > 0 else {
+            return .failure(PlanError(message: "Screenshot area is empty or invalid."))
+        }
+
+        let safeDPR = dpr.isFinite && dpr > 0 ? dpr : 1
+        let maxEdge = max(clipWidth, clipHeight)
+        let area = clipWidth * clipHeight
+
+        if options.target != .viewport || options.export {
+            if maxEdge > exportMaxEdge || !area.isFinite || area > exportMaxPixels {
+                return .failure(PlanError(
+                    message: "Screenshot area exceeds Cra's \(Int(exportMaxEdge)) px edge or 16 MP limit. Capture a smaller element with ref or selector."
+                ))
+            }
+        }
+
+        let captureBeyondViewport = options.target != .viewport
+        let imageScale: Double
+        let updatesScreenshotScale: Bool
+        let scaledDown: Bool
+
+        if options.export {
+            let maxScaleByEdge = exportMaxEdge / maxEdge
+            let maxScaleByArea = sqrt(exportMaxPixels / area)
+            imageScale = min(safeDPR, maxScaleByEdge, maxScaleByArea)
+            updatesScreenshotScale = false
+            scaledDown = imageScale < safeDPR - 0.001
+        } else {
+            imageScale = min(1, inlineMaxEdge / maxEdge)
+            updatesScreenshotScale = options.target == .viewport
+            scaledDown = false
+        }
+
+        let cdpScale = imageScale / safeDPR
+        let expectedWidth = max(1, Int((clipWidth * imageScale).rounded()))
+        let expectedHeight = max(1, Int((clipHeight * imageScale).rounded()))
+
+        return .success(Plan(
+            clipX: clipX,
+            clipY: clipY,
+            clipWidth: clipWidth,
+            clipHeight: clipHeight,
+            cdpScale: cdpScale,
+            imageScale: imageScale,
+            expectedWidth: expectedWidth,
+            expectedHeight: expectedHeight,
+            captureBeyondViewport: captureBeyondViewport,
+            updatesScreenshotScale: updatesScreenshotScale,
+            scaledDown: scaledDown
+        ))
+    }
+
+    /// Builds `Page.captureScreenshot` CDP parameters for a planned capture.
+    /// `quality` is included only for JPEG because Chromium ignores it for PNG.
+    public static func cdpParams(plan: Plan, format: Format) -> [String: Any] {
+        var params: [String: Any] = [
+            "format": format.rawValue,
+            "captureBeyondViewport": plan.captureBeyondViewport,
+            "clip": [
+                "x": plan.clipX,
+                "y": plan.clipY,
+                "width": plan.clipWidth,
+                "height": plan.clipHeight,
+                "scale": plan.cdpScale,
+            ],
+        ]
+        if format == .jpeg {
+            params["quality"] = jpegQuality
+        }
+        return params
+    }
+
+    /// Validates encoded PNG or JPEG header bytes and extracts exact pixel dimensions without
+    /// decoding the full image bitmap.
+    public static func imageSize(of data: Data, format: Format) -> ImageSize? {
+        data.withUnsafeBytes { raw in
+            switch format {
+            case .png:
+                return pngSize(raw)
+            case .jpeg:
+                return jpegSize(raw)
+            }
+        }
+    }
+
+    /// Text metadata paired with an inline screenshot image block.
+    public static func inlineInfo(plan: Plan, options: Options, actualSize: ImageSize? = nil) -> [String: Any] {
+        let width = actualSize?.width ?? plan.expectedWidth
+        let height = actualSize?.height ?? plan.expectedHeight
+        let coordinates: String
+        if options.isInlineViewport {
+            coordinates = plan.imageScale == 1
+                ? "x/y for page_click, page_hover and page_scroll are these image pixels (CSS pixels)."
+                : "x/y for page_click, page_hover and page_scroll are these image pixels; Cra scales them by \(1 / plan.imageScale) to CSS pixels."
+        } else {
+            switch options.target {
+            case .fullPage:
+                coordinates = "Not for x/y input: this is a full-page screenshot. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y."
+            case .ref, .selector:
+                coordinates = "Not for x/y input: this is an element screenshot. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y."
+            case .viewport:
+                coordinates = "Not for x/y input: this screenshot was exported. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y."
+            }
+        }
+        return ["width": width, "height": height, "coordinates": coordinates]
+    }
+
+    /// JSON metadata returned when a screenshot is written to disk with `export=true`.
+    public static func exportInfo(path: String, size: ImageSize, bytes: Int, format: Format, plan: Plan) -> [String: Any] {
+        [
+            "path": path,
+            "width": size.width,
+            "height": size.height,
+            "bytes": bytes,
+            "mimeType": format.mimeType,
+            "scale": (plan.imageScale * 1000).rounded() / 1000,
+        ]
+    }
+
+    private static func boolFlag(_ value: Any?) -> Bool? {
+        guard let value else { return nil }
+        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+        return number.boolValue
+    }
+
+    private static func pngSize(_ bytes: UnsafeRawBufferPointer) -> ImageSize? {
+        // 8-byte PNG signature + 4-byte IHDR length (13) + 4-byte "IHDR" + 4-byte width + 4-byte height.
+        guard bytes.count >= 24 else { return nil }
+        let magic: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+        for i in 0..<8 where bytes[i] != magic[i] { return nil }
+        let ihdrLength = readUInt32BE(bytes, at: 8)
+        guard ihdrLength == 13 else { return nil }
+        guard bytes[12] == 0x49, bytes[13] == 0x48, bytes[14] == 0x44, bytes[15] == 0x52 else { return nil }
+        let width = readUInt32BE(bytes, at: 16)
+        let height = readUInt32BE(bytes, at: 20)
+        guard width > 0, height > 0, width <= 0x7FFF_FFFF, height <= 0x7FFF_FFFF else { return nil }
+        return ImageSize(width: Int(width), height: Int(height))
+    }
+
+    private static func jpegSize(_ bytes: UnsafeRawBufferPointer) -> ImageSize? {
+        guard bytes.count >= 4, bytes[0] == 0xFF, bytes[1] == 0xD8 else { return nil }
+        var index = 2
+        while index < bytes.count {
+            guard bytes[index] == 0xFF else { return nil }
+            while index < bytes.count && bytes[index] == 0xFF { index += 1 }
+            guard index < bytes.count else { return nil }
+            let marker = bytes[index]
+            index += 1
+            if marker == 0x00 { return nil }
+            if marker == 0x01 || (0xD0...0xD8).contains(marker) { continue }
+            if marker == 0xD9 || marker == 0xDA { return nil }
+            guard index + 1 < bytes.count else { return nil }
+            let length = (Int(bytes[index]) << 8) | Int(bytes[index + 1])
+            guard length >= 2, index + length <= bytes.count else { return nil }
+            if marker == 0xC0 || marker == 0xC1 || marker == 0xC2 {
+                guard length >= 7 else { return nil }
+                let height = (Int(bytes[index + 3]) << 8) | Int(bytes[index + 4])
+                let width = (Int(bytes[index + 5]) << 8) | Int(bytes[index + 6])
+                guard width > 0, height > 0 else { return nil }
+                return ImageSize(width: width, height: height)
+            }
+            index += length
+        }
+        return nil
+    }
+
+    private static func readUInt32BE(_ bytes: UnsafeRawBufferPointer, at offset: Int) -> UInt32 {
+        (UInt32(bytes[offset]) << 24)
+            | (UInt32(bytes[offset + 1]) << 16)
+            | (UInt32(bytes[offset + 2]) << 8)
+            | UInt32(bytes[offset + 3])
+    }
+}

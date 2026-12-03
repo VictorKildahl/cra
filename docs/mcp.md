@@ -131,7 +131,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `tab_close` | Close a today tab or this connection's own split pane |
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; with `ref`, only text added since first touching a field |
 | `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `interactive` and `query` narrow it |
-| `page_screenshot` | Viewport JPEG (at most 1280 px) of any tab, hidden ones included, with its size for x/y |
+| `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector`, `format` (`jpeg`/`png`) and `export=true` |
 | `page_navigate`, `page_history`, `page_wait` | Navigate, back/forward/reload, wait for a URL, text or element state |
 | `page_click` | Click a ref, selector or x/y; `button` left/right/middle, `clickCount` 1–3, `modifiers` |
 | `page_hover`, `page_scroll` | Pointer moves and wheel scrolling at a ref, selector or x/y |
@@ -163,9 +163,11 @@ headings, and `query` keeps elements whose name has those words (or whose role i
 Refs work for nodes in open shadow roots and in iframes from the same site as the page.
 
 Anything else (a cross-site iframe, a canvas, a custom widget without a name) is reached by
-position: take `page_screenshot`, then pass `x`/`y` in pixels of that image to `page_click`,
-`page_hover` or `page_scroll`. One image pixel is one CSS pixel unless the viewport is wider
-than 1280; the screenshot's text part says the scale. A click by position reports what was
+position: take an inline viewport `page_screenshot`, then pass `x`/`y` in pixels of that image to
+`page_click`, `page_hover` or `page_scroll`. One image pixel is one CSS pixel unless the viewport
+is wider than 1280; the screenshot's text part says the scale. Full-page (`fullPage=true`),
+element (`ref` or `selector`) and exported (`export=true`) screenshots leave the tab's `x`/`y`
+scale unchanged and aren't for coordinate input. A click by position reports what was
 there (`target`) and the main document's trusted events; events inside a cross-site frame
 can't be seen, so the result says to check with a screenshot.
 
@@ -294,6 +296,11 @@ after a crash they go the next time MCP starts.
 The selection is confirmed by the trusted change event and the files the input held at that moment,
 so a page that clears its input after reading it (GitHub's comment box) still reports success.
 
+`page_screenshot` with `export=true` saves a PNG or JPEG at native display resolution (capped at
+16,384 px on a side, 16,777,216 pixels and 16 MiB) into a new 0600 file in the profile's private
+0700 `mcp-exports` folder — the same folder `page_pdf` writes to — and returns its path,
+dimensions, byte size and scale instead of inline image data.
+
 `page_download` fetches an HTTP(S) URL through a windowless page's session and returns a
 `downloadId` to poll with `download_status`. One at a time per page, at most 64 MiB, 60 seconds
 and eight a page. The site's file name never chooses the path: files go into new 0700 folders
@@ -338,8 +345,8 @@ software already running as you: a program like that can start an allowed agent 
 Cra's files and preferences.
 
 Clients can use MCP 2024-11-05, 2025-03-26, 2025-06-18 or 2025-11-25. Messages are at most
-1 MiB, text results 200,000 UTF-8 bytes. Input calls may run up to 100 seconds, PDFs 120,
-everything else 20. A per-tab lease keeps two calls from interleaving input in one tab; other
+1 MiB, text results 200,000 UTF-8 bytes. Input calls may run up to 100 seconds, PDFs and
+full-page or exported screenshots 120, everything else 20. A per-tab lease keeps two calls from interleaving input in one tab; other
 tabs and `ping` stay responsive. `notifications/cancelled` stops an input call between events.
 
 Not reachable: cross-site iframe content through refs (use x/y), closed shadow roots, Chrome

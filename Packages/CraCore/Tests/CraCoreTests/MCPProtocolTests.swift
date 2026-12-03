@@ -166,4 +166,38 @@ struct MCPProtocolTests {
         let schema = MCPProtocol.tools.first { $0["name"] as? String == "page_drag" }?["inputSchema"] as? [String: Any]
         #expect(schema?["required"] as? [String] == ["tabId"])
     }
+
+    @Test func screenshotArgumentsAndSchema() throws {
+        #expect(MCPProtocol.readTools.contains("page_screenshot"))
+        let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_screenshot" })
+        let annotations = try #require(tool["annotations"] as? [String: Bool])
+        #expect(annotations["readOnlyHint"] == true && annotations["destructiveHint"] == false)
+        let schema = try #require(tool["inputSchema"] as? [String: Any])
+        #expect(schema["required"] as? [String] == ["tabId"])
+        let properties = try #require(schema["properties"] as? [String: [String: Any]])
+        #expect(properties["fullPage"]?["type"] as? String == "boolean")
+        #expect(properties["export"]?["type"] as? String == "boolean")
+        #expect(properties["format"]?["enum"] as? [String] == ["jpeg", "png"])
+        #expect(properties["ref"]?["maxLength"] as? Int == 100)
+        #expect(properties["selector"]?["maxLength"] as? Int == 2048)
+        for key in ["fullPage", "ref", "selector", "format", "export"] {
+            #expect(properties[key]?["description"] as? String != nil)
+        }
+
+        #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id"]))
+        #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": true, "format": "png", "export": true]))
+        #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "ref": "e-1", "format": "png"]))
+        #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "selector": "#hero", "export": true]))
+        #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": false, "selector": "#hero"]))
+
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "ref": "e-1", "selector": "#hero"]) == "Give one target: ref or selector.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": true, "ref": "e-1"]) == "fullPage cannot be combined with ref or selector.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": true, "selector": "#hero"]) == "fullPage cannot be combined with ref or selector.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "ref": ""]) == "ref is not one page_snapshot returned.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "ref": String(repeating: "x", count: 101)]) == "ref is not one page_snapshot returned.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "selector": ""]) == "selector must be 1–2048 bytes.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "format": "webp"]) == "format must be one of jpeg, png.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": 1]) == "fullPage must be true or false.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "export": 1]) == "export must be true or false.")
+    }
 }
