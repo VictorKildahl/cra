@@ -2237,6 +2237,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let label = dict["mcpPillLook"] { CraLog.note("mcp pill look \(label): \(main.agentPillLook)"); return }
             // mcpWatched=on|off: a shown tab counts as watched even while its window is covered.
             if let watched = dict["mcpWatched"] { MainWindowController.agentTabsWatchedUnseen = watched == "on"; return }
+            // agentWorking=<url part>|none: the tab whose address holds it counts as worked in by an agent, as an MCP call that
+            // names it makes it, so its row or its favorite's tile wears the face; none: that agent stops and its faces go.
+            // For scenarios, which have no MCP client.
+            if let part = dict["agentWorking"] { CraLog.note(MCPServer.shared.debugWorking(part)); return }
             // translatePrompts=never:<host>|block:<lang>|reset|state[&profile=<name>][&label=<label>]: Settings ▸
             // Advanced ▸ Reset Translated-site Prompts and the translate choices it forgets, in every profile.
             if let t = dict["translatePrompts"] {
@@ -2593,6 +2597,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
                 let badges = tiles.enumerated().compactMap { i, t in t.peekBadgeReadout.map { "tile\(i + 1) \($0)" } }
                 NSLog("Cra favorite badges %@: %@", label, badges.isEmpty ? "none" : badges.joined(separator: ", "))
+                return
+            }
+            // favoriteAgentFaces=<label>: the favorite tiles wearing an agent's face, in grid order, with the face's frame in
+            // the tile, how far in from its bottom right, whether it keeps clear of the icons, and what a click on it reaches.
+            if let label = dict["favoriteAgentFaces"] {
+                var tiles: [FavoriteTileView] = []
+                func collect(_ v: NSView) {
+                    if let t = v as? FavoriteTileView, !t.isHiddenOrHasHiddenAncestor { tiles.append(t) }
+                    v.subviews.forEach(collect)
+                }
+                main.window?.contentView?.layoutSubtreeIfNeeded()
+                main.window?.contentView.map(collect)
+                tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+                let faces = tiles.enumerated().compactMap { i, t in t.agentFaceReadout.map { "tile\(i + 1) \($0)" } }
+                NSLog("Cra favorite agent faces %@: %@", label, faces.isEmpty ? "none" : faces.joined(separator: ", "))
                 return
             }
             // minimize=1: Window ▸ Minimize Window as ⌘M runs it (performMiniaturize, which AppKit refuses
@@ -3755,6 +3774,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if let t { store.selectTab(t, window: main.windowID) } else { CraLog.note("selectTab: no tab \(v)") }
                 return
             }
+            // closeRow=<tab id, or text in the tab's address>: what a click on the ✕ of that tab's row in the front
+            // window does, whichever tab is open there ("Reopen tabs without switching to them").
+            if let v = dict["closeRow"] {
+                let t = UUID(uuidString: v) ?? store.allTabs().first { $0.tab?.url.contains(v) == true }?.id
+                if let t { main.sidebarActions.archiveTab(t) } else { CraLog.note("closeRow: no tab \(v)") }
+                return
+            }
             // Tab freezing with a short threshold (seconds) from now on, so it can be tried without
             // waiting: the minute's pass would otherwise take the votes back.
             if dict["freezingState"] != nil { for w in mainWindows { w.browsers.logFreezingStates() }; return }
@@ -4321,6 +4347,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // swipePages=<label>: "swipe pages <label>: spacesAndLibrary|libraryOnly|none", what a sideways swipe over the
             // window's sidebar pages (#1003: none with Settings' Swipe between spaces off).
             if let label = dict["swipePages"] { CraLog.note("swipe pages \(label): \(main.debugSwipePages)"); return }
+            // wheelPages=<label>: "wheel pages <label>: <lines>|none", what a mouse's sideways wheel flick pages by over
+            // the window's sidebar (#1003: none with Swipe between spaces off).
+            if let label = dict["wheelPages"] { CraLog.note("wheel pages \(label): \(main.debugWheelPages)"); return }
             if let label = dict["swipeTicks"] { CraLog.note("swipe ticks \(label): \(SidebarSwipeTick.count)"); return }
             // hiddenLibraryReveal=<0…1>: the Library held that far in from a hidden sidebar, and where
             // it, the page and the floating sidebar are; hiddenLibraryReveal=lift lets go.
@@ -4447,6 +4476,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if dict["pageSession"] == "disconnect" {
                 main.currentBrowser?.disconnectDevToolsHost { answer in
                     CraLog.note("Cra page session disconnected: Page.enable on the old host → \(answer)")
+                }
+                return
+            }
+            // linkHandlers=<label>: the sites each profile let open a kind of link, as Settings ▸ Links ▸ Websites… lists
+            // them (#1103): "link handlers <label>: <profile> <host> <scheme> <detail> | …", or "none".
+            // removeLinkHandler=<scheme>: Default's first site for that scheme removed, as that sheet's minus button.
+            if let label = dict["linkHandlers"] {
+                let rows = LinkHandlersView.groups(store: store).flatMap { g in g.sites.map { "\(g.name) \($0.host) \($0.scheme) \($0.detail)" } }
+                CraLog.note("link handlers \(label): \(rows.isEmpty ? "none" : rows.joined(separator: " | "))")
+                return
+            }
+            // linkHandlersSheet=1: Settings ▸ Links with its Websites… sheet up.
+            if dict["linkHandlersSheet"] != nil {
+                showSettingsWindow(on: .links)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NotificationCenter.default.post(name: LinkHandlersView.show, object: nil) }
+                return
+            }
+            if let scheme = dict["removeLinkHandler"] {
+                if let site = LinkHandlersView.groups(store: store).first(where: { $0.profilePath == nil })?.sites.first(where: { $0.scheme == scheme }) {
+                    _ = LinkHandlersView.remove(site, profilePath: nil)
+                } else {
+                    CraLog.note("link handlers: none for \(scheme):")
                 }
                 return
             }

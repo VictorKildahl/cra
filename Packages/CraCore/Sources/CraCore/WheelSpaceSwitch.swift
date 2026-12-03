@@ -63,9 +63,12 @@ public struct WheelSpaceSwitch: Sendable {
     /// (AppKit's `deltaX`, its line equivalent), so its frames add up like a plain wheel's flick. A precise `phased`
     /// event (a gesture or momentum phase: a trackpad or Magic Mouse) is the swipe's, which follows pixels. A phased
     /// event in lines (a Wacom pen's Pan/Scroll button, #1083) pages like a plain wheel, as it did before #746.
+    /// `swipeOff`: Settings' "Swipe between spaces in the sidebar" is off (#1003, not in Arc). Then no wheel pages
+    /// either, sideways, with Shift or smoothed: each is left to the list, and only clicks, the keys and a mouse's
+    /// back and forward buttons switch spaces.
     public static func sidebarLines(precise: Bool, phased: Bool, scrollingDX: CGFloat, scrollingDY: CGFloat,
-                                    lineDX: CGFloat, shift: Bool) -> CGFloat? {
-        guard !(phased && precise) else { return nil }
+                                    lineDX: CGFloat, shift: Bool, swipeOff: Bool = false) -> CGFloat? {
+        guard !swipeOff, !(phased && precise) else { return nil }
         guard precise else { return pagingDelta(dx: scrollingDX, dy: scrollingDY, shift: shift) }
         return abs(scrollingDX) > abs(scrollingDY) ? lineDX : nil
     }

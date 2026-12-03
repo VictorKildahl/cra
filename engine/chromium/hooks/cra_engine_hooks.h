@@ -106,6 +106,11 @@ inline PageWindowActiveHook g_page_window_active = nullptr;
 using ExclusiveAccessNoticeHook = bool (*)(content::WebContents* contents, int type, bool force_update);
 inline ExclusiveAccessNoticeHook g_exclusive_access_notice = nullptr;
 
+// A copy of Cra on a data folder of its own (CRA_DATA_DIR: a scenario's, a second copy for testing) never makes
+// itself the Mac's app for a kind of link a site was let open: that would take mailto: away from the user's real Cra
+// or mail app (patches/cra-link-handlers.patch, GitHub #1103).
+inline bool g_test_copy = false;
+
 // Whether a page is one of Cra's. Its DevTools never dock into Chrome's window: they open in a DevTools window
 // of their own, which Cra's layer takes over (patches/cra-devtools.patch).
 using IsCraPageHook = bool (*)(const content::WebContents* contents);

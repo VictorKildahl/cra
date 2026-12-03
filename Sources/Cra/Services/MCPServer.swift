@@ -794,6 +794,23 @@ final class MCPServer {
         if let session = lastPillSession { stopFromPill(session: session) }
     }
 
+    /// The session of cra://debug?agentWorking, a scenario's agent without a connection.
+    @ObservationIgnored private let debugWorkingSession = UUID()
+
+    /// cra://debug?agentWorking=<url part>|none: the tab whose address holds `part` is worked in, as a call naming it
+    /// makes it (noteActivity), until the linger runs out; `none` stops that agent, as Take Over does.
+    func debugWorking(_ part: String) -> String {
+        guard let app else { return "agent working \(part): no app" }
+        if part == "none" {
+            stopWorking(session: debugWorkingSession)
+            return "agent working none: stopped"
+        }
+        guard let tab = app.store.items.values.first(where: { $0.tab?.url.contains(part) == true }),
+              app.store.mcpTab(tab.id) != nil else { return "agent working \(part): no tab" }
+        noteWorking(tab.id, session: debugWorkingSession)
+        return "agent working \(part): marked"
+    }
+
     // MARK: Tools without a tab
 
     private func notes(_ arguments: [String: Any], owner: UUID, completion: @escaping ([String: Any]) -> Void) {

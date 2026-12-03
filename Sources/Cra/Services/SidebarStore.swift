@@ -23,7 +23,14 @@ final class SidebarStore {
     private(set) var profileFavorites: [ProfileFavorites] = []
     /// Observed item by item (ItemTable): a view re-renders when an item it read changes.
     let items = ItemTable()
-    private(set) var archive: [ArchivedItem] = [] { didSet { archiveChanged = true } }
+    private(set) var archive: [ArchivedItem] = [] {
+        didSet {
+            archiveChanged = true
+            // An entry that leaves the archive (overflow, Remove, Clear, browsing data, auto-archive passes) takes its
+            // "closed while unselected" mark with it (#1133).
+            if !closedWhileUnselected.isEmpty { closedWhileUnselected.formIntersection(archive.lazy.map(\.id)) }
+        }
+    }
     /// archive.json is by far the largest file; it is written only when the archive changed.
     @ObservationIgnored private var archiveChanged = false
     var prefs = WindowPrefs() {
@@ -2516,6 +2523,12 @@ final class SidebarStore {
 
     // MARK: Archive
 
+    /// Archived tabs closed while no window showed them as its selected tab, such as with the ✕ on a row the pointer
+    /// was on: with "Reopen tabs without switching to them" on, ⇧⌘T and ⌘Z bring them back unselected. Recorded only
+    /// while that switch is on, and only for tabs still in the archive (`archive`'s didSet drops the rest). Not saved:
+    /// after a relaunch every tab comes back selected, as in Arc.
+    @ObservationIgnored private(set) var closedWhileUnselected: Set<UUID> = []
+
     func archiveTab(_ id: UUID, reason: ArchiveReason) { archiveTabs([id], reason: reason) }
 
     /// Archives `ids` in order, as archiveTab one by one would, with one save and one change for the
@@ -2558,6 +2571,11 @@ final class SidebarStore {
         if !it.isEmptyTab, !isIncognito(space: sid) {
             archive.insert(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
                                         sourceFolderID: folder, sourceIndex: index), at: 0)
+            if !settings.reopenClosedTabKeepsSelection || selectedIn.contains(where: { w, space in focusedSpaceID(window: w) == space }) {
+                closedWhileUnselected.remove(id)
+            } else {
+                closedWhileUnselected.insert(id)
+            }
             if ArchiveLimit.overflow(archive.count) > 0 { archive.removeLast(ArchiveLimit.overflow(archive.count)) }
         }
         if !selectedIn.isEmpty {
@@ -2615,6 +2633,7 @@ final class SidebarStore {
     func restoreArchived(_ id: UUID, select: Bool = true, inPlace: Bool = false) -> SidebarItem? {
         guard let idx = archive.firstIndex(where: { $0.id == id }) else { return nil }
         let entry = archive.remove(at: idx)
+        closedWhileUnselected.remove(id)
         var it = entry.item
         let sid = entry.sourceSpaceID.flatMap { spaces[$0] != nil ? $0 : nil } ?? focusedSpaceID
         let space = spaces[sid]!
@@ -2793,7 +2812,8 @@ final class SidebarStore {
                 return items[id] != nil && isPinned(id)
             },
             isTabSelected: { id in id == currentSelected },
-            isInCurrentSpace: isInCurrentSpace
+            isInCurrentSpace: isInCurrentSpace,
+            wasClosedUnselected: settings.reopenClosedTabKeepsSelection ? { [closedWhileUnselected] in closedWhileUnselected.contains($0) } : nil
         ) else { return nil }
 
         closedPinnedTabs = decision.remainingPinned
@@ -2810,7 +2830,7 @@ final class SidebarStore {
             }
             selectTab(id, window: w)
         case .archived(let id):
-            restoreArchived(id, inPlace: true)
+            restoreArchived(id, select: decision.selects, inPlace: true)
         case .peek, .favorite:
             break
         }

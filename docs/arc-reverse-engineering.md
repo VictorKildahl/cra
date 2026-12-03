@@ -5964,4 +5964,6 @@ page and pressed with posted Return / ⇧⌘Return / ⌘Return, beacons to a loc
   Preferences before launch (kept by Arc), a mailto link still went to macOS: "“127.0.0.1” wants to open “Cra”"
   (the Mac's mail app here), Open / Always open / Cancel, and the handler page was never asked for. The binary
   holds the permission string "Make %@ your default mail app?" and Chrome's ProtocolHandlerRegistry, so an https
-  site (Gmail) wasn't tried. Cra (#1103): AppLinks.openedSchemes hands mailto: to macOS, as Arc did here.
+  site (Gmail) wasn't tried. Cra (#1103, Victor's call, not Arc): Cra's card asks with or without a click
+  (patches/cra-link-handlers.patch), an allowed site gets the links (bridge LinkHandlerPage), and Settings ▸ Links ▸
+  Websites… lists them (LinkHandlerSites).

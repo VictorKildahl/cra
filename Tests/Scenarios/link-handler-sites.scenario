@@ -1,0 +1,69 @@
+# promise: #1103
+# A site a profile let open a kind of link gets those links (navigator.registerProtocolHandler: Gmail for email links).
+# Before #1103 Cra asked only when the page asked from a click (Gmail asks as it loads, and Chrome then puts the
+# question behind an address bar icon Cra never shows), and an allowed site never got a link: Chrome decides a link is
+# another app's before it swaps in the site's page, and Cra's hook handed it to macOS there. Now Cra's card asks either
+# way (patches/cra-link-handlers.patch), and the bridge sends the link to the site's page in the tab that took it: a
+# link in the page, a new tab's first load (target=_blank) and a link from another app. Settings ▸ Links ▸ Websites…
+# lists the sites and removes one (linkHandlers, removeLinkHandler). news: stands in for mailto: (AppLinks.openedSchemes
+# both), so the Mac's mail app is never touched. Not in Arc (offline Arc 1.175, 3 Dec 2026: no card, mail to macOS).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+home
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=mail
+expect-log GET /page\.html\?n=mail HTTP
+wait 2
+cra://debug?linkHandlers=start
+expect-log link handlers start: none$
+
+# Asked as the page loads, without a click (Gmail's way): Cra's card. Not Now turns it down, listed as such.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"navigator.registerProtocolHandler('news', location.origin+'/page.html?handled=%s'),'asked'"}
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to open a kind of link, like email or calendar links$
+cra://debug?permissionCard=Not%20Now
+expect-log permission card: popover: .*calendar links\? .*pressed Not Now
+wait 1
+cra://debug?linkHandlers=declined
+expect-log link handlers declined: .+ 127\.0\.0\.1 news Asked to open newsgroup links, turned down$
+# Removed from Settings, it may ask again; Allow makes it the site for those links.
+cra://debug?removeLinkHandler=news
+expect-log link handlers: removed 127\.0\.0\.1 for news: \(turned down\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"navigator.registerProtocolHandler('news', location.origin+'/page.html?handled=%s'),'asked again'"}
+expect-log "value":"asked again"
+cra://debug?permissionCard=Allow
+expect-log permission card: popover: .*calendar links\? .*pressed Allow
+wait 1
+cra://debug?linkHandlers=allowed
+expect-log link handlers allowed: .+ 127\.0\.0\.1 news Opens newsgroup links$
+
+# A link in the page: the site's page, in this tab.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='news:sametab'","userGesture":true}
+expect-log news: goes to 127\.0\.0\.1, the site that handles it
+expect-log GET /page\.html\?handled=news%3Asametab
+# A target=_blank link: a new tab below its page (#1106), on the site's page.
+cra://open?url=${PAGE}?n=mail2
+expect-log GET /page\.html\?n=mail2 HTTP
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='news:blank',a.target='_blank',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))","userGesture":true}
+expect-log GET /page\.html\?handled=news%3Ablank
+wait 1
+cra://debug?todayOrder=blank
+expect-log today order blank: .*n=mail2 \| \S+handled=news%3Ablank
+# A link from another app (Cra as the Mac's app for it): the site's page too.
+cra://debug?externalURL=news:from-another-app
+expect-log GET /page\.html\?handled=news%3Afrom-another-app
+
+# Removed, the site gets no more links: they go to the Mac's app again. A test copy never made itself that app
+# (cra::g_test_copy): no app opens news: here, as before the run.
+cra://debug?removeLinkHandler=news
+expect-log link handlers: removed 127\.0\.0\.1 for news:$
+cra://debug?linkHandlers=end
+expect-log link handlers end: none$
+cra://open?url=${PAGE}?n=mail3
+expect-log GET /page\.html\?n=mail3 HTTP
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='news:after'","userGesture":true}
+expect-log page 127\.0\.0\.1 wants news:, no app opens it
+reject-log GET /page\.html\?handled=news%3Aafter
+reject-log fault:

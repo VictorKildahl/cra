@@ -190,4 +190,27 @@ struct WheelSpaceSwitchTests {
         #expect(wheel.step(dx: lines(precise: false, phased: true, dx: -3) ?? 0, inverted: false, at: 1) == 1,
                 "one pen drag of three lines switches a space")
     }
+
+    /// Settings ▸ Advanced ▸ "Swipe between spaces in the sidebar" off stopped a trackpad's or Magic Mouse's swipe
+    /// (0.1.61), but a mouse's sideways wheel, Shift + wheel and a smoothing tool's sideways events still paged
+    /// spaces: the wheel path never read the switch (#1003, reported again on 0.1.62). Off, no wheel pages; every
+    /// one of them is left to the list, as over a sidebar with one space.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1003"))
+    func swipeBetweenSpacesOffStopsTheWheel() {
+        func lines(precise: Bool = false, phased: Bool = false, dx: CGFloat, dy: CGFloat = 0, lineDX: CGFloat = 0,
+                   shift: Bool = false, swipeOff: Bool) -> CGFloat? {
+            WheelSpaceSwitch.sidebarLines(precise: precise, phased: phased, scrollingDX: dx, scrollingDY: dy,
+                                          lineDX: lineDX, shift: shift, swipeOff: swipeOff)
+        }
+        // On: as before.
+        #expect(lines(dx: -3, swipeOff: false) == -3, "a sideways wheel pages")
+        #expect(lines(dx: 0, dy: -2, shift: true, swipeOff: false) == -2, "Shift + wheel pages")
+        #expect(lines(precise: true, dx: -4, lineDX: -0.4, swipeOff: false) == -0.4, "a smoothed sideways wheel pages")
+        #expect(lines(phased: true, dx: -3, swipeOff: false) == -3, "a pen's sideways drag pages")
+        // Off: none of them.
+        #expect(lines(dx: -3, swipeOff: true) == nil, "a sideways wheel scrolls the list")
+        #expect(lines(dx: 0, dy: -2, shift: true, swipeOff: true) == nil, "Shift + wheel scrolls the list")
+        #expect(lines(precise: true, dx: -4, lineDX: -0.4, swipeOff: true) == nil, "a smoothed sideways wheel")
+        #expect(lines(phased: true, dx: -3, swipeOff: true) == nil, "a pen's sideways drag")
+    }
 }
