@@ -168,6 +168,60 @@ public enum MCPAgentPresence {
     /// How long new words wait when the pill's words have shown for `shownFor` seconds.
     public static func pillWait(shownFor: TimeInterval) -> TimeInterval { max(0, pillHold - max(0, shownFor)) }
 
+    /// The pill's words and the hold between them (`pillHold`): what the pill says, and the latest
+    /// newer words, waiting for those to have shown long enough. `now` is the app's media clock;
+    /// the app's timer shows what `due` returns.
+    public struct PillWords: Sendable, Equatable {
+        /// The words on the pill, empty while it isn't up.
+        public private(set) var text = ""
+        /// Words that show when the hold is over.
+        public private(set) var waiting: String?
+        private var shownAt: TimeInterval = 0
+
+        public init() {}
+
+        /// The pill comes up with `words`.
+        public init(_ words: String, at now: TimeInterval) {
+            text = words
+            shownAt = now
+        }
+
+        /// A step the pill shows says `words`: nil when the pill says them already, else the
+        /// seconds until they show, 0 when they are `text` from now on. Words that waited before
+        /// never show.
+        public mutating func step(_ words: String, at now: TimeInterval) -> TimeInterval? {
+            waiting = nil
+            guard words != text else { return nil }
+            let wait = MCPAgentPresence.pillWait(shownFor: now - shownAt)
+            if wait == 0 { show(words, at: now) } else { waiting = words }
+            return wait
+        }
+
+        /// The hold is over: the waiting words, `text` from now on, or nil when none wait.
+        public mutating func due(at now: TimeInterval) -> String? {
+            guard let words = waiting else { return nil }
+            waiting = nil
+            show(words, at: now)
+            return words
+        }
+
+        /// Another tab came to the front with its own step (PillTabs.follow): its words show at
+        /// once, true when they change the pill. Words that waited for the hold never show, also
+        /// when the new step says what the pill says: they were a step in the tab the user left,
+        /// and an agent that clicks on one site in two tabs says the same in both.
+        public mutating func follow(_ words: String, at now: TimeInterval) -> Bool {
+            waiting = nil
+            guard words != text else { return false }
+            show(words, at: now)
+            return true
+        }
+
+        private mutating func show(_ words: String, at now: TimeInterval) {
+            text = words
+            shownAt = now
+        }
+    }
+
     /// The longest quoted page text in the toast (a ref's accessible name is the page's own words).
     public static let targetLimit = 32
 

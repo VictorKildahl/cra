@@ -85,6 +85,34 @@ struct MCPAgentPresenceTests {
         #expect(MCPAgentPresence.pillWait(shownFor: 0.3) == MCPAgentPresence.pillHold - 0.3)
         #expect(MCPAgentPresence.pillWait(shownFor: 5) == 0)
         #expect(MCPAgentPresence.pillWait(shownFor: -1) == MCPAgentPresence.pillHold)
+        // Words that come within the hold wait, only the latest, and show when it is over.
+        var words = MCPAgentPresence.PillWords("Claude Code is clicking on example.com", at: 10)
+        #expect(words.step("Claude Code is clicking on example.com", at: 10.1) == nil)
+        #expect(words.step("Claude Code is typing on example.com", at: 10.2)! > 0)
+        #expect(words.step("Claude Code is pressing Enter", at: 10.3)! > 0)
+        #expect(words.text == "Claude Code is clicking on example.com")
+        #expect(words.due(at: 10.7) == "Claude Code is pressing Enter")
+        #expect(words.due(at: 10.8) == nil)
+        // After the hold, at once.
+        #expect(words.step("Claude Code is scrolling example.com", at: 12) == 0)
+        #expect(words.text == "Claude Code is scrolling example.com" && words.waiting == nil)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    func wordsWaitingForTheHoldNeverComeOverTheTabTheUserGoesTo() {
+        // The agent clicks in the tab in front and in another tab on the same site: the same words. Then it points in
+        // the tab in front within the hold, and the user goes to the other tab before those words show.
+        var words = MCPAgentPresence.PillWords("Claude Code is clicking on example.com", at: 10)
+        #expect(words.step("Claude Code is moving the pointer on example.com", at: 10.2)! > 0)
+        #expect(words.follow("Claude Code is clicking on example.com", at: 10.4) == false)
+        // The pointer move was in the tab the user left: it never comes over this one.
+        #expect(words.waiting == nil)
+        #expect(words.due(at: 10.7) == nil)
+        #expect(words.text == "Claude Code is clicking on example.com")
+        // Other words show at once, without the hold, and what waited goes too.
+        #expect(words.step("Claude Code is typing on example.com", at: 10.5)! > 0)
+        #expect(words.follow("Claude Code is pressing Enter", at: 10.6) == true)
+        #expect(words.text == "Claude Code is pressing Enter" && words.due(at: 11.4) == nil)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/862"))

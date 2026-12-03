@@ -55,7 +55,9 @@ final class AgentPill {
     private let capLabels = [CATextLayer(), CATextLayer()]
     private let closeButton = CALayer()
     private let closeGlyph = CAShapeLayer()
-    private(set) var text = ""
+    /// The words on the pill and the newer ones waiting for the hold (MCPAgentPresence.PillWords).
+    private var words = MCPAgentPresence.PillWords()
+    var text: String { words.text }
     private(set) var look: MCPAgentPresence.PillLook = .full
     /// The user clicked the face: the whole pill until it goes, or until the user goes to another tab (follow).
     private var opened = false
@@ -64,9 +66,7 @@ final class AgentPill {
     private var close: (() -> Void)?
     private var page: (() -> NSRect?)?
     private var hide: DispatchWorkItem?
-    /// When the shown words came in, and newer words waiting for them to have shown long enough
-    /// (MCPAgentPresence.pillHold); only the latest waits.
-    private var shownAt: CFTimeInterval = 0
+    /// The end of the hold, when words wait in `words`.
     private var waiting: DispatchWorkItem?
     private var resize: NSObjectProtocol?
     private var pointerInside = false
@@ -210,8 +210,7 @@ final class AgentPill {
                                  userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.low.rawValue])
             waiting?.cancel()
             waiting = nil
-            shownAt = CACurrentMediaTime()
-            self.text = text
+            words = .init(text, at: CACurrentMediaTime())
             view.setAccessibilityLabel(text)
             CraLog.note("mcp pill shows: \(text)")
         } else {
@@ -220,12 +219,11 @@ final class AgentPill {
                 look = wanted
                 morph(text: text, available: frame.width, scale: scale)
             }
-            guard text != self.text else {
+            guard let wait = words.step(text, at: CACurrentMediaTime()) else {
                 waiting?.cancel()
                 waiting = nil
                 return finishShow(in: window)
             }
-            let wait = MCPAgentPresence.pillWait(shownFor: CACurrentMediaTime() - shownAt)
             waiting?.cancel()
             waiting = nil
             if wait == 0 {
@@ -233,7 +231,8 @@ final class AgentPill {
             } else {
                 let work = DispatchWorkItem { [weak self] in
                     MainActor.assumeIsolated {
-                        guard let self, self.isShown, self.pill.opacity > 0, let window = self.panel.parent, let frame = self.page?() else { return }
+                        guard let self, self.isShown, self.pill.opacity > 0, let window = self.panel.parent, let frame = self.page?(),
+                              let text = self.words.due(at: CACurrentMediaTime()) else { return }
                         self.waiting = nil
                         self.swap(to: text, sizes: Self.widths(text: text, available: frame.width), scale: window.backingScaleFactor)
                     }
@@ -344,8 +343,6 @@ final class AgentPill {
     private func swap(to text: String, sizes: (pill: CGFloat, text: CGFloat), scale: CGFloat) {
         change(to: text, sizes: sizes, scale: scale)
         CraLog.note("mcp pill shows: \(text)")
-        shownAt = CACurrentMediaTime()
-        self.text = text
         view.setAccessibilityLabel(text)
     }
 
@@ -457,9 +454,11 @@ final class AgentPill {
         if let step {
             takeOver = step.takeOver
             close = step.close
-            if step.text != text {
-                waiting?.cancel()
-                waiting = nil
+            // Words still waiting for the hold were a step in the tab the user left: they go, also when this step
+            // says what the pill says (MCPAgentPresence.PillWords.follow).
+            waiting?.cancel()
+            waiting = nil
+            if words.follow(step.text, at: CACurrentMediaTime()) {
                 swap(to: step.text, sizes: Self.widths(text: step.text, available: frame.width), scale: window.backingScaleFactor)
             }
         }
@@ -605,7 +604,7 @@ final class AgentPill {
         if let resize { NotificationCenter.default.removeObserver(resize) }
         resize = nil
         face.stopBlinking()
-        text = ""
+        words = .init()
         guard isShown else { return }
         onGone?(false)
         view.hitRect = .zero
