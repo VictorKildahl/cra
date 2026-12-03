@@ -87,6 +87,23 @@ enum AgentsArt {
         }
     }
 
+    /// Approve local agents without asking: an agent card already checked off without a prompt.
+    static var approvesAgents: some View {
+        ArtCanvas(tint: .lavender) {
+            ArtCard(width: 52, height: 38, corner: 4.5) {
+                HStack(spacing: 5) {
+                    ArtAgentFace(size: 14, rim: nil)
+                    ArtLines(count: 2, width: 20, height: 2, spacing: 3.5)
+                }
+                .padding(.horizontal, 6)
+            }
+            .at(18, 9)
+            ArtSymbol(name: "checkmark.circle.fill", size: 12, color: ArtTint.lavender.ink, weight: .bold)
+                .padding(2).background(Circle().fill(Color.white)).artLift(1)
+                .at(60, 31)
+        }
+    }
+
     /// Keep an agent on screen for: the pill staying at the bottom of the page, a timer beside it.
     static var linger: some View {
         ArtCanvas(tint: .sky) {

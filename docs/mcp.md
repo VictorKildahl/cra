@@ -45,7 +45,11 @@ The first time an agent connects, Cra asks: **Let "Claude Code" use Cra?** with 
 in. Until you answer, its calls are refused with a message to wait. Cra remembers the answer per
 agent (its name and the code-signing team of the program that started it, so an update doesn't
 ask again) in `mcp.json` in the data folder. Settings ▸ Agents lists the agents you answered;
-**Forget** asks again next time and closes the agent's open connections.
+**Forget** asks again next time and closes the agent's open connections. If you run unsigned local
+tools or version-managed runtimes whose executable path changes on update, you can turn on
+**Settings ▸ Agents ▸ Approve local agents without asking** (`approvesAgents` in `mcp.json`, off
+by default) so new local agents connect without a confirmation prompt; agents you explicitly
+refused stay blocked until you click **Forget**.
 
 While an agent acts in a page, a dark pill at the bottom of the window it works in shows the
 agent's face and what it does ("Claude Code is clicking “Sign in”"; each new step slides in), with

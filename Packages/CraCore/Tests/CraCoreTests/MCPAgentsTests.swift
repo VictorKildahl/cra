@@ -52,4 +52,34 @@ struct MCPAgentsTests {
         let odd = MCPSettings.decode(Data(#"{"allowsHistory":true,"lingerSeconds":"soon"}"#.utf8))
         #expect(odd.allowsHistory && odd.linger == .standard)
     }
+
+    @Test func approvesAgentsRoundTripsAndDefaultsOffInOlderMCPJSON() throws {
+        #expect(!MCPSettings().approvesAgents)
+        let older = Data(#"{"agents":[],"allowsHistory":true,"allowsScripts":false}"#.utf8)
+        let loaded = MCPSettings.decode(older)
+        #expect(loaded.allowsHistory && !loaded.allowsScripts && !loaded.approvesAgents)
+        let enabled = MCPSettings(allowsScripts: true, approvesAgents: true)
+        #expect(MCPSettings.decode(enabled.encoded()) == enabled)
+        let object = try #require(try JSONSerialization.jsonObject(with: enabled.encoded()) as? [String: Any])
+        #expect(object["approvesAgents"] as? Bool == true)
+    }
+
+    @Test func autoApproveAllowsUnknownAgentsButRespectsExplicitRefusal() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let allowedID = MCPAgents.identity(clientName: "claude-code", signer: "team:TEAM1")
+        let refusedID = MCPAgents.identity(clientName: "untrusted-cli", signer: "path:/usr/local/bin/untrusted")
+        let unknownID = MCPAgents.identity(clientName: "python-cli", signer: "path:/opt/python/3.15/bin/python3")
+        let agents = [
+            MCPAgent(id: allowedID, name: "Claude Code", via: "", allowed: true, decided: now),
+            MCPAgent(id: refusedID, name: "untrusted-cli", via: "", allowed: false, decided: now),
+        ]
+        #expect(MCPAgents.access(for: allowedID, in: agents, approvesAgents: false) == .allow)
+        #expect(MCPAgents.access(for: refusedID, in: agents, approvesAgents: false) == .deny)
+        #expect(MCPAgents.access(for: unknownID, in: agents, approvesAgents: false) == .ask)
+        #expect(MCPAgents.access(for: allowedID, in: agents, approvesAgents: true) == .allow)
+        #expect(MCPAgents.access(for: refusedID, in: agents, approvesAgents: true) == .deny)
+        #expect(MCPAgents.access(for: unknownID, in: agents, approvesAgents: true) == .allow)
+        let afterForget = agents.filter { $0.id != refusedID }
+        #expect(MCPAgents.access(for: refusedID, in: afterForget, approvesAgents: true) == .allow)
+    }
 }

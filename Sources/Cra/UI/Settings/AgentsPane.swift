@@ -48,7 +48,7 @@ struct AgentsPane: View {
                     // The server's own words when it couldn't listen, as the switch row used to show them.
                     Text(server.status).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text(on ? (allowed.isEmpty ? "Pick your agent below, then ask it to do something in Cra." : "Last tool: \(server.lastTool.isEmpty ? "none yet" : server.lastTool)")
+                    Text(on ? ((allowed.isEmpty && !server.approvesAgents) ? "Pick your agent below, then ask it to do something in Cra." : "Last tool: \(server.lastTool.isEmpty ? "none yet" : server.lastTool)")
                             : "Pick your agent below and Cra turns this on.")
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                 }
@@ -77,7 +77,7 @@ struct AgentsPane: View {
             .strokeBorder(on ? Color.green.opacity(0.35) : Color.settingsHairline, lineWidth: 1))
     }
 
-    /// JavaScript, history and how long an agent stays on screen, each with its picture. They wait for the switch.
+    /// JavaScript, history, auto-approval and how long an agent stays on screen, each with its picture. They wait for the switch.
     @ViewBuilder private var access: some View {
         let on = server.enabled
         SettingsFeatureCard {
@@ -91,6 +91,12 @@ struct AgentsPane: View {
                               detail: "Agents can search the pages you visited, not only the tabs that are open.",
                               isOn: Binding(get: { server.allowsHistory }, set: { server.allowsHistory = $0 }), enabled: on) {
                 AgentsArt.history
+            }
+            SettingsCardDivider()
+            SettingsSwitchRow("Approve local agents without asking",
+                              detail: "New local agents and unsigned tools can use Cra right away without a prompt. Agents you refused stay blocked until forgotten.",
+                              isOn: Binding(get: { server.approvesAgents }, set: { server.approvesAgents = $0 }), enabled: on) {
+                AgentsArt.approvesAgents
             }
             SettingsCardDivider()
             // Discussion #862: agents think for seconds between steps.

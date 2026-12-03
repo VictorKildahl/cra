@@ -16,6 +16,10 @@ public struct MCPAgent: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
+public enum MCPAgentAccess: Equatable, Sendable {
+    case allow, deny, ask
+}
+
 public enum MCPAgents {
     /// The same agent keeps one identity across its updates: a signed launcher by team, so a
     /// new Claude Code version isn't a new agent; an unsigned one by its path.
@@ -26,6 +30,16 @@ public enum MCPAgents {
     /// The user's earlier answer for this identity: true allowed, false refused, nil not asked yet.
     public static func decision(for id: String, in agents: [MCPAgent]) -> Bool? {
         agents.first { $0.id == id }?.allowed
+    }
+
+    /// How `MCPServer` handles a connection: remembered answers always win, including an explicit
+    /// refusal; unknown agents are allowed without a prompt only when `approvesAgents` is on.
+    public static func access(for id: String, in agents: [MCPAgent], approvesAgents: Bool = false) -> MCPAgentAccess {
+        switch decision(for: id, in: agents) {
+        case true?: .allow
+        case false?: .deny
+        case nil: approvesAgents ? .allow : .ask
+        }
     }
 
     /// `agents` with this answer replacing any earlier one for the same identity.
@@ -52,16 +66,22 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     public var allowsScripts = false
     /// history_search on (Settings ▸ Agents ▸ Let agents read your history).
     public var allowsHistory = false
+    /// Approve local agents without a confirmation prompt (Settings ▸ Agents ▸ Approve local agents without asking).
+    public var approvesAgents = false
     public var agents: [MCPAgent] = []
     /// How long the agent stays on screen after its last step (Settings ▸ Agents).
     public var linger: MCPAgentPresence.Linger = .standard
 
-    public init(allowsScripts: Bool = false, allowsHistory: Bool = false, agents: [MCPAgent] = [],
-                linger: MCPAgentPresence.Linger = .standard) {
-        self.allowsScripts = allowsScripts; self.allowsHistory = allowsHistory; self.agents = agents; self.linger = linger
+    public init(allowsScripts: Bool = false, allowsHistory: Bool = false, approvesAgents: Bool = false,
+                agents: [MCPAgent] = [], linger: MCPAgentPresence.Linger = .standard) {
+        self.allowsScripts = allowsScripts
+        self.allowsHistory = allowsHistory
+        self.approvesAgents = approvesAgents
+        self.agents = agents
+        self.linger = linger
     }
 
-    private enum CodingKeys: String, CodingKey { case allowsScripts, allowsHistory, agents, lingerSeconds }
+    private enum CodingKeys: String, CodingKey { case allowsScripts, allowsHistory, approvesAgents, agents, lingerSeconds }
 
     /// The tools the user's answers leave off.
     public var disabledTools: Set<String> {
@@ -75,6 +95,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         allowsScripts = try c.decodeIfPresent(Bool.self, forKey: .allowsScripts) ?? false
         allowsHistory = try c.decodeIfPresent(Bool.self, forKey: .allowsHistory) ?? false
+        approvesAgents = try c.decodeIfPresent(Bool.self, forKey: .approvesAgents) ?? false
         agents = try c.decodeIfPresent([MCPAgent].self, forKey: .agents) ?? []
         // A file from before the setting, or a number that isn't one of the choices: the standard.
         linger = MCPAgentPresence.Linger(saved: try? c.decodeIfPresent(Int.self, forKey: .lingerSeconds))
@@ -84,6 +105,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(allowsScripts, forKey: .allowsScripts)
         try c.encode(allowsHistory, forKey: .allowsHistory)
+        try c.encode(approvesAgents, forKey: .approvesAgents)
         try c.encode(agents, forKey: .agents)
         try c.encode(linger.rawValue, forKey: .lingerSeconds)
     }
