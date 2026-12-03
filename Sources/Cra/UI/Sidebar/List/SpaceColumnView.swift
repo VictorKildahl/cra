@@ -1839,20 +1839,11 @@ enum FavoriteTileMetrics {
     /// half point dropped, so 15 pt under the top of a 47 pt tile. Cra drew 20 pt, which looked heavy.
     static let favicon: CGFloat = 16
     /// The cut between a split's cells (AppTrayItemMaskShape.lineWidth).
-    static let cut: CGFloat = 2
+    static let cut: CGFloat = FavoriteTileCells.cut
 
-    /// Cell frames along the tile, whole points, the last cell taking what rounding leaves.
+    /// Cell frames along the tile, whole points, the last cell taking what rounding leaves (FavoriteTileCells).
     static func cellFrames(in bounds: CGRect, count n: Int, vertical: Bool) -> [CGRect] {
-        guard n > 1 else { return [bounds] }
-        let length = vertical ? bounds.height : bounds.width
-        let each = (length - CGFloat(n - 1) * cut) / CGFloat(n)
-        var start: CGFloat = 0
-        return (0..<n).map { i in
-            let end = i == n - 1 ? length : (start + each).rounded()
-            defer { start = end + cut }
-            return vertical ? CGRect(x: 0, y: start, width: bounds.width, height: end - start)
-                            : CGRect(x: start, y: 0, width: end - start, height: bounds.height)
-        }
+        FavoriteTileCells.frames(in: bounds, count: n, vertical: vertical)
     }
 }
 
@@ -2100,7 +2091,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
         badgeRoom.isHidden = peekBadge == nil
         unreadDot.frame = CGRect(x: bounds.width - 5 - 6, y: 5, width: 6, height: 6)
-        agentFace?.frame = MCPAgentPresence.tileFaceFrame(tile: bounds.size)
+        // Clear of every pane's icon on a split favorite (MCPAgentPresence.tileFaceFrame).
+        agentFace?.frame = MCPAgentPresence.tileFaceFrame(tile: bounds.size, icons: favicons.map(\.frame))
         countdown.frame = CGRect(x: 4, y: 3, width: bounds.width - 9, height: 12)
         focusRing?.frame = bounds
         CATransaction.commit()

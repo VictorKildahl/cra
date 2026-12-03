@@ -1,6 +1,7 @@
 # An agent at work in a favorite's tab puts its face on the favorite's tile, as it puts it on a pinned or Today tab's
 # row: 11 pt, 4 pt in from the tile's bottom right corner, clear of the site's icon and of the marks at the top right
-# (MCPAgentPresence.tileFaceFrame). A split favorite wears it for an agent in any pane. The face stays while the
+# (MCPAgentPresence.tileFaceFrame). A split favorite wears it for an agent in any pane, clear of every pane's icon:
+# on a short tile, between them. The face stays while the
 # pointer is on the tile, a click on it is the tile's click, and it goes when the agent stops. The agent is marked
 # through cra://debug?agentWorking, the state an MCP call that names a tab sets.
 budget rss=900 stalls50=40
@@ -62,6 +63,24 @@ expect-log agent working n=right: marked$
 wait 0.5
 cra://debug?favoriteAgentFaces=split
 expect-log Cra favorite agent faces split: tile2 frame=\d+,\d+,11x11 inset=4,4 clear=1 hit=tile$
+
+# Four favorites to a row and a lower Tab height (32 pt): the split's tile is 36 pt tall, its right pane's icon reaches
+# the corner, so the face goes between the two icons, over the cut, clear of both. In the corner it covered that icon.
+cra://open?url=${PAGE}?n=third
+wait 1
+cra://action/favoriteTab
+wait 0.5
+cra://open?url=${PAGE}?n=fourth
+wait 1
+cra://action/favoriteTab
+wait 0.5
+cra://debug?tabHeight=32
+wait 1
+cra://debug?agentWorking=n=right
+wait 0.5
+cra://debug?favoritesGrid=short
+cra://debug?favoriteAgentFaces=short
+expect-log Cra favorite agent faces short: tile2 frame=\d+,\d+,11x11 inset=([5-9]|\d\d+),4 clear=1 hit=tile$
 
 # The agent stops, as Take Over stops it: the face goes.
 cra://debug?agentWorking=none

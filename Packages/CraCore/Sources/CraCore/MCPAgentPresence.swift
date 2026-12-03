@@ -33,14 +33,37 @@ public enum MCPAgentPresence {
     public static let tileFaceSide: CGFloat = 11
     public static let tileFaceInset: CGFloat = 4
 
-    /// Where the face sits on a tile of `size` (y down, as the tile lays out): 4 pt in from its bottom right
-    /// corner, away from the marks at the top right (the unread dot, Live Calendar's countdown, a Peek's badge).
-    /// On every tile of Arc's grid it stays a point clear of the icon and inside the open tile's rim. "Fit more
-    /// in a narrow sidebar" makes tiles as small as 32 pt, where it covers the icon's corner, as a Peek's badge
-    /// does there.
-    public static func tileFaceFrame(tile size: CGSize) -> CGRect {
-        CGRect(x: size.width - tileFaceInset - tileFaceSide, y: size.height - tileFaceInset - tileFaceSide,
-               width: tileFaceSide, height: tileFaceSide)
+    /// The smallest the face gets on a split tile with no room for it beside its icons.
+    public static let tileFaceMinimum: CGFloat = 8
+
+    /// Where the face sits on a tile of `size` (y down, as the tile lays out), a point clear of the tile's `icons`
+    /// (FavoriteTileCells.iconFrames: one, or one per pane of a split favorite):
+    /// - 4 pt in from its bottom right corner, away from the marks at the top right (the unread dot, Live Calendar's
+    ///   countdown, a Peek's badge). On every one-icon tile of Arc's grid it stays clear of the icon and inside the
+    ///   open tile's rim.
+    /// - A split's right pane's icon can reach that corner on a tile shorter than 47 pt (a lower Tab height). Then
+    ///   between two icons side by side, over the cut, nearest the corner first;
+    /// - else smaller in the corner, down to `tileFaceMinimum`;
+    /// - else in the corner as it is, over the icon's corner, as a Peek's badge sits on the small tiles of "Fit more
+    ///   in a narrow sidebar" (32 pt), where the one-icon tile also has no room. Two panes side by side reach that only
+    ///   on tiles under 56 pt wide (four to a row) at a lower Tab height.
+    public static func tileFaceFrame(tile size: CGSize, icons: [CGRect] = []) -> CGRect {
+        func corner(_ side: CGFloat) -> CGRect {
+            CGRect(x: size.width - tileFaceInset - side, y: size.height - tileFaceInset - side, width: side, height: side)
+        }
+        func clear(_ face: CGRect) -> Bool { icons.allSatisfy { !face.intersects($0.insetBy(dx: -1, dy: -1)) } }
+        let full = corner(tileFaceSide)
+        if clear(full) { return full }
+        let row = icons.sorted { $0.minX < $1.minX }
+        for (a, b) in zip(row, row.dropFirst()).reversed() {
+            let face = CGRect(x: ((a.maxX + b.minX - tileFaceSide) / 2).rounded(.down), y: full.minY,
+                              width: tileFaceSide, height: tileFaceSide)
+            if clear(face) { return face }
+        }
+        for side in stride(from: tileFaceSide - 1, through: tileFaceMinimum, by: -1) where clear(corner(side)) {
+            return corner(side)
+        }
+        return full
     }
 
     /// How the pill looks while an agent acts (discussion #579). In the tab the user is looking at,

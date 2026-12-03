@@ -235,6 +235,42 @@ struct MCPAgentPresenceTests {
         #expect(!MCPAgentPresence.tileShowsFace(panes: [left, right], working: [gmail]))
     }
 
+    /// A split favorite is one tile with an icon per pane (FavoriteTileCells). On a tile shorter than 47 pt the right
+    /// pane's icon reaches the corner: the face goes between the icons, or smaller, and only covers an icon's corner on
+    /// the narrowest tiles, where nothing 8 pt fits beside them (as a Peek's badge does on "Fit more" tiles).
+    @Test func aSplitTilesFaceKeepsClearOfEveryPanesIcon() {
+        func face(_ w: CGFloat, _ h: CGFloat, _ n: Int, vertical: Bool = false) -> (CGRect, [CGRect]) {
+            let icons = FavoriteTileCells.iconFrames(tile: CGSize(width: w, height: h), count: n, vertical: vertical)
+            return (MCPAgentPresence.tileFaceFrame(tile: CGSize(width: w, height: h), icons: icons), icons)
+        }
+        func clear(_ f: CGRect, _ icons: [CGRect]) -> Bool { icons.allSatisfy { !f.intersects($0.insetBy(dx: -1, dy: -1)) } }
+        // The case from the review: 70 x 36, two panes side by side. The right icon is at 45...61 x 10...26, the
+        // corner's face would be at 55...66 x 21...32; it goes over the cut, between the icons.
+        #expect(FavoriteTileCells.frames(in: CGRect(x: 0, y: 0, width: 70, height: 36), count: 2, vertical: false)
+            == [CGRect(x: 0, y: 0, width: 34, height: 36), CGRect(x: 36, y: 0, width: 34, height: 36)])
+        let (between, icons) = face(70, 36, 2)
+        #expect(between == CGRect(x: 29, y: 21, width: 11, height: 11) && clear(between, icons))
+        // A 47 pt tall tile keeps the corner.
+        #expect(face(70, 47, 2).0 == CGRect(x: 55, y: 32, width: 11, height: 11))
+        // Every tile of Arc's grid: one icon or panes one above the other, the corner, clear; panes side by side,
+        // clear on every tile from 56 pt wide; on narrower ones (four to a row), where nothing fits, the corner.
+        for sidebar in stride(from: SidebarWidth.minimum, through: 480, by: 2) {
+            for count in 1...12 {
+                for height in stride(from: TabSize.heightRange.lowerBound, through: TabSize.heightRange.upperBound, by: 1) {
+                    let tile = FavoritesLayout(count: count, width: CGFloat(sidebar) - 16, size: TabSize(height: height)).frame(at: 0).size
+                    for panes in 1...3 {
+                        let (f, icons) = face(tile.width, tile.height, panes, vertical: true)
+                        #expect(clear(f, icons) && f.width == MCPAgentPresence.tileFaceSide, "\(panes) stacked on \(tile)")
+                    }
+                    let (f, icons) = face(tile.width, tile.height, 2)
+                    #expect(clear(f, icons) || tile.width < 56, "2 side by side on \(tile)")
+                    #expect(clear(f, icons) || f == MCPAgentPresence.tileFaceFrame(tile: tile), "falls back to the corner on \(tile)")
+                    #expect(f.width >= MCPAgentPresence.tileFaceMinimum)
+                }
+            }
+        }
+    }
+
     @Test func theTilesFaceSitsInItsBottomRightCornerClearOfTheIconAndTheMarks() {
         // Arc's 47 pt tile: 11 pt, 4 pt in from the right and the bottom, a point clear of the 16 pt icon at 15...31.
         #expect(MCPAgentPresence.tileFaceFrame(tile: CGSize(width: 47, height: 47)) == CGRect(x: 32, y: 32, width: 11, height: 11))
