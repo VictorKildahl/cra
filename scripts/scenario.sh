@@ -111,6 +111,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 ROOT="$PWD"
+# shellcheck source=scenario-files.sh
+source "$ROOT/scripts/scenario-files.sh"
 APP="${CRA_APP:-$ROOT/build/Cra.app}"
 FIXTURES="$ROOT/Tests/Fixtures"
 EXTENSION_ID="$(cat "$FIXTURES/Extension/ID")"
@@ -204,15 +206,7 @@ if [ "${1:-}" = "snapshots" ]; then
   # A failure runs once more: sidebar-parity's dark tiles drew a pixel apart once in about ten runs (22 Nov 2026),
   # where a real change (a fixture's new icons) fails every time. One that passed only the second time is listed.
   failed=() passed=() flaky=()
-  one() { CRA_TEST_SCREEN="$SCREEN" CRA_SNAPSHOTS=strict CRA_BUDGETS=report "$0" "$1" > "build/scenarios/$1.out" 2>&1; }
-  while IFS= read -r -d '' f; do
-    n="$(basename "$f" .scenario)"
-    if one "$n"; then passed+=("$n")
-    else
-      cp "build/scenarios/$n.out" "build/scenarios/$n.first.out"
-      if one "$n"; then passed+=("$n"); flaky+=("$n"); else failed+=("$n"); fi
-    fi
-  done < <(grep --null -l '^snapshot ' Tests/Scenarios/*.scenario)
+  CRA_TEST_SCREEN="$SCREEN" CRA_SNAPSHOTS=strict CRA_BUDGETS=report run_snapshots Tests/Scenarios build/scenarios "$0"
   APP_FOR_REPORT="${CRA_APP:-$ROOT/build/Cra.app}"
   {
     echo "snapshots on $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_FOR_REPORT/Contents/Info.plist" 2>/dev/null || echo '?')" \
@@ -785,13 +779,7 @@ count_faults
 
 # Crash reports written for any of this run's processes (ReportCrash needs a moment).
 sleep 3
-while IFS= read -r -d '' f; do
-  for p in "${PIDS[@]}"; do
-    if grep -Eq "\"(pid|parentPid)\" *: *${p}[^0-9]" "$f"; then
-      problem "crash report $(basename "$f")"; cp "$f" "$OUT/"; break
-    fi
-  done
-done < <(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -newer "$STARTED" -print0 2>/dev/null)
+collect_crash_reports "$HOME/Library/Logs/DiagnosticReports" "$STARTED" "$OUT" "${PIDS[@]}"
 
 result="passed"; [ ${#PROBLEMS[@]} -eq 0 ] || result="FAILED"
 echo "$NAME: $result"
