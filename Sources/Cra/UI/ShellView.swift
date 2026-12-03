@@ -156,6 +156,9 @@ final class ShellView: NSView {
     var sidebarVisible = true { didSet { needsLayout = true } }
     var floatingSidebar = false { didSet { needsLayout = true } }
     var contentFullscreen = false { didSet { needsLayout = true } }
+    /// The tab whose page is in full screen: in a split it takes the whole content area and the other panes are out of
+    /// sight until it leaves (SplitPaneLayout.fullscreenPane, #1111).
+    var contentFullscreenTabID: UUID? { didSet { if oldValue != contentFullscreenTabID { needsLayout = true } } }
     /// Settings ▸ "Pages fill the window edge to edge" (GitHub #24): no margin, square cards.
     var edgeToEdge = false { didSet { needsLayout = true } }
     /// Settings ▸ Tabs ▸ "Rounded corners" (Ideas #582): edge to edge, the cards keep their round.
@@ -683,6 +686,7 @@ final class ShellView: NSView {
         }
         var layout = SplitPaneLayout(panes: panes, orientation: orientation, containerSize: paneArea(in: bounds).size)
         layout.backingScaleFactor = window?.backingScaleFactor ?? 2
+        layout.fullscreenPane = contentFullscreen ? contentFullscreenTabID : nil
         return layout.compute()
     }
 
@@ -1252,6 +1256,9 @@ final class ShellView: NSView {
             if !animatingPanes, let f = layout.frames[c.tabID] {
                 if animated { c.animator().frame = f } else if c.frame != f { c.frame = f }
             }
+            // Out of sight while another pane's page is in full screen (#1111).
+            let hidden = layout.hidden.contains(c.tabID)
+            if c.isHidden != hidden { c.isHidden = hidden }
             c.layoutSubtreeIfNeeded()
         }
         layoutDropRegion(layout, animated: animated)

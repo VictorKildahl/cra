@@ -75,4 +75,29 @@ struct SplitPaneLayoutTests {
         let f = SplitPaneLayout.expanding(a, in: ids)
         #expect(lengths(ids, factors: f, width: 700).allSatisfy { abs($0 - 167.5) <= 0.5 })
     }
+
+    /// A page in a split that goes full screen (a video's full-screen button) takes the whole content area, as Chrome and
+    /// Arc show only the page that asked; the other panes are kept out of sight with their frames and factors as they
+    /// were, so the split comes back unchanged on exit (#1111: every pane stayed side by side in full screen).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1111"))
+    func aPaneInFullScreenTakesTheWholeArea() {
+        let ids = [UUID(), UUID(), UUID()]
+        let size = CGSize(width: 1512, height: 982)
+        for orientation in [SplitOrientation.horizontal, .vertical] {
+            var layout = SplitPaneLayout(panes: ids.map { .init(id: $0, factor: 1 / 3) }, orientation: orientation, containerSize: size)
+            let split = layout.compute()
+            layout.fullscreenPane = ids[1]
+            let full = layout.compute()
+            #expect(full.frames[ids[1]] == CGRect(origin: .zero, size: size), "the page in full screen fills the area")
+            #expect(full.hidden == [ids[0], ids[2]], "the other panes are out of sight")
+            #expect(full.gaps.isEmpty, "no dividers")
+            #expect(full.frames[ids[0]] == split.frames[ids[0]] && full.frames[ids[2]] == split.frames[ids[2]],
+                    "the others keep their places for the way back")
+            #expect(full.factors == split.factors, "the split's factors are untouched")
+            layout.fullscreenPane = nil
+            #expect(layout.compute() == split, "out of full screen, the split as it was")
+            layout.fullscreenPane = UUID()
+            #expect(layout.compute() == split, "a page in full screen that isn't a pane changes nothing")
+        }
+    }
 }

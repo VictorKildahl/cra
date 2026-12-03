@@ -3585,6 +3585,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("pane lengths \(label): \(lengths.joined(separator: " | ")) factors=\(factors.joined(separator: ",")) focused=\(focused) \(horizontal ? "horizontal" : "vertical")")
                 return
             }
+            // paneCards=<label>: each pane card in pane order, its size and whether it shows: "pane cards <label>:
+            // 1200x748 shown | 595x748 hidden" (a page in full screen hides the other panes, #1111).
+            if let label = dict["paneCards"] {
+                let cards = main.shell.paneCards.map { "\(Int($0.frame.width))x\(Int($0.frame.height)) \($0.isHidden ? "hidden" : "shown")" }
+                CraLog.note("pane cards \(label): \(cards.joined(separator: " | "))")
+                return
+            }
             // popups=<label>[&run=open|openAll|allow|block]: the front tab's blocked pop-ups, its
             // toolbar button and URL-field line, the menu's rows, Chrome's site setting and the
             // Today tab count; run= picks a menu row first (#357).

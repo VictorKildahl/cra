@@ -1,0 +1,37 @@
+# promise: #1111
+# In a split, a page that goes full screen (a video's full-screen button) shows alone, as in Chrome and Arc: its card
+# takes the whole window and the other panes are out of sight. On the way out the split comes back as it was. Every
+# pane stayed side by side in full screen (Discord, 2 Dec 2026, on 0.1.62). The layout is CraCore's
+# (SplitPaneLayoutTests.aPaneInFullScreenTakesTheWholeArea).
+requires screen
+# Cra has to come to the front to have a key window; a page only takes focus in a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=left
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${ORIGIN}/features.html?n=video
+expect-log GET /features.html\?n=video
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?paneCards=split
+expect-log pane cards split: (\d+)x(\d+) shown \| \1x\2 shown$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered"
+wait 3
+cra://debug?windowState=video
+expect-log window state video: main0 fullscreen=1
+cra://debug?paneCards=full
+expect-log pane cards full: \d+x\d+ hidden \| \d{4}x\d{3,4} shown$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'left')","awaitPromise":true,"userGesture":true}
+expect-log "value":"left"
+wait 3
+cra://debug?windowState=back
+expect-log window state back: main0 fullscreen=0
+cra://debug?paneCards=back
+expect-log pane cards back: (\d+)x(\d+) shown \| \1x\2 shown$
+reject-log fault:

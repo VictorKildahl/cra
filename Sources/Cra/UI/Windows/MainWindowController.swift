@@ -62,7 +62,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Whether the sidebar and the shell lay out for full screen, from AppKit's calls and the window's style mask.
     private var fullscreenLayout = WindowFullscreenLayout()
     /// The tab whose page (a video) is in element fullscreen.
-    private var contentFullscreenTab: UUID?
+    private var contentFullscreenTab: UUID? { didSet { shell?.contentFullscreenTabID = contentFullscreenTab } }
     /// Esc in a page's full screen while the page holds the keyboard (Arc: "[⎋] again to exit fullscreen").
     private var keyboardLockEscape = KeyboardLockEscape()
     /// A page's notice that came while the window was still going full screen: shown once it is there.
