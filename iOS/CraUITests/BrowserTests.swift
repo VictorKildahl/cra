@@ -3349,6 +3349,66 @@ final class LandscapeTests: BrowserTestCase {
 }
 
 final class FavoriteOrderTests: BrowserTestCase {
+    /// A pinned site under the empty search field swiped left shows a red Remove, as iOS lists do; tapping it unpins
+    /// the site, which leaves the list and the saved favorites.
+    func testAFavoriteSwipedLeftCanBeUnpinned() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        let file = data.appendingPathComponent("favorites.json")
+        let sites = (1...3).map { ["url": "https://fav\($0).invalid/", "title": "Fav \($0)"] }
+        try JSONSerialization.data(withJSONObject: ["sites": sites]).write(to: file)
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("First"), "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        XCTAssertTrue(row(0).staticTexts["Fav 1"].waitForExistence(timeout: 5))
+        let delete = app.buttons["favorite-delete"]
+        XCTAssertFalse(delete.exists, "no Remove before the swipe")
+        row(0).swipeLeft()
+        XCTAssertTrue(delete.waitForExistence(timeout: 3) && delete.isHittable, "swiped left, the row shows Remove")
+        XCTAssertEqual(delete.label, "Remove")
+        XCTAssertTrue(app.staticTexts["Fav 1"].exists, "still listed until Remove is tapped")
+        delete.tap()
+        XCTAssertTrue(row(0).staticTexts["Fav 2"].waitForExistence(timeout: 3), "the next favorite moves up")
+        XCTAssertFalse(app.staticTexts["Fav 1"].exists, "unpinned")
+        XCTAssertFalse(delete.exists)
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertFalse(saved.contains("fav1.invalid"), "gone from the saved favorites")
+        XCTAssertTrue(saved.contains("fav2.invalid"))
+        // Closed and opened again, the drawer still leaves it out.
+        app.otherElements["search-dismiss"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["bar-search"].waitForExistence(timeout: 5))
+        sleep(1)
+        app.buttons["bar-search"].tap()
+        XCTAssertTrue(row(0).staticTexts["Fav 2"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Fav 1"].exists)
+    }
+
+    /// Every pinned site shows under the empty search field, not only the four in view: the list scrolls to the
+    /// rest, past the row views the sheet starts with too.
+    func testEveryFavoriteShowsUnderTheEmptyField() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        let sites = (1...12).map { ["url": "https://fav\($0).invalid/", "title": "Fav \($0)"] }
+        try JSONSerialization.data(withJSONObject: ["sites": sites]).write(to: data.appendingPathComponent("favorites.json"))
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("First"), "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        XCTAssertTrue(row(0).staticTexts["Fav 1"].waitForExistence(timeout: 5))
+        let list = app.scrollViews["suggestion-list"]
+        // Rows out of view aren't in the tree: scrolling brings up the fifth, then the twelfth.
+        XCTAssertFalse(app.staticTexts["Fav 5"].exists)
+        list.swipeUp()
+        XCTAssertTrue(app.staticTexts["Fav 5"].waitForExistence(timeout: 3), "the fifth favorite is listed")
+        for _ in 0..<4 where !(app.staticTexts["Fav 12"].exists && app.staticTexts["Fav 12"].isHittable) { list.swipeUp() }
+        XCTAssertTrue(app.staticTexts["Fav 12"].exists && app.staticTexts["Fav 12"].isHittable, "and the twelfth")
+    }
+
     /// A favorite under the empty search field can be held and dragged to another place, and
     /// keeps it.
     func testAFavoriteCanBeDraggedToAnotherPlace() {

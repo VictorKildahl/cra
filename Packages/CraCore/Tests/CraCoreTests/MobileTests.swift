@@ -1967,11 +1967,12 @@ struct MobileFavoritesTests {
         #expect(favorites.sites[0].title == "example.org")
     }
 
-    @Test func fourShowUnderTheFieldInTheirOrder() throws {
+    /// Every favorite shows under the field, more than the four in view too, in their order.
+    @Test func everyFavoriteShowsUnderTheFieldInItsOrder() throws {
         var favorites = MobileFavorites()
-        for name in ["a", "b", "c", "d", "e"] { favorites.toggle(url: "https://\(name).example", title: name) }
+        for name in ["a", "b", "c", "d", "e", "f"] { favorites.toggle(url: "https://\(name).example", title: name) }
         favorites.move(from: 4, to: 0)
-        #expect(favorites.shown().map(\.title) == ["e", "a", "b", "c"])
+        #expect(favorites.shown().map(\.title) == ["e", "a", "b", "c", "d", "f"])
         let saved = try JSONEncoder().encode(favorites)
         #expect(try JSONDecoder().decode(MobileFavorites.self, from: saved) == favorites)
         #expect(try JSONDecoder().decode(MobileFavorites.self, from: Data("{}".utf8)).sites.isEmpty)

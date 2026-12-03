@@ -1565,6 +1565,10 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         favorites.move(from: source, to: destination)
     }
 
+    func searchSheet(_ sheet: SearchSheet, didUnpinFavorite site: MobileFavorites.Site) {
+        if favorites.value.contains(site.url) { favorites.toggle(url: site.url, title: site.title) }
+    }
+
     func searchSheetDidAskForVoice(_ sheet: SearchSheet) {
         let incognito = incognitoSearch
         setSearching(false)
