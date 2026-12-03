@@ -2181,10 +2181,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             if let history = dict["mcpHistory"] { MCPServer.shared.allowsHistory = history == "on"; return }
+            // mcpPageGlow=on|off: Settings ▸ Agents ▸ Glow on the page an agent controls.
+            if let glow = dict["mcpPageGlow"] { MCPServer.shared.pageGlow = glow == "on"; return }
+            // mcpGlow=<label>: the front window's glow, "mcp glow <label>: shown fits=1" over the agent's page, or "none".
+            if let label = dict["mcpGlow"] { CraLog.note("mcp glow \(label): \(main.agentGlowState)"); return }
             // mcpStop=1: the latest pill's Stop (that agent disconnects, MCP stays on).
             if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return }
             // mcpPill=open|close|takeover: a click on the pill's face (opens the whole pill), on its ×, or ⌘.
             if let part = dict["mcpPill"] { main.pressAgentPill(part); return }
+            // mcpStep=<tool>&tab=<id, or text in its address>: a step of a test agent in that tab, noted as an MCP call is
+            // (the pill, the face on its row), with no agent connected.
+            if let tool = dict["mcpStep"], let v = dict["tab"] {
+                guard let t = UUID(uuidString: v) ?? store.allTabs().first(where: { $0.tab?.url.contains(v) == true })?.id else {
+                    CraLog.note("mcpStep: no tab \(v)"); return
+                }
+                MCPServer.shared.debugStep(tool: tool, tab: t); return
+            }
             // mcpWatched=on|off: a shown tab counts as watched even while its window is covered.
             if let watched = dict["mcpWatched"] { MainWindowController.agentTabsWatchedUnseen = watched == "on"; return }
             // translatePrompts=never:<host>|block:<lang>|reset|state[&profile=<name>][&label=<label>]: Settings ▸

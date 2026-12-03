@@ -52,4 +52,19 @@ struct MCPAgentsTests {
         let odd = MCPSettings.decode(Data(#"{"allowsHistory":true,"lingerSeconds":"soon"}"#.utf8))
         #expect(odd.allowsHistory && odd.linger == .standard)
     }
+
+    @Test func theGlowSwitchIsOffUntilTurnedOnAndKeptInMCPJSON() throws {
+        // A new profile, and mcp.json from before the switch: off, so Cra is as it was.
+        #expect(!MCPSettings().pageGlow)
+        #expect(!MCPSettings.decode(nil).pageGlow)
+        let older = MCPSettings.decode(Data(#"{"agents":[],"allowsHistory":true,"lingerSeconds":30}"#.utf8))
+        #expect(!older.pageGlow && older.allowsHistory && older.linger == .thirty)
+        // Turned on, it stays on; a value that isn't true or false is off and doesn't lose the rest.
+        let on = MCPSettings(allowsHistory: true, linger: .minute, pageGlow: true)
+        #expect(MCPSettings.decode(on.encoded()) == on)
+        let object = try #require(try JSONSerialization.jsonObject(with: on.encoded()) as? [String: Any])
+        #expect(object["pageGlow"] as? Bool == true)
+        let odd = MCPSettings.decode(Data(#"{"allowsHistory":true,"pageGlow":"yes"}"#.utf8))
+        #expect(!odd.pageGlow && odd.allowsHistory)
+    }
 }

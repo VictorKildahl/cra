@@ -81,6 +81,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .agents, section: "What agents may do", title: "Let agents run JavaScript in pages", detail: "A script can read anything a page holds, including passwords Cra fills in.", marked: true),
         SettingsEntry(tab: .agents, section: "What agents may do", title: "Let agents read your history", detail: "Agents can search the pages you visited, not only the tabs that are open.", marked: true),
         SettingsEntry(tab: .agents, section: "What agents may do", title: "Keep an agent on screen for", detail: "How long the agent’s pill, cursor and face stay after its last step, so they don’t come and go while it thinks.", marked: true),
+        SettingsEntry(tab: .agents, section: "What agents may do", title: "Glow on the page an agent controls", detail: "The page an agent works in glows softly at its edges while the agent works.", marked: true),
         SettingsEntry(tab: .agents, section: "", title: "Agents that asked", detail: "", marked: true),
         SettingsEntry(tab: .agents, section: "Agents that asked", title: "How agents use Cra", detail: "", marked: false),
         SettingsEntry(tab: .agents, section: "", title: "Copy MCP Configuration", detail: "", marked: false),

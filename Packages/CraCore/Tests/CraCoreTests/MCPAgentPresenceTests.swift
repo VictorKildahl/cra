@@ -155,6 +155,45 @@ struct MCPAgentPresenceTests {
         #expect(MCPAgentPresence.wheel(dx: 0, dy: 600, watched: true).steps == 15)
     }
 
+    @Test func thePageGlowsOnlyWithItsSwitchOverTheAgentsTabWhileThePillIsUp() {
+        typealias Glow = MCPAgentPresence.PageGlow
+        // The switch on, the pill up, the agent's tab in front: the page glows.
+        #expect(Glow.shows(enabled: true, pillUp: true, tabWatched: true))
+        // The switch off, which it is until the user turns it on: Cra as it was, the pill alone.
+        #expect(!Glow.shows(enabled: false, pillUp: true, tabWatched: true))
+        // Another tab in front: no glow over a page the agent doesn't touch; the pill's face says where it is.
+        #expect(!Glow.shows(enabled: true, pillUp: true, tabWatched: false))
+        // The pill gone (after the agent's last step, with its ×, or at Take Over): the glow goes with it.
+        #expect(!Glow.shows(enabled: true, pillUp: false, tabWatched: true))
+        #expect(!Glow.shows(enabled: true, pillUp: false, tabWatched: false))
+        #expect(!Glow.shows(enabled: false, pillUp: false, tabWatched: false))
+    }
+
+    @Test func thePageGlowBrightensAtAStepUnlessMotionIsReduced() {
+        typealias Glow = MCPAgentPresence.PageGlow
+        let moving = Glow.strength(reduceMotion: false)
+        // A step brightens it a little and it settles back: brighter, yet never past full strength.
+        #expect(moving.rest > 0 && moving.rest < moving.step && moving.step <= 1)
+        #expect(moving.step - moving.rest < 0.5)
+        // Reduce Motion: one strength throughout, no brightening at the steps.
+        let still = Glow.strength(reduceMotion: true)
+        #expect(still.rest == still.step && still.rest > 0 && still.rest <= 1)
+        // Take Over hands the page back at once; the pill's own going fades it out.
+        #expect(Glow.fadeOut(tookOver: true) == 0)
+        #expect(Glow.fadeOut(tookOver: false) > 0 && Glow.fadeOut(tookOver: false) < 1)
+        // A step's rise is quick and its settle slower, and both are over well within the agent's usual
+        // pause between steps.
+        #expect(Glow.rise < Glow.settle && Glow.rise + Glow.settle < 1.5)
+        // Strongest at the page's edge, gone at its depth: about 24 pt in, never over the page's middle.
+        #expect(Glow.falloff.first?.inset == 0 && Glow.falloff.last?.inset == Glow.depth && Glow.falloff.last?.alpha == 0)
+        #expect(zip(Glow.falloff, Glow.falloff.dropFirst()).allSatisfy { $0.inset < $1.inset && $0.alpha > $1.alpha })
+        #expect(Glow.depth == 24)
+        // Dia's gradient: four colours, each a valid sRGB colour.
+        #expect(Glow.colours.count == 4)
+        #expect(Glow.colours.allSatisfy { [$0.red, $0.green, $0.blue].allSatisfy { (0...1).contains($0) } })
+    }
+
+
     @Test func eyesLookWhereTheFaceGoes() {
         let right = MCPAgentPresence.gaze(dx: 50, dy: 0, reach: 2)
         #expect(right.dx == 2 && right.dy == 0)

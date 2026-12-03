@@ -801,6 +801,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // another tab comes to the front and comes back with its tab.
         sidePanel.followSelectedTab()
         shell.layoutContentChildren()
+        // The glow on the page an agent controls: only while the agent's tab is in front, in or out at once.
+        if agentGlowTab != nil { updateAgentGlow(step: false) }
         // After browsers.show: the bar finds on the page now in front (showFindBar does). Typing stays with the page.
         if findReturns { showFindBar(focus: false) }
         syncPeeks(onScreen: panes)
@@ -1905,7 +1907,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // The command bar ⌘T opened from a Peek stays above the Peek (#379).
         let bar: [NSWindow] = commandBar.isOpen && commandPanel.parent === window ? [commandPanel] : []
         let wanted = panels.compactMap { $0 } + peeks.flatMap(\.peekWindows) + (floatingSidebar?.attachedPanels ?? [])
-            + AgentCursor.panels(over: window) + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
+            + AgentGlow.panels(over: window) + AgentCursor.panels(over: window) + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
         // Already the last children, in order, and showing: re-adding each one rebuilt the
         // window's ordering group, a window server round trip, on every tab switch.
         let children = window.childWindows ?? []
@@ -6235,20 +6237,57 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// An MCP agent's pill at the bottom of the page (AgentPill): its face, what it does, Take Over (⌘.).
-    private lazy var agentPill = AgentPill()
+    private lazy var agentPill: AgentPill = {
+        let pill = AgentPill()
+        pill.onGone = { [weak self] tookOver in
+            self?.agentGlow?.hide(why: tookOver ? "at once on Take Over" : "the pill went", tookOver: tookOver)
+        }
+        return pill
+    }()
 
     /// ⌘. (Stop Loading) while an agent's pill is up here, or while an agent whose pill was closed
     /// with its × still acts here, stops the agent instead of the page.
     func takeOverFromAgent() -> Bool { agentPill.takeOverIfUp() || MCPServer.shared.takeOverClosedPill(in: windowID) }
 
     /// `tabWatched`: the agent acts in a tab the user is looking at (the whole pill), else only its face.
-    func showAgentPill(_ text: String, tabWatched: Bool, lingers: TimeInterval, takeOver: @escaping () -> Void, close: @escaping () -> Void) {
+    func showAgentPill(_ text: String, tab: UUID?, tabWatched: Bool, lingers: TimeInterval, takeOver: @escaping () -> Void,
+                       close: @escaping () -> Void) {
         guard let window else { return }
         agentPill.show(text, tabWatched: tabWatched, lingers: lingers, page: { [weak self] in
             guard let self else { return nil }
             return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
         }, in: window, takeOver: takeOver, close: close)
+        agentGlowTab = tab
+        updateAgentGlow(step: true)
     }
+
+    /// The soft glow at the edges of the page an agent controls (Settings ▸ Agents, off by default), made the first
+    /// time it shows, so with its switch off nothing is added to the window.
+    private var agentGlow: AgentGlow?
+    /// The tab the pill's agent acted in last (showAgentPill's `tab`), whose page the glow marks.
+    private var agentGlowTab: UUID?
+
+    /// The glow over the agent's tab when MCPAgentPresence.PageGlow says so: in with the pill, brighter at a step,
+    /// out when the pill goes or another tab comes to the front, and back when the agent's tab does.
+    private func updateAgentGlow(step: Bool) {
+        guard let window, let tab = agentGlowTab else { return }
+        guard agentGlowShows(on: tab) else {
+            agentGlow?.hide(why: MCPServer.shared.pageGlow ? "the agent's tab is not in front" : "its switch is off", tookOver: false)
+            return
+        }
+        let glow = agentGlow ?? AgentGlow()
+        agentGlow = glow
+        glow.show(pageFrame: { [weak self] in self?.browsers.runtime(for: tab)?.pageScreenFrame }, radius: shell.paneCornerRadius,
+                  step: step, stillShows: { [weak self] in self?.agentGlowShows(on: tab) ?? false }, in: window)
+        raiseOverlayPanels()
+    }
+
+    private func agentGlowShows(on tab: UUID) -> Bool {
+        MCPAgentPresence.PageGlow.shows(enabled: MCPServer.shared.pageGlow, pillUp: agentPill.isUp, tabWatched: agentTabIsWatched(tab))
+    }
+
+    /// Tests (cra://debug?mcpGlow=<label>): the glow on screen, "shown fits=1" over the agent's page, or "none".
+    var agentGlowState: String { agentGlow?.state ?? "none" }
 
     /// Tests (cra://debug?mcpPill=open|close|takeover): a click on the pill's face, on its ×, or ⌘.
     func pressAgentPill(_ part: String) {

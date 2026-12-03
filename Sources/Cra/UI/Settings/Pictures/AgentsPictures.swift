@@ -102,6 +102,26 @@ enum AgentsArt {
                 .at(64, 30)
         }
     }
+
+    /// Glow on the page an agent controls: the page with the agent's pill, glowing from its edges in Dia's gradient.
+    static var glow: some View {
+        let dia = MCPAgentPresence.PageGlow.colours.map { Color(.sRGB, red: $0.red, green: $0.green, blue: $0.blue) }
+        return ArtCanvas(tint: .lavender) {
+            ArtWindow(tint: .lavender, width: 74, height: 48, rows: 4, selected: 1) {
+                ZStack(alignment: .topLeading) {
+                    ArtLines(count: 4, width: 34, height: 1.8, spacing: 2.3).at(4, 5)
+                    ArtAgentPill(width: 38, height: 7).at(9, 34)
+                    Rectangle()
+                        .strokeBorder(AngularGradient(colors: dia + [dia[0]], center: .center, angle: .degrees(MCPAgentPresence.PageGlow.startAngle - 90)),
+                                      lineWidth: 4)
+                        .blur(radius: 2)
+                        .opacity(0.75)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .at(7, 4)
+        }
+    }
 }
 
 // MARK: - Big pictures for the top of the pane

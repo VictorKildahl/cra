@@ -32,6 +32,12 @@ final class MCPServer {
         get { settings.linger }
         set { settings.linger = newValue }
     }
+    /// The page an agent controls glows softly from its edges while its pill is up (Settings ▸ Agents, off by
+    /// default; AgentGlow).
+    var pageGlow: Bool {
+        get { settings.pageGlow }
+        set { settings.pageGlow = newValue }
+    }
     /// For this run only (launch arguments of isolated test copies): agents allowed without a
     /// prompt (-mcpApprovesAgents YES), and page_evaluate on (-mcpAllowsScripts YES).
     @ObservationIgnored private let approvesAgents = MCPServer.launchArgument("mcpApprovesAgents")
@@ -708,9 +714,16 @@ final class MCPServer {
         lastPillText[window.windowID] = text
         let watched = id.map { window.agentTabIsWatched($0) } ?? false
         let windowID = window.windowID
-        window.showAgentPill(text, tabWatched: watched, lingers: linger.seconds,
+        window.showAgentPill(text, tab: id, tabWatched: watched, lingers: linger.seconds,
                              takeOver: { [weak self] in self?.stopFromPill(session: session) },
                              close: { [weak self] in self?.closePill(session: session, in: windowID) })
+    }
+
+    /// cra://debug?mcpStep=<tool>&tab=<id>: a step of an agent with no connection ("Test agent"), noted as
+    /// a call is (the pill, the face on the tab's row), so a scenario can show the pill without an MCP client.
+    @ObservationIgnored private let debugSession = UUID()
+    func debugStep(tool: String, tab: UUID) {
+        noteActivity(agent: "Test agent", session: debugSession, tool: tool, arguments: ["tabId": tab.uuidString])
     }
 
     /// The pill's ×: away until this agent's session ends, without stopping it.

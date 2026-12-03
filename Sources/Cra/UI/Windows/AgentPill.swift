@@ -153,6 +153,11 @@ final class AgentPill {
     }
 
     var isShown: Bool { panel.parent != nil }
+    /// Up on screen, not going: what the glow on the agent's page comes and goes with (AgentGlow). Once Take Over
+    /// is pressed the pill is going, though it stays a moment longer to show the press.
+    var isUp: Bool { isShown && pill.opacity > 0 && takeOver != nil }
+    /// The pill goes: after the agent's last step, with its ×, or at once on Take Over (`tookOver`).
+    var onGone: ((_ tookOver: Bool) -> Void)?
 
     private static func measure(_ text: String, _ font: NSFont) -> CGFloat {
         ceil((text as NSString).size(withAttributes: [.font: font]).width)
@@ -493,6 +498,7 @@ final class AgentPill {
     private func pressTakeOver() {
         let run = takeOver
         takeOver = nil
+        onGone?(true)
         let flash = CAKeyframeAnimation(keyPath: "transform.scale")
         flash.values = [1, 0.94, 1]
         flash.duration = 0.16
@@ -567,6 +573,7 @@ final class AgentPill {
         face.stopBlinking()
         text = ""
         guard isShown else { return }
+        onGone?(false)
         view.hitRect = .zero
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
