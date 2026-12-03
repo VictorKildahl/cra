@@ -504,10 +504,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.showLibrary = { [weak self] page in self?.showLibrary(page) }
         sidebarActions.closeLibrary = { [weak self] in self?.leaveLibrary() }
         sidebarActions.shareCra = { [weak self] in self?.showShareCra() }
+        // Library ▸ Archived Tabs' Restore (the row and its menu): Arc 1.176 leaves the Library up, and its toast says
+        // where the tab went and shows it when clicked.
         sidebarActions.restoreArchived = { [weak self] id in
-            guard let self else { return }
-            _ = self.store.restoreArchived(id)
-            self.closeLibrary()
+            guard let self, let tab = self.store.restoreArchived(id, select: false) else { return }
+            self.toastRestoredTab(tab.id)
         }
         sidebarActions.resetPinnedTab = { [weak self] id in self?.resetPinnedTab(id) }
         sidebarActions.shareTabInstead = { [weak self] id in self?.shareTabInstead(id) }
@@ -6172,6 +6173,31 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
     }
 
+    /// Arc's "Tab restored to <space>. Click to view." (TabRestoredToast): a click leaves the Library and shows the
+    /// tab in its space, while it is still open (scenario library-restore-stays). Arc's toast is gone once the tab
+    /// shows (Arc 1.176, 1 Dec 2026: no toast in the picture of the shown tab; on its own it stays 4.85 s).
+    private func toastRestoredTab(_ id: UUID) {
+        let title = store.spaceID(ofItem: id).flatMap { store.space($0)?.title } ?? ""
+        showToast(TabRestoredToast.text(spaceTitle: title)) { [weak self] in
+            guard let self, let tab = self.store.item(id), tab.isTab else {
+                CraLog.note("restored tab toast clicked: nothing to open")
+                return
+            }
+            CraLog.note("restored tab toast clicked: \(tab.tab?.url ?? "")")
+            self.toast.dismiss()
+            self.closeLibrary()
+            // A Blank Window shows only its own tabs (SidebarStore.selectTab refuses a space's there): the tab shows in a
+            // normal window, as Restore showed it before.
+            guard self.isStandalone, let space = self.store.spaceID(ofItem: id) else {
+                self.store.selectTab(id, window: self.windowID)
+                return
+            }
+            let normal = self.app.useNormalWindow(forSpace: space)
+            self.store.selectTab(id, window: normal.windowID)
+            normal.showWindow(nil)
+        }
+    }
+
     /// The background-tab toasts this window showed, for cra.log (scenario background-tab-toast).
     private var backgroundTabToasts = 0
     /// The tabs the toast up now announced, oldest first: a click opens the newest (BackgroundTabToast.clickOpens).
@@ -6185,6 +6211,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// cra://debug?toastShown=<label>: whether a toast is up in this window.
     var toastIsShown: Bool { toast.isShown }
     var toastText: String { toast.text }
+    /// cra://debug?toastFrame=<label>: the toast's pill on the screen.
+    var toastFrame: NSRect { toast.frame }
 
     /// ⌥Return in the bar: the row opens as a split pane beside the current tab instead of in its
     /// place, an open tab of this space joining the split as it is. False takes it as Return: no
