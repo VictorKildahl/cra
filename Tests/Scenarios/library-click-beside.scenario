@@ -4,11 +4,18 @@
 # whole page doesn't open and the page hears no press. A click in the Library itself keeps it open. Last, with the
 # Library closed, the same click opens the link, so the link was under the pointer all along. The clicks go through the
 # app's event queue, as the pointer's do, so CraWindow.sendEvent sees them before the page.
+# Behind other apps a click posted to the page never reached it (2 Dec 2026: no GET of ?n=link at the last check,
+# and no press on the page without the fix), so the scenario takes the screen.
+requires screen
+env CRA_TEST_BACKGROUND=0
 budget rss=700 stalls50=15
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
 
 cra://debug?windowSize=1280x800
+wait 2
+cra://debug?activate=1
+wait 1
 cra://open?url=${PAGE}?n=beside
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
