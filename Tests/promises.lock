@@ -422,7 +422,7 @@
 #256   Packages/CraCore/Tests/CraCoreTests/SlowResponseNoticeTests.swift::namesTheSiteItWaitsFor  77131f187ae0
 #256   Packages/CraCore/Tests/CraCoreTests/SlowResponseNoticeTests.swift::showsAfterTenSecondsWithoutAResponse  652b2e9348ba
 #256   Tests/Scenarios/slow-first-response.scenario  ef5ecd1c5764
-#257   Tests/StoreTests.swift::openLinkInSplit  93b1ecb4d3f2
+#257   Tests/StoreTests.swift::openLinkInSplit  bcef5ef1fc98
 #258   Packages/CraCore/Tests/CraCoreTests/LinkRoutingTests.swift::littleWindowRouteNamesItsSpace  ca310c9880ea
 #258   Packages/CraCore/Tests/CraCoreTests/LinkRoutingTests.swift::littleWindowSpaceFormat  a265f8c194b8
 #258   Tests/Scenarios/little-window-route.scenario  b5cb74935efb
@@ -2434,7 +2434,10 @@
 #1111  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::aPaneInFullScreenTakesTheWholeArea  d573af066b40
 #1111  Tests/Scenarios/split-page-fullscreen.scenario  6f1fc968de88
 #1112  Packages/CraCore/Tests/CraCoreTests/NewPanePlacementTests.swift::addSplitViewAddsAtTheEnd  37598f290406
+#1112  Packages/CraCore/Tests/CraCoreTests/NewPanePlacementTests.swift::openLinkInSplitAddsAtTheEnd  c00ebc306fa5
 #1112  Tests/Scenarios/add-split-view-at-end.scenario  ee0d51410d07
+#1112  Tests/Scenarios/link-in-split-at-end.scenario  71a48ba59235
+#1112  Tests/StoreTests.swift::openLinkInSplitAddsAtTheEnd  28d984bd0bd8
 #1113  Packages/CraCore/Tests/CraCoreTests/SplitCopyPageTests.swift::nothingLiveToHandOver  aad37bd0bfb4
 #1113  Packages/CraCore/Tests/CraCoreTests/SplitCopyPageTests.swift::pictureInPictureStaysWithItsTab  9610fc54cade
 #1113  Packages/CraCore/Tests/CraCoreTests/SplitCopyPageTests.swift::theCopyTakesThePinnedTabsLivePage  9603bac58753

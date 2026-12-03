@@ -1,0 +1,28 @@
+# promise: #1112
+# A link opened in Split View from the left pane of a split goes at the end, as in Arc: Arc 1.175.0 (3 Dec 2026), A | B
+# with focus on A, A's link "Open Link in Split View" gave A | B | C. Cra put it right after A (A | C | B), the order
+# reversed against Arc. Here the link is Option-clicked in the left pane; the menu's Open Link in Split View goes through
+# the same SidebarStore.openLinkInSplit (StoreTests.openLinkInSplitAddsAtTheEnd).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=left
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+expect-log GET /page.html\?n=right
+wait 1
+cra://action/previousSplitPane
+wait 1
+cra://debug?split=focused
+expect-log split focused: panes=\S+n=left \| \S+n=right selected=\S+n=left 
+# A link over the whole left page, so a click anywhere on it lands on the link.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=linked',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed"
+cra://debug?clickAt=450,400&mods=524288
+wait 2
+cra://debug?split=linked
+expect-log split linked: panes=\S+n=left \| \S+n=right \| \S+n=linked selected=\S+n=linked 
+reject-log fault:
