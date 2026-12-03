@@ -3990,6 +3990,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 && LibraryClickBeside.leaves(setting: true, libraryOpen: true,
                                                    button: button, control: event.modifierFlags.contains(.control),
                                                    place: libraryClickPlace(event), sheetOrMenuOpen: sheetOrMenuTakes(event),
+                                                   // Still open here: the bar closes as this press makes the window key
+                                                   // (commandBarLostTheKeys), after the window asks.
+                                                   commandBarOpen: commandBar.isOpen,
                                                    broughtCraForward: PageFirstClickPatch.broughtCraForward(event))
             if leaves {
                 CraLog.note("library click beside: leaves it, the page gets no press")
@@ -4021,10 +4024,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             || NSApp.windows.contains { $0.isVisible && NSStringFromClass(type(of: $0)) == "_NSPopoverWindow" }
     }
 
-    /// The time of the latest press that closed another window, a popover or the command bar. A panel that closes on a
-    /// press outside it (Edit Theme Color… over the page beside the Library's Spaces page, the command bar) does so in an
-    /// event monitor, and AppKit runs every monitor before the window gets the press, so the panel is gone by the time
-    /// `keepsClickBesideLibrary` asks.
+    /// The time of the latest press that closed another window or a popover. A panel that closes on a press outside it
+    /// (Edit Theme Color… over the page beside the Library's Spaces page) does so in an event monitor, and AppKit runs
+    /// every monitor before the window gets the press, so the panel is gone by the time `keepsClickBesideLibrary` asks.
     private var pressClosedOverlayAt: TimeInterval?
 
     private func observePressesThatClose() {
@@ -4133,8 +4135,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if event.type == .leftMouseDown { commandBarClosingClick.panelClosed(byMouseDownAt: event.timestamp) }
             commandBarLostKeysTo = .barsWindow
             commandBar.close()
-            // The bar goes without a window closing, so the Library beside the page stays for this press.
-            pressClosedOverlayAt = event.timestamp
         }
         guard let sidebar = shell.sidebarHost as? SidebarView else { return }
         let onField = sidebar.addressFrameOnScreen?.contains(clicked.convertPoint(toScreen: event.locationInWindow)) ?? false

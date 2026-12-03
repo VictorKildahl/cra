@@ -183,7 +183,8 @@ height's tile; pinned extensions take cells at least 18 pt wide, 3 pt apart, wit
 Cra's own, not in Arc, pending Victor: Settings ▸ Tabs ▸ "Click beside the Library closes it", off by default. With the
 Library open, a left click on the page beside it leaves the Library the way its back arrow does, and goes no further:
 the page gets the keys, and a link under the pointer doesn't open. A right click or ⌃-click, a click in the Library, a
-click that closes a sheet or a popover, and the click that brings Cra forward from behind another app stay as they were
+click that closes a sheet, a popover or the command bar, and the click that brings Cra forward from behind another app
+stay as they were
 (`LibraryClickBeside`, scenario library-click-beside). Off, Cra does what Arc 1.176.0 does: that click leaves the Library
 open, and only its back arrow or Esc closes it.
 

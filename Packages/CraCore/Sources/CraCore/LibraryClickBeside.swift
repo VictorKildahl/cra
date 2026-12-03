@@ -26,10 +26,12 @@ public enum LibraryClickBeside {
     /// Whether a press leaves the Library: a left press on the page, with the setting on and the Library open or on its
     /// way in (what its back arrow leaves). ⌃ makes a left press the Mac's right click, which opens the page's menu as
     /// before. A sheet, a dialog, a popover or a panel over the window takes the press to close itself; AppKit's menus
-    /// keep that press themselves. The press that brings Cra forward from behind another app only does that (`PageFirstClick`).
+    /// keep that press themselves. An open command bar takes it too, as in Arc, where a press that closes an overlay
+    /// closes only that overlay. The press that brings Cra forward from behind another app only does that (`PageFirstClick`).
     public static func leaves(setting: Bool, libraryOpen: Bool, button: Button, control: Bool, place: Place,
-                              sheetOrMenuOpen: Bool, broughtCraForward: Bool) -> Bool {
-        setting && libraryOpen && button == .left && !control && place == .page && !sheetOrMenuOpen && !broughtCraForward
+                              sheetOrMenuOpen: Bool, commandBarOpen: Bool, broughtCraForward: Bool) -> Bool {
+        setting && libraryOpen && button == .left && !control && place == .page && !sheetOrMenuOpen && !commandBarOpen
+            && !broughtCraForward
     }
 
     /// The events after a press that left the Library, which go no further either: its drags and its release, and the
