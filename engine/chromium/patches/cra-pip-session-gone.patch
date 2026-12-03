@@ -1,0 +1,66 @@
+diff --git a/third_party/blink/renderer/modules/document_picture_in_picture/picture_in_picture_controller_impl.cc b/third_party/blink/renderer/modules/document_picture_in_picture/picture_in_picture_controller_impl.cc
+index 235575b..2966c16 100644
+--- a/third_party/blink/renderer/modules/document_picture_in_picture/picture_in_picture_controller_impl.cc
++++ b/third_party/blink/renderer/modules/document_picture_in_picture/picture_in_picture_controller_impl.cc
+@@ -10,6 +10,7 @@
+ #include "base/functional/callback_helpers.h"
+ #include "base/task/single_thread_task_runner.h"
+ #include "media/mojo/mojom/media_player.mojom-blink.h"
++#include "mojo/public/cpp/bindings/callback_helpers.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+ #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink.h"
+ #include "third_party/blink/public/platform/browser_interface_broker_proxy.h"
+@@ -244,6 +245,13 @@ void PictureInPictureControllerImpl::OnEnteredPictureInPicture(
+   picture_in_picture_session_.Bind(
+       std::move(session_remote),
+       element->GetDocument().GetTaskRunner(TaskType::kMediaElementEvent));
++  // Cra (GitHub #1061): the browser can drop a session without OnStopped() reaching this page's observer (its
++  // window closed while another request had replaced the observer). The page then kept its
++  // pictureInPictureElement with no window, and exitPictureInPicture() never settled. A session that goes away
++  // ends Picture-in-Picture here as OnStopped() would.
++  picture_in_picture_session_.set_disconnect_handler(
++      BindOnce(&PictureInPictureControllerImpl::OnPictureInPictureSessionGone,
++               WrapWeakPersistent(this)));
+   if (IsElementAllowedInternal(*element, is_immersive,
+                                /*report_failure=*/true) != Status::kEnabled) {
+     if (resolver &&
+@@ -316,9 +324,11 @@ void PictureInPictureControllerImpl::ExitPictureInPicture(
+   if (!picture_in_picture_session_.is_bound())
+     return;
+ 
+-  picture_in_picture_session_->Stop(
++  // Cra (GitHub #1061): a Stop() the browser never answers (its session is already gone) still exits and settles
++  // the page's promise.
++  picture_in_picture_session_->Stop(mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+       BindOnce(&PictureInPictureControllerImpl::OnExitedPictureInPicture,
+-               WrapPersistent(this), WrapPersistent(resolver)));
++               WrapPersistent(this), WrapPersistent(resolver))));
+   session_observer_receiver_.reset();
+ }
+ 
+@@ -598,6 +608,11 @@ void PictureInPictureControllerImpl::OnStopped() {
+   OnExitedPictureInPicture(nullptr);
+ }
+ 
++void PictureInPictureControllerImpl::OnPictureInPictureSessionGone() {
++  picture_in_picture_session_.reset();
++  OnExitedPictureInPicture(nullptr);
++}
++
+ void PictureInPictureControllerImpl::SetMayThrottleIfUndrawnFrames(
+     bool may_throttle) {
+   if (!GetSupplementable()->GetFrame() ||
+diff --git a/third_party/blink/renderer/modules/document_picture_in_picture/picture_in_picture_controller_impl.h b/third_party/blink/renderer/modules/document_picture_in_picture/picture_in_picture_controller_impl.h
+index 671a9d9..5e21354 100644
+--- a/third_party/blink/renderer/modules/document_picture_in_picture/picture_in_picture_controller_impl.h
++++ b/third_party/blink/renderer/modules/document_picture_in_picture/picture_in_picture_controller_impl.h
+@@ -126,6 +126,9 @@ class MODULES_EXPORT PictureInPictureControllerImpl
+   void OnWindowSizeChanged(const gfx::Size&) override;
+   void OnStopped() override;
+ 
++  // Cra (GitHub #1061): the browser's end of `picture_in_picture_session_` closed.
++  void OnPictureInPictureSessionGone();
++
+   void Trace(Visitor*) const override;
+ 
+   bool IsSessionObserverReceiverBoundForTesting() {

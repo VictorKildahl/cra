@@ -427,7 +427,8 @@ final class MCPServer {
             if let splitWithID {
                 // Without select=true nothing is picked: the window stays on what the user looks at, in
                 // whatever space, and the split shows when they next pick it.
-                guard let pane = app.store.openLinkInSplit(url, from: splitWithID, window: window.windowID, select: select),
+                guard let pane = app.store.openLinkInSplit(url, from: splitWithID, window: window.windowID, select: select,
+                                                                   placement: .afterAnchor),
                       let split = app.store.splitContaining(pane.id) else {
                     completion(MCPProtocol.content("Could not add the page to Split View.", failed: true)); return
                 }

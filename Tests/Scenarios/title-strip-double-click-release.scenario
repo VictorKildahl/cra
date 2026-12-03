@@ -1,0 +1,11 @@
+# A double click on the strip above the card zoomed the window and, as the zoom ended, zoomed it straight back. The window
+# takes the strip's presses itself (CraWindow.sendEvent) and let their releases go on, and AppKit sends a release to the
+# view that had the last press it saw: after a click on the window's top edge, which AppKit takes to resize, that was its
+# own title bar, which ran the double click again. With Rectangle's halves the edge is easy to hit (3 Dec 2026). The
+# strip now keeps the release of a press it took (TitleStripPress).
+budget rss=600 stalls50=6
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://open?url=${PAGE}?n=strip
+wait 3
+cra://debug?stripDoubleClick=after-edge
+expect-log strip double click after-edge: zoomed=1 grew=1

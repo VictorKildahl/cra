@@ -173,6 +173,7 @@ enum StoreTests {
         revealInSidebar()
         oneWindowAtLaunch()
         openLinkInSplit()
+        openLinkInSplitAddsAtTheEnd()
         fullSplitTakesNoMorePanes()
         backToReferrer()
         recentTabsTakeBackgroundTabs()
@@ -7783,8 +7784,8 @@ enum StoreTests {
     }
 
     // promise: #257
-    /// A page's "Open Link in Split View" (#257): the link opens in a new pane right after the
-    /// page it was clicked in, as the open pane; a split of four panes takes no more.
+    /// A page's "Open Link in Split View" (#257): the link opens in a new pane of the page's split, at its end since
+    /// #1112 (Arc), as the open pane; a split of four panes takes no more.
     @MainActor
     private static func openLinkInSplit() {
         let store = AppComposition(clock: ManualScheduler()).store
@@ -7801,10 +7802,10 @@ enum StoreTests {
         expect(store.children(of: today).map(\.id) == [split!.id], "the split takes the tab's place in Today")
 
         let second = store.openLinkInSplit("https://example.com/entry-2", from: list.id, window: main)!
-        expect(store.paneTabIDs(for: list.id) == [list.id, second.id, entry!.id],
-               "from a pane of a split the link joins it right after that pane")
+        expect(store.paneTabIDs(for: list.id) == [list.id, entry!.id, second.id],
+               "from a pane of a split the link joins it at the end, as in Arc (#1112)")
         let third = store.openLinkInSplit("https://example.com/entry-3", from: entry!.id, window: main)!
-        expect(store.paneTabIDs(for: list.id) == [list.id, second.id, entry!.id, third.id], "up to four panes")
+        expect(store.paneTabIDs(for: list.id) == [list.id, entry!.id, second.id, third.id], "up to four panes")
         expect(store.openLinkInSplit("https://example.com/entry-4", from: list.id, window: main) == nil
                && store.paneTabIDs(for: list.id).count == 4 && store.selectedTabID(window: main) == third.id,
                "a fifth is refused and nothing changes (the window says Cannot Add New Pane)")
@@ -7816,6 +7817,23 @@ enum StoreTests {
                "a pinned tab stays where it is: the split goes in Today with a copy of its page, as Add Split View does")
         expect(store.openLinkInSplit("https://example.com/x", from: UUID(), window: main) == nil, "no tab, no pane")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #1112
+    /// Open Link in Split View (and ⌥-click) from the left pane of a split adds the link's pane at the end, as Arc does:
+    /// Arc 1.175.0 measured 3 Dec 2026, a Blank Window with A | B, focus on A, A's link "Open Link in Split View" gave
+    /// A | B | C. Cra put it right after A (A | C | B), so the order came out reversed against Arc (#1112, neoswallow).
+    @MainActor
+    private static func openLinkInSplitAddsAtTheEnd() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Link Split End", emoji: "🔗").id
+        let main = store.activeWindowID
+        let a = store.createTab(url: "https://example.com/a", in: sid, window: main)
+        let b = store.openLinkInSplit("https://example.com/b", from: a.id, window: main)!
+        expect(store.paneTabIDs(for: a.id) == [a.id, b.id], "from a lone tab the link opens beside it")
+        let c = store.openLinkInSplit("https://example.com/c", from: a.id, window: main)!
+        expect(store.paneTabIDs(for: a.id) == [a.id, b.id, c.id], "from the left pane the link goes at the end (Arc)")
+        expect(store.selectedTabID(window: main) == c.id, "and is the open pane")
     }
 
     // promise: #498

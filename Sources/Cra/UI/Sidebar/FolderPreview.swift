@@ -271,13 +271,6 @@ enum FolderPreviewMetrics {
         f.dateTimeStyle = .numeric
         return f.localizedString(for: date, relativeTo: now)
     }
-
-    // Arc draws it dark whatever the space's theme: a blur that lets ~12 % of the backdrop
-    // through (23 over a dark page, 45/44/36 over a light yellow one), white text at 85 % / 58 %.
-    static let title = NSColor(white: 1, alpha: 0.83)
-    static let secondary = NSColor(white: 1, alpha: 0.55)
-    static let rowFillColor = NSColor(white: 1, alpha: 0.078)
-    static let hairline = NSColor(white: 1, alpha: 0.13)
 }
 
 /// A borderless panel that can take the search field's keys without activating anything else.
@@ -367,33 +360,29 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: FolderPreviewMetrics.width, height: 200))
-        appearance = NSAppearance(named: .darkAqua)
         wantsLayer = true
         blur.material = .hudWindow
         blur.blendingMode = .behindWindow
         blur.state = .active
         blur.maskImage = NSImage.roundedMask(radius: FolderPreviewMetrics.corner)
         addSubview(blur)
-        // Over hudWindow (27 + 0.52 × backdrop) this leaves ≈ 19 + 0.12 × backdrop, as Arc.
         shade.wantsLayer = true
-        shade.layer?.backgroundColor = NSColor(white: 17 / 255, alpha: 0.77).cgColor
         shade.layer?.cornerRadius = FolderPreviewMetrics.corner
         shade.layer?.cornerCurve = .circular
         addSubview(shade)
         searchIcon.image = SidebarSymbols.image("magnifyingglass", size: 12, weight: .semibold)
-        searchIcon.contentTintColor = FolderPreviewMetrics.secondary
+        searchIcon.contentTintColor = FolderPreviewColors.secondary
         addSubview(searchIcon)
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
         field.font = .systemFont(ofSize: 13)
-        field.textColor = FolderPreviewMetrics.title
+        field.textColor = FolderPreviewColors.title
         field.delegate = self
         field.cell?.isScrollable = true
         field.cell?.usesSingleLineMode = true
         addSubview(field)
         line.wantsLayer = true
-        line.layer?.backgroundColor = FolderPreviewMetrics.hairline.cgColor
         addSubview(line)
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -406,27 +395,41 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         // Arc: "No tabs matching that search 🤔", wrapping the emoji onto a second line.
         empty.stringValue = "No tabs matching that search 🤔"
         empty.font = .systemFont(ofSize: 13)
-        empty.textColor = FolderPreviewMetrics.secondary
+        empty.textColor = FolderPreviewColors.secondary
         empty.alignment = .center
         empty.isHidden = true
         addSubview(empty)
         // Two half-point rims: a grey outline, a faint light line inside it.
-        for (l, c) in [(outline, NSColor(white: 0.23, alpha: 1)), (highlight, NSColor(white: 1, alpha: 0.2))] {
-            l.fillColor = nil
-            l.strokeColor = c.cgColor
-            l.lineWidth = 0.5
-            l.zPosition = 20
-            layer?.addSublayer(l)
+        highlight.strokeColor = NSColor(white: 1, alpha: 0.2).cgColor
+        for rim in [outline, highlight] {
+            rim.fillColor = nil
+            rim.lineWidth = 0.5
+            rim.zPosition = 20
+            layer?.addSublayer(rim)
         }
+        updateLayerColors()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateLayerColors()
+    }
+
+    private func updateLayerColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            shade.layer?.backgroundColor = FolderPreviewColors.shade.cgColor
+            line.layer?.backgroundColor = FolderPreviewColors.hairline.cgColor
+            outline.strokeColor = FolderPreviewColors.edge.cgColor
+        }
+    }
+
     func show(title: String, items: [FolderPreviewItem]) {
         field.placeholderAttributedString = NSAttributedString(string: "Search \(title)…", attributes: [
-            .foregroundColor: FolderPreviewMetrics.secondary, .font: NSFont.systemFont(ofSize: 13),
+            .foregroundColor: FolderPreviewColors.secondary, .font: NSFont.systemFont(ofSize: 13),
         ])
         field.stringValue = ""
         self.items = items
@@ -581,6 +584,18 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
 
     // MARK: Scenarios
 
+    /// The fill and search text actually assigned to the open card.
+    func debugLogTones(_ label: String) {
+        func tone(_ color: NSColor?) -> String {
+            guard let rgb = color?.usingColorSpace(.sRGB) else { return "none" }
+            return rgb.brightnessComponent > 0.5 ? "light" : "dark"
+        }
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let fill = shade.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }
+            CraLog.note("folder preview tones \(label): fill=\(tone(fill)) text=\(tone(field.textColor))")
+        }
+    }
+
     /// cra://debug?folderPreviewPointer=<n>: the pointer comes to rest on the middle of the nth row.
     func debugPointer(onRow n: Int) {
         guard rows.indices.contains(n) else { debugPointerAt = nil; return }
@@ -613,7 +628,7 @@ final class FolderPreviewRowView: NSView {
     private let title = NSTextField.sidebarLabel(size: 13)
     private let age = NSTextField.sidebarLabel(size: 11)
     private let badge = CALayer()
-    private var itemID: UUID?
+    private var item: FolderPreviewItem?
     var isSelected = false { didSet { if isSelected != oldValue { refresh() } } }
     var isHovered = false { didSet { if isHovered != oldValue { refresh() } } }
 
@@ -626,12 +641,11 @@ final class FolderPreviewRowView: NSView {
         layer?.addSublayer(fill)
         addSubview(favicon)
         title.lineBreakMode = .byTruncatingTail
-        title.textColor = FolderPreviewMetrics.title
+        title.textColor = FolderPreviewColors.title
         addSubview(title)
-        age.textColor = FolderPreviewMetrics.secondary
+        age.textColor = FolderPreviewColors.secondary
         addSubview(age)
         badge.cornerRadius = 3
-        badge.backgroundColor = FolderPreviewMetrics.title.cgColor
         layer?.addSublayer(badge)
     }
 
@@ -640,10 +654,8 @@ final class FolderPreviewRowView: NSView {
     override var isFlipped: Bool { true }
 
     func show(_ item: FolderPreviewItem, now: Date, selected: Bool) {
-        itemID = item.id
-        var colors = SidebarColors()
-        colors.isDark = true
-        favicon.show(item.icon, flip: item.icon != nil && item.glyphDark == true, colors: colors)
+        self.item = item
+        updateFavicon()
         title.stringValue = item.title
         age.stringValue = FolderPreviewMetrics.age(of: item.lastVisit, now: now)
         badge.isHidden = !item.badged
@@ -652,8 +664,24 @@ final class FolderPreviewRowView: NSView {
         needsLayout = true
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateFavicon()
+        refresh()
+    }
+
+    private func updateFavicon() {
+        guard let item else { return }
+        var colors = SidebarColors()
+        colors.isDark = FolderPreviewColors.isDark(effectiveAppearance)
+        favicon.show(item.icon, flip: item.glyphDark == colors.isDark, colors: colors)
+    }
+
     private func refresh() {
-        fill.backgroundColor = (isSelected || isHovered ? FolderPreviewMetrics.rowFillColor : .clear).cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            fill.backgroundColor = isSelected || isHovered ? FolderPreviewColors.rowFill.cgColor : nil
+            badge.backgroundColor = FolderPreviewColors.title.cgColor
+        }
     }
 
     override func layout() {
@@ -674,7 +702,7 @@ final class FolderPreviewRowView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let id = itemID, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        guard let id = item?.id, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
         FolderPreviewController.shared.pick(id)
     }
 

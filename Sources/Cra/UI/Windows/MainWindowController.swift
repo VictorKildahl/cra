@@ -7392,6 +7392,20 @@ final class CraWindow: NSWindow {
         return "frame after move: \(result)"
     }
 
+    /// `cra://debug?stripDoubleClick=<label>`: in window coordinates, a point half a point below the window's top edge,
+    /// where AppKit takes a press to resize the window, and one in the strip above the card that this window takes
+    /// (6 pt down, or less with a narrower strip), both at the first spot from 60 % of the way across that the strip has.
+    func debugTitleStripPoints() -> (edge: NSPoint, strip: NSPoint)? {
+        guard let content = contentView else { return nil }
+        let top = content.bounds.height
+        let y = top - min(6, titleStripHeight - 1)
+        let x = stride(from: content.bounds.width * 0.6, to: content.bounds.width - 20, by: 4).first { x in
+            isTitleStrip(content.hitTest(NSPoint(x: x, y: y)))
+        }
+        guard let x else { return nil }
+        return (content.convert(NSPoint(x: x, y: top - 0.5), to: nil), content.convert(NSPoint(x: x, y: y), to: nil))
+    }
+
     /// For the windowState readout: `own` when this class answers the adjustment and AppKit still
     /// has both callbacks, `appkit` when AppKit's run, `none` when AppKit no longer has them.
     static var frameAdjustment: String {
@@ -7401,7 +7415,20 @@ final class CraWindow: NSWindow {
         return own ? "own" : "appkit"
     }
 
+    /// The press the strip above the card took, whose drags and release stay with it (TitleStripPress).
+    private var stripPress = TitleStripPress()
+
     override func sendEvent(_ event: NSEvent) {
+        // A press the strip takes keeps its drags and its release from the views under it. AppKit sends a release to the
+        // view that had the last press AppKit saw: after a click on the window's top edge, its own title bar, which ran a
+        // double click's zoom a second time and the window went straight back (TitleStripPress).
+        let stripTakesPress = event.type == .leftMouseDown && stripTakes(event)
+        switch event.type {
+        case .leftMouseDown: _ = stripPress.keeps(.press(takenByStrip: stripTakesPress))
+        case .leftMouseDragged: if stripPress.keeps(.drag) { return }
+        case .leftMouseUp: if stripPress.keeps(.release) { return }
+        default: break
+        }
         // ⌘. while an agent's pill is up here: Take Over (AgentPill). Here, because a key for the
         // page goes from Chrome's application straight to this window: no local key monitor
         // sees it, and the page would make it Escape before the menu's Stop Loading.
@@ -7410,13 +7437,18 @@ final class CraWindow: NSWindow {
         // Esc or a click outside a sidebar ⌃Space slid out sends it back (#1094); a click goes on to what it hit.
         if [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
            (windowController as? MainWindowController)?.endKeyRevealIfAsked(by: event) == true { return }
-        if event.type == .leftMouseDown, WindowDragRegion.allows(event, in: self),
-           let content = contentView, event.locationInWindow.y >= content.bounds.height - titleStripHeight,
-           isTitleStrip(content.hitTest(content.convert(event.locationInWindow, from: nil))) {
+        if stripTakesPress {
             if event.clickCount == 2 { performTitleDoubleClickAction() } else { performDrag(with: event) }
             return
         }
         super.sendEvent(event)
+    }
+
+    /// Whether a left press belongs to the strip above the card (with the 4 pt of the toolbar card it reaches into).
+    private func stripTakes(_ event: NSEvent) -> Bool {
+        guard WindowDragRegion.allows(event, in: self), let content = contentView,
+              event.locationInWindow.y >= content.bounds.height - titleStripHeight else { return false }
+        return isTitleStrip(content.hitTest(content.convert(event.locationInWindow, from: nil)))
     }
 
     /// The sidebar, web content and native controls handle their own presses. Content

@@ -2742,6 +2742,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("page top point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
                 return
             }
+            // stripDoubleClick=<label>: the window on the left half of its screen, a click on its top edge, which AppKit takes to
+            // resize the window, then a double click on the strip above the card (its first click starts a window drag), all
+            // through the app's event queue as a mouse sends them; two seconds later cra.log says whether the window zoomed and
+            // stayed so. The release of the double click went on to AppKit's title bar, which had the edge's press, and it
+            // zoomed the window straight back (3 Dec 2026, TitleStripPress).
+            if let label = dict["stripDoubleClick"] {
+                // On the left half of its screen at full height, as Rectangle's ⌃⌥← leaves it: the zoom only widens the window,
+                // so the release still lands on the strip.
+                guard let w = main.window as? CraWindow, let visible = w.screen?.visibleFrame else {
+                    CraLog.note("strip double click \(label): no window"); return
+                }
+                w.setFrame(NSRect(x: visible.minX, y: visible.minY, width: (visible.width / 2).rounded(), height: visible.height), display: true)
+                // The clicks once the window has settled there.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    guard let at = w.debugTitleStripPoints() else { CraLog.note("strip double click \(label): no strip"); return }
+                    let before = w.frame
+                    for (location, clicks) in [(at.edge, 1), (at.strip, 1), (at.strip, 2)] {
+                        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                            if let e = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                          windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) {
+                                NSApp.postEvent(e, atStart: false)
+                            }
+                        }
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                        CraLog.note("strip double click \(label): zoomed=\(w.isZoomed ? 1 : 0) grew=\(w.frame.width > before.width + 1 ? 1 : 0)")
+                    }
+                }
+                return
+            }
             if let label = dict["toolbarZoom"], let w = main.window {
                 let before = toolbarDoubleClickFrame ?? w.frame
                 CraLog.note("toolbar zoom \(label): zoomed=\(w.isZoomed ? 1 : 0) grew=\(w.frame.width > before.width + 1 || w.frame.height > before.height + 1 ? 1 : 0)")
@@ -4188,6 +4218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let label = dict["folderPreviewOpen"] {
                 let open = FolderPreviewController.shared.isOpen ? FolderPreviewController.shared.folderID?.uuidString ?? "none" : "none"
                 NSLog("Cra folderPreview %@: open=%@", label, open)
+                FolderPreviewController.shared.preview?.debugLogTones(label)
                 return
             }
             if let f = dict["folderPreview"] {
