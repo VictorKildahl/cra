@@ -895,6 +895,10 @@ public struct AppSettings: Codable, Equatable {
     /// Arc Max's Tidy Downloads (renameDownloadsEnabled): a finished download gets a readable name from
     /// the Mac's Apple Intelligence model. Off by default, like Arc Max.
     public var tidyDownloads: Bool = false
+    /// Max ▸ Tidy Group Names (Cra's own, Victor 3 Dec 2026): a folder ⌘-clicked links make ("Group 1",
+    /// LinkGroupFolder) gets a short name from its tabs by the Mac's Apple Intelligence model (LinkGroupNames).
+    /// Off by default, as Max's other renames are.
+    public var tidyGroupNames: Bool = false
     /// Arc Max's 5-Second Previews (fiveSecondPreviewsEnabled / fiveSecondPreviews): hover or Shift-hover
     /// on a link generates a summary of the webpage using the Mac's Apple Intelligence model.
     /// Off by default, like Arc Max.
@@ -1262,6 +1266,7 @@ extension AppSettings {
         tidyTabs = try c.decodeIfPresent(Bool.self, forKey: .tidyTabs) ?? true
         tidyTabTitles = try c.decodeIfPresent(Bool.self, forKey: .tidyTabTitles) ?? false
         tidyDownloads = try c.decodeIfPresent(Bool.self, forKey: .tidyDownloads) ?? false
+        tidyGroupNames = try c.decodeIfPresent(Bool.self, forKey: .tidyGroupNames) ?? false
         fiveSecondPreviews = try c.decodeIfPresent(Bool.self, forKey: .fiveSecondPreviews) ?? false
         askOnPage = try c.decodeIfPresent(Bool.self, forKey: .askOnPage) ?? false
         instantLinks = try c.decodeIfPresent(Bool.self, forKey: .instantLinks) ?? false

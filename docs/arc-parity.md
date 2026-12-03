@@ -135,6 +135,11 @@ the pinned tab or favorite stays where it is. Its first link opens loose where n
 that tab's place with both; later ones go to the group's end. The group goes at one tab like the others, and the tab
 left over doesn't wait for a second link again (`LinkGroupFolder.gather`, `SidebarItem.linkGroupSource`, StoreTests
 `pinnedLinkGroupsGather`, scenario link-group-pinned-command-click). Which tab waits isn't saved, as nothing shows it.
+Max ▸ Tidy Group Names (Cra's own, Victor 3 Dec 2026), off by default: a link group still called "Group N" gets a name
+from its tabs by the Mac's Apple Intelligence model once two of them have titles, the way Tidy Tabs names a group. The
+name is Cra's, so the folder stays a link group (it still gathers links and goes at one tab); a group someone renamed is a
+plain folder and never asked about (`LinkGroupNames`, `TidyGroupNamesService`, scripts/test-tidy-group-names.sh,
+scenario tidy-group-names).
 
 Cra's own, not in Arc (GitHub #1015, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Switch tabs from behind other apps", off by
 default, lets the click on a sidebar row that brings Cra forward from behind another app open that row too, every time

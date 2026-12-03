@@ -101,7 +101,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Screenshots the system takes show up in the downloads list by themselves (Arc's Library button).
         ScreenshotWatcher.shared.start(store: store)
         store.tidyTabTitlesChanged = { enabled in if !enabled { TidyTitlesService.shared.cancelAll() } }
-        TidyTabsService.shared.titlesUnavailable = { TidyTitlesService.shared.cancelAll() }
+        TidyTabsService.shared.titlesUnavailable = {
+            TidyTitlesService.shared.cancelAll()
+            TidyGroupNamesService.shared.cancelAll()
+        }
+        // Max ▸ Tidy Group Names: a ⌘-click link group named from its tabs (LinkGroupNames).
+        store.linkGroupChanged = { [unowned self] in TidyGroupNamesService.shared.groupChanged($0, store: self.store) }
+        store.tidyGroupNamesChanged = { enabled in if !enabled { TidyGroupNamesService.shared.cancelAll() } }
         // A tip takes the tones of the space its browser window is in (the sidebar may be a
         // floating panel, a child of that window).
         ArcTooltipController.shared.tones = { [unowned self] window in

@@ -178,6 +178,10 @@ time, on one core.
   cleanup. `scripts/test-tidy-titles-model.sh` checks Arc's answer schema; `--real` also asks the
   Mac's own model (needs Apple Intelligence) for 18 sample titles and prints the names a 230 pt row
   would pick.
+- `scripts/test-tidy-group-names.sh`: Max ▸ Tidy Group Names' service on the real `SidebarStore` with a
+  scripted model and a manual clock: a ⌘-click link group is named once two tabs have titles and stays a
+  link group, a rename while the model thinks wins, a name Max gave stays, and an unusable answer waits
+  for new tabs.
 - `scripts/test-filter-group-card.sh`: opens and closes a filter group using its accessibility button and checks the visible rows and selected count. The harness accepts the standard coverage flags.
 - `scripts/test-mcp-agent-row.sh`: hosts `AnsweredAgentRow` in AppKit and checks **Forget**, **Copy Path**, **Show in Finder**, and legacy `team:` fallback without a path. Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
 - `scripts/test-dns-provider-menu.sh`: hosts the DNS over HTTPS popup in AppKit and checks
@@ -350,7 +354,8 @@ Unset, or naming no connected display, windows open as usual.
 
 Tidy Tabs needs Apple Intelligence. `CRA_TIDY_FAKE_MODEL=1` stands in a model that groups by
 site (after a 1.6 s pause), so a test instance on any Mac shows the button, the squiggle and the
-groups, Tidy Tab Titles names a pinned tab after its title's first part and Tidy Downloads tidies a
+groups, Tidy Tab Titles names a pinned tab after its title's first part, Tidy Group Names names a link group after its
+first tab's, and Tidy Downloads tidies a
 download's file name by hand; `CRA_TIDY_FAKE_MODEL=off` (or `preparing`, `ineligible`, `not-offered`) shows Settings ▸ Max as a Mac
 without Apple Intelligence would. `cra://debug?tidy=1` runs Tidy on the window's space without
 hovering the divider, `cra://debug?undoTidy=1` is ⌘Z's undo and `cra://debug?settingsPane=max`

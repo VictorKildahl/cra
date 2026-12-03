@@ -15,7 +15,7 @@ struct MaxPane: View {
     var body: some View {
         @Bindable var store = store
         let available = service.status == .available
-        let features = [store.settings.tidyTabs, store.settings.tidyTabTitles, store.settings.tidyDownloads, store.settings.fiveSecondPreviews, store.settings.askOnPage, store.settings.instantLinks, store.settings.chatGPTInCommandBar]
+        let features = [store.settings.tidyTabs, store.settings.tidyTabTitles, store.settings.tidyDownloads, store.settings.tidyGroupNames, store.settings.fiveSecondPreviews, store.settings.askOnPage, store.settings.instantLinks, store.settings.chatGPTInCommandBar]
         SettingsScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 MaxBanner()
@@ -37,6 +37,7 @@ struct MaxPane: View {
                                 store.settings.tidyTabs = on
                                 store.settings.tidyTabTitles = on
                                 store.settings.tidyDownloads = on
+                                store.settings.tidyGroupNames = on
                                 store.settings.fiveSecondPreviews = on
                                 store.settings.askOnPage = on
                                 store.settings.instantLinks = on
@@ -78,6 +79,13 @@ struct MaxPane: View {
                                   detail: "Keep your many files more organized with smartly renamed downloads — and make them a little easier to find later.",
                                   isOn: $store.settings.tidyDownloads, enabled: available) {
                     TidyDownloadsPicture()
+                }
+                SettingsCardDivider()
+                // Cra's own: the folder ⌘-clicked links make (Settings ▸ Links ▸ "Group links you ⌘-click") named by Max.
+                SettingsSwitchRow("Tidy Group Names",
+                                  detail: "Have the folders your ⌘-clicked links make named after their tabs, instead of Group 1, Group 2.",
+                                  isOn: $store.settings.tidyGroupNames, enabled: available) {
+                    TidyGroupNamesPicture()
                 }
                 SettingsCardDivider()
                 SettingsSwitchRow("5-Second Previews",
@@ -246,6 +254,28 @@ private struct TidyTabTitlesPicture: View {
                 Circle().fill(Color.white.opacity(i % 2 == 0 ? 0.9 : 0.6))
                     .frame(width: i % 3 == 0 ? 1.6 : 1.1, height: i % 3 == 0 ? 1.6 : 1.1)
                     .offset(x: [-33, -20, -6, 9, 22, 34, -26, 15, 30][i], y: [-12, 13, -14, 12, -13, 10, 9, -11, -6][i])
+            }
+        }
+    }
+}
+
+/// Tidy Group Names' picture: a folder row, "Group 1" struck through and its new name, with sparkles, on green.
+private struct TidyGroupNamesPicture: View {
+    private let ink = Color(red: 0.20, green: 0.42, blue: 0.33)
+    var body: some View {
+        ZStack {
+            Color(red: 0.70, green: 0.86, blue: 0.78)
+            HStack(spacing: 4) {
+                Image(systemName: "folder.fill").font(.system(size: 6.5)).foregroundStyle(ink)
+                Text("Group 1").font(.system(size: 5.5)).strikethrough().foregroundStyle(ink.opacity(0.55)).fixedSize()
+                Text("Lisbon Trip").font(.system(size: 6, weight: .medium)).foregroundStyle(ink).fixedSize()
+            }
+            .padding(.horizontal, 5).padding(.vertical, 3)
+            .background(Capsule().fill(Color.white))
+            ForEach(0..<7, id: \.self) { i in
+                Circle().fill(Color.white.opacity(i % 2 == 0 ? 0.9 : 0.6))
+                    .frame(width: i % 3 == 0 ? 1.6 : 1.1, height: i % 3 == 0 ? 1.6 : 1.1)
+                    .offset(x: [-32, -18, -4, 11, 25, 34, -26][i], y: [-12, 13, -14, 12, -13, 9, 9][i])
             }
         }
     }
