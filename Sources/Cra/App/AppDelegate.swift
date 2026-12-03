@@ -4145,6 +4145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let label = dict["folderPreviewOpen"] {
                 let open = FolderPreviewController.shared.isOpen ? FolderPreviewController.shared.folderID?.uuidString ?? "none" : "none"
                 NSLog("Cra folderPreview %@: open=%@", label, open)
+                FolderPreviewController.shared.preview?.debugLogTones(label)
                 return
             }
             if let f = dict["folderPreview"] {

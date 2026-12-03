@@ -2371,6 +2371,7 @@
 #1074  Tests/Scenarios/command-bar-fill-https.scenario  0d8f9bfd5bc7
 #1077  Tests/Scenarios/favorites-grid-closed-windows.scenario  d61f0d96fce6
 #1080  Tests/Scenarios/expanded-folder-preview.scenario  f2b9d468bb64
+#1080  Tests/Scenarios/folder-preview-appearance.scenario  3ab8cff30b52
 #1081  Tests/Scenarios/floating-sidebar-behind-stays-behind.scenario  cb651e2a9683
 #1082  Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::nextSpaceOnTheLastSpaceWrapsToTheFirst  faeb79227308
 #1082  Tests/Scenarios/next-space-wraps.scenario  cec070ade4d9
