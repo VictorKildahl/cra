@@ -472,7 +472,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.reload = { [weak self] in
             let peek = self?.sidebarPeek
             guard let b = peek?.browser ?? self?.currentBrowser else { return }
-            b.isLoading ? b.stopLoading() : b.reload()
+            b.showsPageLoading ? b.stopLoading() : b.reload()
             peek?.focusPage()
         }
         // A new space is made in the sidebar (Arc's Create a Space page).
@@ -568,7 +568,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             case "goBack": self.commandClicked ? self.openHistoryInNewTab(.back, from: id) : self.goBack(id)
             case "goForward": self.commandClicked ? self.openHistoryInNewTab(.forward, from: id) : b.goForward()
             case "reload":
-                if b.isLoading { b.stopLoading() } else if self.store.settings.refreshesIgnoringCache(url: b.currentURL) { b.reloadIgnoringCache() } else { b.reload() }
+                if b.showsPageLoading { b.stopLoading() } else if self.store.settings.refreshesIgnoringCache(url: b.currentURL) { b.reloadIgnoringCache() } else { b.reload() }
             default: break
             }
         }
@@ -1182,8 +1182,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let canGoBack = canNavigateBack(browsers.visibleTabID, b)
         if sidebarUI.canGoBack != canGoBack { sidebarUI.canGoBack = canGoBack }
         if sidebarUI.canGoForward != (b?.canGoForward ?? false) { sidebarUI.canGoForward = b?.canGoForward ?? false }
-        if sidebarUI.isLoading != (b?.isLoading ?? false) { sidebarUI.isLoading = b?.isLoading ?? false }
-        shell.setLoading(LoadingIndicator.Phase(isLoading: b?.isLoading ?? false, committed: b?.hasCommittedLoad ?? false),
+        let loading = b?.showsPageLoading ?? false
+        if sidebarUI.isLoading != loading { sidebarUI.isLoading = loading }
+        shell.setLoading(LoadingIndicator.Phase(isLoading: loading, committed: b?.hasCommittedLoad ?? false),
                          tab: browsers.visibleTabID)
         let themeColor = browsers.visibleRuntime?.themeColor ?? ""
         if sidebarUI.pageThemeColor != themeColor { sidebarUI.pageThemeColor = themeColor }
@@ -1252,7 +1253,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         var nav: [UUID: TabNavState] = [:]
         for id in ids {
             guard let rt = browsers.runtime(for: id) else { continue }
-            nav[id] = TabNavState(canGoBack: canNavigateBack(id, rt.browser), canGoForward: rt.browser.canGoForward, isLoading: rt.browser.isLoading,
+            nav[id] = TabNavState(canGoBack: canNavigateBack(id, rt.browser), canGoForward: rt.browser.canGoForward, isLoading: rt.browser.showsPageLoading,
                                   themeColor: rt.themeColor, protectedMedia: PageEngines.protectedMediaService(of: rt.browser),
                                   translation: rt.translation, blockedPopups: rt.blockedPopups.waiting.count)
         }
@@ -3171,7 +3172,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func syncPeekAddress() {
         let page = frontPeek.map { p in
             PeekAddress.Page(id: p.peekID, url: p.currentURL == "about:blank" ? "" : p.currentURL, canGoBack: p.browser?.canGoBack ?? false,
-                             canGoForward: p.browser?.canGoForward ?? false, isLoading: p.browser?.isLoading ?? false)
+                             canGoForward: p.browser?.canGoForward ?? false, isLoading: p.browser?.showsPageLoading ?? false)
         }
         if sidebarUI.peekPage != page { sidebarUI.peekPage = page }
     }
