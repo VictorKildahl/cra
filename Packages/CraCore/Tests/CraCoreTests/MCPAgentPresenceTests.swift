@@ -205,13 +205,25 @@ struct MCPAgentPresenceTests {
         // A step's rise is quick and its settle slower, and both are over well within the agent's usual
         // pause between steps.
         #expect(Glow.rise < Glow.settle && Glow.rise + Glow.settle < 1.5)
-        // Strongest at the page's edge, gone at its depth: about 24 pt in, never over the page's middle.
+        // Strongest at the page's edge, gone at its depth: a thin 16 pt edge with a long soft tail, never over the page.
         #expect(Glow.falloff.first?.inset == 0 && Glow.falloff.last?.inset == Glow.depth && Glow.falloff.last?.alpha == 0)
         #expect(zip(Glow.falloff, Glow.falloff.dropFirst()).allSatisfy { $0.inset < $1.inset && $0.alpha > $1.alpha })
-        #expect(Glow.depth == 24)
-        // Dia's gradient: four colours, each a valid sRGB colour.
-        #expect(Glow.colours.count == 4)
-        #expect(Glow.colours.allSatisfy { [$0.red, $0.green, $0.blue].allSatisfy { (0...1).contains($0) } })
+        #expect(Glow.depth == 16)
+    }
+
+    /// The glow Victor picked on 3 Dec 2026 from captures in the running app: Dia's own default theme gradient
+    /// (Dia 1.59.0, Themes/Default/Background/Gradient Stop1–6), subtle: 16 pt deep, soft falloff, 0.45 at rest.
+    @Test func thePageGlowIsDiasThemeGradientSubtle() {
+        typealias Glow = MCPAgentPresence.PageGlow
+        let hex = Glow.colours.map { String(format: "%02X%02X%02X", Int(($0.red * 255).rounded()), Int(($0.green * 255).rounded()),
+                                                  Int(($0.blue * 255).rounded())) }
+        #expect(hex == ["FFFFFF", "FFFADE", "F0A775", "A869A3", "865FEF", "4160FF"])
+        #expect(Glow.depth == 16)
+        #expect(Glow.falloff.map(\.alpha) == [0.8, 0.5, 0.18, 0])
+        #expect(Glow.falloff.map(\.inset) == [0, 4, 9.6, 16])
+        let moving = Glow.strength(reduceMotion: false), still = Glow.strength(reduceMotion: true)
+        #expect(moving.rest == 0.45 && moving.step == 0.67)
+        #expect(still.rest == 0.52 && still.step == 0.52)
     }
 
 

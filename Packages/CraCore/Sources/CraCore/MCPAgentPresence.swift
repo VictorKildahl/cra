@@ -229,14 +229,18 @@ public enum MCPAgentPresence {
     /// their agent drives. It comes and goes with the pill, brightens a little at each step and stays still
     /// between steps, so it adds no motion while the agent thinks (the complaint of discussion #579).
     public enum PageGlow {
-        /// How far in from each edge it reaches.
-        public static let depth: CGFloat = 24
-        /// Its strength across that depth: (points in from the edge, alpha), as Dia's mask has it.
-        public static let falloff: [(inset: CGFloat, alpha: Double)] = [(0, 0.85), (8, 0.35), (24, 0)]
-        /// Dia's gradient, clockwise round the page from `startAngle`: blue, violet, pink, orange (sRGB).
+        /// How far in from each edge it reaches: a thin edge (Victor picked "subtle", 3 Dec 2026, from captures of
+        /// four depths in the running app).
+        public static let depth: CGFloat = 16
+        /// Its strength across that depth: (points in from the edge, alpha). A soft fall: bright at the edge, a
+        /// long faint tail, so the edge reads without a line.
+        public static let falloff: [(inset: CGFloat, alpha: Double)] = [(0, 0.8), (4, 0.5), (9.6, 0.18), (16, 0)]
+        /// Dia's own default theme gradient (Dia 1.59.0's asset catalog, Themes/Default/Background/Gradient
+        /// Stop1–6), clockwise round the page from `startAngle`: white, cream, peach, mauve, violet, blue (sRGB).
         public static let colours: [(red: Double, green: Double, blue: Double)] = [
-            (0x5B / 255.0, 0x9D / 255.0, 1), (0xA2 / 255.0, 0x74 / 255.0, 1),
-            (0xF0 / 255.0, 0x6B / 255.0, 0xB5 / 255.0), (1, 0x9A / 255.0, 0x4D / 255.0),
+            (1, 1, 1), (1, 0xFA / 255.0, 0xDE / 255.0), (0xF0 / 255.0, 0xA7 / 255.0, 0x75 / 255.0),
+            (0xA8 / 255.0, 0x69 / 255.0, 0xA3 / 255.0), (0x86 / 255.0, 0x5F / 255.0, 0xEF / 255.0),
+            (0x41 / 255.0, 0x60 / 255.0, 1),
         ]
         /// Where the gradient starts, in degrees clockwise from the top: below the page's middle, a little left.
         public static let startAngle: Double = 200
@@ -257,7 +261,7 @@ public enum MCPAgentPresence {
         }
 
         public static func strength(reduceMotion: Bool) -> Strength {
-            reduceMotion ? Strength(rest: 0.7, step: 0.7) : Strength(rest: 0.55, step: 0.92)
+            reduceMotion ? Strength(rest: 0.52, step: 0.52) : Strength(rest: 0.45, step: 0.67)
         }
 
         /// In with the pill, a step's quick rise and slower settle, and out with the pill.

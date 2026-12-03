@@ -6378,7 +6378,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         MCPAgentPresence.PageGlow.shows(enabled: MCPServer.shared.pageGlow, pillUp: agentPill.isUp, tabWatched: agentTabIsWatched(tab))
     }
 
-    /// Tests (cra://debug?mcpGlow=<label>): the glow on screen, "shown fits=1" over the agent's page, or "none".
+    /// Tests (cra://debug?mcpGlow=<label>): the glow on screen, "shown fits=1" over the agent's page, "fading" while a
+    /// fade-out is still on screen, or "none".
     var agentGlowState: String { agentGlow?.state ?? "none" }
 
     /// Tests (cra://debug?mcpPill=open|close|takeover): a click on the pill's face, on its ×, or ⌘.
