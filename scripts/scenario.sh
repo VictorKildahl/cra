@@ -109,7 +109,7 @@
 # that never ends), and ${TRICKLE}, one that answers with a 10 MB file to save, sends the first
 # 64 KB and holds the rest back (a download that stays in progress).
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 ROOT="$PWD"
 APP="${CRA_APP:-$ROOT/build/Cra.app}"
 FIXTURES="$ROOT/Tests/Fixtures"
@@ -205,14 +205,14 @@ if [ "${1:-}" = "snapshots" ]; then
   # where a real change (a fixture's new icons) fails every time. One that passed only the second time is listed.
   failed=() passed=() flaky=()
   one() { CRA_TEST_SCREEN="$SCREEN" CRA_SNAPSHOTS=strict CRA_BUDGETS=report "$0" "$1" > "build/scenarios/$1.out" 2>&1; }
-  for f in $(grep -l '^snapshot ' Tests/Scenarios/*.scenario); do
+  while IFS= read -r -d '' f; do
     n="$(basename "$f" .scenario)"
     if one "$n"; then passed+=("$n")
     else
       cp "build/scenarios/$n.out" "build/scenarios/$n.first.out"
       if one "$n"; then passed+=("$n"); flaky+=("$n"); else failed+=("$n"); fi
     fi
-  done
+  done < <(grep --null -l '^snapshot ' Tests/Scenarios/*.scenario)
   APP_FOR_REPORT="${CRA_APP:-$ROOT/build/Cra.app}"
   {
     echo "snapshots on $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_FOR_REPORT/Contents/Info.plist" 2>/dev/null || echo '?')" \
@@ -243,7 +243,9 @@ OUT="$ROOT/build/scenarios/$NAME${CRA_FLAGS:+-${CRA_FLAGS//[^a-z]/}}"
 rm -rf "$OUT" && mkdir -p "$OUT"
 # replace-app replaces the app it runs, so that is a copy of the build.
 if grep -q '^replace-app' "$FILE"; then
-  mkdir -p "$OUT/app" && cp -c -R "$APP" "$OUT/app/Cra.app" || { echo "No copy of $APP"; exit 2; }
+  if ! mkdir -p "$OUT/app" || ! cp -c -R "$APP" "$OUT/app/Cra.app"; then
+    echo "No copy of $APP"; exit 2
+  fi
   APP="$OUT/app/Cra.app"; EXE="$APP/Contents/MacOS/$(basename "$EXE")"
 fi
 # The physical path: /tmp is a link to /private/tmp, and CEF takes a profile's folder for one
@@ -312,7 +314,7 @@ budget_problem() {
 FIXED_PORT=$(sed -n 's/^port \([0-9]*\).*/\1/p' "$FILE" | head -1)
 # Not `python3 -m http.server`: it looks up 127.0.0.1's name before it says its port, and on a CI
 # runner that lookup outlasted the wait for every scenario after the first (nightly, 3–6 Nov).
-python3 -I -u -c '
+python3 -I -u - "$FIXTURES/Pages" "${FIXED_PORT:-0}" "$OUT/posts" >"$OUT/server.log" 2>&1 <<'PYTHON' &
 import functools, http.server, os, socketserver, sys
 class Server(http.server.ThreadingHTTPServer):
     def server_bind(self):
@@ -377,7 +379,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
 s = Server(("127.0.0.1", int(sys.argv[2])), functools.partial(Handler, directory=sys.argv[1]))
 print(f"Serving HTTP on 127.0.0.1 port {s.server_address[1]}", flush=True)
-s.serve_forever()' "$FIXTURES/Pages" "${FIXED_PORT:-0}" "$OUT/posts" >"$OUT/server.log" 2>&1 &
+s.serve_forever()
+PYTHON
 SERVER=$!
 disown "$SERVER"  # killed at the end without a "Terminated" line
 for _ in $(seq 1 300); do PORT=$(sed -n 's/.*port \([0-9]*\).*/\1/p' "$OUT/server.log" | head -1); [ -n "$PORT" ] && break; sleep 0.1; done
@@ -465,7 +468,7 @@ while read -r _ f; do mkdir -p "$DATA/Extensions" && cp -R "$(expand "$f")" "$DA
 while read -r _ f; do cp -R "$(expand "$f")/." "$DATA/"; done < <(grep '^profile ' "$FILE")
 while read -r _ f; do mkdir -p "$DATA/home/Library/Logs/DiagnosticReports" && cp "$(expand "$f")" "$DATA/home/Library/Logs/DiagnosticReports/"; done < <(grep '^crash-report ' "$FILE")
 while read -r _ f to; do mkdir -p "$(dirname "$DATA/home/$to")" && cp -p "$(expand "$f")" "$DATA/home/$to"; done < <(grep '^home-file ' "$FILE")
-for i in "${!app_env[@]}"; do app_env[$i]="$(expand "${app_env[$i]}")"; done
+for i in "${!app_env[@]}"; do app_env[i]="$(expand "${app_env[i]}")"; done
 
 # hold-fds: this shell holds 3 and 4 open while it starts Cra, so Cra inherits them (#752).
 grep -q '^hold-fds' "$FILE" && exec 3</dev/null 4</dev/null
@@ -500,7 +503,9 @@ helpers() { pgrep -P "$PID" 2>/dev/null | wc -l | tr -d ' '; }
 # Cra's renderer processes, as Chrome names them on their command lines.
 renderers() {
   local n=0 c
-  for c in $(pgrep -P "$PID" 2>/dev/null); do ps -ww -o command= -p "$c" | grep -q -- '--type=renderer' && n=$((n + 1)); done
+  for c in $(pgrep -P "$PID" 2>/dev/null); do
+    grep -q -- '--type=renderer' < <(ps -ww -o command= -p "$c") && n=$((n + 1))
+  done
   echo "$n"
 }
 alive() { kill -0 "$PID" 2>/dev/null; }
@@ -514,20 +519,21 @@ ready "$PID" || problem "Cra did not start reading commands in 30 s"
 sleep 2
 
 PACE=0.2
-RSS_BUDGET=1500 MAXSTALL=1500 STALLS50=10 STALLS16= LAUNCHSTALL=1000 PERFCPU=0.1
+RSS_BUDGET=1500 MAXSTALL=1500 STALLS50=10 STALLS16='' LAUNCHSTALL=1000 PERFCPU=0.1
 BASELINE=""
 
 # shellcheck source=scenario-line.sh
 source "$ROOT/scripts/scenario-line.sh"
 # shellcheck source=scenario-stalls.sh
 source "$ROOT/scripts/scenario-stalls.sh"
-echo "$NAME (pid $PID, logs in ${OUT#$ROOT/})"
+echo "$NAME (pid $PID, logs in ${OUT#"$ROOT"/})"
 while IFS= read -r raw || [ -n "$raw" ]; do
   line="$(scenario_line "$raw")" || continue
   line="$(expand "$line")"
   [ -z "$line" ] && continue
   alive || { problem "Cra exited during: $line"; break; }
-  set -f; set -- $line; set +f
+  read -r -a words <<< "$line"
+  set -- "${words[@]}"
   case "$1" in
     cra://*) send "$line"; sleep "$PACE" ;;
     wait) sleep "$2" ;;
@@ -615,7 +621,11 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         if [ "${2:-}" = "at" ]; then "$OUT/cover" "$PID" "$3" >"$OUT/cover.log" 2>&1 & COVER=$!
         else "$OUT/cover" "$PID" >"$OUT/cover.log" 2>&1 & COVER=$!; fi
         for _ in $(seq 1 50); do grep -q '^covering' "$OUT/cover.log" && break; sleep 0.2; done
-        grep -q '^covering' "$OUT/cover.log" && echo "  $(head -1 "$OUT/cover.log")" || problem "no cover window: $(cat "$OUT/cover.log")"
+        if grep -q '^covering' "$OUT/cover.log"; then
+          echo "  $(head -1 "$OUT/cover.log")"
+        else
+          problem "no cover window: $(cat "$OUT/cover.log")"
+        fi
       fi ;;
     bystander)
       [ -x "$OUT/cover" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/cover-window/cover.m" -o "$OUT/cover" 2>"$OUT/cover-build.log"
@@ -623,7 +633,11 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       else
         "$OUT/cover" "$PID" >"$OUT/bystander.log" 2>&1 & BYSTANDER=$!
         for _ in $(seq 1 50); do grep -q '^covering' "$OUT/bystander.log" && break; sleep 0.2; done
-        grep -q '^covering' "$OUT/bystander.log" && echo "  bystander $(head -1 "$OUT/bystander.log")" || problem "no bystander window: $(cat "$OUT/bystander.log")"
+        if grep -q '^covering' "$OUT/bystander.log"; then
+          echo "  bystander $(head -1 "$OUT/bystander.log")"
+        else
+          problem "no bystander window: $(cat "$OUT/bystander.log")"
+        fi
       fi ;;
     click)
       case "${2:-}" in
@@ -648,7 +662,10 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         sleep 0.2
       done
       case "$xy" in
-        [0-9]*" "[0-9]*) out=$("$OUT/click" "$PID" $xy $count) || problem "click $2: $out"; echo "  $out" ;;
+        [0-9]*" "[0-9]*)
+          read -r -a coordinates <<< "$xy"
+          out=$("$OUT/click" "$PID" "${coordinates[@]}" "$count") || problem "click $2: $out"
+          echo "  $out" ;;
         *) problem "click $2: nowhere to click (${xy:-no answer})" ;;
       esac ;;
     bare-helper)
@@ -768,13 +785,13 @@ count_faults
 
 # Crash reports written for any of this run's processes (ReportCrash needs a moment).
 sleep 3
-for f in $(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -newer "$STARTED" 2>/dev/null); do
+while IFS= read -r -d '' f; do
   for p in "${PIDS[@]}"; do
-    if grep -Eq "\"(pid|parentPid)\" *: *$p[^0-9]" "$f"; then
+    if grep -Eq "\"(pid|parentPid)\" *: *${p}[^0-9]" "$f"; then
       problem "crash report $(basename "$f")"; cp "$f" "$OUT/"; break
     fi
   done
-done
+done < <(find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -newer "$STARTED" -print0 2>/dev/null)
 
 result="passed"; [ ${#PROBLEMS[@]} -eq 0 ] || result="FAILED"
 echo "$NAME: $result"
