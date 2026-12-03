@@ -2422,6 +2422,10 @@
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::controlJMovesDownAndControlKMovesUp  02df47533b68
 #1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::otherKeysAndModifiersAreLeftToTheField  53bbf6a41904
 #1102  Tests/Scenarios/command-bar-ctrl-j-k.scenario  187d79b061dd
+#1103  Packages/CraCore/Tests/CraCoreTests/LinkHandlerSitesTests.swift::allowedSitesComeFirstEmailFirstTheDefaultFirst  4da7d782a0b4
+#1103  Packages/CraCore/Tests/CraCoreTests/LinkHandlerSitesTests.swift::eachKindOfLinkHasItsWords  ff2bee038ebd
+#1103  Packages/CraCore/Tests/CraCoreTests/LinkHandlerSitesTests.swift::rowsFromTheEngineReadAsSites  d38b2cbd3fe1
+#1103  Tests/Scenarios/link-handler-sites.scenario  62b1864429ee
 #1106  Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aForegroundPopupTabGoesBelowItsSource  88076a1bc85e
 #1106  Tests/Scenarios/popup-tab-below-source.scenario  5a6a40b31c9d
 #1107  Tests/FloatingSidebarTests.swift::windowButtonGroup  5e6daf09d8e2

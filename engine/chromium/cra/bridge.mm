@@ -56,6 +56,9 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/external_protocol/external_protocol_handler.h"
+#include "chrome/browser/custom_handlers/protocol_handler_registry_factory.h"
+#include "components/custom_handlers/protocol_handler.h"
+#include "components/custom_handlers/protocol_handler_registry.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/grit/generated_resources.h"
 #include "components/renderer_context_menu/render_view_context_menu_base.h"
@@ -2060,6 +2063,22 @@ bool OpensSplitPane(CraBrowser* page, NSString* url, WindowOpenDisposition dispo
   return true;
 }
 
+// The page a site the profile let open `url`'s kind of link would show for it (navigator.registerProtocolHandler, Gmail
+// for mailto:, GitHub #1103), or an empty URL. Chrome swaps it in as the request starts (ProtocolHandlerThrottle), but
+// Chrome decides a link is another app's before that, and Cra's hook takes it there: Cra asks first.
+GURL LinkHandlerPage(content::WebContents* contents, const GURL& url) {
+  if (!contents || url.SchemeIsHTTPOrHTTPS()) {
+    return GURL();
+  }
+  custom_handlers::ProtocolHandlerRegistry* registry =
+      ProtocolHandlerRegistryFactory::GetForBrowserContext(contents->GetBrowserContext());
+  if (!registry || !registry->IsHandledProtocol(url.GetScheme())) {
+    return GURL();
+  }
+  GURL page = registry->Translate(url);
+  return page.SchemeIsHTTPOrHTTPS() ? page : GURL();
+}
+
 // patches/cra-links.patch: a link a page of Cra's opens elsewhere than its own tab, in the CEF bridge's order
 // (OnBeforePopup): another app's address, a Little Window, a split pane, then a Peek for a clicked target=_blank
 // link (Shift-click: Chrome's new window). window.open with features (a sign-in pop-up) stays a pop-up.
@@ -2069,6 +2088,10 @@ bool LinkOpen(content::WebContents* source, const GURL& gurl, WindowOpenDisposit
     return false;
   }
   NSString* url = NS(gurl.spec());
+  // A kind of link a site handles: Chrome's own new tab, whose first load goes to that site (ExternalProtocol).
+  if (LinkHandlerPage(source, gurl).is_valid()) {
+    return false;
+  }
   // A link or window.open: the page that asked is the origin that started it.
   if (AskAppLink(page, source, gurl, user_gesture, source->GetPrimaryMainFrame()->GetLastCommittedOrigin())) {
     return true;
@@ -2097,6 +2120,27 @@ bool ExternalProtocol(content::WebContents* contents,
     return false;
   }
   if (url.SchemeIs("cra")) {
+    return true;
+  }
+  // A kind of link a site was let open (Gmail for mailto:, #1103): that site's page loads in this tab instead, as in
+  // Chrome, whether a link in the page, a new tab's first load or a link from another app took it here. On the next
+  // turn: Chrome is still choosing how to load this one, which then stops.
+  GURL handler_page = LinkHandlerPage(contents, url);
+  if (handler_page.is_valid()) {
+    NSLog(@"Cra: %s: goes to %s, the site that handles it", std::string(url.GetScheme()).c_str(),
+          std::string(handler_page.host()).c_str());
+    base::WeakPtr<content::WebContents> weak = contents->GetWeakPtr();
+    Later(base::BindOnce(
+        [](base::WeakPtr<content::WebContents> weak, GURL page, bool user_gesture) {
+          if (!weak) {
+            return;
+          }
+          content::NavigationController::LoadURLParams params(page);
+          params.transition_type = ui::PAGE_TRANSITION_LINK;
+          params.has_user_gesture = user_gesture;
+          weak->GetController().LoadURLWithParams(params);
+        },
+        weak, handler_page, user_gesture));
     return true;
   }
   return AskAppLink(page, contents, url, user_gesture, initiating_origin);
@@ -2183,6 +2227,8 @@ void RunReadyBlocks() {
   g_relaunch = &Relaunch;
   g_link_open = &LinkOpen;
   g_external_protocol = &ExternalProtocol;
+  // A copy on its own data folder (a scenario's) leaves the Mac's apps for links alone (#1103).
+  g_test_copy = getenv("CRA_DATA_DIR") != nullptr && getenv("CRA_DATA_DIR")[0] != 0;
   g_navigation_throttles = &AddNavigationThrottles;
   g_download_intercept = &DownloadIntercept;
   g_closing_without_asking = &ClosingWithoutAsking;
@@ -5012,6 +5058,58 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 }
 + (BOOL)resetPreference:(NSString*)name forProfile:(NSString*)profilePath {
   return cra::ResetPreference([self loadedProfile:profilePath], name);
+}
++ (NSArray<NSDictionary<NSString*, id>*>*)linkHandlersForProfile:(NSString*)profilePath {
+  NSMutableArray* rows = [NSMutableArray array];
+  Profile* profile = [self loadedProfile:profilePath];
+  custom_handlers::ProtocolHandlerRegistry* registry =
+      profile ? ProtocolHandlerRegistryFactory::GetForBrowserContext(profile) : nullptr;
+  if (!registry) {
+    return rows;
+  }
+  auto row = [&](const custom_handlers::ProtocolHandler& handler, bool blocked) {
+    [rows addObject:@{
+      @"scheme" : NS(handler.protocol()),
+      @"url" : NS(handler.url().spec()),
+      @"host" : NS(std::string(handler.url().host())),
+      @"isDefault" : @(!blocked && registry->IsDefault(handler)),
+      @"blocked" : @(blocked),
+    }];
+  };
+  std::vector<std::string> schemes;
+  registry->GetRegisteredProtocols(&schemes);
+  std::sort(schemes.begin(), schemes.end());
+  for (const std::string& scheme : schemes) {
+    for (const custom_handlers::ProtocolHandler& handler : registry->GetHandlersFor(scheme)) {
+      row(handler, false);
+    }
+  }
+  for (const custom_handlers::ProtocolHandler& handler : registry->GetIgnoredHandlers()) {
+    row(handler, true);
+  }
+  return rows;
+}
++ (BOOL)removeLinkHandler:(NSString*)scheme url:(NSString*)url blocked:(BOOL)blocked profilePath:(NSString*)profilePath {
+  Profile* profile = [self loadedProfile:profilePath];
+  custom_handlers::ProtocolHandlerRegistry* registry =
+      profile ? ProtocolHandlerRegistryFactory::GetForBrowserContext(profile) : nullptr;
+  if (!registry || !scheme.length || !url.length) {
+    return NO;
+  }
+  custom_handlers::ProtocolHandler handler =
+      custom_handlers::ProtocolHandler::CreateProtocolHandler(base::SysNSStringToUTF8(scheme), GURL(base::SysNSStringToUTF8(url)));
+  if (blocked) {
+    if (!registry->IsIgnored(handler)) {
+      return NO;
+    }
+    registry->RemoveIgnoredHandler(handler);
+    return YES;
+  }
+  if (!registry->IsRegistered(handler)) {
+    return NO;
+  }
+  registry->RemoveHandler(handler);
+  return YES;
 }
 + (void)setProfileLoadedHandler:(void (^)(NSString*))handler {
   cra::SetProfileLoadedHandler(handler);

@@ -8,6 +8,7 @@ import SwiftUI
 struct LinksPane: View {
     @Environment(SidebarStore.self) private var store
     @State private var showsAirTrafficControl = false
+    @State private var showsLinkHandlers = false
 
     var body: some View {
         @Bindable var store = store
@@ -22,6 +23,12 @@ struct LinksPane: View {
                                 .help(routesDetail)
                         } trailing: {
                             Button("Air Traffic Control…") { showsAirTrafficControl = true }
+                        }
+                        SettingsCardDivider()
+                        // Not in Arc (GitHub #1103): the sites a profile let open email and other links.
+                        SettingsPlainRow("Websites that open links",
+                                         detail: "Sites like Gmail that you let open email and other links, instead of an app on your Mac.") {
+                            Button("Websites…") { showsLinkHandlers = true }
                         }
                     }
                     .padding(.top, 20)
@@ -133,6 +140,10 @@ struct LinksPane: View {
         .sheet(isPresented: $showsAirTrafficControl) {
             AirTrafficControlView().environment(store)
         }
+        .sheet(isPresented: $showsLinkHandlers) {
+            LinkHandlersView().environment(store)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: LinkHandlersView.show)) { _ in showsLinkHandlers = true }
     }
 
     private var shortcut: String { KeyBindingRegistry.shared.action("newLittleWindow")?.primary?.display ?? "⌥⌘N" }

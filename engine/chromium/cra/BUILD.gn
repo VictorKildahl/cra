@@ -51,6 +51,7 @@ source_set("core") {
     "//chrome/browser/printing:printing",
     "//chrome/browser/devtools:devtools_toggle_action",
     "//chrome/browser/devtools:devtools",
+    "//components/custom_handlers",
     "//components/find_in_page:find_in_page",
     "//components/infobars/content",
     "//components/infobars/core",
