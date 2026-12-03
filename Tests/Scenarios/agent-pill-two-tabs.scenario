@@ -1,0 +1,82 @@
+# Discussion #579: an agent's pill is whole over the tab the agent acts in, and only its face over any other. Cra chose
+# the look from the tab of each step alone, so an agent that works in two tabs by turns made the pill grow and shrink at
+# each turn over the page the user reads, and two agents in one window also changed the agent the pill names, and which
+# one Take Over stops. Here the tab in front decides: a step in a tab out of sight changes nothing over an agent's tab
+# in front, a switch to an agent's tab makes the pill whole with that tab's words, and with no agent's tab in front the
+# pill is the face of the latest step, as before.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed mcp.json {"lingerSeconds": 60}
+cra://open?url=${PAGE}?n=inbox
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=search
+cra://open?url=${PAGE}?n=news
+cra://open?url=${PAGE}?n=notes
+wait 1
+# The copy is behind other apps: a shown tab counts as watched, as for a user in front of it.
+cra://debug?mcpWatched=on
+cra://debug?selectTab=n=inbox
+wait 1
+# One agent, steps in two tabs by turns, the user on the first: the whole pill at every step, with the words of the tab
+# in front (a click there, a pointer move in the other tab).
+cra://debug?mcpStep=page_click&tab=n=inbox
+expect-log mcp pill shows: Test agent is clicking on 127\.0\.0\.1
+cra://debug?mcpPillLook=turn-1-in-front
+expect-log mcp pill look turn-1-in-front: full$
+wait 1
+cra://debug?mcpStep=page_hover&tab=n=search
+wait 0.5
+cra://debug?mcpPillLook=turn-1-out-of-sight
+expect-log mcp pill look turn-1-out-of-sight: full$
+cra://debug?mcpStep=page_click&tab=n=inbox
+wait 0.5
+cra://debug?mcpPillLook=turn-2-in-front
+expect-log mcp pill look turn-2-in-front: full$
+cra://debug?mcpStep=page_hover&tab=n=search
+wait 0.5
+cra://debug?mcpPillLook=turn-2-out-of-sight
+expect-log mcp pill look turn-2-out-of-sight: full$
+cra://debug?mcpStep=page_click&tab=n=inbox
+wait 0.5
+cra://debug?mcpPillLook=turn-3-in-front
+expect-log mcp pill look turn-3-in-front: full$
+# It never shrank to the face, and the other tab's words never came over this one.
+reject-log mcp pill look: face$
+reject-log mcp pill shows: Test agent is moving the pointer
+# To the agent's other tab: the whole pill at once, with that tab's words. The face stayed over it until the agent's
+# next step there.
+cra://debug?selectTab=n=search
+wait 0.5
+cra://debug?mcpPillLook=other-tab-in-front
+expect-log mcp pill look other-tab-in-front: full$
+expect-log mcp pill shows: Test agent is moving the pointer on 127\.0\.0\.1
+# A second agent, a session of its own, in a third tab while the user stays here: its steps out of sight change
+# nothing, so the pill keeps the words and the Take Over of the agent whose tab is in front.
+cra://debug?mcpStep=page_click&tab=n=news&agent=Codex
+wait 0.5
+cra://debug?mcpPillLook=second-agent-out-of-sight
+expect-log mcp pill look second-agent-out-of-sight: full$
+cra://debug?mcpStep=page_hover&tab=n=search
+wait 0.5
+cra://debug?mcpStep=page_click&tab=n=news&agent=Codex
+wait 0.5
+cra://debug?mcpPillLook=second-agent-again
+expect-log mcp pill look second-agent-again: full$
+reject-log mcp pill look: face$
+reject-log mcp pill shows: Codex
+# To the second agent's tab: its whole pill at once, with its words.
+cra://debug?selectTab=n=news
+wait 0.5
+cra://debug?mcpPillLook=second-agents-tab
+expect-log mcp pill look second-agents-tab: full$
+expect-log mcp pill shows: Codex is clicking on 127\.0\.0\.1
+# A tab neither agent works in: the face, and each step takes it, as before.
+cra://debug?selectTab=n=notes
+wait 0.5
+cra://debug?mcpPillLook=no-agents-tab
+expect-log mcp pill look no-agents-tab: face$
+cra://debug?mcpStep=page_scroll&tab=n=inbox
+expect-log mcp pill shows: Test agent is scrolling 127\.0\.0\.1
+cra://debug?mcpPillLook=no-agents-tab-after-a-step
+expect-log mcp pill look no-agents-tab-after-a-step: face$
+cra://debug?checkStore=1

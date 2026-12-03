@@ -730,11 +730,14 @@ final class MCPServer {
                              close: { [weak self] in self?.closePill(session: session, in: windowID) })
     }
 
-    /// cra://debug?mcpStep=<tool>&tab=<id>: a step of an agent with no connection ("Test agent"), noted as
-    /// a call is (the pill, the face on the tab's row), so a scenario can show the pill without an MCP client.
-    @ObservationIgnored private let debugSession = UUID()
-    func debugStep(tool: String, tab: UUID?) {
-        noteActivity(agent: "Test agent", session: debugSession, tool: tool, arguments: tab.map { ["tabId": $0.uuidString] } ?? [:])
+    /// cra://debug?mcpStep=<tool>&tab=<id>[&agent=<name>]: a step of an agent with no connection ("Test agent", or
+    /// that name, each name a session of its own), noted as a call is (the pill, the face on the tab's row), so a
+    /// scenario can show the pill without an MCP client. A nil tab is a step that names no tab (tab_open).
+    @ObservationIgnored private var debugSessions: [String: UUID] = [:]
+    func debugStep(tool: String, tab: UUID?, agent: String = "Test agent") {
+        let session = debugSessions[agent] ?? UUID()
+        debugSessions[agent] = session
+        noteActivity(agent: agent, session: session, tool: tool, arguments: tab.map { ["tabId": $0.uuidString] } ?? [:])
     }
 
     /// The pill's ×: away until this agent's session ends, without stopping it.
