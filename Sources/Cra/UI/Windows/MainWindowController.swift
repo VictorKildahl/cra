@@ -6356,14 +6356,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         agentPillShown = browsers.visibleTabIDs
         let step = MCPAgentPresence.PillTabs<AgentPillWords>.Step(session: session, tab: tab, at: Date(),
                                                                   words: AgentPillWords(text: text, takeOver: takeOver, close: close))
-        guard let look = agentPillTabs.step(step, watched: agentTabsWatched, linger: lingers) else {
+        if let look = agentPillTabs.step(step, watched: agentTabsWatched, linger: lingers) {
+            agentPill.show(text, tabWatched: look == .full, lingers: lingers, page: { [weak self] in
+                guard let self else { return nil }
+                return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
+            }, in: window, takeOver: takeOver, close: close)
+        } else {
             agentPill.stay(lingers: lingers)
-            return
         }
-        agentPill.show(text, tabWatched: look == .full, lingers: lingers, page: { [weak self] in
-            guard let self else { return nil }
-            return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
-        }, in: window, takeOver: takeOver, close: close)
+        // The glow takes every step, also one the pill doesn't show: a step that names no tab takes it down.
         agentGlowTab = tab
         updateAgentGlow(step: true)
     }
