@@ -219,29 +219,28 @@ final class AgentPill {
                 look = wanted
                 morph(text: text, available: frame.width, scale: scale)
             }
-            guard let wait = words.step(text, at: CACurrentMediaTime()) else {
-                waiting?.cancel()
-                waiting = nil
-                return finishShow(in: window)
-            }
-            waiting?.cancel()
-            waiting = nil
-            if wait == 0 {
-                swap(to: text, sizes: sizes, scale: scale)
-            } else {
-                let work = DispatchWorkItem { [weak self] in
-                    MainActor.assumeIsolated {
-                        guard let self, self.isShown, self.pill.opacity > 0, let window = self.panel.parent, let frame = self.page?(),
-                              let text = self.words.due(at: CACurrentMediaTime()) else { return }
-                        self.waiting = nil
-                        self.swap(to: text, sizes: Self.widths(text: text, available: frame.width), scale: window.backingScaleFactor)
-                    }
-                }
-                waiting = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
-            }
+            say(text, after: words.step(text, at: CACurrentMediaTime()), sizes: sizes, scale: scale)
         }
         finishShow(in: window)
+    }
+
+    /// New words as MCPAgentPresence.PillWords answers: nothing when the pill says them already (nil), at once (0),
+    /// or when the hold is over, and then the latest that wait.
+    private func say(_ text: String, after wait: TimeInterval?, sizes: (pill: CGFloat, text: CGFloat), scale: CGFloat) {
+        waiting?.cancel()
+        waiting = nil
+        guard let wait else { return }
+        guard wait > 0 else { return swap(to: text, sizes: sizes, scale: scale) }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isShown, self.pill.opacity > 0, let window = self.panel.parent, let frame = self.page?(),
+                      let text = self.words.due(at: CACurrentMediaTime()) else { return }
+                self.waiting = nil
+                self.swap(to: text, sizes: Self.widths(text: text, available: frame.width), scale: window.backingScaleFactor)
+            }
+        }
+        waiting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
     }
 
     private func finishShow(in window: NSWindow) {
@@ -447,20 +446,18 @@ final class AgentPill {
     /// the agent's next step, and a pill opened from the face no longer stays open
     /// (MCPAgentPresence.pillLook(shown:before:tabWatched:)). `step`: another agent's tab, or
     /// another tab of the same agent, came to the front, so the pill takes its latest step's words,
-    /// and its Take Over and × act on that step's agent (MCPAgentPresence.PillTabs).
-    func follow(_ wanted: MCPAgentPresence.PillLook, step: (text: String, takeOver: () -> Void, close: () -> Void)? = nil) {
+    /// and its Take Over and × act on that step's agent (MCPAgentPresence.PillTabs). `byAgent`: the agent's own step
+    /// brought that tab to the front, so its words wait for the hold.
+    func follow(_ wanted: MCPAgentPresence.PillLook, step: (text: String, takeOver: () -> Void, close: () -> Void)?, byAgent: Bool) {
         guard isShown, pill.opacity > 0, let window = panel.parent, let frame = page?() else { return }
         opened = false
         if let step {
             takeOver = step.takeOver
             close = step.close
             // Words still waiting for the hold were a step in the tab the user left: they go, also when this step
-            // says what the pill says (MCPAgentPresence.PillWords.follow).
-            waiting?.cancel()
-            waiting = nil
-            if words.follow(step.text, at: CACurrentMediaTime()) {
-                swap(to: step.text, sizes: Self.widths(text: step.text, available: frame.width), scale: window.backingScaleFactor)
-            }
+            // says what the pill says. After the agent's own step they wait as a step's do (MCPAgentPresence.PillWords.follow).
+            say(step.text, after: words.follow(step.text, at: CACurrentMediaTime(), byAgent: byAgent),
+                sizes: Self.widths(text: step.text, available: frame.width), scale: window.backingScaleFactor)
         }
         guard wanted != look else { return }
         look = wanted

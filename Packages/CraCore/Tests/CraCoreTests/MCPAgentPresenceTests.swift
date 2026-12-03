@@ -115,6 +115,34 @@ struct MCPAgentPresenceTests {
         #expect(words.text == "Claude Code is pressing Enter" && words.due(at: 11.4) == nil)
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    func theAgentClosesTheTabInFrontThenStepsInTheTabNowInFront() {
+        // Tests/mcp_agent.py: the agent clicked in its tab out of sight, then closed the tab in front, and its tab
+        // came to the front. Its words came at once, 6 ms after "closing a tab": two slides within the hold.
+        let agent = UUID(), user = UUID(), mine = UUID()
+        func at(_ t: TimeInterval) -> Date { Date(timeIntervalSinceReferenceDate: t) }
+        var tabs = MCPAgentPresence.PillTabs<String>()
+        #expect(tabs.step(.init(session: agent, tab: mine, at: at(8), words: "Claude Code is clicking on example.com"),
+                          watched: [user], linger: 10) == .face)
+        var words = MCPAgentPresence.PillWords("Claude Code is clicking on example.com", at: 8)
+        #expect(tabs.step(.init(session: agent, tab: user, at: at(10), words: "Claude Code is closing a tab"),
+                          watched: [user], linger: 10) == .full)
+        #expect(words.step("Claude Code is closing a tab", at: 10) == 0)
+        // The close brought the agent's tab to the front: its words wait for the hold, as a step's do.
+        let front = tabs.follow(shown: [mine], before: [user], watched: [mine], at: at(10.006), linger: 10)
+        #expect(front?.look == .full && front?.newStep?.words == "Claude Code is clicking on example.com")
+        #expect(words.follow("Claude Code is clicking on example.com", at: 10.006, byAgent: true)! > 0)
+        #expect(words.text == "Claude Code is closing a tab")
+        // Its next step there, within the hold: only the latest words show, once the hold is over.
+        #expect(tabs.step(.init(session: agent, tab: mine, at: at(10.1), words: "Claude Code is typing in “Search”"),
+                          watched: [mine], linger: 10) == .full)
+        #expect(words.step("Claude Code is typing in “Search”", at: 10.1)! > 0)
+        #expect(words.due(at: 10.7) == "Claude Code is typing in “Search”")
+        // The user's own switch still shows a tab's words at once, within the hold too.
+        #expect(words.follow("Claude Code is clicking on example.com", at: 10.8, byAgent: false) == 0)
+        #expect(words.text == "Claude Code is clicking on example.com")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/862"))
     func theAgentStaysOnScreenWhileItThinks() {
         // Agents think 5–15 s between steps: by default the pill, cursor and row face outlast that.

@@ -216,6 +216,14 @@ public enum MCPAgentPresence {
             return true
         }
 
+        /// The same, as `step` answers: nil when the pill says the words already, else the seconds until they show.
+        /// When the agent's own step brought the tab to the front (`byAgent`: it closed the tab in front, or showed
+        /// or opened another), its words wait for the hold as a step's do. The user went nowhere, and at once they
+        /// came a few milliseconds after the words of that step: two slides within the hold (Tests/mcp_agent.py).
+        public mutating func follow(_ words: String, at now: TimeInterval, byAgent: Bool) -> TimeInterval? {
+            byAgent ? step(words, at: now) : (follow(words, at: now) ? 0 : nil)
+        }
+
         private mutating func show(_ words: String, at now: TimeInterval) {
             text = words
             shownAt = now

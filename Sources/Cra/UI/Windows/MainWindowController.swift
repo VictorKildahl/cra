@@ -6444,14 +6444,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// The tabs in front changed (refresh): the pill follows the user at once instead of at the
     /// agent's next step, the whole pill on an agent's tab, with that tab's words, and its face on any other
-    /// (discussion #579).
+    /// (discussion #579). When the agent's own call changed them (agentMovesTheFront), the new words wait for the hold.
     private func followAgentPill() {
+        let byAgent = agentMovesTheFront
+        agentMovesTheFront = false
         guard let before = agentPillShown, agentPill.shownLook != nil,
               let follow = agentPillTabs.follow(shown: browsers.visibleTabIDs, before: before, watched: agentTabsWatched,
                                                 at: Date(), linger: MCPServer.shared.linger.seconds) else { return }
         agentPillShown = browsers.visibleTabIDs
-        agentPill.follow(follow.look, step: follow.newStep.map { ($0.words.text, $0.words.takeOver, $0.words.close) })
+        agentPill.follow(follow.look, step: follow.newStep.map { ($0.words.text, $0.words.takeOver, $0.words.close) }, byAgent: byAgent)
     }
+
+    /// An agent's call is about to change the tabs in front (MCPServer: tab_close, tab_show, tab_open with select): the
+    /// next refresh's change is the agent's own, not the user's, and the pill's new words wait for its hold.
+    var agentMovesTheFront = false
 
     /// Tests (cra://debug?mcpPillLook=<label>): the pill's look on screen, "full", "face" or "none".
     var agentPillLook: String {
