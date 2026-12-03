@@ -13,7 +13,7 @@ struct SidebarSplitHoldTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
     func splitWaitsForTheHold() {
         let a = UUID()
-        let held = Self.run([(a, 10), (a, 10.5), (a, 10 + SidebarSplitHold.delay), (a, 12)])
+        let held = Self.run([(a, 0), (a, SidebarSplitHold.delay / 2), (a, SidebarSplitHold.delay), (a, 2)])
         #expect(held == [false, false, true, true])
     }
 
@@ -25,17 +25,20 @@ struct SidebarSplitHoldTests {
         #expect(held == [false, false, false, false, false, true])
         var hold = SidebarSplitHold()
         _ = hold.over(a, at: 2.6)
-        let left = hold.remaining(at: 3) ?? 0
-        #expect(abs(left - 0.6) < 1e-9)
+        let left = hold.remaining(at: 2.6 + SidebarSplitHold.delay / 2) ?? 0
+        #expect(abs(left - SidebarSplitHold.delay / 2) < 1e-9)
         _ = hold.over(nil, at: 4)
         let none = hold.remaining(at: 4)
         #expect(none == nil)
     }
 
-    /// Arc's wait is 1–2 s by the reporter's account; Cra takes the short end.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
-    func delayIsOneSecond() {
-        #expect(SidebarSplitHold.delay == 1)
+    /// Arc shows the split about 0.22 s after the dragged tab reaches a tab's middle (#1125's recording,
+    /// 13 frames at 60 fps); Cra waited 1 s. A brief touch on the middle still reorders (#942).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1125"))
+    func splitShowsAsSoonAsArcs() {
+        let a = UUID()
+        let held = Self.run([(a, 10), (a, 10.1), (a, 10.25)])
+        #expect(held == [false, false, true])
     }
 }
 

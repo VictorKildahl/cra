@@ -6,10 +6,11 @@ import Foundation
 /// top and bottom are. Cra offered the split the moment the pointer reached the middle, so a tab
 /// moved down the list kept turning rows into split previews.
 ///
-/// The delay: #942's Arc recording never holds long enough to show the preview, and the reporter
-/// says "1-2 seconds"; Cra takes 1 s, the short end.
+/// The delay: #1125's Arc recording shows the preview 13 frames at 60 fps (about 0.22 s) after the
+/// pointer leaves the row's top quarter for its middle. Cra had taken 1 s from #942's "1-2 seconds",
+/// a guess its recording never held long enough to check.
 public struct SidebarSplitHold: Equatable, Sendable {
-    public static let delay: TimeInterval = 1
+    public static let delay: TimeInterval = 0.2
 
     /// The tab whose middle the pointer rests on, and since when.
     public private(set) var row: UUID?
