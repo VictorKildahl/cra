@@ -4106,10 +4106,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // rowPoint=<id>: "row point: <x> <y>", where scenario.sh's `click row <id> move` rests the real pointer (#743).
-            // rowPoint=open: the focused space's open tab.
+            // rowPoint=open: the focused space's open tab. A favorite's tile when it is one (#1124).
             if let r = dict["rowPoint"] {
                 let row = r == "open" ? store.selectedTabID(in: store.focusedSpaceID) : UUID(uuidString: r)
-                guard let id = row, let p = SpaceListView.debugRowPoint(id, ui: main.sidebarUI) else {
+                guard let id = row, let p = SpaceListView.debugRowPoint(id, ui: main.sidebarUI)
+                        ?? FavoritesGridView.debugTilePoint(id, ui: main.sidebarUI) else {
                     CraLog.note("row point: none"); return
                 }
                 CraLog.note("row point: \(Int(p.x)) \(Int(p.y))")
