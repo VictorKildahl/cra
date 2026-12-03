@@ -6,10 +6,14 @@ import Foundation
 /// top and bottom are. Cra offered the split the moment the pointer reached the middle, so a tab
 /// moved down the list kept turning rows into split previews.
 ///
-/// The delay: #942's Arc recording never holds long enough to show the preview, and the reporter
-/// says "1-2 seconds"; Cra takes 1 s, the short end.
+/// The delay: #1125's Arc recording shows the preview 13 frames at 60 fps (about 0.22 s) after the
+/// pointer leaves the row's top quarter for its middle. Cra had taken 1 s from #942's "1-2 seconds",
+/// a guess its recording never held long enough to check.
 public struct SidebarSplitHold: Equatable, Sendable {
-    public static let delay: TimeInterval = 1
+    public static let delay: TimeInterval = 0.2
+    /// A microsecond: a rest of exactly `delay` is held at any uptime. 0.2 isn't exact in binary, so (t + 0.2) - t
+    /// falls a hair short of it for many t (0.19999999999708962 at 65,536 s up).
+    static let slack: TimeInterval = 1e-6
 
     /// The tab whose middle the pointer rests on, and since when.
     public private(set) var row: UUID?
@@ -28,7 +32,7 @@ public struct SidebarSplitHold: Equatable, Sendable {
             self.row = row
             since = now
         }
-        return now - since >= Self.delay
+        return now - since >= Self.delay - Self.slack
     }
 
     /// Seconds left before the split shows, for a drag that rests without moving; nil when no tab's

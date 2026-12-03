@@ -1908,6 +1908,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("folder cards \(label): \(SpaceListView.debugFolderCards(ui: main.sidebarUI) ?? "no list")")
                 return
             }
+            // groupRows=<label>: "group rows <label>: <row> d<depth>, …", the shown list's item rows and how deep each sits, a
+            // Tidy Tabs header with " glyph=open|closed|none" (#1093).
+            if let label = dict["groupRows"] {
+                CraLog.note("group rows \(label): \(SpaceListView.debugGroupRows(ui: main.sidebarUI) ?? "no list")")
+                return
+            }
             // sidebarSide=left|right: Settings ▸ Sidebar on the right, as its switch sets it (#464).
             if let v = dict["sidebarSide"].flatMap(SidebarSide.init(rawValue:)) { store.settings.sidebarSide = v; return }
             if let v = dict["instantLinksFail"] {
