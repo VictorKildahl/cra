@@ -127,7 +127,9 @@ struct AgentsPane: View {
                     }
                 }
             }
-            SettingsFootnote("An agent you forget asks again the next time it wants to use Cra.")
+            SettingsFootnote(server.approvesAgents
+                             ? "Forgetting an agent clears its saved answer; while auto-approval is on, it can use Cra right away."
+                             : "An agent you forget asks again the next time it wants to use Cra.")
         }
     }
 

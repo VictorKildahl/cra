@@ -2160,6 +2160,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // mcpScripts=on|off: Settings ▸ Agents ▸ Let agents run JavaScript in pages.
             if let scripts = dict["mcpScripts"] { MCPServer.shared.allowsScripts = scripts == "on"; return }
+            // mcpApprovesAgents=on|off: Settings ▸ Agents ▸ Approve local agents without asking.
+            if let approve = dict["mcpApprovesAgents"] { MCPServer.shared.approvesAgents = approve == "on"; return }
             // mcpHistory=on|off: Settings ▸ Agents ▸ Let agents read your history.
             // historyHas=<text>: how many of Cra's history entries have that text in their address (an incognito Peek's
             // page must leave none, #907).
