@@ -1,0 +1,7 @@
+# promise: #1138
+# The recorder starts over with Cra. Stalls in the first launch must match that
+# launch's HitchMonitor log, even when the next process only stalls once.
+pace 1
+repeat 4 cra://debug?stall=325
+relaunch
+cra://debug?stall=325
