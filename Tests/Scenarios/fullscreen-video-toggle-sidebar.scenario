@@ -1,0 +1,49 @@
+# promise: #1171
+# ⌘S over a page in its own full screen (a video's full-screen button): the sidebar slides out over the page,
+# as in Arc, and a second ⌘S slides it back. It used to dock or hide the sidebar out of sight, so nothing showed.
+# The window's saved choice stays as it was, docked here, so leaving full screen shows the sidebar beside the
+# page again. The decision is CraCore SidebarToggle (SidebarToggleTests).
+requires screen
+# Cra has to come to the front to have a key window; a page only takes focus in a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/features.html?n=video
+expect-log GET /features.html\?n=video
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?clickAt=760,500
+wait 1
+cra://debug?floatingSidebar=state:before
+expect-log floating sidebar before saved: docked, page fullscreen=0, menu: Hide Sidebar
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered"
+wait 3
+cra://debug?floatingSidebar=state:video
+expect-log floating sidebar video: in$
+expect-log floating sidebar video saved: docked, page fullscreen=1, menu: Show Sidebar
+
+# ⌘S: out over the video, the saved choice untouched.
+cra://action/toggleSidebar
+expect-log floating sidebar out: Toggle Sidebar over a full-screen page
+wait 1
+cra://debug?floatingSidebar=state:out
+expect-log floating sidebar out: out$
+expect-log floating sidebar out saved: docked, page fullscreen=1, menu: Hide Sidebar
+
+# ⌘S again: back.
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=state:back
+expect-log floating sidebar back: in$
+expect-log floating sidebar back saved: docked, page fullscreen=1, menu: Show Sidebar
+
+# Leaving full screen: the sidebar is docked beside the page, as before.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'left')","awaitPromise":true}
+expect-log "value":"left"
+wait 3
+cra://debug?floatingSidebar=state:after
+expect-log floating sidebar after saved: docked, page fullscreen=0, menu: Hide Sidebar

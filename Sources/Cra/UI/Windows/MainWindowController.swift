@@ -3721,9 +3721,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             closeLibrary()
             if showed { return }
         }
-        // New windows open with it as it is now, as in Arc (#644).
-        store.chooseSidebar(visible: !sidebarVisible, window: windowID)
-        if !sidebarVisible { floatingSidebar?.hide(animated: true) }
+        switch sidebarToggle {
+        case .slideOver(let out):
+            // Over a page in full screen the docked sidebar is out of sight: it comes out over the page, as in
+            // Arc, and the saved choice stays (#1171).
+            guard let floating = floatingSidebar else { return }
+            if out { slideFloatingSidebarOutByKey(floating, why: "Toggle Sidebar over a full-screen page") } else { floating.hide(animated: true) }
+        case .choose(let visible):
+            // New windows open with it as it is now, as in Arc (#644).
+            store.chooseSidebar(visible: visible, window: windowID)
+            if !sidebarVisible { floatingSidebar?.hide(animated: true) }
+        }
+    }
+
+    /// What Toggle Sidebar does now (CraCore SidebarToggle): dock or hide, or over a full-screen page slide out or back.
+    var sidebarToggle: SidebarToggle {
+        SidebarToggle(sidebarVisible: sidebarVisible, pageFullscreen: shell.contentFullscreen, floatingOut: floatingSidebar?.isShown == true)
     }
 
     // MARK: Library
@@ -5197,7 +5210,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// reveal is out: the sidebar slides back, as in Arc 1.175 (#1094). True when it took the event (Esc only;
     /// the press still goes where it was aimed).
     func endKeyRevealIfAsked(by event: NSEvent) -> Bool {
-        guard floatingOpenedByKey, !sidebarVisible, let floating = floatingSidebar, floating.isShown else { return false }
+        guard floatingOpenedByKey, let floating = floatingSidebar, floating.isShown,
+              FloatingSidebarGeometry.mayReveal(sidebarShown: sidebarVisible, pageFullscreen: shell.contentFullscreen) else { return false }
         let end: FloatingSidebarKeepOut.RevealEnd
         switch event.type {
         case .keyDown where event.keyCode == 53
@@ -5380,6 +5394,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Scenario hook (#531): "floating sidebar <step>: out" or "in".
     func debugFloatingSidebarState(_ step: String) {
         CraLog.note("floating sidebar \(step): \(floatingSidebar?.isShown == true ? "out" : "in")")
+        // The window's saved choice and what Toggle Sidebar's row says it does next (#1171).
+        CraLog.note("floating sidebar \(step) saved: \(sidebarVisible ? "docked" : "hidden"), "
+                    + "page fullscreen=\(shell.contentFullscreen ? 1 : 0), menu: \(sidebarToggle.shows ? "Show" : "Hide") Sidebar")
     }
 
     func debugSiteControlsRead(label: String = "1") { siteControlCenter.debugRead(label: label) }
@@ -5754,21 +5771,27 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if sidebarUI.libraryPage != nil { closeLibrary() }
         if !sidebarVisible {
             if let floating = floatingSidebar {
-                let at = Date()
-                floatingRevealedAt = at
-                floatingOpenedByKey = true
-                floating.show(why: "Reveal Current Tab")
-                // When the hold runs out, the pointer decides, still or not (#1094).
-                DispatchQueue.main.asyncAfter(deadline: .now() + FloatingSidebarKeepOut.revealHold + 0.05) { [weak self, weak floating] in
-                    guard self?.floatingRevealedAt == at else { return }
-                    floating?.lookAtPointer()
-                }
+                slideFloatingSidebarOutByKey(floating, why: "Reveal Current Tab")
             } else {
                 toggleSidebar()
             }
         }
         let ui = sidebarUI, space = focusedSpaceID
         DispatchQueue.main.async { SpaceListView.jumpToSelected(for: ui, space: space) }
+    }
+
+    /// A key slides the floating sidebar out (⌃Space, or ⌘S over a full-screen page): it holds about 3 s with the
+    /// pointer elsewhere, then the pointer decides; Esc or a click outside it sends it back (#1094, #1171).
+    private func slideFloatingSidebarOutByKey(_ floating: FloatingSidebarController, why: String) {
+        let at = Date()
+        floatingRevealedAt = at
+        floatingOpenedByKey = true
+        floating.show(why: why)
+        // When the hold runs out, the pointer decides, still or not (#1094).
+        DispatchQueue.main.asyncAfter(deadline: .now() + FloatingSidebarKeepOut.revealHold + 0.05) { [weak self, weak floating] in
+            guard self?.floatingRevealedAt == at else { return }
+            floating?.lookAtPointer()
+        }
     }
 
     /// Arc's Switch to Split View 1–4 (⌃⇧1…4): the n-th pane of the open split.
