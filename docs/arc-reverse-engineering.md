@@ -3888,6 +3888,8 @@ that waits 3 s before answering and then serves a page whose image takes 5 s.
   stays empty for the rest of the cycle. Both edges move at a steady speed.
 - [O] Done: the whole track lights up, then shrinks toward the middle (to about 75 pt) and fades in 0.3 s.
 - [O] It moves whatever Reduce Motion says.
+- [O live] After the main document finishes, a slow iframe added by its load handler does not keep the bar
+  visible. Arc 1.173.1, 3 Dec 2026, 2x window capture of a local page while the iframe response was held (#1155).
 - [?] Not measured: a navigation started while the last page is still loading. Cra goes back to the waiting pill
   until the new page commits, as Chromium treats it as a new navigation.
 - Cra: LoadingIndicator (CraCore) has the numbers and the phase rule. CraBrowser.hasCommittedLoad is NO from each
