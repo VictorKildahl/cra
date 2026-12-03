@@ -87,7 +87,8 @@
 #                               recorder's "launch failed" then counts as no crash)
 #   ends-a-page                the scenario ends a page's process itself (Task Manager's End task, #855): a renderer
 #                               the recorder saw "killed" then counts as no crash
-#   requires screen
+#   requires screen            takes over the screen (CRA_SCENARIO_SCREEN=1); cra://debug?activate=1 there also brings the
+#                               copy forward from outside (scripts/front-app/front.m), which Cra can't do over the app in use
 #   port <n>                   serve ${PAGE} on a fixed port (snapshots show the address)
 # The fixture server answers an address with ?delay=<s> (or &delay=<s>) that many seconds late, and /auth with an
 # HTTP sign-in (401 Basic) until the browser sends a user name and password, and /redirect?to=<path> with a 302 there.
@@ -554,7 +555,17 @@ while IFS= read -r raw || [ -n "$raw" ]; do
   read -r -a words <<< "$line"
   set -- "${words[@]}"
   case "$1" in
-    cra://*) send "$line"; sleep "$PACE" ;;
+    cra://*)
+      send "$line"; sleep "$PACE"
+      # Cra can't take the front from the app in use on macOS 14 and later, so in a scenario that takes the screen the
+      # copy is brought forward from outside, as a person's click does (scripts/front-app/front.m). Only there: a copy
+      # kept in the background stays behind.
+      if [ "$line" = "cra://debug?activate=1" ] && grep -q '^requires screen' "$FILE"; then
+        [ -x "$OUT/front" ] || clang -fobjc-arc -framework AppKit -framework ApplicationServices "$ROOT/scripts/front-app/front.m" \
+          -o "$OUT/front" 2>"$OUT/front-build.log"
+        if [ -x "$OUT/front" ]; then out=$("$OUT/front" "$PID") || echo "  activate: $out"
+        else problem "the front helper did not build (front-build.log)"; fi
+      fi ;;
     wait) sleep "$2" ;;
     pace) PACE="$2" ;;
     repeat)
