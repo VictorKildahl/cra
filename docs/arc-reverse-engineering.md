@@ -5939,3 +5939,22 @@ name, then a real drag of Today's D onto the name, captured at 2x while it hover
   isn't listed under the name: Arc's collapsed section lists only its peeked row, set when a pinned tab comes on screen.
 - Cra (#1014): SpaceHeaderView takes the drop (CollapsedPinnedDrop, SidebarStore.pinDropped) and draws the band; the
   open tab pinned by the drop isn't listed under the collapsed name until it comes on screen again, as in Arc.
+
+## Tabs a page opens, a cancelled quit, mail links (Arc 1.175.0, offline, 3 Dec 2026, #1106 #1090 #1103)
+Offline Arc (fake home with only the small Storable files, so Arc's first-run "Space 1"; sandbox with the network
+denied except localhost), a lab page at http://127.0.0.1 in Today between two other tabs, its links focused by the
+page and pressed with posted Return / ⇧⌘Return / ⌘Return, beacons to a local server, sidebar captures after each.
+- [O live] Every tab the page opened went below it, after the tabs it had opened before, in the order opened:
+  target=_blank (selected), window.open('', '') from a click (selected, `window.opener` set), ⇧⌘-click (selected),
+  ⌘-click (background). Going back to the page in between didn't restart the run. Cra (#1106):
+  LinkTabPlacement.popupSlots puts a tab in front below its source after its earlier links whatever "Open background
+  tabs below the current tab" says; ⌘-click and middle click follow that setting (off by default, Victor's #532 call).
+- [O live] ⌘Q with a page holding a typed draft (beforeunload): "Leave site? Changes that you made may not be saved."
+  Cancel / OK. Cancel kept Arc running; a second ⌘Q with no input in between asked again (beforeunload ran again),
+  and Arc ▸ Quit Arc a third time too; OK quit. Cra (#1090): the quit keeps Chrome's DevTools pipe and asks again.
+- [O live] navigator.registerProtocolHandler('mailto', '/compose?u=%s') from a click on the 127.0.0.1 page: no
+  card, nothing in the profile's `custom_handlers`. With a handler for mailto written into the profile's
+  Preferences before launch (kept by Arc), a mailto link still went to macOS: "“127.0.0.1” wants to open “Cra”"
+  (the Mac's mail app here), Open / Always open / Cancel, and the handler page was never asked for. The binary
+  holds the permission string "Make %@ your default mail app?" and Chrome's ProtocolHandlerRegistry, so an https
+  site (Gmail) wasn't tried. Cra (#1103): AppLinks.openedSchemes hands mailto: to macOS, as Arc did here.
