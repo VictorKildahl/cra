@@ -642,6 +642,10 @@ try:
     again = Client()
     check("the stopped agent can connect again", isinstance(value(again.tool("tabs_list")), list))
     again.close(); bystander.close()
+    command("cra://debug?mcpApprovesAgents=on")
+    command("cra://debug?quit=1")
+    check("Cra quits cleanly after saving MCP settings", process.wait(timeout=20) == 0)
+    check("pending MCP settings flush before exit", json.loads(mcp_json.read_text()).get("approvesAgents") is True)
     print("ALL " + str(len(checks)) + " CHECKS PASSED", flush=True)
 finally:
     if process.poll() is None:

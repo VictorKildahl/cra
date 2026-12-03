@@ -59,15 +59,9 @@ final class MCPServer {
         if launchArgument("mcpAllowsHistory") { loaded.allowsHistory = true }
         return loaded
     }
-    private static let saveQueue = DispatchQueue(label: "cra.mcp.settings", qos: .utility)
-    private static func save(_ settings: MCPSettings) {
-        let url = settingsFile
-        saveQueue.async {
-            try? settings.encoded().write(to: url, options: .atomic)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        }
-    }
-    nonisolated func flushSaves() { Self.saveQueue.sync {} }
+    private static let settingsWriter = MCPSettingsWriter(fileURL: settingsFile)
+    private static func save(_ settings: MCPSettings) { settingsWriter.enqueue(settings) }
+    nonisolated func flushSaves() { Self.settingsWriter.flush() }
     @ObservationIgnored private var asking: [String: AppDialog] = [:]
     @ObservationIgnored private var identities: [Int32: String] = [:]
     @ObservationIgnored private weak var app: AppDelegate?

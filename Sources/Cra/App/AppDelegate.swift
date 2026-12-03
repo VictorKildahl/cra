@@ -776,7 +776,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func prepareForUpdateRelaunch() {
         isRelaunching = true
         for w in mainWindows { w.saveFrameNow() }
-        MCPServer.shared.flushSaves()
         store.saveAll()
     }
 

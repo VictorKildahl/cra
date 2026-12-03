@@ -233,3 +233,29 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         return (try? encoder.encode(self)) ?? Data()
     }
 }
+
+/// Serializes `mcp.json` writes onto a dedicated utility queue so callers never block the main thread on disk.
+public final class MCPSettingsWriter: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "cra.mcp.settings", qos: .utility)
+    private let fileURL: URL
+    private let beforeWrite: (@Sendable () -> Void)?
+
+    public init(fileURL: URL, beforeWrite: (@Sendable () -> Void)? = nil) {
+        self.fileURL = fileURL
+        self.beforeWrite = beforeWrite
+    }
+
+    public func enqueue(_ settings: MCPSettings) {
+        let url = fileURL
+        let hook = beforeWrite
+        queue.async {
+            hook?()
+            try? settings.encoded().write(to: url, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        }
+    }
+
+    public func flush() {
+        queue.sync {}
+    }
+}

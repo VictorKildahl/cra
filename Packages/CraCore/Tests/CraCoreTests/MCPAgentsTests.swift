@@ -196,4 +196,44 @@ struct MCPAgentsTests {
         )
         #expect(withDashOnly == "While it runs, it can open tabs, read your pages and act in them, signed in as you. It's asking from Cursor. You can take this back in Settings ▸ Agents.")
     }
+
+    @Test func settingsWriterFlushesPendingWriteBeforeReturning() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-mcp-writer-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("mcp.json")
+
+        let writeStarted = DispatchSemaphore(value: 0)
+        let releaseWrite = DispatchSemaphore(value: 0)
+        let lock = NSLock()
+        var blockedOnce = false
+        let writer = MCPSettingsWriter(fileURL: file) {
+            lock.lock()
+            let shouldBlock = !blockedOnce
+            blockedOnce = true
+            lock.unlock()
+            if shouldBlock {
+                writeStarted.signal()
+                releaseWrite.wait()
+            }
+        }
+
+        let initial = MCPSettings(allowsScripts: false, approvesAgents: false)
+        let latest = MCPSettings(allowsScripts: true, approvesAgents: true)
+        writer.enqueue(initial)
+        #expect(writeStarted.wait(timeout: .now() + 2) == .success)
+        writer.enqueue(latest)
+
+        let flushDone = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .utility).async {
+            writer.flush()
+            flushDone.signal()
+        }
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        releaseWrite.signal()
+        #expect(flushDone.wait(timeout: .now() + 2) == .success)
+
+        let saved = MCPSettings.decode(try Data(contentsOf: file))
+        #expect(saved == latest)
+    }
 }
