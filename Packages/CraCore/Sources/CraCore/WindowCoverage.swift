@@ -135,6 +135,15 @@ public enum WindowCoverage {
         }
     }
 
+    /// Windows from the Dock's layer (kCGDockWindowLevel) up: the Dock, Notification Centre (21), the menu bar and its
+    /// items (24, 25), pop-up menus and overlays (101, 102) and apps' full-display HUDs (1000). The list gives most of
+    /// them alpha 1 over a whole display although they draw almost nothing there, so they counted as covering Cra's
+    /// window: ⌘F, whose find bar takes the keys, sent a playing video to Picture in Picture (#1122). Apps' windows,
+    /// normal (0), floating (3) or modal (8), are on lower layers, and those still cover.
+    static let overlayLayer = 20
+
+    static func coversNothing(_ w: Listed) -> Bool { w.owner == dockOwner || w.layer >= overlayLayer }
+
     /// The layer of the Dock's window that spans a display while Mission Control or App Exposé is up.
     static let missionControlLayer = 18
 
@@ -209,10 +218,11 @@ public enum WindowCoverage {
         let listed = inFront.compactMap(Listed.init)
         let above = listed.map { w in
             // The Dock's window spans its whole display and is clear apart from the Dock itself: on Nightly's runners
-            // it was over Cra's window, which then counted as covered and sent its video away (#533). It covers nothing.
-            Above(frame: w.frame, alpha: w.owner == dockOwner ? 0 : w.alpha, isOwnPart: w.ownerPID == pid && isOwnPart(w.number))
+            // it was over Cra's window, which then counted as covered and sent its video away (#533). It covers nothing,
+            // and nor does any window from its layer up (#1122).
+            Above(frame: w.frame, alpha: coversNothing(w) ? 0 : w.alpha, isOwnPart: w.ownerPID == pid && isOwnPart(w.number))
         }
-        let overlapping = listed.filter { $0.ownerPID != pid && $0.alpha > 0 && $0.owner != dockOwner && $0.frame.intersects(own.frame) }
+        let overlapping = listed.filter { $0.ownerPID != pid && $0.alpha > 0 && !coversNothing($0) && $0.frame.intersects(own.frame) }
             .map { "\($0.owner.isEmpty ? "pid \($0.ownerPID)" : $0.owner)@\($0.layer)" }
         return Reading(covered: isCovered(frame: own.frame, onScreen: own.onScreen, above: above), onScreen: own.onScreen,
                        inFront: above.count, ownParts: above.filter(\.isOwnPart).count,

@@ -1,0 +1,18 @@
+# promise: #1122
+# ⌘F while a video plays aloud opened Picture in Picture (ItsGreenFire, 0.1.62): the find bar takes the keys, and the
+# look after the window lost them counted Notification Centre's and an app's overlay windows as covering it (failed
+# here on 3 Dec 2026 with GhostWriter@1000 and Notification Centre@21 over the display). The video stays in the page.
+# WindowCoverageTests.overlaysFromTheDocksLayerUpCoverNothing has the rule.
+requires screen
+budget rss=900 stalls50=40
+pace 0.5
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(v.muted=false,v.volume=1,v.play().then(()=>'playing')))(document.getElementById('v'))","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"playing"
+wait 6
+cra://action/find
+wait 4
+reject-log enters Picture in Picture
+reject-log window out of sight

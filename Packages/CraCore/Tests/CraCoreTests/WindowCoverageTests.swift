@@ -133,6 +133,35 @@ import Testing
         #expect(r.overlapping.isEmpty)
     }
 
+    /// GitHub #1122 (ItsGreenFire, 0.1.62): ⌘F while a video played opened Picture in Picture. The find bar took the keys, the
+    /// look after the window lost them (#1043) found Notification Centre's window (layer 21) and an app's overlay (layer
+    /// 1000) over all of Cra's, both listed with alpha 1 though they draw almost nothing, and called it covered (measured on
+    /// this Mac, 3 Dec 2026). Windows from the Dock's layer up are the system's and overlays: they cover nothing. A window on
+    /// a lower layer still does (an app's normal window at 0, a floating one at 3).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1122")) func overlaysFromTheDocksLayerUpCoverNothing() {
+        func window(_ number: Int, _ owner: String, layer: Int) -> [String: Any] {
+            var w = Self.info(number, pid: Self.other, CGRect(x: 0, y: 0, width: 1728, height: 1117))
+            w["kCGWindowOwnerName"] = owner
+            w["kCGWindowLayer"] = NSNumber(value: layer)
+            return w
+        }
+        let overlays = [window(701, "Notification Centre", layer: 21), window(702, "GhostWriter", layer: 1000),
+                        window(703, "Control Centre", layer: 25)]
+        let r = WindowCoverage.read(window: Self.info(87008, pid: Self.pid, Self.main),
+                                    inFront: [Self.info(Self.host, pid: Self.pid, Self.main, alpha: 0)] + overlays,
+                                    pid: Self.pid, isOwnPart: { $0 == Self.host })
+        #expect(!r.covered)
+        #expect(r.overlapping.isEmpty)
+        #expect(r.seeThrough == 4)
+        for layer in [0, 3, 8, 19] {
+            let covering = WindowCoverage.read(window: Self.info(87008, pid: Self.pid, Self.main),
+                                               inFront: overlays + [window(704, "Messages", layer: layer)],
+                                               pid: Self.pid, isOwnPart: { _ in false })
+            #expect(covering.covered, "a window at layer \(layer) over all of it")
+            #expect(covering.overlapping == ["Messages@\(layer)"])
+        }
+    }
+
     /// Another of Cra's own browser windows is in front, not a part of this one: it covers like any app.
     @Test func anotherCraWindowCovers() {
         let r = WindowCoverage.read(window: Self.info(87008, pid: Self.pid, Self.main),
