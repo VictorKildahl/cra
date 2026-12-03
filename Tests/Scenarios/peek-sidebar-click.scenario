@@ -46,7 +46,10 @@ wait 1.5
 cra://debug?rowAx=F0000000-0000-0000-0000-000000000001&label=folder
 expect-log row ax folder: .*expanded=true
 
-# And a favorite, with the Peek's card back in front.
+# And a favorite, with the Peek's card back in front. The folder's click made the browser window key on the Peek's own
+# tab, so another tab first: going back to the Peek's tab gives its card the keys again.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102
+wait 1
 cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
 wait 1.5
 cra://debug?front=fav
