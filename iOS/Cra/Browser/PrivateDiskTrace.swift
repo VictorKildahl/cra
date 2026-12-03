@@ -1,9 +1,10 @@
 import UIKit
 
 /// For `-CraTracePrivateDisk`: whenever a UI test reads it, whether anything the app keeps on disk names an open
-/// incognito tab, written since the app started (a run before may have left anything), by its id (a page's picture and its place in the page are filed under it) or its site (its icon is
-/// filed under it, and the site's pages, cookies or caches written down would carry it). An incognito tab is kept in
-/// memory only. Says too what of it is in memory, so a test knows there was something to write.
+/// incognito tab, written since the app started (a run before may have left anything), by its id (a page's picture
+/// and its place in the page are filed under it) or its site (its icon is filed under it, and the site's pages,
+/// cookies or caches written down would carry it). An incognito tab is kept in memory only. Says too what of it is in
+/// memory, so a test knows there was something to write.
 final class PrivateDiskTrace: UIView {
     /// The open incognito tabs' ids and sites, and whether their icon and picture are in memory.
     var look: () -> (marks: [String], icon: Bool, picture: Bool) = { ([], false, false) }
