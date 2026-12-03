@@ -743,6 +743,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Each page's back and forward list, scroll positions included, as it is now (PageHistory,
         // #273). A page that doesn't answer in time keeps what was saved after its last load.
         let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global(qos: .utility).async {
+            MCPServer.shared.flushSaves()
+            group.leave()
+        }
         for w in mainWindows {
             group.enter()
             w.browsers.saveAllHistory { group.leave() }
@@ -765,12 +770,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                       warnBeforeQuitting: store.settings.warnBeforeQuitting)
     }
 
-    func applicationWillShutdown() { MCPServer.shared.stop(); store.saveAll() }
+    func applicationWillShutdown() { MCPServer.shared.stop(); MCPServer.shared.flushSaves(); store.saveAll() }
 
     /// Sparkle quits Cra to install an update and starts it again: no quit confirmation.
     func prepareForUpdateRelaunch() {
         isRelaunching = true
         for w in mainWindows { w.saveFrameNow() }
+        MCPServer.shared.flushSaves()
         store.saveAll()
     }
 

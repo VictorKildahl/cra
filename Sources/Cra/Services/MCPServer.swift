@@ -67,6 +67,7 @@ final class MCPServer {
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         }
     }
+    nonisolated func flushSaves() { Self.saveQueue.sync {} }
     @ObservationIgnored private var asking: [String: AppDialog] = [:]
     @ObservationIgnored private var identities: [Int32: String] = [:]
     @ObservationIgnored private weak var app: AppDelegate?
