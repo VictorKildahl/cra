@@ -179,8 +179,15 @@ the name, ⌄ open and › closed, with no tab count under the pointer (`TabGrou
 The chevron's size, weight, tone and gap are from screenshots of Dia, not measured on a running Dia. A closed folder or
 group is one plain row: its glyph has no peek dots, and the pointer gives it a box, the open folder's card one row tall
 (scenario tab-group-closed-row). Its preview, Arc's folder preview, a closed Tidy Tabs group's too, ends in Dia's + row:
-it opens ⌘T's bar, and the address typed there opens at the group's end; a live folder's preview has none. Off, folders
-stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open, with no preview.
+it opens ⌘T's bar, and the address typed there opens at the group's end; a live folder's preview has none. On cards a
+folder's or group's menu opens with Dia's 8 color swatches (neutral, green, blue, purple, amber, rose, red, orange), the
+color it draws ringed, and the color picked tints its card, its name, its chevron and the box a closed one gets under
+the pointer; tab titles and favicons keep their own (`GroupColor`, scenario tab-group-colors). A folder inside a folder
+with no color of its own draws the nearest color around it and follows it, and a color picked there is its own, as in
+Dia; a second click on a group's own color removes it, which Dia has no way to do. Blue's and orange's dark tones are
+measured on screenshots of Dia; the other tones are estimates, and Dia's look of a swatch under the pointer is not
+built, until each is measured on a running Dia. Off, folders stay Arc's flat rows and a Tidy Tabs group Arc's name over
+its tabs, always open, with no preview and in no color; a color saved stays for when cards are back.
 
 Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026; sliders 30 Nov): Settings ▸ Tabs ▸ "Tab height", 28 to
 Arc's 40 pt in whole points, sets tab, folder and pinned rows on a 1 pt step with a corner a quarter of the row (Arc's
