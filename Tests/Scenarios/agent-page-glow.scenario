@@ -2,7 +2,9 @@
 # agent controls, off until the user turns it on). With the switch off, the pill alone, as before. With it on, the glow
 # comes in with the pill over the agent's tab, exactly over its page, brightens at the agent's next step, goes when
 # another tab comes to the front (at once, not fading over that page), comes back with the agent's tab or with the window
-# while the pill is up, goes for a step that names no tab, and goes at once on Take Over.
+# while the pill is up, goes for a step that names no tab, and goes at once on Take Over. It goes with its window when
+# that window closes, and a glow fading out with the pill goes at once when another tab comes to the front.
+# agent-page-glow-covered covers the window with another one and uncovers it; it needs the screen.
 # A test agent's steps (cra://debug?mcpStep) show the pill without an MCP client; cra://debug?mcpGlow reads the glow.
 budget rss=900 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
@@ -67,4 +69,38 @@ cra://debug?mcpPill=takeover
 expect-log mcp glow: out, at once on Take Over
 cra://debug?mcpGlow=taken-over
 expect-log mcp glow taken-over: none$
+# A second window with the agent's tab in it and its glow up, closed while the first stays: the glow goes with the
+# window, and its looks and its resize observer stop (MainWindowController.tearDown).
+cra://open?url=${PAGE}?n=window
+wait 2
+cra://debug?dragEnd=n=window
+expect-log dragEnd: let go at
+wait 2
+cra://debug?mcpStep=page_click&tab=n=window
+wait 0.6
+cra://debug?mcpGlow=second-window
+expect-log mcp glow second-window: shown fits=1$
+cra://action/closeWindow
+expect-log mcp glow: out, the window closes
+wait 2
+cra://debug?browserWindows=second-window-closed
+expect-log browser windows second-window-closed: count=1$
+# The pill's × takes the pill away and the glow fades out with it (0.64 s). Another tab comes to the front 0.05 s
+# later: the glow goes at once, and does not fade on over that tab. Read one pace later, inside the fade. Last, because
+# after the × the test agent's pill stays away for the rest of the run.
+cra://debug?selectTab=n=agent
+wait 1
+cra://debug?mcpStep=page_click&tab=n=agent
+wait 0.6
+cra://debug?mcpGlow=before-fade
+expect-log mcp glow before-fade: shown fits=1$
+pace 0.05
+cra://debug?mcpPill=close
+pace 0.2
+cra://debug?selectTab=n=mail
+cra://debug?mcpGlow=switched-away-mid-fade
+expect-log mcp glow switched-away-mid-fade: none$
+expect-log mcp pill: closed until the session ends
+expect-log mcp glow: out, the pill went
+expect-log mcp glow: out, the pill is down
 cra://debug?checkStore=1
