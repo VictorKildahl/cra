@@ -1824,6 +1824,36 @@ final class IncognitoTests: BrowserTestCase {
         waitForPage("First")
         XCTAssertTrue((trace.value as? String ?? "").hasSuffix("on disk: none"), "\(trace.value ?? "")")
     }
+
+    /// A download from an incognito tab lands in the Downloads folder and is listed under Settings ▸ Downloads while
+    /// the app runs, but downloads.json never gets it, so nothing on disk says where it came from (as on the Mac, #899).
+    /// The file's name and bytes don't name the private site, so only that list would.
+    func testAnIncognitoDownloadIsListedButNotSaved() {
+        let base = ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765"
+        let site = base.replacingOccurrences(of: "127.0.0.1", with: "localhost")
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTracePrivateDisk", "YES"])
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.buttons["search-incognito"].tap()
+        waitForValue("On", of: app.buttons["search-incognito"])
+        field.typeText(site + "/private-traces\n")
+        waitForPage("Private Traces")
+        app.webViews.links["Get file"].tap()
+        let toast = app.buttons["download-toast"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 10))
+        XCTAssertTrue(toast.label.contains("private-file"), toast.label)
+        let trace = app.descendants(matching: .any)["private-disk-trace"]
+        XCTAssertTrue((trace.value as? String ?? "").hasSuffix("on disk: none"), "\(trace.value ?? "")")
+        app.buttons["bar-tabs"].tap()
+        app.buttons["bar-settings"].tap()
+        app.buttons["settings-downloads"].tap()
+        // A run before may have left a private-file.txt, so this one may be numbered.
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'download-row-private-file'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), "listed while the app runs")
+        keep("incognito-download-listed")
+    }
 }
 
 final class SpacesTests: BrowserTestCase {

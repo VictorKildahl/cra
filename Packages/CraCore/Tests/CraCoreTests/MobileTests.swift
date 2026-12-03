@@ -2352,6 +2352,25 @@ struct MobileDownloadsTests {
         #expect(try JSONDecoder().decode(MobileDownloads.self, from: saved) == downloads)
     }
 
+    /// A download from an incognito tab is listed while the app runs but never written to downloads.json, so nothing
+    /// on disk says where it came from, as on the Mac (#899). The file itself is in the Downloads folder, where the
+    /// user asked for it.
+    @Test func anIncognitoDownloadIsListedButNeverSaved() throws {
+        var downloads = MobileDownloads()
+        let normal = MobileDownloads.Item(name: "a.pdf", source: "https://www.example.com/a.pdf", date: Date(timeIntervalSince1970: 1), bytes: 2_048)
+        let secret = MobileDownloads.Item(name: "b.pdf", source: "https://private.example/b.pdf", date: Date(timeIntervalSince1970: 2),
+                                          bytes: 10, incognito: true)
+        downloads.add(normal)
+        downloads.add(secret)
+        #expect(downloads.items.map(\.name) == ["b.pdf", "a.pdf"])
+        #expect(downloads.saved.items == [normal])
+        let json = String(decoding: try JSONEncoder().encode(downloads.saved), as: UTF8.self)
+        #expect(!json.contains("private.example"))
+        // The flag itself never reaches the file; an older Cra reads what this one writes.
+        #expect(!json.contains("incognito"))
+        #expect(try JSONDecoder().decode(MobileDownloads.self, from: Data(json.utf8)) == downloads.saved)
+    }
+
     /// GitHub #569: Continue Anyway allows the host the warning named, and only that host, for
     /// the rest of the run. (The load failing again after Continue Anyway was App Transport
     /// Security, which a web view's trust answer can't override; CertificateTests pins that in the app.)

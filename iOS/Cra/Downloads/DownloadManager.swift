@@ -6,13 +6,14 @@ import UIKit
 import WebKit
 
 /// Downloads: files go to the app's Documents/Downloads (the Files app shows it), numbered when a
-/// name is taken, and are listed in `downloads.json` (`MobileDownloads`).
+/// name is taken, and are listed in `downloads.json` (`MobileDownloads`). An incognito tab's download is listed only
+/// while the app runs: the file is kept, but nothing on disk says where it came from (`MobileDownloads.saved`).
 final class DownloadManager: NSObject, WKDownloadDelegate {
     static let shared = DownloadManager()
 
     private(set) var list = MobileDownloads()
     private var listURL: URL?
-    private var inFlight: [ObjectIdentifier: (file: URL, source: String)] = [:]
+    private var inFlight: [ObjectIdentifier: (file: URL, source: String, incognito: Bool)] = [:]
     /// Called on the main thread when a download has finished.
     var onFinish: ((MobileDownloads.Item) -> Void)?
 
@@ -29,7 +30,7 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
     }
 
     private func save() {
-        guard let listURL, let data = try? JSONEncoder().encode(list) else { return }
+        guard let listURL, let data = try? JSONEncoder().encode(list.saved) else { return }
         try? data.write(to: listURL, options: .atomic)
     }
 
@@ -49,14 +50,18 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
                   completionHandler: @escaping (URL?) -> Void) {
         let taken = Set((try? FileManager.default.contentsOfDirectory(atPath: Self.folder.path)) ?? [])
         let file = Self.folder.appendingPathComponent(MobileDownloads.freeName(for: suggestedFilename, taken: taken))
-        inFlight[ObjectIdentifier(download)] = (file, response.url?.absoluteString ?? download.originalRequest?.url?.absoluteString ?? "")
+        // Only an incognito tab's page keeps its website data in memory (`WebPage`).
+        let incognito = download.webView?.configuration.websiteDataStore.isPersistent == false
+        inFlight[ObjectIdentifier(download)] = (file, response.url?.absoluteString ?? download.originalRequest?.url?.absoluteString ?? "",
+                                                incognito)
         completionHandler(file)
     }
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let done = inFlight.removeValue(forKey: ObjectIdentifier(download)) else { return }
         let bytes = ((try? FileManager.default.attributesOfItem(atPath: done.file.path))?[.size] as? NSNumber)?.int64Value ?? 0
-        let item = MobileDownloads.Item(name: done.file.lastPathComponent, source: done.source, date: Date(), bytes: bytes)
+        let item = MobileDownloads.Item(name: done.file.lastPathComponent, source: done.source, date: Date(), bytes: bytes,
+                                        incognito: done.incognito)
         list.add(item)
         save()
         onFinish?(item)
