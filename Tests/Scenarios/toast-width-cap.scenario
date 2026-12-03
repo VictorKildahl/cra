@@ -15,13 +15,13 @@ wait 1
 cra://debug?toastFrame=narrow
 expect-log toast frame narrow: inside the window, the toast at 9,\d+ \d+x42 in 640x420$
 
-# Wider: the notice is laid out whole again, at its own width.
-cra://debug?windowSize=1280x800
-wait 1
-cra://debug?toastFrame=wide
+# Wider: the notice is laid out whole again, at its own width. The resize and what follows it run in one turn, before
+# AppKit lays the window out at its new size, as they do when a page's work comes first: the toast follows the page's
+# frame after the layout, not the one from before the resize (it stayed cut at 9,360 294x42 in some runs).
+cra://debug?toastFrame=wide&resizeFirst=1280x800
 expect-log toast frame wide: inside the window, the toast at \d+,\d+ 400x42 in 1280x800$
 
-# Narrow again: cut again.
+# Narrow again, through windowDidResize as a resize comes: cut again.
 cra://debug?windowSize=640x420
 wait 1
 cra://debug?toastFrame=narrow-again
