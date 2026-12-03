@@ -507,44 +507,46 @@ final class MCPPage {
         case .success(let planned): plan = planned
         case .failure(let error): throw MCPCDP.Failure(message: error.message)
         }
-        // Guard against navigation racing between measuring the box/document and capturing it.
-        try await ensureSameDocument(document, cdp: cdp)
-        let shot = try await cdp.call("Page.captureScreenshot", MCPScreenshot.cdpParams(plan: plan, format: options.format), timeout: options.isExtended ? 30 : 10)
-        try await ensureSameDocument(document, cdp: cdp)
-        guard let data = shot["data"] as? String else {
-            throw MCPCDP.Failure(message: "Screenshot data unavailable.")
-        }
-        if options.export {
-            guard let bytes = Data(base64Encoded: data) else {
-                throw MCPCDP.Failure(message: "Invalid screenshot image data.")
-            }
-            guard bytes.count <= MCPScreenshot.exportByteLimit else {
-                throw MCPCDP.Failure(message: "Screenshot exceeds 16 MiB.")
-            }
-            guard let size = MCPScreenshot.imageSize(of: bytes, format: options.format) else {
-                throw MCPCDP.Failure(message: "Invalid screenshot image data.")
-            }
-            try cdp.check()
-            let path = try writeExport(bytes, fileExtension: options.format.fileExtension, label: "screenshot")
-            return try MCPCDP.content(MCPScreenshot.exportInfo(path: path.path, size: size, bytes: bytes.count, format: options.format, plan: plan))
-        }
-        guard data.utf8.count < MCPScreenshot.inlineBase64Limit else {
-            throw MCPCDP.Failure(message: options.format == .png
-                ? "Screenshot exceeds the inline response limit. Use export=true or format=\"jpeg\"."
-                : "Screenshot exceeds the response limit. Use export=true.")
-        }
-        if plan.updatesScreenshotScale { screenshotScale = plan.imageScale }
-        let info = MCPScreenshot.inlineInfo(plan: plan, options: options)
-        return ["content": [["type": "image", "mimeType": options.format.mimeType, "data": data],
-                            ["type": "text", "text": String(decoding: try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys]), as: UTF8.self)]],
-                "isError": false]
-    }
-
-    private func ensureSameDocument(_ expected: String?, cdp: MCPCDP) async throws {
-        guard let expected else { return }
-        let current = try await cdp.frame()
-        guard current["loaderId"] as? String == expected else {
-            throw MCPCDP.Failure(message: "Document changed during screenshot. Take a new screenshot.")
+        do {
+            return try await MCPScreenshot.captureGuarded(
+                expectedDocument: document,
+                currentDocument: { try await cdp.frame()["loaderId"] as? String },
+                capture: {
+                    let shot = try await cdp.call("Page.captureScreenshot", MCPScreenshot.cdpParams(plan: plan, format: options.format), timeout: options.isExtended ? 30 : 10)
+                    guard let data = shot["data"] as? String else {
+                        throw MCPCDP.Failure(message: "Screenshot data unavailable.")
+                    }
+                    return data
+                },
+                finish: { data in
+                    if options.export {
+                        guard let bytes = Data(base64Encoded: data) else {
+                            throw MCPCDP.Failure(message: "Invalid screenshot image data.")
+                        }
+                        guard bytes.count <= MCPScreenshot.exportByteLimit else {
+                            throw MCPCDP.Failure(message: "Screenshot exceeds 16 MiB.")
+                        }
+                        guard let size = MCPScreenshot.imageSize(of: bytes, format: options.format) else {
+                            throw MCPCDP.Failure(message: "Invalid screenshot image data.")
+                        }
+                        try cdp.check()
+                        let path = try writeExport(bytes, fileExtension: options.format.fileExtension, label: "screenshot")
+                        return try MCPCDP.content(MCPScreenshot.exportInfo(path: path.path, size: size, bytes: bytes.count, format: options.format, plan: plan))
+                    }
+                    guard data.utf8.count < MCPScreenshot.inlineBase64Limit else {
+                        throw MCPCDP.Failure(message: options.format == .png
+                            ? "Screenshot exceeds the inline response limit. Use export=true or format=\"jpeg\"."
+                            : "Screenshot exceeds the response limit. Use export=true.")
+                    }
+                    if plan.updatesScreenshotScale { screenshotScale = plan.imageScale }
+                    let info = MCPScreenshot.inlineInfo(plan: plan, options: options)
+                    return ["content": [["type": "image", "mimeType": options.format.mimeType, "data": data],
+                                        ["type": "text", "text": String(decoding: try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys]), as: UTF8.self)]],
+                            "isError": false]
+                }
+            )
+        } catch let error as MCPScreenshot.PlanError {
+            throw MCPCDP.Failure(message: error.message)
         }
     }
 

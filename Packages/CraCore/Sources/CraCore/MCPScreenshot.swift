@@ -371,6 +371,31 @@ public enum MCPScreenshot {
         return nil
     }
 
+    public static let documentChangedMessage = "Document changed during screenshot. Take a new screenshot."
+
+    /// Guard a capture whose clip rectangle was measured on a specific document (`loaderId`).
+    /// Checking both before and after `capture` guarantees a mid-flight navigation neither runs
+    /// `Page.captureScreenshot` against another page nor returns or exports mismatched pixels.
+    public static func captureGuarded<Output>(
+        expectedDocument: String?,
+        currentDocument: () async throws -> String?,
+        capture: () async throws -> String,
+        finish: (String) async throws -> Output
+    ) async throws -> Output {
+        if let expectedDocument {
+            guard try await currentDocument() == expectedDocument else {
+                throw PlanError(message: documentChangedMessage)
+            }
+        }
+        let data = try await capture()
+        if let expectedDocument {
+            guard try await currentDocument() == expectedDocument else {
+                throw PlanError(message: documentChangedMessage)
+            }
+        }
+        return try await finish(data)
+    }
+
     private static func readUInt32BE(_ bytes: UnsafeRawBufferPointer, at offset: Int) -> UInt32 {
         (UInt32(bytes[offset]) << 24)
             | (UInt32(bytes[offset + 1]) << 16)

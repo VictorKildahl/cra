@@ -326,4 +326,71 @@ struct MCPScreenshotTests {
         #expect(MCPScreenshot.imageSize(of: Data([0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x08, 0, 0, 0, 0, 0, 0]), format: .jpeg) == nil)
         #expect(MCPScreenshot.imageSize(of: Data([0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x10, 0x08]), format: .jpeg) == nil)
     }
+
+    @Test func captureGuardedRefusesDocumentChangeBeforeCapture() async {
+        var captureCalled = false
+        var exportWritten = false
+        do {
+            _ = try await MCPScreenshot.captureGuarded(
+                expectedDocument: "loader-1",
+                currentDocument: { "loader-2" },
+                capture: { captureCalled = true; return "base64" },
+                finish: { _ in exportWritten = true; return "exported" }
+            )
+            Issue.record("Expected captureGuarded to refuse a document change before capture")
+        } catch let error as MCPScreenshot.PlanError {
+            #expect(error.message == MCPScreenshot.documentChangedMessage)
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+        #expect(!captureCalled)
+        #expect(!exportWritten)
+    }
+
+    @Test func captureGuardedRefusesDocumentChangeDuringCaptureWithoutExporting() async {
+        var checks = 0
+        var captureCalled = false
+        var exportWritten = false
+        do {
+            _ = try await MCPScreenshot.captureGuarded(
+                expectedDocument: "loader-1",
+                currentDocument: {
+                    checks += 1
+                    return checks == 1 ? "loader-1" : "loader-2"
+                },
+                capture: { captureCalled = true; return "base64" },
+                finish: { _ in exportWritten = true; return "exported" }
+            )
+            Issue.record("Expected captureGuarded to refuse a document change during capture")
+        } catch let error as MCPScreenshot.PlanError {
+            #expect(error.message == MCPScreenshot.documentChangedMessage)
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+        #expect(checks == 2)
+        #expect(captureCalled)
+        #expect(!exportWritten)
+    }
+
+    @Test func captureGuardedCompletesWhenDocumentMatchesOrUnchecked() async throws {
+        var checks = 0
+        let matched = try await MCPScreenshot.captureGuarded(
+            expectedDocument: "loader-1",
+            currentDocument: { checks += 1; return "loader-1" },
+            capture: { "payload" },
+            finish: { "saved:" + $0 }
+        )
+        #expect(checks == 2)
+        #expect(matched == "saved:payload")
+
+        var viewportChecks = 0
+        let viewport = try await MCPScreenshot.captureGuarded(
+            expectedDocument: nil,
+            currentDocument: { viewportChecks += 1; return "loader-9" },
+            capture: { "viewport" },
+            finish: { "inline:" + $0 }
+        )
+        #expect(viewportChecks == 0)
+        #expect(viewport == "inline:viewport")
+    }
 }
