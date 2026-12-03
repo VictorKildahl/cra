@@ -60,8 +60,22 @@ cra://debug?folderPreview=F0000000-0000-0000-0000-000000000005
 wait 1
 cra://debug?folderPreviewRows=on
 expect-log Cra folderPreview on: rows=Fixture wiki, Fixture news, \+ New Tab$
-cra://debug?folderPreview=close
+
+# A closed group's preview closes when the group opens without a click, as a folder's does (#1118): Expand, the action
+# VoiceOver's Expand, Expand All Folders and Reveal Tab take, on the row under the open preview. The row is read once the
+# list has drawn it again, as in expanded-folder-preview. A click closes Reading again.
+cra://debug?folderPreviewOpen=group-before
+expect-log Cra folderPreview group-before: open=F0000000-0000-0000-0000-000000000005
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&action=Expand&label=group-expand
 wait 1
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&label=group-expanded
+cra://debug?folderPreviewOpen=group-after
+expect-log row ax group-expanded: .*expanded=true
+expect-log Cra folderPreview group-after: open=none
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000005
+wait 1
+cra://debug?groupRows=shut
+expect-log group rows shut: .*Reading d0 glyph=closed, Fixture loose d0$
 
 # Closed after a relaunch; off, Project and Reading are Arc's again.
 relaunch

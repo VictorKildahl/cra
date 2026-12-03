@@ -3329,6 +3329,7 @@ final class GroupHeaderRowView: SidebarRowView {
         let toggled = model.map { $0.id == m.id && $0.expanded != m.expanded } ?? false
         let cardsChanged = (model?.cards ?? false) != m.cards
         model = m
+        if toggled, m.expanded { FolderPreviewController.shared.folderDidExpand(m.id) }
         header = TabGroupCards.header(.tidyTabs, expanded: m.expanded, cards: m.cards)
         titleLabel.stringValue = m.title
         titleLabel.textColor = m.cards ? colors.textPrimary : colors.sectionTitle
