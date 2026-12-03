@@ -6829,8 +6829,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     private func coverageRecheckTick() {
         guard !isTornDown, let window, !window.isKeyWindow, !browsers.windowCovered else { coverageRecheckWork = nil; return }
         let coverage = Self.coverage(of: window)
-        let leaves = WindowCoverage.Recheck.leaves(key: window.isKeyWindow, screenLocked: Self.screenIsLocked, covered: coverage.covered)
-        CraLog.note("window coverage look \(coverageRecheck.attempt): \(leaves ? "out of sight" : "in sight"), \(coverage.summary)")
+        let leaves = WindowCoverage.Recheck.leaves(key: window.isKeyWindow, screenLocked: Self.screenIsLocked, appHidden: NSApp.isHidden,
+                                                   covered: coverage.covered)
+        CraLog.note("window coverage look \(coverageRecheck.attempt): \(leaves ? "out of sight" : NSApp.isHidden ? "Cra hidden" : "in sight"), \(coverage.summary)")
         guard leaves else { return scheduleCoverageRecheck() }
         coverageRecheckWork = nil
         // Off screen (another desktop, Mission Control): the off-screen wait decides, as for any other change (#698).
@@ -6844,11 +6845,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Picture, checked when it resigns key and when what covers it changes; the video comes home
     /// when the window is key again (windowDidBecomeKey). Arc 1.171, 2 Nov 2026: hiding an Arc that
     /// had not been active opened nothing; losing focus with its window on another desktop did.
-    /// A locked screen covers every window and leaves nothing. macOS 27.2.1 called a window on a second
-    /// display not visible when another app became active on the first, with nothing in front of it
+    /// A locked screen covers every window and leaves nothing, and so does hiding Cra (#1126). macOS 27.2.1 called a
+    /// window on a second display not visible when another app became active on the first, with nothing in front of it
     /// (#533): the windows in front decide (WindowCoverage).
     private func leaveIfCovered(settled: Bool = false) {
-        guard let window, !window.isKeyWindow, !window.occlusionState.contains(.visible), !Self.screenIsLocked else { return }
+        guard let window, !window.isKeyWindow, !window.occlusionState.contains(.visible), !Self.screenIsLocked, !NSApp.isHidden else { return }
         let coverage = Self.coverage(of: window)
         guard coverage.covered else {
             // Said in the log: the case the reporter's macOS made (#533), and what the scenarios watch for.
@@ -6961,8 +6962,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// window-covered scenarios (#117, #533), with no other app to drive. A window that can be key takes
     /// key from this one: `other` lies opaque over all of it, `child` does too as its child window (a
     /// part of it: macOS calls the window not visible, the window server shows only its own part),
-    /// `aside` is small and beside it, `late` starts aside and moves over all of it a second later (#1043). `minimise` puts it in the Dock. `off` takes the cover away and
-    /// brings this window back as key.
+    /// `aside` is small and beside it, `late` starts aside and moves over all of it a second later (#1043). `minimise` puts it in the Dock. `hide` hides Cra, as ⌘H does (#1126). `off` takes the cover
+    /// away and brings this window back as key.
     func debugCoverWindow(_ mode: String) {
         guard let window else { return }
         debugCover?.parent?.removeChildWindow(debugCover!)
@@ -6998,7 +6999,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         case "minimise":
             window.miniaturize(nil)
+        case "hide":
+            CraLog.note("cover window: hiding Cra, \(NSApp.isActive ? "active" : "not active"), this window \(window.isKeyWindow ? "key" : "not key")")
+            NSApp.hide(nil)
+            // AppKit hides the app after this returns: said once it has, for the scenario.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { CraLog.note("cover window: Cra \(NSApp.isHidden ? "hidden" : "not hidden")") }
         default:
+            if NSApp.isHidden { NSApp.unhide(nil) }
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
         }
