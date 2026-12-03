@@ -2500,11 +2500,6 @@ final class SidebarStore {
 
     // MARK: Archive
 
-    /// Archived tabs closed while no window showed them as its selected tab, such as with the ✕ on a row the pointer
-    /// was on: with "Reopen tabs without switching to them" on, ⇧⌘T and ⌘Z bring them back unselected. Not saved: after
-    /// a relaunch every tab comes back selected, as in Arc.
-    @ObservationIgnored private var closedWhileUnselected: Set<UUID> = []
-
     func archiveTab(_ id: UUID, reason: ArchiveReason) { archiveTabs([id], reason: reason) }
 
     /// Archives `ids` in order, as archiveTab one by one would, with one save and one change for the
@@ -2545,13 +2540,10 @@ final class SidebarStore {
         forgetClosedPinnedTab(id)
         // Empty panes never had a page and incognito pages leave no trace: nothing for the Library.
         if !it.isEmptyTab, !isIncognito(space: sid) {
+            // Marked with "Reopen tabs without switching to them" off too, so turning it on covers the tabs closed before.
+            let unselected = !selectedIn.contains { w, space in focusedSpaceID(window: w) == space }
             archive.insert(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
-                                        sourceFolderID: folder, sourceIndex: index), at: 0)
-            if selectedIn.contains(where: { w, space in focusedSpaceID(window: w) == space }) {
-                closedWhileUnselected.remove(id)
-            } else {
-                closedWhileUnselected.insert(id)
-            }
+                                        sourceFolderID: folder, sourceIndex: index, closedWhileUnselected: unselected), at: 0)
             if ArchiveLimit.overflow(archive.count) > 0 { archive.removeLast(ArchiveLimit.overflow(archive.count)) }
         }
         if !selectedIn.isEmpty {
@@ -2609,7 +2601,6 @@ final class SidebarStore {
     func restoreArchived(_ id: UUID, select: Bool = true, inPlace: Bool = false) -> SidebarItem? {
         guard let idx = archive.firstIndex(where: { $0.id == id }) else { return nil }
         let entry = archive.remove(at: idx)
-        closedWhileUnselected.remove(id)
         var it = entry.item
         let sid = entry.sourceSpaceID.flatMap { spaces[$0] != nil ? $0 : nil } ?? focusedSpaceID
         let space = spaces[sid]!
@@ -2789,7 +2780,9 @@ final class SidebarStore {
             },
             isTabSelected: { id in id == currentSelected },
             isInCurrentSpace: isInCurrentSpace,
-            wasClosedUnselected: settings.reopenClosedTabKeepsSelection ? { [closedWhileUnselected] in closedWhileUnselected.contains($0) } : nil
+            // Asked once, for the archived tab that comes back: one walk of the archive, as the map above.
+            wasClosedUnselected: settings.reopenClosedTabKeepsSelection
+                ? { [archive] id in archive.first { $0.id == id }?.closedWhileUnselected == true } : nil
         ) else { return nil }
 
         closedPinnedTabs = decision.remainingPinned

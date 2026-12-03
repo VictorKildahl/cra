@@ -471,9 +471,21 @@ public struct ArchivedItem: Codable, Identifiable, Equatable {
     /// the command bar suggests it on that profile only. nil for a tab closed in a space, and for a Little Window's
     /// page archived before Cra kept it, which is suggested everywhere as before.
     public var sourceProfile: String? = nil
+    /// Closed while no window showed it as its selected tab, such as with the ✕ on a row the pointer was on: with
+    /// "Reopen tabs without switching to them" on, ⇧⌘T and ⌘Z bring it back unselected
+    /// (`ReopenClosedTab.next(wasClosedUnselected:)`). On the entry, it leaves the archive with it, whichever way the
+    /// entry goes. Not in CodingKeys, so archive.json is as before and after a relaunch every tab comes back selected,
+    /// as in Arc.
+    public var closedWhileUnselected = false
+
+    /// What archive.json holds: every field but closedWhileUnselected.
+    private enum CodingKeys: String, CodingKey {
+        case archivedAt, reason, sourceSpaceID, wasPinned, item, fromLittleWindow, sourceFolderID, sourceIndex, sourceProfile
+    }
 
     public init(archivedAt: Date, reason: ArchiveReason, sourceSpaceID: UUID?, wasPinned: Bool, item: SidebarItem,
-                fromLittleWindow: Bool? = nil, sourceFolderID: UUID? = nil, sourceIndex: Int? = nil, sourceProfile: String? = nil) {
+                fromLittleWindow: Bool? = nil, sourceFolderID: UUID? = nil, sourceIndex: Int? = nil, sourceProfile: String? = nil,
+                closedWhileUnselected: Bool = false) {
         self.archivedAt = archivedAt
         self.reason = reason
         self.sourceSpaceID = sourceSpaceID
@@ -483,6 +495,7 @@ public struct ArchivedItem: Codable, Identifiable, Equatable {
         self.sourceFolderID = sourceFolderID
         self.sourceIndex = sourceIndex
         self.sourceProfile = sourceProfile
+        self.closedWhileUnselected = closedWhileUnselected
     }
 }
 

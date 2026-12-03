@@ -143,6 +143,7 @@ enum StoreTests {
         reopenClosedTabInThisSpaceOnly()
         reopenClosedTabKeepingTheSelection()
         reopenedUnselectedTabOutlastsTheNextArchivePass()
+        closedUnselectedMarksLeaveWithTheArchive()
         reopenClosedTabWhereItWas()
         reopenClosedTabAfterTheListChanged()
         duplicateFavoritesAndSplits()
@@ -4599,6 +4600,42 @@ enum StoreTests {
         clock.advance(by: 12 * 3600)
         store.runAutoArchive()
         expect(store.item(idle) == nil && store.item(open) != nil, "12 idle hours later the pass takes it again, not the open tab")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// "Reopen tabs without switching to them" marks an archived tab closed while another tab was open, on its archive
+    /// entry and with the switch off too. The mark leaves with its entry: Remove in the Library and Clear Archive leave
+    /// none behind, and a tab that an import puts back in the archive is not marked by its earlier close.
+    @MainActor
+    private static func closedUnselectedMarksLeaveWithTheArchive() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        store.clearArchive()
+        let keeps = store.settings.reopenClosedTabKeepsSelection
+        defer { store.settings.reopenClosedTabKeepsSelection = keeps }
+        store.settings.reopenClosedTabKeepsSelection = false
+        let sid = store.createSpace(title: "Reopen Marks", emoji: "🔖", focus: true).id
+        let open = store.createTab(url: "https://example.com/marks-open", in: sid).id
+        let closed = (0..<3).map { store.createTab(url: "https://example.com/marks-\($0)", in: sid, select: false).id }
+        store.selectTab(open)
+        store.archiveTab(closed[0], reason: .manual)
+        store.archiveTab(closed[1], reason: .auto)
+        store.archiveTab(closed[2], reason: .manual)
+        func marked() -> Set<UUID> { Set(store.archive.filter(\.closedWhileUnselected).map(\.id)) }
+        expect(marked() == Set(closed), "with the switch off, a ✕ and the archive pass mark the tabs they close")
+        store.removeFromArchive(closed[0])
+        expect(marked() == [closed[1], closed[2]], "Remove in the Library takes the tab's mark with it")
+
+        store.settings.reopenClosedTabKeepsSelection = true
+        expect(store.reopenLastClosed() == .archived(closed[2]) && store.selectedTabID == open,
+               "turned on, ⇧⌘T brings back a tab closed unselected before, and the open tab stays open")
+        guard let entry = store.archive.first(where: { $0.id == closed[1] }) else { return expect(false, "the auto-archived tab is still there") }
+        store.clearArchive()
+        expect(marked().isEmpty, "Clear Archive takes every mark with it")
+        // An import is the one way back into the archive that is not a close.
+        store.appendArchived(ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: sid, wasPinned: false, item: entry.item))
+        expect(store.reopenLastClosed() == .archived(closed[1]) && store.selectedTabID == closed[1],
+               "a tab imported back after Clear Archive has no mark from its earlier close, so ⇧⌘T opens it")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

@@ -283,6 +283,21 @@ struct SidebarModelTests {
         #expect(archived.id == item.id && archived.fromLittleWindow == nil && archived.sourceFolderID == nil && archived.sourceIndex == nil)
     }
 
+    /// "Reopen tabs without switching to them" marks an archive entry in memory only: archive.json is the same with or
+    /// without the mark, and an entry read back is unmarked, so after a relaunch every tab comes back selected, as in Arc.
+    @Test func anArchivedItemsClosedUnselectedMarkIsNotSaved() throws {
+        let item = SidebarItem.tab("https://example.com", parent: nil)
+        let plain = ArchivedItem(archivedAt: Date(timeIntervalSince1970: 0), reason: .manual, sourceSpaceID: nil, wasPinned: false, item: item)
+        var marked = plain
+        marked.closedWhileUnselected = true
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let saved = try encoder.encode(marked)
+        #expect(saved == (try encoder.encode(plain)), "the mark is not written")
+        let loaded = try JSONDecoder().decode(ArchivedItem.self, from: saved)
+        #expect(loaded.id == item.id && !loaded.closedWhileUnselected, "and an entry read back is unmarked")
+    }
+
     @Test func memberwiseValues() {
         let date = Date(timeIntervalSince1970: 0)
         let entry = HistoryEntry(url: "https://example.com", title: "E", lastVisit: date, visitCount: 2)
