@@ -10,7 +10,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var store: SidebarStore { composition.store }
     let bindings = KeyBindingRegistry.shared
     let favicons = FaviconCache()
-    lazy var engine = SuggestionEngine(store: store, bindings: bindings)
+    lazy var engine: SuggestionEngine = {
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        // The browser window's page in front (#1203): which engine the command bar offers to open it in.
+        engine.safariEngineCommand = { [weak self] in self?.main?.safariEngineCommandTitle }
+        return engine
+    }()
 
     /// Browser windows, one per WindowSession. Closing the last one only hides it.
     private(set) var mainWindows: [MainWindowController] = []
@@ -4344,6 +4349,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // The Site Control Center's Safari's Engine switch for the focused page, without the pointer.
             if let v = dict["safariEngine"] { main.debugChooseSafariEngine(v == "on"); return }
+            // siteEngines=<label> logs Settings ▸ Advanced's list of sites with a chosen engine (#1203), "site engines
+            // <label>: github.com=webkit,netflix.com=chromium"; with forget=<site> its row's remove button first.
+            if let label = dict["siteEngines"] {
+                if let site = dict["forget"] { PageEngines.forget(site) }
+                let rows = PageEngines.choices.siteEngines.map { "\($0.site)=\($0.engine == .webKit ? "webkit" : "chromium")" }
+                CraLog.note("site engines \(label): \(rows.isEmpty ? "none" : rows.joined(separator: ","))")
+                return
+            }
             // The protected video prompt of a mixed site's page: state, Once, Always, close, row.
             if let step = dict["protectedVideo"] { main.debugProtectedVideo(step, label: dict["step"] ?? ""); return }
             // Script in Cra's isolated world of the focused page: "Cra isolatedJS → <result>" on stdout.
@@ -6078,6 +6091,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard !main.isIncognito else { break }
             let easel = EaselFiles.create()
             _ = store.createTab(url: easel.url, title: easel.title, select: true, window: main.windowID)
+        case SafariEngineCommand.id: main.runSafariEngineCommand()
         case NewDocumentApp.commandID:
             // The profile's "New documents" app, in a new tab of the current space (#375).
             guard !main.isIncognito,

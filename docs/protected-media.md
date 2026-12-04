@@ -16,8 +16,9 @@ Everything else stays in Chromium.
 It isn't only a fixed list of sites. **Any other site whose Widevine fails moves to WebKit by
 itself**: when its licence is refused, its keys can't play or its licence request goes unanswered,
 the site plays in Safari's engine from then on, signed in, and Cra says so (see
-[Widevine that fails](#widevine-that-fails)). A site that only asks for Widevine also gets a
-**Safari's Engine** switch in its Site Control Center, which moves it or takes it back by hand.
+[Widevine that fails](#widevine-that-fails)). And **any site** can be moved by hand: every web page's
+Site Control Center has a **Safari's Engine** switch, which moves the site or takes it back (see
+[Any site, by choice](#any-site-by-choice)).
 
 A third kind is the site that is mostly not DRM: YouTube, where a film bought or rented plays at
 480p in Cra's Chromium among ordinary videos that play fine. There Cra asks, and moves only the
@@ -63,9 +64,10 @@ licence, keys usable, 720p playing). That is the whole requirement.
   the switch below. Amazon has path entries: Prime Video at
   `amazon.<store>/gp/video` (the US and Amazon's other stores that serve it there), and Amazon Music at
   `music.amazon.<store>`. The rest of Amazon (shopping, Login with Amazon) stays in Chromium.
-- **Any other site, by the user**: when a Chromium page asks for Widevine (PageScript's `drm`, a
-  wrapper around `navigator.requestMediaKeySystemAccess`), the Site Control Center shows a
-  **Safari's Engine** switch. The request counts for the page whichever of its frames made it
+- **Any other site, by the user**: every web page's Site Control Center shows a **Safari's Engine**
+  switch ([Any site, by choice](#any-site-by-choice); until #1203 only a Chromium page that asked for
+  Widevine had it: PageScript's `drm`, a wrapper around `navigator.requestMediaKeySystemAccess`,
+  which the mixed sites' prompt still uses). The request counts for the page whichever of its frames made it
   (`WidevineSignal` in CraCore): Fandango at Home's player is a frame of its own
   (`athome.fandango.com/bluesteel/player_frame.html`), and while only the top frame was asked
   that site never got the switch. Each frame's copy of the script tells the top frame's, in
@@ -131,6 +133,37 @@ Scenario `widevine-fails` covers it with Clear Key, which every Chromium has and
 fixture can refuse on purpose (`CRA_WIDEVINE_KEY_SYSTEMS=org.w3.clearkey` watches it as Widevine,
 `CRA_WIDEVINE_ANSWER_MS` shortens the wait). Whether a real service that isn't listed moves and
 then plays is a line in the release checklist: it needs an account.
+
+## Any site, by choice
+
+Either engine for any site (#1203, Victor's call; Crest and Yab do the same, Arc ran everything on
+Chromium). The choice is the same one the services' switch makes, kept in `protected-media.json`'s
+`added` (Safari's engine) and `removed`/`kept` (Chromium), so everything above holds for a site
+moved by hand: Cra's own pages open there, a Chromium page's link to it hands off before its
+request, a WebKit page stays in WebKit wherever it goes by itself, and its cookies come along.
+
+- **The switch** is on every http(s) page (`ProtectedVideoPages.row`): Off on a Chromium page, On on a
+  WebKit one. A mixed site's Chromium page still gets it only once a video asked, since its row is
+  about the videos. With `webKitProtectedMedia` off there is no switch.
+- **Its help** (the row's tooltip, `SafariEngineRow.help`) says what doesn't carry over: Chrome
+  extensions don't run in Safari's engine, a Boost's colours tint pictures too (#1016), and the site's
+  own cookies come along while sites it signs in through (Google, Apple) ask once more. Going back,
+  what was signed into in Safari's engine stays there.
+- **The command bar** has it as **Open in Safari's Engine** on a Chromium page and **Open in Chromium**
+  on a WebKit one (`SafariEngineCommand`, found by "safari", "webkit", "chromium" or "engine"). It
+  presses the switch. It isn't in the page menu, which matches Arc's.
+- **Settings ▸ Advanced ▸ Sites with their own engine** lists the sites with a choice, each with its
+  engine (`ProtectedMediaChoices.siteEngines`; a host the switch kept under a service's entry, as
+  www.netflix.com under netflix.com, is that entry's row). Removing one (`forgetting`) gives the site
+  back the engine Cra picks: Safari's for a listed service, Chromium for the rest. Tabs already open
+  keep their engine until Cra opens them again.
+
+Not done: a built-in rule for Apple Pay checkouts (Chromium has no Apple Pay; Yab sends them to
+WebKit), which waits for Victor.
+
+Tested by `SiteEnginesTests` (CraCore) and `scripts/scenario.sh site-engine`: a plain page that never
+asks for Widevine has the switch and its help, the command moves it to WebKit with its cookie and
+back, and Settings lists it and removes it.
 
 ## Protected videos on an ordinary site
 

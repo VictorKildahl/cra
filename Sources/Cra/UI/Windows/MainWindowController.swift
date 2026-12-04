@@ -1353,12 +1353,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
     }
 
-    /// The Safari's Engine row of the focused page as the Site Control Center would show it,
-    /// `drm` being what a Chromium page off the mixed sites answered about Widevine.
-    private func safariEngineRow(askedForWidevine drm: Bool = false) -> SafariEngineRow? {
+    /// The Safari's Engine row of the focused page as the Site Control Center shows it: any web page
+    /// has one (#1203).
+    private func safariEngineRow() -> SafariEngineRow? {
         guard let id = browsers.visibleTabID, let browser = browsers.runtime(for: id)?.browser, !(browser is NativePage) else { return nil }
-        return PageEngines.videoPages.row(tab: id, url: browser.currentURL, engine: PageEngines.engine(of: browser), askedForWidevine: drm,
+        return PageEngines.videoPages.row(tab: id, url: browser.currentURL, engine: PageEngines.engine(of: browser),
                                           sites: PageEngines.sites, choices: PageEngines.choices)
+    }
+
+    /// The command bar's "Open in Safari's Engine" / "Open in Chromium" for the focused page, nil
+    /// where it has nothing to do (#1203).
+    var safariEngineCommandTitle: String? {
+        guard let browser = currentBrowser else { return nil }
+        return SafariEngineCommand.title(row: safariEngineRow(), engine: PageEngines.engine(of: browser))
+    }
+
+    /// The command: the Site Control Center's switch pressed for the focused page.
+    func runSafariEngineCommand() {
+        guard safariEngineCommandTitle != nil, let row = safariEngineRow(), let url = currentBrowser?.currentURL else { return }
+        CraLog.note("safari engine command: \(row.state)")
+        pressSafariEngine(row, for: url)
     }
 
     /// The row's click. On and Off are the whole site's, as before; the others are a mixed site's.
@@ -5494,19 +5508,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         // The Safari's Engine row (ProtectedVideoPages.row): on for a WebKit page, or what moved it
         // there for one video; for a mixed site's Chromium page what Cra saw it ask and what was
-        // chosen for the site; for any other Chromium page only once it asked for Widevine
-        // (PageScript's `drm`), else no row. That one is asked in Cra's world; a page that doesn't
-        // answer within 0.3 s opens without it.
-        guard let b = currentBrowser, url.hasPrefix("http") else { return show(nil) }
-        if b is WebKitBrowser || PageEngines.sites.mixedSite(for: b.currentURL) != nil { return show(safariEngineRow()) }
-        var shown = false
-        let once = { [weak self] (drm: Bool) in if !shown { shown = true; show(self?.safariEngineRow(askedForWidevine: drm)) } }
-        b.evaluate(inIsolatedWorld: PageScript.world, params: #"{"expression":"window.__cra?.drm === true","returnByValue":true}"#) { result, _ in
-            let drm = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-                .flatMap { $0["result"] as? [String: Any] }?["value"] as? Bool == true
-            DispatchQueue.main.async { once(drm) }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { once(false) }
+        // chosen for the site; for any other web page off (#1203: it waited for a request for
+        // Widevine before).
+        guard currentBrowser != nil, url.hasPrefix("http") else { return show(nil) }
+        show(safariEngineRow())
     }
 
     func debugChooseSafariEngine(_ on: Bool) {

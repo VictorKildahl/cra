@@ -1,0 +1,80 @@
+# promise: #1203
+# Chromium or Safari's engine for any site, not only the streaming services (docs/protected-media.md,
+# "Any site, by choice"). A plain page that never asks for Widevine has the Safari's Engine switch in its
+# Site Control Center, with help that says what doesn't carry over; the command bar's Open in Safari's Engine
+# moves the site there, signed in, and Open in Chromium takes it back. Settings ▸ Advanced lists the choice,
+# and removing it gives the site back the engine Cra picks.
+# No & in a script: it ends the cra:// query.
+budget rss=900 stalls50=40
+pace 0.5
+
+# A plain page: Chromium, and the switch is there although nothing asked for Widevine.
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1
+cra://debug?isolatedJS=String(window.__cra.drm===true)
+expect-log Cra isolatedJS → .*"value":"false"
+cra://debug?protectedVideo=state&step=plain
+expect-log protected video state plain: prompt none, engine chromium, row Off
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=1
+expect-log site controls settings: .*Safari’s Engine, Off
+expect-log site controls engine help: 127\.0\.0\.1 opens in Safari’s engine from now on\. Chrome extensions don’t run there
+# The same hook closes it.
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=closed
+expect-log site controls: closed
+
+# The command bar offers it by name, and its row moves the site, with the cookie the page had in Chromium.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='session=chromium; max-age=3600','set'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"set"
+cra://debug?suggest=safari
+expect-log Cra suggest safari → .*Open in Safari’s Engine
+reject-log Cra suggest safari → .*Open in Chromium
+cra://commandbar?mode=edit&query=safari
+wait 1
+cra://debug?commandBarPick=Open%20in%20Safari
+expect-log safari engine command: Off
+expect-log moves to WebKit for 127\.0\.0\.1, as chosen
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[document.title,'userAgentData' in navigator,document.cookie].join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"Fixture plain,false,session=chromium"
+cra://debug?protectedVideo=state&step=webkit
+expect-log protected video state webkit: prompt none, engine webkit, row On
+cra://debug?siteEngines=moved
+expect-log site engines moved: 127\.0\.0\.1=webkit
+
+# Open in Chromium takes it back, and Settings lists it as Chromium's (kept, so failing Widevine doesn't move it).
+cra://debug?suggest=chromium
+expect-log Cra suggest chromium → .*Open in Chromium
+cra://commandbar?mode=edit&query=chromium
+wait 1
+cra://debug?commandBarPick=Open%20in%20Chromium
+expect-log safari engine command: On
+expect-log moves to Chromium for 127\.0\.0\.1, as chosen
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[document.title,'userAgentData' in navigator].join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"Fixture plain,true"
+cra://debug?siteEngines=back
+expect-log site engines back: 127\.0\.0\.1=chromium
+# Settings' remove button: no choice left.
+cra://debug?siteEngines=forgot&forget=127.0.0.1
+expect-log site engines forgot: none
+
+# Removed, the site opens in the engine Cra picks: Chromium for an ordinary site. (A listed service going
+# back to Safari's engine is SiteEnginesTests.theServicesListStillWins: this run's localhost is a test host,
+# not one of the built-in services the switch takes back.)
+cra://debug?safariEngine=on
+expect-log moves to WebKit for 127\.0\.0\.1, as chosen
+wait 3
+cra://debug?siteEngines=again
+expect-log site engines again: 127\.0\.0\.1=webkit
+cra://debug?siteEngines=againForgot&forget=127.0.0.1
+expect-log site engines againForgot: none
+cra://open?url=${PAGE}?n=fresh
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[document.title,'userAgentData' in navigator].join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"Fixture fresh,true"
+cra://debug?checkStore=1

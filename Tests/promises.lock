@@ -1287,7 +1287,7 @@
 #585   Tests/Scenarios/webkit-pip-opted-out.scenario  dfaa5069ce4f
 #586   Tests/ContentBlockerTests.swift::redditLoadsWithBlockingOn  0d6d22a3bcab
 #588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::aFramesRequestCountsForItsPage  0922d6cc3626
-#588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::fandangoAtHomeIsMixed  607c5909c10a
+#588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::fandangoAtHomeIsMixed  4049d1725619
 #588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::fandangoPageIsItsPlayPath  652264e70a77
 #588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::fandangoSessionCookiesAreCopied  141115c66d55
 #588   Tests/Scenarios/widevine-in-a-frame.scenario  6cfe915f3c8e
@@ -2589,6 +2589,13 @@
 #1200  Packages/CraCore/Tests/CraCoreTests/ArcDataExportTests.swift::savesUnderArcsNameWithCrasWord  2fc59bffb434
 #1200  Packages/CraCore/Tests/CraCoreTests/ArcDataExportTests.swift::writesArcsMarkdown  f25f15fda821
 #1200  Tests/Scenarios/export-data.scenario  2f69f6a04611
+#1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::anySiteMovesToSafarisEngineAndBack  c778b7d4a1b4
+#1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::everyWebPageHasTheSwitch  b6543a343d40
+#1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::settingsListsTheChosenSites  65db002e7a68
+#1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::theCommandIsTheSwitch  0ea2a68b2857
+#1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::theServicesListStillWins  799ad30ec6a3
+#1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::theSwitchSaysWhatDoesntCarryOver  86a2c814ed80
+#1203  Tests/Scenarios/site-engine.scenario  9b92f0b3951e
 #1210  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aPrivateTabsCertificateExceptionStaysInIt  1413b555a78f
 #1210  iOS/CraUITests/CertificateTests.swift::testContinueAnywayInAPrivateTabLeavesNormalTabsWarning  39790b75901e
 #1211  iOS/CraUITests/BrowserTests.swift::testTheLargestTextSizeWrapsAndScrolls  622e89f9a9e3
