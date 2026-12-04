@@ -586,7 +586,7 @@
 #331   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::rowsAre46PointsTall  c31555a45f57
 #331   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::theTargetSpaceComesFirst  34e919d04b84
 #331   Tests/Scenarios/little-window-one-space.scenario  7332b6694547
-#331   Tests/Scenarios/little-window-open-in-menu.scenario  1f49842cf693
+#331   Tests/Scenarios/little-window-open-in-menu.scenario  2d4e6f1939dd
 #332   Packages/CraCore/Tests/CraCoreTests/PictureInPictureLayoutTests.swift::droppedAcrossDisplaysStaysAndPastTheFarEdgeUsesThatDisplay  74a3c50f8118
 #332   Packages/CraCore/Tests/CraCoreTests/PictureInPictureLayoutTests.swift::droppedPastAnEdgeGoesToTheNearestCorner  166c9670aa7c
 #332   Packages/CraCore/Tests/CraCoreTests/PictureInPictureLayoutTests.swift::reopensInACornerWhenLeftHalfOffScreen  85f63a3542a2
@@ -1829,7 +1829,7 @@
 #798   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::spaceIconOnALightTileIsTheSpaceColourDarkened  c8f874474b80
 #798   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::spaceIconReadsOnItsTile  18146ccc0c97
 #798   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::spaceIconStaysWhiteWhereWhiteReads  bec91484a81d
-#798   Tests/Scenarios/little-window-space-icons.scenario  f1ad53d6cb2e
+#798   Tests/Scenarios/little-window-space-icons.scenario  2dffa1049588
 #800   Tests/Scenarios/empty-pane-no-window-drag.scenario  59cfd4919c8c
 #801   Packages/CraCore/Tests/CraCoreTests/FavoriteClickTests.swift::commandClickSeparatesThePage  e702f8c617c7
 #801   Tests/Scenarios/favorite-command-click.scenario  e1777f26f2c1
