@@ -476,4 +476,59 @@ struct MCPScreenshotTests {
         } catch {}
         #expect(!preRestore)
     }
+
+    @Test func captureGuardedRefusesViewportScrollOrResizeDuringElementCrop() async throws {
+        let initial = MCPScreenshot.ViewportState(pageX: 0, pageY: 500, clientWidth: 1200, clientHeight: 800)
+
+        var preCaptureCalled = false
+        var preExportWritten = false
+        do {
+            _ = try await MCPScreenshot.captureGuarded(
+                expectedDocument: "loader-1",
+                currentDocument: { "loader-1" },
+                expectedViewport: initial,
+                currentViewport: { MCPScreenshot.ViewportState(pageX: 0, pageY: 620, clientWidth: 1200, clientHeight: 800) },
+                capture: { preCaptureCalled = true; return "base64" },
+                finish: { _ in preExportWritten = true; return "exported" }
+            )
+            Issue.record("Expected pre-capture scroll to be refused")
+        } catch let error as MCPScreenshot.PlanError {
+            #expect(error.message == MCPScreenshot.viewportChangedMessage)
+        }
+        #expect(!preCaptureCalled)
+        #expect(!preExportWritten)
+
+        var viewportChecks = 0
+        var duringExportWritten = false
+        do {
+            _ = try await MCPScreenshot.captureGuarded(
+                expectedDocument: "loader-1",
+                currentDocument: { "loader-1" },
+                expectedViewport: initial,
+                currentViewport: {
+                    viewportChecks += 1
+                    return viewportChecks == 1
+                        ? initial
+                        : MCPScreenshot.ViewportState(pageX: 0, pageY: 540, clientWidth: 1200, clientHeight: 800)
+                },
+                capture: { "base64" },
+                finish: { _ in duringExportWritten = true; return "exported" }
+            )
+            Issue.record("Expected mid-capture scroll to be refused")
+        } catch let error as MCPScreenshot.PlanError {
+            #expect(error.message == MCPScreenshot.viewportChangedMessage)
+        }
+        #expect(viewportChecks == 2)
+        #expect(!duringExportWritten)
+
+        let stable = try await MCPScreenshot.captureGuarded(
+            expectedDocument: "loader-1",
+            currentDocument: { "loader-1" },
+            expectedViewport: initial,
+            currentViewport: { MCPScreenshot.ViewportState(pageX: 0, pageY: 500.25, clientWidth: 1200, clientHeight: 800) },
+            capture: { "ok-payload" },
+            finish: { "done:" + $0 }
+        )
+        #expect(stable == "done:ok-payload")
+    }
 }

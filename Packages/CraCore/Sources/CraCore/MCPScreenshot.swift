@@ -425,25 +425,59 @@ public enum MCPScreenshot {
         return nil
     }
 
-    public static let documentChangedMessage = "Document changed during screenshot. Take a new screenshot."
+    /// Snapshot of the visual viewport's scroll offset and size when an in-viewport element crop
+    /// was measured, so Swift-cropped captures refuse stale coordinates if the page scrolls or resizes.
+    public struct ViewportState: Equatable, Sendable {
+        public let pageX: Double
+        public let pageY: Double
+        public let clientWidth: Double
+        public let clientHeight: Double
 
-    /// Guard a capture whose clip rectangle was measured on a specific document (`loaderId`).
-    /// Checking both before and after `capture` guarantees a mid-flight navigation neither runs
-    /// `Page.captureScreenshot` against another page nor returns or exports mismatched pixels.
-    /// `onCaptureFailure` runs if `capture` itself throws (e.g. timeout/cancellation) so clipped
-    /// captures can restore Chromium's live view emulation (#1180).
+        public init(pageX: Double, pageY: Double, clientWidth: Double, clientHeight: Double) {
+            self.pageX = pageX
+            self.pageY = pageY
+            self.clientWidth = clientWidth
+            self.clientHeight = clientHeight
+        }
+
+        public func matches(_ other: ViewportState, tolerance: Double = 0.5) -> Bool {
+            abs(pageX - other.pageX) <= tolerance
+                && abs(pageY - other.pageY) <= tolerance
+                && abs(clientWidth - other.clientWidth) <= tolerance
+                && abs(clientHeight - other.clientHeight) <= tolerance
+        }
+    }
+
+    public static let documentChangedMessage = "Document changed during screenshot. Take a new screenshot."
+    public static let viewportChangedMessage = "Page scrolled or resized during screenshot. Take a new screenshot."
+
+    /// Guard a capture whose clip/crop rectangle was measured on a specific document (`loaderId`) and,
+    /// for Swift-cropped viewport captures, a specific visual viewport scroll/size.
+    /// Checking both before and after `capture` guarantees a mid-flight navigation, scroll or resize
+    /// never returns or exports mismatched pixels. `onCaptureFailure` runs if `capture` itself throws
+    /// (e.g. timeout/cancellation) so clipped captures can restore Chromium's live view emulation (#1180).
     public static func captureGuarded<Output>(
         expectedDocument: String?,
         currentDocument: () async throws -> String?,
+        expectedViewport: ViewportState? = nil,
+        currentViewport: (() async throws -> ViewportState?)? = nil,
         capture: () async throws -> String,
         onCaptureFailure: (() async -> Void)? = nil,
         finish: (String) async throws -> Output
     ) async throws -> Output {
-        if let expectedDocument {
-            guard try await currentDocument() == expectedDocument else {
-                throw PlanError(message: documentChangedMessage)
+        func verify() async throws {
+            if let expectedDocument {
+                guard try await currentDocument() == expectedDocument else {
+                    throw PlanError(message: documentChangedMessage)
+                }
+            }
+            if let expectedViewport {
+                guard let actual = try await currentViewport?(), expectedViewport.matches(actual) else {
+                    throw PlanError(message: viewportChangedMessage)
+                }
             }
         }
+        try await verify()
         let data: String
         do {
             data = try await capture()
@@ -451,11 +485,7 @@ public enum MCPScreenshot {
             await onCaptureFailure?()
             throw error
         }
-        if let expectedDocument {
-            guard try await currentDocument() == expectedDocument else {
-                throw PlanError(message: documentChangedMessage)
-            }
-        }
+        try await verify()
         return try await finish(data)
     }
 

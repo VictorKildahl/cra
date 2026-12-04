@@ -498,7 +498,7 @@ final class MCPPage {
         let dpr = (view["scale"] as? NSNumber)?.doubleValue ?? 1.0
         let rect: CGRect
         let document: String?
-        var elementViewportCrop: (crop: CGRect, viewportSize: CGSize)?
+        var elementViewportCrop: (crop: CGRect, viewport: MCPScreenshot.ViewportState)?
         switch options.target {
         case .viewport:
             let metrics = try await cdp.call("Page.getLayoutMetrics")
@@ -540,7 +540,7 @@ final class MCPPage {
             }
             let bounds = try await elementBounds(from: box, cdp: cdp)
             rect = bounds.document
-            if let crop = bounds.viewportCrop { elementViewportCrop = (crop, bounds.viewportSize) }
+            if let crop = bounds.viewportCrop { elementViewportCrop = (crop, bounds.viewport) }
         case .selector(let selector):
             let before = try await cdp.frame()
             guard let loader = before["loaderId"] as? String else {
@@ -550,7 +550,7 @@ final class MCPPage {
             let box = try await boxModel(forSelector: selector, cdp: cdp)
             let bounds = try await elementBounds(from: box, cdp: cdp)
             rect = bounds.document
-            if let crop = bounds.viewportCrop { elementViewportCrop = (crop, bounds.viewportSize) }
+            if let crop = bounds.viewportCrop { elementViewportCrop = (crop, bounds.viewport) }
         }
         let plan: MCPScreenshot.Plan
         switch MCPScreenshot.plan(rect: rect, dpr: dpr, options: options) {
@@ -573,6 +573,8 @@ final class MCPPage {
             return try await MCPScreenshot.captureGuarded(
                 expectedDocument: document,
                 currentDocument: { try await cdp.frame()["loaderId"] as? String },
+                expectedViewport: elementViewportCrop?.viewport,
+                currentViewport: elementViewportCrop == nil ? nil : { try await self.viewportState(cdp: cdp) },
                 capture: {
                     let shot = try await cdp.call("Page.captureScreenshot", captureParams, timeout: options.isExtended ? 30 : 10)
                     guard let rawData = shot["data"] as? String else {
@@ -591,7 +593,7 @@ final class MCPPage {
                         size: CGSize(width: plan.expectedWidth, height: plan.expectedHeight),
                         format: options.format,
                         crop: elementViewportCrop?.crop,
-                        viewportSize: elementViewportCrop?.viewportSize
+                        viewportSize: elementViewportCrop.map { CGSize(width: $0.viewport.clientWidth, height: $0.viewport.clientHeight) }
                     ) else {
                         throw MCPCDP.Failure(message: "Screenshot unavailable.")
                     }
@@ -669,23 +671,28 @@ final class MCPPage {
         }
     }
 
-    private func elementBounds(from box: [String: Any], cdp: MCPCDP) async throws -> (document: CGRect, viewportCrop: CGRect?, viewportSize: CGSize) {
-        // DOM.getBoxModel converts quads into root visual-viewport CSS pixels (FrameQuadToViewport),
-        // while Page.captureScreenshot clip is document-space CSS pixels, so add visual viewport scroll.
+    private func viewportState(cdp: MCPCDP) async throws -> MCPScreenshot.ViewportState {
         let metrics = try await cdp.call("Page.getLayoutMetrics")
         let viewport = (metrics["cssVisualViewport"] ?? metrics["cssLayoutViewport"]) as? [String: Any] ?? [:]
-        let offsetX = (viewport["pageX"] as? NSNumber)?.doubleValue ?? 0
-        let offsetY = (viewport["pageY"] as? NSNumber)?.doubleValue ?? 0
-        let viewportSize = CGSize(
-            width: (viewport["clientWidth"] as? NSNumber)?.doubleValue ?? 0,
-            height: (viewport["clientHeight"] as? NSNumber)?.doubleValue ?? 0
+        return MCPScreenshot.ViewportState(
+            pageX: (viewport["pageX"] as? NSNumber)?.doubleValue ?? 0,
+            pageY: (viewport["pageY"] as? NSNumber)?.doubleValue ?? 0,
+            clientWidth: (viewport["clientWidth"] as? NSNumber)?.doubleValue ?? 0,
+            clientHeight: (viewport["clientHeight"] as? NSNumber)?.doubleValue ?? 0
         )
+    }
+
+    private func elementBounds(from box: [String: Any], cdp: MCPCDP) async throws -> (document: CGRect, viewportCrop: CGRect?, viewport: MCPScreenshot.ViewportState) {
+        // DOM.getBoxModel converts quads into root visual-viewport CSS pixels (FrameQuadToViewport),
+        // while Page.captureScreenshot clip is document-space CSS pixels, so add visual viewport scroll.
+        let state = try await viewportState(cdp: cdp)
+        let viewportSize = CGSize(width: state.clientWidth, height: state.clientHeight)
         guard let model = box["model"] as? [String: Any],
               let quad = (model["border"] as? [NSNumber])?.map(\.doubleValue),
-              let rect = MCPScreenshot.clipRect(quad: quad, offsetX: offsetX, offsetY: offsetY) else {
+              let rect = MCPScreenshot.clipRect(quad: quad, offsetX: state.pageX, offsetY: state.pageY) else {
             throw MCPCDP.Failure(message: "That element isn't visible or has no box.")
         }
-        return (rect, MCPScreenshot.viewportCrop(quad: quad, viewportSize: viewportSize), viewportSize)
+        return (rect, MCPScreenshot.viewportCrop(quad: quad, viewportSize: viewportSize), state)
     }
 
     private func settleFrames(_ cdp: MCPCDP, context: Int? = nil) async {
