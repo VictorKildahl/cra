@@ -3640,4 +3640,44 @@ final class RecentTabsTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-2"].waitForExistence(timeout: 5), "a Mac tab opens as a new tab")
     }
+
+    /// A page open in a private tab doesn't take the same page's closed tab out of the list under the empty field: a
+    /// private tab is a world apart, as the archive, which keeps none, already has it.
+    // promise: #1213
+    func testAPrivateTabDoesNotHideTheSamePagesClosedTab() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        field.typeText(Self.page("Second") + "\n")
+        waitForPage("Second")
+        // Second goes to the archive.
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
+        sleep(1)
+        app.buttons["tab-card-1"].swipeUp(velocity: .fast)
+        XCTAssertFalse(app.buttons["tab-card-1"].waitForExistence(timeout: 2))
+        app.buttons["tab-card-0"].tap()
+        waitForPage("First")
+        // The same page again, in a private tab.
+        app.buttons["bar-search"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.buttons["search-incognito"].tap()
+        waitForValue("On", of: app.buttons["search-incognito"])
+        field.typeText(Self.page("Second") + "\n")
+        waitForPage("Second")
+        XCTAssertTrue(app.staticTexts["incognito-band"].waitForExistence(timeout: 3))
+        // Back on the normal tab, the empty field still offers the closed Second.
+        app.buttons["bar-tabs"].tap()
+        let first = app.buttons.matching(NSPredicate(format: "label == 'First'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        waitForStillFrame(first)
+        first.tap()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        waitForValue("Off", of: app.buttons["search-incognito"])
+        let row = app.descendants(matching: .any)["suggestion-0"]
+        XCTAssertTrue(row.staticTexts["Second"].waitForExistence(timeout: 10), "the closed tab, though a private tab has its page")
+        keep("recent-tabs-private")
+    }
 }

@@ -2589,6 +2589,8 @@
 #1200  Packages/CraCore/Tests/CraCoreTests/ArcDataExportTests.swift::savesUnderArcsNameWithCrasWord  2fc59bffb434
 #1200  Packages/CraCore/Tests/CraCoreTests/ArcDataExportTests.swift::writesArcsMarkdown  f25f15fda821
 #1200  Tests/Scenarios/export-data.scenario  2f69f6a04611
+#1213  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aPrivateTabDoesNotHideAClosedTab  6f710a3ae90e
+#1213  iOS/CraUITests/BrowserTests.swift::testAPrivateTabDoesNotHideTheSamePagesClosedTab  cc390d22451d
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

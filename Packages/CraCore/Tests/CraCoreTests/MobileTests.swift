@@ -3036,6 +3036,16 @@ struct MobileRecentTabsTests {
         #expect(rows[4].source == .closed(archived[1].id))
     }
 
+    /// A page open only in a private tab doesn't hide the same closed normal tab: a private tab is a world apart, and
+    /// the closed tab would come back from nowhere else; the gap would also hint at what is open in private.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1213")) func aPrivateTabDoesNotHideAClosedTab() {
+        let open = [Self.tab("https://page.example", "Private", 30, incognito: true), Self.tab("https://normal.example", "Normal", 31)]
+        let archived = [Self.tab("https://page.example", "Closed", 6), Self.tab("https://normal.example", "Closed normal", 5)]
+        let rows = MobileRecentTabs.rows(open: open, archived: archived, mac: nil, limit: 10)
+        #expect(rows.map(\.title) == ["Closed"])
+        #expect(rows.first?.source == .closed(archived[0].id))
+    }
+
     /// Enough pinned tabs fill the list on their own (Arc Search with five or six of them showed only those).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func manyPinnedTabsFillTheListAlone() {
         let document = Self.sidebar(pinned: (1...6).map { Self.mac("https://pin\($0).example", "Pin \($0)", Double($0)) })
