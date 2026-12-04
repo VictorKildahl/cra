@@ -1,0 +1,31 @@
+# The "Cra updated!" card asks for a GitHub star below What's new and Sponsor Cra (in Arc's
+# referral row's place) until the row is clicked once: the click opens the repository in a tab, through
+# crabrowser.app/go/star where the click is counted, and
+# the row stays on that card, but the next update's card has only What's new and Sponsor Cra.
+# Help ▸ Star Cra on GitHub is always there.
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?banner=0.1.98
+wait 1
+cra://debug?updatedCard=fresh
+expect-log updated card fresh: What’s new \| Sponsor Cra \| Star on GitHub \(height 133\.7\)$
+cra://debug?updatedCard=x&press=star
+wait 1
+cra://debug?selectedTab=star
+# The tab is on the site's counted redirect, or on GitHub once it went on (the tags are pinned in UpdatedCardRowsTests;
+# the site removes them from the address bar once it has counted the visit).
+expect-log selected tab star: https://(crabrowser\.app/go/star|github\.com/VictorKildahl/cra)\S*$
+cra://debug?updatedCard=clicked
+expect-log updated card clicked: What’s new \| Sponsor Cra \| Star on GitHub
+cra://debug?banner=none
+wait 1
+cra://debug?banner=0.1.99
+wait 1
+cra://debug?updatedCard=next
+expect-log updated card next: What’s new \| Sponsor Cra \(height 102\.0\)$
+cra://debug?menuRows=Help
+expect-log menu rows Help: .*\|Report an Issue…\|Star Cra on GitHub\|Support Cra…\|
+cra://debug?menuPress=Help/Star Cra on GitHub
+wait 1
+cra://debug?selectedTab=menu
+expect-log selected tab menu: https://(crabrowser\.app/go/star|github\.com/VictorKildahl/cra)\S*$

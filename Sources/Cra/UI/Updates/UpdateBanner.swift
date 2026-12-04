@@ -12,7 +12,8 @@ import AppKit
 ///   the card appears and loops while it's hovered.
 /// - Updated ("Cra updated!"): a 102 pt card, title 14 pt medium with twinkling sparkles, an ✕,
 ///   and rows 31.7 pt apart with an icon on a faint 21 pt tile, 13 pt text and a drawn arrow:
-///   What's new, Sponsor Cra. It pops in with a slight tilt that settles.
+///   What's new, Sponsor Cra, Star on GitHub (until it's clicked, in Arc's referral row's place).
+///   It pops in with a slight tilt that settles.
 ///
 /// Cards are white at 82 % over light spaces (a faint white over dark ones); the heart, icons and
 /// sparkles take the space's colour. The heart and arrow are Cra's own drawing.
@@ -20,7 +21,7 @@ import AppKit
 final class UpdateBannerView: NSView {
     private enum Kind: Equatable {
         case ready(title: String, subtitle: String)
-        case updated
+        case updated(rows: [UpdatedCardRow])
         case sharing
     }
 
@@ -31,7 +32,7 @@ final class UpdateBannerView: NSView {
     static var preferredHeight: CGFloat {
         switch kind {
         case .ready?: return 8 + ReadyCard.height
-        case .updated?: return 8 + UpdatedCard.height
+        case .updated(let rows)?: return 8 + UpdatedCard.height(rows: rows.count)
         case .sharing?: return 8 + SharingCard.height
         case nil: return 0
         }
@@ -40,7 +41,7 @@ final class UpdateBannerView: NSView {
     private static var kind: Kind? {
         let u = SoftwareUpdater.shared
         if let n = u.notice { return .ready(title: n.title, subtitle: n.subtitle) }
-        if u.updatedTo != nil { return .updated }
+        if u.updatedTo != nil { return .updated(rows: u.updatedRows) }
         if let app = NSApp.delegate as? AppDelegate,
            SharingPrompt.shows(app.store.settings, mayReport: SharingService.shared.mayReport, onboarding: app.isOnboarding) {
             return .sharing
@@ -77,7 +78,7 @@ final class UpdateBannerView: NSView {
         let c: BannerCard
         switch kind {
         case let .ready(title, subtitle): c = ReadyCard(title: title, subtitle: subtitle)
-        case .updated: c = UpdatedCard()
+        case .updated(let rows): c = UpdatedCard(rows: rows)
         case .sharing: c = SharingCard()
         }
         c.onClose = kind == .sharing ? { SharingCard.answer(share: false) } : { SoftwareUpdater.shared.dismissBanner() }
@@ -96,7 +97,7 @@ final class UpdateBannerView: NSView {
     override func layout() {
         super.layout()
         guard let card else { return }
-        let h = card is UpdatedCard ? UpdatedCard.height : card is SharingCard ? SharingCard.height : ReadyCard.height
+        let h = (card as? UpdatedCard)?.height ?? (card is SharingCard ? SharingCard.height : ReadyCard.height)
         card.frame = NSRect(x: 8, y: 8, width: max(0, bounds.width - 16), height: h)
     }
 
@@ -446,14 +447,23 @@ final class UpdateHeartView: NSView {
 
 @MainActor
 final class UpdatedCard: BannerCard {
-    static let height: CGFloat = 102
+    static func height(rows: Int) -> CGFloat { CGFloat(UpdatedCardRow.cardHeight(rows: rows)) }
+    var height: CGFloat { Self.height(rows: rows.count) }
     private let title = NSTextField.sidebarLabel(size: 14, weight: .medium)
     private let sparkles = SparklesView()
     private let rows: [BannerRow]
 
-    init() {
-        rows = [BannerRow(symbol: "heart", text: "What’s new") { SoftwareUpdater.shared.openReleaseNotes() },
-                BannerRow(symbol: "gift", text: "Sponsor Cra") { SoftwareUpdater.shared.openSponsors() }]
+    init(rows kinds: [UpdatedCardRow]) {
+        rows = kinds.map { kind in
+            BannerRow(symbol: kind.symbol, text: kind.title) {
+                let u = SoftwareUpdater.shared
+                switch kind {
+                case .whatsNew: u.openReleaseNotes()
+                case .star: u.openRepository()
+                case .sponsor: u.openSponsors()
+                }
+            }
+        }
         super.init(frame: .zero)
         title.stringValue = "Cra updated!"
         // Arc's ✕ here is larger and lighter than the ready card's hover one.

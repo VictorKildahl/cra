@@ -954,6 +954,9 @@ public struct AppSettings: Codable, Equatable {
     /// The sidebar's "Help improve Cra" card was answered (Share, its ✕) or onboarding's Privacy
     /// step was passed: the card doesn't come back (SharingPrompt).
     public var askedToShare: Bool = false
+    /// The "Cra updated!" card's Star on GitHub row was clicked: the row doesn't come back
+    /// (UpdatedCardRow.rows). Syncs, since the star is the person's, not the Mac's.
+    public var askedToStar: Bool = false
 
     public func downloadLocation(profileID: UUID?) -> DownloadLocation {
         downloadLocations[DownloadLocation.key(profileID: profileID)] ?? DownloadLocation()
@@ -1303,6 +1306,7 @@ extension AppSettings {
         shareUsageStats = try c.decodeIfPresent(Bool.self, forKey: .shareUsageStats) ?? false
         crashReports = (try? c.decodeIfPresent(CrashReportChoice.self, forKey: .crashReports)) ?? .ask
         askedToShare = try c.decodeIfPresent(Bool.self, forKey: .askedToShare) ?? false
+        askedToStar = try c.decodeIfPresent(Bool.self, forKey: .askedToStar) ?? false
     }
 }
 

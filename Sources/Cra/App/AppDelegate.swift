@@ -4301,6 +4301,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             if let v = dict["banner"] { SoftwareUpdater.shared.debugUpdated(v == "none" ? nil : v); return }
+            // updatedCard=<label>: the "Cra updated!" card's rows ("updated card <label>: …"); press=<row>
+            // (whatsNew, star, sponsor) presses one as a click does.
+            if let label = dict["updatedCard"] {
+                let u = SoftwareUpdater.shared
+                if let press = dict["press"] {
+                    switch UpdatedCardRow(rawValue: press) {
+                    case .whatsNew?: u.openReleaseNotes()
+                    case .star?: u.openRepository()
+                    case .sponsor?: u.openSponsors()
+                    case nil: CraLog.note("updated card \(label): no row \(press)")
+                    }
+                    return
+                }
+                let rows = u.updatedTo == nil ? "none" : u.updatedRows.map(\.title).joined(separator: " | ")
+                CraLog.note("updated card \(label): \(rows) (height \(UpdatedCard.height(rows: u.updatedRows.count)))")
+                return
+            }
             if let v = dict["bannerReady"] { SoftwareUpdater.shared.debugReady(v == "none" ? nil : v); return }
             // updateNotice=<label>: what the update banner says ("update notice <label>: …"); =click clicks it, as
             // for a Cra.app replaced while it runs (app-replaced-while-running).
@@ -6524,7 +6541,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         help.addItem(.separator())
         help.addItem(item("essentialShortcuts"))
         for (title, url) in [("Cra Help", "https://crabrowser.app/help"), ("Release Notes", nil),
-                             ("Report an Issue…", "https://github.com/VictorKildahl/cra/issues"), ("Support Cra…", "https://crabrowser.app/support")] {
+                             ("Report an Issue…", "https://github.com/VictorKildahl/cra/issues"),
+                             ("Star Cra on GitHub", UpdatedCardRow.starLink), ("Support Cra…", "https://crabrowser.app/support")] {
             // Release Notes is a command, so the ⌘T bar finds it too (#1025).
             guard let url else { help.addItem(item("releaseNotes")); continue }
             let link = NSMenuItem(title: title, action: #selector(openHelpLink(_:)), keyEquivalent: "")
