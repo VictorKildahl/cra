@@ -17,6 +17,9 @@ built release app with a test profile. Note anything that fails in the release's
   turns Cra's Dock icon dark, glassy and tinted like the other apps' (the Icon Composer icon, resources/AppIcon.icon,
   compiled into Assets.car; AppIconCatalogTests). Default is Gilad's white glass tile, with the white border round the
   C in every style (PR #935). On macOS 14 or 15 the .icns rendered from the same icon shows. Built on Xcode 27, check it on macOS 26 too, not only 27.
+- **#1107:** the browser window's traffic lights are red, yellow and green with another app in front and with a page
+  focused, on macOS 26 and later as on 14 and 15, while the docked sidebar still turns to its inactive look (#156). The
+  `window-buttons-colour` scenario checks what the buttons ask the window; this is how they look.
 - **#372:** Settings opens at 684 × 650 pt on the first tab (your first name, "Cra" without one) every time, whatever tab it was closed on, and ⌘W closes it. Go through the
   ten tabs in dark and in light: the window is the system's window colour (not Arc's navy, Victor 12 Nov 2026), the chosen tab's pill
   (white 10 % with a hairline in dark, white with a shadow in light), 36 × 16 pt switches, the cards, Max's banner (Cra's mark and "Max"),
@@ -269,6 +272,12 @@ built release app with a test profile. Note anything that fails in the release's
   browser window shows even for a moment, and a pinch now resizes it, again and again. The other app's windows stay
   in front of Cra's browser window. Do it once from another app's full-screen Space too (#206): you stay on that Space.
   (`pip-pinch-background` checks the click's decision in a test copy, which never comes forward.)
+- **#1061:** play a YouTube video aloud, then switch away and back quickly a dozen times (about 1.5 s on the other tab,
+  sometimes right after switching to another video). Every return puts the video back in the page, never "Playing in
+  picture-in-picture" over a black player; if one ever sticks, `document.exitPictureInPicture()` in DevTools settles at
+  once and the video comes home. Needs YouTube: a plain video passes 12 fast returns, and the stuck state (the page
+  keeps its video in Picture in Picture after the browser's session is gone) was never reached in a test copy. The fix is
+  in the engine (`cra-pip-session-gone.patch`: a session the browser drops ends Picture in Picture in the page).
 - **#373:** with Settings ▸ Links ▸ "⌥⌘-click opens a Little Window" on (it is off by default), hold ⌥ and ⌘ and
   click a link on a page with the pointer: the link opens in a Little Window and the page stays where it is, from
   a normal tab, a pinned tab, a target=_blank link and a WebKit tab (a DRM site, whose page gets no posted click). With the switch off, ⌥⌘-click opens Split View (#298);

@@ -9,6 +9,9 @@ import Foundation
 /// - A closed Peek window is reopened over its source tab.
 /// - ⌘Z only: a favorite taken off with Remove Favorite goes back into the favorites where it was
 ///   (Arc's undo; asked for on X, 25 Nov 2026). ⇧⌘T leaves it out.
+///
+/// Whatever comes back is selected, as in Arc. Settings ▸ General ▸ "Reopen tabs without switching to them" (not in
+/// Arc) leaves a tab closed while another tab was selected unselected (`Decision.selects`).
 public enum ReopenClosedTab {
     public struct PaneState: Equatable, Sendable {
         public var id: UUID
@@ -91,11 +94,15 @@ public enum ReopenClosedTab {
         public var restoration: Restoration
         public var remainingPinned: [ClosedPinnedTab]
         public var remainingPeek: ClosedPeek?
+        /// Whether the tab that comes back is selected. False only for a tab closed while another tab was selected,
+        /// with "Reopen tabs without switching to them" on: the selected tab stays selected.
+        public var selects: Bool
 
-        public init(restoration: Restoration, remainingPinned: [ClosedPinnedTab], remainingPeek: ClosedPeek?) {
+        public init(restoration: Restoration, remainingPinned: [ClosedPinnedTab], remainingPeek: ClosedPeek?, selects: Bool = true) {
             self.restoration = restoration
             self.remainingPinned = remainingPinned
             self.remainingPeek = remainingPeek
+            self.selects = selects
         }
     }
 
@@ -114,6 +121,11 @@ public enum ReopenClosedTab {
     ///   - removedFavorite: the favorite removed last, given by ⌘Z only. It comes back when nothing
     ///     was closed after it; a space's own favorite is archived at the same moment, and the
     ///     removal wins that tie, so it goes back into the favorites and not into Pinned.
+    ///   - wasClosedUnselected: Settings ▸ General ▸ "Reopen tabs without switching to them" (not in Arc):
+    ///     whether an archived tab ID was closed while another tab was selected, with its ✕ on a row the pointer
+    ///     was on. Given, such a tab comes back in its place unselected (`Decision.selects`), and a tab
+    ///     that was selected when it closed comes back selected. Nil is Arc's: whatever comes back is selected.
+    ///     A pinned tab is on `closedPinned` only when it was open, so it always comes back selected.
     public static func next(
         closedPinned: [ClosedPinnedTab],
         closedPeek: ClosedPeek?,
@@ -121,7 +133,8 @@ public enum ReopenClosedTab {
         isPinnedTabAvailable: (UUID) -> Bool = { _ in true },
         isTabSelected: (UUID) -> Bool = { _ in false },
         isInCurrentSpace: ((UUID) -> Bool)? = nil,
-        removedFavorite: RemovedFavorite? = nil
+        removedFavorite: RemovedFavorite? = nil,
+        wasClosedUnselected: ((UUID) -> Bool)? = nil
     ) -> Decision? {
         let inSpace = isInCurrentSpace ?? { _ in true }
         var pinned = closedPinned
@@ -166,7 +179,7 @@ public enum ReopenClosedTab {
         } else if let peek = peekCandidate, peekDate.isAtOrAfter(archivedDate) {
             return Decision(restoration: .peek(url: peek.url, tabID: peek.tabID), remainingPinned: pinned, remainingPeek: nil)
         } else if let arch = archivedCandidate {
-            return Decision(restoration: .archived(arch.id), remainingPinned: pinned, remainingPeek: closedPeek)
+            return Decision(restoration: .archived(arch.id), remainingPinned: pinned, remainingPeek: closedPeek, selects: wasClosedUnselected?(arch.id) != true)
         }
 
         return nil

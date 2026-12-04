@@ -10,15 +10,23 @@ struct MCPPeer {
     let signer: String
     /// The nearest app bundle above the bridge ("Visual Studio Code", "Terminal"), or "".
     let via: String
+    /// Executable path of the launcher process, kept for display even when `signer` uses its team.
+    let path: String?
+    /// Code-signing identifier of the launcher process, when signed.
+    let signingID: String?
 
     /// The peer of an accepted Unix socket, from its process id (LOCAL_PEERPID).
     static func of(socket fd: Int32) -> MCPPeer {
         var pid: pid_t = 0
         var size = socklen_t(MemoryLayout<pid_t>.size)
-        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0, pid > 0 else { return MCPPeer(signer: "unknown", via: "") }
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0, pid > 0 else {
+            return MCPPeer(signer: "unknown", via: "", path: nil, signingID: nil)
+        }
         // The bridge is Cra itself; what launched it is the agent.
         let launcher = parent(of: pid) ?? pid
-        let signer = teamID(of: launcher).map { "team:" + $0 } ?? path(of: launcher).map { "path:" + $0 } ?? "unknown"
+        let launcherPath = path(of: launcher)
+        let signing = signingInfo(of: launcher)
+        let signer = signing.teamID.map { "team:" + $0 } ?? launcherPath.map { "path:" + $0 } ?? "unknown"
         var via = ""
         var current: pid_t? = launcher
         for _ in 0..<12 {
@@ -26,7 +34,7 @@ struct MCPPeer {
             if let name = appName(containing: path(of: process)) { via = name; break }
             current = parent(of: process)
         }
-        return MCPPeer(signer: signer, via: via)
+        return MCPPeer(signer: signer, via: via, path: launcherPath, signingID: signing.identifier)
     }
 
     private static func parent(of pid: pid_t) -> pid_t? {
@@ -44,16 +52,20 @@ struct MCPPeer {
         return String(cString: buffer)
     }
 
-    private static func teamID(of pid: pid_t) -> String? {
+    private static func signingInfo(of pid: pid_t) -> (teamID: String?, identifier: String?) {
         var code: SecCode?
         guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess,
-              let code else { return nil }
+              let code else { return (nil, nil) }
         var staticCode: SecStaticCode?
-        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return (nil, nil) }
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let dictionary = info as? [String: Any] else { return nil }
-        return dictionary[kSecCodeInfoTeamIdentifier as String] as? String
+              let dictionary = info as? [String: Any] else { return (nil, nil) }
+        let teamID = (dictionary[kSecCodeInfoTeamIdentifier as String] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let identifier = (dictionary[kSecCodeInfoIdentifier as String] as? String).flatMap {
+            ($0.isEmpty || $0 == "-") ? nil : $0
+        }
+        return (teamID, identifier)
     }
 
     /// The name of the outermost .app bundle around an executable path.

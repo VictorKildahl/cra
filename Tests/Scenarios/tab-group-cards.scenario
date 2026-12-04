@@ -1,0 +1,91 @@
+# promise: #1093
+# Settings ▸ Tabs ▸ "Open folders on cards" covers Tidy Tabs groups too (#1093, Victor 2 Dec 2026). Off, the Tidy Tabs
+# group Reading is Arc's: a name over its tabs at its own depth, always open, read as static text, and a click on it
+# changes nothing. On, Reading sits on a card with its tabs one level in, as the open pinned folder Project and the open
+# ⌘-click group Group 1 do, behind the folder glyph, and reads as a button. A click with Fixture wiki open closes it
+# around that tab, which stays in sight; VoiceOver's Expand opens it again, and VoiceOver's press on the button closes
+# and opens it as a click does; a click with the open tab elsewhere closes all of it. It stays closed after a relaunch,
+# is Arc's open group again with cards off, and closed again with them back (TabGroupCards,
+# WindowPrefs.collapsedTabGroups).
+budget rss=1200 stalls50=40
+port 47143
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000004"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000004","F0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","title":"Group 1","children":["E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"linkGroup":true},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000004","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=source","savedTitle":"Fixture source","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000004","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=link","savedTitle":"Fixture link","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=overview","savedTitle":"Fixture overview","timeLastActiveAt":"2026-11-06T09:00:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=mock","savedTitle":"Fixture mock","timeLastActiveAt":"2026-11-06T08:30:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=mock"}}}},{"id":"F0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000006","E0000000-0000-0000-0000-000000000008"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=wiki","savedTitle":"Fixture wiki","timeLastActiveAt":"2026-11-06T09:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=news","savedTitle":"Fixture news","timeLastActiveAt":"2026-11-06T08:30:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=loose","savedTitle":"Fixture loose","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}}]}
+wait 3
+cra://debug?selectTab=n=loose
+expect-log n=loose HTTP
+wait 1
+cra://debug?folderCards=off
+expect-log folder cards off: none rows: none$
+cra://debug?groupRows=off
+expect-log group rows off: Project d0, Fixture overview d1, Fixture mock d1, Group 1 d0, Fixture source d1, Fixture link d1, Reading d0 glyph=none, Fixture wiki d0, Fixture news d0, Fixture loose d0$
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&label=off
+expect-log row ax off: role=AXStaticText
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000005
+wait 1
+cra://debug?groupRows=offclick
+expect-log group rows offclick: .*Reading d0 glyph=none, Fixture wiki d0, Fixture news d0, Fixture loose d0$
+
+# On, Reading is open on its card, as Project and Group 1 are, its tabs one level in.
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?folderCards=on
+expect-log folder cards on: Project L0 8,[0-9]+ [0-9]+x[0-9]+ \| Group 1 L0 8,[0-9]+ [0-9]+x[0-9]+ \| Reading L0 8,[0-9]+ [0-9]+x[0-9]+ rows: Project\+4, Fixture overview\+4, Fixture mock\+4, Group 1\+4, Fixture source\+4, Fixture link\+4, Reading\+4, Fixture wiki\+4, Fixture news\+4$
+cra://debug?groupRows=on
+expect-log group rows on: .*Reading d0 glyph=open, Fixture wiki d1, Fixture news d1, Fixture loose d0$
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&label=on
+expect-log row ax on: role=AXButton selected=false expanded=true actions=Collapse label=Reading$
+
+# A click with Fixture wiki open closes Reading around it: the card goes, and Fixture wiki stays in sight.
+cra://debug?selectTab=n=wiki
+expect-log n=wiki HTTP
+wait 1
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000005
+wait 1
+cra://debug?groupRows=closed
+expect-log group rows closed: .*Reading d0 glyph=closed, Fixture wiki d1, Fixture loose d0$
+cra://debug?folderCards=closed
+expect-log folder cards closed: Project L0 8,[0-9]+ [0-9]+x[0-9]+ \| Group 1 L0 8,[0-9]+ [0-9]+x[0-9]+ rows: Project\+4, Fixture overview\+4, Fixture mock\+4, Group 1\+4, Fixture source\+4, Fixture link\+4$
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&label=closed
+expect-log row ax closed: role=AXButton selected=false expanded=false actions=Expand label=Reading$
+
+# VoiceOver's Expand opens it again.
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&label=expanding&action=Expand
+wait 1
+cra://debug?groupRows=expanded
+expect-log group rows expanded: .*Reading d0 glyph=open, Fixture wiki d1, Fixture news d1, Fixture loose d0$
+
+# VoiceOver's press on the button is a click: with Fixture wiki open it closes Reading around it, and opens it again.
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&label=pressing&action=Press
+wait 1
+cra://debug?groupRows=pressed
+expect-log group rows pressed: .*Reading d0 glyph=closed, Fixture wiki d1, Fixture loose d0$
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&label=pressed&action=Press
+wait 1
+cra://debug?groupRows=pressed-again
+expect-log group rows pressed-again: .*Reading d0 glyph=open, Fixture wiki d1, Fixture news d1, Fixture loose d0$
+
+# With the open tab in no group, a click closes all of Reading.
+cra://debug?selectTab=n=loose
+wait 1
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000005
+wait 1
+cra://debug?groupRows=elsewhere
+expect-log group rows elsewhere: .*Reading d0 glyph=closed, Fixture loose d0$
+
+# Closed after a relaunch; with cards off Arc's open group again; with them back closed again.
+relaunch
+wait 3
+cra://debug?groupRows=relaunched
+expect-log group rows relaunched: .*Reading d0 glyph=closed, Fixture loose d0$
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?groupRows=back
+expect-log group rows back: .*Reading d0 glyph=none, Fixture wiki d0, Fixture news d0, Fixture loose d0$
+cra://debug?folderCards=back
+expect-log folder cards back: none rows: none$
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?groupRows=again
+expect-log group rows again: .*Reading d0 glyph=closed, Fixture loose d0$

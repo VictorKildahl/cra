@@ -1,0 +1,61 @@
+# promise: #1144
+# The theme editor's sun and moon (Light / Dark) change the sidebar's material at once, as in Arc (the reporter's
+# recording), docked and out over the page alike. With the sidebar hidden and out over the page, the editor
+# opened at the window's edge, on top of the sidebar, the sidebar went in when the pointer went to the editor, and
+# its panel judged the material by the colour alone, so Light and Dark changed nothing in it. Now the editor opens
+# beside it, it stays out while the editor is open, and its material follows Light and Dark as the docked one does
+# (CraCore SidebarBackdrop.floatingMaterialDark). A picked colour keeps its own lightness for the text on both, as
+# Arc does (#392).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x900
+wait 1
+
+# Docked: the material follows Light and Dark.
+cra://debug?themeEditor=1
+wait 1
+expect-log theme editor beside the sidebar: x=[1-9][0-9]* pt into the window, sidebar docked
+cra://debug?themeEditor=appearance:light
+expect-log theme editor appearance light: card light
+# The sun and moon are Arc's View ▸ Appearance, so a press from Automatic sets it, websites included.
+expect-log theme editor appearance light: View ▸ Appearance Light
+wait 1
+cra://debug?themeShown=light
+expect-log Cra theme shown light: space=\S+ follows=0 .* material=light seeThrough=1
+cra://debug?themeEditor=appearance:dark
+expect-log theme editor appearance dark: card dark
+expect-log theme editor appearance dark: View ▸ Appearance Dark
+wait 1
+cra://debug?themeShown=dark
+expect-log Cra theme shown dark: space=\S+ follows=0 .* material=dark\S* seeThrough=1
+cra://dismiss
+wait 1
+
+# Hidden, out over the page: the editor opens beside it, it stays out, and Light and Dark change its material.
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingSidebar=state:out
+expect-log floating sidebar out: out$
+cra://debug?themeEditor=1
+wait 1
+expect-log theme editor beside the sidebar: x=[1-9][0-9]* pt into the window, sidebar out over the page
+cra://debug?floatingSidebar=release
+wait 1
+cra://debug?floatingSidebar=state:editing
+expect-log floating sidebar editing: out$
+cra://debug?themeEditor=appearance:light
+wait 1
+expect-log floating sidebar backdrop: light material
+cra://debug?themeEditor=appearance:dark
+wait 1
+expect-log floating sidebar backdrop: dark material
+cra://debug?themeEditor=appearance:light
+wait 1
+cra://debug?floatingSidebar=state:light
+expect-log floating sidebar light: out$
+cra://dismiss
+wait 1
+cra://debug?themeShown=kept
+expect-log Cra theme shown kept: space=\S+ follows=0 .* material=light seeThrough=1

@@ -15,6 +15,8 @@ enum EaselHooks {
     static var favicon: ((String) -> NSImage?)?
     /// The live page behind a capture (EaselLivePage).
     static var live: ((Easel.Capture, String?) -> EaselLive?)?
+    /// Arc's "Replace this screenshot with the live website?" on that window; true for Show Live Website.
+    static var askLive: ((NSWindow, @escaping (Bool) -> Void) -> Void)?
 }
 
 /// A capture's live page, as the canvas sees it.
@@ -643,9 +645,9 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 bandBefore = []
                 return
             }
-            // A capture's ↗ chip opens its page (Arc's hover bar).
-            if let hit, case .capture(let c) = hit.kind, hovered == hit.id, EaselCards.chipRect(in: rect(hit.frame)).contains(NSPoint(x: p.x, y: p.y)) {
-                EaselHooks.openURL?(c.url)
+            // A capture's hover bar (Arc's): ▶ shows the live website, ⏸ the screenshot again (#1168), ↗ opens its page.
+            if let hit, case .capture(let c) = hit.kind, hovered == hit.id, let button = Easel.captureBarButton(at: p, c, card: hit.frame) {
+                pressCaptureButton(button, on: hit.id, capture: c)
                 dragStart = nil
                 return
             }
@@ -996,16 +998,19 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
 
     /// Arc's dialog before a capture shows the live site (easel.liveWebCardEduDialogSeen: asked once).
     static let liveToldKey = "easelLiveCaptureTold"
+    /// Whether it was asked. A scripted Cra (scenarios, CRA_COMMAND_FILE) shares the installed Cra's defaults, so it
+    /// keeps this in memory: every run is asked afresh and the user's own answer stays as it was.
+    private static let scripted = ProcessInfo.processInfo.environment["CRA_COMMAND_FILE"] != nil
+    private static var scriptedLiveTold = false
+    static var liveTold: Bool {
+        get { scripted ? scriptedLiveTold : UserDefaults.standard.bool(forKey: liveToldKey) }
+        set { if scripted { scriptedLiveTold = newValue } else { UserDefaults.standard.set(newValue, forKey: liveToldKey) } }
+    }
     func confirmLive(_ id: UUID) {
-        guard !UserDefaults.standard.bool(forKey: Self.liveToldKey), let window else { setLive(true, for: id); return }
-        let alert = NSAlert()
-        alert.messageText = "Replace this screenshot with the live website?"
-        alert.informativeText = "See an up-to-date, interactive view of whatever you've captured. This does not work on all sites. You can always flip back to the screenshot from this menu."
-        alert.addButton(withTitle: "Show Live Website")
-        alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn else { return }
-            UserDefaults.standard.set(true, forKey: Self.liveToldKey)
+        guard !Self.liveTold, let window, let ask = EaselHooks.askLive else { setLive(true, for: id); return }
+        ask(window) { [weak self] yes in
+            guard yes else { return }
+            Self.liveTold = true
             self?.setLive(true, for: id)
         }
     }
@@ -1132,6 +1137,15 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         for live in lives.values { live.close() }
         lives = [:]
         liveImages = [:]
+    }
+
+    /// A button on a capture's hover bar, pressed.
+    func pressCaptureButton(_ button: Easel.CaptureBarButton, on id: UUID, capture c: Easel.Capture) {
+        switch button {
+        case .open: EaselHooks.openURL?(c.url)
+        case .showLive: confirmLive(id)
+        case .showScreenshot: setLive(false, for: id)
+        }
     }
 
     /// Arc's "Replace this screenshot with the live website?" and back.

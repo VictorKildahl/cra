@@ -1,0 +1,128 @@
+# Esc closes an icon picker, as Arc's does (Change Space Icon…'s, tried live in Arc on 1 Dec 2026): a space's, a tab's,
+# a folder's and a split's. With text in the search field the first Esc empties it and the next one closes the picker
+# (Arc 1.176.0, by hand, 1 Dec 2026). NSPopover makes its own window key only when the window it hangs from can't
+# become key, so under a picker the browser window keeps the keys and Esc is that window's press. On the Emoji tab the
+# search field takes the keys as the picker opens (cra://debug?keys= reads its editor as the browser window's first
+# responder) and passes Esc up as cancelOperation:, so that picker closes without the fix too, on screen by hand as
+# here (3 Dec 2026). Nothing in the Icon tab, the Image tab or a folder's picker takes the keys: Esc goes to the page
+# and the picker stays open. Each round but one opens a picker and presses Esc in the browser window. Without the fix
+# (no key watcher, run 2 Dec 2026) the rounds fail on the watcher's "icon picker escape" lines, the typed round closes
+# at its first Esc instead of emptying the search, and the folder's picker and the Icon tab of a space with a symbol
+# stay open. The round in the picker's own window fails only on its "icon picker escape in the picker" line.
+budget rss=800 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "", "symbol": "star", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["F0000000-0000-0000-0000-000000000001", "F0000000-0000-0000-0000-000000000201"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "F0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "title": "Reading", "children": ["F0000000-0000-0000-0000-000000000101", "F0000000-0000-0000-0000-000000000002"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"folder": {}}}, {"id": "F0000000-0000-0000-0000-000000000101", "parentID": "F0000000-0000-0000-0000-000000000001", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=read-1", "savedURL": "http://127.0.0.1/page.html?n=read-1", "savedTitle": "Article 1"}}}}, {"id": "F0000000-0000-0000-0000-000000000102", "parentID": "F0000000-0000-0000-0000-000000000002", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=read-2", "savedURL": "http://127.0.0.1/page.html?n=read-2", "savedTitle": "Article 2"}}}}, {"id": "F0000000-0000-0000-0000-000000000002", "parentID": "F0000000-0000-0000-0000-000000000001", "title": "Nested", "children": ["F0000000-0000-0000-0000-000000000102"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"folder": {}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": ["F0000000-0000-0000-0000-000000000202"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "F0000000-0000-0000-0000-000000000201", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=stay", "savedURL": "http://127.0.0.1/page.html?n=stay", "savedTitle": "stay"}}}}, {"id": "F0000000-0000-0000-0000-000000000202", "parentID": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=work", "savedURL": "http://127.0.0.1/page.html?n=work", "savedTitle": "work"}}}}]}
+cra://open?url=${PAGE}?n=icon-picker-escape
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# ⇧⎋ is another key (Open Task Manager can have it, #855): the key watcher leaves it alone. This round comes first, so
+# that no "icon picker escape" line is in the log yet. What ⇧⎋ does then is not the watcher's: here the search field
+# closes the picker on it, with or without the fix, and the Esc after it closes a picker that is still open.
+cra://debug?listMenu=shift&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?iconPicker=shift
+expect-log icon picker shift: shown search=$
+cra://debug?key=%1B,53,131072
+wait 1
+reject-log icon picker escape
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?iconPicker=shift-esc-then-esc
+expect-log icon picker shift-esc-then-esc: closed$
+
+# The space's picker from its menu (Change Space Icon…), its search field holding the keys.
+cra://debug?listMenu=space&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?iconPicker=space
+expect-log icon picker space: shown search=$
+cra://debug?key=%1B,53,0
+expect-log icon picker escape in the window under it: closes it$
+wait 1
+cra://debug?iconPicker=space-esc
+expect-log icon picker space-esc: closed$
+
+# Text typed in the search field: the first Esc empties it and the picker stays, the second Esc closes it, as in Arc.
+cra://debug?listMenu=typed&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?key=c,8,0&target=iconPicker
+cra://debug?key=a,0,0&target=iconPicker
+cra://debug?key=t,17,0&target=iconPicker
+wait 0.5
+cra://debug?iconPicker=typed
+expect-log icon picker typed: shown search=cat$
+cra://debug?key=%1B,53,0
+expect-log icon picker escape in the window under it: clears the search$
+wait 1
+cra://debug?iconPicker=typed-esc
+expect-log icon picker typed-esc: shown search=$
+cra://debug?key=%1B,53,0
+expect-log icon picker escape in the window under it: closes it$
+wait 1
+cra://debug?iconPicker=typed-esc-again
+expect-log icon picker typed-esc-again: closed$
+
+# Esc in the picker's own window (it has the keys when the window under it can't take them): the key watcher takes it
+# there too, and the picker closes.
+cra://debug?listMenu=own&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?iconPicker=own
+expect-log icon picker own: shown search=$
+cra://debug?key=%1B,53,0&target=iconPicker
+expect-log icon picker escape in the picker: closes it$
+wait 1
+cra://debug?iconPicker=own-esc
+expect-log icon picker own-esc: closed$
+
+# A tab's Change Icon… (#640), the same picker under the tab's row.
+cra://debug?tabIcon=picker
+expect-log tab icon picker: shown
+cra://debug?iconPicker=tab
+expect-log icon picker tab: shown search=$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?iconPicker=tab-esc
+expect-log icon picker tab-esc: closed$
+
+# A folder's Change Icon…: Arc's folder glyphs, no search field.
+cra://debug?folderMenu=1&label=folder&run=Change%20Icon%E2%80%A6
+wait 1
+cra://debug?iconPicker=folder
+expect-log icon picker folder: shown search=$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?iconPicker=folder-esc
+expect-log icon picker folder-esc: closed$
+
+# A split's Change Icon… (#600), the same picker under the split's row. Add Split View opens the command bar for the
+# new pane; cra://dismiss closes it, so that the Esc goes to the browser window and not to the bar.
+cra://open?url=${PAGE}?n=left
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+wait 1
+cra://dismiss
+wait 0.5
+cra://debug?splitMenu=1&label=split&run=Change%20Icon%E2%80%A6
+wait 1
+cra://debug?iconPicker=split
+expect-log icon picker split: shown search=$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?iconPicker=split-esc
+expect-log icon picker split-esc: closed$
+
+# A space whose icon is a symbol (Work's ★): its picker opens on the Icon tab, which has no search field, so the page
+# keeps the keys. On main Esc left it open, by hand too (3 Dec 2026). A page in Work has the keys first, as by hand.
+cra://action/nextSpace
+wait 1.5
+cra://open?url=${PAGE}?n=work-page
+expect-log GET /page\.html\?n=work-page
+wait 1
+cra://debug?listMenu=symbol&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?iconPicker=symbol
+expect-log icon picker symbol: shown search=$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?iconPicker=symbol-esc
+expect-log icon picker symbol-esc: closed$

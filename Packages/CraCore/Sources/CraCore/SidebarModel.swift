@@ -622,6 +622,10 @@ public struct AppSettings: Codable, Equatable {
     /// Host pages in Chrome-style windows: Chrome extensions and Chrome's own
     /// DevTools docking. Needs a restart to change.
     public var chromeEngine: Bool = true
+    /// Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name above its page" (after Dia 1.59; Arc has no
+    /// side panel), off by default: the panel's header sits on the window's colour above a card that holds only the
+    /// page (`ExtensionSidePanelLook.headerAbove`). Off, the header is inside the card, as Chrome's is.
+    public var sidePanelHeaderAbove: Bool = false
     /// Air Traffic Control's "Default": where links from other apps open when no route
     /// matches. Arc's "Links from other apps open in Little Arc" switch is this set to
     /// Little Arc (on) or the most recent space (off).
@@ -629,6 +633,10 @@ public struct AppSettings: Codable, Equatable {
     /// Air Traffic Control routes, checked in order (LinkRouting.swift). Starts with Arc's
     /// Google Meet route.
     public var linkRoutes: [LinkRoute] = [.googleMeet]
+    /// Settings ▸ Links ▸ "Links in apps" (Discussion #470): where a link to another site, clicked in a site
+    /// installed as an app, opens. By default it leaves the app through Air Traffic Control, as a link from any other
+    /// app does (`WebAppLinks`).
+    public var appLinks: WebAppLinkPolicy = .default
     /// Arc's "Open a Peek window when clicking on links to other sites" (modalEnabled): only
     /// links clicked in favorites and pinned tabs.
     public var peekLinksToOtherSites: Bool = true
@@ -819,6 +827,13 @@ public struct AppSettings: Codable, Equatable {
     /// there (`ReopenClosedTab.next(isInCurrentSpace:)`). Off is Arc's, which switches to the space
     /// the tab closed last was in.
     public var reopenClosedTabCurrentSpaceOnly: Bool = false
+    /// Settings ▸ General ▸ "Reopen tabs without switching to them", Cra's own, not in Arc, off by default: ⇧⌘T and ⌘Z
+    /// bring back a tab closed with its ✕ while another tab was selected in its place, and the selected tab stays
+    /// selected (`ReopenClosedTab.next(wasClosedUnselected:)`). Off is Arc's, which selects whatever comes back.
+    public var reopenClosedTabKeepsSelection: Bool = false
+    /// Settings ▸ General ▸ "Fade pinned tabs that aren’t loaded", Cra's own, not in Arc, off by default: a pinned tab
+    /// with no live page shows its icon and title faded (`UnloadedTabFade`). Off is Arc's: every pinned tab looks the same.
+    public var fadeUnloadedPinnedTabs: Bool = false
     /// Settings ▸ Advanced ▸ Command bar ▸ "Fill the command bar with the site’s color" (not in Arc,
     /// GitHub #457): while Tab's site search is on, the bar takes the site's colour
     /// (`ScopedSearchFill`). Off, the bar stays Arc's: the site only in the pill and a one-second wash.
@@ -887,6 +902,10 @@ public struct AppSettings: Codable, Equatable {
     /// Arc Max's Tidy Downloads (renameDownloadsEnabled): a finished download gets a readable name from
     /// the Mac's Apple Intelligence model. Off by default, like Arc Max.
     public var tidyDownloads: Bool = false
+    /// Max ▸ Tidy Group Names (Cra's own, Victor 3 Dec 2026): a folder ⌘-clicked links make ("Group 1",
+    /// LinkGroupFolder) gets a short name from its tabs by the Mac's Apple Intelligence model (LinkGroupNames).
+    /// Off by default, as Max's other renames are.
+    public var tidyGroupNames: Bool = false
     /// Arc Max's 5-Second Previews (fiveSecondPreviewsEnabled / fiveSecondPreviews): hover or Shift-hover
     /// on a link generates a summary of the webpage using the Mac's Apple Intelligence model.
     /// Off by default, like Arc Max.
@@ -1031,6 +1050,9 @@ public struct WindowSession: Codable, Equatable, Identifiable {
 public struct WindowPrefs: Codable, Equatable {
     public var sidebarWidth: Double = 328
     public var expandedFolders: Set<UUID> = []
+    /// Tidy Tabs groups a person closed on Open folders on cards (TabGroupCards, #1093): such a group is open until
+    /// closed, where a folder is closed until opened.
+    public var collapsedTabGroups: Set<UUID> = []
     public var collapsedPinnedSpaces: Set<UUID> = []
     /// Arc's topAppsEmptyStateDismissedForProfiles: favorites containers whose empty-state card
     /// ("Drag to add Favorites") was closed with its ×. It stays closed.
@@ -1143,6 +1165,7 @@ extension AppSettings {
         disabledDefaultDeveloperHosts = try c.decodeIfPresent(Set<String>.self, forKey: .disabledDefaultDeveloperHosts) ?? []
         ignoreCacheHosts = try c.decodeIfPresent(Set<String>.self, forKey: .ignoreCacheHosts) ?? []
         chromeEngine = try c.decodeIfPresent(Bool.self, forKey: .chromeEngine) ?? true
+        sidePanelHeaderAbove = try c.decodeIfPresent(Bool.self, forKey: .sidePanelHeaderAbove) ?? false
         autoPictureInPicture = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPicture) ?? true
         autoPictureInPictureOnSpaceSwitch = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPictureOnSpaceSwitch) ?? false
         autoPictureInPictureSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .autoPictureInPictureSites)) ?? [:]
@@ -1172,6 +1195,7 @@ extension AppSettings {
         // Settings from before Air Traffic Control get Arc's Google Meet route once.
         linkRoutes = c.contains(.linkRoutes) ? (try? c.decode([LinkRoute].self, forKey: .linkRoutes)) ?? [] : [.googleMeet]
         peekLinksToOtherSites = try c.decodeIfPresent(Bool.self, forKey: .peekLinksToOtherSites) ?? true
+        appLinks = (try? c.decodeIfPresent(WebAppLinkPolicy.self, forKey: .appLinks)) ?? .default
         peekInEveryTab = try c.decodeIfPresent(Bool.self, forKey: .peekInEveryTab) ?? false
         peekExpandInSourceTab = try c.decodeIfPresent(Bool.self, forKey: .peekExpandInSourceTab) ?? false
         peekOnShiftClick = try c.decodeIfPresent(Bool.self, forKey: .peekOnShiftClick) ?? true
@@ -1226,6 +1250,8 @@ extension AppSettings {
             commandBarCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .commandBarCurrentSpaceOnly) ?? true
         }
         reopenClosedTabCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabCurrentSpaceOnly) ?? false
+        reopenClosedTabKeepsSelection = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabKeepsSelection) ?? false
+        fadeUnloadedPinnedTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedPinnedTabs) ?? false
         commandBarSiteColor = try c.decodeIfPresent(Bool.self, forKey: .commandBarSiteColor) ?? false
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false
         showSpaceHeaderOnSingleSpace = try c.decodeIfPresent(Bool.self, forKey: .showSpaceHeaderOnSingleSpace) ?? true
@@ -1249,6 +1275,7 @@ extension AppSettings {
         tidyTabs = try c.decodeIfPresent(Bool.self, forKey: .tidyTabs) ?? true
         tidyTabTitles = try c.decodeIfPresent(Bool.self, forKey: .tidyTabTitles) ?? false
         tidyDownloads = try c.decodeIfPresent(Bool.self, forKey: .tidyDownloads) ?? false
+        tidyGroupNames = try c.decodeIfPresent(Bool.self, forKey: .tidyGroupNames) ?? false
         fiveSecondPreviews = try c.decodeIfPresent(Bool.self, forKey: .fiveSecondPreviews) ?? false
         askOnPage = try c.decodeIfPresent(Bool.self, forKey: .askOnPage) ?? false
         instantLinks = try c.decodeIfPresent(Bool.self, forKey: .instantLinks) ?? false
@@ -1270,6 +1297,7 @@ extension WindowPrefs {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sidebarWidth = try c.decodeIfPresent(Double.self, forKey: .sidebarWidth) ?? 328
         expandedFolders = try c.decodeIfPresent(Set<UUID>.self, forKey: .expandedFolders) ?? []
+        collapsedTabGroups = try c.decodeIfPresent(Set<UUID>.self, forKey: .collapsedTabGroups) ?? []
         collapsedPinnedSpaces = try c.decodeIfPresent(Set<UUID>.self, forKey: .collapsedPinnedSpaces) ?? []
         favoritesEmptyStateDismissed = try c.decodeIfPresent(Set<UUID>.self, forKey: .favoritesEmptyStateDismissed) ?? []
         searchSuggestionsNoticeDismissed = try c.decodeIfPresent(Bool.self, forKey: .searchSuggestionsNoticeDismissed) ?? false
@@ -1364,6 +1392,18 @@ public enum WebsiteAppearance: String, Codable, CaseIterable, Sendable {
         case .automatic: nil
         case .light: false
         case .dark: true
+        }
+    }
+
+    /// After the theme editor's sun, moon or Auto ("light", "dark", "auto") is pressed. They are Arc's View ▸ Appearance,
+    /// one setting for the whole browser and its websites (SpaceTheme.usesLightMaterial), so every press sets it, Auto
+    /// handing the browser back to the Mac. While it was left alone, Cra's Light or Dark here decided every space's
+    /// sidebar (#700) and a press changed only the editor's card (#1144).
+    public func pressedInThemeEditor(_ appearance: String) -> WebsiteAppearance {
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return .automatic
         }
     }
 

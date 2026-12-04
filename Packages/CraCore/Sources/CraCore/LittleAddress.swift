@@ -11,7 +11,7 @@ public enum LittleAddress {
         guard let parsed = URL(string: url), let scheme = parsed.scheme?.lowercased(), scheme == "http" || scheme == "https",
               var host = parsed.host, !host.isEmpty else { return nil }
         if host.hasPrefix("www.") { host.removeFirst(4) }
-        return host.contains(":") ? "[\(host)]" : host
+        return host.contains(":") ? "[\(host)]" : IDNDisplay.host(host)
     }
 
     /// A page served over plain http: Arc's `hasInsecureContext`. Pages that aren't served over a

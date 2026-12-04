@@ -1,0 +1,40 @@
+# promise: #1157
+# A Little Window's puzzle piece opens Arc's extensions menu under it, the page's extensions by name, and a row runs
+# its extension on the page; with no extension in the page's profile there is no puzzle piece (Arc's hasExtensions).
+# The profile indicator sits at the pill's left, in the slot of the magnifier and the padlock, and an insecure
+# page's padlock goes before the address (Arc 1.175's URLField.Accessory). Cra drew the puzzle piece always, a
+# click on it did nothing, and the profile sat at the pill's right beside it (manonstreet, #1157).
+budget rss=800 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Personal","emoji":"🏠","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}},{"id":"A0000000-0000-0000-0000-000000000002","title":"Random","emoji":"🎲","favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Hobbies"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+pace 0.5
+
+cra://debug?externalURL=${PAGE}?n=bare
+expect-log "GET /page.html\?n=bare
+cra://debug?littleShown=bare
+expect-log little shown bare: windows=1 space=Personal profile=Default
+cra://debug?littleExtensions=bare&press=1
+expect-log little extensions bare: pressed=1 puzzle=hidden chip=4,[0-9]+ slot=none labelPadlock=1 chipLeftOfAddress=1 puzzleX=- menu=closed$
+
+cra://debug?installExtension=${FIXTURES}/Extension
+relaunch
+cra://debug?externalURL=${PAGE}?n=with
+expect-log "GET /page.html\?n=with
+cra://debug?littleShown=with
+expect-log little shown with: windows=1 space=Personal profile=Default
+cra://debug?littleExtensions=with
+expect-log little extensions with: puzzle=shown chip=4,[0-9]+ slot=none labelPadlock=1 chipLeftOfAddress=1 puzzleX=[0-9]+ menu=closed$
+# A click on the puzzle piece, through the bar's own mouse handling.
+cra://debug?littleExtensions=open&click=puzzle
+expect-log little extensions open: clicked=1 puzzle=shown .* menu=rows=1 names=Cra Scenario Fixture selected=Cra Scenario Fixture size=250x64\.0 arrow=125 fill=#[0-9A-F]{6} highlight=#[0-9A-F]{6} icons=[01] at=[0-9.]+,46\.0 puzzle=[0-9.]+$
+cra://debug?littleExtensions=again&click=puzzle
+expect-log little extensions again: clicked=1 puzzle=shown .* menu=closed$
+cra://debug?littleExtensions=reopen&press=1
+expect-log little extensions reopen: pressed=1 .* menu=rows=1
+cra://debug?littleExtensions=run&run=${EXTENSION_ID}
+expect-log little extensions run: run=1 puzzle=shown .* menu=closed$
+expect-log little extension ${EXTENSION_ID}: run
+wait 2
+expect-log extension popup shown
+cra://dismiss
+cra://debug?removeExtension=${EXTENSION_ID}

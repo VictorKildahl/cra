@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Real-app MCP regressions with a temporary profile and localhost; briefly opens visible PiP."""
 import argparse
+import base64
 import http.server
 import json
 import os
@@ -9,12 +10,14 @@ import plistlib
 import re
 import select
 import socket
+import struct
 import subprocess
 import tempfile
 import threading
 import time
 import uuid
 from urllib.parse import quote
+import zlib
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--app", default="build/CraDev.app")
@@ -38,8 +41,8 @@ clients = []
 checks = []
 seen_paths = set()
 
-def check(name, condition):
-    assert condition, name
+def check(name, condition, detail=None):
+    assert condition, name if detail is None else f"{name}: {detail}"
     checks.append(name)
     print("PASS " + name, flush=True)
 
@@ -51,6 +54,62 @@ def eventually(predicate, timeout=15):
             return result
         time.sleep(.1)
     raise AssertionError("Condition timed out")
+
+def decode_png(data):
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
+    pos = 8
+    width = height = color_type = None
+    idat = bytearray()
+    while pos + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        chunk = data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if kind == b"IHDR":
+            width, height, bit_depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", chunk)
+            assert bit_depth == 8 and color_type in (2, 6) and interlace == 0, (bit_depth, color_type, interlace)
+        elif kind == b"IDAT":
+            idat.extend(chunk)
+        elif kind == b"IEND":
+            break
+    assert width and height, "missing IHDR"
+    raw = zlib.decompress(bytes(idat))
+    bpp = 3 if color_type == 2 else 4
+    stride = width * bpp
+    rows = []
+    offset = 0
+    for _ in range(height):
+        flt = raw[offset]
+        offset += 1
+        line = bytearray(raw[offset:offset + stride])
+        offset += stride
+        prev = rows[-1] if rows else bytes(stride)
+        if flt == 1:
+            for i in range(bpp, stride):
+                line[i] = (line[i] + line[i - bpp]) & 0xFF
+        elif flt == 2:
+            for i in range(stride):
+                line[i] = (line[i] + prev[i]) & 0xFF
+        elif flt == 3:
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                line[i] = (line[i] + ((a + prev[i]) >> 1)) & 0xFF
+        elif flt == 4:
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                line[i] = (line[i] + pr) & 0xFF
+        elif flt != 0:
+            raise AssertionError("unsupported PNG filter " + str(flt))
+        rows.append(bytes(line))
+    def pixel(x, y):
+        row = rows[y]
+        i = x * bpp
+        return row[i], row[i + 1], row[i + 2]
+    return width, height, pixel
 
 uploaded = {}
 download_cookies = []
@@ -370,6 +429,35 @@ try:
     check('chooser upload works after the dialog',again['status']=='completed' and eventually(lambda:shown('#late-result')=='trusted other.txt'))
     check('the frame is on screen',js(client,shadow,'document.querySelector("#frame").getBoundingClientRect().bottom')<800)
     fail('x/y over a frame refused',client.tool('page_upload',{'tabId':shadow,'x':box[0],'y':js(client,shadow,'(r=>r.y+20)(document.querySelector("#frame").getBoundingClientRect())'),'paths':[str(files[0])]}))
+    # Element screenshots by ref inside nested open shadow roots and a same-site iframe.
+    js(client,shadow,'''(() => {
+      const paint = el => Object.assign(el.style, {background:'#00cc00', color:'#00cc00', border:'0', width:'220px', height:'48px', display:'block'});
+      paint(document.querySelector('#avatar').shadowRoot.querySelector('settings-dropzone').shadowRoot.querySelector('button'));
+      paint(document.querySelector('#frame').contentDocument.querySelector('settings-dropzone').shadowRoot.querySelector('button'));
+    })()''')
+    shadow_btn_rect=js(client,shadow,'(r=>[r.width,r.height])(document.querySelector("#avatar").shadowRoot.querySelector("settings-dropzone").shadowRoot.querySelector("button").getBoundingClientRect())')
+    shadow_shot=client.tool('page_screenshot',{'tabId':shadow,'ref':shadow_ref('Drag and drop or browse your device'),'format':'png'})['result']
+    shadow_png=base64.b64decode(shadow_shot['content'][0]['data'])
+    shadow_meta=json.loads(shadow_shot['content'][1]['text'])
+    sw,sh,spx=decode_png(shadow_png)
+    sr,sg,sb=spx(sw//2,sh//2)
+    check('open shadow root ref screenshot returns valid PNG of target',
+          not shadow_shot['isError'] and shadow_shot['content'][0]['mimeType']=='image/png'
+          and 'Not for x/y input' in shadow_meta['coordinates']
+          and abs(sw-round(shadow_btn_rect[0]))<=4 and abs(sh-round(shadow_btn_rect[1]))<=4
+          and sg>150 and sg-max(sr,sb)>100,
+          detail={'meta':shadow_meta,'dims':(sw,sh),'rect':shadow_btn_rect,'rgb':(sr,sg,sb)})
+    frame_btn_rect=js(client,shadow,'(r=>[r.width,r.height])(document.querySelector("#frame").contentDocument.querySelector("settings-dropzone").shadowRoot.querySelector("button").getBoundingClientRect())')
+    frame_shot=client.tool('page_screenshot',{'tabId':shadow,'ref':shadow_ref('Drag and drop or browse your device',1),'format':'png'})['result']
+    frame_meta=json.loads(frame_shot['content'][1]['text'])
+    fw,fh,fpx=decode_png(base64.b64decode(frame_shot['content'][0]['data']))
+    fr,fg,fb=fpx(fw//2,fh//2)
+    check('same-site iframe ref screenshot returns valid PNG of target',
+          not frame_shot['isError'] and frame_shot['content'][0]['mimeType']=='image/png'
+          and (fw,fh)==(frame_meta['width'],frame_meta['height'])
+          and abs(fw-round(frame_btn_rect[0]))<=4 and abs(fh-round(frame_btn_rect[1]))<=4
+          and fg>150 and fg-max(fr,fb)>100,
+          detail={'meta':frame_meta,'dims':(fw,fh),'rect':frame_btn_rect,'rgb':(fr,fg,fb)})
     value(client.tool('tab_close',{'tabId':shadow}))
     clearing=value(client.tool('tab_open',{'url':url+'/clearing-upload','windowless':True}))['tabId'];ready(client,clearing)
     result=value(client.tool('page_upload',{'tabId':clearing,'selector':'#clearing-upload','paths':[str(f) for f in files]}))

@@ -1,0 +1,44 @@
+# Max ▸ Tidy Group Names (Cra's own, Victor 3 Dec 2026): with "Group links you ⌘-click" on, the folder a ⌘-click makes gets
+# a name from its tabs once their titles are in (LinkGroupNames, TidyGroupNamesService). The fake model (CRA_TIDY_FAKE_MODEL=1)
+# names it after its first tab, "Fixture page". It stays a link group: a further ⌘-click joins it and keeps the name, and
+# the folder still goes when its links close. The model's prompt and the rename rules are CraCore's (LinkGroupNamesTests).
+budget rss=1200 stalls50=40
+pace 0.5
+home
+env CRA_TIDY_FAKE_MODEL=1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": false, "groupCommandClickedLinks": true, "tidyGroupNames": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+expect-log n=other HTTP
+cra://open?url=${PAGE}?n=page
+expect-log n=page HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed l1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l1 HTTP
+wait 3
+expect-log Tidy Group Names: named a link group \(2 tabs
+cra://debug?todayOrder=named
+expect-log today order named: \S+n=other \| Fixture page\{\S+n=page , \S+n=l1\}$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed l2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l2"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l2 HTTP
+wait 3
+cra://debug?todayOrder=joined
+expect-log today order joined: \S+n=other \| Fixture page\{\S+n=page , \S+n=l1 , \S+n=l2\}$
+
+# Still a link group: with its links closed it goes, and the page is back in Today.
+cra://debug?selectTab=n=l2
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?selectTab=n=l1
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?todayOrder=closed
+expect-log today order closed: \S+n=other \| \S+n=page$
+reject-log fault:

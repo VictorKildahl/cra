@@ -1,0 +1,38 @@
+# Library ▸ Spaces: a card's icon and name edit in place, as Arc 1.176's do (Toni, 30 Nov 2026). The pointer on the
+# icon brings a dashed square (and the tip "Edit Space icon"), and a click there opens Change Space Icon…; one click
+# on the name turns it into a field, the name selected. The clicks go through the event queue to the card, as the
+# pointer's would. A background copy has no key window, and the icon box's glyph (an image view) takes no click that
+# would make the window key: the scenario takes the screen, as theme-editor-brush-toggle does.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=800 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?activate=1
+wait 1
+cra://action/manageSpaces
+wait 2
+cra://debug?spacesCard=rest
+expect-log spaces card rest: field=0 dash=0$
+cra://debug?spacesCard=hover&hover=icon
+expect-log spaces card hover: field=0 dash=1$
+
+cra://debug?spacesCard=name&click=name
+expect-log spaces card click: rename
+wait 0.5
+cra://debug?spacesCard=field
+expect-log spaces card field: field=1 dash=[01]$
+cra://debug?key=Q,12,0
+cra://debug?key=x,7,0
+cra://debug?key=%0D,36,0
+wait 1
+cra://debug?spacesCard=renamed
+expect-log spaces card renamed: field=0 dash=[01]$
+cra://debug?browserWindows=renamed
+expect-log Cra browser windows renamed: kind=normal space=Qx
+
+# Last, since its popover stays open: a click on the icon opens Change Space Icon….
+cra://debug?spacesCard=icon&click=icon
+expect-log spaces card click: edit icon
+cra://debug?checkStore=1

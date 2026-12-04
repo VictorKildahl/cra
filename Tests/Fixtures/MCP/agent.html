@@ -75,6 +75,42 @@
   <button id="prompt" onclick="log('prompt=' + prompt('Name?', 'x'))">Prompt</button>
   <button id="menu-free">No handler (native menu would open)</button>
   <button id="warn" onclick="console.warn('fixture warning'); setTimeout(() => { throw new Error('fixture boom'); })">Console</button>
+  <button id="console-details">Console details</button>
+  <script>
+    window.consoleCounters = { getter: 0, proxy: 0, descriptor: 0 };
+    function outerConsoleDetail() { innerConsoleDetail(); }
+    function innerConsoleDetail() {
+      const proxy = new Proxy({ secret: 1 }, {
+        get(t, k, r) { window.consoleCounters.proxy++; return Reflect.get(t, k, r); },
+        ownKeys(t) { window.consoleCounters.proxy++; return Reflect.ownKeys(t); },
+        getOwnPropertyDescriptor(t, k) { window.consoleCounters.proxy++; return Reflect.getOwnPropertyDescriptor(t, k); }
+      });
+      const payload = {
+        tag: 'nested-root',
+        level1: { level2: { leaf: 'ok', level3: { deep: 'too-deep' } } },
+        items: [10, { nested: 'in-array' }],
+        proxy
+      };
+      payload.self = payload;
+      Object.defineProperty(payload, 'trapped', {
+        enumerable: true,
+        get() { window.consoleCounters.getter++; return 'side-effect'; }
+      });
+      console.error('fixture detail', payload, [1, 2, 3], proxy);
+      const origDesc = Object.getOwnPropertyDescriptor;
+      Object.getOwnPropertyDescriptor = function () {
+        window.consoleCounters.descriptor++;
+        throw new Error('tampered getOwnPropertyDescriptor');
+      };
+      window.restoreConsoleDescriptor = () => { Object.getOwnPropertyDescriptor = origDesc; };
+    }
+    function outerConsoleBoom() { innerConsoleBoom(); }
+    function innerConsoleBoom() { throw new Error('fixture stack boom'); }
+    document.getElementById('console-details').addEventListener('click', () => {
+      outerConsoleDetail();
+      setTimeout(outerConsoleBoom, 0);
+    });
+  </script>
 </section>
 
 <section>

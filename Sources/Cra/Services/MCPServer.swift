@@ -26,15 +26,26 @@ final class MCPServer {
         get { settings.allowsHistory }
         set { settings.allowsHistory = newValue }
     }
+    /// Approve local agents without a confirmation prompt (Settings ▸ Agents).
+    var approvesAgents: Bool {
+        get { settings.approvesAgents }
+        set { settings.approvesAgents = newValue }
+    }
     /// How long the pill, the cursor and the row's face stay after an agent's last step
     /// (Settings ▸ Agents, discussion #862).
     var linger: MCPAgentPresence.Linger {
         get { settings.linger }
         set { settings.linger = newValue }
     }
+    /// The page an agent controls glows softly from its edges while its pill is up (Settings ▸ Agents, off by
+    /// default; AgentGlow).
+    var pageGlow: Bool {
+        get { settings.pageGlow }
+        set { settings.pageGlow = newValue }
+    }
     /// For this run only (launch arguments of isolated test copies): agents allowed without a
-    /// prompt (-mcpApprovesAgents YES), and page_evaluate on (-mcpAllowsScripts YES).
-    @ObservationIgnored private let approvesAgents = MCPServer.launchArgument("mcpApprovesAgents")
+    /// prompt (-mcpApprovesAgents YES), never persisted to mcp.json.
+    @ObservationIgnored private let approvesAgentsForRun = MCPServer.launchArgument("mcpApprovesAgents")
 
     /// A YES/NO launch argument (-key YES), never a saved preference.
     private static func launchArgument(_ key: String) -> Bool {
@@ -48,11 +59,9 @@ final class MCPServer {
         if launchArgument("mcpAllowsHistory") { loaded.allowsHistory = true }
         return loaded
     }
-    private static func save(_ settings: MCPSettings) {
-        let url = settingsFile
-        try? settings.encoded().write(to: url, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-    }
+    private static let settingsWriter = MCPSettingsWriter(fileURL: settingsFile)
+    private static func save(_ settings: MCPSettings) { settingsWriter.enqueue(settings) }
+    nonisolated func flushSaves() { Self.settingsWriter.flush() }
     @ObservationIgnored private var asking: [String: AppDialog] = [:]
     @ObservationIgnored private var identities: [Int32: String] = [:]
     @ObservationIgnored private weak var app: AppDelegate?
@@ -265,33 +274,39 @@ final class MCPServer {
     /// (Allow / Don't Allow) and remembers the answer; until then calls get a message to wait.
     private func authorize(client: Int32, name: String, peer: MCPPeer, completion: @escaping ([String: Any]) -> Void) -> Bool {
         let id = MCPAgents.identity(clientName: name, signer: peer.signer)
+        let isFirstCheckForConnection = identities[client] != id
         identities[client] = id
-        if approvesAgents { return true }
+        if approvesAgentsForRun { return true }
         let display = MCPAgents.displayName(name)
-        switch MCPAgents.decision(for: id, in: agents) {
-        case true?: return true
-        case false?:
+        let access = MCPAgents.access(for: id, in: agents, approvesAgents: settings.approvesAgents)
+        if isFirstCheckForConnection, access != .ask,
+           let updated = MCPAgents.updatingMetadata(for: id, path: peer.path, signingID: peer.signingID, in: settings.agents) {
+            settings.agents = updated
+        }
+        switch access {
+        case .allow: return true
+        case .deny:
             completion(MCPProtocol.content("The user didn't allow \(display) to use Cra. They can change that in Settings ▸ Agents.", failed: true))
             return false
-        case nil:
-            ask(id: id, name: display, via: peer.via)
+        case .ask:
+            ask(id: id, name: display, via: peer.via, path: peer.path, signingID: peer.signingID)
             completion(MCPProtocol.content("Cra is asking the user to allow \(display). Wait for their answer, then try again.", failed: true))
             return false
         }
     }
 
-    private func ask(id: String, name: String, via: String) {
+    private func ask(id: String, name: String, via: String, path: String?, signingID: String?) {
         guard asking[id] == nil else { return }
-        let from = via.isEmpty ? "" : " It's asking from \(via)."
         let dialog = AppDialog(title: "Let \u{201C}\(name)\u{201D} use Cra?",
-                               message: "While it runs, it can open tabs, read your pages and act in them, signed in as you.\(from) You can take this back in Settings ▸ Agents.",
+                               message: MCPAgents.approvalMessage(via: via, path: path, signingID: signingID),
                                actions: [DialogAction("Allow"), DialogAction("Don\u{2019}t Allow", role: .cancel)])
         asking[id] = dialog
         let answer: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard let self else { return }
             self.asking.removeValue(forKey: id)
             guard response != .abort else { return }  // closed unanswered: ask again next time
-            self.record(MCPAgent(id: id, name: name, via: via, allowed: response == .alertFirstButtonReturn, decided: Date()))
+            self.record(MCPAgent(id: id, name: name, via: via, allowed: response == .alertFirstButtonReturn, decided: Date(),
+                                 path: path, signingID: signingID))
         }
         // A security question waits for the user, so this is the one time MCP brings Cra forward.
         guard let window = app?.mainWindows.first(where: { !$0.isIncognito })?.window else {
@@ -409,10 +424,13 @@ final class MCPServer {
                 }
                 space = requestedSpace
             }
+            // The agent, not the user, changes the tabs in front: the pill's words keep their hold (followAgentPill).
+            if select { window.agentMovesTheFront = true }
             if let splitWithID {
                 // Without select=true nothing is picked: the window stays on what the user looks at, in
                 // whatever space, and the split shows when they next pick it.
-                guard let pane = app.store.openLinkInSplit(url, from: splitWithID, window: window.windowID, select: select),
+                guard let pane = app.store.openLinkInSplit(url, from: splitWithID, window: window.windowID, select: select,
+                                                                   placement: .afterAnchor),
                       let split = app.store.splitContaining(pane.id) else {
                     completion(MCPProtocol.content("Could not add the page to Split View.", failed: true)); return
                 }
@@ -474,9 +492,12 @@ final class MCPServer {
                 }
                 transfers.removeValue(forKey: id)?.close()
                 if let page = pages[id] { page.detach() }
+                // The tab now in front is the agent's doing: the pill's words keep their hold (followAgentPill).
+                window.agentMovesTheFront = true
                 if inSplit { window.closeSplitPane(id) } else { window.closeTab(id) }
                 ownedTabs[owner]?.remove(id); pages.removeValue(forKey: id); pointerPositions.removeValue(forKey: id)
             } else {
+                window.agentMovesTheFront = true
                 app.store.selectTab(id, window: window.windowID)
                 if arguments["activate"] as? Bool == true {
                     window.window?.makeKeyAndOrderFront(nil)
@@ -674,7 +695,8 @@ final class MCPServer {
     /// works in: its face, what it does ("Claude Code is clicking “Sign in”", MCPAgentPresence), and
     /// Take Over (⌘.), which stops it. Each step changes the words; it stays up while the agent works
     /// and goes `linger` after its last action. Reading never shows it. In a tab the user isn't
-    /// looking at it is only the agent's face (MCPAgentPresence.pillLook, discussion #579).
+    /// looking at it is only the agent's face (MCPAgentPresence.pillLook, discussion #579). While a tab
+    /// an agent acts in is in front, steps in tabs out of sight change nothing in it (MCPAgentPresence.PillTabs).
     @ObservationIgnored private var pillShown: [UUID: UUID] = [:]
     /// Sessions whose pill the user put away with its ×: it stays away until the session ends, and
     /// ⌘. still takes over in the window the agent acts in (each window's session, until when).
@@ -697,7 +719,8 @@ final class MCPServer {
         let url = id.flatMap { agentTabs[$0]?.browser.currentURL ?? app.runtime(for: $0)?.browser.currentURL ?? app.store.mcpTab($0)?.tab?.url }
         let target = id.flatMap { tab in (arguments["ref"] as? String).flatMap { pages[tab]?.name(of: $0) } }
         let text = MCPAgentPresence.activity(agent: agent, tool: tool, arguments: arguments, target: target, site: url.flatMap(MCPAgentPresence.site))
-        // Another agent acting in the window takes the pill at once, so Take Over stops the one it names.
+        // Another agent acting in a tab in front, or anywhere in the window while no agent's tab is in front, takes the
+        // pill at once, so Take Over stops the one it names (MainWindowController.showAgentPill).
         if pillShown[window.windowID] != session || lastPillText[window.windowID] != text { CraLog.note("mcp pill: \(text)") }
         lastPillSession = session
         if closedPills.contains(session) {
@@ -706,11 +729,20 @@ final class MCPServer {
         }
         pillShown[window.windowID] = session
         lastPillText[window.windowID] = text
-        let watched = id.map { window.agentTabIsWatched($0) } ?? false
         let windowID = window.windowID
-        window.showAgentPill(text, tabWatched: watched, lingers: linger.seconds,
+        window.showAgentPill(text, tab: id, session: session, lingers: linger.seconds,
                              takeOver: { [weak self] in self?.stopFromPill(session: session) },
                              close: { [weak self] in self?.closePill(session: session, in: windowID) })
+    }
+
+    /// cra://debug?mcpStep=<tool>&tab=<id>[&agent=<name>]: a step of an agent with no connection ("Test agent", or
+    /// that name, each name a session of its own), noted as a call is (the pill, the face on the tab's row), so a
+    /// scenario can show the pill without an MCP client. A nil tab is a step that names no tab (tab_open).
+    @ObservationIgnored private var debugSessions: [String: UUID] = [:]
+    func debugStep(tool: String, tab: UUID?, agent: String = "Test agent") {
+        let session = debugSessions[agent] ?? UUID()
+        debugSessions[agent] = session
+        noteActivity(agent: agent, session: session, tool: tool, arguments: tab.map { ["tabId": $0.uuidString] } ?? [:])
     }
 
     /// The pill's ×: away until this agent's session ends, without stopping it.
@@ -774,6 +806,23 @@ final class MCPServer {
     /// cra://debug?mcpStop=1: the latest pill's Stop.
     func stopLatestPill() {
         if let session = lastPillSession { stopFromPill(session: session) }
+    }
+
+    /// The session of cra://debug?agentWorking, a scenario's agent without a connection.
+    @ObservationIgnored private let debugWorkingSession = UUID()
+
+    /// cra://debug?agentWorking=<url part>|none: the tab whose address holds `part` is worked in, as a call naming it
+    /// makes it (noteActivity), until the linger runs out; `none` stops that agent, as Take Over does.
+    func debugWorking(_ part: String) -> String {
+        guard let app else { return "agent working \(part): no app" }
+        if part == "none" {
+            stopWorking(session: debugWorkingSession)
+            return "agent working none: stopped"
+        }
+        guard let tab = app.store.items.values.first(where: { $0.tab?.url.contains(part) == true }),
+              app.store.mcpTab(tab.id) != nil else { return "agent working \(part): no tab" }
+        noteWorking(tab.id, session: debugWorkingSession)
+        return "agent working \(part): marked"
     }
 
     // MARK: Tools without a tab

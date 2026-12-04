@@ -132,6 +132,13 @@ final class ArcTooltipController {
 
     /// Testing: whether a tip is on screen.
     var debugShown: Bool { panel != nil }
+    /// The tones of the tip on screen, for scenarios: light or dark by its fill, little for Little Arc's (#1100).
+    var debugTones: String {
+        guard panel != nil else { return "none" }
+        guard let t = shownTones else { return "little" }
+        return 0.2126 * t.fill.r + 0.7152 * t.fill.g + 0.0722 * t.fill.b > 0.5 ? "light" : "dark"
+    }
+    private var shownTones: TooltipTones?
     /// Testing: the shown tip's pointed corner (#944), "none" for a tip with every corner round.
     var debugPointing: String { (panel?.contentView as? ArcTooltipLabel)?.pointing.map { "\($0)" } ?? "none" }
     /// Testing: whether the pointed outline covers the shown tip (ArcTooltipLabel.debugOutline).
@@ -183,7 +190,9 @@ final class ArcTooltipController {
         guard !Self.blockedBySheet(window) else { return }
         let p = LittleTooltipPanel()
         let option = NSEvent.modifierFlags.contains(.option) ? view.optionText : nil
-        let colors = tones(window).map(ArcTooltipLabel.Colors.init) ?? .little
+        let spaceTones = tones(window)
+        shownTones = spaceTones
+        let colors = spaceTones.map(ArcTooltipLabel.Colors.init) ?? .little
         let label = ArcTooltipLabel(text: option ?? view.text, keys: option == nil ? view.keys : [],
                                     subtitle: option == nil ? view.subtitle : nil, badge: option == nil ? view.badge : nil,
                                     colors: colors)

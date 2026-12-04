@@ -1,0 +1,62 @@
+# promise: #1124
+# With a Peek open, one click on a sidebar row opens it, as in Arc, where the sidebar's rows stay in reach of a Peek
+# (#242): a tab or a favorite opens and the Peek waits on its own tab, a folder opens or closes. The Peek's card has
+# the keys, so the browser window isn't key and AppKit asks the row whether it takes that window's first click. Since
+# #1015 the row's labels answered as the row does, no, and the first click only made the window key (GitHub #1124).
+# Each click here is a real one, through the window server: a click a test posts is taken whatever the row answers.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "peekInEveryTab": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-12-03T06:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": ["E0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "E0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=fav", "savedURL": "http://127.0.0.1/page.html?n=fav", "savedTitle": "Fav"}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["F0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103"], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "F0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "title": "Work", "children": ["F0000000-0000-0000-0000-000000000101"], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"folder": {}}}, {"id": "F0000000-0000-0000-0000-000000000101", "parentID": "F0000000-0000-0000-0000-000000000001", "children": [], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=inside", "savedURL": "http://127.0.0.1/page.html?n=inside", "savedTitle": "Inside"}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=one", "savedURL": "http://127.0.0.1/page.html?n=one", "savedTitle": "One"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=two", "savedURL": "http://127.0.0.1/page.html?n=two", "savedTitle": "Two"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=three", "savedURL": "http://127.0.0.1/page.html?n=three", "savedTitle": "Three"}}}}]}
+pace 0.5
+wait 2
+cra://debug?mainFrame=0,0,900,700
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?peeks=open
+expect-log Cra peeks open: shown \S+n=peek$
+# The Peek's card has the keys, not the browser window.
+cra://debug?front=open
+expect-log front open: key=
+reject-log front open: key=(none|CraWindow) 
+click row B0000000-0000-0000-0000-000000000102
+wait 1.5
+cra://debug?split=tab
+expect-log split tab: panes=none selected=\S*n=two 
+cra://debug?peeks=tab
+expect-log Cra peeks tab: hidden \S+n=peek$
+
+# Back on the Peek's tab, its card takes the keys again; one click on the folder opens it.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1.5
+cra://debug?peeks=back
+expect-log Cra peeks back: shown \S+n=peek$
+cra://debug?front=back
+expect-log front back: key=
+reject-log front back: key=(none|CraWindow) 
+click row F0000000-0000-0000-0000-000000000001
+wait 1.5
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000001&label=folder
+expect-log row ax folder: .*expanded=true
+
+# And a favorite, with the Peek's card back in front. The folder's click made the browser window key on the Peek's own
+# tab, so another tab first: going back to the Peek's tab gives its card the keys again.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1.5
+cra://debug?front=fav
+expect-log front fav: key=
+reject-log front fav: key=(none|CraWindow) 
+click row E0000000-0000-0000-0000-000000000001
+wait 1.5
+cra://debug?split=fav
+expect-log split fav: panes=none selected=\S*n=fav 
+reject-log fault:

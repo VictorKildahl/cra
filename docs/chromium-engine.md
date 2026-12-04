@@ -468,8 +468,10 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   what the dialog would have and runs `done` once, as the dialog does: Add Extension accepts; Cancel, Escape and the
   window closing cancel, and so do the extension being uninstalled and its profile shutting down, which take the
   sheet down on the next turn. An app without the method gets Chromium's dialog, and an app on an engine without the
-  patch is never asked. On an engine with it, `extension-crx-drop` (#593) and `extension-dialogs` (#349) meet Cra's
-  sheet instead of Chromium's dialog they expect.
+  patch is never asked. Scenarios `extension-install-engine-prompt` (Cancel and Add Extension) and
+  `extension-install-engine-prompt-escape-close` (Escape and the window closing), no line on an engine without the
+  patch. On an engine with it, `extension-crx-drop` (#593) and `extension-crx-drop-mv2` (#1065) answer Cra's sheet and
+  `extension-dialogs` (#349) reads it on the screen, where they met Chromium's dialog before.
 - 2 Dec 2026: **engine-159.0.8154.74-4** = -3 + Cra's extension install sheet (#998, PR #1101) + WebRTC as in Chrome
   and Arc (#1046: mDNS-masked local address, Chrome's default IP policy) + a DevTools session that outlives its page
   no longer crashes Cra (crash-page-enable-no-host). When Chrome shows a prerendered page in a tab it moves that page's
@@ -479,3 +481,21 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   (`PageSession::LostItsPage`), and after a prerendered page is shown it puts Cra's page scripts on again. Cra's session
   keeps Chrome from prerendering in its tabs, so scenario `page-session-host-disconnected` disconnects the host
   through `cra://debug?pageSession=disconnect` and enables Page from a new client there: signal 11 without the fix.
+- 3 Dec 2026: **engine-159.0.8154.74-8**, a page keeps taking keys, clicks and scrolling after an input event it can't
+  read (#1173). Blink refuses a DispatchEvent whose event has a position that is not a finite number (gfx::PointF's
+  reader) or a type that is no key, mouse, wheel, gesture or touch, and the renderer then drops the widget's
+  WidgetInputHandler pipe for good: the page paints, takes no input, and ⌘R, which goes to the page first, never
+  comes back to the menu. Reported coming back to a Google Doc with ⌘Tab ("Message 10 rejected by interface
+  blink.mojom.WidgetInputHandler" in chromium.log). `cra-input-unreadable-events.patch` drops such an event in
+  `InputRouterImpl::FilterAndSendWebInputEvent`, answered as if the page had no handler for it, and logs it; the Mac
+  event builder logs the NSEvent and the page view's ancestors when it makes a position that is not a number, so the
+  next report says where the event came from. Scenario `page-input-unreadable-event` hands the page view a mouse
+  exit at a NaN point through `cra://debug?pageUnreadableMouse`: typing stops reaching the page on -7, passes on -8.
+- 4 Dec 2026: **engine-159.0.8154.74-9**, no window of Chrome's find bar at the display's corner (#1108). Cra's Find
+  runs the find session of the page in front, a tab of the profile's never-shown Browser, and Chrome builds its own
+  find bar for a Browser when a tab comes in while the active tab's session runs (`Browser::OnTabStripModelChanged`):
+  Live Calendar's hidden page every five minutes, a link opened in a new tab. Its `FindBarHost` is a 1×1 window, a
+  child of the page host, that a resize left at the primary display's top-left corner, so Exposé and Mission Control
+  outlined the whole window group from there. `cra-find-bar-hosted-page.patch` skips it for a page that carries
+  `views::CraHostedPageKey`. Scenario `find-hidden-page-no-chrome-find-bar` (Find, a resize, `hiddenPageScript`):
+  Chrome's window is on screen at (0,1116) 1×1 on -8, none on -9.

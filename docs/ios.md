@@ -62,6 +62,7 @@ Launch arguments put the app in a state for a screenshot or a test:
 | `-CraOnboarding YES` | Shows onboarding on a test's data folder |
 | `-CraCountHaptics YES` | Counts each haptic tick in its control's accessibility value and a hidden `haptic-count` element, for UI tests; pull to refresh has no control, so it only adds to the total |
 | `-CraTraceNewTabDrawer YES` | Keeps the new tab drawer's rise, field morph, material and side-button state in hidden `new-tab-drawer-trace` and `new-tab-drawer-drag-trace` elements, for UI tests |
+| `-CraTracePrivateDisk YES` | Lists, in a hidden `private-disk-trace` element, every file written since launch that names an open incognito tab's id or site, and whether its icon and picture are in memory, for UI tests |
 
 Writing a UI test (`iOS/CraUITests`): pages are `data:` addresses passed with `-CraOpenURL`, so
 no test needs the network. The exceptions are the tests that need a real http(s) page (`PopupTests`' form POSTs, `PlainHTTPTests`, `CertificateTests`, `ExternalLinkTests`, `TabSwitcherIconTests`):

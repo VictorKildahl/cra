@@ -69,8 +69,8 @@ enum EaselCards {
     // MARK: Capture
 
     /// Arc's web card: the capture on a card with 10 pt corners and a 1 pt border; under the pointer
-    /// a bar 6 pt in from the bottom (36 pt, 8 pt corners) with the site's icon, the page's title and
-    /// an ↗ chip that opens the page.
+    /// a bar 6 pt in from the bottom (36 pt, 8 pt corners) with the site's icon, the page's title, a
+    /// ▶/⏸ chip that flips it between screenshot and live website (#1168) and an ↗ chip that opens the page.
     static func drawCapture(_ capture: Easel.Capture, in r: NSRect, picture: NSImage?, live: Bool, hovered: Bool, favicon: NSImage?) {
         let card = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
         cardFill.setFill(); card.fill()
@@ -79,7 +79,7 @@ enum EaselCards {
         if let picture { drawFitting(picture, in: r) }
         NSGraphicsContext.restoreGraphicsState()
         cardBorder.setStroke(); card.lineWidth = 1; card.stroke()
-        guard hovered, r.width > 80, r.height > 48 else { return }
+        guard hovered, Easel.showsCaptureBar(card: easelRect(r)) else { return }
         let bar = barRect(in: r)
         let shadow = NSShadow()
         shadow.shadowColor = NSColor(white: 0, alpha: 0.17)
@@ -95,29 +95,38 @@ enum EaselCards {
             favicon.draw(in: NSRect(x: x, y: bar.midY - 8, width: 16, height: 16), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             x += 22
         }
-        let chip = chipRect(in: r)
+        let buttons = buttonRects(capture, in: r)
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         let title = capture.title ?? Easel.Link(url: capture.url).host
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.white, .paragraphStyle: style]
         let h: CGFloat = 18
-        (title as NSString).draw(with: NSRect(x: x, y: bar.midY - h / 2, width: max(0, chip.minX - 6 - x), height: h),
+        let textEnd = buttons.first?.1.minX ?? bar.maxX
+        (title as NSString).draw(with: NSRect(x: x, y: bar.midY - h / 2, width: max(0, textEnd - 6 - x), height: h),
                                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
-        chipFill.setFill()
-        NSBezierPath(roundedRect: chip, xRadius: 5, yRadius: 5).fill()
-        let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold).applying(.init(paletteColors: [NSColor(white: 1, alpha: 0.7)]))
-        if let glyph = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: "Open")?.withSymbolConfiguration(config) {
-            glyph.draw(in: NSRect(x: chip.midX - glyph.size.width / 2, y: chip.midY - glyph.size.height / 2, width: glyph.size.width, height: glyph.size.height))
+        for (button, chip) in buttons {
+            chipFill.setFill()
+            NSBezierPath(roundedRect: chip, xRadius: 5, yRadius: 5).fill()
+            let (symbol, label, size): (String, String, CGFloat) = switch button {
+            case .open: ("arrow.up.right", "Open", 11)
+            case .showLive: ("play.fill", "Show Live Website", 9)
+            case .showScreenshot: ("pause.fill", "Show Screenshot", 9)
+            }
+            let config = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold).applying(.init(paletteColors: [NSColor(white: 1, alpha: 0.7)]))
+            if let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?.withSymbolConfiguration(config) {
+                glyph.draw(in: NSRect(x: chip.midX - glyph.size.width / 2, y: chip.midY - glyph.size.height / 2, width: glyph.size.width, height: glyph.size.height))
+            }
         }
         _ = live
     }
 
-    static func barRect(in r: NSRect) -> NSRect { NSRect(x: r.minX + 6, y: r.maxY - 6 - 36, width: r.width - 12, height: 36) }
-    /// The ↗ chip: 23 pt, 6 pt in from the bar's right end.
-    static func chipRect(in r: NSRect) -> NSRect {
-        let bar = barRect(in: r)
-        return NSRect(x: bar.maxX - 6 - 23, y: bar.midY - 11.5, width: 23, height: 23)
+    static func barRect(in r: NSRect) -> NSRect { nsRect(Easel.captureBarRect(card: easelRect(r))) }
+    /// The bar's buttons on a card at `r`, left to right: ▶ or ⏸ when the capture can go live, then ↗ (Easel.captureBarButtonRects).
+    static func buttonRects(_ capture: Easel.Capture, in r: NSRect) -> [(Easel.CaptureBarButton, NSRect)] {
+        Easel.captureBarButtonRects(capture, card: easelRect(r)).map { ($0.0, nsRect($0.1)) }
     }
+    private static func easelRect(_ r: NSRect) -> Easel.Rect { Easel.Rect(x: r.minX, y: r.minY, width: r.width, height: r.height) }
+    private static func nsRect(_ r: Easel.Rect) -> NSRect { NSRect(x: r.x, y: r.y, width: r.width, height: r.height) }
 
     // MARK: Pictures
 

@@ -44,8 +44,15 @@ CraDev has its own profile and socket.
 The first time an agent connects, Cra asks: **Let "Claude Code" use Cra?** with the app it runs
 in. Until you answer, its calls are refused with a message to wait. Cra remembers the answer per
 agent (its name and the code-signing team of the program that started it, so an update doesn't
-ask again) in `mcp.json` in the data folder. Settings ▸ Agents lists the agents you answered;
-**Forget** asks again next time and closes the agent's open connections.
+ask again) in `mcp.json` in the data folder. Settings ▸ Agents lists the agents you answered along with each launcher's path or signing identity (hover for the full path, or right-click to copy or show it in Finder);
+**Forget** clears the saved answer and closes the agent's open connections; the agent asks again
+next time, or connects right away while auto-approval is on.
+
+If you run unsigned local tools or version-managed runtimes whose path changes on every update,
+**Settings ▸ Agents ▸ Approve local agents without asking** (`approvesAgents` in `mcp.json`, off by
+default) lets any agent you haven't answered connect without the prompt. An agent you refused is
+still refused under the same name and launcher, but a program chooses the name it sends, so with
+this on, any program on the Mac can use Cra.
 
 While an agent acts in a page, a dark pill at the bottom of the window it works in shows the
 agent's face and what it does ("Claude Code is clicking “Sign in”"; each new step slides in), with
@@ -54,7 +61,13 @@ agents keep working and the stopped one can connect again; only Settings turns i
 stays while the agent works and goes after its last action; reading, organizing tabs and notes
 never show it. While the agent acts in a tab you aren't looking at, the pill is only the agent's
 face, still, where the pill would be: no words and no motion over the page you read. A click on
-the face opens the whole pill, and ⌘. takes over either way. On hover the whole pill shows a ×,
+the face opens the whole pill, and ⌘. takes over either way. The pill follows the tab in front as
+soon as you switch, not at the agent's next step: whole on the agent's tab, the face on any other,
+also after a click on the face. When an agent works in two tabs, or two agents work in one window,
+the tab in front decides, not the last step: on an agent's tab the pill stays whole with that
+agent's words about that tab and its Take Over, and a step in a tab you aren't looking at changes
+nothing over it. A tab counts as the agent's until its last step there is as old as the time the
+pill stays (below). On hover the whole pill shows a ×,
 which puts it away until that agent's session ends without stopping the agent; ⌘. still takes
 over while it acts in the window.
 
@@ -69,6 +82,13 @@ cursor looks that way, and its wheel scrolls are paced under the cursor, so the 
 somewhere you didn't see it go. Steps a few milliseconds apart change the pill's words at most once
 every 0.7 s, the latest winning. On a tab you aren't looking at there is no cursor and the agent
 works at full speed.
+
+Settings ▸ Agents ▸ Glow on the page an agent controls (off until you turn it on, `pageGlow` in
+`mcp.json`) adds a soft glow from the edges of that page, in Dia's theme gradient, while the pill is up
+over it. It brightens a little at each step and stays still between steps (one strength throughout
+with Reduce Motion on), goes when another tab comes to the front and comes back with the agent's
+tab, and goes at once on Take Over. It is drawn above the page, so pages can't see it and
+`page_screenshot` never captures it.
 
 ## How an agent works in Cra
 
@@ -115,7 +135,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `tab_close` | Close a today tab or this connection's own split pane |
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; with `ref`, only text added since first touching a field |
 | `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `interactive` and `query` narrow it |
-| `page_screenshot` | Viewport JPEG (at most 1280 px) of any tab, hidden ones included, with its size for x/y |
+| `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector` and `format` (`jpeg`/`png`), every image inline and at most 1280 px |
 | `page_navigate`, `page_history`, `page_wait` | Navigate, back/forward/reload, wait for a URL, text or element state |
 | `page_click` | Click a ref, selector or x/y; `button` left/right/middle, `clickCount` 1–3, `modifiers` |
 | `page_hover`, `page_scroll` | Pointer moves and wheel scrolling at a ref, selector or x/y |
@@ -129,7 +149,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `history_search` | Your history, newest first, only with **Let agents read your history** on (off by default) |
 | `tab_move`, `tab_update`, `folder_create` | Organize the sidebar (see above) |
 | `page_dialog` | Accept or dismiss an alert, confirm, prompt or Leave Site? |
-| `page_console` | Console messages, uncaught exceptions and browser messages |
+| `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; pass `id` for full text, stack trace and deeper object details |
 | `page_drag`, `page_upload` | Native HTML or pointer drags, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
 | `page_pdf` | Print to a new private PDF in the profile's `mcp-exports` folder |
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
@@ -147,9 +167,11 @@ headings, and `query` keeps elements whose name has those words (or whose role i
 Refs work for nodes in open shadow roots and in iframes from the same site as the page.
 
 Anything else (a cross-site iframe, a canvas, a custom widget without a name) is reached by
-position: take `page_screenshot`, then pass `x`/`y` in pixels of that image to `page_click`,
-`page_hover` or `page_scroll`. One image pixel is one CSS pixel unless the viewport is wider
-than 1280; the screenshot's text part says the scale. A click by position reports what was
+position: take an inline viewport `page_screenshot`, then pass `x`/`y` in pixels of that image to
+`page_click`, `page_hover` or `page_scroll`. One image pixel is one CSS pixel unless the viewport
+is wider than 1280; the screenshot's text part says the scale. Full-page (`fullPage=true`)
+and element (`ref` or `selector`) screenshots leave the tab's `x`/`y`
+scale unchanged and aren't for coordinate input. A click by position reports what was
 there (`target`) and the main document's trusted events; events inside a cross-site frame
 can't be seen, so the result says to check with a screenshot.
 
@@ -278,6 +300,10 @@ after a crash they go the next time MCP starts.
 The selection is confirmed by the trusted change event and the files the input held at that moment,
 so a page that clears its input after reading it (GitHub's comment box) still reports success.
 
+A full-page or element `page_screenshot` comes back inline like a viewport one, scaled to at most
+1280 px on its longest side; an area over 16,384 CSS px on a side or 16,777,216 CSS px in all is
+refused. Screenshots are never written to disk.
+
 `page_download` fetches an HTTP(S) URL through a windowless page's session and returns a
 `downloadId` to poll with `download_status`. One at a time per page, at most 64 MiB, 60 seconds
 and eight a page. The site's file name never chooses the path: files go into new 0700 folders
@@ -287,11 +313,21 @@ ones stay for you or the agent. A download still running after 60 seconds closes
 
 ### Console
 
-`page_console` starts capturing on its first call for a tab (it includes what Chromium kept from
-before) and returns up to the last 100 of 300 kept entries: `console.*` calls, uncaught
-exceptions and browser messages such as failed requests. `level` narrows to warnings or errors;
-`clear=true` empties the buffer after reading. Capture turns on DevTools' Runtime domain, which
-some pages look for, so it stays off until asked.
+`page_console` starts capturing on its first list call for a tab (it includes what Chromium kept
+from before) and returns up to the last 100 of 300 kept entries: `console.*` calls, uncaught
+exceptions and browser messages such as failed requests. Each entry carries a monotonic `id` and
+one-level previews for object arguments, plus `hasMore: true` when full text, nested properties or
+more stack frames are available. `level` narrows to warnings or errors; `clear=true` empties the
+buffer after reading.
+
+Pass `id` (without `level` or `clear`) to inspect one entry in full: text up to 20 KB, up to 25
+stack frames (including uncaught exceptions, with raw URLs and 1-based line and column numbers; no
+source maps are fetched or resolved), and up to 3 levels of object properties while the tab stays
+on the same document. Properties are read through DevTools without running JavaScript in the page,
+so this works with `page_evaluate` off and never invokes getters or `Proxy` traps; after
+navigation, context destruction or live-handle eviction it falls back to the recorded preview.
+Capture turns on DevTools' Runtime domain, which some pages look for, so it stays off until the
+first list call (passing `id` before then is refused).
 
 ## Access and limits
 
@@ -322,8 +358,8 @@ software already running as you: a program like that can start an allowed agent 
 Cra's files and preferences.
 
 Clients can use MCP 2024-11-05, 2025-03-26, 2025-06-18 or 2025-11-25. Messages are at most
-1 MiB, text results 200,000 UTF-8 bytes. Input calls may run up to 100 seconds, PDFs 120,
-everything else 20. A per-tab lease keeps two calls from interleaving input in one tab; other
+1 MiB, text results 200,000 UTF-8 bytes. Input calls may run up to 100 seconds, PDFs and
+non-default screenshots (full-page, element or PNG) 120, everything else 20. A per-tab lease keeps two calls from interleaving input in one tab; other
 tabs and `ping` stay responsive. `notifications/cancelled` stops an input call between events.
 
 Not reachable: cross-site iframe content through refs (use x/y), closed shadow roots, Chrome

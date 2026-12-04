@@ -22,6 +22,7 @@
 #include "cra/extension_install_prompt.h"
 #include "cra/fetch.h"
 #include "cra/history.h"
+#include "cra/web_apps.h"
 #include "cra/managed_extensions.h"
 #include "cra/page_protocol.h"
 #include "cra/permission_prompt.h"
@@ -56,6 +57,9 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/external_protocol/external_protocol_handler.h"
+#include "chrome/browser/custom_handlers/protocol_handler_registry_factory.h"
+#include "components/custom_handlers/protocol_handler.h"
+#include "components/custom_handlers/protocol_handler_registry.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/grit/generated_resources.h"
 #include "components/renderer_context_menu/render_view_context_menu_base.h"
@@ -67,6 +71,7 @@
 #include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/printing/print_view_manager_common.h"
+#include "chrome/browser/devtools/chrome_devtools_manager_delegate.h"
 #include "chrome/browser/devtools/devtools_toggle_action.h"
 #include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/cra_engine_hooks.h"
@@ -1668,7 +1673,11 @@ bool IsHost(BrowserWindowInterface* browser) {
 // window id keeps working (GitHub #578). A popup one (windows.create type popup) stays Chrome's window, as in Arc.
 class StrayWindows : public BrowserCollectionObserver, public TabStripModelObserver {
  public:
-  void Start() { observation_.Observe(GlobalBrowserCollection::GetInstance()); }
+  void Start() {
+    if (!observation_.IsObserving()) {
+      observation_.Observe(GlobalBrowserCollection::GetInstance());
+    }
+  }
   void Stop() { observation_.Reset(); }
 
   void OnBrowserCreated(BrowserWindowInterface* browser) override {
@@ -2055,6 +2064,22 @@ bool OpensSplitPane(CraBrowser* page, NSString* url, WindowOpenDisposition dispo
   return true;
 }
 
+// The page a site the profile let open `url`'s kind of link would show for it (navigator.registerProtocolHandler, Gmail
+// for mailto:, GitHub #1103), or an empty URL. Chrome swaps it in as the request starts (ProtocolHandlerThrottle), but
+// Chrome decides a link is another app's before that, and Cra's hook takes it there: Cra asks first.
+GURL LinkHandlerPage(content::WebContents* contents, const GURL& url) {
+  if (!contents || url.SchemeIsHTTPOrHTTPS()) {
+    return GURL();
+  }
+  custom_handlers::ProtocolHandlerRegistry* registry =
+      ProtocolHandlerRegistryFactory::GetForBrowserContext(contents->GetBrowserContext());
+  if (!registry || !registry->IsHandledProtocol(url.GetScheme())) {
+    return GURL();
+  }
+  GURL page = registry->Translate(url);
+  return page.SchemeIsHTTPOrHTTPS() ? page : GURL();
+}
+
 // patches/cra-links.patch: a link a page of Cra's opens elsewhere than its own tab, in the CEF bridge's order
 // (OnBeforePopup): another app's address, a Little Window, a split pane, then a Peek for a clicked target=_blank
 // link (Shift-click: Chrome's new window). window.open with features (a sign-in pop-up) stays a pop-up.
@@ -2064,6 +2089,10 @@ bool LinkOpen(content::WebContents* source, const GURL& gurl, WindowOpenDisposit
     return false;
   }
   NSString* url = NS(gurl.spec());
+  // A kind of link a site handles: Chrome's own new tab, whose first load goes to that site (ExternalProtocol).
+  if (LinkHandlerPage(source, gurl).is_valid()) {
+    return false;
+  }
   // A link or window.open: the page that asked is the origin that started it.
   if (AskAppLink(page, source, gurl, user_gesture, source->GetPrimaryMainFrame()->GetLastCommittedOrigin())) {
     return true;
@@ -2092,6 +2121,27 @@ bool ExternalProtocol(content::WebContents* contents,
     return false;
   }
   if (url.SchemeIs("cra")) {
+    return true;
+  }
+  // A kind of link a site was let open (Gmail for mailto:, #1103): that site's page loads in this tab instead, as in
+  // Chrome, whether a link in the page, a new tab's first load or a link from another app took it here. On the next
+  // turn: Chrome is still choosing how to load this one, which then stops.
+  GURL handler_page = LinkHandlerPage(contents, url);
+  if (handler_page.is_valid()) {
+    NSLog(@"Cra: %s: goes to %s, the site that handles it", std::string(url.GetScheme()).c_str(),
+          std::string(handler_page.host()).c_str());
+    base::WeakPtr<content::WebContents> weak = contents->GetWeakPtr();
+    Later(base::BindOnce(
+        [](base::WeakPtr<content::WebContents> weak, GURL page, bool user_gesture) {
+          if (!weak) {
+            return;
+          }
+          content::NavigationController::LoadURLParams params(page);
+          params.transition_type = ui::PAGE_TRANSITION_LINK;
+          params.has_user_gesture = user_gesture;
+          weak->GetController().LoadURLWithParams(params);
+        },
+        weak, handler_page, user_gesture));
     return true;
   }
   return AskAppLink(page, contents, url, user_gesture, initiating_origin);
@@ -2138,6 +2188,8 @@ class CraNavigationThrottle : public content::NavigationThrottle {
 void AddNavigationThrottles(content::NavigationThrottleRegistry& registry) {
   if (BrowserFor(registry.GetNavigationHandle().GetWebContents())) {
     registry.AddThrottle(std::make_unique<CraNavigationThrottle>(registry));
+  } else {
+    cra::AddWebAppNavigationThrottle(registry);
   }
 }
 
@@ -2178,6 +2230,8 @@ void RunReadyBlocks() {
   g_relaunch = &Relaunch;
   g_link_open = &LinkOpen;
   g_external_protocol = &ExternalProtocol;
+  // A copy on its own data folder (a scenario's) leaves the Mac's apps for links alone (#1103).
+  g_test_copy = getenv("CRA_DATA_DIR") != nullptr && getenv("CRA_DATA_DIR")[0] != 0;
   g_navigation_throttles = &AddNavigationThrottles;
   g_download_intercept = &DownloadIntercept;
   g_closing_without_asking = &ClosingWithoutAsking;
@@ -3918,6 +3972,20 @@ static extensions::MenuItem* CraFindMenuItem(const extensions::MenuItem::OwnedLi
 }
 // "Always allow <origin> to open links of this type": kept in the page's profile as Chrome's external protocol dialog
 // keeps it (protocol_handler.allowed_origin_protocol_pairs), so that origin opens the app without asking (#785).
+- (void)prepareAppInstall:(void (^)(NSDictionary<NSString*, id>*))completion {
+  if (!_contents || !g_ready || g_quitting) {
+    completion(nil);
+    return;
+  }
+  cra::PrepareWebAppInstall(_contents, completion);
+}
+- (void)finishAppInstallNamed:(NSString*)name completion:(void (^)(NSString*))completion {
+  if (!_contents || g_quitting) {
+    completion(nil);
+    return;
+  }
+  cra::FinishWebAppInstall(_contents, name, completion);
+}
 - (void)allowAppLinkScheme:(NSString*)scheme fromOrigin:(NSString*)origin {
   url::Origin allowed = url::Origin::Create(GURL(base::SysNSStringToUTF8(origin)));
   if (!_contents || allowed.opaque() || !ExternalProtocolHandler::MayRememberAllowDecisionsForThisOrigin(&allowed)) {
@@ -4450,11 +4518,10 @@ class RendererReuseOnExit : public content::RenderProcessHostObserver {
   cra::DetachHostWindows();
   delete g_keep_alive;
   g_keep_alive = nullptr;
-  // Chrome keeps running while a --remote-debugging-pipe client is attached: hang up.
-  if (g_cdp_write_fd >= 0) {
-    close(g_cdp_write_fd);
-    g_cdp_write_fd = -1;
-  }
+  // Chrome keeps running while a --remote-debugging-pipe client is attached: let it go. Not by hanging up: the
+  // pipe can't be opened again if a page's "Leave site?" stops the quit, and a hang-up makes Chrome exit without
+  // asking the pages (CloseBrowserSoon), racing the question (#1090).
+  ChromeDevToolsManagerDelegate::AllowBrowserToClose();
   // What Chrome's AppController does for Cmd-Q. (chrome::AttemptExit would send -terminate: back here.)
   chrome::CloseAllBrowsersAndQuit();
 }
@@ -5009,6 +5076,79 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 + (BOOL)resetPreference:(NSString*)name forProfile:(NSString*)profilePath {
   return cra::ResetPreference([self loadedProfile:profilePath], name);
 }
++ (NSArray<NSDictionary<NSString*, id>*>*)linkHandlersForProfile:(NSString*)profilePath {
+  NSMutableArray* rows = [NSMutableArray array];
+  Profile* profile = [self loadedProfile:profilePath];
+  custom_handlers::ProtocolHandlerRegistry* registry =
+      profile ? ProtocolHandlerRegistryFactory::GetForBrowserContext(profile) : nullptr;
+  if (!registry) {
+    return rows;
+  }
+  auto row = [&](const custom_handlers::ProtocolHandler& handler, bool blocked) {
+    [rows addObject:@{
+      @"scheme" : NS(handler.protocol()),
+      @"url" : NS(handler.url().spec()),
+      @"host" : NS(std::string(handler.url().host())),
+      @"isDefault" : @(!blocked && registry->IsDefault(handler)),
+      @"blocked" : @(blocked),
+    }];
+  };
+  std::vector<std::string> schemes;
+  registry->GetRegisteredProtocols(&schemes);
+  std::sort(schemes.begin(), schemes.end());
+  for (const std::string& scheme : schemes) {
+    for (const custom_handlers::ProtocolHandler& handler : registry->GetHandlersFor(scheme)) {
+      row(handler, false);
+    }
+  }
+  for (const custom_handlers::ProtocolHandler& handler : registry->GetIgnoredHandlers()) {
+    row(handler, true);
+  }
+  return rows;
+}
++ (BOOL)removeLinkHandler:(NSString*)scheme url:(NSString*)url blocked:(BOOL)blocked profilePath:(NSString*)profilePath {
+  Profile* profile = [self loadedProfile:profilePath];
+  custom_handlers::ProtocolHandlerRegistry* registry =
+      profile ? ProtocolHandlerRegistryFactory::GetForBrowserContext(profile) : nullptr;
+  if (!registry || !scheme.length || !url.length) {
+    return NO;
+  }
+  custom_handlers::ProtocolHandler handler =
+      custom_handlers::ProtocolHandler::CreateProtocolHandler(base::SysNSStringToUTF8(scheme), GURL(base::SysNSStringToUTF8(url)));
+  if (blocked) {
+    if (!registry->IsIgnored(handler)) {
+      return NO;
+    }
+    registry->RemoveIgnoredHandler(handler);
+    return YES;
+  }
+  if (!registry->IsRegistered(handler)) {
+    return NO;
+  }
+  registry->RemoveHandler(handler);
+  return YES;
+}
++ (NSArray<NSDictionary<NSString*, id>*>*)installedAppsForProfile:(NSString*)profilePath {
+  Profile* profile = (!g_ready || g_quitting)
+                         ? nullptr
+                         : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
+  return cra::InstalledWebApps(profile);
+}
++ (void)uninstallApp:(NSString*)appID profilePath:(NSString*)profilePath completion:(void (^)(BOOL))completion {
+  Profile* profile = (!g_ready || g_quitting)
+                         ? nullptr
+                         : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
+  cra::UninstallWebApp(profile, appID, completion);
+}
++ (void)setInstalledAppLinkHandler:(BOOL (^)(NSString*, NSString*, NSString*))handler {
+  cra::SetWebAppLinkHandler(handler);
+}
++ (BOOL)launchApp:(NSString*)appID profilePath:(NSString*)profilePath {
+  Profile* profile = (!g_ready || g_quitting)
+                         ? nullptr
+                         : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
+  return cra::LaunchWebApp(profile, appID);
+}
 + (void)setProfileLoadedHandler:(void (^)(NSString*))handler {
   cra::SetProfileLoadedHandler(handler);
 }
@@ -5117,12 +5257,23 @@ void DropFirstResponderAfterResigningException() {
 
 // Cra's app makes NSApp (this class) before ChromeMain, and +[BrowserCrApplication initialize] reads the
 // process's command line (cocoa_l10n_util::ApplyForcedRTL): an empty one until CraEngineMain hands Chrome
-// the real one. Only in the browser process; a helper's ChromeMain reads its own (--type=...).
+// the real one. Only in the browser process; a helper's ChromeMain reads its own (--type=...). Chrome's other
+// programs that load the framework read their own too: an installed site's app (app_mode_loader in "Cra Apps",
+// whose ChromeAppModeStart gets --launched-by-chrome-process-id from Cra) and the helper that writes it there
+// (web_app_shortcut_copier, whose --mojo-platform-channel-handle is Cra's line to it). Neither is inside Cra.app,
+// and with an empty command line ahead of theirs the copier wrote nothing (Discussion #470).
 + (void)load {
   for (NSString* arg in NSProcessInfo.processInfo.arguments) {
     if ([arg hasPrefix:@"--type="]) {
       return;
     }
+  }
+  // +[NSBundle bundleForClass:] here would run +[BrowserCrApplication initialize] before this, which reads the
+  // command line not made yet: a crash at start. The browser is the app that carries the framework.
+  NSString* frameworks = NSBundle.mainBundle.privateFrameworksPath;
+  if (!frameworks || ![NSFileManager.defaultManager
+                         fileExistsAtPath:[frameworks stringByAppendingPathComponent:@"Cra Framework.framework"]]) {
+    return;
   }
   if (!base::CommandLine::InitializedForCurrentProcess()) {
     base::CommandLine::Init(0, nullptr);
@@ -5206,10 +5357,17 @@ void DropFirstResponderAfterResigningException() {
   [CraCEFRuntime closeAllBrowsersAndQuit];
 }
 
+// A page's "Leave site?" stopped the quit: Cra keeps working as before ⌘Q (#1090). The spares the quit dropped
+// are the app's to make again (SparePages); the hidden windows go back under Cra's as their pages show.
 - (void)cancelTerminate:(id)sender {
+  bool stopped = g_quitting;
   g_quitting = false;
   if (!g_keep_alive) {
     g_keep_alive = new ScopedKeepAlive(KeepAliveOrigin::APP_CONTROLLER, KeepAliveRestartOption::DISABLED);
+  }
+  if (stopped) {
+    Strays().Start();
+    cra::ResumeProfilePrefs();
   }
 }
 

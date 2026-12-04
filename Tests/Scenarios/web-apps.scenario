@@ -1,0 +1,22 @@
+# Discussion #470: Install Page as App… on a site with a manifest and one without. Each gets its launcher in
+# Applications ▸ Cra Apps (written by the engine's copier, which lost its command line to +[CraApplication load]
+# before) and is listed, and Remove takes it away again. The throwaway home keeps launchers out of ~/Applications.
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=
+expect-log install app: read name "Fixture App" suggested "Fixture App" manifest=true icon=[1-9][0-9]* scope http://127\.0\.0\.1:[0-9]+/webapp/
+expect-log install app: installed [a-p]{32}
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)
+cra://open?url=${ORIGIN}/nomanifest-app.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=Plain
+expect-log install app: read name "Plain Site Without Manifest" suggested "Plain Site Without Manifest" manifest=false icon=[1-9][0-9]* scope http://127\.0\.0\.1:[0-9]+/$
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\), Plain \(Default, launcher in Cra Apps\)
+cra://debug?removeApp=Plain
+expect-log installed apps: removed Plain
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)$
+reject-log Failed to call CopyWebAppShortcut

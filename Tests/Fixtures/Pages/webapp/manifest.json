@@ -1,0 +1,11 @@
+{
+  "id": "/webapp/",
+  "name": "Fixture App",
+  "short_name": "Fixture",
+  "start_url": "/webapp/index.html",
+  "scope": "/webapp/",
+  "display": "standalone",
+  "theme_color": "#d9480f",
+  "background_color": "#fff4e6",
+  "icons": [{"src": "/icon-orange.png", "sizes": "any", "type": "image/png"}]
+}

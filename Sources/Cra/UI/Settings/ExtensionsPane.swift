@@ -55,6 +55,7 @@ struct ExtensionsPane: View {
             SettingsFootnote(store.settings.chromeEngine
                              ? (extensions.needsRestart ? "Restart Cra to apply the change." : "Extensions load when Cra starts.")
                              : "Extensions need the Chrome engine (Advanced tab).")
+            sidePanels
             // Live Folder plugins have no Arc tab either: they sit under the extensions.
             PluginsPane().settingsNested().padding(.top, 20)
         }
@@ -124,6 +125,20 @@ struct ExtensionsPane: View {
             case .craCopies:
                 Button("Remove") { extensions.remove(e) }
             }
+        }
+    }
+
+    /// Not in Arc, which has no side panel; after Dia 1.59, off by default (ExtensionSidePanelLook). It sits after
+    /// `extensionRow` in this file because scripts/settings-index.py files a switch under the last header above it
+    /// (#1089), and the extension rows' switches belong to their own sections, not to this one.
+    @ViewBuilder
+    private var sidePanels: some View {
+        @Bindable var store = store
+        SettingsHeader("Side panels").padding(.top, 20)
+        SettingsFeatureCard {
+            SettingsSwitchRow("Show the side panel’s name above its page",
+                              detail: "An extension’s icon, name and close button sit on the window’s color, as in Dia, and its page fills a rounded card under them, beside your page.",
+                              isOn: $store.settings.sidePanelHeaderAbove) { SettingsArt.sidePanelHeaderAbove }
         }
     }
 

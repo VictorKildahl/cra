@@ -233,10 +233,9 @@ public struct MobileFavorites: Codable, Equatable {
         sites.insert(sites.remove(at: source), at: destination)
     }
 
-    /// What shows under the empty search field: the first four, as in Arc Search.
-    public func shown(limit: Int = MobileSearchSheet.visibleRows) -> [Site] {
-        Array(sites.prefix(limit))
-    }
+    /// What shows under the empty search field: every favorite, in its order, the list scrolling past the
+    /// four in view.
+    public func shown() -> [Site] { sites }
 }
 
 extension MobileSpaces {

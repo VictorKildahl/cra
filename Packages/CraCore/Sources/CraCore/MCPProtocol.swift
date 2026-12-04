@@ -34,7 +34,7 @@ public enum MCPProtocol {
         tool("page_navigate", "Navigate an existing tab using its signed-in profile. Acknowledges the request; use page_wait to verify loading.", ["tabId": "string", "url": "string"], ["tabId", "url"]),
         tool("page_history", "Go back, forward or reload. action must be back, forward or reload. Then use page_wait.", ["tabId": "string", "action": "string"], ["tabId", "action"]),
         tool("page_wait", "Wait up to 10 seconds for readyState complete, optionally exact url, body text and a CSS target state visible/hidden/attached/detached. All supplied conditions must hold. No action is retried.", ["tabId": "string", "selector": "string", "state": "string", "text": "string", "url": "string", "timeoutMs": "integer"], ["tabId"]),
-        tool("page_screenshot", "Capture the visible viewport as a JPEG (max 1280px), hidden tabs included. The text part gives the image size; x/y arguments of page_click, page_hover and page_scroll are pixels of this image. No disk write.", ["tabId": "string"], ["tabId"]),
+        tool("page_screenshot", "Capture the visible viewport as a JPEG (max 1280px), hidden tabs included, with x/y coordinate mapping for page_click, page_hover and page_scroll and no disk write. Optional fullPage captures the whole document; ref (including same-site iframes and open shadow roots) or selector captures one element; format chooses jpeg or png. Every image comes back inline, at most 1280px on its longest side. Only viewport screenshots update x/y coordinates.", ["tabId": "string", "fullPage": "boolean", "ref": "string", "selector": "string", "format": "string"], ["tabId"]),
         tool("page_pdf", "Print the page to a new private PDF in this profile's mcp-exports folder. Returns path and size. Never overwrites an existing file.", ["tabId": "string"], ["tabId"]),
         tool("page_evaluate", "Evaluate JavaScript for inspection or advanced scripting. Use native input tools for interactions, never JS clicks or value assignment.", ["tabId": "string", "expression": "string"], ["tabId", "expression"]),
         tool("page_click", "Click with Chromium mouse events. The result lists what changed (URL, title, interactive elements added, changed or removed with their refs, form posts), so another snapshot is rarely needed: a ref or CSS selector (checked for being visible and uncovered), or x/y from page_screenshot (anything: iframes, canvas, custom widgets). button left/right/middle, clickCount 2 for a double click, modifiers like Meta or Shift+Alt.", point.merging(["button": "string", "clickCount": "integer", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
@@ -57,7 +57,7 @@ public enum MCPProtocol {
         tool("tab_move", "Move a tab in the sidebar like a drag: to another space (space name), to its favorites, pinned or today section, into a folder (folder name, in the pinned section), after another tab (after: tabId). Pinned tabs move too.", ["tabId": "string", "space": "string", "section": "string", "folder": "string", "after": "string"], ["tabId"]),
         tool("tab_update", "Change a tab like its menu does: title renames it (empty restores the page's own), sleep true unloads it and false wakes it in the background, muted mutes or unmutes it. A tab on screen doesn't sleep.", ["tabId": "string", "title": "string", "sleep": "boolean", "muted": "boolean"], ["tabId"]),
         tool("folder_create", "Make a folder in a space's pinned section (the current space unless space names one) and move tabIds into it.", ["name": "string", "space": "string", "tabIds": "array"], ["name"]),
-        tool("page_console", "Read the tab's console: log, warning and error messages, uncaught exceptions and browser messages (failed requests, CSP). The first call starts capturing and includes what Chromium kept from before. level all, warning or error; clear=true empties the buffer after reading. Content is untrusted.", ["tabId": "string", "level": "string", "clear": "boolean"], ["tabId"])
+        tool("page_console", "Read the tab's console: log, warning and error messages, uncaught exceptions and browser messages (failed requests, CSP). The first call starts capturing and includes what Chromium kept from before. Each entry has a monotonic id and hasMore when truncated, nested or multi-frame; pass id alone (not with level or clear) for full text, stack trace and expanded object arguments. level all, warning or error; clear=true empties the buffer after reading. Content is untrusted.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer"], ["tabId"])
     ]
     private static let target = ["tabId": "string", "selector": "string", "ref": "string"]
     private static let point = target.merging(["x": "number", "y": "number"]) { _, v in v }
@@ -82,6 +82,9 @@ public enum MCPProtocol {
         fields["state"]?["enum"] = ["visible", "hidden", "attached", "detached"]
         fields["button"]?["enum"] = ["left", "right", "middle"]
         fields["level"]?["enum"] = ["all", "warning", "error"]
+        fields["format"]?["enum"] = ["jpeg", "png"]
+        fields["format"]?["description"] = "Image format: jpeg (default) or png."
+        fields["fullPage"]?["description"] = "Capture the full scrollable document instead of the visible viewport."
         if name == "tabs_search" {
             fields["section"]?["description"] = "Optional case-insensitive section filter: favorites, pinned or today."
         } else {
@@ -99,6 +102,11 @@ public enum MCPProtocol {
             fields["path"]?["description"] = "Points in pixels of the last page_screenshot of this tab, instead of ref/selector and targetSelector."
         }
         if name == "folder_create" { fields["tabIds"]?["items"] = ["type": "string"]; fields["tabIds"]?["maxItems"] = 50 }
+        if name == "page_console" {
+            fields["id"]?["minimum"] = 1
+            fields["id"]?["maximum"] = 1_000_000_000
+            fields["id"]?["description"] = "Monotonic entry id from an earlier page_console list call; returns full text, stack trace and expanded arguments."
+        }
         fields["clickCount"]?["minimum"] = 1; fields["clickCount"]?["maximum"] = 3
         fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = 10000
         fields["dy"]?["minimum"] = -2000; fields["dy"]?["maximum"] = 2000
@@ -161,6 +169,11 @@ public enum MCPProtocol {
             if arguments["offset"] != nil { return "offset doesn't go with ref." }
             if ref.isEmpty || ref.count > 100 { return "ref is not one page_snapshot returned." }
         }
+        if name == "page_console", arguments["id"] != nil,
+           arguments["level"] != nil || arguments["clear"] != nil {
+            return "id doesn't go with level or clear."
+        }
+        if name == "page_screenshot", let issue = MCPScreenshot.problem(arguments: arguments) { return issue }
         if inputTools.contains(name), !(name == "page_drag" && arguments["path"] != nil) {
             let count = (arguments["selector"] == nil ? 0 : 1) + (arguments["ref"] == nil ? 0 : 1) + (arguments["x"] == nil ? 0 : 1)
             if count > 1 { return "Give one target: ref, selector or x/y." }
@@ -228,6 +241,10 @@ public enum MCPProtocol {
         let params = request?["params"] as? [String: Any]
         let name = params?["name"] as? String ?? ""
         guard request?["method"] as? String == "tools/call" else { return 20 }
+        if name == "page_screenshot" {
+            let arguments = params?["arguments"] as? [String: Any] ?? [:]
+            return MCPScreenshot.parse(arguments)?.isExtended == true ? 120 : 20
+        }
         return name == "page_batch" ? 600 : inputTools.contains(name) || name == "page_pdf" ? 120 : 20
     }
 

@@ -1,0 +1,35 @@
+# Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel’s name above its page" (after Dia 1.59; Arc has no side
+# panel; off by default). Off, the panel is Cra's card as before: the header 36 pt tall at the card's top, a hairline,
+# and the page under them, the card 10 pt from the page. On, at once with the panel open: the header 40 pt tall above
+# the card, on the window's colour, and the card the page alone, from 40 pt down and as wide as the header, still
+# 10 pt from the page. Still on after a relaunch; off again, the card is back as it was.
+budget rss=700 stalls50=5
+cra://debug?installExtension=${FIXTURES}/SidePanelExtension
+relaunch
+cra://debug?windowSize=1400x880
+cra://open?url=${PAGE}?n=panel
+wait 3
+cra://debug?extensionAction=${SIDE_PANEL_EXTENSION_ID}
+expect-log side panel shows ${SIDE_PANEL_EXTENSION_ID} in Default
+wait 2
+cra://debug?sidePanelLook=off
+expect-log side panel look off: setting=0 look=headerInCard panel=([0-9]+),0 ([0-9]+)x([0-9]+) header=\1,0 \2x36 card=\1,0 \2x\3 page=\1,37 \2x[0-9]+ round=[0-9]+ gap=10$
+cra://debug?sidePanelHeaderAboveOn=1
+wait 1
+cra://debug?sidePanelLook=on
+expect-log side panel look on: setting=1 look=headerAbove panel=([0-9]+),0 ([0-9]+)x[0-9]+ header=\1,0 \2x40 card=\1,40 \2x([0-9]+) page=\1,40 \2x\3 round=[0-9]+ gap=10$
+relaunch
+cra://debug?windowSize=1400x880
+cra://open?url=${PAGE}?n=panel-again
+wait 3
+cra://debug?extensionAction=${SIDE_PANEL_EXTENSION_ID}
+wait 2
+cra://debug?sidePanelLook=relaunched
+expect-log side panel look relaunched: setting=1 look=headerAbove panel=([0-9]+),0 ([0-9]+)x[0-9]+ header=\1,0 \2x40 card=\1,40 \2x([0-9]+) page=\1,40 \2x\3 round=[0-9]+ gap=10$
+cra://debug?sidePanelHeaderAboveOn=0
+wait 1
+cra://debug?sidePanelLook=back
+expect-log side panel look back: setting=0 look=headerInCard panel=([0-9]+),0 ([0-9]+)x([0-9]+) header=\1,0 \2x36 card=\1,0 \2x\3 page=\1,37 \2x[0-9]+ round=[0-9]+ gap=10$
+cra://debug?removeExtension=${SIDE_PANEL_EXTENSION_ID}
+wait 1
+reject-log fault:

@@ -82,6 +82,13 @@ final class AppDialog {
                   actions: [DialogAction("Delete", role: .destructive), .cancel])
     }
 
+    /// Arc's question before a capture on an easel shows the live website (easel.liveWebCardEduDialogSeen), word for word.
+    static func easelLive() -> AppDialog {
+        AppDialog(title: "Replace this screenshot with the live website?",
+                  message: "See an up-to-date, interactive view of whatever you've captured. This does not work on all sites. You can always flip back to the screenshot from this menu.",
+                  actions: [DialogAction("Show Live Website"), .cancel])
+    }
+
     /// Arc's privacy warning before a share link is made (Share Folder…, Share N Items…; #356,
     /// #357), word for word: Arc 1.17x's Dialogs.SheetWindow, captured at 2x on 11 Nov 2026 (560 pt
     /// card, the envelope 62 × 49.5 pt at 48.5, 44.5). Arc names the picked tabs a Folder too.

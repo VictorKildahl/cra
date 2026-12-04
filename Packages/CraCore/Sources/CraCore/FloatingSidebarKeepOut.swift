@@ -19,13 +19,17 @@ public struct FloatingSidebarKeepOut: Equatable {
     public var panelFrame: CGRect?
     /// Until when a popup the sidebar asked for is still on its way, nil when none is.
     public var popupAwaitedUntil: Date?
-    /// Reveal Current Tab (⌃Space) brought it out with the sidebar hidden and the pointer hasn't been over it
-    /// since: Arc keeps it out wherever the pointer is (#1094).
+    /// Reveal Current Tab (⌃Space) brought it out with the sidebar hidden, less than `revealHold` ago, and
+    /// the pointer hasn't been over it since: Arc keeps it out that long wherever the pointer is (#1094).
     public var revealedByKey = false
 
     /// How long the sidebar waits for a popup it asked for: as long as ExtensionActions watches for one.
     /// Chrome shows it a moment after the click, while the pointer is still over the closed menu.
     public static let popupWait: TimeInterval = 3
+
+    /// How long a ⌃Space reveal holds the sidebar out with the pointer elsewhere. Arc 1.175 (measured 2 Dec
+    /// 2026, real keys, pointer over the page): still out 2.48 s after ⌃Space, gone at 3.29 s (#1094).
+    public static let revealHold: TimeInterval = 3
 
     public init(folderPreviewOpen: Bool = false, siteControlsOpen: Bool = false, addressOpen: Bool = false,
                 popupAnchor: CGPoint? = nil, panelFrame: CGRect? = nil, popupAwaitedUntil: Date? = nil,
@@ -39,11 +43,34 @@ public struct FloatingSidebarKeepOut: Equatable {
         self.revealedByKey = revealedByKey
     }
 
-    /// Whether a ⌃Space reveal still holds the sidebar: until the pointer is over its panel, from then on
-    /// the pointer decides as for a reveal at the window's edge (#1094).
-    public static func revealHolds(_ revealed: Bool, pointer: CGPoint, panelFrame: CGRect?) -> Bool {
-        guard revealed else { return false }
+    /// Whether a ⌃Space reveal at `since` still holds the sidebar: for `revealHold` while the pointer stays off
+    /// its panel. Once the pointer is over it, the pointer decides as for a reveal at the window's edge (#1094).
+    public static func revealHolds(since: Date?, now: Date, pointer: CGPoint, panelFrame: CGRect?) -> Bool {
+        guard let since, now < since.addingTimeInterval(revealHold) else { return false }
         return !(panelFrame?.contains(pointer) ?? false)
+    }
+
+    /// What ⌃Space does with the sidebar hidden: a press while a ⌃Space reveal has it out slides it back, the
+    /// pointer over it or not, as in Arc 1.175 (each press toggles it, 0.3 s to gone); any other press slides it
+    /// out (#1094).
+    public static func revealPressSlidesBack(revealOut: Bool) -> Bool { revealOut }
+
+    /// What else slides back a sidebar ⌃Space brought out with the sidebar hidden, for as long as it is out:
+    /// Esc, and a click anywhere outside it (the click still goes where it was aimed), as in Arc 1.175 (#1094,
+    /// the reporter's recording). A sidebar out for any other reason (the pointer at the window's edge) keeps
+    /// to the pointer.
+    public enum RevealEnd: Equatable {
+        case escape
+        /// A press at this point (screen).
+        case click(CGPoint)
+    }
+
+    public static func revealEnds(by end: RevealEnd, openedByKey: Bool, panelFrame: CGRect?) -> Bool {
+        guard openedByKey else { return false }
+        switch end {
+        case .escape: return true
+        case .click(let point): return !(panelFrame?.contains(point) ?? false)
+        }
     }
 
     /// Whether the sidebar stays out now. Once a popup is up, where it hangs decides, not the wait: one

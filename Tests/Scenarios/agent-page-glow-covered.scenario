@@ -1,0 +1,31 @@
+# The glow on the page an agent controls (agent-page-glow) goes while another window covers all of its window, and
+# comes back over the page when that window goes, with no step of the agent, while the pill is still up: the glow keeps
+# looking for as long as the pill is up. agent-page-glow minimises the window and brings it back.
+# Needs the screen, as pip-window-covered does: a background test copy reports every window visible (HitchMonitor), so
+# a cover changes nothing there. No mcpWatched: the agent's tab counts as watched only while macOS says it can be seen.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed mcp.json {"lingerSeconds": 60}
+cra://open?url=${PAGE}?n=agent
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?mcpPageGlow=on
+cra://debug?mcpStep=page_click&tab=n=agent
+expect-log mcp glow: in over the agent's page
+wait 0.6
+cra://debug?mcpGlow=in-sight
+expect-log mcp glow in-sight: shown fits=1$
+# Another window over all of it: the page can't be seen, so the glow goes while the pill stays.
+cra://debug?coverWindow=other
+expect-log cover window: other, this window not key
+wait 1
+cra://debug?mcpGlow=covered
+expect-log mcp glow covered: none$
+# Uncovered, with no step of the agent: the glow comes back over its page.
+cra://debug?coverWindow=off
+wait 1.5
+cra://debug?mcpGlow=uncovered
+expect-log mcp glow uncovered: shown fits=1$
+cra://debug?checkStore=1

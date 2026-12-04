@@ -42,7 +42,13 @@ final class LittleWindowState {
     var showsChevron = true
     /// The window waits for the page's first response: the address pill keeps its magnifier (#330).
     var awaitsFirstResponse = false
+    /// The extensions the page's profile lists: the puzzle piece shows only while there is one (#1157).
+    var extensionCount = 0
+    /// The extensions menu is up (#1157).
+    var extensionsOpen = false
 
+    /// The browser's appearance (View ▸ Appearance included) as the window opened: Little Arc keeps it (#1178).
+    let openedDark = SystemAppearance.shared.isDark
     init(targetSpaceID: UUID) { self.targetSpaceID = targetSpaceID }
 }
 
@@ -57,6 +63,8 @@ final class LittleWindowActions {
     var togglePopup: () -> Void = {}
     var closePopup: () -> Void = {}
     var showProfileMenu: (NSView) -> Void = { _ in }
+    /// The puzzle piece pressed: Arc's extensions menu under it, or closed again (#1157).
+    var toggleExtensions: () -> Void = {}
     /// A two-finger swipe over the address bar let go (#495).
     var swipe: (LittleBarSwipe.Direction) -> Void = { _ in }
 }
@@ -69,8 +77,9 @@ enum LittleMetrics {
     static let pillGap: CGFloat = 10            // pill → button
     static let rightMargin: CGFloat = 7
     static let chevronWidth: CGFloat = 29
-    /// From the pill's right end to the profile chip's: past the link and puzzle buttons, 5 pt clear.
-    static let profileChipTrailing: CGFloat = 64
+    /// From the pill's left end to the profile chip's: the left slot the magnifier and the padlock's tile take
+    /// (Arc's URLField.Accessory, #1157), 4 pt in as the padlock's tile.
+    static let profileChipLeading: CGFloat = 4
     /// Arc's window corners; used when the system radius can't be read (see LittleWindow).
     static let cornerRadius: CGFloat = 10
     /// The light rim macOS draws along the window's edge. The page is a child window
@@ -130,11 +139,11 @@ private extension NSColor {
 }
 
 extension LittleWindowState {
-    /// The strip's and the "Open in" menu's colours now: the page's colour, the space "Open in" names
-    /// and the Mac's appearance.
+    /// The strip's and the "Open in" menu's colours now: Little Arc's own for the appearance the window opened in, as
+    /// Arc keeps it (#1178), and the space "Open in" names.
     func chromeTones(store: SidebarStore) -> LittleChromeTones {
         let space = store.space(targetSpaceID) ?? store.focusedSpace
-        return LittleChromeTones(page: themeColor, target: space.theme, systemDark: SystemAppearance.shared.isDark)
+        return LittleChromeTones(openedDark: openedDark, target: space.theme)
     }
 }
 
@@ -236,6 +245,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     private var commandBarLostKeysTo: CommandBarClosing.KeyHolder?
     private var commandObserving = false
     private var popup: LittlePopupPanel?
+    /// Arc's extensions menu under the puzzle piece (#1157).
+    private var extensionsPanel: LittleExtensionsPanel?
     /// The "Open in" menu last closed because Cra lost the keyboard to another app (cra://debug?littleMenu).
     private var popupClosedByFocusLoss = false
     private var tooltip: LittleTooltipPanel?
@@ -343,7 +354,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             bar.onForward = { [weak self] in self?.browser?.goForward() }
             bar.onReload = { [weak self] in
                 guard let b = self?.browser else { return }
-                if b.isLoading { b.stopLoading() } else { b.reload() }
+                if b.showsPageLoading { b.stopLoading() } else { b.reload() }
             }
             bar.onEditURL = { [weak self] in self?.openCommandBar() }
             bar.onCopy = { [weak self] in self?.copyURL() }
@@ -370,6 +381,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         shell.openButtonWidth = { [weak self] in self?.state.openButtonWidth ?? 160 }
         shell.profileChipWidth = { [weak self] in self?.state.profileChipWidth ?? 0 }
         shell.showsChevron = { [weak self] in self?.state.showsChevron ?? true }
+        shell.showsPuzzle = { [weak self] in LittleExtensionsMenu.showsButton(extensions: self?.state.extensionCount ?? 0) }
         if parent != nil {
             // A Peek is part of its window: no minimizing or zooming it on its own.
             window.isMovableByWindowBackground = false
@@ -395,6 +407,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         actions.togglePopup = { [weak self] in self?.togglePopup() }
         actions.closePopup = { [weak self] in self?.closePopup() }
         actions.showProfileMenu = { [weak self] v in self?.showProfileMenu(from: v) }
+        actions.toggleExtensions = { [weak self] in self?.toggleExtensions() }
+        observeExtensions()
         // A swipe over the bar goes where Back (closing the window on its first page) and Forward go (#495).
         actions.swipe = { [weak self] direction in
             switch direction {
@@ -1115,6 +1129,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         endSwipe()
         tooltipTimer?.invalidate(); hideTooltip()
         closePopup()
+        closeExtensions()
         commandBar.close()
         finder.close()
         for w in [dim, controls].compactMap({ $0 }) {
@@ -1879,6 +1894,161 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         barHoldEnded()
     }
 
+    // MARK: Extensions menu (Arc: LittleBrowser.State.MenuType.extensions, #1157)
+
+    /// The Chromium profile folder the page loads in.
+    private var pageProfileDirectory: String { store.profile(state.profileID)?.directoryName ?? "Default" }
+
+    /// The extensions the menu lists: those turned on in the page's profile (in incognito, those allowed there), by name.
+    private var pageExtensions: [ExtensionStore.Entry] {
+        let profile = pageProfileDirectory, incognito = isIncognito
+        return LittleExtensionsMenu.order(ExtensionStore.shared.entries.filter { $0.isEnabled(inProfile: profile, incognito: incognito) }) { $0.name }
+    }
+
+    /// Keeps the puzzle piece's count in step with the profile's extensions (installed, removed, turned off).
+    private func observeExtensions() {
+        observeChanges(of: { [weak self] in self?.pageExtensions.count ?? 0 }) { [weak self] count in
+            if self?.state.extensionCount != count { self?.state.extensionCount = count }
+        }
+    }
+
+    private var extensionMenuOpen = false
+    /// When the menu last closed because it lost the keys: a press on the puzzle piece takes them, so its mouse up
+    /// would open the menu again right after closing it.
+    private var extensionsLostKeysAt: TimeInterval = 0
+    /// When a mouse up last opened the menu: the first click on a Little Window can bring two mouse ups a few ms
+    /// apart (seen with a real click, #1157), and the second closed the menu the first had just opened.
+    private var extensionsOpenedByUpAt: TimeInterval = -1
+
+    func toggleExtensions() {
+        let up = NSApp.currentEvent.flatMap { $0.type == .leftMouseUp ? $0.timestamp : nil }
+        if extensionsPanel != nil {
+            if let up, up - extensionsOpenedByUpAt < 0.25 { return }
+            return closeExtensions()
+        }
+        if up != nil, ProcessInfo.processInfo.systemUptime - extensionsLostKeysAt < 0.5 { return }
+        openExtensions()
+        if extensionsPanel != nil { extensionsOpenedByUpAt = up ?? -1 }
+    }
+
+    private func openExtensions() {
+        guard let window, extensionsPanel == nil else { return }
+        ExtensionStore.shared.reload()
+        let entries = pageExtensions
+        guard LittleExtensionsMenu.showsButton(extensions: entries.count) else { return }
+        tooltipTimer?.invalidate(); hideTooltip()
+        closePopup()
+        commandBar.close()
+        let profile = pageProfileDirectory
+        let rows = entries.map { LittleExtensionsPopup.Row(id: $0.extensionID, name: $0.name, icon: ExtensionStore.shared.liveIcon(for: $0, profile: profile, tab: nil)) }
+        let w = window.frame.width
+        let mid = puzzleMidX
+        let f = LittleExtensionsMenu.frame(rows: rows.count, buttonMidX: mid, stripBottom: LittleMetrics.barHeight, windowWidth: w)
+        let tones = state.chromeTones(store: store)
+        let panel = LittleExtensionsPanel()
+        panel.appearance = NSAppearance(named: tones.light ? .aqua : .darkAqua)
+        panel.popover = LittleExtensionsPopup(
+            rows: rows, arrowX: LittleExtensionsMenu.arrowX(buttonMidX: mid, popoverMinX: f.minX), tones: tones,
+            onRun: { [weak self] id in self?.closeExtensions(); self?.runExtension(id) },
+            onMenu: { [weak self] id, event, view in self?.showExtensionMenu(id, event: event, in: view) },
+            onClose: { [weak self] in self?.closeExtensions() })
+        panel.delegate = self
+        panel.popoverFrame = NSRect(x: window.frame.minX + f.minX, y: window.frame.maxY - f.maxY, width: f.width, height: f.height)
+        window.addChildWindow(panel, ordered: .above)
+        extensionsPanel = panel
+        state.extensionsOpen = true
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    func closeExtensions(refocus: Bool = true) {
+        guard let panel = extensionsPanel else { return }
+        CraLog.note("little extensions menu closed\(refocus ? "" : " (lost the keys)")")
+        extensionsPanel = nil
+        state.extensionsOpen = false
+        window?.removeChildWindow(panel)
+        panel.orderOut(nil)
+        if refocus { window?.makeKeyAndOrderFront(nil) }
+        barHoldEnded()
+    }
+
+    /// The puzzle piece's centre on screen (AppKit's y-up), nil while it is hidden (cra://debug?littlePuzzle).
+    var puzzlePointOnScreen: NSPoint? {
+        guard let window, LittleExtensionsMenu.showsButton(extensions: state.extensionCount) else { return nil }
+        return NSPoint(x: window.frame.minX + puzzleMidX, y: window.frame.maxY - 8 - LittleMetrics.controlHeight / 2)
+    }
+
+    /// The puzzle piece's centre across the window (LittleToolbarView: 46 pt in from the pill's right end).
+    private var puzzleMidX: CGFloat {
+        (window?.frame.width ?? 0) - LittleMetrics.rightMargin - state.openButtonWidth - LittleMetrics.pillGap - 46
+    }
+
+    /// Runs extension `id` on this window's page, as its row in a normal window's menu does; its popup hangs under
+    /// the puzzle piece, right edges aligned.
+    private func runExtension(_ id: String) {
+        guard let window else { return }
+        let profile = pageProfileDirectory, incognito = isIncognito
+        let available = ExtensionStore.shared.entries.filter { $0.isInstalled(inProfile: profile) }.map {
+            ExtensionLaunch.Extension(id: $0.extensionID, popupPath: $0.popupPath, optionsPath: $0.optionsPath,
+                                      enabled: $0.isEnabled(inProfile: profile, incognito: incognito))
+        }
+        let anchor = NSPoint(x: window.frame.minX + puzzleMidX + 13, y: window.frame.maxY - LittleMetrics.barHeight)
+        let onWebKitPage = browser.map { PageEngines.protectedMediaService(of: $0) != nil } ?? false
+        CraLog.note("little extension \(id): run")
+        func fallback(_ launch: ExtensionLaunch) {
+            switch launch {
+            case .nothing, .runAction: break
+            case .popupWindow(let url):
+                ExtensionPageWindow.open(url: url, anchor: anchor, app: app, profilePath: ExtensionStore.profilePath(profile))
+            case .openTab(let url): app.openInNormalWindow(url)
+            }
+        }
+        switch ExtensionLaunch.decide(id, available: available, hasPage: browser != nil, onWebKitPage: onWebKitPage) {
+        case .nothing: return
+        case .runAction:
+            guard let browser else { return }
+            Task {
+                if await !ExtensionActions.shared.run(id, on: browser, anchor: anchor, inDefaultProfile: profile == "Default"),
+                   let e = available.first(where: { $0.id == id }) {
+                    fallback(ExtensionLaunch.fallback(e))
+                }
+            }
+        case let launch: fallback(launch)
+        }
+    }
+
+    /// A right-click on a row: the extension's own menu, as on its pinned button (Arc's didRightClickExtension).
+    private func showExtensionMenu(_ id: String, event: NSEvent, in view: NSView) {
+        guard let e = ExtensionStore.shared.entries.first(where: { $0.extensionID == id }) else { return }
+        let menu = ExtensionsMenu.actionMenu(for: e, profile: pageProfileDirectory) { [weak self] url in
+            self?.closeExtensions()
+            self?.app.openInNormalWindow(url)
+        }
+        extensionMenuOpen = true
+        NSMenu.popUpContextMenu(menu, with: event, for: view)
+        extensionMenuOpen = false
+    }
+
+    /// cra://debug?littleExtensions=<label>: the puzzle piece (shown or not), the menu's readout, its frame against
+    /// the window's (x from the left, y down from the top), after `press` (the puzzle's click) or `run=<id>`.
+    func debugExtensions(press: Bool, click: String?, run: String?) -> String {
+        var did = ""
+        if let click {
+            did += "clicked=\((shell.toolbarHost as? LittleToolbarView)?.debugClick(click) == true ? 1 : 0) "
+        }
+        if press {
+            (shell.toolbarHost as? LittleToolbarView)?.layoutSubtreeIfNeeded()
+            toggleExtensions()
+            did += "pressed=1 "
+        }
+        if let run { did += "run=\(extensionsPanel?.popover?.debugRun(run) == true ? 1 : 0) " }
+        let puzzle = "puzzle=\(LittleExtensionsMenu.showsButton(extensions: state.extensionCount) ? "shown" : "hidden") "
+            + ((shell.toolbarHost as? LittleToolbarView)?.debugAccessory ?? "-")
+        guard let panel = extensionsPanel, let popover = panel.popover, let window else { return did + puzzle + " menu=closed" }
+        let f = panel.popoverFrame
+        return did + puzzle + " menu=" + popover.readout
+            + String(format: " at=%.1f,%.1f puzzle=%.1f", f.minX - window.frame.minX, window.frame.maxY - f.maxY, puzzleMidX)
+    }
+
     // MARK: Promote / close
 
     @objc private func videoPlaybackChanged(_ notification: Notification) {
@@ -2099,6 +2269,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         case "share": PageCommands.share(self)
         case "copyURLQuote": PageCommands.copyURLAsQuote(self)
         case "savePageAs": PageCommands.savePageAs(self)
+        case "installApp": PageCommands.installApp(self)
         case "captureFullPage": PageCommands.captureFullPage(self)
         case "capturePortrait": PageCommands.capturePortrait(self)
         case "jumpToSelection": PageCommands.jumpToSelection(browser)
@@ -2324,6 +2495,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         tooltipTimer?.invalidate(); hideTooltip()
         closeCapture()
         closePopup()
+        closeExtensions()
         commandBar.close()
         finder.close()
         archivePage()
@@ -2471,6 +2643,15 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func windowDidResignKey(_ notification: Notification) {
         let w = notification.object as? NSWindow
         if w === window, let host = browser?.hostWindow { ChromiumPageFocus.blur(host) }
+        if let panel = extensionsPanel, w === panel {
+            // A click elsewhere closes it; a right-click's menu over it keeps it.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.extensionsPanel === panel, !panel.isKeyWindow, !self.extensionMenuOpen else { return }
+                self.closeExtensions(refocus: false)
+                self.extensionsLostKeysAt = ProcessInfo.processInfo.systemUptime
+            }
+            return
+        }
         if w === popup {
             DispatchQueue.main.async { [weak self] in
                 guard let self, let p = self.popup, !p.isKeyWindow else { return }
@@ -2529,8 +2710,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     }
 
     func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool) {
-        if loading, !state.isLoading, browser === self.browser { finder.pageChanged() }
-        state.isLoading = loading
+        if !loading { browser.mainDocumentFinished() }
+        let showsLoading = browser.showsPageLoading
+        if showsLoading, !state.isLoading, browser === self.browser { finder.pageChanged() }
+        state.isLoading = showsLoading
         state.canGoBack = canGoBack
         state.canGoForward = canGoForward
         if !loading { state.progress = 0 }
@@ -2549,6 +2732,11 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     }
 
     func browser(_ browser: CraBrowser, didChangeCommittedLoad committed: Bool) {
+        if !committed {
+            browser.mainDocumentStarted()
+            state.isLoading = browser.showsPageLoading
+            peekParent?.syncPeekAddress()
+        }
         if committed, browser === self.browser { stripColor.committed() }
         if committed { AppLinkPrompt.pageLoaded(browser) }
         syncSlowResponse(browser)
@@ -2599,6 +2787,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func browser(_ browser: CraBrowser, didChangeProgress progress: Double) { state.progress = progress }
 
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
+        browser.mainDocumentFinished()
+        state.isLoading = browser.showsPageLoading
+        peekParent?.syncPeekAddress()
         guard !isIncognito else { return }
         store.recordVisit(url: url, title: title, profile: state.profileID)
     }
@@ -3137,6 +3328,8 @@ final class LittleShellView: NSView {
     /// The profile chip's width in the pill, 0 while it is hidden.
     var profileChipWidth: () -> CGFloat = { 0 }
     var showsChevron: () -> Bool = { true }
+    /// The puzzle piece is shown: the page's profile has an extension (#1157).
+    var showsPuzzle: () -> Bool = { false }
     /// While the window grows open, lay out for this (final) size anchored top-left.
     var frozenSize: NSSize? { didSet { needsLayout = true } }
     /// Arc's Peek card: its own 32 pt bar, the page edge to edge, 8 pt corners all round.
@@ -3285,11 +3478,12 @@ final class LittleShellView: NSView {
         let buttonLeft = w - LittleMetrics.rightMargin - openButtonWidth()
         let pillRight = buttonLeft - LittleMetrics.pillGap
         if x >= LittleMetrics.pillLeft, x < pillRight {
-            if abs(x - (pillRight - 46)) <= 13 { return .puzzle }
+            if showsPuzzle(), abs(x - (pillRight - 46)) <= 13 { return .puzzle }
             if abs(x - (pillRight - 15)) <= 13 { return .link }
+            // The profile indicator at the pill's left, where the magnifier would be (#1157).
             let chipW = profileChipWidth()
-            let chipRight = pillRight - LittleMetrics.profileChipTrailing
-            if chipW > 0, x >= chipRight - chipW, x < chipRight { return .profile }
+            let chipLeft = LittleMetrics.pillLeft + LittleMetrics.profileChipLeading
+            if chipW > 0, x >= chipLeft, x < chipLeft + chipW { return .profile }
             return .pill
         }
         if x >= buttonLeft, x < w - LittleMetrics.rightMargin {
@@ -3659,6 +3853,9 @@ final class LittleToolbarView: NSView {
     /// The magnifier, or the open padlock for a page that isn't served over https (#330).
     private let search = NSImageView()
     private var isInsecure = false
+    /// The open padlock before the address, when the profile indicator holds the left slot (#1157).
+    private let labelPadlock = NSImageView()
+    private var showsProfile = false
     /// For `cra://debug?littleShown`: whether the strip is drawn as light, the traffic lights' appearance, the
     /// address's colour, the strip's gradient ends and the space name's colour as drawn (#549), the padlock and the
     /// pill's text.
@@ -3674,6 +3871,16 @@ final class LittleToolbarView: NSView {
             + "text=\(urlLabel.textColor.map { Color(nsColor: $0).hexString } ?? "-") "
             + "gradient=\(hex(gradient.colors?.first))-\(hex(gradient.colors?.last)) name=\(name.map { Color(nsColor: $0).hexString } ?? "-") "
             + "padlock=\(isInsecure ? 1 : 0) address=\(urlLabel.stringValue)"
+    }
+    /// For `cra://debug?littleExtensions`: the pill's left slot (#1157): the profile indicator's x and width in the
+    /// pill (- when hidden), the magnifier or padlock there, the padlock before the address, and the puzzle piece's x.
+    var debugAccessory: String {
+        layoutSubtreeIfNeeded()
+        let chip = profileChip.isHidden ? "-" : "\(Int(profileChip.frame.minX)),\(Int(profileChip.frame.width))"
+        let address = urlLabel.frame.minX + SidebarText.inset
+        return "chip=\(chip) slot=\(search.isHidden ? "none" : isInsecure ? "padlock" : "magnifier") "
+            + "labelPadlock=\(labelPadlock.isHidden ? 0 : 1) chipLeftOfAddress=\(!profileChip.isHidden && profileChip.frame.maxX <= address ? 1 : 0) "
+            + "puzzleX=\(puzzle.isHidden ? "-" : "\(Int(puzzle.frame.midX))")"
     }
     /// The colours the strip is drawn in, from the page's colour and the Mac's appearance.
     private var tones: LittleChromeTones?
@@ -3715,6 +3922,9 @@ final class LittleToolbarView: NSView {
         pill.addSubview(search)
         urlLabel.alignment = .center
         pill.addSubview(urlLabel)
+        labelPadlock.imageScaling = .scaleNone
+        labelPadlock.isHidden = true
+        pill.addSubview(labelPadlock)
         pill.addSubview(puzzle)
         pill.addSubview(link)
         pill.addSubview(profileChip)
@@ -3747,11 +3957,11 @@ final class LittleToolbarView: NSView {
     override var isFlipped: Bool { true }
 
     private func observe() {
-        let (url, hover, popupOpen, space, spaces, profile, waiting, tones) = withObservationTracking {
+        let (url, hover, popupOpen, space, spaces, profile, waiting, tones, extensions, extensionsOpen) = withObservationTracking {
             (state.url, state.hover, state.popupOpen, store.space(state.targetSpaceID) ?? store.focusedSpace, store.spaceOrder.count,
              // Arc's shouldShowProfileIndicators: only once there is a profile besides Default.
              store.profiles.isEmpty ? nil : store.profileName(state.profileID), state.awaitsFirstResponse,
-             state.chromeTones(store: store))
+             state.chromeTones(store: store), state.extensionCount, state.extensionsOpen)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -3762,11 +3972,13 @@ final class LittleToolbarView: NSView {
         chevronPart.isHidden = !chevronShown
         // Arc shows the host alone; a page without one (an internal page, a file) keeps its address.
         urlLabel.stringValue = url.isEmpty ? "" : LittleAddress.host(of: url) ?? SuggestionEngine.humanURL(url)
+        showsProfile = profile != nil
         // Arc keeps the magnifier while a first response is awaited.
         showSecurity(insecure: !waiting && LittleAddress.isInsecure(url))
         pill.toolTip = url
         pill.layer?.backgroundColor = NSColor(hover == .pill ? tones.pillHover : tones.pill).cgColor
-        puzzle.hovered = hover == .puzzle
+        puzzle.hovered = hover == .puzzle || extensionsOpen
+        puzzle.isHidden = !LittleExtensionsMenu.showsButton(extensions: extensions)
         link.hovered = hover == .link
         profileChip.isHidden = profile == nil
         profileChip.name = profile ?? ""
@@ -3808,12 +4020,19 @@ final class LittleToolbarView: NSView {
 
     /// The pill starts with a magnifier; a page that isn't served over https gets Arc's open padlock
     /// instead, orange on a pale orange tile (#330).
+    /// With the profile indicator in that slot (Arc's URLField.Accessory, #1157), neither shows there: the padlock
+    /// goes before the address instead (URLField.shouldShowInsecureIconInLabel).
     private func showSecurity(insecure: Bool) {
         isInsecure = insecure
         let padlock = tones.map { NSColor($0.padlock) } ?? LittlePalette.insecure
+        search.isHidden = LittleAddressAccessory.pick(showsProfile: showsProfile, insecure: insecure) == .profileIndicator
         search.layer?.backgroundColor = insecure ? padlock.withAlphaComponent(0.10).cgColor : nil
         search.image = SidebarSymbols.image(insecure ? "lock.open" : "magnifyingglass", size: 13, weight: .medium)
         search.contentTintColor = insecure ? padlock : tones.map { NSColor($0.icon) }
+        labelPadlock.isHidden = !LittleAddressAccessory.padlockInLabel(showsProfile: showsProfile, insecure: insecure)
+        labelPadlock.image = SidebarSymbols.image("lock.open", size: 12, weight: .medium)
+        labelPadlock.contentTintColor = padlock
+        needsLayout = true
     }
 
     override func layout() {
@@ -3846,12 +4065,15 @@ final class LittleToolbarView: NSView {
         link.frame = NSRect(x: pillW - 2 - 26, y: 2, width: 26, height: 26)
         puzzle.frame = NSRect(x: pillW - 2 - 26 - 5 - 26, y: 2, width: 26, height: 26)
         let chipW = profileChip.isHidden ? 0 : profileChip.fittingWidth
-        profileChip.frame = NSRect(x: pillW - LittleMetrics.profileChipTrailing - chipW, y: (ch - LittleProfileChip.height) / 2,
+        profileChip.frame = NSRect(x: LittleMetrics.profileChipLeading, y: (ch - LittleProfileChip.height) / 2,
                                    width: chipW, height: LittleProfileChip.height)
         if state.profileChipWidth != chipW { state.profileChipWidth = chipW }
         // The URL stays centred, clear of the chip on both sides.
-        let clear = max(80, chipW > 0 ? LittleMetrics.profileChipTrailing + chipW + 8 : 80)
+        let clear = max(80, chipW > 0 ? LittleMetrics.profileChipLeading + chipW + 8 : 80)
         urlLabel.frame = NSRect(x: clear - SidebarText.inset, y: (ch - 16) / 2, width: max(0, pillW - 2 * clear) + 2 * SidebarText.inset, height: 16)
+        // The padlock before the centred address, 4 pt clear of it.
+        let textW = min(ceil(urlLabel.attributedStringValue.size().width), max(0, pillW - 2 * clear))
+        labelPadlock.frame = NSRect(x: pillW / 2 - textW / 2 - 4 - 14, y: (ch - 14) / 2, width: 14, height: 14)
     }
 
     // MARK: Swipes
@@ -3906,6 +4128,20 @@ final class LittleToolbarView: NSView {
         return true
     }
 
+    /// cra://debug?littleExtensions=…&click=puzzle: a mouse up on the puzzle piece's centre, through the bar's own
+    /// mouseUp, as a pointer's would (#1157).
+    func debugClick(_ part: String) -> Bool {
+        guard let window, part == "puzzle" else { return false }
+        let target = puzzle
+        guard !target.isHidden, target.frame.width > 0 else { return false }
+        let at = convert(pill.convert(NSPoint(x: target.frame.midX, y: target.frame.midY), to: self), to: nil)
+        guard let up = NSEvent.mouseEvent(with: .leftMouseUp, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+        else { return false }
+        mouseUp(with: up)
+        return true
+    }
+
     override func mouseUp(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         if openButton.frame.contains(p) {
@@ -3915,7 +4151,8 @@ final class LittleToolbarView: NSView {
             let q = pill.convert(p, from: self)
             if link.frame.contains(q) { actions.copyURL() }
             else if !profileChip.isHidden, profileChip.frame.contains(q) { actions.showProfileMenu(profileChip) }
-            else if !puzzle.frame.contains(q) { actions.openCommandBar() }
+            else if !puzzle.isHidden, puzzle.frame.contains(q) { actions.toggleExtensions() }
+            else { actions.openCommandBar() }
         }
     }
 }

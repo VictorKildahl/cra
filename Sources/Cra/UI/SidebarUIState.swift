@@ -28,6 +28,9 @@ final class SidebarUIState {
     /// Loading progress per tab (0...1), fed by the browser manager.
     var progress: [UUID: Double] = [:]
     var loadedTabIDs: Set<UUID> = []
+    /// Tabs with a live page in some window: loaded and not discarded by tab sleeping ("Fade pinned tabs that aren’t
+    /// loaded", UnloadedTabFade).
+    var awakeTabIDs: Set<UUID> = []
     /// Tabs using the camera or microphone (Arc's recording indicator).
     var capturingTabIDs: Set<UUID> = []
     /// The tabs calls share (Arc's yellow ring, TabSharing), and the ones a call can switch to instead.
@@ -66,6 +69,10 @@ final class SidebarUIState {
     var downloadsListOpen = false
     @ObservationIgnored var libraryHovered = false
     @ObservationIgnored var downloadsListHovered = false
+    /// The pointer is over this window's sidebar, Library pages included (SidebarView's tracking area): the line above
+    /// Today shows ↓ Clear then, as in Arc (TodayClear.buttonShown). Not observed, so the lists don't rebuild on every
+    /// pass of the pointer; SpaceListView.sidebarHoverChanged tells their lines.
+    @ObservationIgnored var pointerInSidebar = false
     @ObservationIgnored var downloadsListWork: DispatchWorkItem?
     /// The Library page this window's sidebar shows, nil while it shows the tabs (Arc keeps the
     /// Library per window and reopens it on the page last shown).
@@ -219,6 +226,8 @@ enum SplitDropTarget: Equatable {
 @MainActor
 final class SidebarActions {
     var openCommandBar: (CommandBarMode) -> Void = { _ in }
+    /// The + row of a closed group's preview (Open folders on cards): ⌘T's bar, whose tab goes at the group's end.
+    var newTabInGroup: (UUID) -> Void = { _ in }
     /// A click on the sidebar's address: Arc's panel hanging from it (#663).
     var openAddressPanel: (CommandBarMode) -> Void = { _ in }
     var closeTab: (UUID) -> Void = { _ in }

@@ -1,0 +1,42 @@
+# promise: #1157
+# The puzzle piece of a Little Window answers a real click: the extensions menu opens under it, and a second click on
+# it closes the menu instead of closing and opening it again (the press takes the keys from the menu, which closes it,
+# before the click's mouse up reaches the button). Cra's puzzle piece did nothing on a click (manonstreet, #1157).
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=800 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Personal","emoji":"🏠","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}},{"id":"A0000000-0000-0000-0000-000000000002","title":"Random","emoji":"🎲","favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Hobbies"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?installExtension=${FIXTURES}/Extension
+relaunch
+pace 0.5
+# The browser window on the left, the Little Window on the right, clear of it, so the click lands on the Little Window.
+cra://open?url=${PAGE}?n=main
+wait 2
+cra://debug?mainFrame=0,0,600,600
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?externalURL=${PAGE}?n=click
+expect-log "GET /page.html\?n=click
+wait 2
+cra://debug?littleFrame=700,80,900,560
+wait 1
+click little-puzzle
+wait 1
+cra://debug?littleExtensions=first
+expect-log little extensions first: puzzle=shown .* menu=rows=1 names=Cra Scenario Fixture
+click little-puzzle
+wait 1
+cra://debug?littleExtensions=second
+expect-log little extensions second: puzzle=shown .* menu=closed$
+click little-puzzle
+wait 1
+cra://debug?littleExtensions=third
+expect-log little extensions third: puzzle=shown .* menu=rows=1
+cra://debug?littleExtensions=run&run=${EXTENSION_ID}
+expect-log little extensions run: run=1 puzzle=shown .* menu=closed$
+wait 2
+expect-log extension popup shown
+cra://dismiss
+cra://debug?removeExtension=${EXTENSION_ID}

@@ -49,4 +49,24 @@ struct WebsiteAppearanceTests {
         #expect(WebsiteAppearance(chromiumMode: 3) == nil)
         #expect(WebsiteAppearance(chromiumMode: -1) == nil)
     }
+
+    /// The theme editor's sun and moon are Arc's View ▸ Appearance, one setting for the whole browser, websites
+    /// included. While Cra's was set to Light or Dark it decided every space's sidebar (#700), so a press that left it
+    /// alone changed the editor's card and nothing else: the reporter's sidebar stayed light under the moon. Now every
+    /// press sets it, from Automatic too, as in Arc (Victor, 4 Dec 2026), and Auto hands it back to the Mac.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1144"))
+    func theEditorsSunAndMoonMoveAForcedAppearance() {
+        #expect(WebsiteAppearance.light.pressedInThemeEditor("dark") == .dark)
+        #expect(WebsiteAppearance.dark.pressedInThemeEditor("light") == .light)
+        #expect(WebsiteAppearance.light.pressedInThemeEditor("light") == .light)
+        #expect(WebsiteAppearance.dark.pressedInThemeEditor("auto") == .automatic)
+        #expect(WebsiteAppearance.automatic.pressedInThemeEditor("light") == .light)
+        #expect(WebsiteAppearance.automatic.pressedInThemeEditor("dark") == .dark)
+        #expect(WebsiteAppearance.automatic.pressedInThemeEditor("auto") == .automatic)
+        // It opens on what the sidebar shows: View ▸ Appearance while that is set, else the space's own.
+        #expect(SpaceTheme.themeEditorAppearance("dark", forcedDark: WebsiteAppearance.light.forcesDark) == "light")
+        #expect(SpaceTheme.themeEditorAppearance("auto", forcedDark: WebsiteAppearance.dark.forcesDark) == "dark")
+        #expect(SpaceTheme.themeEditorAppearance("dark", forcedDark: WebsiteAppearance.automatic.forcesDark) == "dark")
+        #expect(SpaceTheme.themeEditorAppearance("auto", forcedDark: nil) == "auto")
+    }
 }

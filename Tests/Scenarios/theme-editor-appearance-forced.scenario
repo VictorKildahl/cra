@@ -1,0 +1,39 @@
+# promise: #1144
+# The theme editor's sun and moon are Arc's View ▸ Appearance. With Cra's View ▸ Appearance on Light, which decides every
+# space's sidebar (#700), the moon turned the editor's card dark and left the sidebar light (the reporter's recording:
+# the docked sidebar stayed 219/221/223 through every press). Now the editor opens on what the sidebar shows, and while
+# View ▸ Appearance is Light or Dark a press moves it, so the sidebar's material follows; Auto hands it back to the Mac
+# (CraCore WebsiteAppearance.pressedInThemeEditor). From Automatic a press sets it too, as in Arc (theme-editor-appearance-sidebar).
+requires screen
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "light"}
+cra://debug?windowSize=1280x900
+wait 1
+cra://debug?themeEditor=1
+wait 1
+cra://debug?themeEditor=intensity:0
+wait 1
+cra://debug?themeShown=light
+expect-log Cra theme shown light: space=\S+ follows=0 .* material=light seeThrough=1
+cra://debug?sidebarColour=light
+expect-log sidebar colour light: [0-9A-F]{6}$
+
+# The moon: View ▸ Appearance goes to Dark, and the sidebar with it.
+cra://debug?themeEditor=appearance:dark
+expect-log theme editor appearance dark: View ▸ Appearance Dark
+wait 1
+cra://debug?themeShown=dark
+expect-log Cra theme shown dark: space=\S+ follows=0 .* material=dark\S* seeThrough=1
+cra://debug?sidebarColour=dark
+expect-log sidebar colour dark: [0-9A-F]{6}$
+
+# The sun brings it back, and Auto hands it to the Mac.
+cra://debug?themeEditor=appearance:light
+expect-log theme editor appearance light: View ▸ Appearance Light
+wait 1
+cra://debug?themeShown=light-again
+expect-log Cra theme shown light-again: space=\S+ follows=0 .* material=light seeThrough=1
+cra://debug?themeEditor=appearance:auto
+expect-log theme editor appearance auto: View ▸ Appearance Automatic
+cra://dismiss
+wait 1

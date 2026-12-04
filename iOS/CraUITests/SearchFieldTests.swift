@@ -22,6 +22,22 @@ final class SearchFieldTests: BrowserTestCase {
         XCTAssertGreaterThanOrEqual(app.frame.maxX - off.maxX, 16 + 13, "the field ends 16 pt from the screen; the glyph 13.5 pt before that")
     }
 
+    /// The glyph keeps its place on every frame of a switch on or off, not only once settled: the toggle widening
+    /// for its word around it took the glyph along on the way, its room to the field's end changing mid-change.
+    func testTheIncognitoGlyphHoldsStillWhileItIsSwitched() {
+        launch(["-CraTraceIncognitoToggle", "YES"])
+        let toggle = app.buttons["search-incognito"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        waitUntilHittable(toggle)
+        let trace = app.descendants(matching: .any)["incognito-toggle-trace"]
+        toggle.tap()
+        waitForValue("On", of: toggle)
+        waitForValue("shift 0", of: trace)
+        toggle.tap()
+        waitForValue("Off", of: toggle)
+        waitForValue("shift 0", of: trace)
+    }
+
     /// Off, the mask is two hollow eggs with a pupil in each; on, the eggs fill in. A point inside
     /// the left egg, clear of its pupil and rim, shows the field around it off and takes the ink on.
     func testTheIncognitoMaskIsHollowUntilItIsOn() {

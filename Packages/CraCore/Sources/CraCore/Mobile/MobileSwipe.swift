@@ -102,6 +102,38 @@ public enum MobileSwipe {
         return distance > 90 || (distance > 20 && velocityUp > 500)
     }
 
+    /// A pinned site under the empty search field swiped left: its contents slide aside for a red Remove, as iOS
+    /// lists do.
+    public enum FavoriteRow {
+        /// How far the contents slide for Remove, open.
+        public static let removeWidth: CGFloat = 88
+
+        /// Whether a drag on the row swipes it: sideways, leftwards to open, either way once open.
+        public static func starts(velocity: CGPoint, isOpen: Bool) -> Bool {
+            abs(velocity.x) > abs(velocity.y) * 1.5 && (velocity.x < 0 || isOpen)
+        }
+
+        /// How far the contents are slid, `start` before a drag of `translation` (negative leftwards): under the
+        /// finger up to Remove's width, then on a rubber band.
+        public static func offset(start: CGFloat, translation: CGFloat) -> CGFloat {
+            let wanted = start - translation
+            return wanted <= removeWidth ? max(0, wanted) : removeWidth + (wanted - removeWidth) * 0.3
+        }
+
+        /// Whether the row settles open as the finger lifts: flicked left, or let go past half of Remove without a
+        /// flick right. A cancelled drag closes.
+        public static func opens(offset: CGFloat, velocity: CGFloat, cancelled: Bool) -> Bool {
+            guard !cancelled else { return false }
+            return velocity < -300 || (velocity <= 300 && offset > removeWidth / 2)
+        }
+
+        /// How far the row that was open is slid while another is swiped `offset` open: it closes as that one
+        /// opens, the two Removes trading width under the finger.
+        public static func yieldingOffset(to offset: CGFloat) -> CGFloat {
+            max(0, removeWidth - offset)
+        }
+    }
+
     public enum Navigation: Equatable {
         case none, back, forward
         /// Back on a tab's first page: the tab goes to the archive and the one before it shows.

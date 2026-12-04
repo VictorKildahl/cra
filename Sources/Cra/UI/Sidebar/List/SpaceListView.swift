@@ -158,6 +158,31 @@ final class SpaceListView: NSView, NSDraggingSource {
         for l in all.allObjects where l.ui === ui { l.refreshHover() }
     }
 
+    /// The pointer came into the window's sidebar or left it (SidebarUIState.pointerInSidebar): every line above Today in
+    /// that window shows or hides ↓ Clear. A Library ▸ Spaces card's line keeps it whatever the pointer does.
+    static func sidebarHoverChanged(for ui: SidebarUIState) {
+        for l in all.allObjects where l.ui === ui { (l.views[.divider] as? DividerRowView)?.sidebarHoverChanged() }
+    }
+
+    /// Scenarios (cra://debug?todayClear=<label>): "sidebar=shown|hidden|no line" for the line above Today in the shown
+    /// space's list, and "cards=<shown>/<lines>" for the Library ▸ Spaces cards' lines.
+    static func debugTodayClear(ui: SidebarUIState) -> String {
+        let line = { (l: SpaceListView) in (l.views[.divider] as? DividerRowView)?.debugClear ?? "no line" }
+        let cards = all.allObjects.filter { $0.ui === ui && $0.window != nil && !$0.showsNewTab }.map(line).filter { $0 != "no line" }
+        return "sidebar=\(shownList(ui: ui).map(line) ?? "no list") cards=\(cards.filter { $0 == "shown" }.count)/\(cards.count)"
+    }
+
+    /// Scenarios (cra://debug?todayClearLook=<label>): the shown space's ↓ Clear as drawn (DividerRowView.debugClearLook).
+    static func debugTodayClearLook(ui: SidebarUIState, hover: Bool?) -> String {
+        guard let line = shownList(ui: ui)?.views[.divider] as? DividerRowView else { return "no line" }
+        return line.debugClearLook(hover: hover)
+    }
+
+    /// The shown space's list in the sidebar of `ui`'s window, not a Spaces card's.
+    private static func shownList(ui: SidebarUIState) -> SpaceListView? {
+        all.allObjects.first { $0.ui === ui && $0.window != nil && $0.showsNewTab && $0.store.showsSpace($0.spaceID, in: $0, window: ui.windowID) }
+    }
+
     /// Measure only in the window that initiated the pin, using its layout at completion time.
     static func tidyTitleLayout(for id: UUID, window windowID: UUID) -> TidyTitleLayout? {
         for list in all.allObjects where TidyTitles.usesSidebarLayout(windowID: list.ui.windowID,
@@ -332,6 +357,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         let shareInstead = ui.shareInsteadTabIDs
         let agents = ui.agentTabIDs
         let audible = ui.audibleTabIDs
+        let awake = ui.awakeTabIDs
+        let fadeUnloaded = store.settings.fadeUnloadedPinnedTabs
         let refreshing = LiveFolderManager.shared.refreshing
         let tidyEffects = TidyTitlesService.shared.effects
         let incognito = store.isIncognito(space: spaceID)
@@ -339,6 +366,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         // only for rows that get a view, outside this observation (#618).
         _ = favicons.images
         _ = store.settings
+        let cards = store.settings.folderCards
         let peekBadges = ui.peekBadges
         _ = LiveFolderPluginStore.shared.entries
         // The ⌘T bar's New Tab row takes the selection's fill while it is open.
@@ -363,15 +391,33 @@ final class SpaceListView: NSView, NSDraggingSource {
             return d
         }
 
+        // Arc keeps the open tab of a closed folder in sight, one level in (FolderPeek).
+        func addPeeked(_ tabs: [SidebarItem], under folder: UUID, depth: Int, pinned: Bool) {
+            for t in tabs {
+                let index = t.parentID.flatMap { store.item($0)?.children.firstIndex(of: t.id) } ?? 0
+                add(t, depth: depth, pinned: pinned, parent: t.parentID ?? folder, index: index, peeked: true)
+            }
+        }
+
         func add(_ item: SidebarItem, depth: Int, pinned: Bool, parent: UUID, index: Int, peeked: Bool = false) {
             var row = Row(key: .item(item.id), kind: .newTab, decor: decor(item.id), itemID: item.id, parent: parent, index: index, depth: depth)
             if item.isTabGroup {
-                // Arc lists a group's tabs under its header without an indent.
-                row.eager = .groupHeader(GroupHeaderRowModel(id: item.id, title: item.title ?? "Untitled"))
+                // Arc lists a group's tabs under its header without an indent and always open. On Open folders on cards
+                // they sit one level in, on the group's card, and the group opens and closes as a folder does (#1093).
+                let expanded = store.isExpanded(item.id)
+                let peeked = expanded ? [] : store.peekedTabs(in: item.id)
+                let tones = palette.folderColors(nil)
+                row.eager = .groupHeader(GroupHeaderRowModel(id: item.id, title: item.title ?? "Untitled", cards: cards, expanded: expanded,
+                                                             peeked: !peeked.isEmpty, tint: NSColor(tones.tint), fill: NSColor(tones.fill),
+                                                             back: NSColor(tones.back)))
                 row.kind = .groupHeader
+                row.expanded = expanded
                 out.append(row)
+                let inner = TabGroupCards.childDepth(tabGroup: true, depth: depth, cards: cards)
+                // Closed, which only cards allow, it keeps the open tab in sight as a closed folder does.
+                guard expanded else { return addPeeked(peeked, under: item.id, depth: inner, pinned: pinned) }
                 for (index, c) in SidebarChildOrder.listed(item.children, lookup: store.item) {
-                    add(c, depth: depth, pinned: pinned, parent: item.id, index: index)
+                    add(c, depth: inner, pinned: pinned, parent: item.id, index: index)
                 }
             } else if item.isFolder {
                 let expanded = store.isExpanded(item.id)
@@ -381,14 +427,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 row.folderPeeks = !peeked.isEmpty
                 row.folderTabCount = expanded ? 0 : store.tabs(under: item.id).count
                 out.append(row)
-                guard expanded else {
-                    // Arc keeps the open tab of a closed folder in sight, one level in (FolderPeek).
-                    for t in peeked {
-                        let index = t.parentID.flatMap { store.item($0)?.children.firstIndex(of: t.id) } ?? 0
-                        add(t, depth: depth + 1, pinned: pinned, parent: t.parentID ?? item.id, index: index, peeked: true)
-                    }
-                    return
-                }
+                guard expanded else { return addPeeked(peeked, under: item.id, depth: depth + 1, pinned: pinned) }
                 for (index, c) in SidebarChildOrder.listed(item.children, lookup: store.item) {
                     add(c, depth: depth + 1, pinned: pinned, parent: item.id, index: index)
                 }
@@ -430,7 +469,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     tabCount: row.folderTabCount,
                     liveBusy: refreshing.contains(item.id), liveWarning: item.liveFolder.flatMap(LiveFolderText.warning),
                     liveHelp: LiveFolderText.refreshHelp(item.liveFolder), liveIcon: item.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon },
-                    symbol: item.folderSymbol))
+                    symbol: item.folderSymbol, cards: cards))
             case .tab:
                 guard let tab = item.tab else { return nil }
                 let selected = row.selected, pinned = row.pinned
@@ -467,7 +506,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                     focusRing: focusID == item.id, developerMode: developerMode, peeked: row.peeked,
                     homeIcon: homeImg, homeFlipIcon: homeFlip,
                     peekIcon: peekBadges[item.id].flatMap { icon($0.iconKey).0 },
-                    tidyRename: tidyRename))
+                    tidyRename: tidyRename,
+                    fade: UnloadedTabFade.opacity(enabled: fadeUnloaded, pinned: pinned, awake: awake.contains(item.id), selected: selected)))
             case .split:
                 let children = store.children(of: item.id).filter(\.isTab)
                 let cells = children.map { c -> SplitRowModel.Cell in
@@ -736,9 +776,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         var y: CGFloat = 3
         let pinnedTop = y
         var afterLine = false
-        // An open folder's card needs room above its header and below its last row (SidebarFolderCards).
+        // An open folder's card needs room above its header and below its last row (SidebarFolderCards); an open Tidy
+        // Tabs group's too (#1093).
         cardPlan = folderCards ? SidebarFolderCards.plan(depths: rows.map { $0.itemID != nil || $0.kind == .liveStatus ? $0.depth : nil },
-                                                         open: rows.map { $0.kind == .folder && $0.expanded })
+                                                         open: rows.map { ($0.kind == .folder || $0.kind == .groupHeader) && $0.expanded })
                                : SidebarFolderCards.Plan()
         let carded = !cardPlan.cards.isEmpty
         for i in 0..<rows.count {
@@ -859,7 +900,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Dia 1.58.1's own colours for an open tab group (BoostBrowser_TabUI's asset catalog, measured on a running Dia
     /// on 30 Nov 2026): TabGroupNeutralBackgroundEmphasized, white 12 % over a dark space and black 7 % over a light
     /// one, edged with TabGroupSidebarStroke, white or black 10 %, 1 pt. No shadow: Dia's card lies flat.
-    private static func paintCard(_ layer: CALayer, dark: Bool) {
+    static func paintCard(_ layer: CALayer, dark: Bool) {
         layer.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)).cgColor
         layer.borderColor = (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.1).cgColor
         layer.borderWidth = 1
@@ -880,6 +921,34 @@ final class SpaceListView: NSView, NSDraggingSource {
             return "\(list.store.item(id)?.title ?? list.store.item(id)?.tab?.savedTitle ?? "?")+\(Int(r.frame.minX - CraMetrics.rowInset))"
         }
         return (cards.isEmpty ? "none" : cards.joined(separator: " | ")) + " rows: " + (insets.isEmpty ? "none" : insets.joined(separator: ", "))
+    }
+
+    /// cra://debug?groupRows=: each item row of the shown list as "<title> d<depth>", top to bottom, a Tidy Tabs header with
+    /// " glyph=open|closed|none", the folder glyph its row draws (#1093).
+    static func debugGroupRows(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let rows = list.rows.compactMap { r -> String? in
+            guard let id = r.itemID else { return nil }
+            let glyph = r.kind == .groupHeader ? " glyph=\((list.views[r.key] as? GroupHeaderRowView)?.debugGlyph ?? "?")" : ""
+            return "\(list.store.item(id)?.title ?? list.store.item(id)?.tab?.savedTitle ?? "?") d\(r.depth)" + glyph
+        }
+        return rows.isEmpty ? "none" : rows.joined(separator: ", ")
+    }
+
+    /// cra://debug?groupHeaders=: each folder and Tidy Tabs header with a view in the shown list, top to bottom, as drawn
+    /// (GroupChevronView.readout). Only rows near the screen have views (#618).
+    static func debugGroupHeaders(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let headers = list.rows.compactMap { r -> String? in
+            switch list.views[r.key] {
+            case let v as FolderRowView: return v.debugHeader
+            case let v as GroupHeaderRowView: return v.debugHeader
+            default: return nil
+            }
+        }
+        return headers.isEmpty ? "none" : headers.joined(separator: " ")
     }
 
     private func updateDropChrome() {
@@ -1042,6 +1111,19 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
+    /// Scenarios (cra://debug?developerRow=<label>, #1174): the shown list's first tab row in developer mode, its
+    /// lines and ring (TabRowView.debugTextReadout).
+    static func debugDeveloperRow(ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let w = l.window, w.isVisible, !l.isHiddenOrHasHiddenAncestor else { continue }
+            for r in l.rows {
+                guard case .item(let id) = r.key, let row = l.views[.item(id)] as? TabRowView, row.isDeveloperRow else { continue }
+                return row.debugTextReadout
+            }
+        }
+        return nil
+    }
+
     /// Scenarios (cra://debug?spaceHeader=<label>): "header=shown|hidden" for the shown list's space header.
     static func debugHeader(ui: SidebarUIState) -> String? {
         for l in all.allObjects where l.ui === ui {
@@ -1052,10 +1134,11 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// `cra://debug?rowAx=<id>&label=<l>`: what accessibility reads on the row (#1084 #1085); with `action`, that custom
-    /// action run first, as an assistive app runs it.
+    /// action run first, as an assistive app runs it, or with `Press` the row pressed, as VoiceOver presses a button.
     static func debugRowAccessibility(_ itemID: UUID, action: String?, ui: SidebarUIState) -> String? {
         for l in all.allObjects where l.ui === ui {
             guard let row = l.views[.item(itemID)] else { continue }
+            if action == "Press" { _ = row.accessibilityPerformPress() }
             if let action, let a = row.accessibilityCustomActions()?.first(where: { $0.name == action }) { _ = a.handler?() }
             let actions = (row.accessibilityCustomActions() ?? []).map(\.name).joined(separator: ",")
             return "role=\(row.accessibilityRole()?.rawValue ?? "-") selected=\(row.isAccessibilitySelected()) "
@@ -1122,10 +1205,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
     }
 
-    /// Tests without the pointer (cra://debug?folderPreview=<id>): the folder's preview as if hovered.
+    /// Tests without the pointer (cra://debug?folderPreview=<id>): the folder's or group's preview as if hovered.
     static func debugFolderPreview(_ folderID: UUID, ui: SidebarUIState) {
         for l in all.allObjects where l.ui === ui {
-            guard let row = l.views[.item(folderID)] as? FolderRowView else { continue }
+            guard let row = l.views[.item(folderID)] else { continue }
             FolderPreviewController.shared.debugOpen(folderID, row: row, list: l)
         }
     }
@@ -1713,8 +1796,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
         // An empty pinned list shows its own placeholder instead of a line.
         guard let y else { return drop }
-        // A group's tabs sit at its header's depth (Arc doesn't indent them).
-        let depth = items.first { $0.itemID == parent }.map { $0.depth + (store.item(parent)?.isTabGroup == true ? 0 : 1) } ?? 0
+        // A group's tabs sit at its header's depth (Arc doesn't indent them), one level in on Open folders on cards.
+        let depth = items.first { $0.itemID == parent }
+            .map { TabGroupCards.childDepth(tabGroup: store.item(parent)?.isTabGroup == true, depth: $0.depth, cards: folderCards) } ?? 0
         // Arc: the ring's outer edge 2 pt before the favicon, the line's end 3 pt inside the row.
         drop.line = .init(y: y, minX: todayFrame.minX + CraMetrics.rowLeading - SidebarListMetrics.dropLead + CGFloat(depth) * CraMetrics.indent,
                           maxX: todayFrame.maxX - SidebarListMetrics.dropTrail)

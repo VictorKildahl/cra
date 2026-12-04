@@ -261,3 +261,24 @@ struct SidebarBackdropTests {
         #expect(SidebarGlass.backdrop(dark: true, fullscreen: false, reduceTransparency: false, tintAvailable: true).source == .blur)
     }
 }
+
+/// The floating sidebar follows the theme editor's Light and Dark as the docked one does (GitHub #1144).
+struct FloatingSidebarMaterialTests {
+    /// The report: with the sidebar hidden and out over the page, the editor's sun and moon changed nothing in it.
+    /// A dark colour on Light goes over the light material, a light colour on Dark over the dark one.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1144"))
+    func lightAndDarkPickTheFloatingPanelsMaterial() {
+        #expect(!SidebarBackdrop.floatingMaterialDark(paletteDark: true, overMaterial: true, lightMaterial: true))
+        #expect(SidebarBackdrop.floatingMaterialDark(paletteDark: false, overMaterial: true, lightMaterial: false))
+        #expect(SidebarBackdrop.floatingMaterialDark(paletteDark: true, overMaterial: true, lightMaterial: false))
+        #expect(!SidebarBackdrop.floatingMaterialDark(paletteDark: false, overMaterial: true, lightMaterial: true))
+    }
+
+    /// An opaque or vibrant theme (a preset, an Arc import) keeps the material its own darkness picks.
+    @Test func otherThemesKeepTheirOwnDarkness() {
+        for lightMaterial in [false, true] {
+            #expect(SidebarBackdrop.floatingMaterialDark(paletteDark: true, overMaterial: false, lightMaterial: lightMaterial))
+            #expect(!SidebarBackdrop.floatingMaterialDark(paletteDark: false, overMaterial: false, lightMaterial: lightMaterial))
+        }
+    }
+}

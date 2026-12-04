@@ -1,0 +1,49 @@
+# promise: #1172
+# Arc's download indicator over the Library button (GitHub #1172). While a download runs, Arc's progress badge stands
+# where the file lands later: Cra drew the file's white document there, under a grey ring. A click on it opens
+# Library ▸ Downloads, not the page last shown: Cra's file opened a Finder window. There the running download shows its
+# speed on hover, with the same ring in its picture's place. ${TRICKLE} keeps a download running; once a download
+# finishes, its file shows on the bin.
+home
+budget rss=600 stalls50=5
+cra://open?url=${PAGE}
+wait 2
+# Media is the page last shown, so Downloads has to come from the bin.
+cra://action/viewMedia
+wait 2
+cra://debug?libraryShown=media
+expect-log library shown media: media
+cra://action/openLibrary
+wait 2
+cra://debug?libraryShown=before
+expect-log library shown before: closed
+cra://open?url=${TRICKLE}/trickle.bin
+wait 4
+cra://debug?downloadState=running
+expect-log download state running: running=true .* bin=shown \(file\), its edge hits the bin, draws badge 20pt
+cra://debug?libraryButtonClick=bin
+expect-log library button click bin: clicked
+wait 1
+cra://debug?libraryShown=bin
+expect-log library shown bin: downloads
+cra://debug?libraryMore=running
+expect-log library more running: more=1 .* tip=[0-9.]+ (bytes|KB|MB)/s icon=ring 24pt$
+cra://debug?download=cancel
+wait 2
+cra://action/openLibrary
+wait 1
+cra://debug?libraryShown=closed
+expect-log library shown closed: closed
+# A finished download: its file on the bin, the badge gone.
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+expect-log Download finished
+wait 2
+cra://debug?downloadState=finished
+expect-log download state finished: running=false .* bin=shown \(file\), its edge hits the bin, draws thumbnail
+cra://debug?libraryButtonClick=bin
+wait 1
+cra://debug?libraryShown=file
+expect-log library shown file: downloads

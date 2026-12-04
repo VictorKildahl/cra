@@ -62,4 +62,32 @@ struct SidebarGlassTests {
         #expect(!s.translucentSidebar)
         #expect(UsageStats.reportedSettings.contains("translucentSidebar"))
     }
+
+    /// GitHub #1144: under the glass the theme editor's sun and moon changed nothing, because the glass and its text
+    /// took light or dark from the space's colour. Now the space's Light or Dark picks the glass, Auto as macOS
+    /// shows and View ▸ Appearance over both, the way Arc's appearance picks its material, and the text follows it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1144")) func theSpacesLightOrDarkPicksTheGlass() {
+        func picked(_ hex: String, _ appearance: String) -> SpaceTheme {
+            var t = SpaceTheme(colors: [hex], intensity: 0.5, noise: 0, appearance: appearance, solid: true)
+            t.key = [hex]
+            return t
+        }
+        // Birol's case: a white pad on the moon is dark glass with light text, and a black pad on the sun pale glass.
+        for systemDark in [false, true] {
+            #expect(SidebarGlass.isDark(picked("#FFFFFF", "dark"), systemDark: systemDark))
+            #expect(!SidebarGlass.isDark(picked("#000000", "light"), systemDark: systemDark))
+        }
+        // Auto follows macOS whatever the colour, light or dark.
+        for hex in ["#F4F1EA", "#181818"] {
+            let auto = SpaceTheme(colors: [hex], intensity: 0.5, noise: 0, appearance: "auto")
+            #expect(SidebarGlass.isDark(auto, systemDark: true))
+            #expect(!SidebarGlass.isDark(auto, systemDark: false))
+        }
+        // View ▸ Appearance set to Light or Dark is that choice for every space (#700).
+        #expect(!SidebarGlass.isDark(picked("#FFFFFF", "dark"), systemDark: true, forcedDark: false))
+        #expect(SidebarGlass.isDark(picked("#000000", "light"), systemDark: false, forcedDark: true))
+        // A preset keeps its own side: Phantom is dark glass and Parchment pale, as sidebar-glass.scenario pins.
+        #expect(SidebarGlass.isDark(SpaceTheme(colors: ["#181818"], intensity: 0.9, noise: 0, appearance: "dark"), systemDark: false))
+        #expect(!SidebarGlass.isDark(SpaceTheme(colors: ["#F4F1EA"], intensity: 0.6, noise: 0, appearance: "light"), systemDark: true))
+    }
 }

@@ -1,0 +1,36 @@
+# Arc 1.176 shows ↓ Clear on the line above Today while the pointer is anywhere over the sidebar, and hides it once the
+# pointer has left (a screen recording, 30 Nov 2026). Cra showed it only with the pointer on the 18 pt line itself, so
+# the pointer over the space's name or a tab never brought it out. On Library ▸ Spaces Arc shows it on every card whose
+# Today has tabs, wherever the pointer is (a capture, 1 Dec 2026): a Library page keeps the cards' rows unhovered, so a
+# card's line never showed it, and then only while the pointer was over the Library.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=today-clear-one
+expect-log loaded 127\.0\.0\.1
+cra://open?url=${PAGE}?n=today-clear-two
+wait 1
+cra://debug?sidebarHover=0
+cra://debug?todayClear=away
+expect-log today clear away: sidebar=hidden
+cra://debug?sidebarHover=1
+cra://debug?todayClear=in
+expect-log today clear in: sidebar=shown
+# Arc's "↓ Clear": an arrow before the word, Arc's grey until the pointer is on it, and Clear Today's keys in its tip.
+cra://debug?todayClearLook=rest&hover=0
+expect-log today clear look rest: arrow=1 ink=rest tip=Clear Today tabs keys=⇧⌘K arrowInk=rest$
+cra://debug?todayClearLook=on&hover=1
+expect-log today clear look on: arrow=1 ink=primary tip=Clear Today tabs keys=⇧⌘K arrowInk=primary$
+cra://debug?sidebarHover=0
+cra://debug?todayClear=left
+expect-log today clear left: sidebar=hidden
+
+cra://action/manageSpaces
+wait 1
+cra://debug?todayClear=cards-away
+expect-log today clear cards-away: .* cards=1/1$
+cra://debug?sidebarHover=1
+cra://debug?todayClear=cards-in
+expect-log today clear cards-in: .* cards=1/1$
+cra://debug?sidebarHover=0
+cra://debug?todayClear=cards-left
+expect-log today clear cards-left: .* cards=1/1$

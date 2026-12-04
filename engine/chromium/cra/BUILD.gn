@@ -26,6 +26,8 @@ source_set("core") {
     "profile_prefs.mm",
     "spike_checks.h",
     "spike_checks.mm",
+    "web_apps.h",
+    "web_apps.mm",
   ]
   frameworks = [ "Cocoa.framework" ]
   deps = [
@@ -51,6 +53,7 @@ source_set("core") {
     "//chrome/browser/printing:printing",
     "//chrome/browser/devtools:devtools_toggle_action",
     "//chrome/browser/devtools:devtools",
+    "//components/custom_handlers",
     "//components/find_in_page:find_in_page",
     "//components/infobars/content",
     "//components/infobars/core",
@@ -84,5 +87,11 @@ source_set("core") {
     "//components/keyed_service/core",
     "//components/query_parser",
     "//components/url_formatter",
+    "//chrome/browser/web_applications",
+    "//chrome/browser/web_applications/mojom:mojom_web_apps_enum",
+    "//components/webapps/browser",
+    "//components/webapps/common",
+    "//skia",
+    "//ui/gfx/codec",
   ]
 }

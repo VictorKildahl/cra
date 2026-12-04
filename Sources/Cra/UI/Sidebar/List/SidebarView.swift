@@ -48,20 +48,27 @@ final class SidebarView: NSView {
                                        userInfo: ["sidebarHover": true]))
     }
     override func mouseEntered(with event: NSEvent) {
-        if event.trackingArea?.userInfo?["sidebarHover"] != nil { topBar.sidebarHovered = true } else { super.mouseEntered(with: event) }
+        if event.trackingArea?.userInfo?["sidebarHover"] != nil { setPointerInSidebar(true) } else { super.mouseEntered(with: event) }
     }
     override func mouseExited(with event: NSEvent) {
-        if event.trackingArea?.userInfo?["sidebarHover"] != nil { topBar.sidebarHovered = false } else { super.mouseExited(with: event) }
+        if event.trackingArea?.userInfo?["sidebarHover"] != nil { setPointerInSidebar(false) } else { super.mouseExited(with: event) }
+    }
+    /// The line above Today shows ↓ Clear on the same hover, in every list of this window but a Spaces card's (Arc).
+    private func setPointerInSidebar(_ on: Bool) {
+        topBar.sidebarHovered = on
+        ui.pointerInSidebar = on
+        SpaceListView.sidebarHoverChanged(for: ui)
     }
     /// For scenarios: the pointer over the sidebar, away from the URL field (#942); what the field shows then.
     func debugSidebarHover(_ on: Bool) -> [ToolbarComposition.Item]? {
-        topBar.sidebarHovered = on
+        setPointerInSidebar(on)
         layoutSubtreeIfNeeded()
         return topBar.debugShownItems
     }
     func debugURLFieldPress(_ item: ToolbarComposition.Item) -> Bool { topBar.debugURLFieldPress(item) }
     func debugURLFieldClick() -> String { topBar.debugURLFieldClick() }
     var debugURLFieldState: String { topBar.debugURLFieldState }
+    var debugURLFieldShows: String { topBar.debugURLFieldShows }
     /// The URL field edited in place puts the address back (#344).
     func endAddressEditing() { topBar.endAddressEditing() }
     /// The URL field is being edited in place (#344).
@@ -91,6 +98,8 @@ final class SidebarView: NSView {
     private var libraryHost: LibraryView?
     /// Scenarios (#649): the Library's first download row hovered, its ••• and menu.
     var debugLibraryDownloadMore: String { libraryHost?.debugDownloadMore() ?? "no library" }
+    /// cra://debug?libraryRestore=<text>: see LibraryListView.debugRestore.
+    func debugLibraryRestore(_ text: String) -> String { libraryHost?.debugRestore(text) ?? "no library" }
     /// cra://debug?libraryRail=<page>: see LibraryRailView.debug.
     func debugLibraryRail(page: LibraryPage, hover: Bool?, press: Bool?, done: @escaping (String) -> Void) {
         guard let libraryHost else { return done("no library") }
@@ -677,6 +686,8 @@ final class SidebarTopBarView: NSView {
     func endAddressEditing() { pill.endEditing(commit: false) }
     var isEditingAddress: Bool { !pill.isHidden && pill.isEditing }
     var debugURLFieldState: String { pill.isHidden ? "hidden" : pill.editingText.map { "editing \($0)" } ?? "not editing" }
+    /// Scenarios (#1148): what the field reads.
+    var debugURLFieldShows: String { pill.isHidden ? "hidden" : pill.shownText }
 
     /// Scenarios (#648): the address row as it stands, "url=<the field's address> back=1 forward=0".
     var debugAddressRow: String {
@@ -826,7 +837,7 @@ final class SidebarTopBarView: NSView {
         if !compact { pill.endEditing(commit: false) }
         if compact, let peek {
             // The Peek's page, with Copy Link only: the pins and the Site Control Center are the tab's (PeekAddress).
-            let host = URL(string: peek.url)?.host ?? ""
+            let host = IDNDisplay.host(URL(string: peek.url)?.host ?? "")
             let text = peek.url.isEmpty ? "Search or Enter URL…"
                 : host.isEmpty ? SuggestionEngine.humanURL(peek.url) : host.replacingOccurrences(of: "www.", with: "")
             pill.show(text: text, url: peek.url, hasTab: !peek.url.isEmpty, colors: colors, active: active, pinned: [], tabID: peek.id,
@@ -834,7 +845,8 @@ final class SidebarTopBarView: NSView {
             pill.onTranslate = {}
         } else if compact {
             let url = tab?.tab?.url ?? ""
-            let host = URL(string: url)?.host ?? ""
+            // The host as people read it: Cyrillic, not Punycode (IDNDisplay, #1148).
+            let host = IDNDisplay.host(URL(string: url)?.host ?? "")
             let text = tab == nil ? "Search or Enter URL…" : (host.isEmpty ? SuggestionEngine.humanURL(url) : host.replacingOccurrences(of: "www.", with: ""))
             let ext = ExtensionStore.shared
             let profile = tab.map { store.profileDirectoryName(item: $0.id) }
@@ -1060,6 +1072,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private var url = ""
     /// The address the field stands for (its tip), for scenarios.
     var shownURL: String { url }
+    /// What the field reads, for scenarios (#1148).
+    var shownText: String { label.stringValue }
     private var tabID: UUID?
     /// Settings ▸ Tabs "Edit the address in place" (#344): a click edits in place.
     private var editInPlace = false
@@ -1286,7 +1300,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// developer bar's address does (ToolbarURLButton.beginEditing). The buttons step aside.
     func beginEditing() {
         guard field == nil, let window else { return }
-        let f = NSTextField(string: url)
+        // Edited as read: a Cyrillic host in Cyrillic (#1148). Chromium encodes it again when it goes.
+        let f = NSTextField(string: IDNDisplay.url(url))
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
@@ -2063,7 +2078,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
 /// Arc's Library button (LibraryGlyphView: a box with a star, a dot and a triangle that move while the
 /// pointer is on it, #608) and, over it, the latest download's "bin" (DownloadsUI.DownloadToLibrary):
 /// the file's thumbnail, 32 pt with 8 pt corners, up and to the right of the glyph. It drops in from 6 pt above, overshoots 12 pt
-/// below and settles (Arc 1.170 at 60 fps), and is faint while the window is in the background.
+/// below and settles (Arc 1.170 at 60 fps), and is faint while the window is in the background. While its download runs,
+/// Arc's progress badge stands there instead of the file (#1172), and a click anywhere opens Library ▸ Downloads.
 final class LibraryButtonView: NSView {
     private let ui: SidebarUIState
     private let actions: SidebarActions
@@ -2072,11 +2088,11 @@ final class LibraryButtonView: NSView {
     private let bin = NSView()
     private let binImage = CALayer()
     private let binTip: ArcTooltipAnchorView
-    /// The ring on the bin's corner while downloads run (#272).
+    /// Arc's ring in the bin's place while downloads run (#272, #1172).
     private let badge = DownloadProgressBadgeView()
     private var shownDownload: UInt32?
     private var hovering = false { didSet { if hovering != oldValue { glyph.setHovered(hovering); refresh() } } }
-    var colors = SidebarColors() { didSet { if colors != oldValue { glyph.dark = colors.isDark; badge.colors = colors; refresh() } } }
+    var colors = SidebarColors() { didSet { if colors != oldValue { glyph.dark = colors.isDark; refresh() } } }
     static let binOffset = CGSize(width: 9, height: -12)
     /// The download bin's frame, for Tidy Downloads' card to point at.
     var binFrame: NSRect { bin.frame }
@@ -2123,6 +2139,7 @@ final class LibraryButtonView: NSView {
             guard let self else { return }
             let finished = p.bin.map { id in !DownloadHistory.shared.live.contains { $0.id == id } } ?? false
             self.badge.show(progress: p.bin == nil ? nil : p.running, finished: finished)
+            self.showFile(DownloadBin.showsFile(running: p.bin != nil && p.running != nil))
         }
     }
 
@@ -2162,6 +2179,17 @@ final class LibraryButtonView: NSView {
         bin.layer?.add(fade, forKey: "fade")
     }
 
+    /// The file on the bin, hidden behind the badge until its download stops (#1172); it fades in as the ring completes.
+    private func showFile(_ on: Bool) {
+        let opacity: Float = on ? 1 : 0
+        guard binImage.opacity != opacity else { return }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(on && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.2 : 0)
+        CATransaction.setDisableActions(!on)
+        binImage.opacity = opacity
+        CATransaction.commit()
+    }
+
     private func refresh() {
         glyph.layer?.backgroundColor = (hovering ? colors.hoverFill : .clear).cgColor
     }
@@ -2174,12 +2202,12 @@ final class LibraryButtonView: NSView {
         bin.frame = NSRect(x: c.x - 16, y: c.y - 16, width: 32, height: 32)
         binImage.frame = bin.bounds
         binTip.frame = bin.bounds
-        // Over the bin's bottom right corner, 4 pt out (the bin isn't flipped).
+        // In the bin's place, centred where the file lands.
         let b = DownloadProgressBadgeView.size
-        badge.frame = NSRect(x: bin.bounds.maxX - b + 4, y: -4, width: b, height: b)
+        badge.frame = NSRect(x: bin.bounds.midX - b / 2, y: bin.bounds.midY - b / 2, width: b, height: b)
     }
 
-    /// The bin reveals its file when clicked. Until the download has one, the part hanging over the
+    /// The bin takes clicks once its download has a file. Until then, the part hanging over the
     /// sidebar's next button leaves that button its clicks (#491).
     private var binHasFile: Bool { !bin.isHidden && ui.recentDownload?.path.isEmpty == false }
 
@@ -2207,7 +2235,10 @@ final class LibraryButtonView: NSView {
         let edge = convert(NSPoint(x: bin.frame.maxX - 2, y: bin.frame.midY), to: nil)
         let hit = root.hitTest(root.superview?.convert(edge, from: nil) ?? edge)
         let file = binHasFile ? "file" : "no file"
+        // What it draws (#1172): the file, or Arc's badge in its place while the download runs.
+        let drawn = binImage.opacity > 0 ? "thumbnail" : "badge"
         return "shown (\(file)), its edge hits \(hit === self ? "the bin" : hit.map { String(describing: type(of: $0)) } ?? "nothing")"
+            + ", draws \(drawn) \(Int(badge.frame.width))pt"
     }
 
     override func updateTrackingAreas() {
@@ -2218,13 +2249,23 @@ final class LibraryButtonView: NSView {
     override func mouseEntered(with event: NSEvent) { hovering = true; ui.libraryHovered = true; ui.downloadsHoverChanged() }
     override func mouseExited(with event: NSEvent) { hovering = false; ui.libraryHovered = false; ui.downloadsHoverChanged() }
     override func mouseDown(with event: NSEvent) {}
+    /// Anywhere on it, the bin too: the Library, on Downloads while the bin is up. Cra's bin opened a Finder
+    /// window, which Arc's never does (#1172).
     override func mouseUp(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        if binHasFile, bin.frame.contains(p), let path = ui.recentDownload?.path {
-            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-        } else if bounds.contains(p) {
-            actions.toggleLibrary()
-        }
+        if bounds.contains(p) || (binHasFile && bin.frame.contains(p)) { actions.toggleLibrary() }
+    }
+
+    /// cra://debug?libraryButtonClick=bin|glyph (#1172): a mouse up on the bin's centre or the glyph's, through mouseUp.
+    func debugClick(onBin: Bool) -> Bool {
+        guard let window else { return false }
+        let p = onBin ? NSPoint(x: bin.frame.midX, y: bin.frame.midY) : NSPoint(x: bounds.midX, y: bounds.midY)
+        guard !onBin || !bin.isHidden,
+              let up = NSEvent.mouseEvent(with: .leftMouseUp, location: convert(p, to: nil), modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                          context: nil, eventNumber: 0, clickCount: 1, pressure: 0) else { return false }
+        mouseUp(with: up)
+        return true
     }
 }
 

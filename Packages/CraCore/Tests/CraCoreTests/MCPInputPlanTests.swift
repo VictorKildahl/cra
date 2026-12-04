@@ -98,5 +98,18 @@ struct MCPInputPlanTests {
         #expect(MCPProtocol.validate(name: "page_press", arguments: ["tabId": "id", "key": "k", "modifiers": "Meta"]))
         #expect(MCPProtocol.responseTimeout(Data()) == 20)
         #expect(MCPProtocol.responseTimeout(Data(#"{"method":"ping"}"#.utf8)) == 20)
+
+        func screenshotTimeout(_ arguments: [String: Any]) throws -> Double {
+            let data = try JSONSerialization.data(withJSONObject: ["method": "tools/call", "params": ["name": "page_screenshot", "arguments": arguments]])
+            return MCPProtocol.responseTimeout(data)
+        }
+        #expect(try screenshotTimeout(["tabId": "id"]) == 20)
+        #expect(try screenshotTimeout(["tabId": "id", "fullPage": false, "format": "jpeg"]) == 20)
+        #expect(try screenshotTimeout(["tabId": "id", "fullPage": 1]) == 20)
+        #expect(try screenshotTimeout(["tabId": "id", "format": "png"]) == 120)
+        #expect(try screenshotTimeout(["tabId": "id", "ref": "e-1"]) == 120)
+        #expect(try screenshotTimeout(["tabId": "id", "selector": "#hero"]) == 120)
+        #expect(try screenshotTimeout(["tabId": "id", "selector": "#hero", "format": "png"]) == 120)
+        #expect(try screenshotTimeout(["tabId": "id", "fullPage": true]) == 120)
     }
 }

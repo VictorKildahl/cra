@@ -124,6 +124,7 @@ the save panel.
 
     scripts/test.sh                  # everything below except the smoke test, in seconds
     scripts/test.sh core             # only Packages/CraCore
+    scripts/test-scenario-files.sh   # snapshot and crash-report filenames with spaces and newlines
     scripts/test-folder-glyph.sh      # folder emblems: layer projection, colors and Retina resolution
     Tests/smoke-launch.sh            # launches build/Cra.app three times, about 30 s
     scripts/scenario.sh all          # user journeys in build/Cra.app, about 6 minutes
@@ -177,7 +178,12 @@ time, on one core.
   cleanup. `scripts/test-tidy-titles-model.sh` checks Arc's answer schema; `--real` also asks the
   Mac's own model (needs Apple Intelligence) for 18 sample titles and prints the names a 230 pt row
   would pick.
+- `scripts/test-tidy-group-names.sh`: Max ▸ Tidy Group Names' service on the real `SidebarStore` with a
+  scripted model and a manual clock: a ⌘-click link group is named once two tabs have titles and stays a
+  link group, a rename while the model thinks wins, a name Max gave stays, and an unusable answer waits
+  for new tabs.
 - `scripts/test-filter-group-card.sh`: opens and closes a filter group using its accessibility button and checks the visible rows and selected count. The harness accepts the standard coverage flags.
+- `scripts/test-mcp-agent-row.sh`: hosts `AnsweredAgentRow` in AppKit and checks **Forget**, **Copy Path**, **Show in Finder**, and legacy `team:` fallback without a path. Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
 - `scripts/test-dns-provider-menu.sh`: hosts the DNS over HTTPS popup in AppKit and checks
   the selection binding, provider endpoint tooltips and managed (disabled) state. Runs from
   `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP` for coverage.
@@ -223,6 +229,9 @@ time, on one core.
 - `scripts/test-emoji-label.sh`: a space's emoji label in the dock and the space header, drawn
   clipped to its frame and with the cell's text cut at the baseline, as macOS 27 draws it: `EmojiLabel`
   shows the emoji's whole picture, in the same place (#399).
+- `scripts/test-shiny-toast.sh`: the toast's own layers in a window that is never ordered in: cut by a
+  narrow window, its text (and the words after a key cap) ends in "…" before Stop Loading and the ✕;
+  whole again in a wide one, its text has its full width and is drawn as before.
 - `scripts/test-pip-corners.sh`: the Picture in Picture hover controls in a transparent window like the
   overlay, read back through the window server: shown, the dark layer stays inside the window's 6 pt
   corners at every size class (#463).
@@ -278,17 +287,19 @@ behave. Check those by hand, and say how in the PR.
 Scenario hooks for a command file (`cra://debug?…`): `checkStore=1` logs a fault per broken
 sidebar link, `pageJS=<js>` runs script in the focused page, `installExtension=<folder>` and
 `removeExtension=<id>`, `extensionAction=<id>`, `sidePanelJS=<js>` (the value in the extension side panel's
-page, to cra.log), `fullscreen=1|0`, `appActive=1|0` (the sidebar drawn as if
+page, to cra.log), `sidePanelHeaderAboveOn=1|0` (Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name
+above its page" switched), `sidePanelLook=<label>` (the panel's look and parts in the content area from its top left:
+`side panel look <label>: setting=… look=… panel=… header=… card=… page=… round=… gap=…`), `fullscreen=1|0`, `appActive=1|0` (the sidebar drawn as if
 Cra were in front or behind, e.g. the download bin's dimming), `windowSize=1280x800`,
 `snapshot=<ViewClass[,n]>&out=<png>`, `sleepTabs=<seconds>` (the 10 tabs used last too), `memoryPressure=warning|critical` (one
 memory-pressure sweep at that level, if Settings ▸ Tabs has it on), `sleep=1` (what the Mac going to
 sleep does: notes Chromium's audio service), `wake=1` (what waking the Mac does: the now-playing cards
-re-read their tabs' sound, a tab-sleeping pass runs and cra.log says whether the audio service lived), `stall=<ms>` (blocks the main
+re-read their tabs' sound, a tab-sleeping pass runs and cra.log says whether the audio service lived), `todayClear=<label>` (`today clear <label>: sidebar=shown|hidden|no line cards=<shown>/<lines>`, whether the line above Today shows ↓ Clear in the shown space and on the Library ▸ Spaces cards; `sidebarHover=1|0` moves the pointer in and out), `todayClearLook=<label>[&hover=1|0]` (`today clear look <label>: arrow=0|1 ink=rest|primary tip=<text> keys=<keys> arrowInk=rest|primary`, the shown space's ↓ Clear as drawn, the pointer put on it or off it first; `rest` is Arc's grey at rest), `stall=<ms>` (blocks the main
 thread), `perfReport=<path>` (the recorder's perf.json now), `systemAppearance=light|dark|system`
 (the appearance Auto space themes follow, without changing the Mac's), `themeEditor=1` (Edit
 Theme Color… for the focused space), `themeEditorShown=<label>` (whether it is open, and for which space: `theme editor shown <label>: yes <space title>|no`), `glyphs=<View[,n]>&click=1` (the first sidebar glyph button in that view clicked at its middle through the event queue, as `clickAt` clicks, so mouse-down monitors see it: a Spaces page card's brush), `toolbar=out|in|sample|focus|blur|at:<x>,<y>|<label>` (the floating toolbar of Settings ▸ Tabs ▸ "Hide the toolbar until you need it": put it out or in, look at the pointer once, put the keyboard focus on its first button as Tab does with Full Keyboard Access or take it away, or say what a pointer at that point from the window's top left is to it, then log `toolbar <command>: floats=… out=… inset=… page=… hangs=… focus=…`; `littleToolbar=` takes the same for a Little Window's or Peek's bar, and `away` for one pointer sample off its bar), `findBar=<label>` (whether the find bar shows and how far its panel is from the focused page's top and trailing edges: `findBar <label>: visible=… top=… trailing=… size=…`), `littleFind=<label>` (the newest Little Window's or Peek's own find bar, #577: `little find <label>: visible=… top=… trailing=… child=… focused=… count=… active=… query=…`; `littleFindQuery=<text>` types into it, `key=…&target=littleFind` sends it a key), `littleRow=<text in an address>&typed=<text>` (the newest Little Window's ⌘L bar types `typed`, logs the row for that page, `little row <text>: kind=history|tab|archived trailing=…`, and picks it, #599), `littleKey=<n>` (the nth Little Window, oldest first, picked as Mission Control or App Exposé picks one: brought forward, made key, its page focused, #581), `littleOrder=<label>` (Cra's browser and Little Windows front to back as the window server has them: `little order <label>: little1 little0 main0`), `littleActivation=<label>` (whether the newest Little Window is a non-activating panel, its style and AppKit's own flag, and the kind of Space it is on: `little activation <label>: nonactivating=0 prevents=0 space=desktop`, #581), `appActivated=1` (AppKit's didBecomeActive, as when Cra comes forward; a background copy is refused the real thing), `sidebarShown=<label>` (whether the window shows its sidebar,
 and the View menu's Hide/Show Sidebar row: its title and the key it answers to, an App Shortcut's
-when one names it), `sidebarDensity=arc|compact` (0.1.60's "Compact tabs" switch: Tab height at Arc's 40 or 32, Discussions #637), `tabHeight=<pt>` and `tabTextSize=<pt>` (Settings ▸ Tabs ▸ Tab height / Text size moved there), `showSpaceHeader=on|off` (Settings ▸ Tabs ▸ "Space header" switched), `spaceHeader=<label>` (`space header <label>: header=shown|hidden icons=<n>`, the shown list's header and the dock's space icons), `narrowSidebarOn=1|0` (Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" switched, Discussions #988), `favoritesGrid=<label>` (the shown favorites as drawn: `favorites grid <label>: tiles=<n> perRow=<k> tile=<w>x<h>`), `spaceDock=<label>` (the window's space dock: `space dock <label>: <mark>@<width> … buttons=<library><plus>`), `libraryClickBesideOn=1|0` (Settings ▸ Tabs ▸ "Click beside the Library closes it" switched), `libraryClickBeside=<label>` (the switch, the Library's page and where the window's keys go: `library click beside <label>: on|off library=<page>|closed keys=page|<class>`), `folderCardsOn=1|0` (Settings ▸ Tabs ▸ "Open folders on cards" switched, #971), `folderCards=<label>` (the cards behind open folders in the shown list: `folder cards <label>: <folder> L<level> x,y wxh | … rows: <row>+<inset>, …`), `sidebarRowMetrics=<label>` (two tabs one under the other in the shown list and its first favorite tile as drawn: `sidebar rows <label>: row=… pitch=… corner=… tile=<w>x<h> text=<title pt>`), `relaunch=1`, `quit=1`, and `nowPlaying=state|toggle|next|previous|pip|dismiss` (the sidebar player's
+when one names it), `sidebarDensity=arc|compact` (0.1.60's "Compact tabs" switch: Tab height at Arc's 40 or 32, Discussions #637), `tabHeight=<pt>` and `tabTextSize=<pt>` (Settings ▸ Tabs ▸ Tab height / Text size moved there), `showSpaceHeader=on|off` (Settings ▸ Tabs ▸ "Space header" switched), `spaceHeader=<label>` (`space header <label>: header=shown|hidden icons=<n>`, the shown list's header and the dock's space icons), `spaceHeaderLook=<label>` (the shown space's header as drawn: `space header look <label>: name=<x> box=0|1 chevron=0|1 fill=0|1 more=0|1 field=0|1`; `hover=SpaceHeaderView` puts the pointer on it), `spacesCard=<label>` (Library ▸ Spaces' first card: `spaces card <label>: field=0|1 dash=0|1`, its name field and its icon box's dashed square; `&hover=icon` puts the pointer on the icon box first, `&click=name|icon` clicks there through the event queue instead), `narrowSidebarOn=1|0` (Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" switched, Discussions #988), `favoritesGrid=<label>` (the shown favorites as drawn: `favorites grid <label>: tiles=<n> perRow=<k> tile=<w>x<h>`), `spaceDock=<label>` (the window's space dock: `space dock <label>: <mark>@<width> … buttons=<library><plus>`), `libraryClickBesideOn=1|0` (Settings ▸ Tabs ▸ "Click beside the Library closes it" switched), `libraryClickBeside=<label>` (the switch, the Library's page and where the window's keys go: `library click beside <label>: on|off library=<page>|closed keys=page|<class>`), `folderCardsOn=1|0` (Settings ▸ Tabs ▸ "Open folders on cards" switched, #971), `folderCards=<label>` (the cards behind open folders in the shown list: `folder cards <label>: <folder> L<level> x,y wxh | … rows: <row>+<inset>, …`), `groupRows=<label>` (the shown list's item rows and their depth, a Tidy Tabs header with the folder glyph it draws, #1093: `group rows <label>: <row> d<depth>, … <group> d<depth> glyph=open|closed|none, …`), `groupHeaders=<label>` (each folder and Tidy Tabs header with a view in the shown list as drawn, Arc's or Dia's on Open folders on cards, Arc's peek dots in its glyph, and its count, Dia's box and its buttons read with the pointer put on it: `group headers <label>: <title>[<arc|dia> icon=<0|1|1+dots> <weight> <pt> h<row height> chevron=<none|open+<gap>|closed+<gap>> count=<0|1> hover=<none|box,symbols>] …`), `sidebarRowMetrics=<label>` (two tabs one under the other in the shown list and its first favorite tile as drawn: `sidebar rows <label>: row=… pitch=… corner=… tile=<w>x<h> text=<title pt>`), `relaunch=1`, `quit=1`, and `nowPlaying=state|toggle|next|previous|pip|dismiss` (the sidebar player's
 newest card, then a `Cra nowPlaying[<label>] <host> playing=… prev=… next=… video=… pip=…` line per card
 on stdout; `&label=` tells checks apart).
 
@@ -343,7 +354,8 @@ Unset, or naming no connected display, windows open as usual.
 
 Tidy Tabs needs Apple Intelligence. `CRA_TIDY_FAKE_MODEL=1` stands in a model that groups by
 site (after a 1.6 s pause), so a test instance on any Mac shows the button, the squiggle and the
-groups, Tidy Tab Titles names a pinned tab after its title's first part and Tidy Downloads tidies a
+groups, Tidy Tab Titles names a pinned tab after its title's first part, Tidy Group Names names a link group after its
+first tab's, and Tidy Downloads tidies a
 download's file name by hand; `CRA_TIDY_FAKE_MODEL=off` (or `preparing`, `ineligible`, `not-offered`) shows Settings ▸ Max as a Mac
 without Apple Intelligence would. `cra://debug?tidy=1` runs Tidy on the window's space without
 hovering the divider, `cra://debug?undoTidy=1` is ⌘Z's undo and `cra://debug?settingsPane=max`
@@ -376,6 +388,10 @@ and `extension install <name> answered true|false` once `cra://debug?answerDialo
 `add=on|off` (off for the first half second), its frame and `onScreen=`, or `none`.
 `cra://debug?browserWindows=<label>` logs each browser window's kind (normal, blank, incognito),
 space, tabs, open tab and frame; cra.log gets the kinds and counts only.
+`cra://debug?key=%1B,53,0&target=sheet` sends Escape to the sheet over the window in use, and
+`cra://debug?windowClose=<label>` closes that window at once (`NSWindow.close()`, no `windowShouldClose:`) after it
+logs `window close <label>: sheet=1|0`; scenario `extension-install-engine-prompt-escape-close` answers the sheet with
+both.
 
 `cra://debug?menuAt=315,24` opens the menu a click at that window point would open (the
 developer-mode ⌄ here), and `&button=right` the context menu, a tab row's for instance.

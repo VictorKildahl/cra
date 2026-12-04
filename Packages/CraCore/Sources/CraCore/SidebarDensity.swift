@@ -23,19 +23,20 @@ public enum SidebarDensity: String, Codable, Sendable, CaseIterable {
 }
 
 /// Settings ▸ Tabs ▸ Tab height and Text size (Discussions #637 and SherpaScott on Discord, 30 Nov 2026; not in
-/// Arc): how tall the sidebar's rows are and how large their titles, each a slider in whole points that ends at
-/// Arc's own (a 40 pt row 1 pt under the one above it, a 14 pt title, measured from Arc 1.168 at 2x).
+/// Arc): how tall the sidebar's rows are and how large their titles, each a slider in whole points. Both start on
+/// Arc's own (a 40 pt row 1 pt under the one above it, a 14 pt title, measured from Arc 1.168 at 2x) and go a little
+/// past it, to 44 pt and 16 pt, for high-resolution screens where Arc's looked small (#1152).
 ///
-/// Every pair fits: the tallest title, 14 pt, takes about 17 pt of line and the favicon 16, so even a 28 pt row
-/// keeps 5 pt of air round both. The row's corner and the favorite tiles follow the height.
+/// Every pair fits: the largest title, 16 pt, takes about 19 pt of line and the favicon 16, so even a 28 pt row
+/// keeps 4 pt of air round both. The row's corner and the favorite tiles follow the height.
 public struct TabSize: Equatable, Sendable {
     /// Arc's row and title.
     public static let arcHeight: Double = 40
     public static let arcText: Double = 14
     public static let arc = TabSize(height: arcHeight, text: arcText)
-    /// What the sliders offer, in whole points.
-    public static let heightRange: ClosedRange<Double> = 28...40
-    public static let textRange: ClosedRange<Double> = 11...14
+    /// What the sliders offer, in whole points: a little past Arc's at the top (#1152).
+    public static let heightRange: ClosedRange<Double> = 28...44
+    public static let textRange: ClosedRange<Double> = 11...16
 
     /// A tab, folder or New Tab row's height.
     public let rowHeight: CGFloat
@@ -71,6 +72,18 @@ public struct TabSize: Equatable, Sendable {
     /// A favorite tile's height: Arc's 47 at 40, 36 at 32 (Yab's Compact takes its pins from 45 to 34), on the
     /// line through both, so 31 at 28. Shorter, never narrower: the grid keeps Arc's columns.
     public var tileHeight: CGFloat { (47 - (40 - rowHeight) * 11 / 8).rounded() }
+
+    /// How far a tab row's fill stays in from the row's top and bottom edges; developer mode's ring runs on its edge.
+    public static let fillInset: CGFloat = 2
+
+    /// Whether a tab row `rowHeight` tall has room for a second line under its title (a site in developer mode's
+    /// address, GitHub #88): both lines, 1 pt apart, inside the row's fill, where developer mode's ring runs. Arc's
+    /// 14 pt title just fits at 36 pt, which looks right (#1174); a shorter row drew both lines over the ring, the
+    /// address across its bottom dashes, at any text size. Then the line goes and the title is centred.
+    /// `titleLine` and `subtitleLine` are the two labels' line heights.
+    public static func fitsSubtitle(rowHeight: CGFloat, titleLine: CGFloat, subtitleLine: CGFloat) -> Bool {
+        titleLine + 1 + subtitleLine <= rowHeight - 2 * fillInset
+    }
 
     /// Rows from the top of the list to `height` points down, for `rows` rows.
     public func height(rows: Int) -> CGFloat {

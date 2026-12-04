@@ -102,6 +102,24 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_history", arguments: ["tabId": "id", "action": "accept"]) == "action must be one of back, forward, reload.")
         #expect(MCPProtocol.validate(name: "page_console", arguments: ["tabId": "id", "level": "error", "clear": true]))
         #expect(!MCPProtocol.validate(name: "page_console", arguments: ["tabId": "id", "level": "debug"]))
+        #expect(MCPProtocol.validate(name: "page_console", arguments: ["tabId": "id", "id": 1]))
+        #expect(MCPProtocol.validate(name: "page_console", arguments: ["tabId": "id", "id": 1_000_000_000]))
+        #expect(MCPProtocol.problem(name: "page_console", arguments: ["tabId": "id", "id": 0]) == "id must be at least 1.")
+        #expect(MCPProtocol.problem(name: "page_console", arguments: ["tabId": "id", "id": -5]) == "id must be at least 1.")
+        #expect(MCPProtocol.problem(name: "page_console", arguments: ["tabId": "id", "id": 1_000_000_001]) == "id must be at most 1000000000.")
+        #expect(MCPProtocol.problem(name: "page_console", arguments: ["tabId": "id", "id": 1.5]) == "id must be a whole number.")
+        #expect(MCPProtocol.problem(name: "page_console", arguments: ["tabId": "id", "id": true]) == "id must be a whole number.")
+        #expect(MCPProtocol.problem(name: "page_console", arguments: ["tabId": "id", "id": "1"]) == "id must be a whole number.")
+        #expect(MCPProtocol.problem(name: "page_console", arguments: ["tabId": "id", "id": 1, "level": "error"]) == "id doesn't go with level or clear.")
+        #expect(MCPProtocol.problem(name: "page_console", arguments: ["tabId": "id", "id": 1, "level": "all"]) == "id doesn't go with level or clear.")
+        #expect(MCPProtocol.problem(name: "page_console", arguments: ["tabId": "id", "id": 1, "clear": true]) == "id doesn't go with level or clear.")
+        #expect(MCPProtocol.problem(name: "page_console", arguments: ["tabId": "id", "id": 1, "clear": false]) == "id doesn't go with level or clear.")
+        let consoleTool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_console" })
+        let consoleSchema = try #require(consoleTool["inputSchema"] as? [String: Any])
+        let consoleProps = try #require(consoleSchema["properties"] as? [String: [String: Any]])
+        #expect(consoleProps["id"]?["type"] as? String == "integer")
+        #expect(consoleProps["id"]?["minimum"] as? Int == 1)
+        #expect(consoleProps["id"]?["maximum"] as? Int == 1_000_000_000)
         #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "interactive": true, "query": "search"]))
         #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://a.b", "space": "Work", "select": true, "activate": false]))
         #expect(MCPProtocol.validate(name: "tab_show", arguments: ["tabId": "id", "activate": true]))
@@ -165,5 +183,39 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "path": stroke, "targetSelector": "#drop"]) == "path replaces ref, selector and targetSelector: give one or the other.")
         let schema = MCPProtocol.tools.first { $0["name"] as? String == "page_drag" }?["inputSchema"] as? [String: Any]
         #expect(schema?["required"] as? [String] == ["tabId"])
+    }
+
+    @Test func screenshotArgumentsAndSchema() throws {
+        #expect(MCPProtocol.readTools.contains("page_screenshot"))
+        let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_screenshot" })
+        let annotations = try #require(tool["annotations"] as? [String: Bool])
+        #expect(annotations["readOnlyHint"] == true && annotations["destructiveHint"] == false)
+        let schema = try #require(tool["inputSchema"] as? [String: Any])
+        #expect(schema["required"] as? [String] == ["tabId"])
+        let properties = try #require(schema["properties"] as? [String: [String: Any]])
+        #expect(properties["fullPage"]?["type"] as? String == "boolean")
+        // Screenshots come back inline only: nothing an agent asks for is written to disk (Victor, 4 Dec 2026).
+        #expect(properties["export"] == nil)
+        #expect(properties["format"]?["enum"] as? [String] == ["jpeg", "png"])
+        #expect(properties["ref"]?["maxLength"] as? Int == 100)
+        #expect(properties["selector"]?["maxLength"] as? Int == 2048)
+        for key in ["fullPage", "ref", "selector", "format"] {
+            #expect(properties[key]?["description"] as? String != nil)
+        }
+
+        #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id"]))
+        #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": true, "format": "png"]))
+        #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "ref": "e-1", "format": "png"]))
+        #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": false, "selector": "#hero"]))
+
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "ref": "e-1", "selector": "#hero"]) == "Give one target: ref or selector.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": true, "ref": "e-1"]) == "fullPage cannot be combined with ref or selector.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": true, "selector": "#hero"]) == "fullPage cannot be combined with ref or selector.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "ref": ""]) == "ref is not one page_snapshot returned.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "ref": String(repeating: "x", count: 101)]) == "ref is not one page_snapshot returned.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "selector": ""]) == "selector must be 1–2048 bytes.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "format": "webp"]) == "format must be one of jpeg, png.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": 1]) == "fullPage must be true or false.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "export": true]) == "page_screenshot has no argument export.")
     }
 }

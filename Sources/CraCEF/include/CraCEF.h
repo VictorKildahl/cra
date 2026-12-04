@@ -464,6 +464,16 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// Chrome's external protocol dialog keeps it: that origin then opens the app without asking (GitHub #785). Only an
 /// origin Chrome may remember (appLinkOriginIsRememberable). Engine only; the CEF bridge does nothing.
 - (void)allowAppLinkScheme:(NSString *)scheme fromOrigin:(NSString *)origin NS_SWIFT_NAME(allowAppLink(scheme:fromOrigin:));
+/// Install Page as App… (Discussion #470): reads what installing this page as an app of its own would make, on the
+/// main queue: name (the manifest's, else the page's title), startURL, scope, hasManifest (NO for a site installed from
+/// its title and icon, as Safari's Add to Dock does) and icon (PNG data), or nil when it can't be installed. The
+/// install waits for -finishAppInstallNamed:. Engine only; the CEF bridge answers nil.
+- (void)prepareAppInstall:(void (^)(NSDictionary<NSString *, id> *_Nullable info))completion
+    NS_SWIFT_NAME(prepareAppInstall(_:));
+/// Installs it under `name` (nil cancels) in a window of its own and writes its launcher to ~/Applications/Cra Apps
+/// (+launchApp:profilePath: opens it). `completion` gets the app's id, or nil.
+- (void)finishAppInstallNamed:(nullable NSString *)name completion:(void (^)(NSString *_Nullable appID))completion
+    NS_SWIFT_NAME(finishAppInstall(named:completion:));
 - (void)executeJavaScript:(NSString *)script;
 /// Asks the page for its background colour again (-browser:didReportBackgroundColor:);
 /// pages can switch themes without a load.
@@ -749,6 +759,15 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// Puts a profile's pref back to Chromium's default (PrefService::ClearPref). NO when the profile hasn't
 /// loaded, a policy holds the pref, or Chromium has no pref of that name.
 + (BOOL)resetPreference:(NSString *)name forProfile:(nullable NSString *)profilePath;
+/// The sites a profile lets open a kind of link (navigator.registerProtocolHandler: Gmail for mailto:, GitHub #1103),
+/// as chrome://settings/handlers lists them: the allowed ones by scheme, then the ones turned down. Each row: scheme,
+/// url (the site's address, %s for the link), host, isDefault (links of that kind go to it), blocked (turned down: it
+/// doesn't ask again). nil profilePath is Default. Empty when the profile hasn't loaded, and on CEF.
++ (NSArray<NSDictionary<NSString *, id> *> *)linkHandlersForProfile:(nullable NSString *)profilePath;
+/// Forgets a row of linkHandlersForProfile: an allowed site stops opening that kind of link, a turned-down one may ask
+/// again. NO when the profile hasn't loaded or the row isn't there, and on CEF.
++ (BOOL)removeLinkHandler:(NSString *)scheme url:(NSString *)url blocked:(BOOL)blocked
+              profilePath:(nullable NSString *)profilePath NS_SWIFT_NAME(removeLinkHandler(_:url:blocked:profilePath:));
 /// The profile's Chromium history (nil profilePath is Default) searched for `text`, as Arc's command bar asks
 /// the profile's HistoryService (GitHub #730): every page whose title or address has a word starting with each
 /// typed word, the most recently visited first, at most `maxCount`. Each row: url, title, visitCount, typedCount,
@@ -763,6 +782,16 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// Whether a profile (nil is Default) has loaded in this session: 2 ready, 1 loading (its prefs are being
 /// read), 0 not asked for, so nothing in this process has its Preferences file open.
 + (NSInteger)loadStateOfProfile:(nullable NSString *)profilePath;
+/// The sites installed as apps in a loaded profile (nil is Default): id, name, startURL, scope (Discussion #470).
++ (NSArray<NSDictionary<NSString *, id> *> *)installedAppsForProfile:(nullable NSString *)profilePath;
+/// Removes an installed app and its launcher. `completion` (main queue) says whether it went.
++ (void)uninstallApp:(NSString *)appID profilePath:(nullable NSString *)profilePath
+          completion:(void (^)(BOOL removed))completion;
+/// Asked for a link clicked in an installed app's window to a page outside the app (url, the app's scope, its profile
+/// folder): YES when Cra opened it itself, which stops it in the app. nil keeps every link in the app.
++ (void)setInstalledAppLinkHandler:(nullable BOOL (^)(NSString *url, NSString *scope, NSString *profile))handler;
+/// Opens an installed app in its window. NO when the profile hasn't loaded or has no such app.
++ (BOOL)launchApp:(NSString *)appID profilePath:(nullable NSString *)profilePath;
 /// Called on the main queue with a profile's path once it has loaded (not Default, which loads first).
 + (void)setProfileLoadedHandler:(nullable void (^)(NSString *profilePath))handler;
 /// Called on the main queue after a loaded profile's `extensions.settings` changed: an

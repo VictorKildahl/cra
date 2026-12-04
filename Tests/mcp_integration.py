@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Real-app MCP regression suite. Uses only a temporary profile and local HTTP fixture."""
 import argparse
+import base64
 import http.server
 import json
 import os
@@ -8,11 +9,13 @@ from pathlib import Path
 import plistlib
 import select
 import socket
+import struct
 import subprocess
 import tempfile
 import threading
 import time
 from urllib.parse import quote
+import zlib
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--app", default="build/CraDev.app")
@@ -35,8 +38,8 @@ clients = []
 checks = []
 seen_paths = set()
 
-def check(name, condition):
-    assert condition, name
+def check(name, condition, detail=None):
+    assert condition, name if detail is None else f"{name}: {detail}"
     checks.append(name)
     print("PASS " + name, flush=True)
 
@@ -49,6 +52,62 @@ def eventually(predicate, timeout=15):
         time.sleep(.1)
     raise AssertionError("Condition timed out")
 
+def decode_png(data):
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
+    pos = 8
+    width = height = color_type = None
+    idat = bytearray()
+    while pos + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        chunk = data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if kind == b"IHDR":
+            width, height, bit_depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", chunk)
+            assert bit_depth == 8 and color_type in (2, 6) and interlace == 0, (bit_depth, color_type, interlace)
+        elif kind == b"IDAT":
+            idat.extend(chunk)
+        elif kind == b"IEND":
+            break
+    assert width and height, "missing IHDR"
+    raw = zlib.decompress(bytes(idat))
+    bpp = 3 if color_type == 2 else 4
+    stride = width * bpp
+    rows = []
+    offset = 0
+    for _ in range(height):
+        flt = raw[offset]
+        offset += 1
+        line = bytearray(raw[offset:offset + stride])
+        offset += stride
+        prev = rows[-1] if rows else bytes(stride)
+        if flt == 1:
+            for i in range(bpp, stride):
+                line[i] = (line[i] + line[i - bpp]) & 0xFF
+        elif flt == 2:
+            for i in range(stride):
+                line[i] = (line[i] + prev[i]) & 0xFF
+        elif flt == 3:
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                line[i] = (line[i] + ((a + prev[i]) >> 1)) & 0xFF
+        elif flt == 4:
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                line[i] = (line[i] + pr) & 0xFF
+        elif flt != 0:
+            raise AssertionError("unsupported PNG filter " + str(flt))
+        rows.append(bytes(line))
+    def pixel(x, y):
+        row = rows[y]
+        i = x * bpp
+        return row[i], row[i + 1], row[i + 2]
+    return width, height, pixel
+
 class Fixture(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         seen_paths.add(self.path)
@@ -58,6 +117,15 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             page = (Path(__file__).parent / "Fixtures/MCP/transfers.html").read_text()
         if self.path == "/secret":
             page = "<title>Private MCP fixture</title><h1>Private content</h1>"
+        if self.path == "/screenshot-scrolled":
+            page = (
+                '<!doctype html><meta charset="utf-8"><title>Scrolled screenshot fixture</title>'
+                '<style>html,body{margin:0;padding:0;background:#fff}body{height:2600px;position:relative}'
+                '#red-box{position:absolute;left:120px;top:1100px;width:200px;height:120px;background:#ff0000}'
+                '#hidden-box{display:none}#zero-box{position:absolute;left:20px;top:20px;width:0;height:0}</style>'
+                '<div id="red-box"></div><div id="hidden-box"></div><div id="zero-box"></div>'
+                '<div class="dup"></div><div class="dup"></div>'
+            )
         if self.path == "/download/sample.txt":
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -82,7 +150,8 @@ def command(value):
 
 def launch(enabled):
     global process
-    environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands), CRA_TEST_BACKGROUND="1")
+    # localhost is listed as a DRM service, so its pages open in WebKit as Spotify's and Netflix's do (ProtectedMediaSites).
+    environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands), CRA_TEST_BACKGROUND="1", CRA_WEBKIT_HOSTS="localhost")
     process = subprocess.Popen([str(executable), "-mcpEnabled", "YES" if enabled else "NO", "-mcpApprovesAgents", "YES", "-mcpAllowsScripts", "YES"],
                                env=environment, stdout=log, stderr=log)
     marker = ("pid " + str(process.pid) + " reads commands from CRA_COMMAND_FILE").encode()
@@ -282,19 +351,89 @@ try:
     value(client.tool("page_wait", {"tabId": tab, "selector": "#absent", "state": "detached"}))
     check("wait supports detached target", True)
     shot = client.tool("page_screenshot", {"tabId": tab})["result"]
-    import base64
     image_data = base64.b64decode(shot["content"][0]["data"])
     (folder / "screenshot.jpg").write_bytes(image_data)
-    check("screenshot is an actual MCP JPEG", not shot["isError"] and image_data[:3] == b"\xff\xd8\xff")
+    shot_meta = json.loads(shot["content"][1]["text"])
+    check("screenshot is an actual MCP JPEG", not shot["isError"] and shot["content"][0]["mimeType"] == "image/jpeg" and image_data[:3] == b"\xff\xd8\xff")
     image_info = subprocess.check_output(["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(folder / "screenshot.jpg")], text=True)
     dimensions = [int(line.split(":")[-1]) for line in image_info.splitlines() if "pixelWidth:" in line or "pixelHeight:" in line]
-    check("Retina screenshot respects pixel budget", len(dimensions) == 2 and max(dimensions) <= 1280)
+    check("Retina screenshot respects pixel budget", len(dimensions) == 2 and max(dimensions) <= 1280 and "x/y for page_click" in shot_meta["coordinates"])
+    png_shot = client.tool("page_screenshot", {"tabId": tab, "format": "png"})["result"]
+    png_data = base64.b64decode(png_shot["content"][0]["data"])
+    png_w, png_h, _ = decode_png(png_data)
+    check("inline PNG screenshot is valid PNG within budget", not png_shot["isError"] and png_shot["content"][0]["mimeType"] == "image/png" and png_data.startswith(b"\x89PNG\r\n\x1a\n") and max(png_w, png_h) <= 1280)
+    vp_height = value(evaluate(client, tab, "document.documentElement.clientHeight"))["result"]["value"]
+    vp_width = value(evaluate(client, tab, "document.documentElement.clientWidth"))["result"]["value"]
+    full_png_shot = client.tool("page_screenshot", {"tabId": tab, "fullPage": True, "format": "png"})["result"]
+    full_bytes = base64.b64decode(full_png_shot["content"][0]["data"])
+    full_w, full_h, _ = decode_png(full_bytes)
+    full_meta = json.loads(full_png_shot["content"][1]["text"])
+    check("full-page PNG comes back inline, within budget and taller than the viewport",
+          not full_png_shot["isError"] and full_png_shot["content"][0]["mimeType"] == "image/png"
+          and (full_w, full_h) == (full_meta["width"], full_meta["height"]) and max(full_w, full_h) <= 1280
+          and full_h / full_w > vp_height / vp_width,
+          detail={"meta": full_meta, "vp": (vp_width, vp_height), "png_dims": (full_w, full_h)})
+    check("screenshot export is refused (-32602), nothing is written to disk",
+          client.tool("page_screenshot", {"tabId": tab, "fullPage": True, "export": True}).get("error", {}).get("code") == -32602
+          and not any((profile / "mcp-exports").glob("*.png")) and not any((profile / "mcp-exports").glob("*.jpg")))
+    # Coordinate contract: fullPage and element screenshots must never alter viewport x/y scale.
+    value(evaluate(client, tab, "window.scrollTo(0, 0); document.querySelector('#name').value = 'coord-preserved'; true"))
+    vp_shot = client.tool("page_screenshot", {"tabId": tab})["result"]
+    vp_meta = json.loads(vp_shot["content"][1]["text"])
+    go_rect = value(evaluate(client, tab, "(() => { const r = document.querySelector('#go').getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2, vw: document.documentElement.clientWidth, vh: document.documentElement.clientHeight}; })()"))["result"]["value"]
+    click_x = go_rect["x"] * vp_meta["width"] / go_rect["vw"]
+    click_y = go_rect["y"] * vp_meta["height"] / go_rect["vh"]
+    full_inline = client.tool("page_screenshot", {"tabId": tab, "fullPage": True})["result"]
+    full_inline_meta = json.loads(full_inline["content"][1]["text"])
+    check("inline fullPage screenshot warns not for x/y input", not full_inline["isError"] and "Not for x/y input" in full_inline_meta["coordinates"])
+    elem_inline = client.tool("page_screenshot", {"tabId": tab, "selector": "#go"})["result"]
+    elem_inline_meta = json.loads(elem_inline["content"][1]["text"])
+    check("inline element screenshot warns not for x/y input", not elem_inline["isError"] and "Not for x/y input" in elem_inline_meta["coordinates"])
+    value(evaluate(client, tab, "window.scrollTo(0, 0); true"))
+    value(client.tool("page_click", {"tabId": tab, "x": click_x, "y": click_y}))
+    check("viewport x/y click still hits after fullPage and element screenshots", value(evaluate(client, tab, "document.querySelector('#out').textContent"))["result"]["value"] == "coord-preserved")
+    # Scrolled-page element screenshot pixel verification: proves DOM.getBoxModel scroll offset is exact.
+    scrolled_tab = value(client.tool("tab_open", {"url": url + "/screenshot-scrolled", "windowless": True}))["tabId"]
+    eventually(lambda: any(t["id"] == scrolled_tab and t["loaded"] for t in tabs(client)))
+    value(client.tool("page_wait", {"tabId": scrolled_tab, "url": url + "/screenshot-scrolled"}))
+    value(evaluate(client, scrolled_tab, "window.scrollTo(0, 600); true"))
+    eventually(lambda: value(evaluate(client, scrolled_tab, "window.scrollY"))["result"]["value"] >= 500)
+    red_shot = client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": "#red-box", "format": "png"})["result"]
+    red_scroll_y = value(evaluate(client, scrolled_tab, "window.scrollY"))["result"]["value"]
+    red_w, red_h, red_px = decode_png(base64.b64decode(red_shot["content"][0]["data"]))
+    center_rgb = red_px(red_w // 2, red_h // 2)
+    sample_rgbs = [red_px(red_w // 4, red_h // 4), center_rgb, red_px(red_w * 3 // 4, red_h * 3 // 4)]
+    expected_red_w, expected_red_h = 200, 120
+    check("scrolled element screenshot captures exact red box pixels and size",
+          red_scroll_y >= 500 and not red_shot["isError"]
+          and abs(red_w - expected_red_w) <= 2 and abs(red_h - expected_red_h) <= 2
+          and all(r > 200 and g < 30 and b < 30 for r, g, b in sample_rgbs),
+          detail={"scrollY": red_scroll_y, "dims": (red_w, red_h), "expected": (expected_red_w, expected_red_h), "sample_rgbs": sample_rgbs})
+    check("display:none element screenshot returns tool error", client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": "#hidden-box"})["result"]["isError"])
+    check("zero-size element screenshot returns tool error", client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": "#zero-box"})["result"]["isError"])
+    check("multi-match selector screenshot returns tool error", client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": ".dup"})["result"]["isError"])
+    value(client.tool("tab_close", {"tabId": scrolled_tab}))
+    # Negative validation cases rejected at JSON-RPC parameter level (-32602).
+    check("fullPage with selector rejected (-32602)", client.tool("page_screenshot", {"tabId": tab, "fullPage": True, "selector": "#go"}).get("error", {}).get("code") == -32602)
+    check("fullPage with ref rejected (-32602)", client.tool("page_screenshot", {"tabId": tab, "fullPage": True, "ref": name_ref}).get("error", {}).get("code") == -32602)
+    check("ref with selector rejected (-32602)", client.tool("page_screenshot", {"tabId": tab, "ref": name_ref, "selector": "#go"}).get("error", {}).get("code") == -32602)
+    check("invalid screenshot format rejected (-32602)", client.tool("page_screenshot", {"tabId": tab, "format": "webp"}).get("error", {}).get("code") == -32602)
     pdf = value(client.tool("page_pdf", {"tabId": tab}))
     pdf_path = Path(pdf["path"])
-    check("PDF export is private and valid", pdf_path.read_bytes().startswith(b"%PDF-") and pdf_path.stat().st_mode & 0o777 == 0o600 and pdf_path.parent == profile / "mcp-exports")
+    check("PDF export is private and valid", pdf_path.read_bytes().startswith(b"%PDF-") and pdf_path.stat().st_mode & 0o777 == 0o600 and pdf_path.parent.resolve() == (profile / "mcp-exports").resolve())
     # Set up a replacement deliberately; a previously retained ref must never follow it.
     value(evaluate(client, tab, "document.querySelector('#name').replaceWith(document.querySelector('#name').cloneNode(true)); true"))
     check("detached ref cannot retarget replacement", client.tool("page_click", {"tabId": tab, "ref": name_ref})["result"]["isError"])
+    check("stale ref screenshot returns tool error", client.tool("page_screenshot", {"tabId": tab, "ref": name_ref})["result"]["isError"])
+    # #1158 (locked by MCPScreenshotTests.theViewportCaptureNeverAsksForTheDevicePixelRatio)
+    # A WebKit tab answers the layout metrics and the capture, not the frame tree that reading devicePixelRatio
+    # needs; #1158 read it for every capture, so a plain page_screenshot of a DRM site came back as an error.
+    webkit_tab = value(client.tool("tab_open", {"url": url.replace("127.0.0.1", "localhost") + "/webkit"}))["tabId"]
+    eventually(lambda: any(t["id"] == webkit_tab and t["loaded"] for t in tabs(client)))
+    webkit_shot = client.tool("page_screenshot", {"tabId": webkit_tab})["result"]
+    print("WebKit screenshot: " + (webkit_shot["content"][0].get("text", "image") if webkit_shot["isError"] else "image"), flush=True)
+    check("a WebKit tab's viewport screenshot is a JPEG", not webkit_shot["isError"] and base64.b64decode(webkit_shot["content"][0]["data"])[:3] == b"\xff\xd8\xff")
+    value(client.tool("tab_close", {"tabId": webkit_tab}))
     # tab_open opens like a ⌘-clicked link: in the sidebar, loading, not selected.
     agent_tab = value(client.tool("tab_open", {"url": url + "/next?agent=1"}))["tabId"]
     eventually(lambda: any(t["id"] == agent_tab and t["loaded"] for t in tabs(client)))
@@ -412,11 +551,11 @@ try:
     other = Client()
     check("concurrent client works", other.call("ping")["result"] == {})
     other.close()
-    peers = [Client() for _ in range(7)]
+    peers = [Client() for _ in range(31)]
     excess = subprocess.run([str(executable), "--mcp", str(socket_path)],
                             input=b'{"jsonrpc":"2.0","id":1,"method":"ping"}\n',
                             capture_output=True, timeout=5)
-    check("ninth client is refused", not excess.stdout)
+    check("33rd client is refused", excess.returncode != 0 and json.loads(excess.stdout).get("error", {}).get("code") == -32001)
     for peer in peers:
         peer.close()
     check("existing client survives capacity limit", client.call("ping")["result"] == {})

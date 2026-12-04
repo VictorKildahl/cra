@@ -4,10 +4,12 @@ shadow DOM, any key and mouse button, dialogs and the console. Uses a temporary 
 two localhost servers (two sites), and keeps Cra behind other apps (CRA_TEST_BACKGROUND)."""
 import argparse
 import base64
+import ctypes
 import http.server
 import json
 import os
 from pathlib import Path
+import sys
 import plistlib
 import shutil
 import socket
@@ -27,6 +29,32 @@ folder = Path(tempfile.mkdtemp(prefix="cra-mcp-agent-", dir="/tmp"))
 profile = folder / "data"
 profile.mkdir()
 (profile / "settings.json").write_text(json.dumps({"hasSeenImportPrompt": True, "toolbarDefaultMigrated": True}))
+def current_launcher():
+    buf = ctypes.create_string_buffer(4096)
+    libproc = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+    if libproc.proc_pidpath(os.getpid(), buf, len(buf)) > 0:
+        path = buf.value.decode("utf-8", "replace")
+    else:
+        path = os.path.realpath(sys.executable)
+    cs = subprocess.run(["codesign", "-dv", path], capture_output=True, text=True).stderr
+    team = None
+    for line in cs.splitlines():
+        if line.startswith("TeamIdentifier=") and "not set" not in line:
+            team = line.split("=", 1)[1].strip()
+            break
+    return path, (f"team:{team}" if team else f"path:{path}")
+
+launcher_path, launcher_signer = current_launcher()
+mcp_json = profile / "mcp.json"
+mcp_json.write_text(json.dumps({
+    "agents": [{
+        "id": f"preapproved-agent|{launcher_signer}",
+        "name": "preapproved-agent",
+        "via": "",
+        "allowed": True,
+        "decided": "2026-11-21T14:56:36Z",
+    }]
+}))
 commands = folder / "commands"
 commands.touch()
 socket_path = profile / "mcp.sock"
@@ -143,8 +171,24 @@ def window_titles():
               "for w in l where (w[kCGWindowOwnerPID as String] as? Int32) == " + str(process.pid) + " { print(w[kCGWindowName as String] as? String ?? \"\") }")
     return subprocess.run(["swift", "-e", script], capture_output=True, text=True).stdout
 
+def saved_agent(name):
+    if not mcp_json.is_file():
+        return None
+    try:
+        entries = json.loads(mcp_json.read_text()).get("agents", [])
+    except json.JSONDecodeError:
+        return None
+    return next((a for a in entries if a.get("name") == name), None)
+
 try:
     eventually(listening, timeout=30)
+    preapproved = Client("preapproved-agent")
+    check("a legacy entry without metadata connects and backfills path",
+          not preapproved.tool("tabs_list")["result"]["isError"]
+          and eventually(lambda: (saved_agent("preapproved-agent") or {}).get("path") == launcher_path)
+          and (saved_agent("preapproved-agent") or {}).get("signingID") != "-")
+    preapproved.close()
+
     client = Client()
     # A new agent gets nothing until the user allows it; Cra asks once and remembers.
     asked = client.tool("tabs_list")
@@ -152,6 +196,9 @@ try:
     check("Cra asks the user", eventually(lambda: "Let \u201ccra-agent\u201d use Cra?" in window_titles(), timeout=20))
     command("cra://debug?mcpAnswer=allow")
     eventually(lambda: not client.tool("tabs_list")["result"]["isError"])
+    check("approving an agent persists launcher path without '-' signingID",
+          eventually(lambda: (saved_agent("cra-agent") or {}).get("path") == launcher_path)
+          and (saved_agent("cra-agent") or {}).get("signingID") != "-")
     client.close()
     client = Client()
     check("an allowed agent is remembered", not client.tool("tabs_list")["result"]["isError"])
@@ -161,9 +208,26 @@ try:
     eventually(lambda: "other-agent" in window_titles(), timeout=20)
     command("cra://debug?mcpAnswer=deny")
     check("refusing an agent closes its connection", eventually(lambda: stranger.proc.poll() is not None))
+    check("refusing an agent persists launcher path",
+          eventually(lambda: (saved_agent("other-agent") or {}).get("path") == launcher_path))
     stranger = Client("other-agent")
     check("a refused agent is refused again", "didn't allow other-agent" in failure(stranger.tool("tabs_list")))
     stranger.close()
+    command("cra://debug?mcpApprovesAgents=on")
+    eventually(lambda: mcp_json.is_file() and json.loads(mcp_json.read_text()).get("approvesAgents") is True)
+    auto = Client("auto-agent")
+    check("auto-approval allows an unknown agent without asking", not auto.tool("tabs_list")["result"]["isError"])
+    saved_names = [a["name"] for a in json.loads(mcp_json.read_text()).get("agents", [])]
+    check("auto-approval does not save an approval for the agent", "auto-agent" not in saved_names, saved_names)
+    refused = Client("other-agent")
+    check("auto-approval still blocks an explicitly refused agent", "didn't allow other-agent" in failure(refused.tool("tabs_list")))
+    refused.close()
+    command("cra://debug?mcpApprovesAgents=off")
+    eventually(lambda: json.loads(mcp_json.read_text()).get("approvesAgents") is False)
+    check("turning auto-approval off asks an unsaved agent again", "asking the user to allow auto-agent" in failure(auto.tool("tabs_list")))
+    eventually(lambda: "auto-agent" in window_titles(), timeout=20)
+    command("cra://debug?mcpAnswer=deny")
+    check("dismissing the re-prompted agent closes its connection", eventually(lambda: auto.proc.poll() is not None))
 
     advertised = client.call("tools/list")["result"]["tools"]
     check("33 tools advertised (history off)", len(advertised) == 33, [tool["name"] for tool in advertised])
@@ -359,6 +423,77 @@ try:
     errors = eventually(lambda: (lambda e: e if any("boom" in x["text"] for x in e) else None)(value(client.tool("page_console", tabId=tab, level="warning"))["entries"]))
     check("console reports warnings and uncaught errors", any(e["level"] == "warning" and "fixture warning" in e["text"] for e in errors) and any(e["level"] == "error" and "fixture boom" in e["text"] for e in errors))
 
+    # Console previews, monotonic IDs, pure-CDP detail expansion (even with scripts off),
+    # navigation fallback, and clear. Uses its own hidden tab so the main fixture tab stays put.
+    console_tab = value(client.tool("tab_open", url=url + "/agent.html?console-details"))["tabId"]
+    value(client.tool("page_wait", tabId=console_tab, selector="#console-details", state="visible"))
+    value(client.tool("page_console", tabId=console_tab))
+    value(client.tool("page_click", tabId=console_tab, selector="#console-details", changes=False))
+    rich_errors = eventually(lambda: (lambda e: e if any("fixture detail" in x["text"] for x in e) and any("fixture stack boom" in x["text"] for x in e) else None)(value(client.tool("page_console", tabId=console_tab, level="error"))["entries"]))
+    rich_ids = [e["id"] for e in rich_errors]
+    detail_entry = next(e for e in rich_errors if "fixture detail" in e["text"])
+    boom_entry = next(e for e in rich_errors if "fixture stack boom" in e["text"])
+    check("console list returns monotonic ids, one-level previews and hasMore",
+          all(isinstance(i, int) and i >= 1 for i in rich_ids) and rich_ids == sorted(rich_ids) and len(set(rich_ids)) == len(rich_ids)
+          and "nested-root" in detail_entry["text"] and "{tag:" in detail_entry["text"] and "[1, 2, 3]" in detail_entry["text"]
+          and detail_entry.get("hasMore") is True and boom_entry.get("hasMore") is True,
+          {"detail": detail_entry, "boom": boom_entry})
+    check("page_console refuses id combined with level or clear",
+          "id doesn't go with level or clear" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], level="error"))
+          and "id doesn't go with level or clear" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], clear=True)))
+    # Detail expansion uses Runtime.getProperties without running page JS, so it works with page_evaluate off.
+    command("cra://debug?mcpScripts=off")
+    eventually(lambda: not any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    detail = value(client.tool("page_console", tabId=console_tab, id=detail_entry["id"]))
+    boom_detail = value(client.tool("page_console", tabId=console_tab, id=boom_entry["id"]))
+    command("cra://debug?mcpScripts=on")
+    eventually(lambda: any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    counters = js(console_tab, "(() => { const c = [window.consoleCounters.getter, window.consoleCounters.proxy, window.consoleCounters.descriptor]; window.restoreConsoleDescriptor(); return c; })()")
+    check("console detail inspection runs no getters, Proxy traps or tampered globals", counters == [0, 0, 0], counters)
+    detail_args = detail.get("args", [])
+    expanded_obj = detail_args[1] if len(detail_args) > 1 and isinstance(detail_args[1], dict) else {}
+    level2 = expanded_obj.get("level1", {}).get("level2", {}) if isinstance(expanded_obj.get("level1"), dict) else {}
+    self_val = expanded_obj.get("self")
+    self_bounded = (self_val == "[Circular]") or (isinstance(self_val, dict) and isinstance(self_val.get("self", {}).get("self"), str))
+    check("console detail expands nested objects to depth 3, skips getters/proxies and bounds cycles",
+          len(detail_args) == 4 and detail_args[0] == "fixture detail"
+          and expanded_obj.get("tag") == "nested-root"
+          and level2.get("leaf") == "ok" and isinstance(level2.get("level3"), str)
+          and expanded_obj.get("items") == [10, {"nested": "in-array"}]
+          and expanded_obj.get("trapped") == "[Getter]"
+          and isinstance(expanded_obj.get("proxy"), str) and "Proxy" in expanded_obj["proxy"]
+          and self_bounded and detail.get("argsTruncated") is True
+          and detail_args[2] == [1, 2, 3]
+          and isinstance(detail_args[3], str) and "Proxy" in detail_args[3],
+          detail)
+    detail_stack = detail.get("stack", [])
+    boom_stack = boom_detail.get("stack", [])
+    check("console detail returns multi-frame stacks with 1-based lines and columns",
+          len(detail_stack) >= 2 and detail_stack[0].get("function") == "innerConsoleDetail"
+          and detail_stack[1].get("function") == "outerConsoleDetail"
+          and all(f.get("line", 0) >= 1 and f.get("column", 0) >= 1 for f in detail_stack[:2])
+          and len(boom_stack) >= 2 and boom_stack[0].get("function") == "innerConsoleBoom"
+          and boom_stack[1].get("function") == "outerConsoleBoom"
+          and all(f.get("line", 0) >= 1 and f.get("column", 0) >= 1 for f in boom_stack[:2]),
+          {"detail_stack": detail_stack[:4], "boom_stack": boom_stack[:4]})
+    value(client.tool("page_navigate", tabId=console_tab, url=url + "/index.html?after-console"))
+    value(client.tool("page_wait", tabId=console_tab, url=url + "/index.html?after-console"))
+    after_nav = value(client.tool("page_console", tabId=console_tab, id=detail_entry["id"]))
+    check("console detail falls back to cached preview with note after navigation",
+          "navigated" in after_nav.get("note", "").lower()
+          and isinstance(after_nav.get("args", [None, None])[1], str)
+          and "nested-root" in after_nav["args"][1]
+          and len(after_nav.get("stack", [])) >= 2,
+          after_nav)
+    cleared = value(client.tool("page_console", tabId=console_tab, clear=True))
+    empty_console = value(client.tool("page_console", tabId=console_tab))
+    cleared_missing = failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"]))
+    check("console clear empties entries and querying a cleared id returns an error",
+          cleared["count"] >= 2 and empty_console["count"] == 0 and empty_console["entries"] == []
+          and "no longer in the buffer" in cleared_missing,
+          {"cleared_count": cleared["count"], "empty": empty_console, "missing": cleared_missing})
+    value(client.tool("tab_close", tabId=console_tab))
+
     # Instant input by default; paced like a person only when asked.
     # (changes=false: the report's wait for the page to settle isn't input time.)
     fast = client.tool("page_fill", tabId=tab, selector="#long", text="The quick brown fox jumps over the lazy dog, again and again.", changes=False)
@@ -465,6 +600,11 @@ try:
     value(client.tool("page_fill", tabId=probe, selector="#field", text="hello"))
     value(client.tool("page_read", tabId=probe))
     assert not client.tool("page_screenshot", tabId=probe)["result"]["isError"]
+    before_capture_1 = failure(client.tool("page_console", tabId=probe, id=1))
+    before_capture_2 = failure(client.tool("page_console", tabId=probe, id=1))
+    check("page_console with id before capture refuses without starting Runtime",
+          "hasn't started" in before_capture_1 and "hasn't started" in before_capture_2,
+          [before_capture_1, before_capture_2])
     time.sleep(.5)
     seen = js(probe, "({webdriver: probe.webdriver, mutations: probe.mutations, globals: probe.newGlobals(), clicks: probe.clicks})")
     check("pages see no automation: webdriver, globals or DOM changes", seen["webdriver"] is False and seen["mutations"] == loaded
@@ -522,7 +662,11 @@ try:
     check("the pill's words change at most once per 0.7 s", len(shows) >= 2 and all(b - a >= 0.68 for a, b in zip(shows, shows[1:])), shows[:20])
     check("quick steps fold into fewer changes of the pill", len(shows) < len(steps), [len(shows), len(steps)])
     # Discussion #579: in a tab nobody is looking at, the pill is only the agent's face (earlier
-    # steps in a shown tab had the whole pill, so a step out of sight shrinks it).
+    # steps in a shown tab had the whole pill, so a step out of sight shrinks it). The copy may be on screen by now
+    # (activate=true above brings it forward), and an agent's tab the user watches keeps the whole pill (#1161), so
+    # nobody watches here.
+    command("cra://debug?mcpWatched=never")
+    time.sleep(.5)
     out_of_sight = value(client.tool("tab_open", url=url + "/agent.html?out-of-sight"))["tabId"]
     value(client.tool("page_click", tabId=out_of_sight, selector="#bottom"))
     looks = [l for l in (folder / "browser.log").read_text(errors="replace").splitlines() if "mcp pill look:" in l]
@@ -552,7 +696,8 @@ try:
     pill_log = lambda: (folder / "browser.log").read_text(errors="replace")
     check("the tab the user looks at gets the whole pill", "mcp pill look: full" in pill_log())
     # A step in a tab out of sight: back to the face; a click on the face opens the whole pill.
-    command("cra://debug?mcpWatched=off")
+    command("cra://debug?mcpWatched=never")
+    time.sleep(.5)
     faces = pill_log().count("mcp pill look: face")
     out_of_sight = value(client.tool("tab_open", url=url + "/agent.html?out-of-sight-again"))["tabId"]
     value(client.tool("page_click", tabId=out_of_sight, selector="#bottom"))
@@ -561,6 +706,7 @@ try:
     command("cra://debug?mcpPill=open")
     check("a click on the face opens the whole pill",
           eventually(lambda: "mcp pill: opened from the face" in pill_log() and pill_log().count("mcp pill look: full") > fulls))
+    command("cra://debug?mcpWatched=off")
     # The ×: the pill stays away while this agent works on, and ⌘. still takes over.
     command("cra://debug?mcpPill=close")
     check("the × puts the pill away", eventually(lambda: "mcp pill: closed until the session ends" in pill_log()))
@@ -578,6 +724,10 @@ try:
     again = Client()
     check("the stopped agent can connect again", isinstance(value(again.tool("tabs_list")), list))
     again.close(); bystander.close()
+    command("cra://debug?mcpApprovesAgents=on")
+    command("cra://debug?quit=1")
+    check("Cra quits cleanly after saving MCP settings", process.wait(timeout=20) == 0)
+    check("pending MCP settings flush before exit", json.loads(mcp_json.read_text()).get("approvesAgents") is True)
     print("ALL " + str(len(checks)) + " CHECKS PASSED", flush=True)
 finally:
     if process.poll() is None:

@@ -1792,6 +1792,68 @@ final class IncognitoTests: BrowserTestCase {
         XCTAssertFalse(app.buttons["archive-row-Secret"].exists)
         keep("archive-empty")
     }
+
+    /// An incognito tab is kept in memory only: its page's picture, its site's icon, its place in its page and the
+    /// site's cookies, storage and caches never reach the disk, while it is open or as the app goes to the background, when
+    /// every other tab's place and the tab list are written down. The private site is `localhost`, which nothing else
+    /// in the test opens, so any file naming it, or the tab's id, is the private tab's.
+    func testAnIncognitoTabWritesNothingToDisk() {
+        let base = ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765"
+        let site = base.replacingOccurrences(of: "127.0.0.1", with: "localhost")
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTracePrivateDisk", "YES"])
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.buttons["search-incognito"].tap()
+        waitForValue("On", of: app.buttons["search-incognito"])
+        field.typeText(site + "/private-traces\n")
+        waitForPage("Private Traces")
+        // Its site's icon fetched, its page's picture taken as the row opens.
+        app.buttons["bar-tabs"].tap()
+        let trace = app.descendants(matching: .any)["private-disk-trace"]
+        let kept = NSPredicate { _, _ in (trace.value as? String ?? "").hasPrefix("in memory: icon picture;") }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: kept, evaluatedWith: nil)], timeout: 10), .completed,
+                       "its icon and picture in memory: \(trace.value ?? "")")
+        XCTAssertTrue((trace.value as? String ?? "").hasSuffix("on disk: none"), "\(trace.value ?? "")")
+        // The app goes to the background: every page's place and the tab list are written down, the private one's not.
+        app.buttons["tab-card-0"].tap()
+        waitForPage("First")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        waitForPage("First")
+        XCTAssertTrue((trace.value as? String ?? "").hasSuffix("on disk: none"), "\(trace.value ?? "")")
+    }
+
+    /// A download from an incognito tab lands in the Downloads folder and is listed under Settings ▸ Downloads while
+    /// the app runs, but downloads.json never gets it, so nothing on disk says where it came from (as on the Mac, #899).
+    /// The file's name and bytes don't name the private site, so only that list would.
+    func testAnIncognitoDownloadIsListedButNotSaved() {
+        let base = ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765"
+        let site = base.replacingOccurrences(of: "127.0.0.1", with: "localhost")
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTracePrivateDisk", "YES"])
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.buttons["search-incognito"].tap()
+        waitForValue("On", of: app.buttons["search-incognito"])
+        field.typeText(site + "/private-traces\n")
+        waitForPage("Private Traces")
+        app.webViews.links["Get file"].tap()
+        let toast = app.buttons["download-toast"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 10))
+        XCTAssertTrue(toast.label.contains("private-file"), toast.label)
+        let trace = app.descendants(matching: .any)["private-disk-trace"]
+        XCTAssertTrue((trace.value as? String ?? "").hasSuffix("on disk: none"), "\(trace.value ?? "")")
+        app.buttons["bar-tabs"].tap()
+        app.buttons["bar-settings"].tap()
+        app.buttons["settings-downloads"].tap()
+        // A run before may have left a private-file.txt, so this one may be numbered.
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'download-row-private-file'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), "listed while the app runs")
+        keep("incognito-download-listed")
+    }
 }
 
 final class SpacesTests: BrowserTestCase {
@@ -3287,6 +3349,120 @@ final class LandscapeTests: BrowserTestCase {
 }
 
 final class FavoriteOrderTests: BrowserTestCase {
+    /// A pinned site under the empty search field swiped left shows a red Remove, as iOS lists do; tapping it unpins
+    /// the site, which leaves the list and the saved favorites.
+    func testAFavoriteSwipedLeftCanBeUnpinned() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        let file = data.appendingPathComponent("favorites.json")
+        let sites = (1...3).map { ["url": "https://fav\($0).invalid/", "title": "Fav \($0)"] }
+        try JSONSerialization.data(withJSONObject: ["sites": sites]).write(to: file)
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("First"), "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        XCTAssertTrue(row(0).staticTexts["Fav 1"].waitForExistence(timeout: 5))
+        let delete = app.buttons["favorite-delete"]
+        XCTAssertFalse(delete.exists, "no Remove before the swipe")
+        row(0).swipeLeft()
+        XCTAssertTrue(delete.waitForExistence(timeout: 3) && delete.isHittable, "swiped left, the row shows Remove")
+        XCTAssertEqual(delete.label, "Remove")
+        XCTAssertTrue(app.staticTexts["Fav 1"].exists, "still listed until Remove is tapped")
+        delete.tap()
+        XCTAssertTrue(row(0).staticTexts["Fav 2"].waitForExistence(timeout: 3), "the next favorite moves up")
+        XCTAssertFalse(app.staticTexts["Fav 1"].exists, "unpinned")
+        XCTAssertFalse(delete.exists)
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertFalse(saved.contains("fav1.invalid"), "gone from the saved favorites")
+        XCTAssertTrue(saved.contains("fav2.invalid"))
+        // Closed and opened again, the drawer still leaves it out.
+        app.otherElements["search-dismiss"].firstMatch.tap()
+        waitUntilHittable(app.buttons["bar-search"])
+        app.buttons["bar-search"].tap()
+        XCTAssertTrue(row(0).staticTexts["Fav 2"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Fav 1"].exists)
+    }
+
+    /// A pinned site swiped open closes as another is dragged to a new place: its row takes the other site as the
+    /// rows make room, and kept open it showed Remove on a site never swiped, a tap from unpinning it.
+    func testAFavoriteSwipedOpenClosesWhenAnotherIsDragged() throws {
+        let data = try favoritesDir(count: 3)
+        defer { try? FileManager.default.removeItem(at: data) }
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("First"), "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        XCTAssertTrue(row(2).staticTexts["Fav 3"].waitForExistence(timeout: 5))
+        let delete = app.buttons["favorite-delete"]
+        row(0).swipeLeft()
+        XCTAssertTrue(delete.waitForExistence(timeout: 3), "Fav 1 swiped open")
+        row(2).press(forDuration: 0.8, thenDragTo: row(0), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(row(0).staticTexts["Fav 3"].waitForExistence(timeout: 3), "Fav 3 dragged to the top")
+        XCTAssertTrue(delete.waitForNonExistence(timeout: 3), "no Remove left open on the row Fav 3 moved into")
+    }
+
+    /// A pinned site swiped open while another is open takes Remove over from it: the other closes as this one opens,
+    /// and a swipe let go short leaves the other open.
+    func testSwipingAnotherFavoriteOpenClosesTheFirst() throws {
+        let data = try favoritesDir(count: 3)
+        defer { try? FileManager.default.removeItem(at: data) }
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("First"), "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        XCTAssertTrue(row(1).staticTexts["Fav 2"].waitForExistence(timeout: 5))
+        let delete = app.buttons["favorite-delete"]
+        row(0).swipeLeft()
+        waitUntilHittable(delete)
+        XCTAssertEqual(delete.frame.midY, row(0).frame.midY, accuracy: 1, "Remove on Fav 1")
+        // Let go a quarter of the way: Fav 2 springs back and Fav 1 opens again.
+        let start = row(1).coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -22, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        waitUntilHittable(delete)
+        XCTAssertEqual(app.buttons.matching(identifier: "favorite-delete").count, 1)
+        XCTAssertEqual(delete.frame.midY, row(0).frame.midY, accuracy: 1, "still on Fav 1")
+        row(1).swipeLeft()
+        waitUntilHittable(delete)
+        XCTAssertEqual(app.buttons.matching(identifier: "favorite-delete").count, 1, "Fav 1 closed")
+        XCTAssertEqual(delete.frame.midY, row(1).frame.midY, accuracy: 1, "Remove on Fav 2")
+    }
+
+    /// A data folder whose favorites are `count` sites, Fav 1 to Fav `count`.
+    private func favoritesDir(count: Int) throws -> URL {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        let sites = (1...count).map { ["url": "https://fav\($0).invalid/", "title": "Fav \($0)"] }
+        try JSONSerialization.data(withJSONObject: ["sites": sites]).write(to: data.appendingPathComponent("favorites.json"))
+        return data
+    }
+
+    /// Every pinned site shows under the empty search field, not only the four in view: the list scrolls to the
+    /// rest, past the row views the sheet starts with too.
+    func testEveryFavoriteShowsUnderTheEmptyField() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        let sites = (1...12).map { ["url": "https://fav\($0).invalid/", "title": "Fav \($0)"] }
+        try JSONSerialization.data(withJSONObject: ["sites": sites]).write(to: data.appendingPathComponent("favorites.json"))
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("First"), "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        XCTAssertTrue(row(0).staticTexts["Fav 1"].waitForExistence(timeout: 5))
+        let list = app.scrollViews["suggestion-list"]
+        // Rows out of view aren't in the tree: scrolling brings up the fifth, then the twelfth.
+        XCTAssertFalse(app.staticTexts["Fav 5"].exists)
+        list.swipeUp()
+        XCTAssertTrue(app.staticTexts["Fav 5"].waitForExistence(timeout: 3), "the fifth favorite is listed")
+        for _ in 0..<4 where !(app.staticTexts["Fav 12"].exists && app.staticTexts["Fav 12"].isHittable) { list.swipeUp() }
+        XCTAssertTrue(app.staticTexts["Fav 12"].exists && app.staticTexts["Fav 12"].isHittable, "and the twelfth")
+    }
+
     /// A favorite under the empty search field can be held and dragged to another place, and
     /// keeps it.
     func testAFavoriteCanBeDraggedToAnotherPlace() {

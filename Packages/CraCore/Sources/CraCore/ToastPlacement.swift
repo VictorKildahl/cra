@@ -1,0 +1,36 @@
+import CoreGraphics
+
+/// Where Arc's toast (ShinyToast in the app) sits: 8 pt below the top of the page and 9 pt in from its right
+/// edge (Arc 1.171, 2 Nov 2026). Beside the Library the page keeps its width and runs past the window's right
+/// edge (LibraryWidth.page, #340); there the toast keeps 9 pt in from the window's edge, where the page shows,
+/// as Arc 1.176's toast ends inside the window after a Restore in Library ▸ Archived Tabs. Placed from the
+/// page's own edge, it hung about 70 pt past the window. Frames are AppKit's (y up), in window coordinates.
+///
+/// A toast measures its whole text, so a long one (a long space name in "Tab restored to <space>.", a long host in
+/// "Still waiting for <host> to respond") could be wider than the window and start past its left edge (#1129). It is
+/// cut to start no nearer than 9 pt to the window's left edge, and its text ends in "…". A toast that fits keeps its
+/// size and place.
+public enum ToastPlacement {
+    public static let topInset: CGFloat = 8
+    public static let trailingInset: CGFloat = 9
+
+    /// The toast's frame, `size` big, at the top right of what `window` (the window's bounds) shows of `page`, and no
+    /// wider than reaches 9 pt in from the window's left edge.
+    public static func frame(size: CGSize, page: CGRect, window: CGRect) -> CGRect {
+        let right = min(page.maxX, window.maxX) - trailingInset
+        let width = min(size.width, right - window.minX - trailingInset)
+        return CGRect(x: right - width, y: min(page.maxY, window.maxY) - topInset - size.height, width: width, height: size.height)
+    }
+
+    /// The widths the toast's texts keep when the window cuts `cut` points off it: the cut comes off the last text
+    /// first (the words after a key cap, "[⌘S] to easily show and hide your Sidebar!"), then off the one before it.
+    /// A text that loses any width ends in "…".
+    public static func texts(_ widths: [CGFloat], cut: CGFloat) -> [CGFloat] {
+        var left = cut
+        return widths.reversed().map { width in
+            let off = min(width, left)
+            left -= off
+            return width - off
+        }.reversed()
+    }
+}

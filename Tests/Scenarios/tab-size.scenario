@@ -2,7 +2,7 @@
 # Settings ▸ Tabs ▸ Tab height and Text size (Discussions #637; SherpaScott on Discord, 30 Nov 2026; not in Arc):
 # 0.1.60's Compact tabs switch loads as a 32 pt Tab height with Arc's 14 pt titles. Moved while Cra runs, every row,
 # corner, favorite tile and title takes the new size at once, with no relaunch, and keeps it after one. A stored
-# value past a slider's end draws as that end: Arc's 40 pt row, the smallest 11 pt title.
+# value past a slider's end draws as that end: the tallest 44 pt row (Arc's 40 until #1152), the smallest 11 pt title.
 budget rss=700 stalls50=15
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "sidebarDensity": "compact"}
 cra://open?url=${PAGE}?n=home
@@ -31,4 +31,4 @@ cra://debug?tabHeight=90
 cra://debug?tabTextSize=3
 wait 1
 cra://debug?sidebarRowMetrics=past-the-ends
-expect-log sidebar rows past-the-ends: row=40 pitch=41 corner=10 tile=[0-9]+x47 text=11$
+expect-log sidebar rows past-the-ends: row=44 pitch=45 corner=11 tile=[0-9]+x53 text=11$

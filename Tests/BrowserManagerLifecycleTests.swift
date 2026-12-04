@@ -124,6 +124,7 @@ enum BrowserManagerLifecycleTests {
 
     @MainActor
     static func main() async {
+        mainDocumentLoadingCase()
         downloadSourceAdoptionCase()
         fullscreenTabClosedCase()
         await sparePagesCase()
@@ -712,8 +713,9 @@ enum BrowserManagerLifecycleTests {
     /// Settings ▸ Links ▸ "Open background tabs below the current tab" decides where a link's background tab goes,
     /// read at each click, and off by default (Victor, 18 and 30 Nov 2026; PR #953 asked for Arc's on). Off, a
     /// ⌘-click or middle click (Chromium's new page) goes where new tabs go, and Open Link in New Tab straight
-    /// under its page. On, both go below the page after the tabs it opened before. A tab opened in front
-    /// (⇧⌘-click) goes where new tabs go either way.
+    /// under its page. On, both go below the page after the tabs it opened before. A tab opened in front (a
+    /// target=_blank click, window.open, ⇧⌘-click) goes below its page after the tabs it opened before either way, as
+    /// Arc 1.175 puts every tab a page opens (#1106).
     @MainActor
     private static func backgroundTabsBelowCurrentCase() {
         let store = SidebarStore()
@@ -749,13 +751,19 @@ enum BrowserManagerLifecycleTests {
 
         store.linkSlotRequests = []
         _ = manager.browser(page, popupHostForURL: "https://example.test/front", inBackground: false)
-        expect(store.linkSlotRequests.isEmpty && opened("https://example.test/front").map { $0.parent == nil } == true,
-               "a tab opened in front goes where new tabs go, with the setting on too")
+        expect(store.linkSlotRequests.count == 1 && store.linkSlotRequests[0].source == source && store.linkSlotRequests[0].afterEarlierLinks
+               && opened("https://example.test/front").map { $0.parent == below.parent && $0.index == below.index } == true,
+               "on: a tab opened in front goes below its page, after the tabs it opened before (#1106)")
+        store.linkSlotRequests = []
 
         store.settings.backgroundTabsBelowCurrent = false
         _ = manager.browser(page, popupHostForURL: "https://example.test/off-again", inBackground: true)
         expect(store.linkSlotRequests.isEmpty && opened("https://example.test/off-again").map { $0.parent == nil } == true,
                "turned off again, the next ⌘-click follows it")
+        _ = manager.browser(page, popupHostForURL: "https://example.test/off-front", inBackground: false)
+        expect(store.linkSlotRequests.count == 1 && store.linkSlotRequests[0].source == source && store.linkSlotRequests[0].afterEarlierLinks
+               && opened("https://example.test/off-front").map { $0.parent == below.parent && $0.index == below.index } == true,
+               "off: a tab opened in front goes below its page too, as in Arc (#1106)")
         manager.closeAll()
     }
 
@@ -1207,6 +1215,31 @@ enum BrowserManagerLifecycleTests {
             old.browser.reply(to: "Page.captureScreenshot", with: "{\"data\":\"\(pixels)\"}")
         }
         expect(manager.runtime(for: id)?.snapshot == nil, "a late thumbnail cannot overwrite the replacement page's snapshot")
+        manager.closeAll()
+    }
+
+    // promise: #1155
+    @MainActor
+    private static func mainDocumentLoadingCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let url = "https://example.test/document"
+        let browser = manager.ensureRuntime(for: store.createTab(url: url).id)!.browser
+        browser.hasCommittedLoad = true
+        browser.setLoading(true)
+        expect(browser.showsPageLoading, "a committed document still loading shows the bar")
+        manager.browser(browser, didFinishLoadingURL: url, title: "Ready", statusCode: 200)
+        expect(browser.isLoading && !browser.showsPageLoading, "main document completion clears the bar while a child loads")
+
+        browser.hasCommittedLoad = false
+        manager.browser(browser, didChangeCommittedLoad: false)
+        manager.browser(browser, didFinishLoadingURL: url, title: "Previous", statusCode: 200)
+        expect(browser.showsPageLoading, "a late finish cannot hide a replacement navigation to the same URL")
+        browser.hasCommittedLoad = true
+        expect(browser.showsPageLoading, "the replacement keeps the bar through commit")
+        browser.setLoading(false)
+        browser.setLoading(true)
+        expect(!browser.showsPageLoading, "a restored document stays finished when a child starts loading")
         manager.closeAll()
     }
 

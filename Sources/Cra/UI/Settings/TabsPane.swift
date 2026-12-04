@@ -46,13 +46,13 @@ struct TabsPane: View {
                 SettingsCardDivider()
                 // Discussions #637 and SherpaScott on Discord, not in Arc: the sidebar's rows and their titles (TabSize).
                 SettingsFeatureRow("Tab height",
-                                   detail: "How tall tabs and folders are in the sidebar, from 28 pt to Arc’s 40 pt. Lower fits more of them before the sidebar scrolls.",
+                                   detail: "How tall tabs and folders are in the sidebar, from 28 pt to 44 pt. Arc’s is 40 pt. Lower fits more of them before the sidebar scrolls.",
                                    picture: { SettingsArt.tabSize(store.settings.tabSize) },
                                    trailing: { SettingsPointsSlider("Tab height", value: $store.settings.tabHeight,
                                                                     range: TabSize.heightRange, clamp: TabSize.clampedHeight) })
                 SettingsCardDivider()
                 SettingsFeatureRow("Text size",
-                                   detail: "How large the names of tabs and folders are in the sidebar, from 11 pt to Arc’s 14 pt.",
+                                   detail: "How large the names of tabs and folders are in the sidebar, from 11 pt to 16 pt. Arc’s is 14 pt.",
                                    picture: { SettingsArt.tabSize(store.settings.tabSize) },
                                    trailing: { SettingsPointsSlider("Text size", value: $store.settings.tabTextSize,
                                                                     range: TabSize.textRange, clamp: TabSize.clampedText) })
@@ -64,7 +64,7 @@ struct TabsPane: View {
                 SettingsCardDivider()
                 // GitHub #971, not in Arc (Dia has it): open folders on cards (SidebarFolderCards).
                 SettingsSwitchRow("Open folders on cards",
-                                  detail: "An open folder and its tabs sit on a rounded card, as in Dia, so you can see where the folder ends. A folder open inside it gets a card of its own.",
+                                  detail: "An open folder and its tabs sit on a rounded card, as in Dia, so you can see where the folder ends. A folder open inside it gets a card of its own. A Tidy Tabs group sits on a card too, and opens and closes as a folder does. A folder’s or group’s name has a chevron after it, and a closed one is a plain row.",
                                   isOn: $store.settings.folderCards) { SettingsArt.folderCards }
                 SettingsCardDivider()
                 SettingsSwitchRow("Colorful favorite outline",
@@ -148,10 +148,20 @@ struct TabsPane: View {
                                   detail: "Restore Last Closed Tab (⇧⌘T) brings back the tab you closed last in the Space you’re in, instead of switching to another Space.",
                                   isOn: $store.settings.reopenClosedTabCurrentSpaceOnly)
                 SettingsCardDivider()
+                // Not in Arc: Arc's ⇧⌘T and ⌘Z select whatever they bring back (ReopenClosedTab.Decision.selects).
+                SettingsToggleRow("Reopen tabs without switching to them",
+                                  detail: "Restore Last Closed Tab (⇧⌘T) and ⌘Z put a tab you closed while on another tab back in its place, and you stay where you are. A tab you closed while on it opens again. Off, as in Arc, every tab they bring back opens.",
+                                  isOn: $store.settings.reopenClosedTabKeepsSelection)
+                SettingsCardDivider()
                 // GitHub #1015, not in Arc: Arc's first click from behind another app only brings it forward (PageFirstClick).
                 SettingsToggleRow("Switch tabs from behind other apps",
                                   detail: "While another app is in front, one click on a tab in the sidebar brings Cra forward and opens that tab. Off, as in Arc, that click only brings Cra forward and the next one opens the tab.",
                                   isOn: $store.settings.switchTabsFromBehind)
+                SettingsCardDivider()
+                // Not in Arc (asked on X, Victor 2 Dec 2026): Arc draws every pinned tab alike (UnloadedTabFade).
+                SettingsToggleRow("Fade pinned tabs that aren’t loaded",
+                                  detail: "A pinned tab whose page isn’t open, because it hasn’t loaded since you opened Cra or was put to sleep to free memory, shows its icon and name faded. It loads when you open it. Off, as in Arc, every pinned tab looks the same.",
+                                  isOn: $store.settings.fadeUnloadedPinnedTabs)
             }
 
             SettingsHeader("Memory").padding(.top, 20)

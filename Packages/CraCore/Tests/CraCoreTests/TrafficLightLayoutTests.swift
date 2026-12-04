@@ -35,3 +35,43 @@ struct TrafficLightLayoutTests {
         #expect(TrafficLightLayout.originsX(system: []) == [])
     }
 }
+
+/// The window's own traffic lights around full screen with the sidebar hidden (GitHub #1175).
+struct WindowButtonsHiddenTests {
+    /// The report: leaving full screen with the sidebar hidden, the lights showed at the window's corner over the page
+    /// through the whole exit and went late. They go as the exit starts now.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1175"))
+    func theyGoAsFullScreenStartsToEnd() {
+        #expect(TrafficLightLayout.windowButtonsHidden(sidebarHidden: true, fullScreen: true, leavingFullScreen: true))
+    }
+
+    /// Full screen with the sidebar hidden keeps them for the title bar at the top (#308); a window hides them (Arc).
+    @Test func fullScreenKeepsThemAndAWindowHidesThem() {
+        #expect(!TrafficLightLayout.windowButtonsHidden(sidebarHidden: true, fullScreen: true, leavingFullScreen: false))
+        #expect(TrafficLightLayout.windowButtonsHidden(sidebarHidden: true, fullScreen: false, leavingFullScreen: false))
+    }
+
+    /// A docked sidebar always shows them, in full screen, out of it and on the way.
+    @Test func aShownSidebarAlwaysHasThem() {
+        for fullScreen in [false, true] {
+            for leaving in [false, true] {
+                #expect(!TrafficLightLayout.windowButtonsHidden(sidebarHidden: false, fullScreen: fullScreen, leavingFullScreen: leaving))
+            }
+        }
+    }
+}
+
+/// The floating sidebar's panel never keeps a full-screen window from leaving full screen (GitHub #1175).
+struct FloatingPanelFullScreenRoleTests {
+    /// The report: after the sidebar slid out in full screen, the window couldn't leave it properly. Over a full-screen
+    /// window the panel only rides along.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1175"))
+    func overAFullScreenWindowThePanelRidesAlong() {
+        #expect(TrafficLightLayout.floatingPanelRole(windowFullScreen: true) == .auxiliary)
+    }
+
+    /// In a window it stays full-screen capable, which gives its green button the arrows (#1107).
+    @Test func inAWindowItKeepsTheFullScreenArrows() {
+        #expect(TrafficLightLayout.floatingPanelRole(windowFullScreen: false) == .primary)
+    }
+}

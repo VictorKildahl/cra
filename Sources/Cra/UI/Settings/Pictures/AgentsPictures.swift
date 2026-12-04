@@ -87,6 +87,23 @@ enum AgentsArt {
         }
     }
 
+    /// Approve local agents without asking: an agent card already checked off without a prompt.
+    static var approvesAgents: some View {
+        ArtCanvas(tint: .lavender) {
+            ArtCard(width: 52, height: 38, corner: 4.5) {
+                HStack(spacing: 5) {
+                    ArtAgentFace(size: 14, rim: nil)
+                    ArtLines(count: 2, width: 20, height: 2, spacing: 3.5)
+                }
+                .padding(.horizontal, 6)
+            }
+            .at(18, 9)
+            ArtSymbol(name: "checkmark.circle.fill", size: 12, color: ArtTint.lavender.ink, weight: .bold)
+                .padding(2).background(Circle().fill(Color.white)).artLift(1)
+                .at(60, 31)
+        }
+    }
+
     /// Keep an agent on screen for: the pill staying at the bottom of the page, a timer beside it.
     static var linger: some View {
         ArtCanvas(tint: .sky) {
@@ -100,6 +117,26 @@ enum AgentsArt {
             ArtSymbol(name: "timer", size: 9, color: ArtTint.sky.ink, weight: .bold)
                 .padding(3).background(Circle().fill(Color.white)).artLift(1)
                 .at(64, 30)
+        }
+    }
+
+    /// Glow on the page an agent controls: the page with the agent's pill, glowing from its edges in Dia's gradient.
+    static var glow: some View {
+        let dia = MCPAgentPresence.PageGlow.colours.map { Color(.sRGB, red: $0.red, green: $0.green, blue: $0.blue) }
+        return ArtCanvas(tint: .lavender) {
+            ArtWindow(tint: .lavender, width: 74, height: 48, rows: 4, selected: 1) {
+                ZStack(alignment: .topLeading) {
+                    ArtLines(count: 4, width: 34, height: 1.8, spacing: 2.3).at(4, 5)
+                    ArtAgentPill(width: 38, height: 7).at(9, 34)
+                    Rectangle()
+                        .strokeBorder(AngularGradient(colors: dia + [dia[0]], center: .center, angle: .degrees(MCPAgentPresence.PageGlow.startAngle - 90)),
+                                      lineWidth: 4)
+                        .blur(radius: 2)
+                        .opacity(0.75)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .at(7, 4)
         }
     }
 }

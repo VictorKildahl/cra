@@ -1,0 +1,24 @@
+# Discussion #470: an installed site opens in its own window, through its launcher in Applications ▸ Cra Apps (a
+# Dock icon and ⌘-Tab entry of its own: lsappinfo lists the launcher as a Foreground app while it runs).
+requires screen
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)
+cra://debug?openApp=Fixture%20App
+expect-log installed apps: opened Fixture App
+wait 4
+# A link to another page of the site, outside the app's scope, leaves the app for Cra (Open in Cra, the default),
+# through Air Traffic Control; one into the app stays in its window.
+cra://debug?clickInApp=%23away
+expect-log app click: #away in http://127\.0\.0\.1:[0-9]+/webapp/index\.html
+expect-log app link: http://127\.0\.0\.1:[0-9]+/features\.html from an app scoped http://127\.0\.0\.1:[0-9]+/webapp/ → Cra
+expect-log GET /features\.html HTTP
+wait 2
+cra://debug?clickInApp=%23inside
+expect-log app link: http://127\.0\.0\.1:[0-9]+/webapp/second\.html from an app scoped http://127\.0\.0\.1:[0-9]+/webapp/ → the app
+expect-log GET /webapp/second\.html HTTP
+wait 3

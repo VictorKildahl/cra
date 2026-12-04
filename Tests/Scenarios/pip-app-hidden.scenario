@@ -1,0 +1,30 @@
+# promise: #1126
+# ⌘H while a video plays sound opened Picture in Picture (0.1.62): the hidden app's window isn't on screen, and the
+# looks after it lost key (#1043) took that as out of sight. Hiding Cra is not leaving the tab: the video stays in the
+# page, and a minimised window still sends it away (pip-window-minimised). WindowCoverageRecheckTests.aHiddenAppLeavesNothing
+# has the rule.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+
+cra://open?url=${ORIGIN}/sound-video.html
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"unmute()","userGesture":true,"awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+wait 3
+cra://debug?activate=1
+wait 1
+cra://debug?coverWindow=hide
+expect-log cover window: hiding Cra, active, this window key
+expect-log cover window: Cra hidden
+wait 7
+expect-log window coverage look \d+: Cra hidden, not on screen
+reject-log enters Picture in Picture
+# Back as a click on the Dock brings it: Cra active again, its window key. Unhidden but not active, the window would sit
+# behind whatever is in front and rightly count as out of sight.
+cra://debug?activate=1
+cra://debug?coverWindow=off
+wait 1
+reject-log enters Picture in Picture

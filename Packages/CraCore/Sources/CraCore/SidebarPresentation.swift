@@ -34,3 +34,33 @@ public struct SidebarPresentation: Equatable, Sendable {
         mayRetract = mode != .heldOpen && !folderPreviewOpen
     }
 }
+
+/// What Toggle Sidebar (⌘S, the sidebar button) does in a window.
+///
+/// Over a page in full screen (a video) the docked sidebar is out of sight, so docking or hiding it changed
+/// nothing that showed: ⌘S did nothing there, where Arc brings the sidebar out over the video (GitHub #1171).
+/// There it slides the floating sidebar out over the page, held as a ⌃Space reveal is
+/// (`FloatingSidebarKeepOut.revealHold`), and a second ⌘S slides it back. The window's saved choice stays, so
+/// leaving full screen shows the sidebar as it was.
+public enum SidebarToggle: Equatable, Sendable {
+    /// Dock or hide the sidebar, saved for the window and for new windows (#644).
+    case choose(visible: Bool)
+    /// Slide the floating sidebar out over the full-screen page, or back.
+    case slideOver(out: Bool)
+
+    /// - Parameters:
+    ///   - sidebarVisible: the window's saved choice (`WindowSession.sidebarVisible`).
+    ///   - pageFullscreen: a page is in element full screen.
+    ///   - floatingOut: the floating sidebar is out over the window now.
+    public init(sidebarVisible: Bool, pageFullscreen: Bool, floatingOut: Bool) {
+        self = pageFullscreen ? .slideOver(out: !floatingOut) : .choose(visible: !sidebarVisible)
+    }
+
+    /// Whether the press brings a sidebar into sight: the menu row reads Show Sidebar then, Hide Sidebar otherwise.
+    public var shows: Bool {
+        switch self {
+        case .choose(let visible): visible
+        case .slideOver(let out): out
+        }
+    }
+}
