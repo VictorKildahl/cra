@@ -17,11 +17,14 @@ wait 1
 expect-log theme editor beside the sidebar: x=[1-9][0-9]* pt into the window, sidebar docked
 cra://debug?themeEditor=appearance:light
 expect-log theme editor appearance light: card light
+# The sun and moon are Arc's View ▸ Appearance, so a press from Automatic sets it, websites included.
+expect-log theme editor appearance light: View ▸ Appearance Light
 wait 1
 cra://debug?themeShown=light
 expect-log Cra theme shown light: space=\S+ follows=0 .* material=light seeThrough=1
 cra://debug?themeEditor=appearance:dark
 expect-log theme editor appearance dark: card dark
+expect-log theme editor appearance dark: View ▸ Appearance Dark
 wait 1
 cra://debug?themeShown=dark
 expect-log Cra theme shown dark: space=\S+ follows=0 .* material=dark\S* seeThrough=1

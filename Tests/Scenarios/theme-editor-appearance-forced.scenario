@@ -3,7 +3,7 @@
 # space's sidebar (#700), the moon turned the editor's card dark and left the sidebar light (the reporter's recording:
 # the docked sidebar stayed 219/221/223 through every press). Now the editor opens on what the sidebar shows, and while
 # View ▸ Appearance is Light or Dark a press moves it, so the sidebar's material follows; Auto hands it back to the Mac
-# (CraCore WebsiteAppearance.pressedInThemeEditor). On Automatic a press stays the space's own (theme-editor-appearance-sidebar).
+# (CraCore WebsiteAppearance.pressedInThemeEditor). From Automatic a press sets it too, as in Arc (theme-editor-appearance-sidebar).
 requires screen
 budget rss=700 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "light"}
