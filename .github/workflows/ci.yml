@@ -107,6 +107,16 @@ jobs:
               { echo "Assets.car has no AppIcon stack for $style"; exit 1; }
           done
 
+      - name: No call to a Date operator an iOS 27.2 beta lacks (crash-date-compare-27-2-beta)
+        # Only a device build weakly imports Xcode 27.2's back-deployed Date <= / >=; the simulator build above doesn't.
+        # A Date >= in PrivateDiskTrace (#1079) got to main and was caught only by scripts/ios-testflight.sh.
+        run: |
+          set -o pipefail
+          xcodebuild -project iOS/Cra.xcodeproj -scheme Cra -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/ios-device \
+            CODE_SIGNING_ALLOWED=NO build | tail -20
+          scripts/ios-weak-imports.sh build/ios-device/Build/Products/Release-iphoneos/Cra.app
+
   build:
     name: Build Cra.app
     # Same runner as release.yml, so CI builds what ships.

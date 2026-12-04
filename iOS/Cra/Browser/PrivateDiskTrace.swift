@@ -32,7 +32,8 @@ final class PrivateDiskTrace: UIView {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         for case let file as URL in FileManager.default.enumerator(at: home, includingPropertiesForKeys: keys) ?? .init() {
             guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
-                  (values.contentModificationDate ?? .distantFuture) >= started else { continue }
+                  // Not Foundation's `>=`: an iOS 27.2 beta lacks it (crash-date-compare-27-2-beta).
+                  (values.contentModificationDate ?? .distantFuture).isAtOrAfter(started) else { continue }
             let path = String(file.standardizedFileURL.path.dropFirst(home.path.count + 1))
             if marks.contains(where: path.contains) {
                 found.append(path)

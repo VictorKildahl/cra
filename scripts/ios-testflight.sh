@@ -36,11 +36,7 @@ xcodebuild -project iOS/Cra.xcodeproj -scheme Cra -configuration Release \
 # An SDK older than the newest iPhones' puts the app in compatibility mode on them (0.1.2 on the Duo).
 scripts/ios-sdk-check.sh "$ARCHIVE/Products/Applications/Cra.app"
 # No call to a symbol a beta of the newest iOS can lack: Xcode 27.2 back-deploys Date <= / >= through weak symbols.
-weak_check=("$ARCHIVE/Products/Applications/Cra.app/Cra")
-for extension in "$ARCHIVE"/Products/Applications/Cra.app/PlugIns/*.appex; do
-  [ -d "$extension" ] && weak_check+=("$extension/$(plutil -extract CFBundleExecutable raw "$extension/Info.plist")")
-done
-scripts/check-weak-imports.sh "${weak_check[@]}"
+scripts/ios-weak-imports.sh "$ARCHIVE/Products/Applications/Cra.app"
 
 options="$(mktemp -t cra-export).plist"
 log="$(mktemp -t cra-export-log)"
