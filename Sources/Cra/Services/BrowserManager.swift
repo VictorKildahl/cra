@@ -1668,57 +1668,67 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         case .toggleMute, .show: return
         }
         guard let rt = runtimes[id] else { nowPlaying?.remove(id); return }
+        // Play/pause reads the page first, then decides with the card (PlayerToggle): Spotify and
+        // SoundCloud play outside the document, so no element of theirs says they play (#1188).
+        if op == "toggle" {
+            let cardPlaying = nowPlaying?.entries.first { $0.id == id }?.playing ?? false
+            rt.browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.evaluateParams(PlayerToggle.script, userGesture: false)) { [weak self, weak rt] result, _ in
+                DispatchQueue.main.async {
+                    guard let self, let rt, self.runtimes[id] === rt else { return }
+                    let op = PlayerToggle.op(page: Self.stringResult(result), cardPlaying: cardPlaying).rawValue
+                    if rt.browser is WebKitBrowser { self.performWebKitNowPlaying(id, rt, op) } else { self.performChromiumNowPlaying(id, rt, op) }
+                }
+            }
+            return
+        }
         if rt.browser is WebKitBrowser { return performWebKitNowPlaying(id, rt, op) }
+        performChromiumNowPlaying(id, rt, op)
+    }
+
+    /// Play, pause, previous or next on a Chromium page.
+    private func performChromiumNowPlaying(_ id: UUID, _ rt: TabRuntime, _ op: String) {
         // Chromium routes the page's own media session handlers (YouTube, Spotify and SoundCloud
         // skip tracks that way), as Arc does: `Cra.mediaSession` runs the handler the way
         // Chrome's media keys do, and a page without one has its media elements played or paused.
-        let run = { [weak self, weak rt] (op: String) in
-            guard let rt else { return }
-            rt.browser.sendDevToolsMethod("Cra.mediaSession", params: Self.jsonObjectString(["action": op])) { result, _ in
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    if Self.jsonObject(result)?["handled"] as? Bool == true {
-                        if op == "play" || op == "pause" { self.nowPlaying?.update(id) { $0.playing = op == "play" } }
-                    } else if op == "play" || op == "pause" {
-                        self.mediaElements(id, rt, op)
-                    }
+        rt.browser.sendDevToolsMethod("Cra.mediaSession", params: Self.jsonObjectString(["action": op])) { [weak self, weak rt] result, _ in
+            DispatchQueue.main.async {
+                guard let self, let rt else { return }
+                if Self.jsonObject(result)?["handled"] as? Bool == true {
+                    if op == "play" || op == "pause" { self.nowPlaying?.update(id) { $0.playing = op == "play" } }
+                } else if op == "play" || op == "pause" {
+                    self.mediaElements(id, rt, op)
                 }
             }
         }
-        guard op == "toggle" else { return run(op) }
-        mediaElements(id, rt, "state") { playing in run(playing ? "pause" : "play") }
     }
 
-    /// The page's media elements: "state" reads whether any plays, "play" plays the one that
-    /// played last (or the first), "pause" pauses them all. No user gesture: the page has been
-    /// playing, so it already has its activation.
-    private func mediaElements(_ id: UUID, _ rt: TabRuntime, _ op: String, then: ((Bool) -> Void)? = nil) {
+    /// The page's media elements: "play" plays the one that played last (or the first), "pause"
+    /// pauses them all. No user gesture: the page has been playing, so it already has its activation.
+    private func mediaElements(_ id: UUID, _ rt: TabRuntime, _ op: String) {
         let js = """
         ((op) => {
           const media = [...document.querySelectorAll('video,audio')];
-          const playing = media.some(m => !m.paused && !m.ended);
           if (op === 'pause') media.forEach(m => m.pause());
           else if (op === 'play') (media.find(m => m.currentTime > 0 && !m.ended) ?? media[0])?.play();
-          return op === 'pause' ? 'paused' : op === 'play' || playing ? 'playing' : 'paused';
+          return op === 'pause' ? 'paused' : 'playing';
         })(\(Self.jsonString(op)))
         """
         rt.browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.evaluateParams(js, userGesture: false)) { [weak self] result, _ in
             DispatchQueue.main.async {
                 guard let state = Self.stringResult(result) else { return }
-                if let then { return then(state == "playing") }
                 self?.nowPlaying?.update(id) { $0.playing = state == "playing" }
             }
         }
     }
 
-    /// A WebKit page: its media session handlers through PageScript's wrapper.
+    /// A WebKit page: its media session handlers through PageScript's wrapper. Play/pause comes
+    /// here decided (PlayerToggle).
     private func performWebKitNowPlaying(_ id: UUID, _ rt: TabRuntime, _ op: String) {
         let js = """
         ((op) => {
           const cra = window.__cra, has = cra ? cra.query() : [];
           const media = [...document.querySelectorAll('video,audio')];
           const playing = media.some(m => !m.paused && !m.ended);
-          if (op === 'toggle') op = playing ? 'pause' : 'play';
           if (has.includes(op)) cra.send(op);
           else if (op === 'pause') media.forEach(m => m.pause());
           else if (op === 'play') (media.find(m => m.currentTime > 0 && !m.ended) ?? media[0])?.play();
@@ -1830,9 +1840,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.evaluateParams(NowPlayingMedia.script, userGesture: false)) { [weak self] result, _ in
             DispatchQueue.main.async {
                 guard let self, let np = self.nowPlaying, np.entries.contains(where: { $0.id == id }) else { return }
-                let media = Self.stringResult(result).flatMap(NowPlayingMedia.parse)
+                let read = Self.stringResult(result).flatMap(NowPlayingMedia.parse)
                 let now = self.clock.now.timeIntervalSinceReferenceDate
-                np.update(id) { $0.media = media; $0.mediaReadAt = now }
+                var media = read
+                np.update(id) { e in
+                    // A page that plays outside the document shows no element's time (#1188).
+                    if let read { (media, e.playsOutsideDocument) = read.shown(cardPlaying: e.playing, outside: e.playsOutsideDocument) }
+                    e.media = media
+                    e.mediaReadAt = now
+                }
                 if let url = media?.artworkURL(forPixels: NowPlayingArtwork.pixels), let browser = self.runtimes[id]?.browser {
                     NowPlayingArtwork.shared.load(url, through: browser)
                 }

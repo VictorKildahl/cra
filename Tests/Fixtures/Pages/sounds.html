@@ -62,4 +62,19 @@
     await song.play();
     return 'talk:' + (song.paused ? 'paused' : 'playing');
   }
+  // As Spotify's web player (player-pauses-outside-document, #1188): the track plays from an Audio element never
+  // added to the page, the page holds a short clip that stays paused, and the media session has play and pause
+  // handlers but no playbackState.
+  let outsideTrack;
+  async function outside(seconds) {
+    const clip = document.createElement('audio');
+    clip.src = wav(3);
+    document.body.append(clip);
+    outsideTrack = new Audio(wav(seconds));
+    navigator.mediaSession.setActionHandler('play', () => outsideTrack.play());
+    navigator.mediaSession.setActionHandler('pause', () => outsideTrack.pause());
+    await outsideTrack.play();
+    return outsideState();
+  }
+  function outsideState() { return 'outside:' + (outsideTrack.paused ? 'paused' : 'playing'); }
 </script>

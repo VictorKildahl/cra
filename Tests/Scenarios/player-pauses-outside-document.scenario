@@ -1,0 +1,41 @@
+# promise: #1188
+# The sidebar player's Pause pauses a page that plays outside the document, as Spotify does in Safari's
+# engine: its track is an Audio element never added to the page, the page holds a short clip that stays
+# paused, and its media session has play and pause handlers but no playbackState. Before, Pause read the
+# page as paused and played it again, so the track went on. Pressed again, it plays. With "Player with
+# artwork", the card shows no time, not the paused clip's.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island"}
+pace 0.5
+
+cra://open?url=${WEBKIT}/sounds.html%3Fn%3Doutside
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"outside(300)"}
+expect-log "value":"outside:playing"
+cra://open?url=${PAGE}?n=other
+expect-log GET /page\.html\?n=other
+wait 3
+cra://debug?nowPlaying=state&label=playing
+expect-log Cra nowPlaying\[playing\] localhost playing=1
+expect-log Cra nowPlaying\[playing\] media localhost .* pos=none dur=none
+
+cra://debug?nowPlaying=toggle
+wait 2
+cra://debug?nowPlaying=state&label=paused
+expect-log Cra nowPlaying\[paused\] localhost playing=0
+expect-log Cra nowPlaying\[paused\] media localhost .* pos=none dur=none
+cra://debug?selectTab=n=outside
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"outsideState()"}
+expect-log "value":"outside:paused"
+
+cra://debug?selectTab=n=other
+wait 1
+cra://debug?nowPlaying=toggle
+wait 2
+cra://debug?nowPlaying=state&label=played
+expect-log Cra nowPlaying\[played\] localhost playing=1
+cra://debug?selectTab=n=outside
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"'again ' + outsideState()"}
+expect-log "value":"again outside:playing"

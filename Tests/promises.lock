@@ -2531,6 +2531,15 @@
 #1184  Tests/Scenarios/link-route-toast.scenario  2c002272edea
 #1186  Packages/CraCore/Tests/CraCoreTests/MobileUserAgentTests.swift::signInPagesDoNotTakeCraForAnInAppBrowser  e00877431ce6
 #1186  iOS/CraUITests/ExternalLinkTests.swift::testASignInPageDoesNotTakeCraForAnInAppBrowser  5b48daf720fb
+#1188  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::aPageThatPlaysOutsideTheDocumentShowsNoTime  78ca8990fea8
+#1188  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::aPausedCardPlays  6285b870ae16
+#1188  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::aPlayingCardWithNoPlayingElementPauses  93693c830e86
+#1188  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::aPlayingElementPauses  c42bad0d8995
+#1188  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::anElementThatPlaysIsTheCards  89c64331bbca
+#1188  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::theMediaSessionStateComesFirst  b979684c4d18
+#1188  Tests/BrowserManagerLifecycleTests.swift::islandHidesOutsideDocumentTimeCase  ffe8b12cdbfe
+#1188  Tests/BrowserManagerLifecycleTests.swift::playerPausesOutsideDocumentCase  16a0b82d0db6
+#1188  Tests/Scenarios/player-pauses-outside-document.scenario  d38bec0381ca
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

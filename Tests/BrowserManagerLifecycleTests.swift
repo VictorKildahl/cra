@@ -274,6 +274,8 @@ enum BrowserManagerLifecycleTests {
         pictureInPictureBackToTabSpaceCase()
         await callPictureInPictureCase()
         await playerMediaSessionCase()
+        await playerPausesOutsideDocumentCase()
+        await islandHidesOutsideDocumentTimeCase()
         pageColoursCase()
         await toolbarSampleCase()
         syncedDocumentKeepsLivePagesCase()
@@ -3026,6 +3028,117 @@ enum BrowserManagerLifecycleTests {
         ra.browser.reply(to: "cra:Runtime.evaluate", with: #"{"result":{"type":"string","value":"playing"}}"#)
         await drainMainQueue()
         expect(np.entries.first?.playing == true, "the card shows it playing")
+        manager.closeAll()
+    }
+
+    // promise: #1188
+    /// Pause on the card of a page that plays outside the document (#1188): Spotify (a WebKit page)
+    /// and SoundCloud play from an element they never add to it, and set no media session state, so
+    /// the playing card decides and Pause pauses. Before, the page read as paused and Pause played
+    /// it again. A page whose media session says it is paused is played, whatever the card shows.
+    @MainActor
+    private static func playerPausesOutsideDocumentCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let np = NowPlaying()
+        manager.nowPlaying = np
+        let spotify = store.createTab(url: "https://open.spotify.com/").id
+        let cloud = store.createTab(url: "https://soundcloud.example.test/").id
+        let other = store.createTab(url: "https://example.test/other").id
+        manager.show(other, focus: false)
+        let rs = manager.ensureRuntime(for: spotify)!, rc = manager.ensureRuntime(for: cloud)!
+        expect(rs.browser is WebKitBrowser && !(rc.browser is WebKitBrowser), "Spotify plays in WebKit, the other page in Chromium")
+        let world = "\(PageScript.world):Runtime.evaluate", state = "navigator.mediaSession.playbackState"
+        func answer(_ s: String) -> String { #"{"result":{"type":"string","value":"\#(s)"}}"# }
+        for rt in [rs, rc] {
+            rt.browser.isAudible = true
+            manager.browser(rt.browser, didChangeSoundPlaying: true)
+            manager.browser(rt.browser, didChangeAudible: true)
+            while rt.browser.hasPending("Cra.mediaSession") {
+                rt.browser.reply(to: "Cra.mediaSession", with: #"{"actions":["play","pause","nexttrack"],"pictureInPicture":false}"#)
+            }
+            while rt.browser.hasPending(world) { rt.browser.reply(to: world, with: nil) }
+        }
+        await drainMainQueue()
+        expect(np.entries.map(\.id) == [spotify, cloud] && np.entries.allSatisfy(\.playing), "both cards play")
+        rs.browser.replies.removeAll()
+        rc.browser.replies.removeAll()
+
+        manager.performNowPlaying(spotify, .togglePlayback)
+        expect(rs.browser.lastIsolatedParams.contains(state), "Pause first reads the WebKit page's session and elements")
+        rs.browser.reply(to: world, with: answer("none paused"))
+        await drainMainQueue()
+        expect(rs.browser.lastIsolatedParams.contains(#"(\"pause\")"#), "a page with only a paused clip in it is paused, through its handler")
+        rs.browser.reply(to: world, with: answer("paused"))
+        await drainMainQueue()
+        expect(np.entries.first { $0.id == spotify }?.playing == false, "the Spotify card shows paused")
+
+        manager.performNowPlaying(spotify, .togglePlayback)
+        rs.browser.reply(to: world, with: answer("none paused"))
+        await drainMainQueue()
+        expect(rs.browser.lastIsolatedParams.contains(#"(\"play\")"#), "pressed again, it plays")
+        rs.browser.reply(to: world, with: answer("playing"))
+        await drainMainQueue()
+
+        manager.performNowPlaying(cloud, .togglePlayback)
+        expect(rc.browser.lastIsolatedParams.contains(state), "Pause first reads the Chromium page's session and elements")
+        rc.browser.reply(to: world, with: answer("none none"))
+        await drainMainQueue()
+        expect(rc.browser.lastParams == #"{"action":"pause"}"#, "a page with no element at all is paused through its handler")
+        rc.browser.reply(to: "Cra.mediaSession", with: #"{"handled":true,"pictureInPicture":false}"#)
+        await drainMainQueue()
+        expect(np.entries.first { $0.id == cloud }?.playing == false, "the SoundCloud card shows paused")
+
+        np.update(cloud) { $0.playing = true }
+        manager.performNowPlaying(cloud, .togglePlayback)
+        rc.browser.reply(to: world, with: answer("paused none"))
+        await drainMainQueue()
+        expect(rc.browser.lastParams == #"{"action":"play"}"#, "a page whose session says paused is played, though the card shows playing")
+        rc.browser.reply(to: "Cra.mediaSession", with: #"{"handled":true,"pictureInPicture":false}"#)
+        await drainMainQueue()
+        manager.closeAll()
+    }
+
+    // promise: #1188
+    /// The island's time for a page that plays outside the document (#1188): Spotify's page holds a
+    /// paused 7 s clip, whose 0:04 stood on the playing card. The card shows the track's title and
+    /// no time, playing or paused, until an element of the page plays.
+    @MainActor
+    private static func islandHidesOutsideDocumentTimeCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let np = NowPlaying()
+        manager.nowPlaying = np
+        store.settings.nowPlayingStyle = .island
+        defer { store.settings.nowPlayingStyle = .arc }
+        let a = store.createTab(url: "https://music.example.test/").id, b = store.createTab(url: "https://example.test/b").id
+        manager.show(b, focus: false)
+        let ra = manager.ensureRuntime(for: a)!
+        ra.browser.isAudible = true
+        manager.browser(ra.browser, didChangeSoundPlaying: true)
+        manager.browser(ra.browser, didChangeAudible: true)
+        let world = "\(PageScript.world):Runtime.evaluate"
+        func read(paused: Bool, position: Double) async {
+            let media = #"{"title":"Say So","artist":"Doja Cat","album":"","artwork":[],"position":\#(position),"duration":7,"rate":1,"paused":\#(paused)}"#
+            let answer = String(data: try! JSONSerialization.data(withJSONObject: ["result": ["value": media]]), encoding: .utf8)!
+            manager.performNowPlaying(a, .refreshMedia)
+            while ra.browser.hasPending("Cra.mediaSession") { ra.browser.reply(to: "Cra.mediaSession", with: #"{"actions":[],"pictureInPicture":false}"#) }
+            while ra.browser.hasPending(world) { ra.browser.reply(to: world, with: answer) }
+            await drainMainQueue()
+        }
+        await read(paused: true, position: 4)
+        var card = np.entries.first { $0.id == a }
+        expect(card?.playing == true && card?.media?.title == "Say So", "the playing card shows the track")
+        expect(card?.media?.position == nil && card?.media?.duration == nil && card?.clock == nil,
+               "and not the time of the paused clip in the page")
+        np.update(a) { $0.playing = false }
+        await read(paused: true, position: 4)
+        card = np.entries.first { $0.id == a }
+        expect(card?.media?.position == nil, "paused, the clip's time stays hidden")
+        np.update(a) { $0.playing = true }
+        await read(paused: false, position: 5)
+        card = np.entries.first { $0.id == a }
+        expect(card?.media?.position == 5 && card?.media?.duration == 7, "an element that plays shows its time")
         manager.closeAll()
     }
 

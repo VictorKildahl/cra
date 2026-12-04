@@ -23,6 +23,8 @@ final class NowPlaying {
         /// Discussion #761), and when on the app's clock. Only read while that player is chosen.
         var media: NowPlayingMedia?
         var mediaReadAt: TimeInterval = 0
+        /// The page plays outside the document (Spotify, SoundCloud): its elements' time isn't the track's (#1188).
+        var playsOutsideDocument = false
 
         /// Where the media is, moved on since the read while it plays.
         var clock: NowPlayingClock? {
