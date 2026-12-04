@@ -169,17 +169,18 @@ open, and only its back arrow or Esc closes it.
 Cra's own, not in Arc (GitHub #971, after Dia, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Open folders on cards", off by
 default, puts an open folder and its rows on a rounded card in Dia 1.58.1's own colours (white 12 % on dark spaces,
 black 7 % on light ones, a 10 % hairline edge, no shadow, 10 pt corners, measured on a running Dia 30 Nov 2026); a folder
-open inside it gets a card of its own a pad further in (`SidebarFolderCards`). A Tidy Tabs group sits on a card too, its
-tabs one level in, behind the folder glyph; a click on its header opens or closes it as one on a folder does, and it is
-open until a person closes it (windows.json's `collapsedTabGroups`), so a group made before the switch was turned on
-starts open (#1093, Victor 2 Dec 2026, `TabGroupCards`, scenario tab-group-cards). On cards every folder's and group's
-header is Dia's: its glyph, the name in semibold at the tabs' text size, and a chevron 4 pt after the name, ⌄ open and ›
-closed, with no tab count under the pointer (`TabGroupCards.header`, scenario tab-group-header). The chevron's size,
-weight, tone and gap are from screenshots of Dia, not measured on a running Dia. A closed folder or group is one plain
-row: its glyph has no peek dots, and the pointer gives it a box, the open folder's card one row tall (scenario
-tab-group-closed-row). Its preview, Arc's folder preview, a closed Tidy Tabs group's too, ends in Dia's + row: it opens
-⌘T's bar, and the address typed there opens at the group's end; a live folder's preview has none. Off, folders stay
-Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open, with no preview.
+open inside it gets a card of its own that starts where its parent's rows start their fill, a level (20 pt) further in,
+and ends a pad inside it on the right, as Dia's group inside a group does (`SidebarFolderCards`). A Tidy Tabs group sits
+on a card too, its tabs one level in, behind the folder glyph; a click on its header opens or closes it as one on a
+folder does, and it is open until a person closes it (windows.json's `collapsedTabGroups`), so a group made before the
+switch was turned on starts open (#1093, Victor 2 Dec 2026, `TabGroupCards`, scenario tab-group-cards). On cards every
+folder's and group's header is Dia's: its glyph, the name in semibold at the tabs' text size, and a chevron 4 pt after
+the name, ⌄ open and › closed, with no tab count under the pointer (`TabGroupCards.header`, scenario tab-group-header).
+The chevron's size, weight, tone and gap are from screenshots of Dia, not measured on a running Dia. A closed folder or
+group is one plain row: its glyph has no peek dots, and the pointer gives it a box, the open folder's card one row tall
+(scenario tab-group-closed-row). Its preview, Arc's folder preview, a closed Tidy Tabs group's too, ends in Dia's + row:
+it opens ⌘T's bar, and the address typed there opens at the group's end; a live folder's preview has none. Off, folders
+stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open, with no preview.
 
 Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026; sliders 30 Nov): Settings ▸ Tabs ▸ "Tab height", 28 to
 Arc's 40 pt in whole points, sets tab, folder and pinned rows on a 1 pt step with a corner a quarter of the row (Arc's

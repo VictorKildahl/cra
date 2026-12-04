@@ -856,7 +856,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let frames = rows.map(\.frame)
         var wanted: [RowKey: (CGRect, SidebarFolderCards.Card)] = [:]
         for card in cardPlan.cards where rows.indices.contains(card.first) {
-            wanted[rows[card.first].key] = (SidebarFolderCards.frame(of: card, rows: frames, area: area), card)
+            wanted[rows[card.first].key] = (SidebarFolderCards.frame(of: card, rows: frames, area: area, indent: CraMetrics.indent), card)
         }
         CATransaction.begin()
         if animated {
