@@ -311,23 +311,44 @@ final class MCPPage {
     /// `image` (Chromium's capture, at the display's pixels) drawn at `size` pixels, as a JPEG at MCPScreenshot.quality.
     static func jpeg(_ image: Data, size: CGSize) -> Data? { encode(image, size: size, format: .jpeg) }
 
-    /// Scales `image` to `size` pixels and encodes it as JPEG or PNG so viewport captures avoid CDP `clip` (#1180).
-    static func encode(_ image: Data, size: CGSize, format: MCPScreenshot.Format) -> Data? {
+    /// Optionally crops `crop` (in `viewportSize` CSS coordinates) and scales `image` to `size` pixels,
+    /// encoding as JPEG or PNG so viewport and in-viewport element captures avoid CDP `clip` (#1180).
+    static func encode(_ image: Data, size: CGSize, format: MCPScreenshot.Format, crop: CGRect? = nil, viewportSize: CGSize? = nil) -> Data? {
         let width = Int(size.width), height = Int(size.height)
         guard width > 0, height > 0,
               let source = CGImageSourceCreateWithData(image as CFData, nil),
-              let picture = CGImageSourceCreateImageAtIndex(source, 0, nil),
-              let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
-        context.interpolationQuality = .high
-        context.draw(picture, in: CGRect(origin: .zero, size: CGSize(width: width, height: height)))
-        guard let drawn = context.makeImage() else { return nil }
+              var picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        if let crop, let viewportSize, viewportSize.width > 0, viewportSize.height > 0 {
+            let sx = Double(picture.width) / Double(viewportSize.width)
+            let sy = Double(picture.height) / Double(viewportSize.height)
+            let bounds = CGRect(x: 0, y: 0, width: picture.width, height: picture.height)
+            let pixelCrop = CGRect(
+                x: (Double(crop.minX) * sx).rounded(),
+                y: (Double(crop.minY) * sy).rounded(),
+                width: max(1, (Double(crop.width) * sx).rounded()),
+                height: max(1, (Double(crop.height) * sy).rounded())
+            ).intersection(bounds)
+            guard !pixelCrop.isNull, pixelCrop.width >= 1, pixelCrop.height >= 1,
+                  let cropped = picture.cropping(to: pixelCrop) else { return nil }
+            picture = cropped
+        }
+        let finalImage: CGImage
+        if picture.width == width && picture.height == height {
+            finalImage = picture
+        } else {
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+            context.interpolationQuality = .high
+            context.draw(picture, in: CGRect(origin: .zero, size: CGSize(width: width, height: height)))
+            guard let drawn = context.makeImage() else { return nil }
+            finalImage = drawn
+        }
         let out = NSMutableData()
         let uti: CFString = (format == .png ? "public.png" : "public.jpeg") as CFString
         guard let destination = CGImageDestinationCreateWithData(out, uti, 1, nil) else { return nil }
         let options: CFDictionary? = format == .jpeg ? [kCGImageDestinationLossyCompressionQuality: MCPScreenshot.quality] as CFDictionary : nil
-        CGImageDestinationAddImage(destination, drawn, options)
+        CGImageDestinationAddImage(destination, finalImage, options)
         return CGImageDestinationFinalize(destination) ? out as Data : nil
     }
 
@@ -477,6 +498,7 @@ final class MCPPage {
         let dpr = (view["scale"] as? NSNumber)?.doubleValue ?? 1.0
         let rect: CGRect
         let document: String?
+        var elementViewportCrop: (crop: CGRect, viewportSize: CGSize)?
         switch options.target {
         case .viewport:
             let metrics = try await cdp.call("Page.getLayoutMetrics")
@@ -516,7 +538,9 @@ final class MCPPage {
                 }
                 throw MCPCDP.Failure(message: "That element isn't visible or has no box.")
             }
-            rect = try await elementClipRect(from: box, cdp: cdp)
+            let bounds = try await elementBounds(from: box, cdp: cdp)
+            rect = bounds.document
+            if let crop = bounds.viewportCrop { elementViewportCrop = (crop, bounds.viewportSize) }
         case .selector(let selector):
             let before = try await cdp.frame()
             guard let loader = before["loaderId"] as? String else {
@@ -524,17 +548,27 @@ final class MCPPage {
             }
             document = loader
             let box = try await boxModel(forSelector: selector, cdp: cdp)
-            rect = try await elementClipRect(from: box, cdp: cdp)
+            let bounds = try await elementBounds(from: box, cdp: cdp)
+            rect = bounds.document
+            if let crop = bounds.viewportCrop { elementViewportCrop = (crop, bounds.viewportSize) }
         }
         let plan: MCPScreenshot.Plan
         switch MCPScreenshot.plan(rect: rect, dpr: dpr, options: options) {
         case .success(let planned): plan = planned
         case .failure(let error): throw MCPCDP.Failure(message: error.message)
         }
-        let rescaleViewport = options.target == .viewport && (!options.export || plan.scaledDown)
-        let captureParams = options.target == .viewport
-            ? MCPScreenshot.viewportRequest(format: options.format, rescaling: rescaleViewport)
+        // Viewport captures and in-viewport element captures omit CDP `clip` so Chromium never resizes
+        // the live page view (#1180). Beyond-viewport captures still need CDP `clip`, and clear any
+        // stuck device-metrics emulation if the capture times out or fails.
+        let usesUnclippedViewport = options.target == .viewport || elementViewportCrop != nil
+        let needsSwiftEncode = elementViewportCrop != nil || (options.target == .viewport && (!options.export || plan.scaledDown))
+        let captureParams = usesUnclippedViewport
+            ? MCPScreenshot.viewportRequest(format: options.format, rescaling: needsSwiftEncode)
             : MCPScreenshot.cdpParams(plan: plan, format: options.format)
+        let restoreLiveView: (() async -> Void)? = usesUnclippedViewport ? nil : { [weak browser] in
+            guard let browser, !browser.isClosed else { return }
+            browser.sendDevToolsMethod("Emulation.clearDeviceMetricsOverride", params: "{}") { _, _ in }
+        }
         do {
             return try await MCPScreenshot.captureGuarded(
                 expectedDocument: document,
@@ -544,19 +578,26 @@ final class MCPPage {
                     guard let rawData = shot["data"] as? String else {
                         throw MCPCDP.Failure(message: "Screenshot data unavailable.")
                     }
-                    guard rescaleViewport else { return rawData }
+                    guard needsSwiftEncode else { return rawData }
                     guard let decoded = Data(base64Encoded: rawData) else {
                         throw MCPCDP.Failure(message: "Invalid screenshot image data.")
                     }
                     let targetSize = MCPScreenshot.ImageSize(width: plan.expectedWidth, height: plan.expectedHeight)
-                    if options.format == .png, MCPScreenshot.imageSize(of: decoded, format: .png) == targetSize {
+                    if elementViewportCrop == nil, options.format == .png, MCPScreenshot.imageSize(of: decoded, format: .png) == targetSize {
                         return rawData
                     }
-                    guard let scaled = Self.encode(decoded, size: CGSize(width: plan.expectedWidth, height: plan.expectedHeight), format: options.format) else {
+                    guard let encoded = Self.encode(
+                        decoded,
+                        size: CGSize(width: plan.expectedWidth, height: plan.expectedHeight),
+                        format: options.format,
+                        crop: elementViewportCrop?.crop,
+                        viewportSize: elementViewportCrop?.viewportSize
+                    ) else {
                         throw MCPCDP.Failure(message: "Screenshot unavailable.")
                     }
-                    return scaled.base64EncodedString()
+                    return encoded.base64EncodedString()
                 },
+                onCaptureFailure: restoreLiveView,
                 finish: { data in
                     if options.export {
                         guard let bytes = Data(base64Encoded: data) else {
@@ -628,19 +669,23 @@ final class MCPPage {
         }
     }
 
-    private func elementClipRect(from box: [String: Any], cdp: MCPCDP) async throws -> CGRect {
+    private func elementBounds(from box: [String: Any], cdp: MCPCDP) async throws -> (document: CGRect, viewportCrop: CGRect?, viewportSize: CGSize) {
         // DOM.getBoxModel converts quads into root visual-viewport CSS pixels (FrameQuadToViewport),
         // while Page.captureScreenshot clip is document-space CSS pixels, so add visual viewport scroll.
         let metrics = try await cdp.call("Page.getLayoutMetrics")
         let viewport = (metrics["cssVisualViewport"] ?? metrics["cssLayoutViewport"]) as? [String: Any] ?? [:]
         let offsetX = (viewport["pageX"] as? NSNumber)?.doubleValue ?? 0
         let offsetY = (viewport["pageY"] as? NSNumber)?.doubleValue ?? 0
+        let viewportSize = CGSize(
+            width: (viewport["clientWidth"] as? NSNumber)?.doubleValue ?? 0,
+            height: (viewport["clientHeight"] as? NSNumber)?.doubleValue ?? 0
+        )
         guard let model = box["model"] as? [String: Any],
               let quad = (model["border"] as? [NSNumber])?.map(\.doubleValue),
               let rect = MCPScreenshot.clipRect(quad: quad, offsetX: offsetX, offsetY: offsetY) else {
             throw MCPCDP.Failure(message: "That element isn't visible or has no box.")
         }
-        return rect
+        return (rect, MCPScreenshot.viewportCrop(quad: quad, viewportSize: viewportSize), viewportSize)
     }
 
     private func settleFrames(_ cdp: MCPCDP, context: Int? = nil) async {

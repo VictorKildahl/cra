@@ -191,6 +191,29 @@ public enum MCPScreenshot {
         return Options(target: target, format: format, export: export)
     }
 
+    /// Returns the element's viewport-space crop rectangle when its entire `DOM.getBoxModel` border quad
+    /// fits inside the current visual viewport, allowing Cra to crop an unclipped viewport capture in Swift
+    /// without sending CDP `clip` to Chromium (#1180). Returns nil when the element extends beyond the viewport.
+    public static func viewportCrop(quad: [Double], viewportSize: CGSize) -> CGRect? {
+        guard viewportSize.width.isFinite, viewportSize.height.isFinite,
+              viewportSize.width > 0, viewportSize.height > 0,
+              quad.count == 8, quad.allSatisfy(\.isFinite) else { return nil }
+        let xs = [quad[0], quad[2], quad[4], quad[6]]
+        let ys = [quad[1], quad[3], quad[5], quad[7]]
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return nil }
+        let tolerance = 0.5
+        guard minX >= -tolerance, minY >= -tolerance,
+              maxX <= viewportSize.width + tolerance, maxY <= viewportSize.height + tolerance else { return nil }
+        let clampedMinX = max(0, minX)
+        let clampedMinY = max(0, minY)
+        let clampedMaxX = min(viewportSize.width, maxX)
+        let clampedMaxY = min(viewportSize.height, maxY)
+        let width = clampedMaxX - clampedMinX
+        let height = clampedMaxY - clampedMinY
+        guard width > 0, height > 0 else { return nil }
+        return CGRect(x: clampedMinX, y: clampedMinY, width: width, height: height)
+    }
+
     /// Converts an 8-value CDP quad (`[x1, y1, ..., x4, y4]`) plus scroll offset into a positive
     /// document-space axis-aligned clip rectangle, clamping negative origin coordinates to `0`.
     public static func clipRect(quad: [Double], offsetX: Double, offsetY: Double) -> CGRect? {
@@ -407,10 +430,13 @@ public enum MCPScreenshot {
     /// Guard a capture whose clip rectangle was measured on a specific document (`loaderId`).
     /// Checking both before and after `capture` guarantees a mid-flight navigation neither runs
     /// `Page.captureScreenshot` against another page nor returns or exports mismatched pixels.
+    /// `onCaptureFailure` runs if `capture` itself throws (e.g. timeout/cancellation) so clipped
+    /// captures can restore Chromium's live view emulation (#1180).
     public static func captureGuarded<Output>(
         expectedDocument: String?,
         currentDocument: () async throws -> String?,
         capture: () async throws -> String,
+        onCaptureFailure: (() async -> Void)? = nil,
         finish: (String) async throws -> Output
     ) async throws -> Output {
         if let expectedDocument {
@@ -418,7 +444,13 @@ public enum MCPScreenshot {
                 throw PlanError(message: documentChangedMessage)
             }
         }
-        let data = try await capture()
+        let data: String
+        do {
+            data = try await capture()
+        } catch {
+            await onCaptureFailure?()
+            throw error
+        }
         if let expectedDocument {
             guard try await currentDocument() == expectedDocument else {
                 throw PlanError(message: documentChangedMessage)

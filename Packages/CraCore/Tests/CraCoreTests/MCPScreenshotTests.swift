@@ -429,4 +429,51 @@ struct MCPScreenshotTests {
         #expect(viewportChecks == 0)
         #expect(viewport == "inline:viewport")
     }
+
+    @Test func viewportCropKeepsInViewportElementsOffCDPClip() {
+        let viewport = CGSize(width: 1200, height: 800)
+        let inside = MCPScreenshot.viewportCrop(quad: [100, 200, 300, 200, 300, 320, 100, 320], viewportSize: viewport)
+        #expect(inside == CGRect(x: 100, y: 200, width: 200, height: 120))
+        // Sub-pixel rounding right at the viewport edge is clamped inside rather than falling back to CDP clip.
+        let edge = MCPScreenshot.viewportCrop(quad: [-0.25, 0, 1200.25, 0, 1200.25, 800.25, -0.25, 800.25], viewportSize: viewport)
+        #expect(edge == CGRect(x: 0, y: 0, width: 1200, height: 800))
+        // Elements extending beyond the viewport return nil so capture falls back to beyond-viewport clip.
+        #expect(MCPScreenshot.viewportCrop(quad: [0, 700, 200, 700, 200, 900, 0, 900], viewportSize: viewport) == nil)
+        #expect(MCPScreenshot.viewportCrop(quad: [-10, 0, 100, 0, 100, 100, -10, 100], viewportSize: viewport) == nil)
+        #expect(MCPScreenshot.viewportCrop(quad: [10, 10, 10, 10, 10, 10, 10, 10], viewportSize: viewport) == nil)
+    }
+
+    @Test func captureGuardedInvokesRestoreOnlyWhenCaptureThrows() async {
+        struct CaptureTimeout: Error {}
+        var restored = false
+        var exportWritten = false
+        do {
+            _ = try await MCPScreenshot.captureGuarded(
+                expectedDocument: "loader-1",
+                currentDocument: { "loader-1" },
+                capture: { throw CaptureTimeout() },
+                onCaptureFailure: { restored = true },
+                finish: { _ in exportWritten = true; return "ok" }
+            )
+            Issue.record("Expected capture timeout to propagate")
+        } catch is CaptureTimeout {
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+        #expect(restored)
+        #expect(!exportWritten)
+
+        // Pre-capture document mismatch never starts capture, so restore is not called.
+        var preRestore = false
+        do {
+            _ = try await MCPScreenshot.captureGuarded(
+                expectedDocument: "loader-1",
+                currentDocument: { "loader-2" },
+                capture: { "payload" },
+                onCaptureFailure: { preRestore = true },
+                finish: { $0 }
+            )
+        } catch {}
+        #expect(!preRestore)
+    }
 }
