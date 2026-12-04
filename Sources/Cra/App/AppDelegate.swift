@@ -2358,6 +2358,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("agent cards \(label): \(cards.isEmpty ? "none" : cards.joined(separator: ", "))")
                 return
             }
+            // agentCardLook=<label>&open=1|0: the player's stack opened (as a hover opens it) or folded, then each agent card
+            // as drawn, front first: "agent card look <label>: agent h=48 lines=2 drawn=2 mid=1 '…'" or "none".
+            if let label = dict["agentCardLook"] {
+                let sidebar = main.shell.sidebarHost as? SidebarView
+                sidebar?.debugSetPlayerOpen(dict["open"] == "1")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    let cards = (sidebar?.debugPlayerCards ?? []).filter { $0.hasPrefix("agent ") }
+                    CraLog.note("agent card look \(label): \(cards.isEmpty ? "none" : cards.joined(separator: ", "))")
+                }
+                return
+            }
             // agentCardClick=1: a click on the front agent card (it opens its page).
             if dict["agentCardClick"] != nil { (main.shell.sidebarHost as? SidebarView)?.debugClickAgentCard(); return }
             // mcpPillPerPage=on|off, mcpAgentCard=on|off, mcpSidebarMark=none|ring|tint|spaceFace: Settings ▸ Agents' marks of

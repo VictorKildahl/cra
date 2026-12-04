@@ -41,6 +41,16 @@ expect-log agent card: opens its page
 wait 0.5
 cra://debug?selectedTab=clicked
 expect-log selected tab clicked: \S+n=pulls$
+# Words that wrap, in the open stack: two lines, both drawn, in the card's middle with the face and ring; Victor,
+# 4 Dec: the card was two lines tall with one truncated line at its top.
+cra://debug?selectTab=n=bank
+wait 0.5
+cra://debug?mcpStep=page_click&tab=n=pulls&agent=Claude%20Code%20in%20a%20long%20running%20session
+wait 0.5
+cra://debug?agentCardLook=wrap&open=1
+expect-log agent card look wrap: agent h=\d+ lines=2 drawn=2 mid=1 'Claude Code in a long running session
+cra://debug?agentCardLook=folded&open=0
+expect-log agent card look folded: agent h=33 lines=1 drawn=1 mid=1
 # Off again: no card, wherever the agent works.
 cra://debug?selectTab=n=bank
 cra://debug?mcpAgentCard=off

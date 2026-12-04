@@ -166,8 +166,11 @@ final class AgentCardView: NSView, NowPlayingCard {
         content.layer?.addSublayer(spinner)
         label.font = .systemFont(ofSize: 12.5, weight: .medium)
         label.textColor = NSColor.white.withAlphaComponent(0.9)
+        // Word wrap with the last line truncated: .byTruncatingTail would keep the label to one line whatever
+        // maximumNumberOfLines says, so two-line words showed one cut line at the top of a two-line card.
         label.maximumNumberOfLines = 1
-        label.lineBreakMode = .byTruncatingTail
+        label.lineBreakMode = .byWordWrapping
+        label.cell?.wraps = true
         label.cell?.truncatesLastVisibleLine = true
         content.addSubview(label)
         setAccessibilityElement(true)
@@ -197,7 +200,22 @@ final class AgentCardView: NSView, NowPlayingCard {
     /// The stack's rest height, which a card with one line keeps when the stack opens (set by the tray's style).
     var restHeight: CGFloat = NowPlayingMetrics.collapsedHeight
     private static let lead: CGFloat = 12, gap: CGFloat = 9
-    private var lineHeight: CGFloat { ceil(label.font!.boundingRectForFont.height) }
+    /// Measures words as the label lays them out (its cell's padding included), so the lines the card counts are the
+    /// lines the label draws.
+    private lazy var measure: NSTextFieldCell = {
+        let cell = NSTextFieldCell(textCell: "")
+        cell.font = label.font
+        cell.wraps = true
+        cell.lineBreakMode = .byWordWrapping
+        return cell
+    }()
+
+    private func measuredHeight(_ words: String, width: CGFloat) -> CGFloat {
+        measure.stringValue = words
+        return measure.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: CGFloat.greatestFiniteMagnitude)).height
+    }
+
+    private var lineHeight: CGFloat { ceil(measuredHeight("X", width: CGFloat.greatestFiniteMagnitude)) }
 
     private func textWidth(_ width: CGFloat) -> CGFloat {
         max(0, width - (Self.lead + Self.faceSide + Self.gap) - Self.lead - Self.ringSide - Self.gap)
@@ -207,10 +225,7 @@ final class AgentCardView: NSView, NowPlayingCard {
     private func neededLines(width: CGFloat) -> Int {
         let w = textWidth(width)
         guard w > 0, !text.isEmpty else { return 1 }
-        let size = (text as NSString).boundingRect(with: NSSize(width: w, height: .greatestFiniteMagnitude),
-                                                   options: [.usesLineFragmentOrigin, .usesFontLeading],
-                                                   attributes: [.font: label.font!]).size
-        return max(1, Int((size.height / lineHeight).rounded()))
+        return max(1, Int((measuredHeight(text, width: w) / lineHeight).rounded()))
     }
 
     private func cardLayout(width: CGFloat) -> (lines: Int, height: CGFloat) {
@@ -221,7 +236,15 @@ final class AgentCardView: NSView, NowPlayingCard {
         MCPAgentPresence.agentCardLayout(neededLines: neededLines(width: width), opened: true, lineHeight: lineHeight, rest: restHeight).height
     }
 
-    var debugReadout: String { "agent h=\(Int(frame.height.rounded())) '\(text)'" }
+    /// "agent h=48 lines=2 drawn=2 mid=1 '…'": the card's height, the lines it gives its words, the lines the label
+    /// draws in its frame, and whether the words sit in the card's middle as the face and ring do.
+    var debugReadout: String {
+        let fits = label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: CGFloat.greatestFiniteMagnitude)).height ?? 0
+        let oneLine = label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)).height ?? 1
+        let drawn = min(label.maximumNumberOfLines, Int((fits / max(oneLine, 1)).rounded()))
+        let mid = abs(label.frame.midY - bounds.midY) < 1.5 ? 1 : 0
+        return "agent h=\(Int(frame.height.rounded())) lines=\(label.maximumNumberOfLines) drawn=\(drawn) mid=\(mid) '\(text)'"
+    }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
@@ -246,7 +269,7 @@ final class AgentCardView: NSView, NowPlayingCard {
         let textW = textWidth(bounds.width)
         let lines = cardLayout(width: bounds.width).lines
         label.maximumNumberOfLines = lines
-        let h = lineHeight * CGFloat(lines) + 2
+        let h = lineHeight * CGFloat(lines)
         label.preferredMaxLayoutWidth = textW
         label.frame = CGRect(x: textX, y: (bounds.height - h) / 2, width: textW, height: h)
     }
