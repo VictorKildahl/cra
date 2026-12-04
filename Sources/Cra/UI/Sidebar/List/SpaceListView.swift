@@ -951,6 +951,24 @@ final class SpaceListView: NSView, NSDraggingSource {
         return rows.isEmpty ? "none" : rows.joined(separator: ", ")
     }
 
+    /// cra://debug?closedFolderTabs=: each closed folder and group of the shown list, top to bottom, as "<title>: <tab>
+    /// shown|hidden[ loaded], …", every tab inside it with whether it has a row under the closed header and whether its
+    /// page is loaded ("Show loaded tabs in closed folders", FolderPeek.shown, Discussion #1031).
+    static func debugClosedFolderTabs(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let listed = Set(list.rows.compactMap(\.itemID))
+        func title(_ id: UUID) -> String { list.store.item(id)?.title ?? list.store.item(id)?.tab?.savedTitle ?? "?" }
+        let closed = list.rows.compactMap { r -> String? in
+            guard let id = r.itemID, r.kind == .folder || r.kind == .groupHeader, !r.expanded else { return nil }
+            let tabs = list.store.tabs(under: id).map { t in
+                "\(title(t.id)) \(listed.contains(t.id) ? "shown" : "hidden")" + (ui.awakeTabIDs.contains(t.id) ? " loaded" : "")
+            }
+            return "\(title(id)): " + tabs.joined(separator: ", ")
+        }
+        return closed.isEmpty ? "none" : closed.joined(separator: " | ")
+    }
+
     /// cra://debug?groupHeaders=: each folder and Tidy Tabs header with a view in the shown list, top to bottom, as drawn
     /// (GroupChevronView.readout). Only rows near the screen have views (#618).
     static func debugGroupHeaders(ui: SidebarUIState) -> String? {

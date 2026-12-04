@@ -1,0 +1,55 @@
+# Settings ▸ General ▸ "Show loaded tabs in closed folders" (Cra's own, not in Arc, Discussion #1031, off by default). The
+# pinned folder Project and the Tidy Tabs group Reading (on Open folders on cards, so it closes as a folder does) each
+# hold a loaded tab and one that never loaded, and close with the open tab elsewhere. Off, as in Arc, neither keeps a
+# tab in sight. On, each keeps its loaded tab in sight one level in, and the one with no page stays inside; off again, Arc's
+# again. A tab put to sleep goes back inside. The decision is FolderPeek.shown (CraCore, ClosedFolderLoadedTabsTests);
+# this is the wiring: the windows' live pages, the list, the switch.
+budget rss=1200 stalls50=40
+port 47152
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "folderCards": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=overview","savedTitle":"Fixture overview","timeLastActiveAt":"2026-11-06T09:00:00Z","savedURL":"http://127.0.0.1:47152/page.html?n=overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=mock","savedTitle":"Fixture mock","timeLastActiveAt":"2026-11-06T08:30:00Z","savedURL":"http://127.0.0.1:47152/page.html?n=mock"}}}},{"id":"F0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000006","E0000000-0000-0000-0000-000000000008"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=wiki","savedTitle":"Fixture wiki","timeLastActiveAt":"2026-11-06T09:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=news","savedTitle":"Fixture news","timeLastActiveAt":"2026-11-06T08:30:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=loose","savedTitle":"Fixture loose","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}}]}
+wait 3
+
+# Fixture overview and Fixture wiki load while Project and Reading are open; Fixture mock and Fixture news never do.
+cra://debug?selectTab=n=overview
+expect-log n=overview HTTP
+wait 1
+cra://debug?selectTab=n=wiki
+expect-log n=wiki HTTP
+wait 1
+cra://debug?selectTab=n=loose
+expect-log n=loose HTTP
+wait 1
+
+# Both closed with the open tab elsewhere. Off, as in Arc: nothing stays in sight under them.
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000005
+wait 1
+cra://debug?closedFolderTabs=off
+expect-log closed folder tabs off: Project: Fixture overview hidden loaded, Fixture mock hidden \| Reading: Fixture wiki hidden loaded, Fixture news hidden$
+
+# On: each keeps its loaded tab in sight, one level in; the tab with no page stays inside.
+cra://debug?showLoadedTabsInClosedFolders=on
+wait 1
+cra://debug?closedFolderTabs=on
+expect-log closed folder tabs on: Project: Fixture overview shown loaded, Fixture mock hidden \| Reading: Fixture wiki shown loaded, Fixture news hidden$
+cra://debug?groupRows=on
+expect-log group rows on: Project d0, Fixture overview d1, Reading d0 glyph=closed, Fixture wiki d1, Fixture loose d0$
+
+# Off again: Arc's again.
+cra://debug?showLoadedTabsInClosedFolders=off
+wait 1
+cra://debug?closedFolderTabs=off-again
+expect-log closed folder tabs off-again: Project: Fixture overview hidden loaded, Fixture mock hidden \| Reading: Fixture wiki hidden loaded, Fixture news hidden$
+
+# On, then both loaded tabs put to sleep (one tab-sleeping pass with a one-second threshold): they go back inside.
+cra://debug?showLoadedTabsInClosedFolders=on
+wait 2
+cra://debug?sleepTabs=1
+expect-log tab sleep (unloads|discards)
+wait 2
+cra://debug?closedFolderTabs=slept
+expect-log closed folder tabs slept: Project: Fixture overview hidden, Fixture mock hidden \| Reading: Fixture wiki hidden, Fixture news hidden$
