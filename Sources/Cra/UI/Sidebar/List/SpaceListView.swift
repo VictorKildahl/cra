@@ -361,6 +361,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let audible = ui.audibleTabIDs
         let awake = ui.awakeTabIDs
         let fadeUnloaded = store.settings.fadeUnloadedPinnedTabs
+        let showLoaded = store.settings.showLoadedTabsInClosedFolders
         let refreshing = LiveFolderManager.shared.refreshing
         let tidyEffects = TidyTitlesService.shared.effects
         let incognito = store.isIncognito(space: spaceID)
@@ -393,6 +394,16 @@ final class SpaceListView: NSView, NSDraggingSource {
             return d
         }
 
+        // What a closed folder or group lists under itself: its peeked tabs, and with Settings ▸ General ▸ "Show loaded tabs
+        // in closed folders" every tab inside it whose page is loaded as well, in sidebar order (FolderPeek.shown, #1031).
+        func peekedOrLoaded(in folder: UUID) -> [SidebarItem] {
+            let peeked = store.peekedTabs(in: folder)
+            let shown = FolderPeek.shown(peeked: peeked.map(\.id), showsLoaded: showLoaded, isLoaded: awake.contains) {
+                store.tabs(under: folder).map(\.id)
+            }
+            return shown.compactMap { store.item($0) }
+        }
+
         // Arc keeps the open tab of a closed folder in sight, one level in (FolderPeek).
         func addPeeked(_ tabs: [SidebarItem], under folder: UUID, depth: Int, pinned: Bool) {
             for t in tabs {
@@ -407,7 +418,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 // Arc lists a group's tabs under its header without an indent and always open. On Open folders on cards
                 // they sit one level in, on the group's card, and the group opens and closes as a folder does (#1093).
                 let expanded = store.isExpanded(item.id)
-                let peeked = expanded ? [] : store.peekedTabs(in: item.id)
+                let peeked = expanded ? [] : peekedOrLoaded(in: item.id)
                 let tones = palette.folderColors(nil)
                 row.eager = .groupHeader(GroupHeaderRowModel(id: item.id, title: item.title ?? "Untitled", cards: cards, expanded: expanded,
                                                              peeked: !peeked.isEmpty, tint: NSColor(tones.tint), fill: NSColor(tones.fill),
@@ -423,7 +434,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 }
             } else if item.isFolder {
                 let expanded = store.isExpanded(item.id)
-                let peeked = expanded ? [] : store.peekedTabs(in: item.id)
+                let peeked = expanded ? [] : peekedOrLoaded(in: item.id)
                 row.kind = .folder
                 row.expanded = expanded
                 row.folderPeeks = !peeked.isEmpty
