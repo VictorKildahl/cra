@@ -2149,6 +2149,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let wait = dict["easelLive"].flatMap(Double.init), let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
                 canvas.debugLive(after: wait); return
             }
+            // easelCaptureButton=<showLive|showScreenshot|->: a click on that button of the open easel's first capture's hover
+            // bar, through the canvas's mouse handling; cra.log says the bar's buttons and whether the card is live (#1168).
+            if let name = dict["easelCaptureButton"], let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
+                canvas.debugCaptureButton(name); return
+            }
             // easelDraw=1: one of each shape on the open easel, as its tools draw them (clips, snapshots).
             if dict["easelDraw"] != nil, let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
                 canvas.sheetView.debugDraw(); return

@@ -18,6 +18,7 @@ extension EaselBrowser {
         }
         EaselHooks.favicon = { [weak app] url in app?.favicons.image(for: url) }
         EaselHooks.live = { capture, profile in EaselLivePage(capture: capture, profilePath: profile) }
+        EaselHooks.askLive = { window, done in AppDialog.easelLive().present(over: window) { done($0 == .alertFirstButtonReturn) } }
     }
 }
 
@@ -65,6 +66,34 @@ enum EaselLinkFetcher {
 }
 
 extension EaselCanvasView {
+    /// cra://debug?easelCaptureButton=<showLive|showScreenshot|-> (#1168): the pointer over the open easel's first
+    /// capture and a click on that button of its hover bar, through the canvas's own mouseMoved and mouseDown ("-" only
+    /// reads); then the bar's buttons, whether the card is live and its live pages, logged.
+    func debugCaptureButton(_ name: String) {
+        let sheet = sheetView
+        func first() -> (Easel.Item, Easel.Capture)? {
+            for item in sheet.document.items { if case .capture(let c) = item.kind { return (item, c) } }
+            return nil
+        }
+        guard let (item, c) = first(), let window = sheet.window else { CraLog.note("easel capture bar: no capture"); return }
+        if let button = Easel.CaptureBarButton(rawValue: name),
+           let rect = Easel.captureBarButtonRects(c, card: item.frame).first(where: { $0.0 == button })?.1 {
+            let at = sheet.convert(NSPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2), to: nil)
+            func event(_ type: NSEvent.EventType) -> NSEvent? {
+                NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            }
+            if let moved = event(.mouseMoved) { sheet.mouseMoved(with: moved) }
+            if let down = event(.leftMouseDown) { sheet.mouseDown(with: down) }
+            if let up = event(.leftMouseUp) { sheet.mouseUp(with: up) }
+        } else if name != "-" {
+            CraLog.note("easel capture bar: no \(name) button"); return
+        }
+        guard case .capture(let now) = sheet.document.items.first(where: { $0.id == item.id })?.kind else { return }
+        let buttons = Easel.captureBarButtons(now).map(\.rawValue).joined(separator: ",")
+        CraLog.note("easel capture bar: buttons=\(buttons) live=\(now.live == true) dialog=\(AppDialog.presented.flatMap { $0.isShowing ? $0.title : nil } ?? "none") running=\(sheet.liveCount)")
+    }
+
     /// cra://debug?easelLive=<s>: the first capture goes live; what it holds and the pictures it got, logged.
     func debugLive(after wait: Double) {
         guard let item = sheetView.document.items.first(where: { if case .capture = $0.kind { return true }; return false }),

@@ -1,0 +1,25 @@
+# promise: #1168
+# Arc's capture hover bar: a ▶ left of the ↗ shows the live website in place of the screenshot (Arc asks once first),
+# and on a live card the same button is ⏸, which goes back to the screenshot (Arc's "Paint the Internet" recording,
+# measured 4 Dec 2026). Before, only the card's right-click menu had Show Live Website.
+cra://open?url=${PAGE}?n=captured
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?captureToEasel=1
+wait 2
+cra://debug?easelCaptureButton=-
+expect-log easel capture bar: buttons=showLive,open live=false dialog=none running=0$
+cra://debug?easelCaptureButton=showLive
+expect-log easel capture bar: buttons=showLive,open live=false dialog=Replace this screenshot with the live website\? running=0$
+cra://debug?answerDialog=Show Live Website
+wait 1
+cra://debug?easelCaptureButton=-
+expect-log easel capture bar: buttons=showScreenshot,open live=true dialog=none running=1$
+cra://debug?easelCaptureButton=showScreenshot
+wait 1
+cra://debug?easelCaptureButton=-
+expect-log easel capture bar: buttons=showLive,open live=false dialog=none running=0$
+# Asked once: the second ▶ goes straight to the live website.
+cra://debug?easelCaptureButton=showLive
+wait 1
+cra://debug?easelCaptureButton=-
+expect-log easel capture bar: buttons=showScreenshot,open live=true dialog=none running=1$

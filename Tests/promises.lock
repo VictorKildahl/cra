@@ -2492,6 +2492,9 @@
 #1158  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theViewportCaptureNeverAsksForTheDevicePixelRatio  a2eaad21016a
 #1159  Tests/Scenarios/tooltip-long-title.scenario  2a86a0224e30
 #1167  Packages/CraCore/Tests/CraCoreTests/SettingsSyncTests.swift::noIdentityNamesICloudDriveAsWellAsSigningIn  5de53ae325bb
+#1168  Packages/CraCore/Tests/CraCoreTests/EaselCaptureBarTests.swift::theBarFlipsACaptureBetweenScreenshotAndLive  ab6e2ce4c89a
+#1168  Packages/CraCore/Tests/CraCoreTests/EaselCaptureBarTests.swift::theButtonsSitAtTheBarsRightEnd  e0913d709eea
+#1168  Tests/Scenarios/easel-capture-play.scenario  e5a314e59da7
 #1171  Packages/CraCore/Tests/CraCoreTests/SidebarPresentationTests.swift::aSecondPressSlidesItBack  dd7249f6d13f
 #1171  Packages/CraCore/Tests/CraCoreTests/SidebarPresentationTests.swift::commandSOverAFullscreenPageSlidesTheSidebarOut  fdc2ce2b49b6
 #1171  Tests/Scenarios/fullscreen-video-toggle-sidebar.scenario  f2e4637e15e6
