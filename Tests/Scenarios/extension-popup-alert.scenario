@@ -1,0 +1,53 @@
+# promise: crash-extension-popup-alert
+# An extension's popup that asks with alert() (or confirm(), prompt()), as a popup's button that confirms something
+# does. Chrome shows it app-modal, and its taking the keys was "another window" to Cra, which closed the popup under
+# it. Closing the popup closed its page, the page's alert went with it, the window under it became key and focused
+# the page on its way out: SIGSEGV in VisibleTimeRequestTrigger::TakeRequest under WebContentsImpl::Focus, from
+# JavaScriptAppModalDialogCocoa::CloseAppModalDialog in ~ExtensionHost (0.1.61-0.1.63 crash reports). The popup
+# must stay up with its alert, ⌘W leaves it until the alert is answered, and then closes it, with Cra running and
+# its tab still there.
+# It takes the screen: a window becomes key only in the app in use.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?installExtension=${FIXTURES}/PopupAlertExtension
+relaunch
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=site
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?extensionAction=${POPUP_ALERT_EXTENSION_ID}
+expect-log extension popup shown
+expect-log "GET /page\.html\?n=popup-alert-asking HTTP
+wait 2
+# The alert is up, on the popup, and the popup with it.
+cra://debug?pageDialogs=alert
+expect-log page dialog alert: alert .*text=.*Alert from the popup.* buttons=OK
+cra://debug?extensionPopup=alert
+expect-log extension popup alert: shown
+expect-log extension popup alert modal: _NSAlertPanel
+# ⌘W while the alert is up: the popup stays, with its alert, until the alert is answered.
+cra://debug?key=w,13,1048576&target=popup
+wait 2
+cra://debug?extensionPopup=asked
+expect-log extension popup asked: shown
+cra://debug?pageDialogs=answer&press=OK
+expect-log page dialogs answer: pressed OK
+expect-log "GET /page\.html\?n=popup-alert-answered HTTP
+wait 1
+cra://debug?extensionPopup=answered
+expect-log extension popup answered modal: none
+# Answered, ⌘W closes the popup.
+cra://debug?key=w,13,1048576&target=popup
+wait 2
+cra://debug?extensionPopup=after
+expect-log extension popup after: closed
+cra://debug?pageDialogs=after
+expect-log page dialogs after: n=0
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'tab '+location.search","returnByValue":true}
+expect-log "value":"tab \?n=site"
+cra://debug?removeExtension=${POPUP_ALERT_EXTENSION_ID}
+wait 1
+reject-log fault:

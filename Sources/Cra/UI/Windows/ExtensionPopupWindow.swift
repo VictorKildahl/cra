@@ -137,9 +137,10 @@ final class ExtensionPopupWindow: NSWindow {
         w.observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak w] note in
             MainActor.assumeIsolated {
                 // The click that opened the popup can still be making its window key.
-                // The popup's own DevTools (Inspect in its menu) leave it open, as in Chrome (#701).
-                guard let w, let bubble = w.bubble, let key = note.object as? NSWindow, key !== bubble, key.parent !== bubble,
-                      !ExtensionPopupFocus.isDevTools(title: key.title),
+                // The popup's own DevTools (Inspect in its menu) leave it open, as in Chrome (#701), and so does its
+                // page's alert, a sheet on the popup (crash-extension-popup-alert).
+                guard let w, w.bubble != nil, let key = note.object as? NSWindow,
+                      !ExtensionPopupFocus.keepsPopup(for: w.focus(key)),
                       Date().timeIntervalSince(shownAt) > 0.3 else { return }
                 w.dismiss(closingBubble: true)
             }
@@ -452,10 +453,17 @@ final class ExtensionPopupWindow: NSWindow {
     /// A press in one of Cra's windows other than this popup (its frame, Chrome's bubble or a window the
     /// bubble opened): it closes the popup, as a click that takes the popup's focus does.
     private func mouseDown(elsewhere event: NSEvent) {
-        guard let bubble, let target = event.window, target !== self, target !== bubble, target.parent !== bubble,
-              !ExtensionPopupFocus.isDevTools(title: target.title) else { return }
+        guard bubble != nil, let target = event.window, !ExtensionPopupFocus.keepsPopup(for: focus(target)) else { return }
         if event.type == .leftMouseDown { Self.closingClick = event.timestamp }
         dismiss(closingBubble: true)
+    }
+
+    /// How `window` stands to this popup, for ExtensionPopupFocus: the popup (this frame or Chrome's bubble), a child
+    /// window of the bubble, or the app-modal dialog in front (the page's alert, confirm or prompt).
+    private func focus(_ window: NSWindow) -> ExtensionPopupFocus.Window {
+        let onPopup = { (other: NSWindow?) in other != nil && (other === self.bubble || other === self) }
+        return .init(isPopup: onPopup(window), isChildOfPopup: onPopup(window.parent),
+                     isModalDialog: NSApp.modalWindow === window, title: window.title)
     }
 
     /// The point (screen) the popup on screen hangs from, nil while none is.
@@ -510,6 +518,9 @@ final class ExtensionPopupWindow: NSWindow {
     }
 
     private func dismiss(closingBubble: Bool) {
+        // Not under the page's alert, confirm or prompt: closing the popup there closes its page while the dialog
+        // goes, and Chrome focuses that page on its way out (crash-extension-popup-alert). It closes once answered.
+        if closingBubble, bubble != nil, !ExtensionPopupFocus.closes(whileModalDialogUp: NSApp.modalWindow != nil) { return }
         if let e = NSApp.currentEvent, e.type == .leftMouseDown { Self.closingClick = e.timestamp }
         for o in observers { NotificationCenter.default.removeObserver(o) }
         observers = []

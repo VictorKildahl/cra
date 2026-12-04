@@ -2595,6 +2595,8 @@ crash-download-stalled-time-left Tests/TidyDownloadsServiceTests.swift::stalledD
 crash-duplicate-extension-ids Packages/CraCore/Tests/CraCoreTests/PinnedExtensionsTests.swift::aPinSavedTwiceShowsOnce  1b99e50cdb2f
 crash-duplicate-extension-ids Packages/CraCore/Tests/CraCoreTests/PinnedExtensionsTests.swift::twoInstallsOfOneExtensionShowOnce  dd39be24ac7f
 crash-duplicate-extension-ids Tests/Scenarios/extensions-menu-one-each.scenario  46498caea716
+crash-extension-popup-alert Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::itsPagesAlertKeepsThePopup  1bf9dda78a1e
+crash-extension-popup-alert Tests/Scenarios/extension-popup-alert.scenario  6c147c812233
 crash-extension-remove-other-profile Packages/CraCore/Tests/CraCoreTests/SharedExtensionsTests.swift::removeUninstallsFromTheMenusProfile  69bdd3a4e3e7
 crash-extension-remove-other-profile Tests/Scenarios/extension-remove-other-profile.scenario  ea8e3444b73b
 crash-extensions-renderer-reused-on-exit Tests/Scenarios/extensions-renderer-reused-on-exit.scenario  d08af40f6a0a

@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Popup Alert Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: its toolbar popup calls alert() a second after it opens, as a button in a popup that confirms something does, and loads fixture pages before and after the alert so the scenario can follow it.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApljBGV1N3yMt/bplFR1MHXm7inYwepPs3Tdtw8ojufkEFLoc6iAdIjHqGM6oiomJOIw8zk7oqoim9CBNdkHlADUWyK5nkpNZuqjVWmdhpP4CZ1AyDEvmQxMVsKwtaCIHEJFgKmrKy7aq9XZkEfvDzeTPwyOPsFecjrqK7BD8IWt/OetclFOA1F2TuwEByv4jmfZo6R/2Cjk+/wJEuVNsLCrpBfLadUV3shYM6KUFq9EfcP8F1ju33pMG8ttubSYed8xIMZXZfMD6u3SWCE3xflIWjKO5fDpMcaZxmFYDOnDopTkFuHo3bB8YQUODyU3pA+AiO0LAIUehHfYl+/MG2QIDAQAB",
+  "permissions": ["storage"],
+  "content_scripts": [{
+    "matches": ["http://127.0.0.1/*"],
+    "js": ["origin.js"]
+  }],
+  "action": { "default_popup": "popup.html", "default_title": "Cra Popup Alert Fixture" }
+}
