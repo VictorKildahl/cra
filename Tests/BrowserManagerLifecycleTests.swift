@@ -122,11 +122,49 @@ enum BrowserManagerLifecycleTests {
         handedOff?.browser.close()
     }
 
+    /// A page's full screen ends when its tab goes out of sight, as in Arc and Chrome: ⌘T and Return from a video in
+    /// full screen opens the new page out of full screen, and the video goes to Picture in Picture. The window stayed
+    /// full screen with the new page in it and the sidebar hidden, because nothing told the page or the window.
+    /// A space switch, which opens no Picture in Picture (#703), takes the page out of full screen too.
+    /// The scenario half is page-fullscreen-new-tab.
+    @MainActor
+    private static func fullscreenTabLeftCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        store.settings.autoPictureInPicture = true
+        let video = store.createTab(url: "https://example.test/video").id
+        manager.show(video, focus: false)
+        let page = manager.runtime(for: video)!.browser
+        manager.browser(page, didChangeFullscreen: true)
+        let typed = store.createTab(url: "https://example.test/typed").id
+        manager.show(typed, focus: false)
+        expect(page.exitFullscreenRequests == 1, "the video's page leaves its full screen as a new tab comes to the front")
+        expect(observer.fullscreenChanges.map(\.fullscreen) == [true, false] && observer.fullscreenChanges.last?.tab == video,
+               "and the window hears it at once, so a window the video took full screen comes back")
+        expect(page.hasPending("Runtime.evaluate") && page.lastParams.contains("})(true, false)"),
+               "the video is still asked for Picture in Picture as its tab is left")
+
+        manager.show(video, focus: false)
+        manager.show(typed, focus: false)
+        expect(page.exitFullscreenRequests == 1 && observer.fullscreenChanges.count == 2,
+               "a tab no longer in full screen is not asked to leave it again")
+
+        manager.show(video, focus: false)
+        manager.browser(page, didChangeFullscreen: true)
+        manager.show([typed], focused: typed, focus: false, autoPictureInPicture: false)
+        expect(page.exitFullscreenRequests == 2 && observer.fullscreenChanges.last.map { !$0.fullscreen && $0.tab == video } == true,
+               "a space switch takes the page out of full screen too")
+        manager.closeAll()
+    }
+
     @MainActor
     static func main() async {
         mainDocumentLoadingCase()
         downloadSourceAdoptionCase()
         fullscreenTabClosedCase()
+        fullscreenTabLeftCase()
         await sparePagesCase()
         await tabFaviconsCase()
         let store = SidebarStore()

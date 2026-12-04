@@ -526,6 +526,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             runtimes[previous]?.hiddenAt = clock.now
             // Where the page was scrolled to goes with its history.
             saveHistory(previous)
+            // A page in its own full screen leaves it as its tab goes out of sight, as in Arc and Chrome: ⌘T and Return
+            // from a video in full screen opened the new page in the window the video took full screen, with the sidebar
+            // hidden. The window comes back unless the user made it full screen first (PageFullscreenWindow), and the
+            // video goes to Picture in Picture as from any tab. A space switch takes it out too; a WebKit page's full
+            // screen is WebKit's own window and never comes through here.
+            if fullscreenTabs.remove(previous) != nil {
+                runtimes[previous]?.browser.exitFullscreen()
+                delegate?.browserManager(fullscreen: false, tabID: previous)
+            }
             if let copy = tabIDs.first(where: { !visibleTabIDs.contains($0) && isSplitCopy($0, of: previous) }) {
                 if !handOver(previous, to: copy) { hibernate(previous) }
             } else if autoPictureInPicture {
@@ -2435,7 +2444,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         delegate?.browserManager(findAction: action)
     }
 
-    /// The tabs whose pages are in their own full screen (a video's): they leave it when they go (#636).
+    /// The tabs whose pages are in their own full screen (a video's): they leave it when they go (#636), and when
+    /// they go out of sight (show).
     private var fullscreenTabs: Set<UUID> = []
 
     func browser(_ browser: CraBrowser, didChangeFullscreen fullscreen: Bool) {
