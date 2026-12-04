@@ -61,9 +61,12 @@ private struct DefaultBrowserBanner: View {
 
 // MARK: - The card
 
-/// The card and Arc's three buttons under it: share it, save it as a picture, copy it.
+/// The card and Arc's three buttons under it: share it, save it as a picture, copy it. The card turns toward the
+/// pointer and lights its art there, as Arc's does (MemberCardTilt); the buttons and the picture they make stay flat.
 private struct MemberCardColumn: View {
     @State private var copied = false
+    @State private var tilt = MemberCardTilt.flat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var card: MemberCard {
         MemberCard(fullName: NSFullUserName(), since: Self.joined, now: Date())
@@ -76,9 +79,31 @@ private struct MemberCardColumn: View {
 
     var body: some View {
         let card = card
+        let reach = MemberCardTilt.reach(in: MemberCardFace.size)
         VStack(spacing: 18) {
-            MemberCardFace(card: card)
+            MemberCardFace(card: card, hover: tilt)
+                .scaleEffect(tilt.scale)
+                // SwiftUI turns the left edge (about y) and the bottom edge (about x) of a positive angle toward the
+                // viewer, with the eye one card height away, as Arc's card turns.
+                .rotation3DEffect(.degrees(-tilt.yaw), axis: (x: 0, y: 1, z: 0))
+                .rotation3DEffect(.degrees(-tilt.pitch), axis: (x: 1, y: 0, z: 0))
                 .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+                // The pointer is read in the flat card's points, so the turn doesn't move what is under it, and as far
+                // around it as the grown, turned card reaches, so the card stays up while the pointer is on it near an
+                // edge (MemberCardTilt.isOnCard). The padding back out keeps the layout to the flat card.
+                .frame(width: MemberCardFace.size.width, height: MemberCardFace.size.height)
+                .padding(reach)
+                .contentShape(Rectangle())
+                .onContinuousHover(coordinateSpace: .local) { phase in
+                    switch phase {
+                    case .active(let point): hover(at: CGPoint(x: point.x - reach, y: point.y - reach))
+                    case .ended: leave()
+                    }
+                }
+                .padding(-reach)
+                .onChange(of: MemberCardHover.shared.point) { _, point in
+                    if let point { hover(at: point) } else { leave() }
+                }
             HStack(spacing: 34) {
                 if let image = Self.render(card) {
                     ShareLink(item: Image(nsImage: image), message: Text(ShareCra.text),
@@ -96,6 +121,23 @@ private struct MemberCardColumn: View {
             .font(.system(size: 16))
             .foregroundStyle(.secondary)
         }
+    }
+
+    private func hover(at point: CGPoint) {
+        guard MemberCardTilt.isOnCard(point, in: MemberCardFace.size, hovered: tilt.lightStrength > 0,
+                                      reduceMotion: reduceMotion) else { return leave() }
+        let next = MemberCardTilt.hovered(at: point, in: MemberCardFace.size, reduceMotion: reduceMotion)
+        guard next != tilt else { return }
+        let coming = tilt.lightStrength == 0
+        withAnimation(.smooth(duration: coming ? MemberCardTilt.settle : MemberCardTilt.follow)) { tilt = next }
+        MemberCardHover.shared.shown = next
+    }
+
+    private func leave() {
+        let next = tilt.left
+        guard next != tilt else { return }
+        withAnimation(.smooth(duration: MemberCardTilt.settle)) { tilt = next }
+        MemberCardHover.shared.shown = next
     }
 
     @MainActor static func render(_ card: MemberCard) -> NSImage? {
@@ -131,8 +173,12 @@ struct MemberCardFace: View {
     static let blue = Color(.sRGB, red: 0x3f / 255, green: 0x6d / 255, blue: 0xf5 / 255)
     static let coral = Color(.sRGB, red: 0xf0 / 255, green: 0x57 / 255, blue: 0x4f / 255)
     static let green = Color(.sRGB, red: 0x4f / 255, green: 0xbe / 255, blue: 0x7e / 255)
+    /// The card's own frame, which places the light over the art.
+    fileprivate static let space = "member card"
 
     let card: MemberCard
+    /// The pointer's light over the art, on screen only: nil in the picture Share, Save and Copy make.
+    var hover: MemberCardTilt?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -175,6 +221,7 @@ struct MemberCardFace: View {
         .padding(16)
         .frame(width: Self.size.width, height: Self.size.height)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Self.cream))
+        .coordinateSpace(.named(Self.space))
         .accessibilityElement(children: .combine)
     }
 
@@ -183,6 +230,7 @@ struct MemberCardFace: View {
     /// gradient so they overlap like the mark's translucent segments (Victor picked this, variant D, 12 Nov 2026).
     private var art: some View {
         LinearGradient(colors: [theme.light, theme.deep], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay { if let hover { ArtLight(hover: hover) } }
             .mask {
                 ZStack {
                     Rectangle()
@@ -287,6 +335,52 @@ private struct Hatch: Shape {
             x += 2.5
         }
         return p
+    }
+}
+
+/// The pointer's light over the art: white in its middle, fading out over more than the card's width, so it washes
+/// the whole art and most on the pointer's side, as Arc's does. Placed by the card's frame, which the art is 16 pt
+/// inside of. It comes up quickly and fades slowly.
+private struct ArtLight: View {
+    let hover: MemberCardTilt
+
+    var body: some View {
+        GeometryReader { g in
+            let art = g.frame(in: .named(MemberCardFace.space))
+            let card = MemberCardFace.size
+            RadialGradient(colors: [.white.opacity(MemberCardTilt.lightOpacity), .white.opacity(0)],
+                           center: UnitPoint(x: (hover.light.x * card.width - art.minX) / max(art.width, 1),
+                                             y: (hover.light.y * card.height - art.minY) / max(art.height, 1)),
+                           startRadius: 0, endRadius: MemberCardTilt.lightReach * card.width)
+        }
+        .opacity(hover.lightStrength)
+        .animation(hover.lightStrength == 0 ? .easeOut(duration: MemberCardTilt.lightFade) : .smooth(duration: MemberCardTilt.follow),
+                   value: hover.lightStrength)
+        .allowsHitTesting(false)
+    }
+}
+
+/// `cra://debug?memberCardHover=<x>,<y>|off`: the pointer on Settings' member card at that point (in the flat card's
+/// points, 240 × 360, past them in the band the grown card reaches) or gone, as a mouse moves it, so a scenario turns
+/// the card with no mouse. `memberCard=<label>`:
+/// "member card <label>: yaw=… pitch=… scale=… light=<x>,<y> strength=…", what the card last turned to.
+@MainActor
+@Observable
+final class MemberCardHover {
+    static let shared = MemberCardHover()
+    var point: CGPoint?
+    @ObservationIgnored var shown = MemberCardTilt.flat
+
+    static func move(_ value: String) {
+        let xy = value.split(separator: ",").compactMap { Double($0) }
+        shared.point = xy.count == 2 ? CGPoint(x: xy[0], y: xy[1]) : nil
+    }
+
+    static func readout(_ label: String) -> String {
+        let t = shared.shown
+        func n(_ v: Double) -> String { String(format: "%.2f", v) }
+        return "member card \(label): yaw=\(n(t.yaw)) pitch=\(n(t.pitch)) scale=\(n(t.scale)) "
+            + "light=\(n(t.light.x)),\(n(t.light.y)) strength=\(n(t.lightStrength))"
     }
 }
 
