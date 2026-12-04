@@ -41,11 +41,12 @@ stays.
 ### Profiles agents can access
 
 **Settings ▸ Agents ▸ Profiles agents can access** keeps agents to some of your profiles, say Work
-and not your personal one (Discussion #1183). **All profiles** is checked by default and covers
-profiles you add later. Uncheck it and each profile gets its own box: at first every profile stays
-checked, so nothing changes until you uncheck one, and a profile made after that starts unchecked.
-Checking **All profiles** again keeps your selection for the next time you uncheck it. It is saved
-in `mcp.json` (`profiles`, absent for All profiles).
+and not your personal one (Discussion #1183). It is the **Profiles** line in the **Agents can use
+Cra** card, a menu with **All Profiles** and one item per profile. **All Profiles** is checked by
+default and covers profiles you add later. Uncheck it, or uncheck one profile, and only the checked
+profiles count: the others stay checked, and a profile made after that starts unchecked. Checking
+**All Profiles** again keeps your selection for the next time you uncheck it. It is saved in
+`mcp.json` (`profiles`, absent for All profiles).
 
 An agent sees nothing of an unchecked profile: its tabs aren't in `tabs_list` or `tabs_search`,
 its spaces can't be named (a wrong name lists only the spaces it may use), and a tab ID from it is

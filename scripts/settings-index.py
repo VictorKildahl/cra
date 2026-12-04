@@ -36,6 +36,8 @@ LIT = r'"((?:[^"\\\n]|\\.)*)"'
 # Rows that carry a title (and often a detail) and mark themselves for a search (SettingsSearchTarget).
 ROW = re.compile(r"\bSettings(?:SwitchRow|ToggleRow|PlainRow|FeatureRow|SwitchLine|TileRow)\(\s*" + LIT)
 HEADER = re.compile(r"\bSettingsHeader\(\s*" + LIT)
+# A row with no title of its own to read (a line in a card) names itself for search: .settingsSearchTarget("…").
+TARGET = re.compile(r"\.settingsSearchTarget\(\s*" + LIT)
 LABEL = re.compile(r"\b(?:Button|Toggle|Picker)\(\s*" + LIT)
 DETAIL = re.compile(r"\bdetail:\s*(?:Text\(\s*)?(" + LIT + r"(?:\s*\+\s*" + LIT + r")*)")
 # Labels too plain to find anything by.
@@ -63,6 +65,8 @@ def entries():
             for m in HEADER.finditer(src):
                 marks.append((m.start(), "header", text(m.group(1)), m.end()))
             for m in ROW.finditer(src):
+                marks.append((m.start(), "row", text(m.group(1)), m.end()))
+            for m in TARGET.finditer(src):
                 marks.append((m.start(), "row", text(m.group(1)), m.end()))
             for m in LABEL.finditer(src):
                 marks.append((m.start(), "label", text(m.group(1)), m.end()))
