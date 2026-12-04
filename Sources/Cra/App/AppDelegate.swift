@@ -4619,6 +4619,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("developer glyph \(label): \(bar?.debugPressDeveloperGlyph() ?? "no bar")")
                 return
             }
+            // tooltipAttachThrows=<n>: the next n tips throw while AppKit orders them in (crash-tooltip-attach-exception).
+            if let count = dict["tooltipAttachThrows"].flatMap(Int.init) { ArcTooltipController.shared.debugAttachThrows(count); return }
             if let label = dict["tooltipShown"] {
                 CraLog.note("tooltip \(label): shown=\(ArcTooltipController.shared.debugShown ? 1 : 0) pointing=\(ArcTooltipController.shared.debugPointing)")
                 return

@@ -1,0 +1,17 @@
+# On a macOS 27.0 beta a remote view (ViewBridge's NSRemoteView) in the window's group threw while AppKit ordered a
+# tooltip in, from hovering one of Cra's buttons; the exception left addChildWindow(_:ordered:) and Cra quit (0.1.59
+# crash report). The hook throws at the same place, from the notification AppKit posts inside the attach. Cra stays
+# up without that tip, and the next one shows.
+# promise: crash-tooltip-attach-exception
+cra://open?url=${PAGE}?n=tip
+expect-log GET /page\.html\?n=tip
+wait 1
+cra://debug?tooltipAttachThrows=1
+cra://debug?tooltip=Thrown
+expect-log tooltip: AppKit threw showing it: NSInternalInconsistencyException: tooltipAttachThrows
+cra://debug?tooltipShown=thrown
+expect-log tooltip thrown: shown=0
+cra://debug?tooltip=Again
+cra://debug?tooltipShown=again
+expect-log tooltip again: shown=1
+reject-log fault:

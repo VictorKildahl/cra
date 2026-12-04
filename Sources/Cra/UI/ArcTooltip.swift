@@ -1,4 +1,5 @@
 import AppKit
+import CraCEF
 import SwiftUI
 
 /// Arc's hover tips for small controls (ArcTooltip, PresentationBehavior.onMouseIdle).
@@ -219,8 +220,18 @@ final class ArcTooltipController {
         }
         if view.followsCursor, view.placement == .corner { label.pointing = above ? .bottomLeading : .topLeading }
         p.setFrame(NSRect(origin: origin, size: size), display: true)
-        window.addChildWindow(p, ordered: .above)
-        p.orderFront(nil)
+        // Through Objective-C, which can catch: a remote view (ViewBridge) in the window's group threw while AppKit
+        // ordered a tip in on a macOS 27.0 beta, past blockedBySheet, and quit Cra (crash-tooltip-attach-exception,
+        // 0.1.59). No tip that time; the next hover tries again.
+        armAttachThrow(p)
+        let thrown = craAttachChildWindow(window, p, ordered: .above)
+        disarmAttachThrow()
+        if let thrown {
+            window.removeChildWindow(p)
+            p.orderOut(nil)
+            CraLog.note("tooltip: AppKit threw showing it: \(thrown)")
+            return
+        }
         panel = p
         shownFor = view
         view.onShow?()
@@ -254,6 +265,28 @@ final class ArcTooltipController {
             p.parent?.removeChildWindow(p)
             p.orderOut(nil)
         })
+    }
+
+    /// `cra://debug?tooltipAttachThrows=<n>`: the next `n` tips throw while AppKit orders them in, as a macOS 27.0
+    /// beta's remote view did (crash-tooltip-attach-exception): from an observer of the notification AppKit posts
+    /// inside `addChildWindow(_:ordered:)` before the window shows, as PictureInPictureChrome's hook does.
+    private var attachThrows = 0
+    private var attachThrowObserver: NSObjectProtocol?
+    func debugAttachThrows(_ count: Int) { attachThrows = max(count, 0) }
+
+    private func armAttachThrow(_ tip: NSWindow) {
+        guard attachThrows > 0 else { return }
+        attachThrows -= 1
+        attachThrowObserver = NotificationCenter.default.addObserver(forName: NSNotification.Name("_NSWindowWillBecomeVisible"),
+                                                                     object: tip, queue: nil) { _ in
+            NSException(name: .internalInconsistencyException, reason: "tooltipAttachThrows: a view threw as its window showed",
+                        userInfo: nil).raise()
+        }
+    }
+
+    private func disarmAttachThrow() {
+        attachThrowObserver.map(NotificationCenter.default.removeObserver)
+        attachThrowObserver = nil
     }
 
     private func removePanel() {

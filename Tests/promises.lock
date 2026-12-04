@@ -2618,6 +2618,7 @@ crash-tab-close-animation Tests/Scenarios/tabs-close-together.scenario  82e6d5bc
 crash-tab-group-closed-window Tests/Scenarios/engine-tab-group-closed-window.scenario  14b438f2b3b0
 crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aCardLeavesTheRowByItsIDWhateverLandedBeforeIt  a0adfcb94778
 crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aFlyingCardCantBeThrownTwice  550985764a2d
+crash-tooltip-attach-exception Tests/Scenarios/tooltip-attach-throws.scenario  b243024c479a
 crash-tooltip-over-sheet Tests/Scenarios/tooltip-over-sheet.scenario  c4535ba50b5b
 crash-watchdog-cpu-clock-back Packages/CraCore/Tests/CraCoreTests/PerfClockTests.swift::aClockThatStepsBackGivesNoTime  ce29e0bb5ad5
 crash-watchdog-cpu-clock-back Tests/PerfTests.swift::aThreadClockThatStepsBackIsNoCost  955883ebe8ab
