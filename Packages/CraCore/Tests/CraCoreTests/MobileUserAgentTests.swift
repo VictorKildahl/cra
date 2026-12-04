@@ -26,4 +26,33 @@ struct MobileUserAgentTests {
         #expect(MobileUserAgent.readsAsSafari(agent))
         #expect(!MobileUserAgent.readsAsSafari(webKitStart + " Mobile/15E148"))
     }
+
+    /// #1186: alphaxiv.org turned off Sign in with Google and Apple in Cra, "unavailable in an
+    /// embedded/in-app browser". This is its check, as its sign-in page runs it: an iPhone or iPad
+    /// WebKit user agent without "safari/", or one with an app's mark in it, is an in-app browser.
+    /// WebKit's bare user agent (what App Store build 2099 sent) fails it; Cra's passes, on the
+    /// iPhone and the iPad, whatever the iOS version.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1186"))
+    func signInPagesDoNotTakeCraForAnInAppBrowser() {
+        func takenForInAppBrowser(_ agent: String) -> Bool {
+            let agent = agent.lowercased()
+            let appMarks = ["; wv", "bytedancewebview", "discord", "electron/", "fban", "fbav", "fb_iab", "instagram",
+                            "kakaotalk", "line/", "linkedinapp", "micromessenger", "pinterest", "reddit", "slack",
+                            "snapchat", "telegram", "tiktok", "twitter", "whatsapp"]
+            if appMarks.contains(where: agent.contains) { return true }
+            let appleDevice = agent.range(of: #"\b(?:iphone|ipad|ipod)\b"#, options: .regularExpression) != nil
+            return appleDevice && agent.contains("applewebkit") && !agent.contains("safari/")
+        }
+        let starts = [
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+            "Mozilla/5.0 (iPad; CPU OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+        ]
+        for start in starts {
+            #expect(takenForInAppBrowser(start + " Mobile/15E148"), "WebKit's bare user agent")
+            for version in ["27.2.1", "26.1", "18.6", ""] {
+                let agent = start + " " + MobileUserAgent.applicationName(systemVersion: version)
+                #expect(!takenForInAppBrowser(agent), "\(agent)")
+            }
+        }
+    }
 }

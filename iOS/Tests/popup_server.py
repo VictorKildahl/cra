@@ -242,6 +242,19 @@ function createPasskey() {
                       "<script>if (/Version\\/.* Safari\\//.test(navigator.userAgent)) {"
                       " document.getElementById('seen').textContent = 'Seen as Safari'; }"
                       " else { setTimeout(() => { location.href = 'x-safari-https://127.0.0.1/in-app-check'; }, 300); }</script>")
+        elif url.path == '/in-app-browser-check':
+            # alphaxiv.org's sign-in check (#1186), as its page runs it: an iPhone WebKit user agent
+            # without "safari/", or with an app's mark, is an embedded/in-app browser, and the page
+            # turns off Sign in with Google and Apple.
+            self.page('<title>Sign-In Check</title><h1>Sign-In Check</h1><p id="seen">Checking</p>'
+                      "<script>const ua = navigator.userAgent.toLowerCase();"
+                      " const marks = ['; wv', 'bytedancewebview', 'discord', 'electron/', 'fban', 'fbav', 'fb_iab',"
+                      " 'instagram', 'kakaotalk', 'line/', 'linkedinapp', 'micromessenger', 'pinterest', 'reddit',"
+                      " 'slack', 'snapchat', 'telegram', 'tiktok', 'twitter', 'whatsapp'];"
+                      " const inApp = marks.some(m => ua.includes(m)) ||"
+                      " (/\\b(?:iphone|ipad|ipod)\\b/.test(ua) && ua.includes('applewebkit') && !ua.includes('safari/'));"
+                      " document.getElementById('seen').textContent = inApp ? 'Sign-in unavailable in an in-app browser'"
+                      " : 'Sign in with Google available';</script>")
         elif url.path == '/cra-570/list.txt':
             # A block list in Adblock Plus syntax (BlockingTests, #570): a path rule for a script on
             # a host no list has, a hiding rule, and a scriptlet Cra can't run.

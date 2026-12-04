@@ -90,4 +90,18 @@ final class ExternalLinkTests: BrowserTestCase {
         XCTAssertTrue(app.webViews.staticTexts["Seen as Safari"].waitForExistence(timeout: 5), "the page took Cra for an in-app web view")
         keep("in-app-check")
     }
+
+    /// #1186: alphaxiv.org's sign-in page turned off Sign in with Google and Apple, saying they are
+    /// "unavailable in an embedded/in-app browser". Its check takes an iPhone WebKit user agent
+    /// without "safari/" (the bare one App Store build 2099 sent) for an app's web view. A page
+    /// running that check, word for word, finds Cra a standard browser.
+    // promise: #1186
+    func testASignInPageDoesNotTakeCraForAnInAppBrowser() {
+        launch(["-CraOpenURL", base + "/in-app-browser-check", "-CraSearch", "NO"])
+        waitForPage("Sign-In Check")
+        XCTAssertTrue(app.webViews.staticTexts["Sign in with Google available"].waitForExistence(timeout: 5),
+                      "the sign-in page took Cra for an in-app browser")
+        XCTAssertFalse(app.webViews.staticTexts["Sign-in unavailable in an in-app browser"].exists)
+        keep("in-app-browser-check")
+    }
 }

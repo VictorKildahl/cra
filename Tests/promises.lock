@@ -2525,6 +2525,8 @@
 #1180  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theImageKeepsThePixelBudget  8c472eed135a
 #1180  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theRequestLeavesThePageAlone  90b6ab660b55
 #1180  Tests/Scenarios/mcp-screenshot-keeps-page-size.scenario  f0a895139b86
+#1186  Packages/CraCore/Tests/CraCoreTests/MobileUserAgentTests.swift::signInPagesDoNotTakeCraForAnInAppBrowser  e00877431ce6
+#1186  iOS/CraUITests/ExternalLinkTests.swift::testASignInPageDoesNotTakeCraForAnInAppBrowser  5b48daf720fb
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
