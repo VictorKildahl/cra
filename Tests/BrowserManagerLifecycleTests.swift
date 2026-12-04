@@ -274,6 +274,7 @@ enum BrowserManagerLifecycleTests {
         pictureInPictureBackToTabSpaceCase()
         await callPictureInPictureCase()
         await playerMediaSessionCase()
+        await playerCallCase()
         await playerPausesOutsideDocumentCase()
         await islandHidesOutsideDocumentTimeCase()
         pageColoursCase()
@@ -3028,6 +3029,93 @@ enum BrowserManagerLifecycleTests {
         ra.browser.reply(to: "cra:Runtime.evaluate", with: #"{"result":{"type":"string","value":"playing"}}"#)
         await drainMainQueue()
         expect(np.entries.first?.playing == true, "the card shows it playing")
+        manager.closeAll()
+    }
+
+    // promise: #1054
+    /// A tab in a call (Google Meet) gets a card in the sidebar player with the call's microphone and camera,
+    /// as Arc's (#1054): the capture makes it, though a call's sound makes no music card; it reads the call from
+    /// Chromium's media session (`Cra.mediaSession`), again when the engine says the call changed; its buttons
+    /// run the page's own handlers, and the card goes when the call ends.
+    @MainActor
+    private static func playerCallCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let np = NowPlaying()
+        manager.nowPlaying = np
+        let a = store.createTab(url: "https://meet.example.test/abc-defg-hij").id, b = store.createTab(url: "https://example.test/other").id
+        let ra = manager.ensureRuntime(for: a)!
+        manager.show(b, focus: false)
+        ra.browser.reportsMediaSession = true
+        let call = #"{"actions":["togglemicrophone","togglecamera","hangup"],"pictureInPicture":false,"microphone":"on","camera":"on"}"#
+        let both = PlayerCall(microphoneOn: true, cameraOn: true, canToggleMicrophone: true, canToggleCamera: true)
+
+        // The call's sound (WebRTC) is no controllable media session: no music card.
+        manager.browser(ra.browser, didChangeMediaSessionState: .active, controllable: false)
+        expect(np.entries.isEmpty, "a call's sound alone makes no card")
+        ra.browser.isCapturingMedia = true
+        manager.browser(ra.browser, didChangeMediaCapture: true)
+        expect(np.entries.map(\.id) == [a], "the capture makes the call's card")
+        ra.browser.reply(to: "Cra.mediaSession", with: call)
+        await drainMainQueue()
+        expect(np.entries.first?.call == both, "with the call's microphone and camera, both on")
+        ra.browser.replies.removeAll()
+
+        manager.performNowPlaying(a, .call(.microphone))
+        expect(ra.browser.lastParams == #"{"action":"togglemicrophone"}"#, "the microphone button runs the page's own handler")
+        ra.browser.reply(to: "Cra.mediaSession", with: #"{"handled":true,"pictureInPicture":false}"#)
+        await drainMainQueue()
+        expect(ra.browser.lastParams == "{}", "and the card reads the call again")
+        ra.browser.reply(to: "Cra.mediaSession", with: call.replacingOccurrences(of: #""microphone":"on""#, with: #""microphone":"off""#))
+        await drainMainQueue()
+        expect(np.entries.first?.call?.microphoneOn == false, "the card shows the microphone muted, as the page says")
+        ra.browser.replies.removeAll()
+
+        // Turned off in the page itself (Meet's own button): the engine says the call changed.
+        manager.browserDidChangeMediaSessionCall(ra.browser)
+        expect(ra.browser.lastParams == "{}", "a change of the call reads it again")
+        ra.browser.reply(to: "Cra.mediaSession", with: call.replacingOccurrences(of: #""camera":"on""#, with: #""camera":"off""#))
+        await drainMainQueue()
+        expect(np.entries.first?.call == PlayerCall(microphoneOn: true, cameraOn: false, canToggleMicrophone: true, canToggleCamera: true),
+               "the card follows the page")
+        ra.browser.replies.removeAll()
+
+        manager.performNowPlaying(a, .call(.camera))
+        expect(ra.browser.lastParams == #"{"action":"togglecamera"}"#, "the camera button runs the page's handler")
+        ra.browser.reply(to: "Cra.mediaSession", with: #"{"handled":true,"pictureInPicture":false}"#)
+        await drainMainQueue()
+        ra.browser.replies.removeAll()
+
+        // A session ending under the call doesn't take its card.
+        manager.browser(ra.browser, didChangeMediaSessionState: .inactive, controllable: false)
+        expect(np.entries.map(\.id) == [a], "the call keeps its card")
+
+        // The call ends: its card goes.
+        ra.browser.isCapturingMedia = false
+        manager.browser(ra.browser, didChangeMediaCapture: false)
+        expect(np.entries.isEmpty, "the call's card leaves with the call")
+
+        // Music that played before the call keeps its card after it, as a music card.
+        manager.browser(ra.browser, didChangeMediaSessionState: .active, controllable: true)
+        ra.browser.reply(to: "Cra.mediaSession", with: #"{"actions":["play","pause"],"pictureInPicture":false}"#)
+        await drainMainQueue()
+        ra.browser.isCapturingMedia = true
+        manager.browser(ra.browser, didChangeMediaCapture: true)
+        ra.browser.reply(to: "Cra.mediaSession", with: #"{"actions":["play","pause"],"pictureInPicture":false}"#)
+        await drainMainQueue()
+        expect(np.entries.first?.call == PlayerCall(canToggleMicrophone: false, canToggleCamera: false),
+               "a capture without call handlers shows both buttons, dimmed")
+        ra.browser.isCapturingMedia = false
+        manager.browser(ra.browser, didChangeMediaCapture: false)
+        expect(np.entries.map(\.id) == [a] && np.entries.first?.call == nil, "the music card stays, a music card again")
+        ra.browser.replies.removeAll()
+
+        // A tab with no card: a call change has nothing to read.
+        let c = store.createTab(url: "https://meet.example.test/other").id
+        let rc = manager.ensureRuntime(for: c)!
+        manager.show(b, focus: false)
+        manager.browserDidChangeMediaSessionCall(rc.browser)
+        expect(!rc.browser.replies.contains { $0.method == "Cra.mediaSession" }, "no card, nothing read")
         manager.closeAll()
     }
 

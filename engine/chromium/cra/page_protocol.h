@@ -40,10 +40,14 @@ using ProtocolEvent = void (^)(NSString* method, NSString* params);
 // The page's media session changed: its state as CraCEF.h's CraMediaSessionState (0 inactive, 1 active,
 // 2 ducking, 3 suspended) and whether Chrome's global media controls offer it (MediaSessionImpl::IsControllable).
 using MediaSessionChanged = void (^)(NSInteger state, bool controllable);
+// The page's call changed (#1054): its microphone or camera state (navigator.mediaSession.setMicrophoneActive and
+// setCameraActive), or the call actions its handlers take (togglemicrophone, togglecamera, hangup). Cra.mediaSession
+// says what they are now.
+using MediaSessionCallChanged = void (^)();
 
-// Starts following the page's media session (the actions its handlers take, for Cra.mediaSession, and its
-// state, for `changed`). Once per page, as it is made.
-void WatchMediaSession(content::WebContents* contents, MediaSessionChanged changed);
+// Starts following the page's media session (the actions its handlers take and its call, for Cra.mediaSession, and
+// its state, for `changed`). Once per page, as it is made.
+void WatchMediaSession(content::WebContents* contents, MediaSessionChanged changed, MediaSessionCallChanged call);
 
 // Where the page's media is now and how long it is, in seconds (its media session's position, Chrome's media
 // controls' scrubber). False when the session has no position.

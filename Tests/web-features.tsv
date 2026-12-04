@@ -152,6 +152,7 @@ feature	screen share picker	scenarios page-share-screen-native-picker	getDisplay
 feature	tab share prompt	scenarios page-share-tab	getDisplayMedia({preferCurrentTab: true})
 feature	shared tab marks	scenarios page-shared-tab-marks	a call sharing a tab: Arc's yellow ring on its row and page, "Share this tab instead" on the others
 feature	recording dot	scenarios recording-dot	a page using the camera or microphone: Arc's pulsing red dot leading its tab's row
+feature	call controls	scenarios player-call-buttons	a call (getUserMedia + navigator.mediaSession togglemicrophone/togglecamera, setMicrophoneActive/setCameraActive): Arc's call card in the sidebar player, its microphone and camera running the page's handlers (#1054)
 feature	payment sheet	scenarios page-payment	PaymentRequest.show()
 feature	security key dialog	scenarios page-webauthn	navigator.credentials.get with a security key
 feature	passkey with Touch ID	checklist	navigator.credentials.create/get with a platform passkey (macOS's own sheet)

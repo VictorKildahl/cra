@@ -1,0 +1,60 @@
+# promise: #1054
+# A tab in a call (as Google Meet runs one: camera and microphone captured, the call actions handled through
+# navigator.mediaSession) gets a card in the sidebar player with the call's microphone and camera, as Arc 1.176.1's
+# mini player does, though a call's sound (WebRTC) makes no music card. The engine reports the microphone and camera
+# the page set (Cra.mediaSession) and says when they change; the card's buttons run the page's own handlers, a mute in
+# the page itself shows on the card too, and the card leaves when the call ends.
+budget rss=1200 stalls50=60
+pace 0.5
+arg --use-fake-device-for-media-stream
+cra://open?url=file://${FIXTURES}/Pages/call.html
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"join();'calling'","returnByValue":true,"userGesture":true}
+expect-log "value":"calling"
+wait 2
+cra://debug?permissionCard=Allow
+expect-log permission card: .*; pressed Allow
+expect-log tab \S+ uses the camera or microphone
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.title","returnByValue":true}
+expect-log "value":"Call joined mic=on camera=on"
+# Another tab: the call goes off screen and its card shows the call.
+cra://open?url=${PAGE}?n=away
+expect-log GET /page\.html\?n=away
+wait 3
+cra://debug?nowPlaying=state&label=call
+expect-log Cra nowPlaying\[call\] file: playing=1 .* call=mic:on,camera:on
+snapshot NowPlayingCardView player-call-card
+# The card's microphone button mutes the call through the page's handler; the card follows the page.
+cra://debug?nowPlaying=mic
+wait 2
+cra://debug?nowPlaying=state&label=muted
+expect-log Cra nowPlaying\[muted\] file: .* call=mic:off,camera:on
+cra://debug?nowPlaying=camera
+wait 2
+cra://debug?nowPlaying=state&label=camera-off
+expect-log Cra nowPlaying\[camera-off\] file: .* call=mic:off,camera:off
+snapshot NowPlayingCardView player-call-card-off
+# Back in the call, unmuted with the page's own button, then away again: the card shows it.
+cra://action/closeTab
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"pageMute()","returnByValue":true,"userGesture":true}
+expect-log "value":"unmuted"
+cra://open?url=${PAGE}?n=away-again
+expect-log GET /page\.html\?n=away-again
+wait 3
+cra://debug?nowPlaying=state&label=unmuted
+expect-log Cra nowPlaying\[unmuted\] file: .* call=mic:on,camera:off
+# The call ends in the page: the capture stops and the card goes.
+cra://action/closeTab
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"hangUp()","returnByValue":true}
+expect-log "value":"ended"
+expect-log tab \S+ stopped using the camera and microphone
+cra://open?url=${PAGE}?n=after
+expect-log GET /page\.html\?n=after
+wait 3
+cra://debug?nowPlaying=state&label=ended
+expect-log Cra nowPlaying\[ended\] none
+reject-log fault:

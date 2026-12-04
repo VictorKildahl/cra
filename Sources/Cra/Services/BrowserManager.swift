@@ -80,6 +80,8 @@ final class TabRuntime {
     var playerCard = PlayerCardSession()
     /// The card's removal after its media session ended, until it runs or is called off.
     var playerCardRemoval: ScheduledWork?
+    /// The tab's sidebar card was made by its call (a capture, #1054), not by music: it leaves when the call does.
+    var callCard = false
     /// Tab sleeping discarded the page in place (Cra.discard): Chromium keeps its history and
     /// scroll position and loads it again when the tab is shown.
     var discarded = false
@@ -1522,7 +1524,32 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, didChangeMediaCapture capturing: Bool) {
         guard let id = tabID(of: browser) else { return }
         log(id, capturing ? "uses the camera or microphone" : "stopped using the camera and microphone")
+        followCall(id, capturing: capturing)
         delegate?.browserManagerDidUpdate(id)
+    }
+
+    /// A tab in a call has a card in the sidebar player with the call's buttons, as Arc's (#1054): made when it
+    /// starts capturing (a call's sound never makes a music card), gone when the call it made it for ends.
+    private func followCall(_ id: UUID, capturing: Bool) {
+        guard let np = nowPlaying, let rt = runtimes[id] else { return }
+        switch PlayerCall.cardChange(capturing: capturing, hasCard: np.entries.contains { $0.id == id }, madeByCall: rt.callCard) {
+        case .make:
+            rt.playerCardRemoval?.cancel()
+            rt.playerCardRemoval = nil
+            np.entries.append(.init(id: id, playing: true))
+            rt.callCard = true
+        case .remove:
+            np.remove(id)
+            rt.callCard = false
+        case .none:
+            break
+        }
+        if capturing {
+            refreshMediaControls(id)
+        } else {
+            rt.callCard = false
+            np.update(id) { $0.call = nil }
+        }
     }
 
     func browserDidChangeTabSharing(_ browser: CraBrowser) {
@@ -1621,6 +1648,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         case .show(let playing):
             rt.playerCardRemoval?.cancel()
             rt.playerCardRemoval = nil
+            rt.callCard = false
             if np.entries.contains(where: { $0.id == id }) {
                 np.update(id) { $0.playing = playing }
             } else if playing {
@@ -1630,6 +1658,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             }
             if playing { refreshMediaControls(id) }
         case .removeLater:
+            // A call keeps its card while it lasts (#1054): it goes with the call (followCall).
+            if rt.browser.isCapturingMedia, np.entries.contains(where: { $0.id == id }) {
+                rt.callCard = true
+                return
+            }
             guard np.entries.contains(where: { $0.id == id }), rt.playerCardRemoval == nil else { return }
             np.update(id) { $0.playing = false }
             rt.playerCardRemoval = clock.after(PlayerCardSession.endedDelay) { [weak self, weak rt] in
@@ -1665,6 +1698,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         case .skip(let seconds): return seekMedia(id, by: seconds, to: nil)
         case .seek(let seconds): return seekMedia(id, by: 0, to: seconds)
         case .refreshMedia: return refreshMediaInfo(id)
+        case .call(let button):
+            // The page's own handler (Meet's mute and camera), as Arc's call buttons run it; the card
+            // follows what the page then tells its media session (browserDidChangeMediaSessionCall).
+            guard let rt = runtimes[id], !(rt.browser is WebKitBrowser) else { return }
+            rt.browser.sendDevToolsMethod("Cra.mediaSession", params: Self.jsonObjectString(["action": button.rawValue])) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.refreshMediaControls(id) }
+            }
+            return
         case .toggleMute, .show: return
         }
         guard let rt = runtimes[id] else { nowPlaying?.remove(id); return }
@@ -1822,10 +1863,24 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard !webKit else { return }
         browser.sendDevToolsMethod("Cra.mediaSession", params: "{}") { [weak self] result, _ in
             DispatchQueue.main.async {
-                guard let actions = Self.jsonObject(result)?["actions"] as? [String] else { return }
-                self?.nowPlaying?.update(id) { $0.hasPrevious = actions.contains("previoustrack"); $0.hasNext = actions.contains("nexttrack") }
+                guard let session = Self.jsonObject(result), let actions = session["actions"] as? [String] else { return }
+                let capturing = self?.runtimes[id]?.browser.isCapturingMedia ?? false
+                let call = PlayerCall.read(capturing: capturing, actions: actions, microphone: session["microphone"] as? String,
+                                           camera: session["camera"] as? String)
+                self?.nowPlaying?.update(id) {
+                    $0.hasPrevious = actions.contains("previoustrack")
+                    $0.hasNext = actions.contains("nexttrack")
+                    $0.call = call
+                }
             }
         }
+    }
+
+    /// The page's call changed (#1054): its microphone or camera, or the call actions it handles. Its card reads
+    /// them again; a tab with no card has nothing to show (its card reads them when the capture makes it).
+    func browserDidChangeMediaSessionCall(_ browser: CraBrowser) {
+        guard let id = tabID(of: browser), nowPlaying?.entries.contains(where: { $0.id == id }) == true else { return }
+        refreshMediaControls(id)
     }
 
     // MARK: Island player (Discussion #761)

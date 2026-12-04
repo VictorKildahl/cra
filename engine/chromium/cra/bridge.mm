@@ -2738,9 +2738,14 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   [self applyPageCanvasTo:contents->GetRenderWidgetHostView()];
   [self installDocumentStartScripts];
   __weak CraBrowser* weakSelf = self;
-  cra::WatchMediaSession(contents, ^(NSInteger state, bool controllable) {
-    [weakSelf pageMediaSession:(CraMediaSessionState)state controllable:controllable];
-  });
+  cra::WatchMediaSession(
+      contents,
+      ^(NSInteger state, bool controllable) {
+        [weakSelf pageMediaSession:(CraMediaSessionState)state controllable:controllable];
+      },
+      ^{
+        [weakSelf pageMediaSessionCall];
+      });
   if (_pendingFocus) {
     _pendingFocus = NO;
     [self setFocused:YES];
@@ -2870,6 +2875,13 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   _mediaSessionControllable = controllable;
   if ([_delegate respondsToSelector:@selector(browser:didChangeMediaSessionState:controllable:)]) {
     [_delegate browser:self didChangeMediaSessionState:state controllable:controllable];
+  }
+}
+
+// The call's microphone, camera or call actions changed (#1054): the sidebar player's card reads them again.
+- (void)pageMediaSessionCall {
+  if ([_delegate respondsToSelector:@selector(browserDidChangeMediaSessionCall:)]) {
+    [_delegate browserDidChangeMediaSessionCall:self];
   }
 }
 

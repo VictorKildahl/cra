@@ -388,6 +388,10 @@ built release app with a test profile. Note anything that fails in the release's
   dragging them doesn't bring Cra forward.
 - **#198:** in a Meet call with automatic picture-in-picture on, leaving the tab opens Meet's
   PiP and coming back closes it. The tab shows the recording dot and doesn't sleep.
+- **#1054:** in a real Meet call with automatic picture-in-picture off, switch to another tab: the
+  sidebar player shows the call's card (the tab's icon, a microphone and a camera). Its microphone
+  mutes Meet and shows `mic.slash`; Meet's own mute button changes the card too; its camera turns
+  Meet's camera off (`video.slash.fill`). Leaving the call removes the card.
 - **#134:** with another app in front, the PiP edges show resize cursors, and a click on play
   doesn't move the window.
 - **#516:** on a trackpad, swipe the PiP with two fingers hard into each edge of the screen, into

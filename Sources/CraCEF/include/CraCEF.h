@@ -214,6 +214,10 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// sends it; the sidebar player follows it then instead of the audible state.
 - (void)browser:(CraBrowser *)browser didChangeMediaSessionState:(CraMediaSessionState)state controllable:(BOOL)controllable
     NS_SWIFT_NAME(browser(_:didChangeMediaSessionState:controllable:));
+/// The page's call changed (#1054): the microphone or camera state its media session gave
+/// (setMicrophoneActive, setCameraActive), or which call actions it handles (togglemicrophone,
+/// togglecamera, hangup). `Cra.mediaSession` says what they are now. Chrome's framework sends it.
+- (void)browserDidChangeMediaSessionCall:(CraBrowser *)browser;
 /// The page's sound started or stopped as it happened, before the 2 s that `isAudible` and
 /// `browser:didChangeAudible:` hold a quiet page audible.
 - (void)browser:(CraBrowser *)browser didChangeSoundPlaying:(BOOL)playing;

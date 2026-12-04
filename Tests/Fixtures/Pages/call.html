@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Call fixture</title>
+<!-- A video call for the sidebar player's call card (#1054), as Google Meet runs one: the camera and
+     microphone captured (Chrome's fake devices in a scenario), the other side's sound through a
+     MediaStream (of unknown length, so Chromium's media session is controllable), and the call actions
+     handled through navigator.mediaSession, with the states said by setMicrophoneActive/setCameraActive.
+     `join()` starts it (state "calling", then "joined"), `pageMute()` is the page's own mute button,
+     `hangUp()` (or the hangup action) ends the call and drops its handlers. -->
+<body>
+<audio id="far"></audio>
+<script>
+  let state = 'idle', mic = true, cam = true, stream, ctx;
+  const ms = navigator.mediaSession;
+  function say() { document.title = `Call ${state} mic=${mic ? 'on' : 'off'} camera=${cam ? 'on' : 'off'}`; }
+  function setMic(on) { mic = on; stream?.getAudioTracks().forEach(t => t.enabled = on); ms.setMicrophoneActive(on); say(); }
+  function setCam(on) { cam = on; stream?.getVideoTracks().forEach(t => t.enabled = on); ms.setCameraActive(on); say(); }
+  async function join() {
+    state = 'calling'; say();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+    // The other side: music-notes' 440 Hz, 60 dB below full volume, which Chromium still counts as audible.
+    ctx = new AudioContext();
+    const osc = ctx.createOscillator(), gain = ctx.createGain(), dest = ctx.createMediaStreamDestination();
+    osc.frequency.value = 440; gain.gain.value = 0.001;
+    osc.connect(gain).connect(dest); osc.start();
+    const far = document.getElementById('far');
+    far.srcObject = dest.stream;
+    await far.play();
+    ms.setActionHandler('togglemicrophone', () => setMic(!mic));
+    ms.setActionHandler('togglecamera', () => setCam(!cam));
+    ms.setActionHandler('hangup', () => hangUp());
+    setMic(true); setCam(true);
+    state = 'joined'; say();
+    return state;
+  }
+  function pageMute() { setMic(!mic); return mic ? 'unmuted' : 'muted'; }
+  function hangUp() {
+    for (const a of ['togglemicrophone', 'togglecamera', 'hangup']) ms.setActionHandler(a, null);
+    stream?.getTracks().forEach(t => t.stop());
+    document.getElementById('far').pause();
+    ctx?.close();
+    state = 'ended'; say();
+    return state;
+  }
+  say();
+</script>
+</body>

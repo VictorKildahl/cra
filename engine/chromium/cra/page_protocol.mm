@@ -295,6 +295,15 @@ class MediaSessionWatch : public content::WebContentsUserData<MediaSessionWatch>
     if (!info || !changed_) {
       return;
     }
+    // The call's microphone and camera (#1054), as the page's media session says them: Chrome sends them in the
+    // same info, whichever frame's session is routed.
+    if (info->microphone_state != microphone_ || info->camera_state != camera_) {
+      microphone_ = info->microphone_state;
+      camera_ = info->camera_state;
+      if (call_) {
+        call_();
+      }
+    }
     using SessionState = media_session::mojom::MediaSessionInfo::SessionState;
     NSInteger state = 0;
     switch (info->state) {
@@ -323,7 +332,12 @@ class MediaSessionWatch : public content::WebContentsUserData<MediaSessionWatch>
   }
   void MediaSessionMetadataChanged(const std::optional<media_session::MediaMetadata>& metadata) override {}
   void MediaSessionActionsChanged(const std::vector<media_session::mojom::MediaSessionAction>& actions) override {
-    actions_ = std::set<media_session::mojom::MediaSessionAction>(actions.begin(), actions.end());
+    std::set<media_session::mojom::MediaSessionAction> now(actions.begin(), actions.end());
+    bool call_changed = CallActions(now) != CallActions(actions_);
+    actions_ = std::move(now);
+    if (call_changed && call_) {
+      call_();
+    }
   }
   void MediaSessionImagesChanged(
       const base::flat_map<media_session::mojom::MediaSessionImageType, std::vector<media_session::MediaImage>>&
@@ -334,17 +348,29 @@ class MediaSessionWatch : public content::WebContentsUserData<MediaSessionWatch>
   const std::optional<media_session::MediaPosition>& position() const { return position_; }
   // Something plays through the session (active, or ducked under another tab's sound).
   bool Playing() const { return state_ == 1 || state_ == 2; }
+  media_session::mojom::MicrophoneState microphone() const { return microphone_; }
+  media_session::mojom::CameraState camera() const { return camera_; }
 
  private:
   friend class content::WebContentsUserData<MediaSessionWatch>;
-  MediaSessionWatch(content::WebContents* contents, MediaSessionChanged changed)
-      : content::WebContentsUserData<MediaSessionWatch>(*contents), changed_(changed) {
+  MediaSessionWatch(content::WebContents* contents, MediaSessionChanged changed, MediaSessionCallChanged call)
+      : content::WebContentsUserData<MediaSessionWatch>(*contents), changed_(changed), call_(call) {
     content::MediaSession::Get(contents)->AddObserver(receiver_.BindNewPipeAndPassRemote());
   }
 
   std::set<media_session::mojom::MediaSessionAction> actions_;
   std::optional<media_session::MediaPosition> position_;
+  // The call actions among `actions`, as one value to compare.
+  static int CallActions(const std::set<media_session::mojom::MediaSessionAction>& actions) {
+    using Action = media_session::mojom::MediaSessionAction;
+    return (actions.count(Action::kToggleMicrophone) ? 1 : 0) | (actions.count(Action::kToggleCamera) ? 2 : 0) |
+           (actions.count(Action::kHangUp) ? 4 : 0);
+  }
+
   MediaSessionChanged changed_;
+  MediaSessionCallChanged call_;
+  media_session::mojom::MicrophoneState microphone_ = media_session::mojom::MicrophoneState::kUnknown;
+  media_session::mojom::CameraState camera_ = media_session::mojom::CameraState::kUnknown;
   bool reported_ = false;
   NSInteger state_ = 0;
   bool controllable_ = false;
@@ -374,8 +400,9 @@ constexpr MediaActionName kMediaActions[] = {
     {media_session::mojom::MediaSessionAction::kNextSlide, "nextslide"},
 };
 
-// Cra.mediaSession: {"actions":[names],"pictureInPicture":bool}; with params.action, runs the page's handler for
-// it, as media keys do ({"handled":false} when the page has none).
+// Cra.mediaSession: {"actions":[names],"pictureInPicture":bool,"microphone":"on"|"off","camera":"on"|"off"} (the
+// last two only when the page said them, #1054); with params.action, runs the page's handler for it, as media keys
+// do ({"handled":false} when the page has none).
 void MediaSessionMethod(content::WebContents* contents,
                         const base::DictValue* params,
                         base::DictValue* result,
@@ -391,6 +418,12 @@ void MediaSessionMethod(content::WebContents* contents,
       }
     }
     result->Set("actions", std::move(actions));
+    if (watch && watch->microphone() != media_session::mojom::MicrophoneState::kUnknown) {
+      result->Set("microphone", watch->microphone() == media_session::mojom::MicrophoneState::kUnmuted ? "on" : "off");
+    }
+    if (watch && watch->camera() != media_session::mojom::CameraState::kUnknown) {
+      result->Set("camera", watch->camera() == media_session::mojom::CameraState::kTurnedOn ? "on" : "off");
+    }
     return;
   }
   const MediaActionName* found = nullptr;
@@ -734,8 +767,8 @@ bool MediaPositionNow(content::WebContents* contents, double* position, double* 
   return true;
 }
 
-void WatchMediaSession(content::WebContents* contents, MediaSessionChanged changed) {
-  MediaSessionWatch::CreateForWebContents(contents, changed);
+void WatchMediaSession(content::WebContents* contents, MediaSessionChanged changed, MediaSessionCallChanged call) {
+  MediaSessionWatch::CreateForWebContents(contents, changed, call);
 }
 
 int RestorePageHistory(content::WebContents* contents, const std::string& history, int index, std::string* error) {

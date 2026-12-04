@@ -3202,7 +3202,21 @@ Theme palettes in a hand-built space can be borrowed; only the `background` styl
   shows 3 waves, 1 wave (seen at 27 % and 45 %), none at 0. Pause keeps the card (▶); ✕ removes it. Cra:
   `NowPlaying` + `NowPlayingTrayView` (verified side by side in both schemes, glyph boxes within 1 px); controls
   run the page's media session handlers (captured by `PageScript`) or its media elements; volume sets the page's
-  media volume. Not built: the recording card (mic/camera) and marquee titles.
+  media volume. Not built: marquee titles.
+- [O] The call ("recording") card (Arc 1.176.1, 4 Dec 2026, #1054; offline copy, a local call page on Chrome's
+  fake camera and microphone with the site allowed in the profile, AX dumps and 2x window captures): a tab that
+  captures gets a card once off screen, though its WebRTC sound is no controllable media session. With
+  `--use-fake-ui-for-media-stream` (Chrome's capture tracking bypassed) Arc made none, and on 1 Dec a page that
+  only declared a call (handlers + setMicrophoneActive, no capture) got a music card: the capture decides. At
+  rest (33 pt): the tab's icon centred 22 pt in, then only a microphone (`mic`, AX "Microphone"; 10.5 × 15 pt of
+  ink) centred 50 pt from the right and a camera (`video.fill`, AX "Facetime Video Call"; 17 × 11.5 pt) 21.75 pt
+  from the right, both on the row's centre in the card's control grey: no play, track, volume, Picture in
+  Picture or hang up. Open (66 pt): the title row and × as on a music card. A press runs the page's
+  togglemicrophone / togglecamera handler; the glyph follows the page (`mic.slash` "Microphone Off",
+  `video.slash.fill` "Video Camera Off", same grey, no red). A capture with no call handlers keeps both buttons,
+  dimmed. Tooltips "Toggle Microphone", "Toggle Camera". Cra: CraCore `PlayerCall` (+ `cardChange`), engine
+  -11's `Cra.mediaSession` microphone/camera and `browserDidChangeMediaSessionCall`, `NowPlayingCardView`'s call
+  row (glyph centres and sizes within 1 px of Arc's at 2x); scenario player-call-buttons.
 - [O] Space dock with many spaces (5, 7, 8, 12, 16, 22 spaces): cells share the 217 pt between Library and +
   (300 pt sidebar) in half points, at most 34; below 22 pt the open space keeps 22 and the others split the
   rest (17.5 / 13 / 9 pt with 12 / 16 / 22 spaces).

@@ -38,6 +38,10 @@ enum NowPlayingMetrics {
     static let controlWidths: [CGFloat] = [16, 13, 8.5, 13, 19]
     static let controlsLeading: CGFloat = 14
     static let controlsTrailing: CGFloat = 12.5
+    /// A call card's buttons (#1054), Arc 1.176.1: glyph centres from the card's right edge, and their symbols' size.
+    static let microphoneCentreFromRight: CGFloat = 50
+    static let cameraCentreFromRight: CGFloat = 21.75
+    static let callIconSize: CGFloat = 13.5
 
     /// Height the tab list gives up while the player rests (with its gap to the list).
     static func restHeight(cards: Int) -> CGFloat { tray.restHeight(cards: cards) }
@@ -293,7 +297,7 @@ final class NowPlayingTrayView: NSView {
                 let live = item?.tab?.savedTitle ?? ""
                 var model = NowPlayingCardModel(title: live.isEmpty ? item?.displayTitle ?? "" : live, icon: icon, playing: e.playing,
                                                 muted: item?.tab?.muted ?? false, hasPrevious: e.hasPrevious, hasNext: e.hasNext,
-                                                hasVideo: e.hasVideo, volume: e.volume)
+                                                hasVideo: e.hasVideo, volume: e.volume, call: e.call)
                 // The island's artwork (Discussion #761): the page's picture, else the site's icon.
                 if style == .island {
                     model.media = e.media
@@ -548,6 +552,8 @@ struct NowPlayingCardModel: Equatable {
     var hasNext: Bool
     var hasVideo: Bool
     var volume: Double
+    /// The tab is in a call (#1054): the card shows the call's microphone and camera instead of the player's controls.
+    var call: PlayerCall? = nil
     /// The island's (Discussion #761): what the page says plays, where it is, and its artwork.
     var media: NowPlayingMedia?
     var clock: NowPlayingClock?
@@ -569,6 +575,9 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
     private let playPause: SidebarGlyphButton
     private let next: SidebarGlyphButton
     private let volume: SidebarGlyphButton
+    /// A call's buttons (#1054), in place of previous, play/pause, next and volume.
+    private let microphone: SidebarGlyphButton
+    private let camera: SidebarGlyphButton
     private let slider = NowPlayingVolumeSlider()
     /// A resting card behind the front one shows a faint, inert copy of its controls (no buttons,
     /// so it can't take the front card's hover or tooltips).
@@ -592,7 +601,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
     var ghostVisible = false {
         didSet {
             guard ghostVisible != oldValue else { return }
-            if ghostVisible { ghost.show(from: [icon, previous, playPause, next, volume]) }
+            if ghostVisible { ghost.show(from: rowControls) }
             ghost.isHidden = !ghostVisible
             needsLayout = true
         }
@@ -612,6 +621,9 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         playPause = button("pause.fill", 13.5, "Pause", .togglePlayback)
         next = button("forward.end.fill", 13.5, "Next Track", .next)
         volume = button("speaker.wave.3.fill", 14, "Adjust Tab Volume", .toggleMute)
+        // Arc's call card (1.176.1): `mic` and `video.fill`, 10.5 × 15 and 17 × 11.5 pt of ink = 13.5 pt symbols.
+        microphone = button("mic", NowPlayingMetrics.callIconSize, "Toggle Microphone", .call(.microphone))
+        camera = button("video.fill", NowPlayingMetrics.callIconSize, "Toggle Camera", .call(.camera))
         fill = NowPlayingFillView(colors: colors)
         super.init(frame: .zero)
         wantsLayer = true
@@ -626,8 +638,10 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         slider.isHidden = true
         slider.onChange = { v in perform(.setVolume(v)) }
         pip.isHidden = true
+        microphone.isHidden = true
+        camera.isHidden = true
         titleRow.addSubview(title)
-        for v in [titleRow, pip, close, icon, previous, playPause, next, volume, slider] as [NSView] { content.addSubview(v) }
+        for v in [titleRow, pip, close, icon, previous, playPause, next, volume, microphone, camera, slider] as [NSView] { content.addSubview(v) }
         addSubview(content)
         ghost.isHidden = true
         ghost.alphaValue = NowPlayingMetrics.ghostAlpha
@@ -639,6 +653,9 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
 
     @objc private func titleClicked() { perform(.show) }
 
+    /// The row's controls as shown: the player's, or a call's icon, microphone and camera.
+    private var rowControls: [NSView] { model?.call == nil ? [icon, previous, playPause, next, volume] : [icon, microphone, camera] }
+
     private func applyColors() {
         fill.colors = colors
         title.textColor = colors.title
@@ -646,6 +663,19 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         slider.colors = colors
         for b in [pip, close, playPause, volume] { b.colors = colors.buttonColors; b.tint = colors.foreground }
         refreshTrackButtons()
+        refreshCallButtons()
+    }
+
+    /// A call's microphone and camera (#1054): Arc's glyph for each state, dimmed with no hover and no tooltip
+    /// where the page has no handler for it.
+    private func refreshCallButtons() {
+        guard let call = model?.call else { return }
+        for (b, which) in [(microphone, PlayerCall.Button.microphone), (camera, .camera)] {
+            b.setSymbol(call.symbol(which), iconSize: NowPlayingMetrics.callIconSize, help: call.help(which))
+            b.colors = colors.buttonColors
+            b.enabled = call.enabled(which)
+            b.tint = call.enabled(which) ? colors.foreground : colors.disabled
+        }
     }
 
     /// Previous/next without a media session handler are dimmed, with no hover and no tooltip.
@@ -673,8 +703,16 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
             volume.setSymbol(symbol, iconSize: 14, help: "Adjust Tab Volume")
         }
         if !slider.isTracking { slider.value = m.volume }
-        pip.isHidden = !m.hasVideo
+        let inCall = m.call != nil
+        // Arc's call card has no player controls: no track buttons, play/pause, volume or Picture in Picture.
+        for v in [previous, playPause, next, volume] as [NSView] { v.isHidden = inCall }
+        microphone.isHidden = !inCall
+        camera.isHidden = !inCall
+        if inCall { drawerOpen = false }
+        pip.isHidden = !m.hasVideo || inCall
         refreshTrackButtons()
+        refreshCallButtons()
+        if old.map({ ($0.call == nil) != (m.call == nil) }) ?? false, ghostVisible { ghost.show(from: rowControls) }
         needsLayout = true
     }
 
@@ -697,6 +735,11 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
             let cx = x + glyphWidth / 2
             v.frame = NSRect(x: cx - s.width / 2, y: (row - s.height / 2).rounded(), width: s.width, height: s.height)
             x += glyphWidth + gap
+        }
+        // A call's microphone and camera sit at the right end, centred 50 and 21.75 pt from the edge (Arc 1.176.1).
+        for (v, fromRight) in [(microphone, m.microphoneCentreFromRight), (camera, m.cameraCentreFromRight)] {
+            let s = v.frame.size == .zero ? NSSize(width: 24, height: 23) : v.frame.size
+            v.frame = NSRect(x: w - fromRight - s.width / 2, y: (row - s.height / 2).rounded(), width: s.width, height: s.height)
         }
         let top = h - m.titleCentreFromTop
         close.frame = NSRect(x: w - m.closeCentreFromRight - 12, y: (top - 11.5).rounded(), width: 24, height: 23)
