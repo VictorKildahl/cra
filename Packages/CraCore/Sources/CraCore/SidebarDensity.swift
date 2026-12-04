@@ -23,19 +23,20 @@ public enum SidebarDensity: String, Codable, Sendable, CaseIterable {
 }
 
 /// Settings ▸ Tabs ▸ Tab height and Text size (Discussions #637 and SherpaScott on Discord, 30 Nov 2026; not in
-/// Arc): how tall the sidebar's rows are and how large their titles, each a slider in whole points that ends at
-/// Arc's own (a 40 pt row 1 pt under the one above it, a 14 pt title, measured from Arc 1.168 at 2x).
+/// Arc): how tall the sidebar's rows are and how large their titles, each a slider in whole points. Both start on
+/// Arc's own (a 40 pt row 1 pt under the one above it, a 14 pt title, measured from Arc 1.168 at 2x) and go a little
+/// past it, to 44 pt and 16 pt, for high-resolution screens where Arc's looked small (#1152).
 ///
-/// Every pair fits: the tallest title, 14 pt, takes about 17 pt of line and the favicon 16, so even a 28 pt row
-/// keeps 5 pt of air round both. The row's corner and the favorite tiles follow the height.
+/// Every pair fits: the largest title, 16 pt, takes about 19 pt of line and the favicon 16, so even a 28 pt row
+/// keeps 4 pt of air round both. The row's corner and the favorite tiles follow the height.
 public struct TabSize: Equatable, Sendable {
     /// Arc's row and title.
     public static let arcHeight: Double = 40
     public static let arcText: Double = 14
     public static let arc = TabSize(height: arcHeight, text: arcText)
-    /// What the sliders offer, in whole points.
-    public static let heightRange: ClosedRange<Double> = 28...40
-    public static let textRange: ClosedRange<Double> = 11...14
+    /// What the sliders offer, in whole points: a little past Arc's at the top (#1152).
+    public static let heightRange: ClosedRange<Double> = 28...44
+    public static let textRange: ClosedRange<Double> = 11...16
 
     /// A tab, folder or New Tab row's height.
     public let rowHeight: CGFloat

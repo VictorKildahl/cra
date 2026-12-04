@@ -46,13 +46,13 @@ struct TabsPane: View {
                 SettingsCardDivider()
                 // Discussions #637 and SherpaScott on Discord, not in Arc: the sidebar's rows and their titles (TabSize).
                 SettingsFeatureRow("Tab height",
-                                   detail: "How tall tabs and folders are in the sidebar, from 28 pt to Arc’s 40 pt. Lower fits more of them before the sidebar scrolls.",
+                                   detail: "How tall tabs and folders are in the sidebar, from 28 pt to 44 pt. Arc’s is 40 pt. Lower fits more of them before the sidebar scrolls.",
                                    picture: { SettingsArt.tabSize(store.settings.tabSize) },
                                    trailing: { SettingsPointsSlider("Tab height", value: $store.settings.tabHeight,
                                                                     range: TabSize.heightRange, clamp: TabSize.clampedHeight) })
                 SettingsCardDivider()
                 SettingsFeatureRow("Text size",
-                                   detail: "How large the names of tabs and folders are in the sidebar, from 11 pt to Arc’s 14 pt.",
+                                   detail: "How large the names of tabs and folders are in the sidebar, from 11 pt to 16 pt. Arc’s is 14 pt.",
                                    picture: { SettingsArt.tabSize(store.settings.tabSize) },
                                    trailing: { SettingsPointsSlider("Text size", value: $store.settings.tabTextSize,
                                                                     range: TabSize.textRange, clamp: TabSize.clampedText) })

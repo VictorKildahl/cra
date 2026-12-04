@@ -1,0 +1,28 @@
+# promise: #1152
+# Settings ▸ Tabs ▸ Tab height and Text size went only to Arc's 40 pt row and 14 pt title, small on a high-resolution
+# MacBook (GitHub #1152). Both now go a little further, to 44 pt and 16 pt: every row, corner, favorite tile and title
+# takes the size, developer mode's address still fits inside its ring, and a fresh Cra still starts on Arc's sizes.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=home
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/favoriteTab
+wait 1
+cra://open?url=${PAGE}?n=one
+cra://open?url=${PAGE}?n=two
+cra://open?url=${WEBKIT}/page.html?n=dev
+expect-log loaded localhost \(HTTP 200\)
+wait 2
+cra://debug?sidebarRowMetrics=default
+expect-log sidebar rows default: row=40 pitch=41 corner=10 tile=[0-9]+x47 text=14$
+cra://debug?tabHeight=44
+cra://debug?tabTextSize=16
+wait 1
+cra://debug?sidebarRowMetrics=largest
+expect-log sidebar rows largest: row=44 pitch=45 corner=11 tile=[0-9]+x53 text=16$
+cra://debug?developerRow=largest
+expect-log developer row largest: row=44 subtitle=shown inside=1 ring=1$
+relaunch
+wait 3
+cra://debug?sidebarRowMetrics=relaunched
+expect-log sidebar rows relaunched: row=44 pitch=45 corner=11 tile=[0-9]+x53 text=16$

@@ -95,13 +95,13 @@ import Testing
     }
 
     /// A stored value outside a slider draws as the nearest one, in whole points.
-    @Test(arguments: [(-5.0, 28.0), (27.4, 28), (33.6, 34), (40, 40), (90, 40), (.nan, 40), (.infinity, 40)])
+    @Test(arguments: [(-5.0, 28.0), (27.4, 28), (33.6, 34), (40, 40), (43.6, 44), (90, 44), (.nan, 40), (.infinity, 40)])
     func heightClamps(stored: Double, drawn: Double) {
         #expect(TabSize.clampedHeight(stored) == drawn)
         #expect(TabSize(height: stored).rowHeight == CGFloat(drawn))
     }
 
-    @Test(arguments: [(0.0, 11.0), (10.6, 11), (12.4, 12), (13, 13), (20, 14), (.nan, 14)])
+    @Test(arguments: [(0.0, 11.0), (10.6, 11), (12.4, 12), (13, 13), (15.6, 16), (20, 16), (.nan, 14)])
     func textClamps(stored: Double, drawn: Double) {
         #expect(TabSize.clampedText(stored) == drawn)
         #expect(TabSize(text: stored).textSize == CGFloat(drawn))
@@ -113,7 +113,7 @@ import Testing
         let at = { (h: Double) in TabSize(height: h) }
         #expect(at(40).rowCorner == 10 && at(32).rowCorner == 8 && at(28).rowCorner == 7)
         #expect(at(40).tileHeight == 47 && at(32).tileHeight == 36 && at(28).tileHeight == 31)
-        for h in stride(from: 28.0, through: 40, by: 1) {
+        for h in stride(from: 28.0, through: TabSize.heightRange.upperBound, by: 1) {
             let s = at(h)
             #expect(s.tileHeight >= 16 + 2 * 6 && s.rowCorner * 2 < s.rowHeight)
             #expect(h == 28 || s.tileHeight >= at(h - 1).tileHeight, "taller rows never make shorter tiles")
@@ -122,13 +122,31 @@ import Testing
         #expect(FavoritesLayout(count: 6, width: 312, size: at(28)).columns == FavoritesLayout(count: 6, width: 312).columns)
     }
 
+    /// On a high-resolution MacBook Arc's 40 pt row and 14 pt title, the sliders' ends, still looked small (#1152): both
+    /// go a little further, to 44 pt and 16 pt. The defaults stay Arc's, and a saved size loads as it was.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1152"))
+    func theSlidersGoALittlePastArcs() throws {
+        #expect(TabSize.heightRange == 28...44)
+        #expect(TabSize.textRange == 11...16)
+        #expect(TabSize.clampedHeight(44) == 44 && TabSize.clampedHeight(90) == 44)
+        #expect(TabSize.clampedText(16) == 16 && TabSize.clampedText(20) == 16)
+        #expect(AppSettings().tabHeight == 40 && AppSettings().tabTextSize == 14)
+        let fresh = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(fresh.tabSize == TabSize.arc && TabSize.arc.rowHeight == 40 && TabSize.arc.textSize == 14)
+        let saved = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"tabHeight": 36, "tabTextSize": 13}"#.utf8))
+        #expect(saved.tabSize.rowHeight == 36 && saved.tabSize.textSize == 13)
+        // The tallest row: Arc's 1 pt gap, the corner and tiles on the same lines as below it.
+        let tallest = TabSize(height: 44, text: 16)
+        #expect(tallest.rowCorner == 11 && tallest.tileHeight == 53 && tallest.height(rows: 2) == 89)
+    }
+
     /// Every pair fits: the largest title's line and the favicon both stand inside the lowest row.
     @Test func everyPairFits() {
-        let line = 14.0 * 1.2  // San Francisco's line at 14 pt, ascender less descender, about 16.7 pt
+        let line = TabSize.textRange.upperBound * 1.2  // San Francisco's line at 16 pt, ascender less descender, about 19.2 pt
         #expect(TabSize.heightRange.lowerBound >= line + 2 * 4)
         #expect(TabSize.heightRange.lowerBound >= 16 + 2 * 6)
-        #expect(TabSize.heightRange.upperBound == TabSize.arcHeight && TabSize.textRange.upperBound == TabSize.arcText,
-                "each slider ends at Arc's")
+        #expect(TabSize.heightRange.contains(TabSize.arcHeight) && TabSize.textRange.contains(TabSize.arcText),
+                "Arc's sizes are on each slider (#1152 took them a little past)")
     }
 }
 
