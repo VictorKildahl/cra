@@ -233,8 +233,12 @@ struct SpaceSymbolGrid: View {
     /// Arc's order, then Cra's extras (`SpaceIcon.pickerSymbols`).
     static var symbols: [String] { SpaceIcon.pickerSymbols }
 
-    /// `cra://debug?symbolPicker=`: what the grid shows while the Icon tab is on screen.
-    private(set) static var readout: String?
+    /// `cra://debug?symbolPicker=`: what the grid shows while the Icon tab is on screen, nil when no
+    /// picker is. A popover's onDisappear comes late, after its window has closed or even after the
+    /// next picker's grid has appeared, so the open window decides, and a grid only clears its own.
+    static var readout: String? { IconPickerEscapeView.shownWindow == nil ? nil : shown?.text }
+    private static var shown: (grid: UUID, text: String)?
+    @State private var id = UUID()
 
     private var catalog: SFSymbolCatalog { .mac }
 
@@ -286,9 +290,9 @@ struct SpaceSymbolGrid: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .onChange(of: results, initial: true) {
-            Self.readout = "scope=\(scopeName) search=\(query) count=\(results.count) first=\(results.first ?? "none")"
+            Self.shown = (id, "scope=\(scopeName) search=\(query) count=\(results.count) first=\(results.first ?? "none")")
         }
-        .onDisappear { Self.readout = nil }
+        .onDisappear { if Self.shown?.grid == id { Self.shown = nil } }
     }
 
     private var scopeMenu: some View {
