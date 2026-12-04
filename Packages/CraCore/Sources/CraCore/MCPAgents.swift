@@ -185,6 +185,8 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     /// What marks the sidebar's tabs and spaces an agent works in (Settings ▸ Agents, Discussion #1123): the face alone
     /// as before, or a ring, a tinted row, or a face on the space as well.
     public var sidebarMark: MCPAgentPresence.SidebarMark = .none
+    /// Settings ▸ Agents ▸ Profiles agents can access (Discussion #1183): All profiles unless the user limits them.
+    public var profileAccess = MCPProfileAccess()
 
     public init(allowsScripts: Bool = false, allowsHistory: Bool = false, approvesAgents: Bool = false,
                 agents: [MCPAgent] = [], linger: MCPAgentPresence.Linger = .standard, pageGlow: Bool = false,
@@ -200,7 +202,10 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         self.sidebarMark = sidebarMark
     }
 
-    private enum CodingKeys: String, CodingKey { case allowsScripts, allowsHistory, approvesAgents, agents, lingerSeconds, pageGlow, pillPerPage, agentCard, sidebarMark }
+    enum CodingKeys: String, CodingKey {
+        case allowsScripts, allowsHistory, approvesAgents, agents, lingerSeconds, pageGlow, pillPerPage, agentCard, sidebarMark
+        case profiles, rememberedProfiles
+    }
 
     /// The tools the user's answers leave off.
     public var disabledTools: Set<String> {
@@ -224,6 +229,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         pillPerPage = (try? c.decodeIfPresent(Bool.self, forKey: .pillPerPage)) ?? false
         agentCard = (try? c.decodeIfPresent(Bool.self, forKey: .agentCard)) ?? false
         sidebarMark = MCPAgentPresence.SidebarMark(saved: try? c.decodeIfPresent(String.self, forKey: .sidebarMark))
+        profileAccess = Self.decodeProfileAccess(c)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -237,6 +243,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         try c.encode(pillPerPage, forKey: .pillPerPage)
         try c.encode(agentCard, forKey: .agentCard)
         try c.encode(sidebarMark.rawValue, forKey: .sidebarMark)
+        try encodeProfileAccess(&c)
     }
 
     /// Missing or unreadable: nothing allowed, so every agent is asked again.

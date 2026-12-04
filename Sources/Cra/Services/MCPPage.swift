@@ -13,6 +13,8 @@ final class MCPCDP {
     }
     let browser: CraBrowser
     let canContinue: () -> Bool
+    /// Where the page's site notes are for the agent (MCPNotesLocation): the tab's profile decides, given by MCPServer.
+    var notesPlace: (String) -> MCPNotesLocation = { _ in .shared }
     init(_ browser: CraBrowser, canContinue: @escaping () -> Bool) {
         self.browser = browser; self.canContinue = canContinue
     }
@@ -727,7 +729,7 @@ final class MCPPage {
 
     private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil) async throws -> [String: Any] {
         var result = try await collect(cdp, interactive: interactive, query: query)
-        if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = MCPPage.notes(for: site), !notes.isEmpty {
+        if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = MCPPage.notes(for: site, at: cdp.notesPlace(site)), !notes.isEmpty {
             // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
             result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
         }
@@ -888,7 +890,7 @@ final class MCPPage {
         if !writes.isEmpty { out["network"] = writes.prefix(20).map(Self.describe) }
         if unsettled { out["unsettled"] = "The page was still busy 1.5 s after the action; read it again to be sure." }
         if let site = MCPSiteNotes.site(url), url != before.url, MCPSiteNotes.site(before.url) != site,
-           let notes = MCPPage.notes(for: site), !notes.isEmpty { out["notes"] = String(notes.prefix(1000)) }
+           let notes = MCPPage.notes(for: site, at: cdp.notesPlace(site)), !notes.isEmpty { out["notes"] = String(notes.prefix(1000)) }
         return out
     }
 
@@ -978,21 +980,40 @@ final class MCPPage {
 
     // MARK: Site notes
 
-    /// `<data>/Notes/<host[_port]>.md`, the folder 0700 and each file 0600.
+    /// `<data>/Notes/<host[_port]>.md` for the shared notes and `<data>/Notes/<profile key>/<host[_port]>.md` for a
+    /// profile's own (MCPNotesLocation, Discussion #1183), each folder 0700 and each file 0600. An older Cra lists only
+    /// the shared files and leaves the profiles' folders alone.
     static var notesFolder: URL { AppPaths.file("Notes") }
 
-    static func notes(for site: String) -> String? {
-        let url = notesFolder.appendingPathComponent(MCPSiteNotes.fileName(site))
+    private static func folder(_ place: MCPNotesLocation) -> URL {
+        place.folder.map { notesFolder.appendingPathComponent($0, isDirectory: true) } ?? notesFolder
+    }
+
+    /// A regular file or folder of this user, not a link that could lead elsewhere.
+    private static func isOwn(_ url: URL, folder: Bool) -> Bool {
         var info = stat()
-        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid() else { return nil }
+        return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == (folder ? S_IFDIR : S_IFREG) && info.st_uid == getuid()
+    }
+
+    /// Where `site`'s notes are for an agent in `profile`: the profile's own file once it has one, else the shared one
+    /// under All profiles (MCPNotesLocation).
+    static func notesLocation(for site: String, profile: UUID?, limited: Bool) -> MCPNotesLocation {
+        let own = folder(.profile(MCPProfileAccess.key(profile)))
+        return .of(profile: profile, profileFileExists: isOwn(own, folder: true) && isOwn(own.appendingPathComponent(MCPSiteNotes.fileName(site)), folder: false),
+                   limited: limited)
+    }
+
+    static func notes(for site: String, at place: MCPNotesLocation) -> String? {
+        let folder = folder(place)
+        let url = folder.appendingPathComponent(MCPSiteNotes.fileName(site))
+        guard isOwn(folder, folder: true), isOwn(url, folder: false) else { return nil }
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
-    static func setNotes(_ text: String?, for site: String) throws {
-        let folder = notesFolder
+    static func setNotes(_ text: String?, for site: String, at place: MCPNotesLocation) throws {
+        let folder = folder(place)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        var info = stat()
-        guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid() else {
+        guard isOwn(notesFolder, folder: true), isOwn(folder, folder: true) else {
             throw MCPCDP.Failure(message: "The notes folder isn't a private folder of this user.")
         }
         let url = folder.appendingPathComponent(MCPSiteNotes.fileName(site))
@@ -1002,13 +1023,24 @@ final class MCPPage {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 
-    static func allNotes() -> [[String: Any]] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: notesFolder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? []
-        return files.filter { $0.pathExtension == "md" }.sorted { $0.lastPathComponent < $1.lastPathComponent }.map { url in
-            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-            let site = url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: ":")
-            return ["site": site, "bytes": values?.fileSize ?? 0,
-                    "modified": values?.contentModificationDate.map { ISO8601DateFormatter().string(from: $0) } ?? ""]
+    /// The sites with notes: under All profiles (`profiles` nil) the shared ones and every profile's own, otherwise only
+    /// those of the profiles listed (keys).
+    static func allNotes(profiles: [String]?) -> [[String: Any]] {
+        let fm = FileManager.default
+        let keys = profiles ?? ((try? fm.contentsOfDirectory(atPath: notesFolder.path)) ?? []).filter { !$0.hasSuffix(".md") && !$0.hasPrefix(".") }.sorted()
+        let places = (profiles == nil ? [MCPNotesLocation.shared] : []) + keys.map(MCPNotesLocation.profile)
+        return places.flatMap { place -> [[String: Any]] in
+            let folder = folder(place)
+            guard isOwn(folder, folder: true) else { return [] }
+            let files = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? []
+            return files.filter { $0.pathExtension == "md" && isOwn($0, folder: false) }.sorted { $0.lastPathComponent < $1.lastPathComponent }.map { url in
+                let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+                let site = url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: ":")
+                var row: [String: Any] = ["site": site, "bytes": values?.fileSize ?? 0,
+                                          "modified": values?.contentModificationDate.map { ISO8601DateFormatter().string(from: $0) } ?? ""]
+                if let key = place.folder { row["profile"] = key }
+                return row
+            }
         }
     }
 

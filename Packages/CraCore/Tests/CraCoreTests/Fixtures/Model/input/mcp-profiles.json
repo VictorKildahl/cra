@@ -1,0 +1,19 @@
+{
+  "agentCard" : false,
+  "agents" : [ ],
+  "allowsHistory" : true,
+  "allowsScripts" : false,
+  "approvesAgents" : false,
+  "lingerSeconds" : 10,
+  "pageGlow" : false,
+  "pillPerPage" : false,
+  "profiles" : [
+    "D0000000-0000-0000-0000-0000000000B1",
+    "default",
+    "default"
+  ],
+  "rememberedProfiles" : [
+    "D0000000-0000-0000-0000-0000000000B2"
+  ],
+  "sidebarMark" : "none"
+}

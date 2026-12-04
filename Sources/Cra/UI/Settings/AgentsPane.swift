@@ -8,6 +8,7 @@ import SwiftUI
 /// picked this design from four on 2 Dec 2026.
 struct AgentsPane: View {
     let actions: SettingsActions
+    @Environment(SidebarStore.self) private var store
     private var server: MCPServer { MCPServer.shared }
 
     var body: some View {
@@ -18,6 +19,8 @@ struct AgentsPane: View {
                     SettingsBlurb("Let the AI agents you already use, like Claude, Codex and Cursor, work in Cra: they open tabs, read pages and act in them, signed in as you. Pick yours and Cra adds itself to it.")
                         .padding(.top, 20)
                     statusCard.padding(.top, 16)
+                    SettingsHeader("Profiles agents can access").padding(.top, 20)
+                    profiles
                     SettingsHeader("Connect an agent").padding(.top, 20)
                     SettingsCard { MCPAgentTiles() }
                     SettingsHeader("What agents may do").padding(.top, 20)
@@ -77,6 +80,50 @@ struct AgentsPane: View {
             .strokeBorder(on ? Color.green.opacity(0.35) : Color.settingsHairline, lineWidth: 1))
     }
 
+    /// Profiles agents can access (Discussion #1183, wenb): All profiles, as always, or only the checked ones, the boxes
+    /// of Extensions ▸ Share across Profiles. While All profiles is checked each profile shows checked and can't change.
+    @ViewBuilder private var profiles: some View {
+        let access = server.profileAccess
+        let all: [UUID?] = [nil] + store.profiles.map(\.id)
+        SettingsCard {
+            SettingsCardRow {
+                Toggle(isOn: Binding(get: { !access.isLimited }, set: { server.setAllProfiles($0) })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("All profiles").font(.system(size: 13))
+                        Text("Profiles you add later too.").font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.checkbox)
+            } trailing: { EmptyView() }
+            ForEach(all, id: \.self) { id in
+                SettingsCardDivider()
+                SettingsCardRow {
+                    Toggle(isOn: Binding(get: { access.allows(id) }, set: { server.setProfile(id, allowed: $0) })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.profileName(id)).font(.system(size: 13))
+                            Text(spaces(of: id)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                    .disabled(!access.isLimited)
+                } trailing: { EmptyView() }
+            }
+        }
+        if access.isLimited && !access.allowsAny(of: all) {
+            SettingsFootnote("Agents can’t use any profile until you check one.")
+        } else if access.isLimited {
+            SettingsFootnote("Agents can’t see or use the tabs, history and site notes of an unchecked profile. Claude in Chrome is paused until All profiles is checked again; agents connected to Cra keep working.")
+        } else {
+            SettingsFootnote("Uncheck All profiles to keep agents to some of them, like your Work profile.")
+        }
+    }
+
+    /// The spaces on a profile, for telling apart profiles with like names.
+    private func spaces(of id: UUID?) -> String {
+        let names = store.spaces(usingProfile: id).filter { !store.isIncognito(space: $0.id) }.map(\.title)
+        return names.isEmpty ? "No spaces" : names.joined(separator: ", ")
+    }
+
     /// JavaScript, history, auto-approval, how long an agent stays on screen and the glow on its page, each with its
     /// picture. They wait for the switch.
     @ViewBuilder private var access: some View {
@@ -89,7 +136,7 @@ struct AgentsPane: View {
             }
             SettingsCardDivider()
             SettingsSwitchRow("Let agents read your history",
-                              detail: "Agents can search the pages you visited, not only the tabs that are open.",
+                              detail: "Agents can search the pages you visited in the profiles they can access, not only the tabs that are open.",
                               isOn: Binding(get: { server.allowsHistory }, set: { server.allowsHistory = $0 }), enabled: on) {
                 AgentsArt.history
             }

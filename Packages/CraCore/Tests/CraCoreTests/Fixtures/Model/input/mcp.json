@@ -1,0 +1,19 @@
+{
+  "agentCard" : false,
+  "agents" : [
+    {
+      "allowed" : true,
+      "decided" : "2026-11-21T14:56:36Z",
+      "id" : "claude-code|team:Q6L2SF6YDW",
+      "name" : "Claude Code",
+      "via" : "Terminal"
+    }
+  ],
+  "allowsHistory" : true,
+  "allowsScripts" : false,
+  "approvesAgents" : false,
+  "lingerSeconds" : 10,
+  "pageGlow" : false,
+  "pillPerPage" : false,
+  "sidebarMark" : "none"
+}

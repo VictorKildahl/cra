@@ -10,6 +10,7 @@ xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   Packages/CraCore/Sources/CraCore/MCPInputPlan.swift \
   Packages/CraCore/Sources/CraCore/MCPAgentPresence.swift \
   Packages/CraCore/Sources/CraCore/MCPAgents.swift \
+  Packages/CraCore/Sources/CraCore/MCPProfileAccess.swift \
   Packages/CraCore/Sources/CraCore/AgentMarks.swift \
   Sources/Cra/UI/Settings/SettingsKit.swift \
   Sources/Cra/UI/Settings/AnsweredAgentRow.swift \

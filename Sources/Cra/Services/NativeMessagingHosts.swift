@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Extensions that talk to a desktop app (1Password, Bitwarden, Claude, Notion…)
 /// find it through a native messaging host manifest. Apps install those into the
@@ -18,6 +19,17 @@ import Foundation
 /// installed in a browser's folder links only then too. MCPServer links again when that changes;
 /// turned off, the connection Claude Code already had ends too.
 enum NativeMessagingHosts {
+    /// Settings ▸ Agents ▸ Profiles agents can access, as MCPServer last set it on the main thread (Discussion #1183):
+    /// read here on the link queue. Limited, Claude in Chrome is paused (MCPProfileAccess.allowsClaudeInChrome).
+    private static let profileAccess = OSAllocatedUnfairLock(initialState: MCPProfileAccess())
+    static func setProfileAccess(_ access: MCPProfileAccess) { profileAccess.withLock { $0 = access } }
+
+    /// Whether Claude Code's host links: Allow local agents to control Cra on, and every profile open to agents. Read
+    /// as each link or look runs, so a change in between counts.
+    private static var localAgents: Bool {
+        profileAccess.withLock { $0 }.allowsClaudeInChrome(localAgentsOn: UserDefaults.standard.bool(forKey: "mcpEnabled"))
+    }
+
     static func link(into profileRoot: URL) {
         let fm = FileManager.default
         let dest = profileRoot.appendingPathComponent("NativeMessagingHosts", isDirectory: true)
@@ -33,8 +45,8 @@ enum NativeMessagingHosts {
 
         // First source wins: Chrome is where every app installs, the rest fill gaps. Claude Code installs its manifest
         // into Chrome's, Arc's and other browsers' folders, so it is left out here too while Allow local agents to
-        // control Cra is off (KnownNativeHosts.leftOut).
-        let localAgents = UserDefaults.standard.bool(forKey: "mcpEnabled")
+        // control Cra is off, or only some profiles are open to agents (KnownNativeHosts.leftOut).
+        let localAgents = Self.localAgents
         let skipped = excluded.union(KnownNativeHosts.leftOut(localAgents: localAgents))
         let folders = OtherBrowserData.nativeMessagingFolders(browsers, imported: imported, system: systemFolders)
         for dir in folders.map({ URL(fileURLWithPath: $0, isDirectory: true) }) {
@@ -73,7 +85,7 @@ enum NativeMessagingHosts {
             link(into: profileRoot)
             endHelpersOfUnlinkedHosts(in: profileRoot, signal: SIGTERM)
         }
-        guard !UserDefaults.standard.bool(forKey: "mcpEnabled") else { return }
+        guard !localAgents else { return }
         clock.after(2) { relinkQueue.async { endHelpersOfUnlinkedHosts(in: profileRoot, signal: SIGKILL) } }
     }
 
@@ -90,7 +102,7 @@ enum NativeMessagingHosts {
         let linked = Set((try? FileManager.default.contentsOfDirectory(atPath: dest.path)) ?? [])
         let children = childProcesses().compactMap { pid in workingFolder(of: pid).map { (pid: pid, folder: $0) } }
         let helpers = KnownNativeHosts.helpersToEnd(children: children, linked: linked,
-                                                    localAgents: UserDefaults.standard.bool(forKey: "mcpEnabled"), realPath: realPath)
+                                                    localAgents: localAgents, realPath: realPath)
         guard !helpers.isEmpty else { return }
         for pid in helpers { kill(pid, signal) }
         CraLog.note("native messaging: \(signal == SIGTERM ? "ended" : "killed") \(helpers.count) helper(s) of a host that needs Allow local agents to control Cra")

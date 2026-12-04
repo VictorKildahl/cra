@@ -2362,6 +2362,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             if let history = dict["mcpHistory"] { MCPServer.shared.allowsHistory = history == "on"; return }
+            // mcpProfile=on|off&profile=all|default|<profile id>: Settings ▸ Agents ▸ Profiles agents can access (#1183).
+            if let on = dict["mcpProfile"], let profile = dict["profile"] {
+                if profile == "all" { MCPServer.shared.setAllProfiles(on == "on") }
+                else if profile == "default" { MCPServer.shared.setProfile(nil, allowed: on == "on") }
+                else if let id = UUID(uuidString: profile) { MCPServer.shared.setProfile(id, allowed: on == "on") }
+                return
+            }
             // mcpPageGlow=on|off: Settings ▸ Agents ▸ Glow on the page an agent controls.
             if let glow = dict["mcpPageGlow"] { MCPServer.shared.pageGlow = glow == "on"; return }
             // agentCards=<label>: the agent cards at the bottom of the sidebar, front first, "agent cards <label>: 'words', …" or

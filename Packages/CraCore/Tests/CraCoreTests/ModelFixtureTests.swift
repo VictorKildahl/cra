@@ -393,6 +393,17 @@ struct ModelFixtureTests {
         #expect(loaded.contains("chrome") && !loaded.contains("brave"))
     }
 
+    /// mcp.json (Settings ▸ Agents): a file from before Discussion #1183 has no `profiles` and keeps All profiles; a
+    /// limited one keeps its list, each profile once, and drops the remembered selection, which only All profiles keeps.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"), arguments: ["mcp.json", "mcp-profiles.json"])
+    func mcpSettingsLoadAsRecorded(name: String) throws {
+        let (loaded, recorded) = try Self.load(name, as: MCPSettings.self)
+        #expect(loaded == recorded)
+        #expect(MCPSettings.decode(loaded.encoded()) == loaded)
+        #expect(try loaded.encoded() == Self.data("recorded", name).dropLast())
+        #expect(loaded.profileAccess.isLimited == (name == "mcp-profiles.json"))
+    }
+
     // MARK: What the old shapes turn into
 
     @Test func legacySidebarGetsWhatTheStoreRepairsFrom() throws {

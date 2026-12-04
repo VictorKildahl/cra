@@ -38,6 +38,31 @@ Claude Code installed in a browser you imported from, and turning it off also en
 the extension already has. A host file you put in Cra's own NativeMessagingHosts folder yourself
 stays.
 
+### Profiles agents can access
+
+**Settings ▸ Agents ▸ Profiles agents can access** keeps agents to some of your profiles, say Work
+and not your personal one (Discussion #1183). **All profiles** is checked by default and covers
+profiles you add later. Uncheck it and each profile gets its own box: at first every profile stays
+checked, so nothing changes until you uncheck one, and a profile made after that starts unchecked.
+Checking **All profiles** again keeps your selection for the next time you uncheck it. It is saved
+in `mcp.json` (`profiles`, absent for All profiles).
+
+An agent sees nothing of an unchecked profile: its tabs aren't in `tabs_list` or `tabs_search`,
+its spaces can't be named (a wrong name lists only the spaces it may use), and a tab ID from it is
+refused like a closed tab's, in a batch too. Tabs can't be moved into its spaces or gathered from
+them. With no space named, a tab or windowless page opens in the space in front if the agent may
+use it, else the first space it may. `history_search` returns only pages visited in checked
+profiles (history saved before Cra kept profiles only under All profiles), and `site_notes` uses
+the profile's own notes (below). Unchecking a profile takes effect at once: calls in flight in
+its tabs stop, its windowless pages close (with their downloads) and its pages stop reporting to
+the agent.
+
+Claude in Chrome reaches Cra through one native messaging helper that serves the extension in
+every profile it is in, and Cra can't tell which profile a call came from. So while only some
+profiles are checked, Cra pauses it as if **Allow local agents to control Cra** were off (the
+connection it has ends too). Agents connected to Cra itself keep working, and **All profiles**
+brings Claude in Chrome back.
+
 Keep Cra running. After moving the app or changing profiles, the tiles say **Update**.
 CraDev has its own profile and socket.
 
@@ -279,6 +304,10 @@ lists its controls, and the site's notes when it's another site. `changes=false`
   failure. Headers and bodies are never read. `writesOnly` and `clear` narrow and reset it.
 - `site_notes` keeps plain text per site (`host[:port]`) in `Notes/` in the data folder (0700
   folder, 0600 files, 8 KB a site) for the agent's next visit. `page_snapshot` shows them first.
+  While only some profiles are open to agents, each profile keeps its own in `Notes/<profile>/`
+  and the shared ones are hidden (they can't say which profile wrote them); a profile's own notes,
+  once there, are the ones used under All profiles too. Without a `tabId`, notes are the profile's
+  of the space the agent would work in.
   They count as page content: a page could have talked an agent into writing them. Cra never
   reads them itself.
 - `history_search` reads Cra's history (web pages only, newest first), only while **Let agents
@@ -286,8 +315,8 @@ lists its controls, and the site's notes when it's another site. `changes=false`
 
 ### Windowless pages
 
-`tab_open` with `windowless=true` makes a 1280×800 page outside the sidebar, in the space's
-profile (HttpOnly cookies included). It belongs to its connection, closes when that connection
+`tab_open` with `windowless=true` makes a 1280×800 page outside the sidebar, in the profile of
+the space named by `space`, else of the space in front (HttpOnly cookies included). It belongs to its connection, closes when that connection
 does (at most eight at once) and is needed only for `page_download`. It has no extensions, no
 native browser UI and no permission prompts: new media and permission requests, external app
 links and popups are refused and file pickers cancelled (use `page_upload`). A JavaScript
@@ -391,6 +420,7 @@ scripts/build.sh release
 python3 Tests/mcp_integration.py --app build/Cra.app   # protocol, input, refs, cancellation, restart
 python3 Tests/mcp_extended.py --app build/Cra.app      # windowless pages, uploads, field read-back, downloads, permissions
 python3 Tests/mcp_agent.py --app build/Cra.app         # hidden tabs, editors, frames, dialogs, changes, notes, sidebar, a probe that pages can't detect agents
+python3 Tests/mcp_profiles.py --app build/Cra.app      # Profiles agents can access: tabs, spaces, history, notes, revoking, Claude in Chrome
 ```
 
 `mcp_extended.py --with-pip` also checks Document Picture in Picture, which floats a window over

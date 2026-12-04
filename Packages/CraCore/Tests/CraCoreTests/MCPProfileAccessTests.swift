@@ -1,0 +1,131 @@
+import CraCore
+import Foundation
+import Testing
+
+/// Settings ▸ Agents ▸ Profiles agents can access (Discussion #1183).
+struct MCPProfileAccessTests {
+    let work = UUID(uuidString: "D0000000-0000-0000-0000-0000000000B1")!
+    let personal = UUID(uuidString: "D0000000-0000-0000-0000-0000000000B2")!
+    let added = UUID(uuidString: "D0000000-0000-0000-0000-0000000000B3")!
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
+    func allProfilesIsTheDefaultAndCoversProfilesAddedLater() {
+        let access = MCPProfileAccess()
+        #expect(!access.isLimited)
+        #expect(access.allows(nil) && access.allows(work) && access.allows(added))
+        // Every mcp.json from before the setting.
+        #expect(MCPSettings.decode(Data(#"{"allowsHistory":true}"#.utf8)).profileAccess == access)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
+    func uncheckingAllProfilesKeepsEveryProfileUntilOneIsUnchecked() {
+        var access = MCPProfileAccess()
+        access.setAll(false, profiles: [work, personal])
+        #expect(access.isLimited)
+        #expect(access.allows(nil) && access.allows(work) && access.allows(personal))
+        access.set(personal, allowed: false)
+        #expect(access.allows(work) && !access.allows(personal))
+        // A profile made after the selection starts unchecked.
+        #expect(!access.allows(added))
+        access.set(added, allowed: true)
+        #expect(access.allows(added))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
+    func boxesChangeOnlyWhileAllProfilesIsUnchecked() {
+        var access = MCPProfileAccess()
+        access.set(work, allowed: false)
+        #expect(access == MCPProfileAccess())
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
+    func allProfilesRemembersTheSelectionItReplaced() {
+        var access = MCPProfileAccess()
+        access.setAll(false, profiles: [work, personal])
+        access.set(personal, allowed: false)
+        access.setAll(true, profiles: [work, personal])
+        #expect(access.allows(personal) && access.allows(added))
+        // Kept in mcp.json across launches.
+        var settings = MCPSettings()
+        settings.profileAccess = access
+        access = MCPSettings.decode(settings.encoded()).profileAccess
+        access.setAll(false, profiles: [work, personal, added])
+        #expect(access.allows(nil) && access.allows(work))
+        #expect(!access.allows(personal) && !access.allows(added))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
+    func everyProfileCanBeUnchecked() {
+        var access = MCPProfileAccess()
+        access.setAll(false, profiles: [work])
+        access.set(nil, allowed: false)
+        access.set(work, allowed: false)
+        #expect(!access.allowsAny(of: [nil, work]))
+        var settings = MCPSettings()
+        settings.profileAccess = access
+        let saved = MCPSettings.decode(settings.encoded()).profileAccess
+        #expect(saved.isLimited && !saved.allowsAny(of: [nil, work]))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
+    func aDamagedListOpensNoProfile() {
+        for json in [#"{"profiles":null}"#, #"{"profiles":"default"}"#, #"{"profiles":[1,2]}"#] {
+            let access = MCPSettings.decode(Data(json.utf8)).profileAccess
+            #expect(access.isLimited && !access.allows(nil) && !access.allows(work), "\(json)")
+        }
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
+    func historyShowsOnlyAllowedProfilesAndOldEntriesOnlyWithAllProfiles() {
+        var access = MCPProfileAccess()
+        #expect(access.allowsVisit(in: nil) && access.allowsVisit(in: [personal.uuidString]))
+        access.setAll(false, profiles: [work, personal])
+        access.set(personal, allowed: false)
+        #expect(access.allowsVisit(in: ["default"]) && access.allowsVisit(in: [work.uuidString]))
+        #expect(access.allowsVisit(in: [personal.uuidString, work.uuidString]))
+        #expect(!access.allowsVisit(in: [personal.uuidString]))
+        #expect(!access.allowsVisit(in: nil))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
+    func anUnnamedSpaceIsTheOneInFrontIfAllowedElseTheFirstAllowed() {
+        let spaces: [(id: Int, profile: UUID?)] = [(1, nil), (2, personal), (3, work)]
+        var access = MCPProfileAccess()
+        #expect(access.defaultSpace(focused: 2, spaces: spaces) == 2)
+        access.setAll(false, profiles: [work, personal])
+        access.set(personal, allowed: false)
+        #expect(access.defaultSpace(focused: 2, spaces: spaces) == 1)
+        #expect(access.spaces(spaces) == [1, 3])
+        access.set(nil, allowed: false)
+        #expect(access.defaultSpace(focused: 2, spaces: spaces) == 3)
+        access.set(work, allowed: false)
+        #expect(access.defaultSpace(focused: 2, spaces: spaces) == nil)
+        #expect(access.spaces(spaces).isEmpty)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
+    func notesStaySharedUntilProfilesAreLimited() {
+        // All profiles: the shared folder, as before, unless the profile has its own file.
+        #expect(MCPNotesLocation.of(profile: work, profileFileExists: false, limited: false) == .shared)
+        #expect(MCPNotesLocation.of(profile: work, profileFileExists: true, limited: false) == .profile(work.uuidString))
+        // Limited: always the profile's own; the shared notes can't say whose they were.
+        #expect(MCPNotesLocation.of(profile: nil, profileFileExists: false, limited: true) == .profile("default"))
+        #expect(MCPNotesLocation.shared.folder == nil && MCPNotesLocation.profile("default").folder == "default")
+    }
+
+    /// mcp.json keys profiles as history does, so a visit's profiles and the checked ones compare.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
+    func profilesAreKeyedAsHistoryKeysThem() {
+        #expect(MCPProfileAccess.key(nil) == CommandBarProfileScope.key(nil))
+        #expect(MCPProfileAccess.key(work) == CommandBarProfileScope.key(work))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
+    func claudeInChromePausesWhileProfilesAreLimited() {
+        var access = MCPProfileAccess()
+        #expect(access.allowsClaudeInChrome(localAgentsOn: true))
+        #expect(!access.allowsClaudeInChrome(localAgentsOn: false))
+        access.setAll(false, profiles: [])
+        #expect(!access.allowsClaudeInChrome(localAgentsOn: true))
+    }
+}

@@ -57,6 +57,8 @@ MainActor.assumeIsolated {
         ProfileCleanup.run()
     }
 
+    // Claude in Chrome pauses while only some profiles are open to agents (Discussion #1183).
+    NativeMessagingHosts.setProfileAccess(MCPServer.shared.profileAccess)
     NativeMessagingHosts.link(into: AppPaths.chromiumCache)
 
     let extensions = ExtensionStore.loadList(profileIsFree: profileIsFree)
