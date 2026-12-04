@@ -789,6 +789,16 @@ class SidebarRowView: NSView {
         layer.add(spring, forKey: "bounce")
     }
 
+    /// cra://debug?rowLook (#831): what the row draws now, read from its layers, "fill=<selected|hover|clear|box|other>
+    /// lifted=<0|1> panel=<floating|docked>".
+    var debugDrawnLook: String {
+        let drawn = fillLayer.backgroundColor
+        func same(_ c: NSColor) -> Bool { drawn.map { CFEqual($0, c.cgColor) } ?? (c.alphaComponent == 0) }
+        let f = boxed ? "box" : same(colors.selectedFill) ? "selected" : same(colors.hoverFill) ? "hover" : same(.clear) ? "clear" : "other"
+        let lifted = (layer?.shadowOpacity ?? 0) > 0
+        return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(window is FloatingSidebarPanel ? "floating" : "docked")"
+    }
+
     /// The open row's soft shadow under its fill, on light themes only.
     func setLifted(_ selected: Bool) {
         let lifted = selected && !colors.isDark && decor.combine == nil

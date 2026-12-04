@@ -1160,6 +1160,16 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
+    /// cra://debug?rowLook=<id> (#831): how that item's row draws now (SidebarRowView.debugDrawnLook), nil when no list
+    /// of the window shows it.
+    static func debugRowLook(_ itemID: UUID, ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let row = l.views[.item(itemID)], let w = row.window, w.isVisible, !row.isHiddenOrHasHiddenAncestor else { continue }
+            return row.debugDrawnLook
+        }
+        return nil
+    }
+
     /// Scenarios (cra://debug?reorder=<label>&drag=<id>&path=<row id>:<f>,…, #883): `itemID` dragged over
     /// each row in turn, `f` of the way down it, offered the place there as `dragUpdated` does. The pointer
     /// rests `hold` seconds at each step (on a clock of its own, offered again when the rest is over;

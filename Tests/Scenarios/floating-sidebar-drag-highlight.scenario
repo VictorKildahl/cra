@@ -1,0 +1,67 @@
+# promise: #831
+# The floating sidebar (the sidebar hidden with ⌘S, slid out at the window's edge) draws the open tab's white fill and
+# shadow on the row clicked last, and on no other, also after a tab was dragged to the bottom of its list there, as the
+# docked sidebar does. joodaloop's video (GitHub #831, 0.1.56) showed no row taking the fill after such a drag; this
+# pins that it follows every real click, with the pointer on the row and after it leaves. A light theme, where the
+# fill is white and lifted.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-12-04T09:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["B0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103", "B0000000-0000-0000-0000-000000000104"], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=pinned", "savedURL": "http://127.0.0.1/page.html?n=pinned", "savedTitle": "Pinned"}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=one", "savedURL": "http://127.0.0.1/page.html?n=one", "savedTitle": "One"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=two", "savedURL": "http://127.0.0.1/page.html?n=two", "savedTitle": "Two"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=three", "savedURL": "http://127.0.0.1/page.html?n=three", "savedTitle": "Three"}}}}, {"id": "B0000000-0000-0000-0000-000000000104", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=four", "savedURL": "http://127.0.0.1/page.html?n=four", "savedTitle": "Four"}}}}]}
+pace 0.5
+wait 2
+cra://debug?mainFrame=0,0,800,700
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+click row B0000000-0000-0000-0000-000000000102
+wait 1
+cra://debug?split=two
+expect-log split two: panes=none selected=\S*n=two 
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000102&label=two-clicked
+expect-log row look two-clicked: fill=selected lifted=1 panel=floating$
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000101&label=one-left
+expect-log row look one-left: fill=clear lifted=0 panel=floating$
+# One dragged below Four, the last row, as reactivescript in the video.
+drag row B0000000-0000-0000-0000-000000000101 B0000000-0000-0000-0000-000000000104 12
+wait 1.5
+cra://debug?todayOrder=dragged
+expect-log today order dragged: \S*n=two \| \S*n=three \| \S*n=four \| \S*n=one$
+# The press that started the drag opened One (a tab opens on the press, as in Arc): it takes the fill, Two lets it go.
+cra://debug?split=dragged
+expect-log split dragged: panes=none selected=\S*n=one 
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000101&label=one-after-drag
+expect-log row look one-after-drag: fill=selected lifted=1 panel=floating$
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000102&label=two-after-drag
+expect-log row look two-after-drag: fill=clear lifted=0 panel=floating$
+click row B0000000-0000-0000-0000-000000000103
+wait 1
+cra://debug?split=three
+expect-log split three: panes=none selected=\S*n=three 
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000103&label=three-clicked
+expect-log row look three-clicked: fill=selected lifted=1 panel=floating$
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000101&label=one-let-go
+expect-log row look one-let-go: fill=clear lifted=0 panel=floating$
+click row B0000000-0000-0000-0000-000000000102
+wait 1
+cra://debug?split=two-again
+expect-log split two-again: panes=none selected=\S*n=two 
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000102&label=two-clicked-again
+expect-log row look two-clicked-again: fill=selected lifted=1 panel=floating$
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000103&label=three-left
+expect-log row look three-left: fill=clear lifted=0 panel=floating$
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000101&label=one-left-again
+expect-log row look one-left-again: fill=clear lifted=0 panel=floating$
+# The pointer moved off the row, onto the pinned tab: the fill stays on Two.
+click row B0000000-0000-0000-0000-000000000001 move
+wait 1
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000102&label=two-pointer-away
+expect-log row look two-pointer-away: fill=selected lifted=1 panel=floating$
+reject-log fault:

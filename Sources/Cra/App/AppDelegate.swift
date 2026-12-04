@@ -4469,6 +4469,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("row point: \(Int(p.x)) \(Int(p.y))")
                 return
             }
+            // rowLook=<id>&label=<label> (#831): "row look <label>: fill=<selected|hover|clear|box|other> lifted=<0|1>
+            // panel=<floating|docked>", what that item's sidebar row draws now, or "none" where no row shows it.
+            if let r = dict["rowLook"] {
+                let look = UUID(uuidString: r).flatMap { SpaceListView.debugRowLook($0, ui: main.sidebarUI) }
+                CraLog.note("row look \(dict["label"] ?? r): \(look ?? "none")")
+                return
+            }
             // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
             // way down, as a drag would, resting `hold` seconds at each (Arc's split wait unless given; 0 passes over
             // without stopping, #942); "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;

@@ -1,5 +1,7 @@
 // click: a real left click, through the window server as a mouse sends it, for scenarios about what a click on
 // an app that isn't in front does (#659: Cra comes forward for it before AppKit makes it active).
+//   click <pid> <x> <y> drag <x2> <y2>   a real drag from the first point to the second: pressed, held 250 ms, moved in
+//                         2 pt steps at 60 Hz, held, let go, as a hand drags a sidebar row (#831); both points must be <pid>'s
 //   click <pid> <x> <y> [n]   top-left screen points, n clicks (2 a double click, as a mouse sends it: click states 1
 //                         then 2 at the system's pace; 0 only moves the pointer there, #743); clicks only when the window in front at that point is <pid>'s
 //                         (the Dock's and Notification Centre's full-screen layers aside), so it never lands in
@@ -34,6 +36,33 @@ int main(int argc, const char* argv[]) {
     pid_t pid;
     NSString* owner = OwnerAt(p, &pid);
     if (pid != want) { printf("not clicked: %s (pid %d) is in front at %.0f %.0f\n", owner.UTF8String, pid, p.x, p.y); return 3; }
+    if (argc > 6 && strcmp(argv[4], "drag") == 0) {
+      CGPoint q = CGPointMake(atof(argv[5]), atof(argv[6]));
+      owner = OwnerAt(q, &pid);
+      if (pid != want) { printf("not dragged: %s (pid %d) is in front at %.0f %.0f\n", owner.UTF8String, pid, q.x, q.y); return 3; }
+      CGEventSourceRef src = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+      void (^post)(CGEventType, CGPoint) = ^(CGEventType type, CGPoint at) {
+        CGEventRef e = CGEventCreateMouseEvent(src, type, at, kCGMouseButtonLeft);
+        if (type != kCGEventMouseMoved) CGEventSetIntegerValueField(e, kCGMouseEventClickState, 1);
+        CGEventPost(kCGHIDEventTap, e);
+        CFRelease(e);
+      };
+      post(kCGEventMouseMoved, p);
+      [NSThread sleepForTimeInterval:0.15];
+      post(kCGEventLeftMouseDown, p);
+      [NSThread sleepForTimeInterval:0.25];
+      int steps = MAX(1, (int)ceil(hypot(q.x - p.x, q.y - p.y) / 2));
+      for (int i = 1; i <= steps; i++) {
+        double t = (double)i / steps;
+        post(kCGEventLeftMouseDragged, CGPointMake(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t));
+        [NSThread sleepForTimeInterval:1.0 / 60];
+      }
+      [NSThread sleepForTimeInterval:0.4];
+      post(kCGEventLeftMouseUp, q);
+      CFRelease(src);
+      printf("dragged %.0f %.0f to %.0f %.0f\n", p.x, p.y, q.x, q.y);
+      return 0;
+    }
     int clicks = argc > 4 ? MAX(0, atoi(argv[4])) : 1;
     CGEventSourceRef src = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
     CGEventRef move = CGEventCreateMouseEvent(src, kCGEventMouseMoved, p, kCGMouseButtonLeft);
