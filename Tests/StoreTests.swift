@@ -168,6 +168,7 @@ enum StoreTests {
         archiveTabsAboveAndOthers()
         splitIconAndReset()
         numberedSidebarItems()
+        collapsedShortcutTabs()
         clearTodayKeepsSelectedAndPlaying()
         tabsMenuCountsStopEarly()
         allFoldersExpanded()
@@ -8027,6 +8028,25 @@ enum StoreTests {
         expect(store.numberedTabs(in: sid) == [x.id, fb.id, yt.id, a.id, c.id], "a split takes one number, opening its first pane")
         store.selectTab(tg.id)
         expect(store.numberedTabs(in: sid) == [x.id, tg.id, yt.id, a.id, c.id], "and then the pane focused last")
+    }
+
+    @MainActor
+    private static func collapsedShortcutTabs() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.createSpace(title: "Shortcuts", emoji: "📁")
+        let folder = store.createFolder(named: "Folder", in: space.pinnedContainerID, index: 0)
+        let inside = store.createTab(url: "https://inside.example", in: space.id, parent: folder.id)
+        let pinned = store.createTab(url: "https://pin.example", in: space.id, parent: space.pinnedContainerID, index: 1)
+        let today = store.createTab(url: "https://today.example", in: space.id)
+        store.setExpanded(folder.id, true)
+        expect(store.numberedTabs(in: space.id) == [inside.id, pinned.id, today.id], "expanded folder contents take shortcut positions")
+        store.setExpanded(folder.id, false)
+        expect(store.numberedTabs(in: space.id) == [pinned.id, today.id], "shortcuts skip hidden folder contents")
+        expect(!store.recentTabs(in: space.id, limit: 5).contains(inside.id), "Control-Tab skips a hidden recent tab")
+        store.togglePinnedCollapsed(space.id)
+        let other = store.addWindow(spaceID: space.id, frame: nil)
+        expect(store.listedPinnedItems(in: space, window: other.id).isEmpty, "the new window has no peeked pin")
+        expect(!store.recentTabsInAllSpaces(limit: 20, window: other.id).contains(pinned.id), "the all-spaces switcher skips pins hidden in its window")
     }
 
     /// Arc's Today tab menu: "Archive Tabs Below" archives every Today row under the one clicked.

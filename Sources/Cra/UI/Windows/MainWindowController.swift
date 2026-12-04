@@ -3604,11 +3604,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     func cycleTab(_ delta: Int) {
-        let tabs = store.visibleTabs(in: focusedSpaceID)
+        let tabs = store.shortcutTabs(in: focusedSpaceID, window: windowID)
         guard !tabs.isEmpty else { return }
-        let idx = selectedTabID.flatMap { id in tabs.firstIndex { $0.id == id } } ?? -1
-        let n = tabs.count
-        store.selectTab(tabs[((idx + delta) % n + n) % n].id)
+        let index = selectedTabID.flatMap(tabs.firstIndex(of:)) ?? (delta > 0 ? -1 : 0)
+        store.selectTab(tabs[(index + delta + tabs.count) % tabs.count], window: windowID)
     }
 
     /// View ▸ Zoom In / Zoom Out (⌘+ ⌘−): Chrome's next step, and Arc's toast names it ("125%", #856).
@@ -5992,7 +5991,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         // Counted only as far as the rules look (one tab, another tab) and stopped at the first
         // clearable Today row: AppKit checks every row on each menu check, at any sidebar size.
-        return TabsMenu.Facts(selection: selection, tabs: store.visibleTabCount(in: focusedSpaceID, upTo: 2),
+        let count = store.visibleTabCount(in: focusedSpaceID, upTo: 2, window: windowID, including: selectedTabID)
+        return TabsMenu.Facts(selection: selection, tabs: count,
                               clearableToday: store.todayHasClearable(playing: sidebarUI.audibleTabIDs),
                               resettablePinned: !pinnedTabsAway.isEmpty,
                               window: isBlank ? .blank : isIncognito ? .incognito : .normal,
@@ -6032,7 +6032,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             tabSwitcher.highlight = theme.switcherHighlight(dark: dark)
             tabSwitcher.palette = theme.palette
         }
-        tabSwitcher.cycle(delta, event: event) { tabSwitcherItems(allSpaces: allSpaces) }
+        tabSwitcher.cycle(delta, current: selectedTabID, event: event) { tabSwitcherItems(allSpaces: allSpaces) }
         // The pages on screen are the freshest thumbnails there are: retake them for their card
         // (every pane of a split on screen).
         guard tabSwitcher.isOpen else { return }

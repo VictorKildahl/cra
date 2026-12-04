@@ -628,6 +628,7 @@ final class SidebarStore {
         var open = selectedTabID(in: space.id, window: window).flatMap { pinnedRow(of: $0, in: space.id) }
         if let o = open, droppedOpen[self.window(window).id]?[space.id] == o { open = nil }
         let peek = pinnedPeeks[self.window(window).id]?[space.id]
+        guard open != nil || peek != nil else { return [] }
         return PinnedPeek.listed(open: open, peek: peek, pinnedRows: pinnedRows(in: space)).compactMap { items[$0] }
     }
 
@@ -638,37 +639,45 @@ final class SidebarStore {
         return tabs(under: space.favoritesContainerID) + tabs(under: space.pinnedContainerID) + tabs(under: space.todayContainerID)
     }
 
-    /// `visibleTabs(in:).count`, counted no further than `limit`: the Tabs menu only needs to know
-    /// whether Next and Previous Tab have somewhere to go (#622), and listing 5,000 tabs took 9 ms
-    /// on every check of the menu.
-    func visibleTabCount(in spaceID: UUID, upTo limit: Int) -> Int {
-        guard let space = spaces[spaceID], limit > 0 else { return 0 }
-        var count = 0
-        func walk(_ id: UUID) -> Bool {
-            for child in items[id]?.children ?? [] {
-                guard let c = items[child] else { continue }
-                if c.isTab { count += 1; if count >= limit { return true } }
-                else if c.isFolder || c.isSplit, walk(c.id) { return true }
+    /// Keyboard navigation follows the rows this window draws. Cycling visits each pane of a
+    /// visible split; a numbered shortcut counts its row once and opens the focused pane.
+    func shortcutTabs(in spaceID: UUID, window: UUID? = nil, onePerSplit: Bool = false, upTo limit: Int = .max) -> [UUID] {
+        guard let space = spaces[spaceID], limit > 0 else { return [] }
+        var tabs: [UUID] = []
+        func walk(_ ids: [UUID]) {
+            for id in ids {
+                guard tabs.count < limit else { return }
+                guard let row = items[id] else { continue }
+                if row.isTab { tabs.append(id) }
+                else if row.isSplit {
+                    if onePerSplit {
+                        if let pane = focusedPane(of: row) { tabs.append(pane) }
+                    } else { walk(row.children) }
+                } else if row.isFolder {
+                    if isExpanded(id) { walk(row.children) }
+                    else { walk(peekedTabs(in: id).map(\.id)) }
+                }
             }
-            return false
         }
-        _ = [space.favoritesContainerID, space.pinnedContainerID, space.todayContainerID].contains(where: walk)
-        return count
+        walk(items[space.favoritesContainerID]?.children ?? [])
+        if tabs.count < limit {
+            if isPinnedCollapsed(spaceID) { walk(listedPinnedItems(in: space, window: window).map(\.id)) }
+            else { walk(items[space.pinnedContainerID]?.children ?? []) }
+        }
+        walk(items[space.todayContainerID]?.children ?? [])
+        return tabs
     }
 
-    /// What ⌘1…⌘9 go to, one entry per sidebar item (Arc: "Go to Sidebar Item N"): a split is
-    /// one item, opened on the pane focused last as a click on its row does, so a split favorite
-    /// takes one number. Folders open or closed list their tabs, as before.
-    func numberedTabs(in spaceID: UUID) -> [UUID] {
-        guard let space = spaces[spaceID] else { return [] }
-        func walk(_ id: UUID) -> [UUID] {
-            children(of: id).flatMap { c -> [UUID] in
-                if c.isTab { return [c.id] }
-                if c.isSplit { return [focusedPane(of: c)].compactMap { $0 } }
-                return c.isFolder ? walk(c.id) : []
-            }
-        }
-        return [space.favoritesContainerID, space.pinnedContainerID, space.todayContainerID].flatMap(walk)
+    /// Menu validation needs only the current tab and one place to go, even if the current
+    /// tab itself is hidden. Stop walking as soon as the menu has enough information.
+    func visibleTabCount(in spaceID: UUID, upTo limit: Int, window: UUID? = nil, including current: UUID? = nil) -> Int {
+        let targets = shortcutTabs(in: spaceID, window: window, upTo: limit)
+        guard targets.count < limit, let current, !targets.contains(current) else { return targets.count }
+        return targets.count + 1
+    }
+
+    func numberedTabs(in spaceID: UUID, window: UUID? = nil) -> [UUID] {
+        shortcutTabs(in: spaceID, window: window, onePerSplit: true)
     }
 
     /// The pane a split opens on: the one focused last, else its first.
@@ -1237,7 +1246,7 @@ final class SidebarStore {
     /// (Arc shows five, the current tab first), a split as one card (#554).
     func recentCards(in sid: UUID, limit: Int, window: UUID? = nil) -> [RecentTabOrder.Card] {
         // A tab opened in the background since is newer than the current one, which still comes first.
-        Array(RecentTabOrder.cards(recentEntries(in: sid), current: selectedTabID(in: sid, window: window)).prefix(limit))
+        Array(RecentTabOrder.cards(recentEntries(in: sid, window: window), current: selectedTabID(in: sid, window: window)).prefix(limit))
     }
 
     /// ⌃⌥Tab (#467, not in Arc): the recent tabs of every space the window can show, its own tab
@@ -1247,7 +1256,7 @@ final class SidebarStore {
         let focused = focusedSpaceID(window: w)
         let sids = isStandalone(window: w) ? [focused] : spaceOrder.filter { !isStandalone(space: $0) }
         let current = selectedTabID(in: focused, window: w)
-        return Array(RecentTabOrder.cards(sids.flatMap(recentEntries(in:)), current: current).prefix(limit))
+        return Array(RecentTabOrder.cards(sids.flatMap { recentEntries(in: $0, window: w) }, current: current).prefix(limit))
     }
 
     /// The tabs ⌃Tab's cards open, one per card.
@@ -1259,8 +1268,8 @@ final class SidebarStore {
         recentCardsInAllSpaces(limit: limit, window: window).map(\.opens)
     }
 
-    private func recentEntries(in sid: UUID) -> [RecentTabOrder.Entry] {
-        visibleTabs(in: sid).map { t in
+    private func recentEntries(in sid: UUID, window: UUID?) -> [RecentTabOrder.Entry] {
+        shortcutTabs(in: sid, window: window).compactMap { items[$0] }.map { t in
             RecentTabOrder.Entry(id: t.id, lastActive: t.tab?.timeLastActiveAt,
                                  split: t.parentID.flatMap { items[$0]?.isSplit == true ? $0 : nil })
         }
