@@ -1891,6 +1891,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("space header \(label): \(header) icons=\(SpaceDockView.debugIconCount(ui: main.sidebarUI) ?? -1)")
                 return
             }
+            // spacesCard=<label>: "spaces card <label>: field=0|1 dash=0|1", Library ▸ Spaces' first card: its name field and
+            // the dashed square of its icon box. click=name|icon: a click there through the event queue instead, as the
+            // pointer's would go; hover=icon: the pointer on its icon box first.
+            if let label = dict["spacesCard"] {
+                guard let w = main.window, let card = SpacesManagerView.debugFirstCard(in: w) else {
+                    CraLog.note("spaces card \(label): no card")
+                    return
+                }
+                if let part = dict["click"] {
+                    if let p = card.point(part) { TestGesture.click(at: p, in: w) }
+                    return
+                }
+                if dict["hover"] == "icon" { card.hoverIcon() }
+                CraLog.note("spaces card \(label): \(card.look())")
+                return
+            }
+            // spaceHeaderLook=<label>: "space header look <label>: name=<x> box= chevron= fill= more= field=", the shown
+            // space's header as drawn (SpaceHeaderView.debugLook).
+            if let label = dict["spaceHeaderLook"] {
+                let look = (ViewSnapshot.find("SpaceHeaderView", in: main.window) as? SpaceHeaderView)?.debugLook ?? "none"
+                CraLog.note("space header look \(label): \(look)")
+                return
+            }
             // sidebarRowMetrics=<label>: "sidebar rows <label>: row=<h> pitch=<p> corner=<r> tile=<w>x<h> text=<title pt>",
             // the shown list's tab rows, favorite tiles and tab titles as drawn (Discussions #637).
             if let label = dict["sidebarRowMetrics"] {
@@ -2546,6 +2569,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 case let pill as SidebarURLPill: pill.debugHover()
                 case let tile as FavoriteTileView: tile.debugHover()
                 case let cell as SpaceCellView: (cell.superview as? SpaceDockView)?.debugHover(cell)
+                case let header as SpaceHeaderView: header.debugHover()
                 default: CraLog.note("hover: no visible \(spec)")
                 }
                 return
