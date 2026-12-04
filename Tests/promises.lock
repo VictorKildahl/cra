@@ -2544,6 +2544,9 @@
 #1189  iOS/CraUITests/BrowserTests.swift::testTheFirstRunHomeKeepsDarkStatusBarTextUnderTheDrawer  572994879931
 #1190  Packages/CraCore/Tests/CraCoreTests/MobilePrivacyCoverTests.swift::anythingPrivateOnScreenIsCoveredInTheAppSwitcher  a5dbf108c61e
 #1190  iOS/CraUITests/BrowserTests.swift::testAPrivatePageIsCoveredInTheAppSwitcher  c3d532f43690
+#1191  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::dottedHostsWithPortsOpenOverHTTPS  03e38ed392a4
+#1191  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::dottedHostsWithPortsReachTypedDestinations  1d5ebebeaa39
+#1191  iOS/CraUITests/CertificateTests.swift::testTypedHostWithPortOpensOverHTTPS  394c9cc5c6fe
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
