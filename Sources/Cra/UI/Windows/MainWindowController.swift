@@ -2880,6 +2880,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Arc's translation toasts (#310), for a page this window shows.
     func browserManagerTranslationToast(_ tabID: UUID, text: String) {
         guard store.visiblePaneTabIDs(in: focusedSpaceID, window: windowID).contains(tabID) else { return }
+        CraLog.note("translate toast: \(text)")
         showToast(text)
     }
 

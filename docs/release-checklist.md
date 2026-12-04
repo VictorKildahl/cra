@@ -68,6 +68,7 @@ built release app with a test profile. Note anything that fails in the release's
 - **#189:** colour swatches grow on hover and shrink when pressed; "Back to Pinned URL" slides
   in over 0.16 s.
 - **#88:** importing from Arc copies its Show Full URL setting.
+- **#1201:** on macOS 15 or later, Translate on a page in a language the Mac hasn't downloaded (System Settings ▸ General ▸ Language & Region ▸ Translation Languages) shows macOS's download prompt in the window; after Download the page is translated, and Cancel ends with Arc's "Translation error" toast and the page as it was.
 - **PR #269:** in Settings, the selected source-list row is inset 10 pt from both sidebar edges
   (glyph 20 pt and label 49 pt from the edge, as in Dia 1.55.1), and scrolling Performance or Advanced
   never draws under the back/forward pill or the pane title.
