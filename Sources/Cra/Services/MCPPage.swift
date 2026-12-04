@@ -472,7 +472,20 @@ final class MCPPage {
                 }
                 _ = try await cdp.call("IO.close", ["handle": stream], cleanup: true)
                 try cdp.check()
-                let path = try writeExport(pdf, fileExtension: "pdf", label: "PDF")
+                let folder = AppPaths.file("mcp-exports")
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                let directoryFD = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                guard directoryFD >= 0 else { throw MCPCDP.Failure(message: "Unsafe export directory.") }
+                defer { close(directoryFD) }
+                var info = stat()
+                guard fstat(directoryFD, &info) == 0, info.st_uid == getuid(), info.st_mode & 0o077 == 0 else { throw MCPCDP.Failure(message: "Export directory must be private to this user.") }
+                let filename = UUID().uuidString + ".pdf"
+                let path = folder.appendingPathComponent(filename)
+                let fd = openat(directoryFD, filename, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+                guard fd >= 0 else { throw MCPCDP.Failure(message: "Could not create PDF.") }
+                let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                do { try handle.write(contentsOf: pdf); try handle.close() }
+                catch { try? handle.close(); _ = unlinkat(directoryFD, filename, 0); throw error }
                 return try MCPCDP.content(["path": path.path, "bytes": pdf.count, "mimeType": "application/pdf"])
             } catch {
                 _ = try? await cdp.call("IO.close", ["handle": stream], cleanup: true)
@@ -499,29 +512,7 @@ final class MCPPage {
         }
     }
 
-    // MARK: Screenshots and exports
-
-    /// Writes exported data (`page_pdf`, `page_screenshot` with `export=true`) to a new 0600 file
-    /// in the profile's private 0700 `mcp-exports` folder without following symlinks or overwriting.
-    private func writeExport(_ data: Data, fileExtension: String, label: String) throws -> URL {
-        let folder = AppPaths.file("mcp-exports")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let directoryFD = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard directoryFD >= 0 else { throw MCPCDP.Failure(message: "Unsafe export directory.") }
-        defer { close(directoryFD) }
-        var info = stat()
-        guard fstat(directoryFD, &info) == 0, info.st_uid == getuid(), info.st_mode & 0o077 == 0 else {
-            throw MCPCDP.Failure(message: "Export directory must be private to this user.")
-        }
-        let filename = UUID().uuidString + "." + fileExtension
-        let path = folder.appendingPathComponent(filename)
-        let fd = openat(directoryFD, filename, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { throw MCPCDP.Failure(message: "Could not create \(label).") }
-        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        do { try handle.write(contentsOf: data); try handle.close() }
-        catch { try? handle.close(); _ = unlinkat(directoryFD, filename, 0); throw error }
-        return path
-    }
+    // MARK: Screenshots
 
     /// Works on hidden tabs too (attach()). Only inline viewport screenshots update `screenshotScale`
     /// so `page_click`, `page_hover` and `page_scroll` x/y coordinates stay mapped to the viewport.
@@ -596,7 +587,7 @@ final class MCPPage {
         // the live page view (#1180). Beyond-viewport captures still need CDP `clip`, and clear any
         // stuck device-metrics emulation if the capture times out or fails.
         let usesUnclippedViewport = options.target == .viewport || elementViewportCrop != nil
-        let needsSwiftEncode = elementViewportCrop != nil || (options.target == .viewport && (!options.export || plan.scaledDown))
+        let needsSwiftEncode = elementViewportCrop != nil || options.target == .viewport
         let captureParams = usesUnclippedViewport
             ? MCPScreenshot.viewportRequest(format: options.format, rescaling: needsSwiftEncode)
             : MCPScreenshot.cdpParams(plan: plan, format: options.format)
@@ -636,24 +627,10 @@ final class MCPPage {
                 },
                 onCaptureFailure: restoreLiveView,
                 finish: { data in
-                    if options.export {
-                        guard let bytes = Data(base64Encoded: data) else {
-                            throw MCPCDP.Failure(message: "Invalid screenshot image data.")
-                        }
-                        guard bytes.count <= MCPScreenshot.exportByteLimit else {
-                            throw MCPCDP.Failure(message: "Screenshot exceeds 16 MiB.")
-                        }
-                        guard let size = MCPScreenshot.imageSize(of: bytes, format: options.format) else {
-                            throw MCPCDP.Failure(message: "Invalid screenshot image data.")
-                        }
-                        try cdp.check()
-                        let path = try writeExport(bytes, fileExtension: options.format.fileExtension, label: "screenshot")
-                        return try MCPCDP.content(MCPScreenshot.exportInfo(path: path.path, size: size, bytes: bytes.count, format: options.format, plan: plan))
-                    }
                     guard data.utf8.count < MCPScreenshot.inlineBase64Limit else {
                         throw MCPCDP.Failure(message: options.format == .png
-                            ? "Screenshot exceeds the inline response limit. Use export=true or format=\"jpeg\"."
-                            : "Screenshot exceeds the response limit. Use export=true.")
+                            ? "Screenshot exceeds the inline response limit. Use format=\"jpeg\" or a smaller element."
+                            : "Screenshot exceeds the response limit. Capture a smaller element with ref or selector.")
                     }
                     if plan.updatesScreenshotScale { screenshotScale = plan.imageScale }
                     let info = MCPScreenshot.inlineInfo(plan: plan, options: options)

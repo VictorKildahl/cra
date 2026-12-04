@@ -7,9 +7,10 @@ import Foundation
 ///
 /// Inline viewport captures stay capped at 1280 CSS pixels so vision models can read them quickly
 /// and `page_click`/`page_hover`/`page_scroll` x/y coordinates keep a single predictable scale.
-/// Full-page, element and disk-exported captures use their own pixel ceiling (16,384 px per edge,
-/// 16 MP total) so Chromium's Skia/Metal backing surface cannot OOM on extreme pages, and never
-/// overwrite the tab's viewport coordinate scale.
+/// Full-page and element captures are refused past a pixel ceiling (16,384 px per edge, 16 MP total)
+/// so Chromium's Skia/Metal backing surface cannot OOM on extreme pages, come back inline under the
+/// same 1280-pixel cap, and never overwrite the tab's viewport coordinate scale. Nothing is written to
+/// disk: an agent gets the image in the reply, as for a viewport capture.
 public enum MCPScreenshot {
     public enum Format: String, Equatable, Sendable {
         case jpeg
@@ -19,13 +20,6 @@ public enum MCPScreenshot {
             switch self {
             case .jpeg: "image/jpeg"
             case .png: "image/png"
-            }
-        }
-
-        public var fileExtension: String {
-            switch self {
-            case .jpeg: "jpg"
-            case .png: "png"
             }
         }
     }
@@ -40,20 +34,18 @@ public enum MCPScreenshot {
     public struct Options: Equatable, Sendable {
         public let target: Target
         public let format: Format
-        public let export: Bool
 
-        public init(target: Target = .viewport, format: Format = .jpeg, export: Bool = false) {
+        public init(target: Target = .viewport, format: Format = .jpeg) {
             self.target = target
             self.format = format
-            self.export = export
         }
 
-        /// Only inline viewport screenshots map image pixels back to viewport CSS pixels for
+        /// Only viewport screenshots map image pixels back to viewport CSS pixels for
         /// `page_click`, `page_hover` and `page_scroll`.
-        public var isInlineViewport: Bool { target == .viewport && !export }
+        public var isInlineViewport: Bool { target == .viewport }
 
-        /// True whenever any option beyond the default inline viewport JPEG is requested.
-        public var isExtended: Bool { target != .viewport || format != .jpeg || export }
+        /// True whenever any option beyond the default viewport JPEG is requested.
+        public var isExtended: Bool { target != .viewport || format != .jpeg }
     }
 
     public struct Plan: Equatable, Sendable {
@@ -67,11 +59,10 @@ public enum MCPScreenshot {
         public let expectedHeight: Int
         public let captureBeyondViewport: Bool
         public let updatesScreenshotScale: Bool
-        public let scaledDown: Bool
 
         public init(clipX: Double, clipY: Double, clipWidth: Double, clipHeight: Double,
                     cdpScale: Double, imageScale: Double, expectedWidth: Int, expectedHeight: Int,
-                    captureBeyondViewport: Bool, updatesScreenshotScale: Bool, scaledDown: Bool) {
+                    captureBeyondViewport: Bool, updatesScreenshotScale: Bool) {
             self.clipX = clipX
             self.clipY = clipY
             self.clipWidth = clipWidth
@@ -82,7 +73,6 @@ public enum MCPScreenshot {
             self.expectedHeight = expectedHeight
             self.captureBeyondViewport = captureBeyondViewport
             self.updatesScreenshotScale = updatesScreenshotScale
-            self.scaledDown = scaledDown
         }
     }
 
@@ -129,13 +119,11 @@ public enum MCPScreenshot {
     public static let inlineMaxEdge: Double = longestSide
     /// Maximum UTF-8 byte length of base64 image data returned inline over MCP stdio.
     public static let inlineBase64Limit = 750_000
-    /// Maximum edge length (CSS or output pixels) for extended/exported captures, staying within
+    /// Maximum edge length (CSS pixels) of a full-page or element capture's area, staying within
     /// Chromium/Metal's 16,384 px texture limit.
     public static let exportMaxEdge: Double = 16_384
-    /// Maximum pixel count (16 MP) for extended/exported captures so GPU readback cannot OOM.
+    /// Maximum area (16 MP) of a full-page or element capture so GPU readback cannot OOM.
     public static let exportMaxPixels: Double = 16_777_216
-    /// Maximum encoded file size (16 MiB) written to disk, matching `page_pdf`.
-    public static let exportByteLimit = 16_777_216
     /// JPEG encoding quality passed to Chromium's `Page.captureScreenshot`.
     public static let jpegQuality = 75
 
@@ -145,9 +133,6 @@ public enum MCPScreenshot {
         if let value = arguments["fullPage"] {
             guard let flag = boolFlag(value) else { return "fullPage must be true or false." }
             fullPage = flag
-        }
-        if let value = arguments["export"], boolFlag(value) == nil {
-            return "export must be true or false."
         }
         if let value = arguments["format"] {
             guard let raw = value as? String, Format(rawValue: raw) != nil else {
@@ -177,7 +162,6 @@ public enum MCPScreenshot {
     public static func parse(_ arguments: [String: Any]) -> Options? {
         guard problem(arguments: arguments) == nil else { return nil }
         let format = (arguments["format"] as? String).flatMap(Format.init(rawValue:)) ?? .jpeg
-        let export = boolFlag(arguments["export"]) ?? false
         let target: Target
         if boolFlag(arguments["fullPage"]) == true {
             target = .fullPage
@@ -188,7 +172,7 @@ public enum MCPScreenshot {
         } else {
             target = .viewport
         }
-        return Options(target: target, format: format, export: export)
+        return Options(target: target, format: format)
     }
 
     /// Returns the element's viewport-space crop rectangle when its entire `DOM.getBoxModel` border quad
@@ -239,9 +223,7 @@ public enum MCPScreenshot {
     /// Plans clip geometry, CDP scale, and coordinate-scale side effects for a target rectangle.
     ///
     /// CDP multiplies `clip.scale` by Chromium's device pixel ratio (`dpr`), so `cdpScale` divides
-    /// the desired output `imageScale` by `safeDPR`. Exported captures prefer native Retina density
-    /// (`safeDPR`) and only scale down when needed to stay inside `exportMaxEdge` and
-    /// `exportMaxPixels`.
+    /// the desired output `imageScale` by `safeDPR`. Every capture is scaled to `inlineMaxEdge`.
     public static func plan(rect: CGRect, dpr: Double, options: Options) -> Result<Plan, PlanError> {
         let clipX = Double(rect.origin.x)
         let clipY = Double(rect.origin.y)
@@ -256,7 +238,7 @@ public enum MCPScreenshot {
         let maxEdge = max(clipWidth, clipHeight)
         let area = clipWidth * clipHeight
 
-        if options.target != .viewport || options.export {
+        if options.target != .viewport {
             if maxEdge > exportMaxEdge || !area.isFinite || area > exportMaxPixels {
                 return .failure(PlanError(
                     message: "Screenshot area exceeds Cra's \(Int(exportMaxEdge)) px edge or 16 MP limit. Capture a smaller element with ref or selector."
@@ -265,21 +247,8 @@ public enum MCPScreenshot {
         }
 
         let captureBeyondViewport = options.target != .viewport
-        let imageScale: Double
-        let updatesScreenshotScale: Bool
-        let scaledDown: Bool
-
-        if options.export {
-            let maxScaleByEdge = exportMaxEdge / maxEdge
-            let maxScaleByArea = sqrt(exportMaxPixels / area)
-            imageScale = min(safeDPR, maxScaleByEdge, maxScaleByArea)
-            updatesScreenshotScale = false
-            scaledDown = imageScale < safeDPR - 0.001
-        } else {
-            imageScale = min(1, inlineMaxEdge / maxEdge)
-            updatesScreenshotScale = options.target == .viewport
-            scaledDown = false
-        }
+        let imageScale = min(1, inlineMaxEdge / maxEdge)
+        let updatesScreenshotScale = options.target == .viewport
 
         let cdpScale = imageScale / safeDPR
         let expectedWidth = max(1, Int((clipWidth * imageScale).rounded()))
@@ -295,8 +264,7 @@ public enum MCPScreenshot {
             expectedWidth: expectedWidth,
             expectedHeight: expectedHeight,
             captureBeyondViewport: captureBeyondViewport,
-            updatesScreenshotScale: updatesScreenshotScale,
-            scaledDown: scaledDown
+            updatesScreenshotScale: updatesScreenshotScale
         ))
     }
 
@@ -357,25 +325,11 @@ public enum MCPScreenshot {
             switch options.target {
             case .fullPage:
                 coordinates = "Not for x/y input: this is a full-page screenshot. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y."
-            case .ref, .selector:
+            case .ref, .selector, .viewport:
                 coordinates = "Not for x/y input: this is an element screenshot. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y."
-            case .viewport:
-                coordinates = "Not for x/y input: this screenshot was exported. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y."
             }
         }
         return ["width": width, "height": height, "coordinates": coordinates]
-    }
-
-    /// JSON metadata returned when a screenshot is written to disk with `export=true`.
-    public static func exportInfo(path: String, size: ImageSize, bytes: Int, format: Format, plan: Plan) -> [String: Any] {
-        [
-            "path": path,
-            "width": size.width,
-            "height": size.height,
-            "bytes": bytes,
-            "mimeType": format.mimeType,
-            "scale": (plan.imageScale * 1000).rounded() / 1000,
-        ]
     }
 
     private static func boolFlag(_ value: Any?) -> Bool? {
@@ -454,7 +408,7 @@ public enum MCPScreenshot {
     /// Guard a capture whose clip/crop rectangle was measured on a specific document (`loaderId`) and,
     /// for Swift-cropped viewport captures, a specific visual viewport scroll/size.
     /// Checking both before and after `capture` guarantees a mid-flight navigation, scroll or resize
-    /// never returns or exports mismatched pixels. `onCaptureFailure` runs if `capture` itself throws
+    /// never returns mismatched pixels. `onCaptureFailure` runs if `capture` itself throws
     /// (e.g. timeout/cancellation) so clipped captures can restore Chromium's live view emulation (#1180).
     public static func captureGuarded<Output>(
         expectedDocument: String?,

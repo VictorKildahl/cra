@@ -362,22 +362,20 @@ try:
     png_w, png_h, _ = decode_png(png_data)
     check("inline PNG screenshot is valid PNG within budget", not png_shot["isError"] and png_shot["content"][0]["mimeType"] == "image/png" and png_data.startswith(b"\x89PNG\r\n\x1a\n") and max(png_w, png_h) <= 1280)
     vp_height = value(evaluate(client, tab, "document.documentElement.clientHeight"))["result"]["value"]
-    full_export_resp = client.tool("page_screenshot", {"tabId": tab, "fullPage": True, "format": "png", "export": True})
-    check("exported screenshot omits inline image block", len(full_export_resp["result"]["content"]) == 1 and full_export_resp["result"]["content"][0]["type"] == "text")
-    full_export = value(full_export_resp)
-    full_path = Path(full_export["path"])
-    full_bytes = full_path.read_bytes()
+    vp_width = value(evaluate(client, tab, "document.documentElement.clientWidth"))["result"]["value"]
+    full_png_shot = client.tool("page_screenshot", {"tabId": tab, "fullPage": True, "format": "png"})["result"]
+    full_bytes = base64.b64decode(full_png_shot["content"][0]["data"])
     full_w, full_h, _ = decode_png(full_bytes)
-    check("full-page PNG export is private and taller than viewport",
-          set(full_export) == {"path", "width", "height", "bytes", "mimeType", "scale"}
-          and full_export["mimeType"] == "image/png" and full_export["bytes"] == len(full_bytes)
-          and (full_w, full_h) == (full_export["width"], full_export["height"])
-          and full_h > vp_height and full_h / full_export["scale"] > vp_height
-          and full_path.parent.resolve() == (profile / "mcp-exports").resolve() and full_path.suffix == ".png"
-          and full_path.stat().st_mode & 0o777 == 0o600
-          and (profile / "mcp-exports").stat().st_mode & 0o777 == 0o700,
-          detail={"full_export": full_export, "vp_height": vp_height, "png_dims": (full_w, full_h), "len": len(full_bytes)})
-    # Coordinate contract: fullPage, element and exported screenshots must never alter viewport x/y scale.
+    full_meta = json.loads(full_png_shot["content"][1]["text"])
+    check("full-page PNG comes back inline, within budget and taller than the viewport",
+          not full_png_shot["isError"] and full_png_shot["content"][0]["mimeType"] == "image/png"
+          and (full_w, full_h) == (full_meta["width"], full_meta["height"]) and max(full_w, full_h) <= 1280
+          and full_h / full_w > vp_height / vp_width,
+          detail={"meta": full_meta, "vp": (vp_width, vp_height), "png_dims": (full_w, full_h)})
+    check("screenshot export is refused (-32602), nothing is written to disk",
+          client.tool("page_screenshot", {"tabId": tab, "fullPage": True, "export": True}).get("error", {}).get("code") == -32602
+          and not any((profile / "mcp-exports").glob("*.png")) and not any((profile / "mcp-exports").glob("*.jpg")))
+    # Coordinate contract: fullPage and element screenshots must never alter viewport x/y scale.
     value(evaluate(client, tab, "window.scrollTo(0, 0); document.querySelector('#name').value = 'coord-preserved'; true"))
     vp_shot = client.tool("page_screenshot", {"tabId": tab})["result"]
     vp_meta = json.loads(vp_shot["content"][1]["text"])
@@ -390,31 +388,26 @@ try:
     elem_inline = client.tool("page_screenshot", {"tabId": tab, "selector": "#go"})["result"]
     elem_inline_meta = json.loads(elem_inline["content"][1]["text"])
     check("inline element screenshot warns not for x/y input", not elem_inline["isError"] and "Not for x/y input" in elem_inline_meta["coordinates"])
-    elem_export = value(client.tool("page_screenshot", {"tabId": tab, "selector": "#go", "export": True}))
-    check("exported element screenshot writes private JPEG", Path(elem_export["path"]).parent.resolve() == (profile / "mcp-exports").resolve() and Path(elem_export["path"]).stat().st_mode & 0o777 == 0o600 and elem_export["mimeType"] == "image/jpeg")
     value(evaluate(client, tab, "window.scrollTo(0, 0); true"))
     value(client.tool("page_click", {"tabId": tab, "x": click_x, "y": click_y}))
-    check("viewport x/y click still hits after fullPage, element and exported screenshots", value(evaluate(client, tab, "document.querySelector('#out').textContent"))["result"]["value"] == "coord-preserved")
+    check("viewport x/y click still hits after fullPage and element screenshots", value(evaluate(client, tab, "document.querySelector('#out').textContent"))["result"]["value"] == "coord-preserved")
     # Scrolled-page element screenshot pixel verification: proves DOM.getBoxModel scroll offset is exact.
     scrolled_tab = value(client.tool("tab_open", {"url": url + "/screenshot-scrolled", "windowless": True}))["tabId"]
     eventually(lambda: any(t["id"] == scrolled_tab and t["loaded"] for t in tabs(client)))
     value(client.tool("page_wait", {"tabId": scrolled_tab, "url": url + "/screenshot-scrolled"}))
     value(evaluate(client, scrolled_tab, "window.scrollTo(0, 600); true"))
     eventually(lambda: value(evaluate(client, scrolled_tab, "window.scrollY"))["result"]["value"] >= 500)
-    red_export = value(client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": "#red-box", "format": "png", "export": True}))
+    red_shot = client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": "#red-box", "format": "png"})["result"]
     red_scroll_y = value(evaluate(client, scrolled_tab, "window.scrollY"))["result"]["value"]
-    red_path = Path(red_export["path"])
-    red_w, red_h, red_px = decode_png(red_path.read_bytes())
+    red_w, red_h, red_px = decode_png(base64.b64decode(red_shot["content"][0]["data"]))
     center_rgb = red_px(red_w // 2, red_h // 2)
     sample_rgbs = [red_px(red_w // 4, red_h // 4), center_rgb, red_px(red_w * 3 // 4, red_h * 3 // 4)]
-    expected_red_w = round(200 * red_export["scale"])
-    expected_red_h = round(120 * red_export["scale"])
+    expected_red_w, expected_red_h = 200, 120
     check("scrolled element screenshot captures exact red box pixels and size",
-          red_scroll_y >= 500
-          and red_path.parent.resolve() == (profile / "mcp-exports").resolve() and red_path.stat().st_mode & 0o777 == 0o600
+          red_scroll_y >= 500 and not red_shot["isError"]
           and abs(red_w - expected_red_w) <= 2 and abs(red_h - expected_red_h) <= 2
           and all(r > 200 and g < 30 and b < 30 for r, g, b in sample_rgbs),
-          detail={"red_export": red_export, "scrollY": red_scroll_y, "dims": (red_w, red_h), "expected": (expected_red_w, expected_red_h), "sample_rgbs": sample_rgbs})
+          detail={"scrollY": red_scroll_y, "dims": (red_w, red_h), "expected": (expected_red_w, expected_red_h), "sample_rgbs": sample_rgbs})
     check("display:none element screenshot returns tool error", client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": "#hidden-box"})["result"]["isError"])
     check("zero-size element screenshot returns tool error", client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": "#zero-box"})["result"]["isError"])
     check("multi-match selector screenshot returns tool error", client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": ".dup"})["result"]["isError"])

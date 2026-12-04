@@ -34,7 +34,7 @@ public enum MCPProtocol {
         tool("page_navigate", "Navigate an existing tab using its signed-in profile. Acknowledges the request; use page_wait to verify loading.", ["tabId": "string", "url": "string"], ["tabId", "url"]),
         tool("page_history", "Go back, forward or reload. action must be back, forward or reload. Then use page_wait.", ["tabId": "string", "action": "string"], ["tabId", "action"]),
         tool("page_wait", "Wait up to 10 seconds for readyState complete, optionally exact url, body text and a CSS target state visible/hidden/attached/detached. All supplied conditions must hold. No action is retried.", ["tabId": "string", "selector": "string", "state": "string", "text": "string", "url": "string", "timeoutMs": "integer"], ["tabId"]),
-        tool("page_screenshot", "Capture the visible viewport as a JPEG (max 1280px), hidden tabs included, with x/y coordinate mapping for page_click, page_hover and page_scroll and no disk write. Optional fullPage captures the whole document; ref (including same-site iframes and open shadow roots) or selector captures one element; format chooses jpeg or png; export=true writes a new private file in this profile's mcp-exports folder, never overwriting, and returns path and size. Only inline viewport screenshots update x/y coordinates.", ["tabId": "string", "fullPage": "boolean", "ref": "string", "selector": "string", "format": "string", "export": "boolean"], ["tabId"]),
+        tool("page_screenshot", "Capture the visible viewport as a JPEG (max 1280px), hidden tabs included, with x/y coordinate mapping for page_click, page_hover and page_scroll and no disk write. Optional fullPage captures the whole document; ref (including same-site iframes and open shadow roots) or selector captures one element; format chooses jpeg or png. Every image comes back inline, at most 1280px on its longest side. Only viewport screenshots update x/y coordinates.", ["tabId": "string", "fullPage": "boolean", "ref": "string", "selector": "string", "format": "string"], ["tabId"]),
         tool("page_pdf", "Print the page to a new private PDF in this profile's mcp-exports folder. Returns path and size. Never overwrites an existing file.", ["tabId": "string"], ["tabId"]),
         tool("page_evaluate", "Evaluate JavaScript for inspection or advanced scripting. Use native input tools for interactions, never JS clicks or value assignment.", ["tabId": "string", "expression": "string"], ["tabId", "expression"]),
         tool("page_click", "Click with Chromium mouse events. The result lists what changed (URL, title, interactive elements added, changed or removed with their refs, form posts), so another snapshot is rarely needed: a ref or CSS selector (checked for being visible and uncovered), or x/y from page_screenshot (anything: iframes, canvas, custom widgets). button left/right/middle, clickCount 2 for a double click, modifiers like Meta or Shift+Alt.", point.merging(["button": "string", "clickCount": "integer", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
@@ -85,7 +85,6 @@ public enum MCPProtocol {
         fields["format"]?["enum"] = ["jpeg", "png"]
         fields["format"]?["description"] = "Image format: jpeg (default) or png."
         fields["fullPage"]?["description"] = "Capture the full scrollable document instead of the visible viewport."
-        fields["export"]?["description"] = "Write to a new private file in this profile's mcp-exports folder instead of returning image bytes inline."
         if name == "tabs_search" {
             fields["section"]?["description"] = "Optional case-insensitive section filter: favorites, pinned or today."
         } else {
@@ -170,11 +169,11 @@ public enum MCPProtocol {
             if arguments["offset"] != nil { return "offset doesn't go with ref." }
             if ref.isEmpty || ref.count > 100 { return "ref is not one page_snapshot returned." }
         }
-        if name == "page_screenshot", let issue = MCPScreenshot.problem(arguments: arguments) { return issue }
         if name == "page_console", arguments["id"] != nil,
            arguments["level"] != nil || arguments["clear"] != nil {
             return "id doesn't go with level or clear."
         }
+        if name == "page_screenshot", let issue = MCPScreenshot.problem(arguments: arguments) { return issue }
         if inputTools.contains(name), !(name == "page_drag" && arguments["path"] != nil) {
             let count = (arguments["selector"] == nil ? 0 : 1) + (arguments["ref"] == nil ? 0 : 1) + (arguments["x"] == nil ? 0 : 1)
             if count > 1 { return "Give one target: ref, selector or x/y." }

@@ -448,16 +448,16 @@ try:
           and sg>150 and sg-max(sr,sb)>100,
           detail={'meta':shadow_meta,'dims':(sw,sh),'rect':shadow_btn_rect,'rgb':(sr,sg,sb)})
     frame_btn_rect=js(client,shadow,'(r=>[r.width,r.height])(document.querySelector("#frame").contentDocument.querySelector("settings-dropzone").shadowRoot.querySelector("button").getBoundingClientRect())')
-    frame_export=value(client.tool('page_screenshot',{'tabId':shadow,'ref':shadow_ref('Drag and drop or browse your device',1),'format':'png','export':True}))
-    frame_path=Path(frame_export['path'])
-    fw,fh,fpx=decode_png(frame_path.read_bytes())
+    frame_shot=client.tool('page_screenshot',{'tabId':shadow,'ref':shadow_ref('Drag and drop or browse your device',1),'format':'png'})['result']
+    frame_meta=json.loads(frame_shot['content'][1]['text'])
+    fw,fh,fpx=decode_png(base64.b64decode(frame_shot['content'][0]['data']))
     fr,fg,fb=fpx(fw//2,fh//2)
-    check('same-site iframe ref screenshot exports valid PNG of target',
-          frame_path.parent.resolve()==(profile/'mcp-exports').resolve() and frame_path.stat().st_mode&0o777==0o600
-          and frame_export['mimeType']=='image/png' and (fw,fh)==(frame_export['width'],frame_export['height'])
-          and abs(fw-round(frame_btn_rect[0]*frame_export['scale']))<=4 and abs(fh-round(frame_btn_rect[1]*frame_export['scale']))<=4
+    check('same-site iframe ref screenshot returns valid PNG of target',
+          not frame_shot['isError'] and frame_shot['content'][0]['mimeType']=='image/png'
+          and (fw,fh)==(frame_meta['width'],frame_meta['height'])
+          and abs(fw-round(frame_btn_rect[0]))<=4 and abs(fh-round(frame_btn_rect[1]))<=4
           and fg>150 and fg-max(fr,fb)>100,
-          detail={'export':frame_export,'dims':(fw,fh),'rect':frame_btn_rect,'rgb':(fr,fg,fb)})
+          detail={'meta':frame_meta,'dims':(fw,fh),'rect':frame_btn_rect,'rgb':(fr,fg,fb)})
     value(client.tool('tab_close',{'tabId':shadow}))
     clearing=value(client.tool('tab_open',{'url':url+'/clearing-upload','windowless':True}))['tabId'];ready(client,clearing)
     result=value(client.tool('page_upload',{'tabId':clearing,'selector':'#clearing-upload','paths':[str(f) for f in files]}))

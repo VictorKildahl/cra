@@ -24,8 +24,6 @@ struct MCPAgentPresenceTests {
         #expect(say("page_history", ["action": "reload"]) == "Claude Code is reloading grindnotes.com")
         // Upload paths are the user's files: never in the toast.
         #expect(say("page_upload", ["paths": ["/Users/me/secret.pdf"]]) == "Claude Code is uploading a file to grindnotes.com")
-        #expect(say("page_screenshot") == "Claude Code is saving a screenshot of grindnotes.com")
-        #expect(say("page_screenshot", site: nil) == "Claude Code is saving a screenshot")
         #expect(say("something_new") == "Claude Code is using Cra")
     }
 
