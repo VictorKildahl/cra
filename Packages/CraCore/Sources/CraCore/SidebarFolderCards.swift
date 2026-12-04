@@ -26,8 +26,12 @@ public enum SidebarFolderCards {
             self.first = first; self.last = last; self.level = level; self.bottomPads = bottomPads
         }
 
-        public var cornerRadius: CGFloat { max(4, SidebarFolderCards.radius - CGFloat(level) * SidebarFolderCards.pad) }
+        public var cornerRadius: CGFloat { SidebarFolderCards.cornerRadius(level: level) }
     }
+
+    /// The corner radius of a card `level` cards deep: `pad` less per level, so the curves stay parallel, and never
+    /// under 4 pt.
+    public static func cornerRadius(level: Int) -> CGFloat { max(4, radius - CGFloat(level) * pad) }
 
     public struct Plan: Equatable, Sendable {
         public var cards: [Card] = []

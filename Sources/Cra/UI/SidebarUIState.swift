@@ -223,6 +223,8 @@ enum SplitDropTarget: Equatable {
 @MainActor
 final class SidebarActions {
     var openCommandBar: (CommandBarMode) -> Void = { _ in }
+    /// The + row of a closed group's preview (Open folders on cards): ⌘T's bar, whose tab goes at the group's end.
+    var newTabInGroup: (UUID) -> Void = { _ in }
     /// A click on the sidebar's address: Arc's panel hanging from it (#663).
     var openAddressPanel: (CommandBarMode) -> Void = { _ in }
     var closeTab: (UUID) -> Void = { _ in }

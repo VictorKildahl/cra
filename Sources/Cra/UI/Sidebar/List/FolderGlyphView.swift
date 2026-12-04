@@ -87,6 +87,9 @@ final class FolderGlyphView: NSView {
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+    /// cra://debug?groupHeaders=: Arc's three dots show.
+    var showsDots: Bool { !dots.isHidden }
+
     func show(expanded: Bool, peeked: Bool = false, emblem: FolderEmblem? = nil, tint: NSColor,
               fillColor: NSColor, backColor: NSColor? = nil, animated: Bool = false) {
         CATransaction.begin()

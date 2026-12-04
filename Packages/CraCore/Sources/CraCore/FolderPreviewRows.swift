@@ -18,4 +18,26 @@ public enum FolderPreviewRows {
         let i = Int((down / rowPitch).rounded(.down))
         return i < count ? i : nil
     }
+
+    /// The row ↑↓ select nearest to `row`, among the `tabs` shown tabs and, when a group's preview has one (`adds`),
+    /// Dia's + row after them: the keys reach every row a click does, and a search that finds no tab leaves the + row
+    /// as row 0. Nil when the preview shows no row.
+    public static func keyboardRow(_ row: Int, tabs: Int, adds: Bool) -> Int? {
+        let count = tabs + (adds ? 1 : 0)
+        return count > 0 ? min(max(0, row), count - 1) : nil
+    }
+
+    /// What ↩ does on the keyboard's row.
+    public enum Pick: Equatable, Sendable {
+        /// The shown tab at this index comes to the front.
+        case tab(Int)
+        /// The + row: a new tab at the group's end, as a click on it opens.
+        case newTab
+    }
+
+    /// ↩ on `row`: its tab, the + row's new tab, or nil past the rows.
+    public static func pick(_ row: Int, tabs: Int, adds: Bool) -> Pick? {
+        if row >= 0, row < tabs { return .tab(row) }
+        return adds && row == tabs ? .newTab : nil
+    }
 }

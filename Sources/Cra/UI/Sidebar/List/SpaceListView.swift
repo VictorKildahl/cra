@@ -467,7 +467,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     tabCount: row.folderTabCount,
                     liveBusy: refreshing.contains(item.id), liveWarning: item.liveFolder.flatMap(LiveFolderText.warning),
                     liveHelp: LiveFolderText.refreshHelp(item.liveFolder), liveIcon: item.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon },
-                    symbol: item.folderSymbol))
+                    symbol: item.folderSymbol, cards: cards))
             case .tab:
                 guard let tab = item.tab else { return nil }
                 let selected = row.selected, pinned = row.pinned
@@ -897,7 +897,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Dia 1.58.1's own colours for an open tab group (BoostBrowser_TabUI's asset catalog, measured on a running Dia
     /// on 30 Nov 2026): TabGroupNeutralBackgroundEmphasized, white 12 % over a dark space and black 7 % over a light
     /// one, edged with TabGroupSidebarStroke, white or black 10 %, 1 pt. No shadow: Dia's card lies flat.
-    private static func paintCard(_ layer: CALayer, dark: Bool) {
+    static func paintCard(_ layer: CALayer, dark: Bool) {
         layer.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)).cgColor
         layer.borderColor = (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.1).cgColor
         layer.borderWidth = 1
@@ -931,6 +931,21 @@ final class SpaceListView: NSView, NSDraggingSource {
             return "\(list.store.item(id)?.title ?? list.store.item(id)?.tab?.savedTitle ?? "?") d\(r.depth)" + glyph
         }
         return rows.isEmpty ? "none" : rows.joined(separator: ", ")
+    }
+
+    /// cra://debug?groupHeaders=: each folder and Tidy Tabs header with a view in the shown list, top to bottom, as drawn
+    /// (GroupChevronView.readout). Only rows near the screen have views (#618).
+    static func debugGroupHeaders(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let headers = list.rows.compactMap { r -> String? in
+            switch list.views[r.key] {
+            case let v as FolderRowView: return v.debugHeader
+            case let v as GroupHeaderRowView: return v.debugHeader
+            default: return nil
+            }
+        }
+        return headers.isEmpty ? "none" : headers.joined(separator: " ")
     }
 
     private func updateDropChrome() {
@@ -1187,10 +1202,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
     }
 
-    /// Tests without the pointer (cra://debug?folderPreview=<id>): the folder's preview as if hovered.
+    /// Tests without the pointer (cra://debug?folderPreview=<id>): the folder's or group's preview as if hovered.
     static func debugFolderPreview(_ folderID: UUID, ui: SidebarUIState) {
         for l in all.allObjects where l.ui === ui {
-            guard let row = l.views[.item(folderID)] as? FolderRowView else { continue }
+            guard let row = l.views[.item(folderID)] else { continue }
             FolderPreviewController.shared.debugOpen(folderID, row: row, list: l)
         }
     }
