@@ -1,0 +1,22 @@
+# ⌘-click on Reload duplicates the tab (GitHub #1149), as in Arc, Safari and Chrome: a copy of the page opens right
+# after the tab and stays in the background, as Chrome's does, and the tab isn't reloaded. ⌘⇧-click brings the copy to
+# the front (CraCore ReloadClickTests: a test copy behind other apps doesn't get a second modified press reliably).
+# promise: #1149
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1.5
+cra://debug?back=start
+expect-log back start: selected=\S+n=one back=0 today=1$
+
+# ⌘-click the sidebar's ↻: a copy after the tab, in the background.
+cra://debug?clickAt=306,23&mods=1048576
+wait 2
+expect-log reload: duplicated \S+n=one in the background$
+cra://debug?back=copied
+expect-log back copied: selected=\S+n=one back=0 today=2$
+cra://debug?todayOrder=copied
+expect-log today order copied: \S+n=one \| \S+n=one$

@@ -472,6 +472,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         sidebarActions.reload = { [weak self] in
             let peek = self?.sidebarPeek
+            // ⌘-click duplicates the tab instead (#1149); not a Peek's page, which has no tab of its own.
+            if peek == nil, let self, self.currentBrowser?.showsPageLoading == false,
+               self.duplicateIfCommandClickedReload(self.browsers.visibleTabID) { return }
             guard let b = peek?.browser ?? self?.currentBrowser else { return }
             b.showsPageLoading ? b.stopLoading() : b.reload()
             peek?.focusPage()
@@ -576,7 +579,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             case "goBack": self.commandClicked ? self.openHistoryInNewTab(.back, from: id) : self.goBack(id)
             case "goForward": self.commandClicked ? self.openHistoryInNewTab(.forward, from: id) : b.goForward()
             case "reload":
-                if b.showsPageLoading { b.stopLoading() } else if self.store.settings.refreshesIgnoringCache(url: b.currentURL) { b.reloadIgnoringCache() } else { b.reload() }
+                if b.showsPageLoading { b.stopLoading() } else if self.duplicateIfCommandClickedReload(id) {} else if self.store.settings.refreshesIgnoringCache(url: b.currentURL) { b.reloadIgnoringCache() } else { b.reload() }
             default: break
             }
         }
@@ -3267,6 +3270,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         case .none:
             break
         }
+    }
+
+    /// A ⌘-click on Reload (the sidebar's ↻ or a toolbar's) duplicates tab `id` right after it, in the background, or in
+    /// front with ⇧ too, as Arc, Safari and Chrome do (#1149); false when it was a plain click, which reloads. Logs
+    /// "reload: duplicated <address> in the background|in front".
+    private func duplicateIfCommandClickedReload(_ id: UUID?) -> Bool {
+        guard let id, let e = NSApp.currentEvent else { return false }
+        let action = ReloadClick.action(commandHeld: e.modifierFlags.contains(.command), shiftHeld: e.modifierFlags.contains(.shift),
+                                        byMouse: e.type == .leftMouseUp || e.type == .leftMouseDown)
+        guard case .duplicate(let select) = action, let copy = store.duplicateTab(id, window: windowID, select: select) else { return false }
+        CraLog.note("reload: duplicated \(copy.tab?.url ?? "-") \(select ? "in front" : "in the background")")
+        return true
     }
 
     /// Whether the Back or Forward being pressed now was ⌘-clicked (#797): a click, not ⌘[.

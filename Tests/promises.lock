@@ -2471,6 +2471,8 @@
 #1148  Packages/CraCore/Tests/CraCoreTests/IDNDisplayTests.swift::shownAddressesReadInUnicode  bae7b76a43b3
 #1148  Packages/CraCore/Tests/CraCoreTests/IDNDisplayTests.swift::spoofsStayInPunycode  ff709f8a9575
 #1148  Tests/Scenarios/idn-address-unicode.scenario  66109473b45f
+#1149  Packages/CraCore/Tests/CraCoreTests/ReloadClickTests.swift::commandClickDuplicates  ee9d6b79a9d7
+#1149  Tests/Scenarios/reload-cmd-click-duplicate.scenario  c9752fd6cba2
 #1152  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::theSlidersGoALittlePastArcs  48f6045bae5d
 #1152  Tests/Scenarios/tab-size-past-arc.scenario  34195e62c149
 #1155  Tests/BrowserManagerLifecycleTests.swift::mainDocumentLoadingCase  74ff2e9c848a
