@@ -730,9 +730,9 @@ class SidebarRowView: NSView {
     func hoverChanged() { refreshBackground() }
     /// The row's resting fill (hover, selection).
     func baseFill() -> NSColor { .clear }
-    /// Dia's box around a closed group under the pointer (Open folders on cards, TabGroupCards.Header.boxOnHover): the
-    /// open group's card one row tall, in place of the fill, with the corners of a card `level` cards deep. Nil while
-    /// the row draws its fill.
+    /// Dia's box around a closed group under the pointer, and at rest for a group with a color (Open folders on cards,
+    /// TabGroupCards.Header.showsBox): the open group's card one row tall, in place of the fill, with the corners of a
+    /// card `level` cards deep. Nil while the row draws its fill.
     func boxLevel() -> Int? { nil }
     /// The box's color: its group's on Open folders on cards (GroupColor.drawn).
     var boxColor: GroupColor { .neutral }
@@ -1935,9 +1935,10 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         return m.id
     }
 
-    /// On cards every open folder and group around the row is a card, so it lies on one card per level of depth.
+    /// On cards every open folder and group around the row is a card, so it lies on one card per level of depth. While
+    /// the name is renamed the pointer gives no box; a group with a color keeps the one it draws at rest.
     override func boxLevel() -> Int? {
-        guard let m = model, header.boxOnHover, isHovered, !m.editing else { return nil }
+        guard let m = model, header.showsBox(color: m.color, hovered: isHovered && !m.editing) else { return nil }
         return m.depth
     }
 
@@ -2154,15 +2155,18 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         return item.isLiveFolder ? SidebarMenus.liveFolder(item, list: list) : SidebarMenus.folder(item, list: list)
     }
 
-    /// cra://debug?groupColors=: the name, the tone its label draws in, its chevron's, and the fill of the box the
-    /// pointer gives a closed folder, read from the row with the pointer put on it for the moment of the readout.
-    var debugTones: (title: String, name: NSColor?, chevron: NSColor?, box: NSColor?)? {
+    /// cra://debug?groupColors=: the name, the tone its label draws in, its chevron's, the fill of the box the pointer
+    /// gives a closed folder and the fill of the one it draws at rest, read from the row with the pointer put on it and
+    /// taken away for the moment of the readout.
+    var debugTones: (title: String, name: NSColor?, chevron: NSColor?, box: NSColor?, rest: NSColor?)? {
         guard let m = model else { return nil }
         let resting = isHovered
+        isHovered = false
+        let rest = debugBoxFill
         isHovered = true
         let box = debugBoxFill
         isHovered = resting
-        return (m.title, titleLabel.textColor, chevron?.debugTone, box)
+        return (m.title, titleLabel.textColor, chevron?.debugTone, box, rest)
     }
 }
 
@@ -3660,7 +3664,7 @@ final class GroupHeaderRowView: SidebarRowView {
     }
 
     /// A Tidy Tabs group lives only in Today's top level, on no card.
-    override func boxLevel() -> Int? { header.boxOnHover && isHovered ? 0 : nil }
+    override func boxLevel() -> Int? { header.showsBox(color: boxColor, hovered: isHovered) ? 0 : nil }
 
     override var boxColor: GroupColor { model?.color ?? .neutral }
 
@@ -3770,15 +3774,18 @@ final class GroupHeaderRowView: SidebarRowView {
         return SidebarMenus.tabGroup(m.id, list: list)
     }
 
-    /// cra://debug?groupColors=: the name, the tone its label draws in, its chevron's, and the fill of the box the
-    /// pointer gives a closed group, read from the row with the pointer put on it for the moment of the readout.
-    var debugTones: (title: String, name: NSColor?, chevron: NSColor?, box: NSColor?)? {
+    /// cra://debug?groupColors=: the name, the tone its label draws in, its chevron's, the fill of the box the pointer
+    /// gives a closed group and the fill of the one it draws at rest, read from the row with the pointer put on it and
+    /// taken away for the moment of the readout.
+    var debugTones: (title: String, name: NSColor?, chevron: NSColor?, box: NSColor?, rest: NSColor?)? {
         guard let m = model else { return nil }
         let resting = isHovered
+        isHovered = false
+        let rest = debugBoxFill
         isHovered = true
         let box = debugBoxFill
         isHovered = resting
-        return (m.title, titleLabel.textColor, chevron?.debugTone, box)
+        return (m.title, titleLabel.textColor, chevron?.debugTone, box, rest)
     }
 
     /// cra://debug?groupHeaders=: this header as drawn (GroupChevronView.readout), its hover buttons read from the row

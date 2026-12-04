@@ -1,6 +1,8 @@
 # Settings ▸ Tabs ▸ "Open folders on cards" (#971) and Dia's 8 group colors: on cards a folder's or a group's menu opens
 # with Dia's 8 color swatches, the color it draws ringed, and the color picked tints its card, its name and its chevron,
-# over a light and a dark space; tab titles keep their own tone. A closed group's box under the pointer takes its color.
+# over a light and a dark space; tab titles keep their own tone. A closed group with a color draws its box in that color
+# at rest, as Dia 1.59 does, at the top level and inside another group; a closed neutral one gets its box only under the
+# pointer.
 # A folder inside a folder with no color of its own draws the nearest color around it and follows it; a color picked
 # there is its own and stays when the outer one changes. A second click on a group's own color, whose swatch shows an ×
 # (x=), removes it. A Tidy Tabs group takes a color too. The colors are saved and read back after a relaunch. Off, the
@@ -77,22 +79,25 @@ wait 1
 cra://debug?groupColors=removed
 expect-log group colors removed: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=orange name=orange chevron=orange, Trip card=green name=green chevron=green \| tab Overview name=own$
 
-# Reading and Trip closed: no card, and the box the pointer gives each is in its color.
+# Reading and Trip closed, and Sketches, two levels in: no card, and each draws its box in its color at rest, the one
+# the pointer gives it too.
 cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&action=Collapse&label=reading-closed
 cra://debug?rowAx=F0000000-0000-0000-0000-000000000003&action=Collapse&label=trip-closed
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000004&action=Collapse&label=sketches-closed
 wait 1
 cra://debug?groupColors=closed
-expect-log group colors closed: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=none name=orange chevron=orange box=orange, Trip card=none name=green chevron=green box=green \| tab Overview name=own$
+expect-log group colors closed: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=none name=amber chevron=amber box=amber rest=amber, Reading card=none name=orange chevron=orange box=orange rest=orange, Trip card=none name=green chevron=green box=green rest=green \| tab Overview name=own$
 
 # Dark: the same colors in their dark tones, the boxes too.
 cra://debug?systemAppearance=dark
 wait 1
 cra://debug?groupColors=dark
-expect-log group colors dark: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=none name=orange chevron=orange box=orange, Trip card=none name=green chevron=green box=green \| tab Overview name=own$
+expect-log group colors dark: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=none name=amber chevron=amber box=amber rest=amber, Reading card=none name=orange chevron=orange box=orange rest=orange, Trip card=none name=green chevron=green box=green rest=green \| tab Overview name=own$
 
 # Saved: the same after a relaunch, open again, and green clicked again on Trip takes its color away.
 cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&action=Expand&label=reading-open
 cra://debug?rowAx=F0000000-0000-0000-0000-000000000003&action=Expand&label=trip-open
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000004&action=Expand&label=sketches-open
 wait 1
 relaunch
 wait 3
@@ -105,6 +110,14 @@ expect-log folder menu trip-again: Colors 8\+custom ring=green x=green\|──
 wait 1
 cra://debug?groupColors=trip-none
 expect-log group colors trip-none: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=orange name=orange chevron=orange, Trip card=neutral name=neutral chevron=neutral \| tab Overview name=own$
+
+# Trip closed with no color: the pointer gives it the neutral box, and at rest it draws none, as Dia's neutral group.
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000003&action=Collapse&label=trip-neutral-closed
+wait 1
+cra://debug?groupColors=neutral-closed
+expect-log group colors neutral-closed: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=orange name=orange chevron=orange, Trip card=none name=neutral chevron=neutral box=neutral rest=none \| tab Overview name=own$
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000003&action=Expand&label=trip-neutral-open
+wait 1
 
 # Off again: Arc's rows in no color and Arc's menus. On once more, the saved colors are back.
 cra://debug?folderCardsOn=0

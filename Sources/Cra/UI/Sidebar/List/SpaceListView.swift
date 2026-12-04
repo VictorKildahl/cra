@@ -1003,8 +1003,9 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// in, read from the card's layer, the label and the chevron's layer; "none" for no card or no chevron, and "other"
     /// for a tone of no color (Arc's grey Tidy Tabs name); a custom color is its hex. Neutral is the card's own fill and
     /// the row's text tones. A closed folder or group adds " box=<c>", the box the pointer gives it, read with the
-    /// pointer put on it. Then " | tab <title> name=<own|c|other>": the first tab in a folder or group, and whether its
-    /// title keeps the tone a tab's title has outside one.
+    /// pointer put on it, and " rest=<c|none>", the box it draws with the pointer away (TabGroupCards.Header.showsBox).
+    /// Then " | tab <title> name=<own|c|other>": the first tab in a folder or group, and whether its title keeps the
+    /// tone a tab's title has outside one.
     static func debugGroupColors(ui: SidebarUIState) -> String? {
         guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
         else { return nil }
@@ -1027,7 +1028,9 @@ final class SpaceListView: NSView, NSDraggingSource {
             let card = named(list.cardLayers[r.key]?.backgroundColor.flatMap(NSColor.init(cgColor:))) { $0.boxFill(dark: dark) }
             let name = named(t.name) { $0.titleColor(dark: dark) ?? colors.textPrimary }
             let chevron = named(t.chevron) { $0.titleColor(dark: dark) ?? colors.textTertiary }
-            let box = t.box.map { fill in " box=" + named(fill) { $0.boxFill(dark: dark) } } ?? ""
+            let box = t.box.map { fill in
+                " box=" + named(fill) { $0.boxFill(dark: dark) } + " rest=" + named(t.rest) { $0.boxFill(dark: dark) }
+            } ?? ""
             return "\(t.title) card=\(card) name=\(name) chevron=\(chevron)\(box)"
         }
         let tab = list.rows.compactMap { r -> String? in

@@ -181,8 +181,9 @@ group is one plain row: its glyph has no peek dots, and the pointer gives it a b
 (scenario tab-group-closed-row). Its preview, Arc's folder preview, a closed Tidy Tabs group's too, ends in Dia's + row:
 it opens ⌘T's bar, and the address typed there opens at the group's end; a live folder's preview has none. On cards a
 folder's or group's menu opens with Dia's 8 color swatches (neutral, green, blue, purple, amber, rose, red, orange), the
-color it draws ringed, and the color picked tints its card, its name, its chevron and the box a closed one gets under
-the pointer; tab titles and favicons keep their own (`GroupColor`, scenario tab-group-colors). A folder inside a folder
+color it draws ringed, and the color picked tints its card, its name, its chevron and the box of a closed one, which
+it draws at rest, as Dia does, where a closed neutral one gets its box only under the pointer; tab titles and favicons
+keep their own (`GroupColor`, `TabGroupCards.Header.showsBox`, scenario tab-group-colors). A folder inside a folder
 with no color of its own draws the nearest color around it and follows it, and a color picked there is its own, as in
 Dia; a second click on a group's own color removes it, which Dia has no way to do. Every swatch, box and name is
 measured on a running Dia 1.59 in a dark and a light appearance and drawn in Display P3, as Dia draws it: a box is the
