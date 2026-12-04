@@ -2149,6 +2149,8 @@ final class SidebarStore {
         return items[folder.id] ?? folder
     }
 
+    /// Delete Folder archives the folder's tabs, and ⇧⌘T and ⌘Z then build it again in its place with them, as after a
+    /// group's ✕ (keepClosedGroup).
     func deleteFolder(_ id: UUID) {
         guard let f = items[id], f.isFolder else { return }
         // A live folder's tabs are the service's items, not the user's: they go with it.
@@ -2157,6 +2159,7 @@ final class SidebarStore {
             touch()
             return
         }
+        keepClosedGroup(id)
         archiveTabs(tabs(under: id).map(\.id), reason: .manual)
         // Nested folders left behind (now empty) go too.
         for c in children(of: id) where c.isFolder { deleteFolder(c.id) }
@@ -2668,7 +2671,8 @@ final class SidebarStore {
 
     /// `inPlace` is ⇧⌘T's: a tab closed right in Today goes back at its place there, as Arc 1.176.0's Restore Last
     /// Closed Tab puts it, and a pinned tab at its place in Pinned by the same rule (not measured in Arc). A tab in a
-    /// folder goes back at its place in the folder either way.
+    /// folder goes back at its place in the folder either way. ⇧⌘T and ⌘Z on a tab of a group that its ✕ or Delete Folder
+    /// closed build that group again in its place, with every tab of it still in the Archive (ReopenClosedGroup).
     @discardableResult
     func restoreArchived(_ id: UUID, select: Bool = true, inPlace: Bool = false) -> SidebarItem? {
         guard let idx = archive.firstIndex(where: { $0.id == id }) else { return nil }
@@ -2677,6 +2681,19 @@ final class SidebarStore {
         var it = entry.item
         let sid = entry.sourceSpaceID.flatMap { spaces[$0] != nil ? $0 : nil } ?? focusedSpaceID
         let space = spaces[sid]!
+        // Any restore of one of its tabs ends a closed group's record: the Library and the command bar bring the tab back
+        // alone, as before.
+        if let i = closedGroups.firstIndex(where: { $0.archived.contains(id) }) {
+            let closed = closedGroups.remove(at: i)
+            let inArchive = Set(archive.map(\.id)).union([id])
+            if inPlace, let back = ReopenClosedGroup.reopened(closed, today: space.todayContainerID, pinned: space.pinnedContainerID,
+                                                              item: { self.items[$0] }, inSpace: { self.isInSpace($0, sid) },
+                                                              inArchive: { inArchive.contains($0) }) {
+                putBack(back, open: closed.open, entry: entry, selecting: select)
+                if select { selectTab(id) } else { touch() }
+                return items[id]
+            }
+        }
         // Back into the folder it was closed from, if that's still in the space.
         let folder = entry.sourceFolderID.flatMap { items[$0]?.isFolder == true && spaceID(ofItem: $0) == sid ? $0 : nil }
         let parent = folder ?? (entry.wasPinned ? space.pinnedContainerID : space.todayContainerID)
@@ -2705,6 +2722,49 @@ final class SidebarStore {
         items[parent] = p
         if select { selectTab(it.id) } else { touch() }
         return it
+    }
+
+    /// The groups a header's ✕ or Delete Folder closed, newest first (ReopenClosedGroup.Record), for ⇧⌘T and ⌘Z to build
+    /// again with their tabs: the newest 50, as closedPinnedTabs keeps. In memory only, so the Archive's entries keep the
+    /// shape they are saved in; after a relaunch ⇧⌘T brings the tabs back one at a time, as before.
+    @ObservationIgnored private var closedGroups: [ReopenClosedGroup.Record] = []
+
+    /// A group's header ✕ (SpaceListView.closeTabGroup) or Delete Folder is about to archive the tabs of `id`: what ⇧⌘T
+    /// and ⌘Z need to build it again, read before the first tab goes. The ✕ closes the tabs one at a time, each page
+    /// asked first, so the group is still whole only now. A tab that never reaches the Archive (an empty one, an
+    /// incognito one) leaves the record unused.
+    func keepClosedGroup(_ id: UUID) {
+        guard let closed = ReopenClosedGroup.closing(id, item: { self.items[$0] }, isOpen: { folder in
+            self.prefs.isRecordedExpanded(folder, tabGroup: self.items[folder]?.isTabGroup == true)
+        }) else { return }
+        closedGroups.insert(closed, at: 0)
+        if closedGroups.count > 50 { closedGroups.removeLast(closedGroups.count - 50) }
+    }
+
+    /// Puts back what ReopenClosedGroup.reopened gives for a closed group: its folders and splits, open or closed as they
+    /// were (`open`), each tab from the Archive (`entry` is the one ⇧⌘T took out already), and the group in its place.
+    /// The tabs that come back unselected count from now for auto-archive, as restoreArchived's does (#1129); the one
+    /// `selecting` shows is stamped by noteShown.
+    private func putBack(_ back: ReopenClosedGroup.Reopened, open: Set<UUID>, entry: ArchivedItem, selecting: Bool) {
+        var archived = [entry.id: entry.item]
+        for e in archive where back.rows[e.id] != nil { archived[e.id] = e.item }
+        archive.removeAll { back.rows[$0.id] != nil }
+        for (id, parent) in back.rows {
+            guard var it = archived[id] else { continue }
+            if !(selecting && id == entry.id), var t = it.tab { t.timeLastActiveAt = clock.now; it.data = .tab(t) }
+            it.parentID = parent
+            it.children = []
+            it.isUnread = false
+            items[id] = it
+        }
+        for g in back.frames { items[g.id] = g }
+        if var p = items[back.parent] {
+            p.children.insert(contentsOf: back.top, at: min(back.index, p.children.count))
+            items[back.parent] = p
+        }
+        var after = prefs
+        for g in back.frames where g.isFolder { after.setExpanded(g.id, open.contains(g.id), tabGroup: g.isTabGroup) }
+        if after != prefs { prefs = after }
     }
 
     @discardableResult

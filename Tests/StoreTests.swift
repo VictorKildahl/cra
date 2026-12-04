@@ -149,6 +149,7 @@ enum StoreTests {
         reopenedUnselectedTabOutlastsTheNextArchivePass()
         reopenClosedTabWhereItWas()
         reopenClosedTabAfterTheListChanged()
+        reopenAndUndoBringBackAClosedGroup()
         duplicateFavoritesAndSplits()
         optionDragCopiesTab()
         windowsShareTheSidebar()
@@ -4918,6 +4919,124 @@ enum StoreTests {
         expect(list(opened.today) == [n, a2, b2, d2, e2], "a new tab goes to the top of Today while C is closed")
         expect(store.reopenLastClosed() == .archived(c2) && list(opened.today) == [n, a2, c2, b2, d2, e2],
                "⇧⌘T after a new tab opened at the top puts C back at its old index, N, A, C, B, D, E, as in Arc 1.176.0, not next to its old neighbours (N, A, B, C, D, E)")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// ⇧⌘T and ⌘Z after a group's header ✕ (Discussion #1104) or Delete Folder: one press brings the group back as it was,
+    /// in its place, with its tabs, open or closed as it was, as Dia does. The ✕ (SpaceListView.closeTabGroup) keeps the
+    /// record, then closes each tab as MainWindowController.closeTab does a Today tab's, the open one last: a ⌘-click group
+    /// goes at one link, a Tidy Tabs group with its last tab. Delete Folder on a pinned folder brings it back in Pinned,
+    /// its tabs pinned, and on a folder inside it, back in that folder. The tabs behind the one shown count from now for
+    /// auto-archive. The Library brings a tab back alone and ends the record.
+    @MainActor
+    private static func reopenAndUndoBringBackAClosedGroup() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        store.clearArchive()
+        let links = store.settings.groupCommandClickedLinks, cards = store.settings.folderCards
+        defer { store.settings.groupCommandClickedLinks = links; store.settings.folderCards = cards }
+        store.settings.groupCommandClickedLinks = true
+        let sid = store.createSpace(title: "Reopen closed groups", emoji: "🗂️", focus: true).id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Reopen closed groups") }
+        let today = space.todayContainerID, pinned = space.pinnedContainerID
+        func list(_ container: UUID) -> [UUID] { store.children(of: container).map(\.id) }
+        // AppDelegate.undoClosedTab: the last Tidy, then a removed favorite, then what ⇧⌘T reopens.
+        func commandZ() {
+            if store.undoTidy() || store.undoRemoveFavorite() { return }
+            store.reopenLastClosed()
+        }
+        // The header's ✕ (SpaceListView.closeTabGroup): the record first, then each tab, the open one last (closeTabs).
+        func pressClose(_ group: UUID) {
+            store.keepClosedGroup(group)
+            let open = store.selectedTabID
+            let ids = store.tabs(under: group).map(\.id)
+            for id in ids.filter({ $0 != open }) + ids.filter({ $0 == open }) { store.archiveTab(id, reason: .manual) }
+            clock.advance(by: 1)
+        }
+        func tab(_ name: String, parent: UUID, at index: Int) -> UUID {
+            store.createTab(url: "https://\(name).example/reopen-group", in: sid, select: false, parent: parent, index: index).id
+        }
+
+        // A ⌘-click group: Group 1, open, with source and its two links, between above and below.
+        let above = tab("above", parent: today, at: 0), source = tab("source", parent: today, at: 1)
+        let below = tab("below", parent: today, at: 2)
+        func click(from tab: UUID, _ name: String) -> UUID? {
+            guard let slot = store.linkGroupSlot(for: tab) else { return nil }
+            return store.createTab(url: "https://\(name).example/reopen-group", in: sid, select: false, parent: slot.parent,
+                                   index: slot.index, referrer: tab).id
+        }
+        guard let l1 = click(from: source, "l1"), let l2 = click(from: source, "l2"), let group = store.item(source)?.parentID,
+              let before = store.item(group), before.isLinkGroup, before.children == [source, l1, l2],
+              list(today) == [above, group, below], store.isExpanded(group) else {
+            return expect(false, "set up: Group 1, open, with source, l1 and l2, between above and below")
+        }
+        store.selectTab(l1)
+        func groupIsBack(_ label: String) {
+            expect(store.item(group) == before && list(today) == [above, group, below] && store.isExpanded(group),
+                   "\(label): Group 1 as it was, open, in its place between above and below")
+            expect(!store.archive.contains { before.children.contains($0.id) } && store.selectedTabID == l1,
+                   "\(label): its tabs out of the Archive, and l1, open when the ✕ was pressed, in front")
+        }
+
+        pressClose(group)
+        expect(store.item(group) == nil && list(today) == [above, below] && store.archive.count == 3,
+               "set up: the ✕ archives source, l1 and l2, and Group 1 goes with them")
+        expect(store.reopenLastClosed() == .archived(l1), "⇧⌘T takes l1, closed last")
+        groupIsBack("⇧⌘T")
+        expect([source, l2].allSatisfy { store.item($0)?.tab?.timeLastActiveAt == clock.now },
+               "source and l2, back behind l1, count from now for auto-archive")
+        pressClose(group)
+        commandZ()
+        groupIsBack("⌘Z")
+
+        pressClose(group)
+        store.restoreArchived(l2, select: false)
+        expect(store.item(group) == nil && list(today).first == l2, "the Library brings l2 back alone, at the top of Today")
+        expect(store.reopenLastClosed() == .archived(l1) && store.item(group) == nil && store.item(l1)?.parentID == today,
+               "and ends the record: the next ⇧⌘T brings l1 back alone, as before")
+
+        // Delete Folder on a pinned folder: Project, open, with p1, Docs closed with p2, and p3, between first and last.
+        let first = store.createTab(url: "https://first.example/reopen-group", in: sid, pinned: true, select: false).id
+        let project = store.createFolder(named: "Project", in: pinned).id
+        let last = store.createTab(url: "https://last.example/reopen-group", in: sid, pinned: true, select: false).id
+        let p1 = tab("p1", parent: project, at: 0)
+        let docs = store.createFolder(named: "Docs", in: project).id
+        let p2 = tab("p2", parent: docs, at: 0), p3 = tab("p3", parent: project, at: 2)
+        store.setFolderSymbol(.airplane, for: project)
+        store.setExpanded(project, true)
+        store.setExpanded(docs, false)
+        guard let projectBefore = store.item(project), let docsBefore = store.item(docs), projectBefore.children == [p1, docs, p3],
+              docsBefore.children == [p2], list(pinned) == [first, project, last] else {
+            return expect(false, "set up: Project in Pinned between first and last, holding p1, Docs with p2, and p3")
+        }
+        store.deleteFolder(project)
+        expect(store.item(project) == nil && store.item(docs) == nil && list(pinned) == [first, last],
+               "set up: Delete Folder takes Project and Docs away")
+        clock.advance(by: 1)
+        expect(store.reopenLastClosed() == .archived(p3), "⇧⌘T takes p3, archived last")
+        expect(store.item(project) == projectBefore && store.item(docs) == docsBefore && list(pinned) == [first, project, last],
+               "Project and Docs as they were, with Project's icon, in Project's place in Pinned")
+        expect(store.isExpanded(project) && !store.isExpanded(docs) && [p1, p2, p3].allSatisfy(store.isPinned),
+               "Project open and Docs closed, as they were, and their tabs pinned again")
+        store.deleteFolder(docs)
+        clock.advance(by: 1)
+        commandZ()
+        expect(store.item(docs) == docsBefore && store.item(project)?.children == [p1, docs, p3] && store.isPinned(p2),
+               "⌘Z after Delete Folder on Docs puts it back in Project, in its place, p2 pinned in it")
+
+        // A Tidy Tabs group closed on cards: the ✕ archives both tabs and the group goes; ⇧⌘T brings it back, closed.
+        guard let made = tidyGroup(in: store, space: "Reopen closed Tidy"), let tidyToday = store.space(made.sid)?.todayContainerID
+        else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        store.settings.folderCards = true
+        store.setExpanded(made.group, false)
+        guard let readingBefore = store.item(made.group) else { return expect(false, "set up: Reading") }
+        let tidyList = list(tidyToday)
+        pressClose(made.group)
+        expect(store.item(made.group) == nil && list(tidyToday) == tidyList.filter { $0 != made.group },
+               "set up: the ✕ takes Reading away with its tabs")
+        store.reopenLastClosed()
+        expect(store.item(made.group) == readingBefore && list(tidyToday) == tidyList && !store.isExpanded(made.group),
+               "a Tidy Tabs group comes back as one, with its tabs, in its place, closed on cards as it was")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
