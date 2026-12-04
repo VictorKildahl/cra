@@ -184,11 +184,12 @@ folder's or group's menu opens with Dia's 8 color swatches (neutral, green, blue
 color it draws ringed, and the color picked tints its card, its name, its chevron and the box a closed one gets under
 the pointer; tab titles and favicons keep their own (`GroupColor`, scenario tab-group-colors). A folder inside a folder
 with no color of its own draws the nearest color around it and follows it, and a color picked there is its own, as in
-Dia; a second click on a group's own color removes it, which Dia has no way to do. The swatches, a dark and a light one
-for each color, the boxes of blue, rose and orange and the names of rose and orange are measured on screenshots of Dia;
-the other boxes and names are derived from them, and Dia's look of a swatch under the pointer is not built, until each
-is measured on a running Dia. Off, folders stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always
-open, with no preview and in no color; a color saved stays for when cards are back.
+Dia; a second click on a group's own color removes it, which Dia has no way to do. Every swatch, box and name is
+measured on a running Dia 1.59 in a dark and a light appearance and drawn in Display P3, as Dia draws it: a box is the
+color's own tone laid over the space at its own share, about 15 % on a dark space and 12 to 19 % on a light one
+(`GroupColor.look`). Dia's look of a swatch under the pointer is not built. Off, folders stay Arc's flat rows and a
+Tidy Tabs group Arc's name over its tabs, always open, with no preview and in no color; a color saved stays for when
+cards are back.
 
 Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026; sliders 30 Nov): Settings ▸ Tabs ▸ "Tab height", 28 to
 Arc's 40 pt in whole points, sets tab, folder and pinned rows on a 1 pt step with a corner a quarter of the row (Arc's

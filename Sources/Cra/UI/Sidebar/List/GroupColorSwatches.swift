@@ -2,7 +2,13 @@ import AppKit
 
 extension GroupColor {
     /// The tone of a group's name and chevron over a dark or a light space; nil for neutral, which keeps the row's own.
-    func titleColor(dark: Bool) -> NSColor? { tones(dark: dark).map { NSColor($0.title) } }
+    func titleColor(dark: Bool) -> NSColor? { tones(dark: dark).title.map { NSColor(displayP3: $0) } }
+
+    /// The box's fill over a dark or a light space: an open group's card, and the box a closed one gets.
+    func boxFill(dark: Bool) -> NSColor {
+        let t = tones(dark: dark)
+        return NSColor(displayP3: t.box, alpha: t.boxAlpha)
+    }
 }
 
 /// Dia's row of 8 color swatches at the top of a group's menu, on Open folders on cards (GroupColor): each 18 pt
@@ -87,7 +93,7 @@ final class GroupColorSwatches: NSView {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            dot.backgroundColor = NSColor(color.swatch(dark: dark)).cgColor
+            dot.backgroundColor = NSColor(displayP3: color.swatch(dark: dark)).cgColor
             effectiveAppearance.performAsCurrentDrawingAppearance {
                 self.dot.borderColor = NSColor.labelColor.withAlphaComponent(0.15).cgColor
                 self.ring.borderColor = NSColor.controlAccentColor.cgColor

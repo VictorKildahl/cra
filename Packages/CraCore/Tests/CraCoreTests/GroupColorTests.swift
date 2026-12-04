@@ -11,18 +11,19 @@ struct GroupColorTests {
 
     func luminance(_ c: RGB) -> Double { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
 
-    /// Dia's 8, in the order of its swatches and saved under these names. Neutral draws the card and the header as they
-    /// are; every other color has its tones over a dark and a light space, with a name lighter on a dark space than on
-    /// a light one, and a swatch of its own in a dark and in a light menu.
+    /// Dia's 8, in the order of its swatches and saved under these names. Every color has a box over a dark and a light
+    /// space and a swatch of its own in a dark and in a light menu. Neutral's name and chevron are the row's own; every
+    /// other color has a name, lighter on a dark space than on a light one.
     @Test func diasEightColors() {
         #expect(GroupColor.allCases.map(\.rawValue) == ["neutral", "green", "blue", "purple", "amber", "rose", "red", "orange"])
-        #expect(GroupColor.neutral.tones(dark: true) == nil && GroupColor.neutral.tones(dark: false) == nil)
-        for color in GroupColor.allCases where color != .neutral {
+        #expect(GroupColor.neutral.tones(dark: true).title == nil && GroupColor.neutral.tones(dark: false).title == nil)
+        for color in GroupColor.allCases {
             let dark = color.tones(dark: true), light = color.tones(dark: false)
-            #expect(dark != nil && light != nil, "\(color)")
-            if let dark, let light {
-                #expect(luminance(dark.title) > luminance(light.title), "\(color)")
-                #expect(dark.boxAlpha > 0 && dark.boxAlpha < 1 && light.boxAlpha > 0 && light.boxAlpha < 1, "\(color)")
+            #expect(dark.boxAlpha > 0 && dark.boxAlpha < 1 && light.boxAlpha > 0 && light.boxAlpha < 1, "\(color)")
+            if color != .neutral, let darkTitle = dark.title, let lightTitle = light.title {
+                #expect(luminance(darkTitle) > luminance(lightTitle), "\(color)")
+            } else {
+                #expect(color == .neutral, "\(color) has a name in both")
             }
         }
         for dark in [true, false] {
@@ -33,34 +34,55 @@ struct GroupColorTests {
     func bytes(_ c: RGB) -> [Int] { [c.r, c.g, c.b].map { Int(($0 * 255).rounded()) } }
     func hex(_ h: Int) -> [Int] { [(h >> 16) & 0xFF, (h >> 8) & 0xFF, h & 0xFF] }
 
-    /// Dia 1.59's swatches, measured on screenshots of a group's menu at 2x in a dark and a light appearance and
-    /// converted from Display P3 to sRGB. Each is Dia's own `--dia-color-*` value, a dark and a light one for each color.
+    /// Dia 1.59's swatches in Display P3, as measured on its group menu at 2x in a dark and a light appearance. Each
+    /// colored one is Dia's own `--dia-color-*` value, a dark and a light one for each color; neutral's is translucent,
+    /// and this is its value over a neutral space.
     @Test func diasSwatchesInADarkAndALightMenu() {
         #expect(GroupColor.allCases.map { bytes($0.swatch(dark: true)) }
-                == [0x262E32, 0x008E59, 0x0081C2, 0x635DAA, 0xD58000, 0xCC4D6A, 0xDD3D51, 0xD94608].map(hex))
+                == [0x1B1B1C, 0x008B5D, 0x007FBD, 0x625DA5, 0xC98400, 0xBD556B, 0xCC4A55, 0xC95125].map(hex))
         #expect(GroupColor.allCases.map { bytes($0.swatch(dark: false)) }
-                == [0xE2EFF2, 0x00B786, 0x008AC9, 0x605BA3, 0xEDA900, 0xE1758A, 0xD04E59, 0xE86B3D].map(hex))
+                == [0xEDECEE, 0x3EB489, 0x3A88C4, 0x5F5B9E, 0xE3AC38, 0xD37B8B, 0xC1575C, 0xD87249].map(hex))
     }
 
-    /// Rose and orange as Dia draws them, measured on its screenshots at 2x and converted to sRGB: the box laid over the
-    /// space it was measured on comes within 6/255 of the box Dia drew, and the name is Dia's. Rose's box is #494750
-    /// over #2C3F4B dark and #DBD7E1 over #D1DFEA light, its name #D7758C and #C66779. Orange's box is #4C4130 over
-    /// #1E323E dark and #BAC9CE over #ABD8EC light, a group inside a group over that group's box, its name #E1704C and
-    /// #CB5D35.
-    @Test func roseAndOrangeAsDiaDrawsThem() {
-        func box(_ color: GroupColor, dark: Bool, over space: Int) -> [Int] {
-            guard let t = color.tones(dark: dark) else { return [] }
-            return zip(bytes(t.box), hex(space)).map { Int((Double($1) + t.boxAlpha * Double($0 - $1)).rounded()) }
+    /// What a running Dia 1.59 drew on 2026-12-04, in Display P3 numbers (0-255): a group at the top level of a space
+    /// with no tint, its box over the bare space beside it, and its name. Each box is the mean of a 220 x 56 px area at
+    /// 2x, the space the mean of the 8 rows right above the group. The fits behind GroupColor.look come from groups
+    /// inside a group, over 8 other boxes, so these are a check the values were not fitted to. Neutral is not here: its
+    /// box stays #971's card (neutralKeepsTheCardOf971).
+    static let measured: [(color: GroupColor, dark: Bool, space: Double, box: [Double], title: Int?)] = [
+        (.green, true, 22.19, [19.12, 57.13, 43.12], 0x5BA381),
+        (.blue, true, 22.19, [19.12, 48.13, 57.12], 0x599ACA),
+        (.purple, true, 22.19, [48.12, 28.13, 57.12], 0x8581B7),
+        (.amber, true, 22.19, [57.12, 49.12, 19.12], 0xD39E52),
+        (.rose, true, 22.19, [50.12, 36.12, 36.12], 0xC97A8B),
+        (.red, true, 22.19, [57.12, 19.12, 20.31], 0xD36F7A),
+        (.orange, true, 22.19, [64.12, 42.82, 18.12], 0xD27654),
+        (.green, false, 244.73, [221.07, 245.71, 236.73], 0x439F79),
+        (.blue, false, 244.73, [215.71, 238.71, 245.73], 0x3277AC),
+        (.purple, false, 244.73, [241.71, 231.71, 245.73], 0x53508B),
+        (.amber, false, 244.73, [245.71, 239.60, 215.73], 0xC79732),
+        (.rose, false, 244.73, [246.60, 234.07, 234.62], 0xBA6C7A),
+        (.red, false, 244.73, [245.71, 221.71, 222.73], 0xAA4D51),
+        (.orange, false, 244.73, [245.71, 226.74, 215.73], 0xBE6440),
+    ]
+
+    /// Each colored box, laid over the space at its share as Dia blends it, comes within 1.5 units of 255 of the box
+    /// Dia drew, in a dark and a light appearance; and each name is Dia's.
+    @Test func diasBoxesAndNamesAsMeasuredOnARunningDia() {
+        for m in Self.measured {
+            let t = m.color.tones(dark: m.dark)
+            let box = [t.box.r, t.box.g, t.box.b].map { m.space + t.boxAlpha * ($0 * 255 - m.space) }
+            #expect(zip(box, m.box).allSatisfy { abs($0 - $1) <= 1.5 }, "\(m.color) dark \(m.dark): \(box) for \(m.box)")
+            #expect(t.title.map(bytes) == m.title.map(hex), "\(m.color) dark \(m.dark)")
         }
-        func near(_ a: [Int], _ b: Int) -> Bool { a.count == 3 && zip(a, hex(b)).allSatisfy { abs($0 - $1) <= 6 } }
-        #expect(near(box(.rose, dark: true, over: 0x2C3F4B), 0x494750))
-        #expect(near(box(.rose, dark: false, over: 0xD1DFEA), 0xDBD7E1))
-        #expect(near(box(.orange, dark: true, over: 0x1E323E), 0x4C4130))
-        #expect(near(box(.orange, dark: false, over: 0xABD8EC), 0xBAC9CE))
-        #expect(GroupColor.rose.tones(dark: true).map { bytes($0.title) } == hex(0xD7758C))
-        #expect(GroupColor.rose.tones(dark: false).map { bytes($0.title) } == hex(0xC66779))
-        #expect(GroupColor.orange.tones(dark: true).map { bytes($0.title) } == hex(0xE1704C))
-        #expect(GroupColor.orange.tones(dark: false).map { bytes($0.title) } == hex(0xCB5D35))
+    }
+
+    /// A neutral group's card and box stay the card of #971 that every user of Open folders on cards sees: white 12 % on
+    /// a dark space and black 7 % on a light one, with the row's own name. Dia 1.59 draws white 10 % and black 5 % there.
+    @Test func neutralKeepsTheCardOf971() {
+        let dark = GroupColor.neutral.tones(dark: true), light = GroupColor.neutral.tones(dark: false)
+        #expect(dark.box == .white && dark.boxAlpha == 0.12 && dark.title == nil)
+        #expect(light.box == .black && light.boxAlpha == 0.07 && light.title == nil)
     }
 
     /// A group without a color of its own draws the color of the nearest group around it that has one, at any depth,

@@ -914,18 +914,12 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Dia 1.58.1's own colours for an open tab group (BoostBrowser_TabUI's asset catalog, measured on a running Dia
     /// on 30 Nov 2026): TabGroupNeutralBackgroundEmphasized, white 12 % over a dark space and black 7 % over a light
     /// one, edged with TabGroupSidebarStroke, white or black 10 %, 1 pt. No shadow: Dia's card lies flat. A group's
-    /// color fills it with its own tone instead (GroupColor).
+    /// color fills it with its own tone instead. The fill is the color's box (GroupColor), neutral's too.
     static func paintCard(_ layer: CALayer, dark: Bool, color: GroupColor) {
-        layer.backgroundColor = cardFill(dark: dark, color: color).cgColor
+        layer.backgroundColor = color.boxFill(dark: dark).cgColor
         layer.borderColor = (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.1).cgColor
         layer.borderWidth = 1
         layer.shadowOpacity = 0
-    }
-
-    /// A card's fill: neutral's white or black, or a group color's tone over the space.
-    static func cardFill(dark: Bool, color: GroupColor) -> NSColor {
-        if let tones = color.tones(dark: dark) { return NSColor(tones.box, alpha: tones.boxAlpha) }
-        return dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)
     }
 
     /// cra://debug?folderCards=: each card as "<folder title> L<level> x,y wxh", top to bottom, with the rows' insets.
@@ -999,9 +993,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         else { return nil }
         let colors = list.colors, dark = colors.isDark
         func named(_ drawn: NSColor?, _ tone: (GroupColor) -> NSColor) -> String {
-            guard let d = drawn?.usingColorSpace(.sRGB) else { return "none" }
+            // In Display P3, where the colors are held and drawn: several lie outside sRGB.
+            guard let d = drawn?.usingColorSpace(.displayP3) else { return "none" }
             func same(_ c: NSColor) -> Bool {
-                guard let c = c.usingColorSpace(.sRGB) else { return false }
+                guard let c = c.usingColorSpace(.displayP3) else { return false }
                 return [d.redComponent - c.redComponent, d.greenComponent - c.greenComponent, d.blueComponent - c.blueComponent,
                         d.alphaComponent - c.alphaComponent].allSatisfy { abs($0) < 0.5 / 255 }
             }
@@ -1010,10 +1005,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         let headers = list.rows.compactMap { r -> String? in
             let view = list.views[r.key]
             guard let t = (view as? FolderRowView)?.debugTones ?? (view as? GroupHeaderRowView)?.debugTones else { return nil }
-            let card = named(list.cardLayers[r.key]?.backgroundColor.flatMap(NSColor.init(cgColor:))) { cardFill(dark: dark, color: $0) }
+            let card = named(list.cardLayers[r.key]?.backgroundColor.flatMap(NSColor.init(cgColor:))) { $0.boxFill(dark: dark) }
             let name = named(t.name) { $0.titleColor(dark: dark) ?? colors.textPrimary }
             let chevron = named(t.chevron) { $0.titleColor(dark: dark) ?? colors.textTertiary }
-            let box = t.box.map { fill in " box=" + named(fill) { cardFill(dark: dark, color: $0) } } ?? ""
+            let box = t.box.map { fill in " box=" + named(fill) { $0.boxFill(dark: dark) } } ?? ""
             return "\(t.title) card=\(card) name=\(name) chevron=\(chevron)\(box)"
         }
         let tab = list.rows.compactMap { r -> String? in
