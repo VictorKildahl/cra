@@ -22,7 +22,7 @@ struct SpaceStyleEditor: View {
     let blursBehind: Bool
     /// Told whether the card is light, as it opens and as the sun and moon change it, for the blur under it.
     var onLightCard: (Bool) -> Void = { _ in }
-    /// The sun, the moon or Auto pressed ("light", "dark", "auto"): View ▸ Appearance follows while it is set (#1144).
+    /// The sun, the moon or Auto pressed ("light", "dark", "auto"): View ▸ Appearance follows, as in Arc (#1144).
     var onAppearance: (String) -> Void = { _ in }
 
     init(theme: SpaceTheme, blursBehind: Bool = false, onLightCard: @escaping (Bool) -> Void = { _ in },
