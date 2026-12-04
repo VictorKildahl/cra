@@ -1,0 +1,11 @@
+# A copy with a data folder of its own (CRA_DATA_DIR, as every scenario) shares the installed Cra's saved settings but
+# not its MCP listener. When its listener failed (a socket path over macOS's 104 bytes), it saved Allow local agents to
+# control Cra off, and the installed Cra, still listening, came back with agents off at its next launch, usually an
+# update (4 Dec 2026). Here the copy starts without -mcpEnabled, and a plain file where its socket goes makes its
+# listener fail. The switch's own call turns it on: it can't start, the copy's switch is off for this run, and the saved
+# setting stays as it was. On a build without the fix the call is refused without -mcpEnabled (and when allowed, it
+# saved the setting off).
+seed mcp.sock not a socket
+cra://debug?mcpEnabled=on
+expect-log mcp: could not start
+expect-log mcp enabled on: switch=0 run=0 saved setting kept

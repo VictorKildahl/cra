@@ -63,4 +63,16 @@ struct LocalAgentsSwitchTests {
         #expect(!launch.saved && !launch.relinks)
         #expect(!LocalAgentsSwitch.after(asked: false, listening: true, wasSaved: true).saved)
     }
+
+    /// A copy with a data folder of its own (CRA_DATA_DIR: a scenario, another session's build) shares the installed
+    /// Cra's saved settings but not its listener. Its listener failed (a socket path over macOS's 104 bytes), it saved the
+    /// setting off, and the installed Cra, still listening, came back with agents off at its next launch, usually an
+    /// update (4 Dec 2026). Such a copy, like one started with -mcpEnabled, keeps the switch to that run.
+    @Test func aCopyWithADataFolderOfItsOwnKeepsTheSwitchToThatRun() {
+        #expect(LocalAgentsSwitch.keepsToThisRun(commandLine: false, dataFolder: "/tmp/cra-scenario.x"))
+        #expect(LocalAgentsSwitch.keepsToThisRun(commandLine: true, dataFolder: nil))
+        #expect(LocalAgentsSwitch.keepsToThisRun(commandLine: true, dataFolder: "/tmp/cra-scenario.x"))
+        // The installed Cra saves it.
+        #expect(!LocalAgentsSwitch.keepsToThisRun(commandLine: false, dataFolder: nil))
+    }
 }

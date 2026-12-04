@@ -127,20 +127,27 @@ final class MCPServer {
         // The setting is saved on only while the listener runs, so a listener that fails leaves the switch, the setting and
         // Claude Code's native messaging host all off, at launch too (LocalAgentsSwitch).
         let setting = LocalAgentsSwitch.after(asked: value, listening: enabled, wasSaved: wasSaved)
-        // Command-line overrides are process-local (also used by isolated scenarios): the switch changes the override for
-        // this run only, never the saved setting, which a test copy shares with the installed Cra.
-        var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
-        if arguments["mcpEnabled"] == nil {
-            UserDefaults.standard.set(setting.saved, forKey: "mcpEnabled")
-        } else {
+        // A copy started with -mcpEnabled or CRA_DATA_DIR changes the value for this run only, never the saved setting,
+        // which it shares with the installed Cra (LocalAgentsSwitch.keepsToThisRun).
+        if Self.keepsSettingToThisRun {
+            var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
             arguments["mcpEnabled"] = setting.saved
             UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        } else {
+            UserDefaults.standard.set(setting.saved, forKey: "mcpEnabled")
         }
         // Claude Code's native messaging host is linked only while this is on (KnownNativeHosts.claudeCode), and off its
         // open connection ends too.
         if setting.relinks {
             NativeMessagingHosts.relink(into: AppPaths.chromiumCache, clock: app?.composition.clock ?? LiveScheduler.shared)
         }
+    }
+
+    /// This copy keeps Allow local agents to control Cra to its own run (LocalAgentsSwitch.keepsToThisRun).
+    static var keepsSettingToThisRun: Bool {
+        LocalAgentsSwitch.keepsToThisRun(
+            commandLine: UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["mcpEnabled"] != nil,
+            dataFolder: ProcessInfo.processInfo.environment["CRA_DATA_DIR"])
     }
 
     private func listen() {
@@ -158,6 +165,7 @@ final class MCPServer {
             source.resume()
         } catch {
             status = "Could not start: \(error.localizedDescription)"
+            CraLog.note("mcp: could not start: \(error.localizedDescription)")
         }
     }
 

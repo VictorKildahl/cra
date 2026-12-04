@@ -2304,19 +2304,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // mcpAnswer=allow|deny: answers MCP's open "Let … use Cra?" prompt (test copies).
             if let answer = dict["mcpAnswer"] { MCPServer.shared.answerPrompt(allow: answer == "allow"); return }
             // mcpEnabled=on|off: Settings ▸ Agents ▸ Allow local agents to control Cra, through the switch's own call. Only
-            // in a copy started with -mcpEnabled, so the change stays in that run and the installed Cra's setting is kept.
+            // in a copy that keeps it to its own run (-mcpEnabled or CRA_DATA_DIR), so the installed Cra's setting is kept;
+            // cra.log says whether the saved setting changed all the same.
             if let on = dict["mcpEnabled"] {
-                guard UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["mcpEnabled"] != nil else {
-                    CraLog.note("mcp enabled: start the copy with -mcpEnabled"); return
+                guard MCPServer.keepsSettingToThisRun else {
+                    CraLog.note("mcp enabled: start the copy with -mcpEnabled or CRA_DATA_DIR"); return
                 }
-                MCPServer.shared.setEnabled(on == "on"); return
+                let savedSetting = { UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?["mcpEnabled"] as? Bool }
+                let before = savedSetting()
+                MCPServer.shared.setEnabled(on == "on")
+                CraLog.note("mcp enabled \(on): switch=\(MCPServer.shared.enabled ? 1 : 0) "
+                    + "run=\(UserDefaults.standard.bool(forKey: "mcpEnabled") ? 1 : 0) saved setting \(savedSetting() == before ? "kept" : "changed")")
+                return
             }
             // mcpConnectAgent=<id>: a click on that agent's tile in Settings ▸ Agents (MCPAgentInstaller.connect), in a
-            // copy started with -mcpEnabled (the switch it turns on stays in that run) and a throwaway home (`home`), so
+            // copy that keeps the switch to its own run (-mcpEnabled or CRA_DATA_DIR) and a throwaway home (`home`), so
             // the real agents' settings are never touched. cra.log says what the click left.
             if let id = dict["mcpConnectAgent"] {
-                guard UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["mcpEnabled"] != nil else {
-                    CraLog.note("mcp connect agent: start the copy with -mcpEnabled"); return
+                guard MCPServer.keepsSettingToThisRun else {
+                    CraLog.note("mcp connect agent: start the copy with -mcpEnabled or CRA_DATA_DIR"); return
                 }
                 guard let agent = MCPAgentSetup.agents.first(where: { $0.id == id }) else {
                     CraLog.note("mcp connect agent \(id): no such agent"); return

@@ -19,4 +19,13 @@ public struct LocalAgentsSwitch: Sendable {
         let saved = asked && listening
         return LocalAgentsSwitch(saved: saved, relinks: saved != wasSaved)
     }
+
+    /// Whether the value stays in this run instead of being saved. The installed Cra saves it. A copy started with
+    /// -mcpEnabled, or with a data folder of its own (CRA_DATA_DIR: a scenario, a test copy, another session's build),
+    /// shares the installed Cra's saved settings (dk.kildahl.cra) but not its listener: its listener failing (a socket
+    /// path over macOS's 104 bytes) saved the installed Cra's setting off, and the installed Cra, still listening, came
+    /// back with agents off at its next launch, which was usually an update.
+    public static func keepsToThisRun(commandLine: Bool, dataFolder: String?) -> Bool {
+        commandLine || dataFolder != nil
+    }
 }
