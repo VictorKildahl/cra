@@ -4,7 +4,9 @@ import Foundation
 ///
 /// Arc 1.176.0 (Toni's captures, 1 Dec 2026, and his side-by-side recording of 30 Nov): the header of a space with
 /// something pinned folds and unfolds the pinned part on a click anywhere but the •••, the name included, and a
-/// double-click there is two such clicks, never a rename, as Arc 1.171's did (#39). The pointer on it fills the row,
+/// double-click there is two such clicks, as Arc 1.171's was (#39). Cra keeps its own double-click on that name: the
+/// second click puts back what the first folded and renames (asked on X, 27 Nov 2026; Victor kept it, 4 Dec, over
+/// Arc 1.176's). The pointer on it fills the row,
 /// puts the chevron (pointing down, right while folded) in the icon's place and shows the •••. A space with nothing
 /// pinned has nothing to fold: one click on its name selects the name in place with Done at the end, and the pointer
 /// brings the ••• alone, with no fill and no chevron. A space without an icon has its name at the row's edge, and
@@ -41,10 +43,20 @@ public struct SpaceHeaderLook: Equatable, Sendable {
     public enum Click: Equatable, Sendable {
         /// Fold or unfold the pinned part.
         case toggle
-        /// Turn the name into a field, the name selected.
-        case rename
+        /// Turn the name into a field, the name selected; `undoToggle` when the click before it, the first of a
+        /// double-click, folded or unfolded the pinned part.
+        case rename(undoToggle: Bool)
     }
 
-    /// What each click on the row but the ••• does, a double-click's second click too.
-    public var click: Click { hasPinned ? .toggle : .rename }
+    /// What a click on the row but the ••• does. With nothing pinned, one click renames (the second of a double-click
+    /// lands in the field). With something pinned a click folds or unfolds, and a double-click on the name renames
+    /// as a folder's does (ToggleRowClick): `clickCount` is AppKit's, `onName` the click is past the icon's box, and
+    /// `firstClickToggled` this header's previous click folded or unfolded within the double-click interval.
+    public func click(clickCount: Int, onName: Bool, firstClickToggled: Bool) -> Click {
+        guard hasPinned else { return .rename(undoToggle: false) }
+        switch ToggleRowClick.action(clickCount: clickCount, onName: onName, firstClickToggled: firstClickToggled) {
+        case .toggle: return .toggle
+        case .rename(let undo): return .rename(undoToggle: undo)
+        }
+    }
 }

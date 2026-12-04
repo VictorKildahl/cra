@@ -1211,8 +1211,8 @@ Duplicate pressed over AX, StorableSidebar.json read after each.
   The header keeps its hover look while the menu is open. Cra leaves out Share Space… (Arc's servers).
 - [O] Rename Space…: the name turns into a selected text field and the ••• into a grey "Done" (10 pt semibold,
   `Sidebar space header done button`, 32×26). Cra addition (X request, 27 Nov): a double-click on the name
-  (past the icon box) opened the same field, until Arc 1.176.0 showed that a double-click there only folds and
-  unfolds, and that one click opens it on a space with nothing pinned (Space header row, below). Export … into
+  (past the icon box) opens the same field, kept (Victor, 4 Dec) though Arc 1.176.0's double-click there only
+  folds and unfolds; one click opens it on a space with nothing pinned (Space header row, below). Export … into
   Folder deletes the space afterwards (`completeDeleteSpace`, "Space turned into folder"). Delete alert: "Delete
   your <name> Space?" / "This will archive all the tabs and folders inside it."
 - [O] Arc 1.176.0, 2x captures, 30 Nov 2026: a right-click under the sidebar's rows (the TEST space, header
@@ -1452,8 +1452,10 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
     right, the picker under it.
   - Not measured: a folded space without an icon with the pointer away, a click on the icon of a space with
     nothing pinned, and Rename Space… on a space with something pinned.
-- Cra (SpaceHeaderLook; scenario space-name-click-rename): as Arc 1.176.0. A click on the name of a space with
-  something pinned folds or unfolds as before, and a double-click there no longer renames; one click anywhere on
+- Cra (SpaceHeaderLook; scenarios space-name-click-rename, space-name-double-click-rename): as Arc 1.176.0 but
+  the double-click. A click on the name of a space with something pinned folds or unfolds as before, and a
+  double-click there still renames, putting back what its first click folded (Cra's own, kept by Victor 4 Dec,
+  2026); a double-click on the icon's box is two folds. One click anywhere on
   the header of a space with nothing pinned renames it. Folded, the 4 Nov deviation holds. The name starts at
   BlankHeader.titleX while the icon's box holds neither an icon nor the chevron. Not built: the dashed box while
   Change Space Icon… is open on a space without an icon (the popover points where the box would be).
@@ -2864,8 +2866,8 @@ GitHub issue #4: opening in window B a tab that window A shows left A with no ta
   test bundle with two windows on the same tab: page and blur swap each time the other window becomes main.
 
 ### Folder icon picker (7 Nov 2026, user-supplied Arc captures)
-- Cra addition (X request, 27 Nov): a double-click on a folder's name renames it, as the space header's did until
-  Arc 1.176.0 (ToggleRowClick): the second click puts the folder back open or closed. Clicks on the glyph only
+- Cra addition (X request, 27 Nov): a double-click on a folder's name renames it, as the space header's does
+  (ToggleRowClick): the second click puts the folder back open or closed. Clicks on the glyph only
   toggle.
 - [O] A regular folder's context menu has Change Icon… before Rename…. Its popover points to the
   folder glyph and shows the title Icon, a trash button, and 24 glyphs in three rows of eight.

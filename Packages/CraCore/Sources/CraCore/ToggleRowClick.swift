@@ -2,8 +2,8 @@ import Foundation
 
 /// What a click does on a folder's row (Arc: a click opens or closes it). Cra adds a double-click on
 /// the name to rename it, as a double-click renames a tab (asked on X, 27 Nov 2026); the menus' Rename
-/// stays. The space header was such a row too, until Arc 1.176.0 showed that a double-click there only
-/// folds and unfolds, and that one click renames a space with nothing pinned (SpaceHeaderLook).
+/// stays. A space's header with something pinned is such a row too, though Arc 1.176.0's double-click there
+/// only folds and unfolds; with nothing pinned one click renames it (SpaceHeaderLook).
 ///
 /// The first click of a double-click has already toggled, and waiting out the double-click interval
 /// made every click feel slow (a 0.2 s wait was tried and dropped, 27 Nov), so the second click puts

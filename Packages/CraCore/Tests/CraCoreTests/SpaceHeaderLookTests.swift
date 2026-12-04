@@ -9,19 +9,30 @@ struct SpaceHeaderLookTests {
     @Test func withNothingPinnedOneClickRenames() {
         for hasIcon in [true, false] {
             let look = SpaceHeaderLook(hasIcon: hasIcon, hasPinned: false, collapsed: false, lit: true)
-            #expect(look.click == .rename, "icon \(hasIcon)")
+            #expect(look.click(clickCount: 1, onName: true, firstClickToggled: false) == .rename(undoToggle: false),
+                    "icon \(hasIcon)")
         }
     }
 
-    /// With something pinned, every click folds or unfolds it, on the name too, and a double-click is two of them:
-    /// the header never renames on a click.
-    @Test func withPinnedItemsEveryClickFolds() {
+    /// With something pinned, a click folds or unfolds it, on the name too, and never renames: the first click of a
+    /// double-click folds, as Arc 1.176.0's does.
+    @Test func withPinnedItemsAClickFolds() {
         for hasIcon in [true, false] {
             for collapsed in [true, false] {
                 let look = SpaceHeaderLook(hasIcon: hasIcon, hasPinned: true, collapsed: collapsed, lit: true)
-                #expect(look.click == .toggle, "icon \(hasIcon), folded \(collapsed)")
+                #expect(look.click(clickCount: 1, onName: true, firstClickToggled: false) == .toggle,
+                        "icon \(hasIcon), folded \(collapsed)")
             }
         }
+    }
+
+    /// With something pinned, a double-click on the name still renames, and its second click puts back what the
+    /// first folded (asked on X, 27 Nov 2026; kept by Victor over Arc 1.176.0's two folds, 4 Dec). On the icon's box
+    /// it is the chevron's: two folds.
+    @Test func withPinnedItemsADoubleClickOnTheNameRenames() {
+        let look = SpaceHeaderLook(hasIcon: true, hasPinned: true, collapsed: false, lit: true)
+        #expect(look.click(clickCount: 2, onName: true, firstClickToggled: true) == .rename(undoToggle: true))
+        #expect(look.click(clickCount: 2, onName: false, firstClickToggled: true) == .toggle)
     }
 
     /// Under the pointer, a space with something pinned fills the row and puts the chevron in the icon's place; a

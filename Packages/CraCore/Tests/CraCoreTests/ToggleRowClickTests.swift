@@ -1,8 +1,8 @@
 import CraCore
 import Testing
 
-/// A double-click on a folder's name renames it (X request, 27 Nov 2026); a click still opens or closes
-/// it at once, as in Arc.
+/// A double-click on a space's or a folder's name renames it (X request, 27 Nov 2026); a click still
+/// opens or closes it at once, as in Arc.
 struct ToggleRowClickTests {
     /// One click anywhere on the row toggles at once, with no wait for a second click.
     @Test func aClickToggles() {
