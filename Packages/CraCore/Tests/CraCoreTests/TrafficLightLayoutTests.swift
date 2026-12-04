@@ -70,6 +70,17 @@ struct FloatingPanelFullScreenRoleTests {
         #expect(TrafficLightLayout.floatingPanelRole(windowFullScreen: true) == .auxiliary)
     }
 
+    /// The report (0.1.63, macOS 27): Cra reopened in full screen, the pointer touched the left edge and the hidden
+    /// sidebar came out, and the screen slid to the desktop: an empty desktop with Cra still in the menu bar, and the
+    /// sidebar blurring the desktop instead of the page. A full-screen-capable panel can't share a full-screen window's
+    /// Space, so macOS took the screen to the panel. Over a full-screen window it rides along, on that window's Space.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1177"))
+    func theSidebarOutOverAFullScreenWindowStaysOnItsSpace() {
+        let role = TrafficLightLayout.floatingPanelRole(windowFullScreen: true)
+        #expect(role == .auxiliary)
+        #expect(role != .primary)
+    }
+
     /// In a window it stays full-screen capable, which gives its green button the arrows (#1107).
     @Test func inAWindowItKeepsTheFullScreenArrows() {
         #expect(TrafficLightLayout.floatingPanelRole(windowFullScreen: false) == .primary)

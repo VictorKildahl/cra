@@ -2520,6 +2520,7 @@
 #1175  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::overAFullScreenWindowThePanelRidesAlong  389abef5da79
 #1175  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::theyGoAsFullScreenStartsToEnd  7bc4caeed491
 #1175  Tests/Scenarios/fullscreen-exit-floating-lights.scenario  5b1a0902b5c3
+#1177  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::theSidebarOutOverAFullScreenWindowStaysOnItsSpace  ca1f4dd3295e
 #1178  Packages/CraCore/Tests/CraCoreTests/LittleChromeTonesTests.swift::theStripTakesTheAppearanceItOpenedIn  4bd1b87f1264
 #1178  Tests/Scenarios/little-window-strip-appearance.scenario  2169e1539d82
 #1180  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theImageKeepsThePixelBudget  8c472eed135a
