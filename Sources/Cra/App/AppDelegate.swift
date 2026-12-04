@@ -842,6 +842,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         main.showToast("Open a Page First")
     }
 
+    /// Scenarios only (#470): clicks `selector` in the page of an installed app's window, found by its Chrome target.
+    static func clickInApp(selector: String) {
+        func send(_ method: String, _ params: [String: Any], session: String? = nil, done: @escaping ([String: Any]?) -> Void) {
+            let json = String(data: (try? JSONSerialization.data(withJSONObject: params)) ?? Data("{}".utf8), encoding: .utf8) ?? "{}"
+            CraCEFRuntime.sendBrowserDevToolsMethod(method, params: json, sessionID: session) { result, error in
+                MainActor.assumeIsolated {
+                    if let error { CraLog.note("app click: \(method) → \(error)") }
+                    done(result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] })
+                }
+            }
+        }
+        send("Target.getTargets", [:]) { result in
+            let targets = (result?["targetInfos"] as? [[String: Any]]) ?? []
+            let open = Set(InstalledApps.shared.apps.map { $0.app.scope })
+            guard let target = targets.first(where: { t in
+                (t["type"] as? String) == "page" && open.contains(where: { ((t["url"] as? String) ?? "").hasPrefix($0) })
+                    && ((t["url"] as? String) ?? "") != ""
+            }), let id = target["targetId"] as? String else { CraLog.note("app click: no app page"); return }
+            send("Target.attachToTarget", ["targetId": id, "flatten": true]) { attached in
+                guard let session = attached?["sessionId"] as? String else { return }
+                let find = "(() => { const r = document.querySelector(\(String(reflecting: selector))).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"
+                send("Runtime.evaluate", ["expression": find, "returnByValue": true], session: session) { value in
+                    guard let point = ((value?["result"] as? [String: Any])?["value"] as? [Double]), point.count == 2 else {
+                        CraLog.note("app click: no \(selector)"); return
+                    }
+                    CraLog.note("app click: \(selector) in \(target["url"] as? String ?? "?")")
+                    for type in ["mousePressed", "mouseReleased"] {
+                        send("Input.dispatchMouseEvent", ["type": type, "x": point[0], "y": point[1], "button": "left", "clickCount": 1], session: session) { _ in }
+                    }
+                }
+            }
+        }
+    }
+
     func openExternalURL(_ url: String) {
         // A link from another app soon after starting on a new tab: its tab is what the window
         // shows, so the bar that was waiting for a new tab goes.
@@ -4759,6 +4793,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // clickInApp=<css selector>: a mouse click (with the user gesture a link needs) on that element of the open
+            // app window's page, over the browser's DevTools pipe; "app click: ..." says where it went (#470).
+            if let selector = dict["clickInApp"] { Self.clickInApp(selector: selector); return }
             // installedApps=1 logs the list; openApp=<name> opens one; removeApp=<name> removes it (#470).
             if dict["installedApps"] != nil { InstalledApps.shared.reload(); return }
             if let name = dict["openApp"] {
