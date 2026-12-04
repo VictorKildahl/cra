@@ -39,6 +39,18 @@ public enum TrafficLightLayout {
         sidebarHidden && (!fullScreen || leavingFullScreen)
     }
 
+    /// Whether the window's buttons get their hidden state set now. A change of it does, and so does the end of a way
+    /// into or out of full screen: AppKit then puts the title bar back where it belongs and can show the buttons in it
+    /// again. Hidden as the exit started (#1175) and not set again once it had ended, they stayed in the window over the
+    /// toolbar's buttons with the sidebar hidden (GitHub #1177).
+    /// - Parameters:
+    ///   - hidden: whether they should be hidden (`windowButtonsHidden`).
+    ///   - applied: what was last set on them.
+    ///   - fullScreenChanged: AppKit has just entered, left or failed to enter or leave full screen.
+    public static func setsWindowButtons(hidden: Bool, applied: Bool, fullScreenChanged: Bool) -> Bool {
+        hidden != applied || fullScreenChanged
+    }
+
     /// What the floating sidebar's panel is to full screen. In a window it is full-screen capable, which is what gives
     /// its green button the full-screen arrows (#1107). Over a window in full screen it only rides along with it:
     /// full-screen capable there, it left the window unable to leave full screen once the sidebar had been out

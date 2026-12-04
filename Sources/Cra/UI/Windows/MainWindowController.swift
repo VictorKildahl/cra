@@ -7232,6 +7232,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
     func windowDidExitFullScreen(_ notification: Notification) {
         CraLog.note("full screen: left")
+        (window as? CraWindow)?.showLightsAsAppKitDoes()
         updateFullscreenLayout(.didExit)
         (window as? CraWindow)?.fullScreenChanged()
         // Put away into the menu bar, it leaves full screen only to order out: it comes back in it.
@@ -7874,7 +7875,7 @@ final class CraWindow: NSWindow {
     /// recomputed then rather than waiting for a layout pass to reach `layoutIfNeeded`.
     func fullScreenChanged() {
         leavingFullScreen = false
-        updateTrafficLights(animated: false)
+        updateTrafficLights(animated: false, fullScreenChanged: true)
     }
 
     /// AppKit announced the way out of full screen: with the sidebar hidden the lights go now, not once it has ended (#1175).
@@ -7884,10 +7885,21 @@ final class CraWindow: NSWindow {
     }
     private var leavingFullScreen = false
 
-    private func updateTrafficLights(animated: Bool) {
+    /// Scenarios (#1177): the window's lights shown again as it leaves full screen, as AppKit does on macOS 27 when it
+    /// puts the title bar back into the window (cra://debug?fullScreenExitShowsLights=1).
+    static var exitShowsLightsForTests = false
+    func showLightsAsAppKitDoes() {
+        guard Self.exitShowsLightsForTests else { return }
+        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { standardWindowButton(type)?.isHidden = false }
+    }
+
+    private func updateTrafficLights(animated: Bool, fullScreenChanged: Bool = false) {
         let hide = TrafficLightLayout.windowButtonsHidden(sidebarHidden: trafficLightsHidden, fullScreen: styleMask.contains(.fullScreen),
                                                           leavingFullScreen: leavingFullScreen)
-        guard hide != appliedTrafficLightsHidden else { return }
+        // The end of a way into or out of full screen sets them again: AppKit can show them as it puts the title bar
+        // back, and hidden as the exit started they stayed over the toolbar in the window (#1177).
+        guard TrafficLightLayout.setsWindowButtons(hidden: hide, applied: appliedTrafficLightsHidden,
+                                                   fullScreenChanged: fullScreenChanged) else { return }
         appliedTrafficLightsHidden = hide
         let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }
         // Hidden buttons rest at alpha 1: AppKit refuses to miniaturize a window whose
@@ -7895,6 +7907,8 @@ final class CraWindow: NSWindow {
         guard animated else {
             for b in buttons { b.alphaValue = 1; b.isHidden = hide }
             parkTrafficLights(hide)
+            // Already parked, they may still be where AppKit put them back (#1177).
+            if fullScreenChanged { positionTrafficLights() }
             return
         }
         if !hide {

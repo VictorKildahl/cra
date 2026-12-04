@@ -1,0 +1,36 @@
+# promise: #1177
+# Out of full screen with the sidebar hidden, the window's own lights stay hidden, also when AppKit shows them again
+# as it puts the title bar back into the window (macOS 27). 0.1.64 hid them as the exit started (#1175) and never
+# again once it had ended, so on macOS 27 they stayed in the window over the toolbar's buttons. The hook shows them
+# the way AppKit does there, before Cra hears that the window has left full screen.
+requires screen
+budget rss=600 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=main
+wait 3
+cra://action/toggleSidebar
+wait 2
+cra://debug?fullScreenExitShowsLights=1
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=full
+expect-log window state full: main0 fullscreen=1 .* lightsHidden=1 lights=1\.0,1\.0,1\.0
+
+# ⌃⌘F's way out.
+cra://debug?fullscreen=0
+expect-log full screen: left
+wait 2
+cra://debug?windowState=left
+expect-log window state left: main0 fullscreen=0 .* lightsHidden=1 lights=hidden,hidden,hidden
+
+# The reporter's: the green button on the sidebar out over the page.
+cra://debug?fullscreen=1
+wait 3
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingSidebar=pressZoom
+wait 3
+cra://debug?windowState=left-from-sidebar
+expect-log window state left-from-sidebar: main0 fullscreen=0 .* lightsHidden=1 lights=hidden,hidden,hidden
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
