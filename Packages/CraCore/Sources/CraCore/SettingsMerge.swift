@@ -19,6 +19,12 @@ public enum SettingsMerge {
         return settings
     }
 
+    /// No bundle both Macs had (#1199): each field the other Mac's where it differs from the default, this Mac's
+    /// otherwise, so a setting turned on here since stays on. Replaced whole, it went with the rest of the bundle.
+    public static func mergeWithoutBase(local: AppSettings, remote: AppSettings) -> AppSettings {
+        merge(base: AppSettings(), local: local, remote: remote)
+    }
+
     /// Fields that hold one choice between them: 90 or 180 days is "thirtyDays" with autoArchiveDays (#278).
     static let together: [[String]] = [["autoArchive", "autoArchiveDays"]]
 

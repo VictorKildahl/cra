@@ -24,6 +24,29 @@ public enum SidebarMerge {
         return result
     }
 
+    /// No bundle both Macs had (#1199): the other Mac's sidebar put together with this one, nothing deleted. What only
+    /// one Mac has stays, and an item both have is the other Mac's, as when both changed it. Applied whole instead, the
+    /// bundle took with it everything changed here since: two Mac users on one Mac, one in use writing many bundles
+    /// while the other's folder brought it none, lost their new pinned tabs (Discord, 4 Dec 2026). A tab the other Mac
+    /// closed since stays here, the price of having nothing to tell a close there from an open here.
+    public static func mergeWithoutBase(local: SidebarDocument, remote: SidebarDocument) -> SidebarDocument {
+        var base = remote
+        base.items = []
+        base.spaces = []
+        base.spaceOrder = []
+        base.profiles = local.profiles
+        base.profileFavorites = local.profileFavorites
+        var result = merge(base: base, local: local, remote: remote)
+        if local.profiles != nil || remote.profiles != nil {
+            result.profiles = mergeByID(base: [], local: local.profiles ?? [], remote: remote.profiles ?? [])
+        }
+        if local.profileFavorites != nil || remote.profileFavorites != nil {
+            let there = remote.profileFavorites ?? []
+            result.profileFavorites = there + (local.profileFavorites ?? []).filter { f in !there.contains { $0.profileID == f.profileID } }
+        }
+        return result
+    }
+
     /// The other Mac's items in its order, then the ones made here since `base`. Each child list
     /// names only items in the result and each item is under its parent.
     static func mergeItems(base: [SidebarItem], local: [SidebarItem], remote: [SidebarItem]) -> [SidebarItem] {
@@ -171,7 +194,7 @@ public enum SidebarMerge {
 
 /// The bundles this Mac wrote or applied, newest first (`sync-history.json` in the data folder),
 /// so a bundle the other Mac wrote from one of them is merged with what changed here since
-/// (SidebarMerge). The last few only: a bundle older than that is applied whole, as before.
+/// (SidebarMerge). The last few, and the ones another Mac is tied to (#1199).
 public struct SyncHistory: Codable, Equatable {
     public struct Entry: Codable, Equatable {
         public var id: UUID
@@ -194,13 +217,53 @@ public struct SyncHistory: Codable, Equatable {
     public static let limit = 8
 
     public var entries: [Entry] = []
+    /// The bundle last applied from each other Mac, by its deviceID, kept past `limit` (#1199). Missing in an older
+    /// Cra's history.
+    public var appliedFrom: [String: UUID]?
+    /// The newest bundle each other Mac's manifest names that this Mac has too, by its deviceID, kept past `limit`: what
+    /// that Mac's next bundle is merged against here. Missing in an older Cra's history.
+    public var listedBy: [String: UUID]?
 
     public init() {}
 
-    public mutating func remember(_ id: UUID, _ document: SidebarDocument, settings: AppSettings? = nil, easels: [Easel]? = nil) {
+    /// `from`: the other Mac whose bundle this is, applied here.
+    public mutating func remember(_ id: UUID, _ document: SidebarDocument, settings: AppSettings? = nil, easels: [Easel]? = nil,
+                                  from device: String? = nil) {
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, document: document, settings: settings, easels: easels), at: 0)
-        if entries.count > Self.limit { entries.removeLast(entries.count - Self.limit) }
+        if let device {
+            var applied = appliedFrom ?? [:]
+            applied[device] = id
+            appliedFrom = applied
+        }
+        trim()
+    }
+
+    /// Another Mac's manifest, seen in the folder: the newest bundle it was written from that this Mac has too stays
+    /// until that Mac names a newer one, however many bundles this Mac writes meanwhile. A Mac in use writes one at
+    /// every change, last-active times too, so the last few were minutes; the other Mac's next bundle, written hours
+    /// later from one of these, then had no base here and replaced the sidebar whole (#1199). Whether that changed.
+    @discardableResult
+    public mutating func saw(_ manifest: SyncManifest) -> Bool {
+        guard let id = baseEntry(for: manifest)?.id, listedBy?[manifest.deviceID] != id else { return false }
+        var listed = listedBy ?? [:]
+        listed[manifest.deviceID] = id
+        listedBy = listed
+        trim()
+        return true
+    }
+
+    /// The last `limit` bundles, and older ones only while another Mac is tied to them (`appliedFrom`, `listedBy`).
+    private mutating func trim() {
+        let kept = Set((appliedFrom ?? [:]).values).union((listedBy ?? [:]).values)
+        var free = entries.filter { !kept.contains($0.id) }.count
+        while free > Self.limit, let last = entries.lastIndex(where: { !kept.contains($0.id) }) {
+            entries.remove(at: last)
+            free -= 1
+        }
+        let ids = Set(entries.map(\.id))
+        appliedFrom = appliedFrom?.filter { ids.contains($0.value) }
+        listedBy = listedBy?.filter { ids.contains($0.value) }
     }
 
     public func document(for id: UUID?) -> SidebarDocument? {

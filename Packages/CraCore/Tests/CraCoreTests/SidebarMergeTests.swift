@@ -373,4 +373,59 @@ struct SidebarMergeTests {
         #expect(history.base(for: manifest([newerID, olderID])) == newer)
         #expect(history.base(for: manifest([unseen])) == nil && history.base(for: manifest(nil)) == nil)
     }
+
+    /// A Mac in use writes a bundle at every change, so its last few were minutes (#1199). The bundle last applied from
+    /// another Mac, and the newest of this Mac's that the other's manifest names, stay however many it writes, and the
+    /// other Mac's next bundle has its base; a newer one named lets the older go.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1199")) func bundlesAnotherMacIsTiedToOutlastTheLimit() throws {
+        var history = SyncHistory()
+        let doc = SidebarDocument.fresh
+        let theirs = UUID(), mine = UUID(), theirsDoc = doc(), mineDoc = doc()
+        history.remember(theirs, theirsDoc, from: "user-2")
+        history.remember(mine, mineDoc)
+        func manifest(_ parents: [UUID]) -> SyncManifest {
+            SyncManifest(device: "MacBook Pro", deviceID: "user-2", writtenAt: Date(timeIntervalSince1970: 0), files: [:], id: parents[0], parentIDs: parents)
+        }
+        let first = history.saw(manifest([UUID(), mine, theirs])), again = history.saw(manifest([UUID(), mine, theirs]))
+        #expect(first && !again)
+        for _ in 0..<(SyncHistory.limit * 3) { history.remember(UUID(), doc()) }
+        #expect(history.entries.count == SyncHistory.limit + 2)
+        #expect(history.base(for: manifest([UUID(), mine, theirs])) == mineDoc)
+        #expect(history.base(for: manifest([UUID(), theirs])) == theirsDoc)
+        let e = JSONEncoder(), back = try JSONDecoder().decode(SyncHistory.self, from: e.encode(history))
+        #expect(back == history)
+
+        // The other Mac names a newer bundle of this one's: the older goes with the next bundle written here.
+        let newer = history.entries[0].id
+        let named = history.saw(manifest([UUID(), newer, mine, theirs]))
+        #expect(named && history.base(for: manifest([mine])) == mineDoc)
+        history.remember(UUID(), doc())
+        #expect(history.base(for: manifest([mine])) == nil && history.base(for: manifest([newer])) != nil)
+        #expect(history.base(for: manifest([theirs])) == theirsDoc && history.listedBy == ["user-2": newer])
+        let old = Data(#"{"entries":[]}"#.utf8)
+        #expect(try JSONDecoder().decode(SyncHistory.self, from: old).appliedFrom == nil)
+    }
+
+    /// No bundle both Macs had (#1199): the other Mac's put together with this one, nothing deleted. Pinned tabs made
+    /// here stay, so do the other Mac's new tabs, and an item both have is the other Mac's.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1199")) func withoutABaseNothingIsDeleted() {
+        let f = Fixture()
+        let space = f.doc.spaces[0]
+        let pin = SidebarItem.tab("https://example.com/pin", title: "Pin", parent: space.pinnedContainerID)
+        let there = SidebarItem.tab("https://example.com/there", title: "There", parent: space.todayContainerID)
+        let local = without(f.second.id, added(pin, under: space.pinnedContainerID, f.doc))
+        let remote = retitled(f.first.id, "Renamed there", added(there, under: space.todayContainerID, f.doc))
+        let merged = SidebarMerge.mergeWithoutBase(local: local, remote: remote)
+        #expect(ids(merged).isSuperset(of: ids(local).union(ids(remote))))
+        #expect(item(space.pinnedContainerID, in: merged)?.children.contains(pin.id) == true)
+        #expect(item(space.todayContainerID, in: merged)?.children.contains(there.id) == true)
+        #expect(item(f.first.id, in: merged)?.tab?.savedTitle == "Renamed there")
+        #expect(item(f.folder.id, in: merged)?.children.contains(f.second.id) == true)
+
+        var here = AppSettings(), theirs = AppSettings()
+        here.fadeUnloadedPinnedTabs = true
+        theirs.showToolbar = true
+        let settings = SettingsMerge.mergeWithoutBase(local: here, remote: theirs)
+        #expect(settings.fadeUnloadedPinnedTabs && settings.showToolbar)
+    }
 }

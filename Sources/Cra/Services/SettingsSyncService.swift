@@ -485,6 +485,8 @@ final class SettingsSyncService {
         case .bundle(let manifest, let bundle):
             awaitingDownload = false
             lookedAtBundle()
+            // The bundle the other Mac's next one is merged against here stays in the history (#1199).
+            if hasSynced, !isOwn(manifest), history.saw(manifest) { historyFile.save(history) }
             if !hasSynced {
                 // The bundle sync was turned on against has arrived: now the user picks.
                 if !isOwn(manifest) {
@@ -1242,6 +1244,12 @@ final class SettingsSyncService {
                 settings = SettingsMerge.merge(base: baseSettings, local: local.settings, remote: bundle.settings)
             }
             CraLog.note("sync: \(manifest.device)'s bundle merged with what changed here since the one it was written from")
+        } else if merge {
+            // No bundle in common (#1199): put together with what is here, nothing deleted, not applied whole.
+            let local = localBundle()
+            document = SidebarMerge.mergeWithoutBase(local: local.document, remote: bundle.document)
+            settings = SettingsMerge.mergeWithoutBase(local: local.settings, remote: bundle.settings)
+            CraLog.note("sync: \(manifest.device)'s bundle has no bundle in common with this Mac; put together with this sidebar, nothing deleted")
         }
         store.replace(document: document)
         store.forgetAutoArchived(Set(document.items.map(\.id)))
@@ -1254,7 +1262,7 @@ final class SettingsSyncService {
         if let id = manifest.id {
             // `[]` for a bundle without easels, nil for an older Cra's: only the first deletes what the base had.
             let sent = bundle.easels.map { $0.values.sorted { SettingsSync.precedes($0.id, $1.id) } }
-            history.remember(id, bundle.document, settings: bundle.settings, easels: sent)
+            history.remember(id, bundle.document, settings: bundle.settings, easels: sent, from: manifest.deviceID)
             historyFile.save(history)
         }
         // What is here now is what the folder holds: nothing to write back until something changes

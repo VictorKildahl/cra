@@ -76,10 +76,12 @@ is gone with no placeholder is put right the same way, after one minute on the M
 manifest and ten on another. A Mac that hasn't synced in the folder yet never writes over another
 Mac's bundle: it waits for that Mac, then asks. A newer Cra's bundle is never written over. Each
 bundle's manifest names the bundles its Mac had written or applied, newest first (`parentIDs`); a
-Mac that has one of them (`sync-history.json`, the last eight written or applied, `SyncHistory`)
+Mac that has one of them (`sync-history.json`, the last eight written or applied, plus the last one applied from each
+other Mac and the newest of its own that each other Mac's manifest names, `SyncHistory`)
 merges the bundle with what changed here since the newest it has (`SidebarMerge` in CraCore: a tab closed on either Mac stays
 closed, a tab opened on either is on both, an item both changed takes the other Mac's) and writes
-the merge back. A bundle from an older Cra, or from one too far back, is applied whole. Easels go in
+the merge back. A bundle with no bundle in common, from an older Cra or from one too far back, is put
+together with this Mac's and nothing is deleted (`SidebarMerge.mergeWithoutBase`, `SettingsMerge.mergeWithoutBase`, #1199). Easels go in
 the bundle's `Easels/` as in the data folder: `<id>.json` and the pictures its cards show in `<id>/`,
 each with its hash under the manifest's `easels` (not `files`, so an older Cra still finds the bundle
 whole). A picture the writing Mac lacks is left out, and one already in the folder stays only when its hash

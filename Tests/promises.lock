@@ -2571,6 +2571,9 @@
 #1191  iOS/CraUITests/CertificateTests.swift::testTypedHostWithPortOpensOverHTTPS  394c9cc5c6fe
 #1194  Packages/CraCore/Tests/CraCoreTests/ChromiumStartFeaturesTests.swift::screenSharingUsesMacOSsPickerFromSequoia  7fff58858a39
 #1194  Tests/Scenarios/page-share-screen-native-picker.scenario  57f27804671c
+#1199  Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::bundlesAnotherMacIsTiedToOutlastTheLimit  a4df56e5dfa2
+#1199  Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::withoutABaseNothingIsDeleted  5e081ef88828
+#1199  Tests/StoreTests.swift::syncKeepsChangesHereWhenTheOtherMacWroteFromAnOlderBundle  574a35fce80a
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
