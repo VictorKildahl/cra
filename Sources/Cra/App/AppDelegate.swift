@@ -3516,6 +3516,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // iconPicker=<label>: whether an icon picker is on screen (a space's, a split's, a tab's or a folder's) and
             // what its search field shows, or "closed" (Esc closes it, IconPickerEscape).
             if let label = dict["iconPicker"] { CraLog.note("icon picker \(label): \(IconPickerEscapeView.readout)"); return }
+            // symbolPicker=<label>: the Icon tab's grid while it is on screen (scope, search text, how many symbols,
+            // the first one), or "closed", then the open space's symbol.
+            if let label = dict["symbolPicker"] {
+                CraLog.note("symbol picker \(label): \(SpaceSymbolGrid.readout ?? "closed") space=\(main.focusedSpace.symbol ?? "none")")
+                return
+            }
             // libraryShown=<label> (#649): the Library's page on screen, or "closed".
             // tabIcon=picker|emoji:<e>|symbol:<name>|none (#640): Change Icon… on the selected tab, see testTabIcon.
             if let step = dict["tabIcon"] { main.testTabIcon(step); return }
