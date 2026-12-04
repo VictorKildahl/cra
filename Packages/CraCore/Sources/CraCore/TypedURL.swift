@@ -36,6 +36,10 @@ public enum TypedURL {
         if t.hasPrefix("localhost") || t.range(of: #"^(\d{1,3}\.){3}\d{1,3}"#, options: .regularExpression) != nil {
             return "http://" + t
         }
+        // Before the bare-scheme check: a dotted host and port opens over HTTPS (#1191).
+        if t.range(of: #"^[\w\-]+(\.[\w\-]+)+:\d+([/?#].*)?$"#, options: .regularExpression) != nil {
+            return "https://" + t
+        }
         if t.range(of: #"^[a-zA-Z][a-zA-Z0-9+.\-]*:"#, options: .regularExpression) != nil { return t }
         return "https://" + t
     }

@@ -2,6 +2,31 @@ import CraCore
 import Testing
 
 struct TypedURLTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1191"), arguments: [
+        ("example.com:8443", "https://example.com:8443"),
+        ("localtest.me:8765/path", "https://localtest.me:8765/path"),
+        ("router.local:8080", "https://router.local:8080"),
+        ("example.com:8443?q=1", "https://example.com:8443?q=1"),
+        ("localhost:3000", "http://localhost:3000"),
+        ("192.168.1.1:8080", "http://192.168.1.1:8080"),
+        ("mailto:a@b.c", "mailto:a@b.c"),
+        ("tel:123", "tel:123"),
+        ("javascript:alert(1)", "javascript:alert(1)"),
+        ("about:blank", "about:blank"),
+        ("data:text/html,hi", "data:text/html,hi"),
+        ("cra://settings", "chrome://settings"),
+    ])
+    func dottedHostsWithPortsOpenOverHTTPS(input: String, url: String) {
+        #expect(TypedURL.fromInput(input) == url)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1191"))
+    func dottedHostsWithPortsReachTypedDestinations() {
+        #expect(TypedURL.pinnedDestination("example.com:8443/admin") == "https://example.com:8443/admin")
+        #expect(TypedURL.navigation(typed: "router.local:8080", rowURL: nil, rowIsForTyped: false) == "https://router.local:8080")
+        #expect(MobileSuggestions.destination(forTyped: "example.com:8443", engine: .google) == "https://example.com:8443")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/900"))
     func homePathsExpandAndOtherTextKeepsItsRule() {
         #expect(TypedURL.fromInput("~/Desktop/a b.html", home: "/Users/me") == "file:///Users/me/Desktop/a%20b.html")

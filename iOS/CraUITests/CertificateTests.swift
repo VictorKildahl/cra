@@ -21,6 +21,16 @@ final class CertificateTests: BrowserTestCase {
         keep("certificate-warning")
     }
 
+    // promise: #1191
+    func testTypedHostWithPortOpensOverHTTPS() {
+        launch()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText(untrusted.replacingOccurrences(of: "https://", with: "") + "\n")
+        XCTAssertTrue(warning.waitForExistence(timeout: 20), "the typed host and port never opened over HTTPS")
+        keep("typed-host-port-certificate-warning")
+    }
+
     // promise: #569
     /// Continue Anyway opens the page, and the warning stays gone. It used to come straight back:
     /// App Transport Security applied to the web view and refuses a certificate it can't verify,
