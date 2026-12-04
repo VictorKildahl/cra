@@ -607,13 +607,25 @@ final class SidebarStore {
     }
 
     /// Tab rows of a space's pinned and today lists in sidebar order, open
-    /// folders included (what a ⇧-click range spans).
+    /// folders included (what a ⇧-click range spans, and the order picked tabs move in).
+    /// With "Show loaded tabs in closed folders" on, the tabs a closed folder keeps in
+    /// sight are rows too, the same FolderPeek.shown as the sidebar (#1031); off, a closed
+    /// folder adds none, as before.
     func listedTabIDs(in spaceID: UUID) -> [UUID] {
         guard let space = spaces[spaceID] else { return [] }
         var out: [UUID] = []
+        let showsLoaded = settings.showLoadedTabsInClosedFolders
         func walk(_ id: UUID) {
             for c in children(of: id) {
-                if c.isTab { out.append(c.id) } else if c.isFolder, isExpanded(c.id) { walk(c.id) }
+                if c.isTab {
+                    out.append(c.id)
+                } else if c.isFolder, isExpanded(c.id) {
+                    walk(c.id)
+                } else if c.isFolder, showsLoaded {
+                    out += FolderPeek.shown(peeked: peekedTabs(in: c.id).map(\.id), showsLoaded: true, isLoaded: hasPage) {
+                        tabs(under: c.id).map(\.id)
+                    }
+                }
             }
         }
         walk(space.pinnedContainerID)

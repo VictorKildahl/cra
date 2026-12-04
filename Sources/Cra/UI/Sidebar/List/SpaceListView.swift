@@ -404,10 +404,17 @@ final class SpaceListView: NSView, NSDraggingSource {
             return shown.compactMap { store.item($0) }
         }
 
-        // Arc keeps the open tab of a closed folder in sight, one level in (FolderPeek).
+        // Arc keeps the open tab of a closed folder in sight, one level in (FolderPeek). With every loaded tab of a big
+        // folder in sight (#1031), each parent's children are indexed once (SidebarChildOrder), not searched per row.
+        var peekIndexes: [UUID: [UUID: Int]] = [:]
+        func peekIndex(of t: SidebarItem) -> Int {
+            guard let p = t.parentID else { return 0 }
+            if peekIndexes[p] == nil { peekIndexes[p] = SidebarChildOrder.indexes(store.item(p)?.children ?? []) }
+            return peekIndexes[p]?[t.id] ?? 0
+        }
         func addPeeked(_ tabs: [SidebarItem], under folder: UUID, depth: Int, pinned: Bool) {
             for t in tabs {
-                let index = t.parentID.flatMap { store.item($0)?.children.firstIndex(of: t.id) } ?? 0
+                let index = peekIndex(of: t)
                 add(t, depth: depth, pinned: pinned, parent: t.parentID ?? folder, index: index, peeked: true)
             }
         }

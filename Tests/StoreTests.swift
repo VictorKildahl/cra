@@ -3968,6 +3968,15 @@ enum StoreTests {
         expect(store.peekedTabs(in: folder.id).map(\.id) == [x.id] && !store.isExpanded(folder.id),
                "which stays in sight under the closed folder")
         expect(store.item(y.id) != nil && !store.shownTabs(under: today).contains(y.id), "and the one that never loaded stays inside")
+
+        // ⇧-click ranges and picked tabs move in the listed order: on, the loaded tab in sight under the closed folder is in
+        // it, so a pick of it moves with the others; off, a closed folder adds none, as before.
+        let mine: Set = [x.id, y.id, g.id]
+        let listed = { store.listedTabIDs(in: store.focusedSpaceID).filter(mine.contains) }
+        expect(listed() == [x.id, g.id],
+               "on: the loaded tab under the closed folder is a listed row, so a pick of it moves with the others")
+        store.settings.showLoadedTabsInClosedFolders = false
+        expect(listed() == [g.id], "off: a closed folder adds none of its tabs")
     }
 
     /// Change Icon…'s search on a folder (PR #1185): any SF Symbol, saved beside Arc's glyph, one replacing the other.
