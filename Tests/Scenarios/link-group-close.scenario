@@ -1,0 +1,40 @@
+# Settings ▸ Links ▸ "Group links you ⌘-click": a ⌘-click group's header offers Tidy's ✕ under the pointer, as Dia's
+# group header does (Discussion #1104, barad1tos), with Open folders on cards off and on; it takes the place of a closed
+# folder's tab count. Pressed, the group's tabs close to the archive and the group goes with them: Group 1's three links
+# with the page open in it, while the pinned tab they came from stays pinned and Group 2 and the loose tab stay too. On
+# cards Group 2's ✕ does the same for a group made from a Today tab, its tab included. A plain folder's header has no ✕
+# (tab-group-header). The decision is CraCore's (TabGroupHeaderTests). The ✕ is pressed on its row with the
+# pointer put on it (cra://debug?pressGroupClose=), its header read the same way (cra://debug?groupHeaders=).
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "groupCommandClickedLinks": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-04T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=pin","savedTitle":"pin"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Group 1","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"folder":{}},"linkGroup":true,"linkGroupSource":"E0000000-0000-0000-0000-000000000001"},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=l1","savedTitle":"l1"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=l2","savedTitle":"l2"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=l3","savedTitle":"l3"}}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","title":"Group 2","children":["E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"folder":{}},"linkGroup":true},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=source","savedTitle":"source"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=link","savedTitle":"link"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=loose","savedTitle":"loose"}}}}]}
+wait 3
+cra://debug?selectTab=n=l2
+wait 1
+cra://debug?groupHeaders=off
+expect-log group headers off: .*Group 1\[arc icon=1 medium \d+ h\d+ chevron=none count=0 hover=xmark\]
+expect-log group headers off: .*Group 2\[arc icon=1 medium \d+ h\d+ chevron=none count=0 hover=xmark\]
+
+cra://debug?pressGroupClose=Group%201
+expect-log group close Group 1: pressed
+wait 1
+cra://debug?todayOrder=closed1
+expect-log today order closed1: Group 2\{\S+n=source , \S+n=link\} \| \S+n=loose$
+cra://debug?todayOrder=pinned1&section=pinned
+expect-log today order pinned1: \S+n=pin$
+cra://debug?selectedTab=after1
+expect-log selected tab after1: \S+n=(pin|source|link|loose)$
+
+# On cards, Dia's header: the ✕ is still there, and Group 2 goes the same way.
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?groupHeaders=on
+expect-log group headers on: .*Group 2\[dia icon=1 semibold \d+ h\d+ chevron=open\+4 count=0 hover=xmark\]
+cra://debug?pressGroupClose=Group%202
+expect-log group close Group 2: pressed
+wait 1
+cra://debug?todayOrder=closed2
+expect-log today order closed2: \S+n=loose$
+cra://debug?todayOrder=pinned2&section=pinned
+expect-log today order pinned2: \S+n=pin$

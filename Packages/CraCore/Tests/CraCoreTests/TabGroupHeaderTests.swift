@@ -37,6 +37,25 @@ struct TabGroupHeaderTests {
                                         peekDots: false, boxOnHover: true)),
     ]
 
+    /// A ⌘-click group (Settings ▸ Links ▸ "Group links you ⌘-click") is a folder whose header offers Tidy's ✕ under the
+    /// pointer, as Dia's group header does, on cards and off (Discussion #1104, barad1tos). The ✕ takes the place of a
+    /// closed folder's tab count; everything else is a folder's.
+    static let linkGroupCases: [(Bool, Bool, Header)] = [
+        (true, false, Header(icon: true, semibold: false, chevron: nil, countOnHover: false, createFolder: false, close: true,
+                             peekDots: true, boxOnHover: false)),
+        (false, false, Header(icon: true, semibold: false, chevron: nil, countOnHover: false, createFolder: false, close: true,
+                              peekDots: true, boxOnHover: false)),
+        (true, true, Header(icon: true, semibold: true, chevron: .open, countOnHover: false, createFolder: false, close: true,
+                            peekDots: false, boxOnHover: false)),
+        (false, true, Header(icon: true, semibold: true, chevron: .closed, countOnHover: false, createFolder: false, close: true,
+                             peekDots: false, boxOnHover: true)),
+    ]
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1104"), arguments: linkGroupCases)
+    func aCommandClickGroupOffersTheCloseButton(expanded: Bool, cards: Bool, header: Header) {
+        #expect(TabGroupCards.header(.linkGroup, expanded: expanded, cards: cards) == header)
+    }
+
     @Test(arguments: headerCases)
     func headers(group: TabGroupCards.Group, expanded: Bool, cards: Bool, header: Header) {
         #expect(TabGroupCards.header(group, expanded: expanded, cards: cards) == header)
@@ -54,8 +73,9 @@ struct TabGroupHeaderTests {
     @Test func thePreviewOffersANewTabOnCards() {
         #expect(TabGroupCards.previewAddsTab(.folder, cards: true))
         #expect(TabGroupCards.previewAddsTab(.tidyTabs, cards: true))
+        #expect(TabGroupCards.previewAddsTab(.linkGroup, cards: true))
         #expect(!TabGroupCards.previewAddsTab(.liveFolder, cards: true))
-        for group: TabGroupCards.Group in [.folder, .liveFolder, .tidyTabs] {
+        for group: TabGroupCards.Group in [.folder, .liveFolder, .tidyTabs, .linkGroup] {
             #expect(!TabGroupCards.previewAddsTab(group, cards: false))
         }
     }

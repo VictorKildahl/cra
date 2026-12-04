@@ -467,6 +467,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 return .folder(FolderRowModel(
                     id: item.id, depth: row.depth, title: item.title ?? "Folder", renameText: item.title ?? "",
                     editing: renaming == item.id, expanded: row.expanded, peeked: row.folderPeeks, live: item.isLiveFolder,
+                    linkGroup: item.isLinkGroup,
                     tint: NSColor(glyph.tint), fill: NSColor(glyph.fill), back: NSColor(glyph.back),
                     tabCount: row.folderTabCount,
                     liveBusy: refreshing.contains(item.id), liveWarning: item.liveFolder.flatMap(LiveFolderText.warning),
@@ -952,6 +953,21 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
         }
         return headers.isEmpty ? "none" : headers.joined(separator: " ")
+    }
+
+    /// cra://debug?pressGroupClose=: the ✕ on the header of the folder or group called `title` in the shown list pressed.
+    static func debugPressGroupClose(ui: SidebarUIState, title: String) -> String {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return "no list" }
+        for r in list.rows {
+            guard let id = r.itemID, list.store.item(id)?.title == title else { continue }
+            switch list.views[r.key] {
+            case let v as FolderRowView: return v.debugPressClose() ? "pressed" : "no close"
+            case let v as GroupHeaderRowView: return v.debugPressClose() ? "pressed" : "no close"
+            default: continue
+            }
+        }
+        return "no header"
     }
 
     private func updateDropChrome() {

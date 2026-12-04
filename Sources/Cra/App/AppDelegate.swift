@@ -2036,6 +2036,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("group headers \(label): \(SpaceListView.debugGroupHeaders(ui: main.sidebarUI) ?? "no list")")
                 return
             }
+            // pressGroupClose=<title>: "group close <title>: pressed|no close|no header|no list", the ✕ on that folder's or
+            // group's header in the shown list pressed, the pointer put on the row first (Discussion #1104).
+            if let title = dict["pressGroupClose"] {
+                CraLog.note("group close \(title): \(SpaceListView.debugPressGroupClose(ui: main.sidebarUI, title: title))")
+                return
+            }
             // sidebarSide=left|right: Settings ▸ Sidebar on the right, as its switch sets it (#464).
             if let v = dict["sidebarSide"].flatMap(SidebarSide.init(rawValue:)) { store.settings.sidebarSide = v; return }
             if let v = dict["instantLinksFail"] {

@@ -1814,6 +1814,8 @@ struct FolderRowModel: Equatable {
     /// Closed with tabs kept in sight under it (FolderPeek): Arc draws three dots in the glyph.
     var peeked: Bool
     var live: Bool
+    /// A ⌘-click group (LinkGroupFolder): Dia's ✕ under the pointer closes its tabs (Discussion #1104).
+    var linkGroup = false
     var tint: NSColor
     var fill: NSColor
     var back: NSColor
@@ -1868,7 +1870,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         let toggled = model.map { $0.id == m.id && $0.expanded != m.expanded } ?? false
         model = m
         if toggled, m.expanded { FolderPreviewController.shared.folderDidExpand(m.id) }
-        header = TabGroupCards.header(m.live ? .liveFolder : .folder, expanded: m.expanded, cards: m.cards)
+        header = TabGroupCards.header(m.live ? .liveFolder : m.linkGroup ? .linkGroup : .folder, expanded: m.expanded, cards: m.cards)
         let emblem: FolderEmblem? = m.live
             ? m.liveIcon.map { FolderEmblem(image: $0, coloring: .template) }
             : m.symbol?.image.map { FolderEmblem(image: $0, coloring: .template) }
@@ -1914,6 +1916,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     }
 
     /// A live folder's refresh button (spinner while it runs, warning after a failure);
+    /// a ⌘-click group's ✕ on hover, Tidy's, which closes its tabs (Discussion #1104);
     /// a closed folder's tab count on hover, which Dia's header doesn't have.
     private func rebuildAccessory() {
         accessory?.removeFromSuperview()
@@ -1945,6 +1948,8 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
                     LiveFolderManager.shared.refresh(id)
                 }
             }
+        } else if hover && header.close {
+            accessory = closeButton(id, list: list)
         } else if hover && !m.expanded && header.countOnHover {
             let l = NSTextField.sidebarLabel(size: 11, weight: .medium)
             l.stringValue = "\(m.tabCount)"
@@ -1957,6 +1962,29 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         needsLayout = true
     }
 
+    /// Tidy's ✕ (GroupHeaderRowView): the group's tabs close as the ✕ on each would close it, so they go to the archive
+    /// and the group goes with its last link (LinkGroupFolder). A pinned tab or a favorite its links came from isn't in
+    /// the group and stays.
+    private func closeButton(_ id: UUID, list: SpaceListView) -> SidebarGlyphButton {
+        let close = SidebarGlyphButton(symbol: "xmark", size: 26, iconSize: 13, help: "", colors: colors) { [weak list] in
+            guard let list else { return }
+            list.closeTabs(list.store.tabs(under: id).map(\.id))
+        }
+        close.setCloseMark(minus: false, help: "Close tab group")
+        return close
+    }
+
+    /// cra://debug?pressGroupClose=: the ✕ under the pointer pressed, as a click on it does. False when the row has none.
+    func debugPressClose() -> Bool {
+        let resting = isHovered
+        isHovered = true
+        let button = accessory as? SidebarGlyphButton
+        let pressed = header.close && button != nil
+        if pressed { button?.action() }
+        isHovered = resting
+        return pressed
+    }
+
     override func layout() {
         super.layout()
         guard let m = model else { return }
@@ -1967,8 +1995,9 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         var right = bounds.width
         if let a = accessory {
             let s = a.frame.size
-            // A live folder's button is centred over its tabs' unread dots and close buttons (17 pt in).
-            right -= (m.live ? 4 : 8) + s.width
+            // A live folder's button and a ⌘-click group's ✕ are centred over its tabs' unread dots and close buttons
+            // (17 pt in).
+            right -= (m.live || header.close ? 4 : 8) + s.width
             a.frame = NSRect(x: right, y: (h - s.height) / 2, width: s.width, height: s.height)
             right -= 11
         }
@@ -3702,6 +3731,16 @@ final class GroupHeaderRowView: SidebarRowView {
         isHovered = resting
         return GroupChevronView.readout(m.title, dia: header.chevron != nil, icon: glyph, label: titleLabel, chevron: chevron,
                                         row: self, count: false, hover: hover)
+    }
+
+    /// cra://debug?pressGroupClose=: the ✕ under the pointer pressed, as a click on it does. False when the row has none.
+    func debugPressClose() -> Bool {
+        let resting = isHovered
+        isHovered = true
+        let close = header.close ? buttons.last : nil
+        close?.action()
+        isHovered = resting
+        return close != nil
     }
 }
 

@@ -88,7 +88,8 @@ final class FolderPreviewController {
         guard let host = row.window, let folder = list.store.item(id) else { return }
         let items = Self.items(in: id, store: list.store, favicons: list.favicons)
         guard !items.isEmpty else { return }
-        let group: TabGroupCards.Group = folder.isLiveFolder ? .liveFolder : folder.isTabGroup ? .tidyTabs : .folder
+        let group: TabGroupCards.Group = folder.isLiveFolder ? .liveFolder : folder.isTabGroup ? .tidyTabs
+            : folder.isLinkGroup ? .linkGroup : .folder
         let adds = TabGroupCards.previewAddsTab(group, cards: list.store.settings.folderCards)
         let wasOpen = isOpen
         closeWork?.cancel()

@@ -2,7 +2,8 @@
 # header is Arc's: the pinned folders Project, Design open inside it and the closed Archive show their glyph and a medium
 # name, Archive its tab count under the pointer, and the Tidy Tabs group Reading a grey 13 pt name over its tabs, offering
 # Create Folder and ✕. On, every header is Dia's: the glyph, the name in semibold at the tabs' text size, ⌄ or › 4 pt after
-# it, and no tab count, the ⌘-click group Group 1 and Reading too; Reading keeps Create Folder and ✕, and the closed
+# it, and no tab count, the ⌘-click group Group 1 and Reading too; Reading keeps Create Folder and ✕, Group 1 its ✕ (on
+# and off, Discussion #1104, link-group-close), and the closed
 # Archive gets its box under the pointer (tab-group-closed-row). Still on after a relaunch, and Arc's again with the switch
 # off. A header's count, box and buttons are read from its row with the pointer put on it (cra://debug?groupHeaders=).
 budget rss=700 stalls50=15
@@ -13,6 +14,7 @@ wait 3
 cra://debug?groupHeaders=off
 expect-log group headers off: .*Project\[arc icon=1 medium 12 h32 chevron=none count=0 hover=none\]
 expect-log group headers off: .*Archive\[arc icon=1 medium 12 h32 chevron=none count=1 hover=none\]
+expect-log group headers off: .*Group 1\[arc icon=1 medium 12 h32 chevron=none count=0 hover=xmark\]
 expect-log group headers off: .*Reading\[arc icon=0 semibold 13 h32 chevron=none count=0 hover=folder\.badge\.plus,xmark\]
 
 # On, every header is Dia's, open or closed.
@@ -22,7 +24,7 @@ cra://debug?groupHeaders=on
 expect-log group headers on: .*Project\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=none\]
 expect-log group headers on: .*Design\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=none\]
 expect-log group headers on: .*Archive\[dia icon=1 semibold 12 h32 chevron=closed\+4 count=0 hover=box\]
-expect-log group headers on: .*Group 1\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=none\]
+expect-log group headers on: .*Group 1\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=xmark\]
 expect-log group headers on: .*Reading\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=folder\.badge\.plus,xmark\]
 relaunch
 wait 3
