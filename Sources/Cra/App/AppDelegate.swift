@@ -3763,6 +3763,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("menu rows \(dict["label"] ?? title): \(rows.joined(separator: "|"))")
                 return
             }
+            // exportData=1: Settings ▸ Advanced ▸ Export Data's click (#1200). With CRA_TEST_EXPORT_DATA the file goes to
+            // the data folder instead of the save panel.
+            if dict["exportData"] != nil { SidebarExport.runDataExport(store, in: nil); return }
             // endSheets=1: every open sheet (a save panel, a dialog) cancelled, as Escape would.
             if dict["endSheets"] != nil {
                 for w in NSApp.windows { if let sheet = w.attachedSheet { w.endSheet(sheet, returnCode: .cancel) } }

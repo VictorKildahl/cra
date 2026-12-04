@@ -142,6 +142,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .advanced, section: "", title: "Allow websites to get your theme data", detail: "", marked: true),
         SettingsEntry(tab: .advanced, section: "", title: "Enable Boosts on websites you visit", detail: "", marked: true),
         SettingsEntry(tab: .advanced, section: "", title: "More Settings…", detail: "", marked: false),
+        SettingsEntry(tab: .advanced, section: "", title: "Export Data", detail: "", marked: false),
         SettingsEntry(tab: .advanced, section: "", title: "Cra", detail: "", marked: true),
         SettingsEntry(tab: .advanced, section: "Cra", title: "Updates", detail: "Cra downloads new versions in the background and installs them the next time it opens (General).", marked: true),
         SettingsEntry(tab: .advanced, section: "Cra", title: "Check for Updates…", detail: "", marked: false),

@@ -52,6 +52,8 @@ struct AdvancedPane: View {
                 Button("More Settings…") { actions.openURL("chrome://settings") }
                 ResetTranslatedSitesButton(reset: actions.resetTranslatedSitePrompts)
                 Spacer(minLength: 0)
+                // Arc 1.176's Export Data, at the row's trailing edge (GitHub #1200).
+                Button("Export Data") { SidebarExport.runDataExport(store, in: NSApp.keyWindow) }
             }
             .padding(.top, 14)
 

@@ -1,0 +1,14 @@
+# promise: #1200
+# Settings ▸ Advanced ▸ Export Data (Arc 1.176): every space and its tabs in Arc's Markdown, one file
+# (ArcDataExport, whose format CraCore's ArcDataExportTests pin). This runs the button's own code path
+# (exportData=1) on the running sidebar; CRA_TEST_EXPORT_DATA writes the file to this run's data folder
+# as data-export.md instead of showing the save panel.
+env CRA_TEST_EXPORT_DATA=1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=export
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?exportData=1
+expect-log data export: [0-9]+ bytes to data-export\.md
+expect-file data-export.md ^# .+$
+expect-file data-export.md ^## Favorites$
+expect-file data-export.md ^- http://127\.0\.0\.1:[0-9]+/page\.html\?n=export$
