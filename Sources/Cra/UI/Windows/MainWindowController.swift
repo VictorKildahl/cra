@@ -3923,7 +3923,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             let button: LibraryClickBeside.Button = event.type == .leftMouseDown ? .left : event.type == .rightMouseDown ? .right : .other
-            let leaves = LibraryClickBeside.leaves(setting: store.settings.libraryClickBesideCloses, libraryOpen: libraryLeavable,
+            // Off (the default) or with no Library open, a press never hit-tests or looks through the app's windows.
+            let leaves = store.settings.libraryClickBesideCloses && libraryLeavable
+                && LibraryClickBeside.leaves(setting: true, libraryOpen: true,
                                                    button: button, control: event.modifierFlags.contains(.control),
                                                    place: libraryClickPlace(event), sheetOrMenuOpen: sheetOrMenuTakes(event),
                                                    broughtCraForward: PageFirstClickPatch.broughtCraForward(event))

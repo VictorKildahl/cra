@@ -106,9 +106,10 @@ struct TabsPane: View {
                                                 set: { store.settings.nowPlayingStyle = $0 ? .island : .arc })) { SettingsArt.nowPlayingIsland }
                 SettingsCardDivider()
                 // Not in Arc: Arc 1.176.0 ignores a click on the page beside the open Library (LibraryClickBeside).
-                SettingsSwitchRow("Click beside the Library closes it",
+                SettingsToggleRow("Click beside the Library closes it",
                                   detail: "With the Library open, a click on the page beside it closes the Library, as its back arrow does, and you can type in the page. The click goes no further, so a link under it doesn’t open.",
-                                  isOn: $store.settings.libraryClickBesideCloses) { SettingsArt.libraryClickBeside }
+                                  isOn: $store.settings.libraryClickBesideCloses)
+                    .settingsTextColumn()
             }
 
             SettingsHeader("Pages").padding(.top, 20)
