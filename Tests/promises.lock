@@ -2379,10 +2379,13 @@
 #1067  Tests/Scenarios/sidebar-option-drag-copy.scenario  235a2d5bda8b
 #1067  Tests/StoreTests.swift::optionDragCopiesTab  cf6bfa718b9c
 #1067  Tests/TidyTitlesServiceTests.swift::optionDropCopiesTab  3ced10e12f2c
+#1068  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::onBatteryActsOnlyOnBattery  33c887513692
+#1068  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::theChoiceIsKeptInTwoSwitches  aa6a2b6265c3
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::everyOtherWindowKeepsItsShadow  1018dad8e5f7
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::powerSavingDropsASeeThroughWindowsShadow  c661240a08f9
 #1068  Tests/Scenarios/idle-window-no-animations.scenario  5b105fb3719a
 #1068  Tests/Scenarios/power-saving-mode.scenario  fa7bf43d218c
+#1068  Tests/Scenarios/power-saving-on-battery.scenario  848c3752be15
 #1069  Tests/Scenarios/space-swipe-flick-keeps-moving.scenario  a588cabc6a26
 #1069  Tests/Scenarios/space-swipe-shared-favorites-still.scenario  5f1b93bb592c
 #1070  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::theFloatingSidebarGoesAsTheDockedOne  07a5ee3abe84

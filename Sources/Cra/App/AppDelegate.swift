@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Before Chromium opens a window: AeroSpace sorts a window once, when it first sees it.
         PictureInPictureAccessibility.install()
         SystemAppearance.shared.start()
+        PowerSource.shared.start()
         ReduceTransparency.shared.start()
         DocumentPictureInPictureSpring.shared.start()
         // Coming forward for a press on Picture in Picture's window (#741), AppKit raised a browser window over the app
@@ -3837,6 +3838,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // powerSaving=0|1: Settings ▸ Advanced ▸ Power saving mode, as its switch sets it (#1068).
             if let v = dict["powerSaving"] { store.settings.powerSavingMode = v == "1"; return }
+            // powerSavingChoice=off|onBattery|always: the picker's choice; onBattery=0|1|mac stands in for the plug.
+            if let v = dict["powerSavingChoice"], let choice = PowerSaving(rawValue: v) { store.settings.powerSaving = choice; return }
+            if let v = dict["onBattery"] { PowerSource.shared.force(v == "mac" ? nil : v == "1"); return }
             if let label = dict["animations"] { CraLog.note("animations \(label): \(RunningAnimations.readout())"); return }
             // docPip=<label>: the Document Picture in Picture windows (Meet's) and whether each is on screen;
             // docPipDrop=left|right|bottom lets the first go half past that edge, as a drag of its top bar does (#702).

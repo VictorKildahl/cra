@@ -94,9 +94,14 @@ struct AdvancedPane: View {
                                   isOn: $store.settings.chromeEngine)
                 SettingsCardDivider()
                 // GitHub #1068, not in Arc: the see-through window's shadow kept macOS redrawing an idle window on some Macs.
-                SettingsToggleRow("Power saving mode",
-                                  detail: "See-through windows go without their shadow, so macOS doesn’t keep redrawing an idle window. On some Macs that saves a few watts. The window loses its outline against what’s behind it.",
-                                  isOn: $store.settings.powerSavingMode)
+                SettingsPlainRow("Power saving mode",
+                                 detail: "See-through windows go without their shadow, so macOS doesn’t keep redrawing an idle window. On some Macs that saves a few watts. The window loses its outline against what’s behind it. On battery keeps the shadow while the Mac is plugged in.",
+                                 trailing: {
+                                     Picker("Power saving mode", selection: $store.settings.powerSaving) {
+                                         ForEach(PowerSaving.allCases, id: \.self) { Text($0.title).tag($0) }
+                                     }
+                                     .labelsHidden().fixedSize()
+                                 })
             }
 
             // The search engine and its suggestions are in Profiles, where Arc has them.

@@ -699,6 +699,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             _ = store.spaces
             _ = SystemAppearance.shared.isDark
             _ = TidyTabsService.shared.modelAvailable
+            _ = PowerSource.shared.onBattery
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.refresh()
@@ -758,8 +759,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             window?.backgroundColor = palette.vibrant ? .clear : NSColor(palette.gradientColors.first ?? .gray)
         }
 
-        // Advanced ▸ Power saving mode: a see-through window without the system shadow (#1068).
-        let shadow = WindowShadow.casts(seeThrough: palette.vibrant, powerSaving: store.settings.powerSavingMode)
+        // Advanced ▸ Power saving mode: a see-through window without the system shadow, always or on battery (#1068).
+        let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery)
+        let shadow = WindowShadow.casts(seeThrough: palette.vibrant, powerSaving: saving)
         if let w = window, w.hasShadow != shadow { w.hasShadow = shadow }
 
         let ring = NSColor(space.theme.shadedDark)
