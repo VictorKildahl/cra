@@ -2461,7 +2461,9 @@
 #1129  Tests/StoreTests.swift::restoredWithoutSelectingOutlivesTheNextArchivePass  726bd8cafc0f
 #1138  Tests/Scenarios/recorder-stalls-after-relaunch.scenario  3d7adf20a6c0
 #1144  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::lightAndDarkPickTheFloatingPanelsMaterial  ed4d851cde13
+#1144  Packages/CraCore/Tests/CraCoreTests/SidebarGlassTests.swift::theSpacesLightOrDarkPicksTheGlass  d1f95fcb3db3
 #1144  Packages/CraCore/Tests/CraCoreTests/WebsiteAppearanceTests.swift::theEditorsSunAndMoonMoveAForcedAppearance  4583b8ac85e2
+#1144  Tests/Scenarios/sidebar-glass-light-dark.scenario  28759283ef4f
 #1144  Tests/Scenarios/theme-editor-appearance-forced.scenario  42193f121a42
 #1144  Tests/Scenarios/theme-editor-appearance-sidebar.scenario  8899786ec18d
 #1148  Packages/CraCore/Tests/CraCoreTests/IDNDisplayTests.swift::aCyrillicDomainReadsInCyrillic  a376530d4d93

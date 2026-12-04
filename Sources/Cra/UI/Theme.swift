@@ -110,9 +110,11 @@ extension SpaceTheme {
         let glass = SidebarGlassSetting.shared.isOn
         let theme = resolved(systemDark: systemDark)
         let lightMaterial = usesLightMaterial(systemDark: systemDark, forcedDark: forcedDark)
-        var p = theme.fixedPalette(lightMaterial: lightMaterial, glass: glass)
-        // The glass's own material follows the theme's colours (SidebarGlass), not Arc's light/dark pick.
-        p.lightMaterial = glass ? !theme.isDark : lightMaterial
+        // Under the glass the space's Light or Dark (Auto: macOS) picks dark or pale glass and the text follows it,
+        // as Arc's appearance picks its material (SidebarGlass.isDark, #1144); elsewhere the colours pick the text.
+        let glassDark = glass ? SidebarGlass.isDark(self, systemDark: systemDark, forcedDark: forcedDark) : nil
+        var p = theme.fixedPalette(lightMaterial: lightMaterial, glass: glass, dark: glassDark)
+        p.lightMaterial = glassDark.map { !$0 } ?? lightMaterial
         p.darkGradient = !glass && theme.drawnOverDarkGradientMaterial
         p.glass = glass
         p.oneColour = !glass && theme.solid
@@ -122,8 +124,9 @@ extension SpaceTheme {
 
     /// The palette of a resolved theme (its appearance is light or dark, or judged by colour).
     /// `glass`: Settings ▸ Tabs ▸ "Translucent sidebar" (Ideas #366), every theme thin over SidebarGlass.
-    private func fixedPalette(lightMaterial: Bool, glass: Bool = false) -> SpacePalette {
-        let dark = isDark
+    /// `dark`: the glass's side when it decides the text (SidebarGlass.isDark), else the colours' own.
+    private func fixedPalette(lightMaterial: Bool, glass: Bool = false, dark glassDark: Bool? = nil) -> SpacePalette {
+        let dark = glassDark ?? isDark
         let base = colors.isEmpty ? ["#DDDDDD"] : colors
         // Over Arc's material (one colour, or a gradient made in the editor, #643): the colours at
         // Arc's one-colour opacity. Vibrant (an imported Arc theme): its stops at `intensity` over the blur.
