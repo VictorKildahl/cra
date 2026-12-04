@@ -2137,6 +2137,17 @@ final class SidebarStore {
         touch()
     }
 
+    /// The ring's picker on Open folders on cards: `color` picked there is the folder's own, as a click on a swatch leaves
+    /// it, and a custom color goes first under the picker's Recent (GroupColor.recents). nil, a second click on the
+    /// folder's own color under Recent, removes it and leaves Recent as it is. A tab takes none, and Recent stays.
+    func pickGroupColor(_ color: GroupColor?, for id: UUID) {
+        guard items[id]?.isFolder == true else { return }
+        setGroupColor(color, for: id)
+        guard let color else { return }
+        let recents = GroupColor.recents(settings.recentGroupColors, adding: color)
+        if recents != settings.recentGroupColors { settings.recentGroupColors = recents }
+    }
+
     func setFolderSymbol(_ symbol: FolderSymbol?, for id: UUID) {
         setFolderIconPick(symbol.map(FolderIconPick.arc), for: id)
     }

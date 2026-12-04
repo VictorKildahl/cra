@@ -187,9 +187,16 @@ with no color of its own draws the nearest color around it and follows it, and a
 Dia; a second click on a group's own color removes it, which Dia has no way to do. Every swatch, box and name is
 measured on a running Dia 1.59 in a dark and a light appearance and drawn in Display P3, as Dia draws it: a box is the
 color's own tone laid over the space at its own share, about 15 % on a dark space and 12 to 19 % on a light one
-(`GroupColor.look`). Dia's look of a swatch under the pointer is not built. Off, folders stay Arc's flat rows and a
-Tidy Tabs group Arc's name over its tabs, always open, with no preview and in no color; a color saved stays for when
-cards are back.
+(`GroupColor.look`). Dia's look of a swatch under the pointer is not built. After the 8, Cra's own ring (Victor,
+Discussion #915) closes the menu and opens a picker beside the group: a Back button to the menu, a saturation and
+brightness square over a hue strip, the color's Display P3 hex, which takes one typed, More Colors… for the macOS color
+panel, and under Recent the last 3 custom colors picked, newest first, the group's own first and ringed
+(`GroupColorPicker`, `GroupColor.recents`, scenario tab-group-custom-color). A custom color does what the 8 do, a ⌘-click
+group's and a Tidy Tabs group's too, and its tones are derived from it by the rules Dia's 8 follow: its box is the color
+at full brightness at the median share of Dia's boxes, its name 88 % of it on a light space and 11.6 % of the way to
+white on a dark one (`GroupColor.derived`). The ring never removes a color; a second click on the group's own color
+under Recent does. Off, folders stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open, with
+no preview and in no color; a color saved stays for when cards are back.
 
 Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026; sliders 30 Nov): Settings ▸ Tabs ▸ "Tab height", 28 to
 Arc's 40 pt in whole points, sets tab, folder and pinned rows on a 1 pt step with a corner a quarter of the row (Arc's

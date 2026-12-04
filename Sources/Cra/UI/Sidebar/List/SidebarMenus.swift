@@ -305,17 +305,18 @@ enum SidebarMenus {
         }
     }
 
-    /// Open folders on cards: Dia's 8 color swatches at the top of a group's menu, a separator under them. The color the
-    /// group draws is ringed, its own or the one it inherits (GroupColorSwatches); a pick saves it as the group's own,
-    /// in a group inside a group too, as Dia allows, and a second click on its own color removes it
-    /// (GroupColor.clicked). With cards off the menu has no swatches, as Arc's.
+    /// Open folders on cards: Dia's 8 color swatches at the top of a group's menu, then the ring for a color of its own,
+    /// a separator under them. The color the group draws is ringed, its own or the one it inherits (GroupColorSwatches);
+    /// a pick saves it as the group's own, in a group inside a group too, as Dia allows, and a second click on its own
+    /// color removes it (GroupColor.clicked). The ring opens the picker beside the group (showGroupColorPicker). With
+    /// cards off the menu has no swatches, as Arc's.
     private static func colorRow(_ menu: NSMenu, _ item: SidebarItem, list: SpaceListView) {
         let store = list.store, id = item.id
         guard store.settings.folderCards else { return }
         let row = NSMenuItem(title: "Color", action: nil, keyEquivalent: "")
-        row.view = GroupColorSwatches(current: GroupColor.drawn(id, cards: true, item: { store.item($0) }), own: item.groupColor) {
-            store.setGroupColor(GroupColor.clicked($0, own: store.item(id)?.groupColor), for: id)
-        }
+        row.view = GroupColorSwatches(current: GroupColor.drawn(id, cards: true, item: { store.item($0) }), own: item.groupColor,
+                                      pick: { store.setGroupColor(GroupColor.clicked($0, own: store.item(id)?.groupColor), for: id) },
+                                      custom: { [weak list] in list?.showGroupColorPicker(id) })
         menu.addItem(row)
         menu.addItem(.separator())
     }

@@ -32,16 +32,17 @@ wait 1
 cra://debug?groupColors=light
 expect-log group colors light: Project card=blue name=blue chevron=blue, Design card=blue name=blue chevron=blue, Sketches card=blue name=blue chevron=blue, Reading card=neutral name=neutral chevron=neutral, Trip card=neutral name=neutral chevron=neutral \| tab Overview name=own$
 
-# Each menu opens with the 8 swatches and a separator, then Arc's rows. Project's rings its own blue, with the ×;
-# Design's rings the blue it inherits, with none; Trip's and Reading's ring neutral.
+# Each menu opens with the 8 swatches, the ring for a color of its own (scenario tab-group-custom-color) and a
+# separator, then Arc's rows. Project's rings its own blue, with the ×; Design's rings the blue it inherits, with none;
+# Trip's and Reading's ring neutral.
 cra://debug?folderMenu=1&label=project
-expect-log folder menu project: Colors 8 ring=blue x=blue\|──\|Change Icon…\|Rename…
+expect-log folder menu project: Colors 8\+custom ring=blue x=blue\|──\|Change Icon…\|Rename…
 cra://debug?folderMenu=2&label=design
-expect-log folder menu design: Colors 8 ring=blue\|──\|Change Icon…
+expect-log folder menu design: Colors 8\+custom ring=blue\|──\|Change Icon…
 cra://debug?folderMenu=4&label=trip
-expect-log folder menu trip: Colors 8 ring=neutral\|──\|Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──\|Share Folder…[^|]*\|Move to ▸\|──\|Delete Folder \(archives tabs\)$
+expect-log folder menu trip: Colors 8\+custom ring=neutral\|──\|Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──\|Share Folder…[^|]*\|Move to ▸\|──\|Delete Folder \(archives tabs\)$
 cra://debug?groupMenu=1&label=reading
-expect-log group menu reading: Colors 8 ring=neutral\|──\|Remove header$
+expect-log group menu reading: Colors 8\+custom ring=neutral\|──\|Remove header$
 
 # Green on Trip and orange on Reading, picked from their swatches.
 cra://debug?folderMenu=4&label=trip-green&run=Color green
@@ -62,7 +63,7 @@ expect-log group colors follow: Project card=purple name=purple chevron=purple, 
 # Red picked on Design, whose swatches ring the purple it inherits, is its own, and Sketches inherits it; amber on Project
 # then leaves both red.
 cra://debug?folderMenu=2&label=design-red&run=Color red
-expect-log folder menu design-red: Colors 8 ring=purple\|──
+expect-log folder menu design-red: Colors 8\+custom ring=purple\|──
 wait 1
 cra://debug?folderMenu=1&label=project-amber&run=Color amber
 wait 1
@@ -71,7 +72,7 @@ expect-log group colors own: Project card=amber name=amber chevron=amber, Design
 
 # Red clicked again on Design, its own color with the ×, removes it: Design and Sketches draw Project's amber again.
 cra://debug?folderMenu=2&label=design-again&run=Color red
-expect-log folder menu design-again: Colors 8 ring=red x=red\|──
+expect-log folder menu design-again: Colors 8\+custom ring=red x=red\|──
 wait 1
 cra://debug?groupColors=removed
 expect-log group colors removed: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=orange name=orange chevron=orange, Trip card=green name=green chevron=green \| tab Overview name=own$
@@ -100,7 +101,7 @@ wait 1
 cra://debug?groupColors=relaunched
 expect-log group colors relaunched: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=orange name=orange chevron=orange, Trip card=green name=green chevron=green \| tab Overview name=own$
 cra://debug?folderMenu=4&label=trip-again&run=Color green
-expect-log folder menu trip-again: Colors 8 ring=green x=green\|──
+expect-log folder menu trip-again: Colors 8\+custom ring=green x=green\|──
 wait 1
 cra://debug?groupColors=trip-none
 expect-log group colors trip-none: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=orange name=orange chevron=orange, Trip card=neutral name=neutral chevron=neutral \| tab Overview name=own$

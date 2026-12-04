@@ -1022,7 +1022,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page, Move to and Move to
     /// Folder submenus). `run` picks a row by title, in a submenu too, and logs the space's pinned and Today
     /// rows (page queries) and the open tab (#600). `group`: the n-th Tidy Tabs header's menu. `run=Color <name>`
-    /// picks a color from a group's swatches (Open folders on cards), as a click on it does.
+    /// picks a color from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses
+    /// the ring after them, which opens its picker beside the group.
     func testTabMenu(_ n: Int, label: String, run: String?, split: Bool = false, folder: Bool = false, group: Bool = false) {
         let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {

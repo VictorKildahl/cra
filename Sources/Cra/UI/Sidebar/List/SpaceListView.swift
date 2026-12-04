@@ -127,6 +127,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var cardLayers: [RowKey: CALayer] = [:]
     /// The color each card is painted in, so a card whose group takes another color is painted again (GroupColor).
     private var cardColors: [RowKey: GroupColor] = [:]
+    /// The picker the ring after Dia's 8 swatches opened beside a group (showGroupColorPicker), and that group.
+    private var colorPicker: (popover: NSPopover, picker: GroupColorPicker, id: UUID)?
     private let jumpPill = SidebarJumpPill()
     private var syncQueued = false
     private var synced = false
@@ -981,17 +983,34 @@ final class SpaceListView: NSView, NSDraggingSource {
         return "no header"
     }
 
+    /// cra://debug?groupColorPicker=: the ring's picker open in the shown list, as "<group title> color=… recent=… ring=…
+    /// x=…" (GroupColorPicker.debugReadout), or "none". `enter` types a hex in it and presses Return, `recent` clicks the
+    /// n-th color under Recent, each before the readout; `back` presses Back, and reads the menu it opens again as
+    /// "back to <menu>" (MainWindowController.menuReadout) instead of opening it.
+    static func debugGroupColorPicker(ui: SidebarUIState, enter: String?, recent: Int?, back: Bool) -> String {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor }),
+              let open = list.colorPicker else { return "none" }
+        if back {
+            return "back to " + (list.groupMenuAgain(open.id, popUp: false).map(MainWindowController.menuReadout) ?? "no menu")
+        }
+        if let enter { open.picker.debugEnter(enter) }
+        if let recent, !open.picker.debugRecent(recent) { return "no recent \(recent)" }
+        return "\(list.store.item(open.id)?.title ?? "?") \(open.picker.debugReadout)"
+    }
+
     /// cra://debug?groupColors=: each folder and Tidy Tabs header with a view in the shown list, top to bottom, as
     /// "<title> card=<c> name=<c> chevron=<c>": the GroupColor whose tone its card, its name and its chevron are drawn
     /// in, read from the card's layer, the label and the chevron's layer; "none" for no card or no chevron, and "other"
-    /// for a tone of no color (Arc's grey Tidy Tabs name). Neutral is the card's own fill and the row's text tones. A
-    /// closed folder or group adds " box=<c>", the box the pointer gives it, read with the pointer put on it. Then
-    /// " | tab <title> name=<own|c|other>": the first tab in a folder or group, and whether its title keeps the tone a
-    /// tab's title has outside one.
+    /// for a tone of no color (Arc's grey Tidy Tabs name); a custom color is its hex. Neutral is the card's own fill and
+    /// the row's text tones. A closed folder or group adds " box=<c>", the box the pointer gives it, read with the
+    /// pointer put on it. Then " | tab <title> name=<own|c|other>": the first tab in a folder or group, and whether its
+    /// title keeps the tone a tab's title has outside one.
     static func debugGroupColors(ui: SidebarUIState) -> String? {
         guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
         else { return nil }
         let colors = list.colors, dark = colors.isDark
+        // Dia's 8, then the custom colors the list draws.
+        let candidates = GroupColor.dias + Set(list.rows.map(\.color).filter(\.isCustom)).sorted { $0.rawValue < $1.rawValue }
         func named(_ drawn: NSColor?, _ tone: (GroupColor) -> NSColor) -> String {
             // In Display P3, where the colors are held and drawn: several lie outside sRGB.
             guard let d = drawn?.usingColorSpace(.displayP3) else { return "none" }
@@ -1000,7 +1019,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 return [d.redComponent - c.redComponent, d.greenComponent - c.greenComponent, d.blueComponent - c.blueComponent,
                         d.alphaComponent - c.alphaComponent].allSatisfy { abs($0) < 0.5 / 255 }
             }
-            return GroupColor.dias.first { same(tone($0)) }?.rawValue ?? "other"
+            return candidates.first { same(tone($0)) }?.rawValue ?? "other"
         }
         let headers = list.rows.compactMap { r -> String? in
             let view = list.views[r.key]
@@ -1337,6 +1356,44 @@ final class SpaceListView: NSView, NSDraggingSource {
         FolderIconPicker.show(current: item.folderIconPick, anchor: row, rect: row.iconRect) { [store] pick in
             store.setFolderIconPick(pick, for: id)
         }
+    }
+
+    /// The ring after Dia's 8 swatches in a group's menu, on Open folders on cards: the picker beside the group's row,
+    /// opened on the color the group draws (GroupColorPicker). A color picked there is the group's own and goes first
+    /// under Recent (SidebarStore.pickGroupColor). It stays open while the color panel of its More Colors… is used, and
+    /// closes on a click in the window; Back closes it and opens the group's menu again (groupMenuAgain).
+    func showGroupColorPicker(_ id: UUID) {
+        guard let row = views[.item(id)], row.window != nil else { return }
+        colorPicker?.popover.close()
+        let store = self.store
+        let popover = NSPopover()
+        popover.behavior = .semitransient
+        popover.delegate = self
+        let picker = GroupColorPicker(start: GroupColor.drawn(id, cards: true, item: store.item).swatch(dark: colors.isDark),
+                                      state: { (store.item(id)?.groupColor, store.settings.recentGroupColors) },
+                                      pick: { store.pickGroupColor($0, for: id) },
+                                      back: { [weak self] in self?.groupMenuAgain(id) },
+                                      resized: { [weak popover] in popover?.contentSize = $0 })
+        let host = NSViewController()
+        host.view = picker
+        popover.contentViewController = host
+        popover.contentSize = picker.frame.size
+        popover.show(relativeTo: row.bounds, of: row, preferredEdge: .maxX)
+        colorPicker = (popover, picker, id)
+    }
+
+    /// The picker's Back: it closes, and the group's menu opens again at the row's start, as a right-click there opens
+    /// it. Returns that menu; `popUp` false only builds it, for cra://debug?groupColorPicker=.
+    @discardableResult
+    private func groupMenuAgain(_ id: UUID, popUp: Bool = true) -> NSMenu? {
+        colorPicker?.popover.close()
+        colorPicker = nil
+        guard let row = views[.item(id)] else { return nil }
+        let point = NSPoint(x: row.bounds.minX + CraMetrics.rowLeading, y: row.bounds.midY)
+        guard let menu = row.contextMenu(at: point) else { return nil }
+        // Once the popover has closed, so the menu does not open under it.
+        if popUp { DispatchQueue.main.async { menu.popUp(positioning: nil, at: point, in: row) } }
+        return menu
     }
 
     /// Scrolls the selected tab to the middle of the list (as far as the list allows).
@@ -2126,5 +2183,12 @@ extension NSDraggingItem {
             c.frame = NSRect(origin: .zero, size: size)
             return [c]
         }
+    }
+}
+
+extension SpaceListView: NSPopoverDelegate {
+    /// The ring's picker closed, by a click in the window, Esc or Back: it is no longer open.
+    func popoverDidClose(_ notification: Notification) {
+        if (notification.object as? NSPopover) === colorPicker?.popover { colorPicker = nil }
     }
 }
