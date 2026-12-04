@@ -2561,8 +2561,10 @@
 #1189  iOS/CraUITests/BrowserTests.swift::testTheFirstRunHomeKeepsDarkStatusBarTextUnderTheDrawer  572994879931
 #1190  Packages/CraCore/Tests/CraCoreTests/MobilePrivacyCoverTests.swift::anythingPrivateOnScreenIsCoveredInTheAppSwitcher  a5dbf108c61e
 #1190  iOS/CraUITests/BrowserTests.swift::testAPrivatePageIsCoveredInTheAppSwitcher  c3d532f43690
+#1191  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::dottedHostsWithPortsAndQueriesReachTypedDestinations  dd38494faa3e
 #1191  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::dottedHostsWithPortsOpenOverHTTPS  03e38ed392a4
 #1191  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::dottedHostsWithPortsReachTypedDestinations  1d5ebebeaa39
+#1191  iOS/CraUITests/CertificateTests.swift::testTypedHostWithPortAndQueryOpensOverHTTPS  60b09365319f
 #1191  iOS/CraUITests/CertificateTests.swift::testTypedHostWithPortOpensOverHTTPS  394c9cc5c6fe
 #1194  Packages/CraCore/Tests/CraCoreTests/ChromiumStartFeaturesTests.swift::screenSharingUsesMacOSsPickerFromSequoia  7fff58858a39
 #1194  Tests/Scenarios/page-share-screen-native-picker.scenario  57f27804671c

@@ -27,6 +27,20 @@ struct TypedURLTests {
         #expect(MobileSuggestions.destination(forTyped: "example.com:8443", engine: .google) == "https://example.com:8443")
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1191"))
+    func dottedHostsWithPortsAndQueriesReachTypedDestinations() {
+        for input in ["example.com:8443?q=1", "example.com:8443#frag", "router.local:8080?a=b#c"] {
+            #expect(TypedURL.looksLikeURL(input))
+        }
+        #expect(TypedURL.navigation(typed: "example.com:8443?q=1", rowURL: nil, rowIsForTyped: false) == "https://example.com:8443?q=1")
+        #expect(TypedURL.pinnedDestination("example.com:8443#frag") == "https://example.com:8443#frag")
+        #expect(MobileSuggestions.destination(forTyped: "example.com:8443?q=1", engine: .google) == "https://example.com:8443?q=1")
+        for input in ["example.com?q=1", "3.14:80?x", "example.com:8443?q=1 x", "example.com:?q", "cra browser", "mailto:a@b.c", "tel:123"] {
+            #expect(!TypedURL.looksLikeURL(input))
+        }
+        #expect(TypedURL.fromInput("mailto:a@b.c") == "mailto:a@b.c")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/900"))
     func homePathsExpandAndOtherTextKeepsItsRule() {
         #expect(TypedURL.fromInput("~/Desktop/a b.html", home: "/Users/me") == "file:///Users/me/Desktop/a%20b.html")
