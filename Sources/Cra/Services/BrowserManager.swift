@@ -2439,6 +2439,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         } else {
             store.moveTab(id, toSpace: targetSpace)
             store.markUnread(id, true)
+            // It left the space on screen without the window: the toast says where it went (#1184), as for a link
+            // routed when its tab was made.
+            delegate?.browserManagerOpenedInBackground(id)
         }
         let profileChanged = store.profilePath(item: id) != oldProfile
         guard profileChanged || follow else { return }

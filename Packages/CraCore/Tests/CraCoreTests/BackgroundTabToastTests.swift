@@ -15,8 +15,10 @@ struct BackgroundTabToastTests {
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/543"))
     func sidebarOutShowsTheRowInstead() {
+        // In the space the window shows, the new row in Today says it. A tab in another space has no row on screen:
+        // Arc names that space even with the sidebar out (#1184, BackgroundTabToastRouteTests).
         #expect(BackgroundTabToast.text(sidebarVisible: true, tabSpace: shown, shownSpace: shown, tabSpaceTitle: "Work") == nil)
-        #expect(BackgroundTabToast.text(sidebarVisible: true, tabSpace: other, shownSpace: shown, tabSpaceTitle: "Home") == nil)
+        #expect(BackgroundTabToast.text(sidebarVisible: true, tabSpace: nil, shownSpace: shown, tabSpaceTitle: nil) == nil)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/543"))
@@ -28,6 +30,35 @@ struct BackgroundTabToastTests {
                 == "New Tab Created")
         #expect(BackgroundTabToast.text(sidebarVisible: false, tabSpace: nil, shownSpace: shown, tabSpaceTitle: nil)
                 == "New Tab Created")
+    }
+}
+
+/// A link Air Traffic Control sent to another space says where it went (GitHub #1184, cysazi): Arc's
+/// `backgroundTabCreatedInSpace` toast "New Tab Created in Personal" shows with the sidebar out too (the reporter's
+/// Arc 1.17x recording), since the window's sidebar shows another space and no new row. Without it a ⌘-click or
+/// middle click on a routed link looks like it did nothing.
+struct BackgroundTabToastRouteTests {
+    let shown = UUID(), other = UUID()
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1184"))
+    func anotherSpaceIsNamedWithTheSidebarOut() {
+        #expect(BackgroundTabToast.text(sidebarVisible: true, tabSpace: other, shownSpace: shown, tabSpaceTitle: "Personal")
+                == "New Tab Created in Personal")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1184"))
+    func anotherSpaceWithoutANameStillSaysSo() {
+        // Nothing on screen shows the tab, so the toast says it even with no name to give.
+        #expect(BackgroundTabToast.text(sidebarVisible: true, tabSpace: other, shownSpace: shown, tabSpaceTitle: "")
+                == "New Tab Created")
+        #expect(BackgroundTabToast.text(sidebarVisible: true, tabSpace: other, shownSpace: shown, tabSpaceTitle: nil)
+                == "New Tab Created")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1184"))
+    func theShownSpaceStaysQuietWithTheSidebarOut() {
+        // A route to the space the window already shows: the row is there, no toast (as #543).
+        #expect(BackgroundTabToast.text(sidebarVisible: true, tabSpace: shown, shownSpace: shown, tabSpaceTitle: "Personal") == nil)
     }
 }
 

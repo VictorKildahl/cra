@@ -1,0 +1,54 @@
+# promise: #1184
+# A link Air Traffic Control sends to another space says where it went (cysazi on #1184): Arc's toast "New Tab
+# Created in <space>" (backgroundTabCreatedInSpace) shows with the sidebar out too, since the window still shows the
+# space the link was clicked in and no new row. A ⌘-click or middle click straight to a routed address is routed as
+# its tab is made; one through a redirect when the redirect lands, and the toast comes then. A link with no route
+# opens its row in Today and says nothing, as #543 (background-tab-toast). BackgroundTabToast (CraCore) decides the text.
+# Home holds the opener; the route sends n=routed to Work.
+budget rss=900 stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "defaultLinkDestination": {"littleWindow": {}}, "linkRoutes": [{"id": "E0000000-0000-0000-0000-000000000001", "match": "contains", "text": "n=routed", "destination": {"space": {"_0": "A0000000-0000-0000-0000-000000000002"}}}]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=home
+expect-log n=home HTTP
+wait 1
+
+# No route: the tab opens behind the page in Home, its row in Today says it, no toast.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=plain',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed plain'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed plain"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=plain HTTP
+wait 1
+reject-log background tab toast
+
+# A ⌘-click straight to the routed address: the tab goes to Work, the window stays on Home, and the toast names Work.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=routed',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed routed'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed routed"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=routed HTTP
+expect-log background tab toast 1: New Tab Created in Work$
+cra://debug?browserWindows=direct
+expect-log Cra browser windows direct: kind=normal space=Home .*open=\S*n=home 
+
+# A click on the toast opens the tab in Work, as Arc's does.
+cra://debug?clickToast=1
+expect-log background tab toast clicked: \S+n=routed$
+cra://debug?browserWindows=clicked
+expect-log Cra browser windows clicked: kind=normal space=Work .*open=\S*n=routed 
+cra://action/previousSpace
+wait 1
+cra://debug?browserWindows=back
+expect-log Cra browser windows back: kind=normal space=Home .*open=\S*n=home 
+wait 5
+
+# A middle click on a link through a redirect (its own address matches no route): no toast while it is a row in
+# Home, then Work's toast once the redirect lands and the tab moves there.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${ORIGIN}/redirect?to=%2Fpage.html%3Fn%3Drouted-hop',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:11;background:pink',document.body.append(a),'placed hop'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed hop"
+cra://debug?clickAt=760,400&button=middle
+expect-log "GET /page\.html\?n=routed-hop
+expect-log background tab toast 2: New Tab Created in Work$
+cra://debug?browserWindows=hop
+expect-log Cra browser windows hop: kind=normal space=Home .*open=\S*n=home 
+reject-log fault:
