@@ -233,7 +233,9 @@ struct SpaceThemeAppearanceTests {
         let saved = try JSONDecoder().decode(SpaceTheme.self, from: JSONEncoder().encode(theme))
         #expect(saved == theme)
         let light = saved.resolved(systemDark: false), dark = saved.resolved(systemDark: true)
-        #expect(!light.isDark && light.appearance == "light" && light.usesLightMaterial(systemDark: false))
+        // The light half is the editor's Light over the light material, the colours as they are (#677's light side).
+        #expect(light.appearance == "light" && light.usesLightMaterial(systemDark: false))
+        #expect(light == SpaceThemeVariants.theme(key: key, intensity: 0.5, noise: 0.2, appearance: "light"))
         #expect(dark.appearance == "dark" && !dark.usesLightMaterial(systemDark: true))
         #expect(dark == SpaceThemeVariants.theme(key: key, intensity: 0.5, noise: 0.2, appearance: "dark"))
     }
@@ -258,6 +260,44 @@ struct SpaceThemeAppearanceTests {
         edited.dark?.intensity = 0.9
         #expect(SpaceThemeVariants.upgradedDarkHalf(edited) == nil)
         #expect(SpaceThemeVariants.upgradedDarkHalf(SpaceThemeVariants.theme(key: key, intensity: 0.6, noise: 0.1, appearance: "dark")) == nil)
+    }
+
+    /// Auto on a light Mac is the editor's Light (its sun): the pad's colours as they are over the light material, as
+    /// Arc on Automatic draws a picked colour (saved as itself, the appearance changing only the material under it), and
+    /// as Auto's dark half is the editor's Dark since #677. A colour that read dark was lifted to HSL lightness 0.9
+    /// before, so purple, green and olive on Auto came out a pale lavender grey on a light Mac while the sun showed
+    /// them (#677, 0.1.63).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/677"), arguments: SpaceColorPresets.pages.flatMap(\.swatches))
+    func autoOnALightMacIsTheEditorsLight(swatch: [String]) {
+        let auto = SpaceThemeVariants.theme(key: swatch, intensity: 0.5, noise: 0.2, appearance: "auto")
+        let light = SpaceThemeVariants.theme(key: swatch, intensity: 0.5, noise: 0.2, appearance: "light")
+        #expect(auto.followsSystem)
+        #expect(auto.resolved(systemDark: false) == light)
+        #expect(auto.resolved(systemDark: false).isDark == light.isDark)
+    }
+
+    /// An Auto space saved with the lifted light half gets today's (the pad's colours as they are) when it loads, so it
+    /// looks as the sun shows it without being edited again; its dark half, an Arc import's halves, a light half edited
+    /// since, and Light or Dark themes are left as they are (#677).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/677"))
+    func autoSpacesSavedWithTheLiftedLightHalfKeepTheirColours() throws {
+        let key = ["#5B3F8C", "#2F6B3A", "#6B6B2A"]
+        let old = SpaceThemeVariants.liftedHalf(key: key, intensity: 0.6, noise: 0.1)
+        var saved = SpaceThemeVariants.theme(key: key, intensity: 0.6, noise: 0.1, appearance: "auto")
+        let dark = saved.dark
+        saved.colors = old.colors; saved.accent = old.accent; saved.vibrant = old.vibrant; saved.solid = old.solid
+        #expect(!saved.resolved(systemDark: false).isDark, "the old half was a pale lift")
+        let upgraded = try #require(SpaceThemeVariants.upgradedLightHalf(saved))
+        #expect(upgraded.resolved(systemDark: false) == SpaceThemeVariants.theme(key: key, intensity: 0.6, noise: 0.1, appearance: "light"))
+        #expect(upgraded.dark == dark, "the dark half stays")
+        #expect(SpaceThemeVariants.upgradedLightHalf(upgraded) == nil, "once only")
+        #expect(SpaceThemeVariants.upgradedLightHalf(SpaceTheme(light: Self.light, dark: Self.dark)) == nil)
+        var edited = saved
+        edited.colors[0] = "#EEE8F6"
+        #expect(SpaceThemeVariants.upgradedLightHalf(edited) == nil)
+        #expect(SpaceThemeVariants.upgradedLightHalf(SpaceThemeVariants.theme(key: key, intensity: 0.6, noise: 0.1, appearance: "light")) == nil)
+        // A light pad colour was never lifted: nothing to upgrade.
+        #expect(SpaceThemeVariants.upgradedLightHalf(SpaceThemeVariants.theme(key: ["#F2C4CE", "#9DC3E6"], intensity: 0.6, noise: 0.1, appearance: "auto")) == nil)
     }
 
     /// Light and Dark keep one look whatever macOS shows, for every swatch (#155).
@@ -294,10 +334,6 @@ struct SpaceThemeAppearanceTests {
     /// Light as itself); the dark half is the pad's colour too, over the dark material, as Arc keeps a picked
     /// colour while macOS is dark (#677; it darkened toward Arc's default dark half, #01021F, before).
     @Test func editorHalves() throws {
-        func close(_ a: String?, _ b: String) -> Bool {
-            guard let a, let x = HexColor.components(a), let y = HexColor.components(b) else { return false }
-            return max(abs(x.r - y.r), abs(x.g - y.g), abs(x.b - y.b)) * 255 <= 6
-        }
         let theme = SpaceThemeVariants.theme(key: ["#8389FF", "#FF83C8"], intensity: 0.5, noise: 0, appearance: "auto")
         #expect(theme.followsSystem && theme.key == ["#8389FF", "#FF83C8"])
         let light = theme.resolved(systemDark: false), dark = theme.resolved(systemDark: true)
@@ -315,9 +351,10 @@ struct SpaceThemeAppearanceTests {
         let darkOne = SpaceThemeVariants.theme(key: ["#8389FF"], intensity: 0.5, noise: 0, appearance: "dark")
         #expect(!darkOne.isDark && darkOne.colors == ["#8389FF", "#8389FF"] && darkOne.solid)
         #expect(SpaceThemeVariants.theme(key: ["#8389FF"], intensity: 0.5, noise: 0, appearance: "dark").dark == nil)
-        // A colour too dark for a light theme is lifted to Arc's default light half.
-        let lifted = SpaceThemeVariants.light(key: ["#0000F2"], intensity: 0.5, noise: 0)
-        #expect(!lifted.isDark && close(lifted.colors.first, "#CCCCFF"))
+        // A colour that reads dark stays itself on a light Mac, a dark sidebar over the light material, as in Light and
+        // Arc (#677; it was lifted to Arc's default light half before, #0000F2 to #CCCCFF).
+        let kept = SpaceThemeVariants.theme(key: ["#0000F2"], intensity: 0.5, noise: 0, appearance: "auto").resolved(systemDark: false)
+        #expect(kept.isDark && kept.colors == ["#0000F2", "#0000F2"] && kept.usesLightMaterial(systemDark: false))
     }
 
     /// A grey or black picked on Auto or Dark stays a neutral grey or black while macOS is dark, as

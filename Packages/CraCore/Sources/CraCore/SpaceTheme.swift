@@ -206,7 +206,7 @@ public struct SpaceTheme: Codable, Equatable {
     public var isDark: Bool {
         // Light and Dark from the theme editor keep a picked colour as it is, as Arc does, so its own
         // lightness picks the text (#392). Presets, imports and Auto's dark half have no pad colours;
-        // Auto's light half has them lifted, so it still reads light.
+        // Auto's light half has them as they are, as Light does (#677).
         if appearance == "dark" || appearance == "light", let key, !key.isEmpty {
             return (colors.first.flatMap(HexColor.luminance) ?? 1) < 0.45
         }
