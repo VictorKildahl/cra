@@ -137,7 +137,7 @@ struct LinksPane: View {
                                           isOn: $store.settings.groupCommandClickedLinks) { SettingsArt.groupCommandClickedLinks }
                     }
 
-                    // Not in Arc (GitHub #498): both off by default, a split holds Arc's four panes and a middle
+                    // Not in Arc (GitHub #498, Discussion #1050): all off by default, a split holds Arc's four panes and a middle
                     // click opens a tab behind the page.
                     SettingsHeader("Split View").padding(.top, 20)
                     SettingsFeatureCard {
@@ -148,6 +148,11 @@ struct LinksPane: View {
                         SettingsSwitchRow("More than four panes in a split",
                                           detail: "A split view holds up to \(SplitPaneLimit.more) panes instead of Arc’s four.",
                                           isOn: $store.settings.splitMorePanes) { SettingsArt.splitMorePanes }
+                        SettingsCardDivider()
+                        // Not in Arc (Discussion #1050), off by default: Arc's splits are one row or one column.
+                        SettingsSwitchRow("Show four panes as a grid",
+                                          detail: "A split of four panes shows them two by two instead of in one row. With more panes, they fill rows of three. Flip Split View Orientation fills columns instead.",
+                                          isOn: $store.settings.splitGrid) { SettingsArt.splitGrid }
                     }
                 }
                 .padding(.horizontal, SettingsMetrics.paneInset)

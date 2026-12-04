@@ -297,4 +297,25 @@ extension SettingsArt {
             .at(9, 5)
         }
     }
+
+    /// Four panes two by two.
+    static var splitGrid: some View {
+        let t = ArtTint.lemon
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t) {
+                VStack(spacing: 1.5) {
+                    ForEach(0..<2, id: \.self) { _ in
+                        HStack(spacing: 1.5) {
+                            ForEach(0..<2, id: \.self) { _ in
+                                RoundedRectangle(cornerRadius: 1, style: .continuous).fill(ArtTint.faint)
+                                    .overlay(alignment: .topLeading) { ArtLines(count: 2, width: 12, height: 1.2, spacing: 1.5).padding(1.5) }
+                            }
+                        }
+                    }
+                }
+                .padding(1.5)
+            }
+            .at(9, 5)
+        }
+    }
 }

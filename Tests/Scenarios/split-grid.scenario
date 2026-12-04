@@ -1,0 +1,48 @@
+# Links ▸ Split View ▸ "Show four panes as a grid" (Discussion #1050, not in Arc, off by default): four panes
+# show two by two instead of in one row. Three stay in a row; Flip Split View Orientation fills the columns
+# first; the switch off puts them back in Arc's row. The sizes are CraCore's (SplitGridLayoutTests).
+budget rss=1100 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "splitGrid": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=two
+expect-log GET /page.html\?n=two
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=three
+expect-log GET /page.html\?n=three
+wait 1
+# Three panes: still Arc's row.
+cra://debug?paneFrames=three
+expect-log pane frames three: horizontal 0,0,\d+x\d+ \| \d+,0,\d+x\d+ \| \d+,0,\d+x\d+ columns=- rows=-$
+
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=four
+expect-log GET /page.html\?n=four
+wait 2
+# Four: quadrants in reading order, one size.
+cra://debug?paneFrames=four
+expect-log pane frames four: grid 0,0,(\d+)x(\d+) \| (\d+),0,\1x\2 \| 0,(\d+),\1x\2 \| \3,\4,\1x\2 columns=- rows=-$
+
+# Flipped: down the first column, then the second.
+cra://action/flipSplitOrientation
+wait 1
+cra://debug?paneFrames=flipped
+expect-log pane frames flipped: grid 0,0,(\d+)x(\d+) \| 0,(\d+),\1x\2 \| (\d+),0,\1x\2 \| \4,\3,\1x\2 columns=- rows=-$
+cra://action/flipSplitOrientation
+wait 1
+
+# The switch off: one row again.
+cra://debug?splitGrid=off
+wait 1
+cra://debug?paneFrames=off
+expect-log pane frames off: horizontal 0,0,\d+x(\d+) \| \d+,0,\d+x\1 \| \d+,0,\d+x\1 \| \d+,0,\d+x\1 columns=- rows=-$
+cra://debug?splitGrid=on
+wait 1
+cra://debug?paneFrames=on
+expect-log pane frames on: grid 0,0,(\d+)x(\d+) \| (\d+),0,\1x\2 \| 0,(\d+),\1x\2 \| \3,\4,\1x\2
+reject-log fault:

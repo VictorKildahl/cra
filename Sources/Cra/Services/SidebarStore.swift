@@ -1096,6 +1096,7 @@ final class SidebarStore {
         s.emoji = data.emoji
         s.symbol = data.symbol
         s.widthFactors = Dictionary(uniqueKeysWithValues: data.widthFactors.compactMap { k, v in copies[k].map { ($0, v) } })
+        s.grid = data.grid
         s.focusTabID = data.focusTabID.flatMap { copies[$0] } ?? split.children.first
         split.data = .split(s)
         items[split.id] = split
@@ -1735,6 +1736,15 @@ final class SidebarStore {
     func setSplitWidthFactors(_ splitID: UUID, _ factors: [UUID: Double]) {
         guard var split = items[splitID], var s = split.split else { return }
         s.widthFactors = factors
+        split.data = .split(s)
+        items[splitID] = split
+        touch()
+    }
+
+    /// A grid split's column and row sizes after a divider drag; nil goes back to equal shares (Discussion #1050).
+    func setSplitGridFactors(_ splitID: UUID, _ factors: SplitGridFactors?) {
+        guard var split = items[splitID], var s = split.split else { return }
+        s.grid = factors
         split.data = .split(s)
         items[splitID] = split
         touch()
