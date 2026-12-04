@@ -368,6 +368,26 @@ struct MCPAgentPresenceTests {
         #expect(!Glow.shows(enabled: false, pillUp: false, tabWatched: false))
     }
 
+    /// Victor, 3 Dec 2026: the glow went in and out at every step. Several agents in one window (a Discord run in the
+    /// tab in front, an X run in tabs out of sight) took the glow off the front page at each step of the other, and its
+    /// looks brought it back over the page they last knew of; a step that named no tab (tab_open) took it away too.
+    @Test func thePageGlowMarksATabInFrontThatAnAgentWorksInWhateverTheLastStepNamed() {
+        typealias Glow = MCPAgentPresence.PageGlow
+        let front = UUID(), hidden = UUID(), other = UUID(), right = UUID()
+        // The step's tab in front: that page.
+        #expect(Glow.tab(stepped: front, shown: [front], working: [front]) == front)
+        // A step in a tab out of sight, while an agent works in the page in front: the glow stays on that page.
+        #expect(Glow.tab(stepped: hidden, shown: [front], working: [front, hidden]) == front)
+        // A step that names no tab (tab_open) leaves it there as well: the row in front still wears the face.
+        #expect(Glow.tab(stepped: nil, shown: [front], working: [front]) == front)
+        // No agent works in the page in front (another tab came to the front, or its time ran out): no glow.
+        #expect(Glow.tab(stepped: hidden, shown: [other], working: [hidden]) == nil)
+        #expect(Glow.tab(stepped: nil, shown: [other], working: []) == nil)
+        // In a split the step's own pane comes first, else the first pane an agent works in.
+        #expect(Glow.tab(stepped: right, shown: [front, right], working: [front, right]) == right)
+        #expect(Glow.tab(stepped: hidden, shown: [front, right], working: [right, hidden]) == right)
+    }
+
     @Test func thePageGlowBrightensAtAStepUnlessMotionIsReduced() {
         typealias Glow = MCPAgentPresence.PageGlow
         let moving = Glow.strength(reduceMotion: false)

@@ -812,8 +812,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // An agent's pill over the page: the whole pill only over the agent's tab, from the moment it is in front.
         followAgentPill()
         shell.layoutContentChildren()
-        // The glow on the page an agent controls: only while the agent's tab is in front, in or out at once.
-        if agentGlowTab != nil { updateAgentGlow(step: false) }
+        // The glow on the page an agent controls: only while a tab an agent works in is in front, in or out at once.
+        if agentPillShown != nil { updateAgentGlow(step: false) }
         // After browsers.show: the bar finds on the page now in front (showFindBar does). Typing stays with the page.
         if findReturns { showFindBar(focus: false) }
         syncPeeks(onScreen: panes)
@@ -6402,7 +6402,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         } else {
             agentPill.stay(lingers: lingers)
         }
-        // The glow takes every step, also one the pill doesn't show: a step that names no tab takes it down.
+        // The glow takes every step, also one the pill doesn't show: the step's tab comes first for it, and a step out of
+        // sight or naming no tab leaves it on a tab in front that an agent works in (MCPAgentPresence.PageGlow.tab).
         agentGlowTab = tab
         updateAgentGlow(step: true)
     }
@@ -6410,35 +6411,58 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The soft glow at the edges of the page an agent controls (Settings ▸ Agents, off by default), made the first
     /// time it shows, so with its switch off nothing is added to the window.
     private var agentGlow: AgentGlow?
-    /// The tab the pill's agent acted in last (showAgentPill's `tab`), whose page the glow marks.
+    /// The tab the pill's agent acted in last (showAgentPill's `tab`), first in line for the glow (agentGlowTarget()).
     private var agentGlowTab: UUID?
 
-    /// The glow over the agent's tab when MCPAgentPresence.PageGlow says so: in with the pill, brighter at a step,
-    /// out when the pill goes or another tab comes to the front, and back when the agent's tab does.
+    /// The glow over a tab in front that an agent works in, when MCPAgentPresence.PageGlow says so: in with the pill,
+    /// brighter at a step there, out when the pill goes or no agent works in a tab in front, and back when one does.
     private func updateAgentGlow(step: Bool) {
         guard let window else { return }
-        // A step that names no tab (tab_open, a read of the window): the page the glow marks is no longer the agent's.
-        guard let tab = agentGlowTab else { agentGlow?.hide(why: "the agent acts without a tab", tookOver: true); return }
-        guard agentGlowShows(on: tab) else {
-            // Out at once, not fading over the page now in front; back with the agent's tab while the pill is up.
+        guard let tab = agentGlowTarget(), agentGlowShows(on: tab) else {
+            // Out at once, not fading over the page now in front; back with an agent's tab while the pill is up.
             if MCPServer.shared.pageGlow, agentPill.isUp { agentGlow?.away(why: "the agent's tab is not in front") }
             else { agentGlow?.hide(why: MCPServer.shared.pageGlow ? "the pill is down" : "its switch is off", tookOver: true) }
             return
         }
         let glow = agentGlow ?? AgentGlow()
         agentGlow = glow
-        glow.show(pageFrame: { [weak self] in self?.browsers.runtime(for: tab)?.pageScreenFrame }, radius: shell.paneCornerRadius,
-                  step: step, stillShows: { [weak self] in self?.agentGlowShows(on: tab) ?? false }, in: window)
+        // The glow asks which tab at every look, so it never stays with a tab it knew earlier: another agent's step in
+        // a tab out of sight neither takes it off this page nor brings it back over a page no agent works in.
+        glow.show(spot: { [weak self] in self?.agentGlowSpot() }, step: step && tab == agentGlowTab,
+                  stillShows: { [weak self] in self?.agentGlowTarget().map { self?.agentGlowShows(on: $0) ?? false } ?? false }, in: window)
         raiseOverlayPanels()
+    }
+
+    /// The tab in front the glow marks (MCPAgentPresence.PageGlow.tab), or nil.
+    private func agentGlowTarget() -> UUID? {
+        MCPAgentPresence.PageGlow.tab(stepped: agentGlowTab, shown: browsers.visibleTabIDs, working: sidebarUI.agentTabIDs)
+    }
+
+    /// Round the marked tab's whole pane, its toolbar too (Victor, 3 Dec 2026: with the toolbar shown the glow stopped
+    /// at it), with the pane's corners; just the page when the pane can't be had or doesn't hold it.
+    private func agentGlowSpot() -> (frame: NSRect, radius: CGFloat)? {
+        guard let window, let tab = agentGlowTarget(), let page = browsers.runtime(for: tab)?.pageScreenFrame else { return nil }
+        if let card = shell.card(for: tab), card.window === window, !card.isHiddenOrHasHiddenAncestor {
+            let frame = window.convertToScreen(card.convert(card.bounds, to: nil))
+            if frame.insetBy(dx: -1, dy: -1).contains(page) { return (frame, card.cornerRadius) }
+        }
+        return (page, shell.paneCornerRadius)
     }
 
     private func agentGlowShows(on tab: UUID) -> Bool {
         MCPAgentPresence.PageGlow.shows(enabled: MCPServer.shared.pageGlow, pillUp: agentPill.isUp, tabWatched: agentTabIsWatched(tab))
     }
 
-    /// Tests (cra://debug?mcpGlow=<label>): the glow on screen, "shown fits=1" over the agent's page, "fading" while a
-    /// fade-out is still on screen, or "none".
-    var agentGlowState: String { agentGlow?.state ?? "none" }
+    /// Tests (cra://debug?mcpGlow=<label>): the glow on screen, "shown fits=1" over the agent's pane, "fading" while a
+    /// fade-out is still on screen, or "none". With the toolbar shown in the pane, " toolbar=1" when the glow takes it
+    /// in, past the top of the page.
+    var agentGlowState: String {
+        guard let glow = agentGlow else { return "none" }
+        let state = glow.state
+        guard state.hasPrefix("shown"), let tab = agentGlowTarget(), let card = shell.card(for: tab), card.barInset > 0,
+              let page = browsers.runtime(for: tab)?.pageScreenFrame, let frame = glow.frame else { return state }
+        return state + " toolbar=\(frame.maxY >= page.maxY + card.barInset - 1 ? 1 : 0)"
+    }
 
     /// Tests (cra://debug?mcpPill=open|close|takeover): a click on the pill's face, on its ×, or ⌘.
     func pressAgentPill(_ part: String) {
