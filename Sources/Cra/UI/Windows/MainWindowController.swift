@@ -356,6 +356,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
         installSwipeMonitor()
         installChildClickMonitor()
+        observePressesThatClose()
         installFloatingSidebar()
         observeStore()
         refresh()
@@ -3903,6 +3904,92 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         CraLog.note("share cra sheet: \(shown ? "opens on the window" : "not shown, a sheet is already up")")
     }
 
+    // MARK: Click beside the Library
+
+    /// The press that left the Library from beside it, kept from the page with its drags and release (LibraryClickBeside).
+    private var libraryClickKept = LibraryClickBeside.Kept()
+
+    /// What `leaveLibrary` acts on: the Library open or on its way in. One still coming out of a hidden sidebar lands
+    /// first, as for its button (`toggleLibrary`).
+    private var libraryLeavable: Bool {
+        hiddenLibrary == nil && (librarySettleSpring.map { $0.target >= 1 } ?? (sidebarUI.libraryPage != nil))
+    }
+
+    /// CraWindow.sendEvent asks before AppKit hands a mouse event on; true keeps it from the page. With Settings ▸ Tabs ▸
+    /// "Click beside the Library closes it" on, a left press on the page beside the open Library leaves it the way its
+    /// back arrow does, and that press, its drags and its release go no further (LibraryClickBeside): Chromium acts on
+    /// the press itself, so a link under the pointer would open. The page gets the keys as the Library leaves.
+    func keepsClickBesideLibrary(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            let button: LibraryClickBeside.Button = event.type == .leftMouseDown ? .left : event.type == .rightMouseDown ? .right : .other
+            // Off (the default) or with no Library open, a press never hit-tests or looks through the app's windows.
+            let leaves = store.settings.libraryClickBesideCloses && libraryLeavable
+                && LibraryClickBeside.leaves(setting: true, libraryOpen: true,
+                                                   button: button, control: event.modifierFlags.contains(.control),
+                                                   place: libraryClickPlace(event), sheetOrMenuOpen: sheetOrMenuTakes(event),
+                                                   broughtCraForward: PageFirstClickPatch.broughtCraForward(event))
+            if leaves {
+                CraLog.note("library click beside: leaves it, the page gets no press")
+                leaveLibrary()
+            }
+            guard button == .left else { return false }
+            return libraryClickKept.keepsPress(leaves: leaves, repeatsClick: event.clickCount > 1)
+        case .leftMouseDragged: return libraryClickKept.keepsFollowUp(release: false)
+        case .leftMouseUp: return libraryClickKept.keepsFollowUp(release: true)
+        default: return false
+        }
+    }
+
+    /// The views of the pages on screen in this window (TabRuntime.pageViews).
+    private var shownPageViews: [NSView] { browsers.visibleTabIDs.compactMap { browsers.runtime(for: $0) }.flatMap(\.pageViews) }
+
+    /// Where a press landed: on a shown page's own views, in the sidebar while the Library holds it, or elsewhere.
+    private func libraryClickPlace(_ event: NSEvent) -> LibraryClickBeside.Place {
+        guard let content = window?.contentView,
+              let hit = content.hitTest(content.convert(event.locationInWindow, from: nil)) else { return .elsewhere }
+        if hit.isDescendant(of: shell.sidebarHost) { return .library }
+        return shownPageViews.contains(where: hit.isDescendant(of:)) ? .page : .elsewhere
+    }
+
+    /// A sheet on the window, an app-modal dialog, a popover (a space's icon picker), or a panel that this press closed:
+    /// the press is theirs. AppKit's menus keep the press that closes them, so it never reaches the window.
+    private func sheetOrMenuTakes(_ event: NSEvent) -> Bool {
+        pressClosedOverlayAt == event.timestamp || window?.attachedSheet != nil || NSApp.modalWindow != nil
+            || NSApp.windows.contains { $0.isVisible && NSStringFromClass(type(of: $0)) == "_NSPopoverWindow" }
+    }
+
+    /// The time of the latest press that closed another window, a popover or the command bar. A panel that closes on a
+    /// press outside it (Edit Theme Color… over the page beside the Library's Spaces page, the command bar) does so in an
+    /// event monitor, and AppKit runs every monitor before the window gets the press, so the panel is gone by the time
+    /// `keepsClickBesideLibrary` asks.
+    private var pressClosedOverlayAt: TimeInterval?
+
+    private func observePressesThatClose() {
+        for name in [NSWindow.willCloseNotification, NSPopover.willCloseNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
+                let closing = (note.object as AnyObject?).map(ObjectIdentifier.init)
+                MainActor.assumeIsolated {
+                    guard let self, closing != self.window.map(ObjectIdentifier.init), let press = NSApp.currentEvent,
+                          [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(press.type) else { return }
+                    self.pressClosedOverlayAt = press.timestamp
+                }
+            }
+        }
+    }
+
+    /// For `cra://debug?libraryClickBeside=<label>`: the switch, the Library's page or `closed`, and where the window's
+    /// keys go (`page` for a shown page's views), e.g. `on library=closed keys=page`.
+    func libraryClickBesideReadout() -> String {
+        let keys: String
+        switch window?.firstResponder {
+        case let view as NSView: keys = shownPageViews.contains(where: view.isDescendant(of:)) ? "page" : NSStringFromClass(type(of: view))
+        case .some: keys = "window"
+        case .none: keys = "nothing"
+        }
+        return "\(store.settings.libraryClickBesideCloses ? "on" : "off") library=\(sidebarUI.libraryPage?.rawValue ?? "closed") keys=\(keys)"
+    }
+
     /// Arc's floating sidebar lives in its own panel above the page windows (see FloatingSidebarController).
     private(set) var floatingSidebar: FloatingSidebarController?
 
@@ -3984,6 +4071,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if event.type == .leftMouseDown { commandBarClosingClick.panelClosed(byMouseDownAt: event.timestamp) }
             commandBarLostKeysTo = .barsWindow
             commandBar.close()
+            // The bar goes without a window closing, so the Library beside the page stays for this press.
+            pressClosedOverlayAt = event.timestamp
         }
         guard let sidebar = shell.sidebarHost as? SidebarView else { return }
         let onField = sidebar.addressFrameOnScreen?.contains(clicked.convertPoint(toScreen: event.locationInWindow)) ?? false
@@ -7585,6 +7674,9 @@ final class CraWindow: NSWindow {
             if event.clickCount == 2 { performTitleDoubleClickAction() } else { performDrag(with: event) }
             return
         }
+        // A press on the page beside the open Library that leaves it, with its drags and release, before AppKit hands
+        // them to the page (Settings ▸ Tabs ▸ "Click beside the Library closes it").
+        if (windowController as? MainWindowController)?.keepsClickBesideLibrary(event) == true { return }
         super.sendEvent(event)
     }
 

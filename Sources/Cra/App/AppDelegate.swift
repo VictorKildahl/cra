@@ -1976,6 +1976,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("sidebar rows \(label): \(rows) \(tiles) \(text)")
                 return
             }
+            // libraryClickBesideOn=1|0: Settings ▸ Tabs ▸ "Click beside the Library closes it" switched (LibraryClickBeside).
+            // libraryClickBeside=<label>: "library click beside <label>: on|off library=<page>|closed keys=page|<class>",
+            // the switch, the Library's page and where the window's keys go.
+            if let v = dict["libraryClickBesideOn"] { store.settings.libraryClickBesideCloses = v == "1"; return }
+            if let label = dict["libraryClickBeside"] {
+                CraLog.note("library click beside \(label): \(main.libraryClickBesideReadout())")
+                return
+            }
             // developerRow=<label>: the shown list's first developer-mode tab, "row=<h> subtitle=shown|hidden inside=1|0
             // ring=1|0", whether its lines sit inside the row's fill at this Tab height and Text size (#1174).
             if let label = dict["developerRow"] {

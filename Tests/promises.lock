@@ -2464,6 +2464,17 @@
 #1126  Packages/CraCore/Tests/CraCoreTests/WindowCoverageRecheckTests.swift::aHiddenAppLeavesNothing  0eb861dfd483
 #1126  Tests/Scenarios/pip-app-hidden.scenario  450ec71c0ef0
 #1129  Tests/StoreTests.swift::restoredWithoutSelectingOutlivesTheNextArchivePass  726bd8cafc0f
+#1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::aClickInTheLibraryOrBesideThePageLeavesItOpen  3c811d070259
+#1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::aClickThatClosesASheetOrAMenuLeavesTheLibraryOpen  1b413f68ba2b
+#1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::aDoubleClickThatLeftNothingIsThePages  ed323c8241d7
+#1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::aLeftClickOnThePageBesideTheLibraryLeavesIt  8526c40403ee
+#1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::offTheClickLeavesTheLibraryOpenAsInArc  38a751794e3d
+#1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::onlyAPlainLeftClickLeaves  4c983d5369c6
+#1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::theClickThatBringsCraForwardOnlyDoesThat  938803a3d280
+#1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::theRestOfALeavingClickGoesNoFurther  cf0a7685fab0
+#1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::theSettingIsOffByDefaultAndReported  fad98e57379c
+#1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::withTheLibraryClosedAClickIsThePagesAlone  140186c0fede
+#1136  Tests/Scenarios/library-click-beside.scenario  e0f3cfda7a35
 #1138  Tests/Scenarios/recorder-stalls-after-relaunch.scenario  3d7adf20a6c0
 #1144  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::lightAndDarkPickTheFloatingPanelsMaterial  ed4d851cde13
 #1144  Packages/CraCore/Tests/CraCoreTests/SidebarGlassTests.swift::theSpacesLightOrDarkPicksTheGlass  d1f95fcb3db3

@@ -1,0 +1,63 @@
+# promise: #1136
+# Settings ▸ Tabs ▸ "Click beside the Library closes it" (not in Arc, off by default; CraCore LibraryClickBeside). Off, a
+# click on the page beside the open Library leaves the Library open, as in Arc 1.176.0. On, a left click there leaves it
+# the way its back arrow does (leaveLibrary), the page gets the keys, and the click goes no further: a link over the
+# whole page doesn't open and the page hears no press. A click in the Library itself keeps it open. Last, with the
+# Library closed, the same click opens the link, so the link was under the pointer all along. The clicks go through the
+# app's event queue, as the pointer's do, so CraWindow.sendEvent sees them before the page.
+# Behind other apps a click posted to the page never reached it (2 Dec 2026: no GET of ?n=link at the last check,
+# and no press on the page without the fix), so the scenario takes the screen.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=700 stalls50=15
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?activate=1
+wait 1
+cra://open?url=${PAGE}?n=beside
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(window.downs=0,addEventListener('mousedown',()=>downs++,true),'listening')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"listening"
+
+# Off, as in Arc: the Library stays.
+cra://action/viewDownloads
+expect-log library opens 417 pt wide
+wait 1
+cra://debug?libraryClickBeside=off-open
+expect-log library click beside off-open: off library=downloads keys=
+cra://debug?clickAt=900,400
+wait 1
+cra://debug?libraryClickBeside=off-clicked
+expect-log library click beside off-clicked: off library=downloads keys=
+reject-log library click beside: leaves it
+
+# On, with a link over the whole page and the page's presses counted afresh.
+cra://debug?libraryClickBesideOn=1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(downs=0,a.href='${PAGE}?n=link',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed"
+
+# A click in the Library itself (the empty Downloads page) keeps it open.
+cra://debug?clickAt=200,500
+wait 1
+cra://debug?libraryClickBeside=on-inside
+expect-log library click beside on-inside: on library=downloads keys=
+reject-log library click beside: leaves it
+
+# A click on the page beside it leaves it: the page gets the keys and no press, and the link doesn't open.
+cra://debug?clickAt=900,400
+expect-log library click beside: leaves it, the page gets no press$
+wait 1.5
+cra://debug?libraryClickBeside=on-clicked
+expect-log library click beside on-clicked: on library=closed keys=page$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'beside downs='+downs+' at '+location.search"}
+expect-log "value":"beside downs=0 at \?n=beside"
+reject-log GET [^ ]*\?n=link
+
+# The same click with the Library closed is the page's: the link opens.
+cra://debug?clickAt=900,400
+expect-log GET [^ ]*\?n=link
+reject-log fault:

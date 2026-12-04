@@ -180,7 +180,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
         "allowAppleEventsJavaScript", "perfHidesSiteNames",
         "autoHideToolbar", "autoHideLittleWindowToolbar", "autoHidePeekToolbar", "commandBarSiteColor", "sidebarSide", "edgeToEdgeRoundedCorners", "pageMargin", "translucentSidebar", "nowPlayingTint", "nowPlayingStyle",
         "sidebarDensity", "tabHeight", "tabTextSize", "showSpaceHeader", "folderCards", "groupCommandClickedLinks", "switchTabsFromBehind", "fadeUnloadedPinnedTabs", "swipeBetweenSpaces", "autoPictureInPictureOnSpaceSwitch", "narrowSidebar",
-        "sidePanelHeaderAbove", "appLinks",
+        "sidePanelHeaderAbove", "appLinks", "libraryClickBesideCloses",
     ]
 
     /// Lists, folders, sites and one-time marks: never in a report. Sharing itself is always on

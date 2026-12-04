@@ -158,6 +158,13 @@ height's tile; pinned extensions take cells at least 18 pt wide, 3 pt apart, wit
 165 pt; the space dock keeps every icon, smaller in a narrower cell, until a space's share drops under 10 pt
 (`FavoritesLayout`, `PinnedExtensionGrid`, `SpaceDock`, `TabSize.narrow`). Off, all three are Arc's as measured.
 
+Cra's own, not in Arc, pending Victor: Settings ▸ Tabs ▸ "Click beside the Library closes it", off by default. With the
+Library open, a left click on the page beside it leaves the Library the way its back arrow does, and goes no further:
+the page gets the keys, and a link under the pointer doesn't open. A right click or ⌃-click, a click in the Library, a
+click that closes a sheet or a popover, and the click that brings Cra forward from behind another app stay as they were
+(`LibraryClickBeside`, scenario library-click-beside). Off, Cra does what Arc 1.176.0 does: that click leaves the Library
+open, and only its back arrow or Esc closes it.
+
 Cra's own, not in Arc (GitHub #971, after Dia, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Open folders on cards", off by
 default, puts an open folder and its rows on a rounded card in Dia 1.58.1's own colours (white 12 % on dark spaces,
 black 7 % on light ones, a 10 % hairline edge, no shadow, 10 pt corners, measured on a running Dia 30 Nov 2026); a folder
