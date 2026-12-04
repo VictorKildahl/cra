@@ -99,6 +99,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// out of sight under the keyboard (#655).
     let sheetDragTraceView = UIView()
     let privateDiskTraceView = PrivateDiskTrace()
+    /// Over the window while the app is not active and something private is on screen (#1190).
+    let privacyCover = PrivacyCover()
+    let privacyCoverTraceView = PrivacyCoverTrace()
     var sheetDragTrace = (frames: 0, hidden: 0)
     /// How far above the bar the open sheet's top was when a drag down on it started (#655).
     var sheetDragStartPull: CGFloat?
@@ -412,6 +415,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         view.addSubview(dismissArea)
         installTrace(sheetDragTraceView, flag: "CraTraceSheetDrag", id: "sheet-drag-trace")
         installTrace(privateDiskTraceView, flag: "CraTracePrivateDisk", id: "private-disk-trace")
+        installTrace(privacyCoverTraceView, flag: "CraTracePrivacyCover", id: "privacy-cover-trace")
         privateDiskTraceView.look = { [weak self] in
             guard let self else { return ([], false, false) }
             let open = store.tabs.filter(\.isIncognito)
@@ -473,6 +477,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         }
         center.addObserver(self, selector: #selector(appWillResignActive), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(appDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         Self.saveFakeShareForTest()
         center.addObserver(self, selector: #selector(performLaunchAction), name: LaunchAction.notification, object: nil)
         center.addObserver(self, selector: #selector(faviconsChanged), name: FaviconStore.didChange, object: nil)
@@ -1144,6 +1149,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     @objc func appDidBecomeActive() {
+        liftPrivacyCover()
         takeSharedLinks()
         BlockLists.shared.refreshDue()
     }
@@ -1151,6 +1157,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     @objc func appWillResignActive() {
         captureSnapshot()
         store.saveNow()
+        // Before iOS takes its app switcher picture (#1190).
+        coverPrivateScreen()
     }
 
     // MARK: Search

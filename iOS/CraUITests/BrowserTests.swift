@@ -1825,6 +1825,58 @@ final class IncognitoTests: BrowserTestCase {
         XCTAssertTrue((trace.value as? String ?? "").hasSuffix("on disk: none"), "\(trace.value ?? "")")
     }
 
+    // promise: #1190
+    /// In the app switcher, Cra's card shows a normal page as it is; a private page is covered in incognito's dark with
+    /// the mask, as iOS also keeps that picture when the app goes to the background, and the cover is gone again once
+    /// the app is back.
+    func testAPrivatePageIsCoveredInTheAppSwitcher() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraTracePrivacyCover", "YES"])
+        waitForPage("First")
+        let trace = app.descendants(matching: .any)["privacy-cover-trace"]
+        let cover = app.descendants(matching: .any)["privacy-cover"]
+        XCTAssertTrue(trace.waitForExistence(timeout: 5))
+        /// Swipes up from the bottom edge and holds, into the app switcher, and reads the middle of Cra's card there.
+        func cardInTheSwitcher(_ name: String) -> (r: Int, g: Int, b: Int) {
+            let spring = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            spring.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.998))
+                .press(forDuration: 0.05, thenDragTo: spring.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)),
+                       withVelocity: .slow, thenHoldForDuration: 1.5)
+            sleep(2)
+            keep(name)
+            return screenColour(x: 0.5, y: 0.35)
+        }
+        let open = cardInTheSwitcher("switcher-normal-page")
+        XCTAssertGreaterThan(open.r + open.g + open.b, 600, "a normal page shows in its card: \(open)")
+        XCTAssertFalse(cover.exists)
+        app.activate()
+        waitForPage("First")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        waitForPage("First")
+        XCTAssertEqual(trace.value as? String, "at background: shown", "a normal page keeps its picture")
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.buttons["search-incognito"].tap()
+        waitForValue("On", of: app.buttons["search-incognito"])
+        field.typeText(Self.page("Secret") + "\n")
+        waitForPage("Secret")
+        let covered = cardInTheSwitcher("switcher-private-page")
+        XCTAssertLessThan(covered.r + covered.g + covered.b, 60, "the private page's card is incognito's dark: \(covered)")
+        XCTAssertTrue(cover.exists)
+        let lifted = NSPredicate { _, _ in !cover.exists }
+        app.activate()
+        waitForPage("Secret")
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: lifted, evaluatedWith: nil)], timeout: 3), .completed,
+                       "back in the app, the page shows again")
+        XCTAssertTrue(app.staticTexts["incognito-band"].exists)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        waitForPage("Secret")
+        XCTAssertEqual(trace.value as? String, "at background: covered", "covered too when iOS keeps its picture")
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: lifted, evaluatedWith: nil)], timeout: 3), .completed)
+    }
+
     /// A download from an incognito tab lands in the Downloads folder and is listed under Settings ▸ Downloads while
     /// the app runs, but downloads.json never gets it, so nothing on disk says where it came from (as on the Mac, #899).
     /// The file's name and bytes don't name the private site, so only that list would.

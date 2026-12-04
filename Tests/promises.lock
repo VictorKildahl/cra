@@ -2542,6 +2542,8 @@
 #1188  Tests/Scenarios/player-pauses-outside-document.scenario  d38bec0381ca
 #1189  Packages/CraCore/Tests/CraCoreTests/MobileStatusBandTests.swift::theDrawerOverTheHomeScreenKeepsTheAppsOwnStatusBarText  f099327cc8ae
 #1189  iOS/CraUITests/BrowserTests.swift::testTheFirstRunHomeKeepsDarkStatusBarTextUnderTheDrawer  572994879931
+#1190  Packages/CraCore/Tests/CraCoreTests/MobilePrivacyCoverTests.swift::anythingPrivateOnScreenIsCoveredInTheAppSwitcher  a5dbf108c61e
+#1190  iOS/CraUITests/BrowserTests.swift::testAPrivatePageIsCoveredInTheAppSwitcher  c3d532f43690
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
