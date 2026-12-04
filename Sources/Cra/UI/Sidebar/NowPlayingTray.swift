@@ -91,6 +91,12 @@ protocol NowPlayingCard: NSView {
     /// Moves the progress row on while the card is open.
     func tick(now: TimeInterval)
     var debugReadout: String { get }
+    /// The card's height in the open stack at a width, when it isn't the style's open card (an agent card's).
+    func openHeight(width: CGFloat) -> CGFloat?
+}
+
+extension NowPlayingCard {
+    func openHeight(width: CGFloat) -> CGFloat? { nil }
 }
 
 extension NowPlayingCard {
@@ -349,6 +355,7 @@ final class NowPlayingTrayView: NSView {
             CraLog.note("agent card: opens its page")
             self.store.selectTab(tab, window: self.ui.windowID)
         }
+        card.restHeight = layoutStyle.collapsedHeight
         card.frame = restFrame(level: 0)
         card.alphaValue = 0
         addSubview(card, positioned: .below, relativeTo: nil)
@@ -403,7 +410,8 @@ final class NowPlayingTrayView: NSView {
             card.drawerOpen = expanded && drawerID == id
             card.setOpened(expanded, animated: animated && window != nil)
             if expanded {
-                let h = m.expandedHeight(width: bounds.width - 2 * m.inset) + (card.drawerOpen ? m.drawerHeight : 0)
+                let w = bounds.width - 2 * m.inset
+                let h = (card.openHeight(width: w) ?? m.expandedHeight(width: w)) + (card.drawerOpen ? m.drawerHeight : 0)
                 let f = NSRect(x: m.inset, y: y, width: bounds.width - 2 * m.inset, height: h)
                 y += h + m.gap
                 frames.append((card, f, f.maxY <= bounds.height ? 1 : 0))

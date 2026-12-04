@@ -191,8 +191,34 @@ final class AgentCardView: NSView, NowPlayingCard {
 
     func setOpened(_ open: Bool, animated: Bool) {
         opened = open
-        label.maximumNumberOfLines = open ? 2 : 1
         needsLayout = true
+    }
+
+    /// The stack's rest height, which a card with one line keeps when the stack opens (set by the tray's style).
+    var restHeight: CGFloat = NowPlayingMetrics.collapsedHeight
+    private static let lead: CGFloat = 12, gap: CGFloat = 9
+    private var lineHeight: CGFloat { ceil(label.font!.boundingRectForFont.height) }
+
+    private func textWidth(_ width: CGFloat) -> CGFloat {
+        max(0, width - (Self.lead + Self.faceSide + Self.gap) - Self.lead - Self.ringSide - Self.gap)
+    }
+
+    /// How many lines the words wrap to at the card's width.
+    private func neededLines(width: CGFloat) -> Int {
+        let w = textWidth(width)
+        guard w > 0, !text.isEmpty else { return 1 }
+        let size = (text as NSString).boundingRect(with: NSSize(width: w, height: .greatestFiniteMagnitude),
+                                                   options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                   attributes: [.font: label.font!]).size
+        return max(1, Int((size.height / lineHeight).rounded()))
+    }
+
+    private func cardLayout(width: CGFloat) -> (lines: Int, height: CGFloat) {
+        MCPAgentPresence.agentCardLayout(neededLines: neededLines(width: width), opened: opened, lineHeight: lineHeight, rest: restHeight)
+    }
+
+    func openHeight(width: CGFloat) -> CGFloat? {
+        MCPAgentPresence.agentCardLayout(neededLines: neededLines(width: width), opened: true, lineHeight: lineHeight, rest: restHeight).height
     }
 
     var debugReadout: String { "agent h=\(Int(frame.height.rounded())) '\(text)'" }
@@ -206,7 +232,7 @@ final class AgentCardView: NSView, NowPlayingCard {
         super.layout()
         content.frame = bounds
         let scale = window?.backingScaleFactor ?? 2
-        let lead: CGFloat = 12, gap: CGFloat = 9
+        let lead = Self.lead, gap = Self.gap
         face.configure(side: Self.faceSide, fill: .white, eyes: Self.fill, outline: nil, scale: scale)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -217,9 +243,10 @@ final class AgentCardView: NSView, NowPlayingCard {
             .insetBy(dx: AgentRingLayer.gap + AgentRingLayer.width, dy: AgentRingLayer.gap + AgentRingLayer.width)
         spinner.place(around: ringBox, radius: ringBox.width / 2)
         let textX = lead + Self.faceSide + gap
-        let textW = max(0, bounds.width - textX - lead - Self.ringSide - gap)
-        let lines: CGFloat = opened ? 2 : 1
-        let h = ceil(label.font!.boundingRectForFont.height * lines) + 2
+        let textW = textWidth(bounds.width)
+        let lines = cardLayout(width: bounds.width).lines
+        label.maximumNumberOfLines = lines
+        let h = lineHeight * CGFloat(lines) + 2
         label.preferredMaxLayoutWidth = textW
         label.frame = CGRect(x: textX, y: (bounds.height - h) / 2, width: textW, height: h)
     }

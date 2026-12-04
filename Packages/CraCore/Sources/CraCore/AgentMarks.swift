@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The marks Discussion #1123 (Toni Biočić) proposed for where an agent works, each behind its own setting in
@@ -62,6 +63,14 @@ extension MCPAgentPresence {
     public static func cardStack(media: [UUID], agents: [AgentCard], onScreen: Set<UUID>, enabled: Bool) -> [CardItem] {
         let shown = enabled ? agents.filter { !onScreen.contains($0.tab) }.sorted { $0.at < $1.at } : []
         return media.map(CardItem.media) + shown.map { .agent($0.tab) }
+    }
+
+    /// An agent card's lines and height (Agent card in the sidebar): as tall as its words, not the player's open card.
+    /// Folded, one line at the stack's rest height (`rest`); open, the words take up to two lines (`neededLines` is how
+    /// many they would wrap to) and each line past the first adds `lineHeight`, so the words keep the rest card's margins.
+    public static func agentCardLayout(neededLines: Int, opened: Bool, lineHeight: CGFloat, rest: CGFloat) -> (lines: Int, height: CGFloat) {
+        let lines = opened ? min(max(neededLines, 1), 2) : 1
+        return (lines, rest + CGFloat(lines - 1) * lineHeight)
     }
 
     /// The spaces whose icon wears the face (Mark in the sidebar ▸ Face on the space): every space with a tab an agent

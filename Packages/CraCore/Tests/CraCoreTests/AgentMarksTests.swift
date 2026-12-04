@@ -26,6 +26,27 @@ struct AgentMarksTests {
         #expect(MCPAgentPresence.cardStack(media: [song], agents: cards, onScreen: [], enabled: false) == [.media(song)])
     }
 
+    /// An agent card is as tall as its words, not the player's open card: at rest and in the open stack one line fills
+    /// the rest height (33 pt in Arc's player), with the words centred; open, words that wrap take a second line and the
+    /// card grows by one line only. Victor, 4 Dec: the open cards were 65.5 pt with one line at the top.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1123"))
+    func anAgentCardIsAsTallAsItsWords() {
+        let one = MCPAgentPresence.agentCardLayout(neededLines: 1, opened: true, lineHeight: 15, rest: 33)
+        #expect(one.lines == 1)
+        #expect(one.height == 33)
+        let two = MCPAgentPresence.agentCardLayout(neededLines: 2, opened: true, lineHeight: 15, rest: 33)
+        #expect(two.lines == 2)
+        #expect(two.height == 48)
+        // More than two lines: two, truncated.
+        #expect(MCPAgentPresence.agentCardLayout(neededLines: 4, opened: true, lineHeight: 15, rest: 33).height == 48)
+        // At rest the stack is folded: one line at the rest height, whatever the words.
+        let rest = MCPAgentPresence.agentCardLayout(neededLines: 2, opened: false, lineHeight: 15, rest: 33)
+        #expect(rest.lines == 1)
+        #expect(rest.height == 33)
+        // The island's taller rest card keeps its height.
+        #expect(MCPAgentPresence.agentCardLayout(neededLines: 1, opened: true, lineHeight: 15, rest: 40).height == 40)
+    }
+
     /// Face on the space: every space with a tab an agent works in, and a tip that names who and how many.
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1123"))
     func aSpaceWearsTheFaceWhileAnAgentWorksInOneOfItsTabs() {
