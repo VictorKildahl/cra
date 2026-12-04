@@ -3535,6 +3535,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             switch outcome {
             case .stayed:
                 CraLog.note("close tab: the page asked, Cancel keeps the tab")
+                self.store.closeCanceled(page)
                 if self.store.item(page) != nil { self.store.selectTab(page, window: self.windowID) }
             case .closed, .forced:
                 if !self.askPagesBeforeClosing(rest, then: close) { close() }

@@ -3,10 +3,11 @@ import Foundation
 /// ⇧⌘T and ⌘Z after a group's header ✕ (a ⌘-click group's or a Tidy Tabs group's, Discussion #1104) or Delete Folder:
 /// one press builds the group again as it was, in its place, with its tabs, as Dia and Chrome bring back a closed group.
 /// The ✕ archives the tabs one at a time and the group goes with them, so without a record ⇧⌘T brought back one tab at a
-/// time, at the top of Today or the end of Pinned, and the group's name, icon, kind and place were gone.
+/// time, at the top of Today or the end of Pinned, and the group's name, icon, kind and place were gone. After Delete
+/// Folder on a folder, ⇧⌘T does what Arc 1.176.1 does instead: the folder first, then its tabs one per press (`next`).
 ///
-/// The record is read before the first tab goes and kept in memory only (SidebarStore.closedGroups), so the Archive's
-/// entries keep the shape they are saved in; after a relaunch ⇧⌘T brings the tabs back one at a time, as before.
+/// The record is read before the first tab goes and kept in memory only (SidebarStore.closedGroups, `Records`), so the
+/// Archive's entries keep the shape they are saved in; after a relaunch ⇧⌘T brings the tabs back one at a time, as before.
 public enum ReopenClosedGroup {
     /// A group as its ✕ or Delete Folder found it.
     public struct Record: Equatable {
@@ -23,17 +24,24 @@ public enum ReopenClosedGroup {
         /// Whether the group was above the line, in Pinned: with its parent gone it comes back at the top of Pinned, not of
         /// Today.
         public var pinned: Bool
+        /// Delete Folder on a folder: ⇧⌘T brings back its folders first and then its tabs one per press, and ⌘Z all at
+        /// once (`next`). False after a header's ✕, and after Delete Folder on a Tidy Tabs or ⌘-click group, which cannot
+        /// stand empty: one ⇧⌘T brings back all of it.
+        public var foldersFirst: Bool
 
-        public init(frames: [SidebarItem], archived: [UUID], open: Set<UUID>, parent: UUID, index: Int, pinned: Bool) {
+        public init(frames: [SidebarItem], archived: [UUID], open: Set<UUID>, parent: UUID, index: Int, pinned: Bool,
+                    foldersFirst: Bool = false) {
             self.frames = frames; self.archived = archived; self.open = open
-            self.parent = parent; self.index = index; self.pinned = pinned
+            self.parent = parent; self.index = index; self.pinned = pinned; self.foldersFirst = foldersFirst
         }
     }
 
-    /// What ⇧⌘T needs to build `group` again once its tabs are gone, read before the first one goes. None for a folder in
-    /// Favorites, a live folder, which fills itself from its service, and a group with no tab, which leaves nothing in the
-    /// Archive for ⇧⌘T to take. A live folder inside the group is left out for the same reason.
-    public static func closing(_ group: UUID, item: (UUID) -> SidebarItem?, isOpen: (UUID) -> Bool) -> Record? {
+    /// What ⇧⌘T needs to build `group` again once its tabs are gone, read before the first one goes; `deleting` for Delete
+    /// Folder (`Record.foldersFirst`). None for a folder in Favorites, a live folder, which fills itself from its service,
+    /// and a group with no tab, which leaves nothing in the Archive for ⇧⌘T to take. A live folder inside the group is left
+    /// out for the same reason.
+    public static func closing(_ group: UUID, deleting: Bool = false, item: (UUID) -> SidebarItem?,
+                               isOpen: (UUID) -> Bool) -> Record? {
         guard let g = item(group), g.isFolder, !g.isLiveFolder, let parent = g.parentID,
               let index = item(parent)?.children.firstIndex(of: group) else { return nil }
         let pinned: Bool
@@ -52,7 +60,8 @@ public enum ReopenClosedGroup {
         walk(g, depth: 0)
         guard !tabs.isEmpty else { return nil }
         let open = Set(frames.filter { $0.isFolder && isOpen($0.id) }.map(\.id))
-        return Record(frames: frames, archived: tabs, open: open, parent: parent, index: index, pinned: pinned)
+        return Record(frames: frames, archived: tabs, open: open, parent: parent, index: index, pinned: pinned,
+                      foldersFirst: deleting && !g.isTabGroup && !g.isLinkGroup)
     }
 
     /// What ⇧⌘T and ⌘Z put back for a `Record`.
@@ -116,6 +125,77 @@ public enum ReopenClosedGroup {
         let count = inPlace ? (item(parent)?.children.count ?? 0) : 0
         return Reopened(frames: groups, rows: rows.filter { !ids.contains($0.key) }, top: top, parent: parent,
                         index: inPlace ? min(max(0, closed.index), count) : 0)
+    }
+
+    /// What one press brings back of `closed` for `tab`, the tab of it that ⇧⌘T or ⌘Z (`undo`) takes from the Archive.
+    /// After a header's ✕, and on ⌘Z while none of it is back, all of it at once (`reopened`). After Delete Folder on a
+    /// folder (`foldersFirst`), ⇧⌘T does what Arc 1.176.1 does (Victor's review of #1207): the first press brings back
+    /// the folder and the folders in it, open or closed as they were, and no tab (`rows` is empty, and `tab` stays in the
+    /// Archive); each later press brings back one row into its folder (`row`). ⌘Z does the same once the folders are
+    /// back. None while a ✕'s group is back already: the tab then goes back alone.
+    public static func next(_ closed: Record, tab: UUID, undo: Bool, today: UUID, pinned: UUID, item: (UUID) -> SidebarItem?,
+                            inSpace: (UUID) -> Bool, inArchive: (UUID) -> Bool) -> Reopened? {
+        guard closed.frames.contains(where: { item($0.id) != nil }) else {
+            let all = undo || !closed.foldersFirst
+            return reopened(closed, today: today, pinned: pinned, item: item, inSpace: inSpace, inArchive: { all && inArchive($0) })
+        }
+        guard closed.foldersFirst else { return nil }
+        return row(of: tab, in: closed, today: today, pinned: pinned, item: item, inSpace: inSpace, inArchive: inArchive)
+    }
+
+    /// Delete Folder's later presses: the row `tab` was in comes back into its folder, right after the nearest row before
+    /// it there that is back, else first. The row is the tab, or the split it was in with every pane of it still in the
+    /// Archive: a split stands only with two panes, so the first press brought it back with none, and it comes back as one
+    /// row, as the sidebar shows it, or as `tab` alone when no other pane is left. None when that folder is not in the
+    /// sidebar, or not in the space the tab goes back to: the tab then goes back alone.
+    private static func row(of tab: UUID, in closed: Record, today: UUID, pinned: UUID, item: (UUID) -> SidebarItem?,
+                            inSpace: (UUID) -> Bool, inArchive: (UUID) -> Bool) -> Reopened? {
+        guard let holder = closed.frames.first(where: { $0.children.contains(tab) }) else { return nil }
+        let row = holder.isSplit ? holder.id : tab
+        guard let folder = holder.isSplit ? holder.parentID : holder.id,
+              let rows = closed.frames.first(where: { $0.id == folder })?.children, let at = rows.firstIndex(of: row),
+              let now = item(folder), inSpace(folder) else { return nil }
+        let index = rows[..<at].reversed().lazy.compactMap { now.children.firstIndex(of: $0) }.first.map { $0 + 1 } ?? 0
+        guard holder.isSplit else { return Reopened(frames: [], rows: [tab: folder], top: [tab], parent: folder, index: index) }
+        let split = Record(frames: [holder], archived: closed.archived, open: [], parent: folder, index: index, pinned: closed.pinned)
+        return reopened(split, today: today, pinned: pinned, item: item, inSpace: inSpace, inArchive: inArchive)
+    }
+
+    /// The records SidebarStore keeps, newest first: the newest 50, as closedPinnedTabs keeps.
+    public struct Records {
+        public private(set) var all: [Record] = []
+
+        public init() {}
+
+        /// A header's ✕ or Delete Folder is about to archive the tabs of `record`'s group.
+        public mutating func keep(_ record: Record) {
+            all.insert(record, at: 0)
+            if all.count > 50 { all.removeLast(all.count - 50) }
+        }
+
+        /// A page's "Leave site?" Cancel kept `tab` open (Greptile on #1207): the ✕ that was closing it did not close its
+        /// group, so its record goes, and the tabs that did close come back one at a time, as tabs closed alone do. Without
+        /// this, closing the rest of the group one by one later let one ⇧⌘T build all of it again. Delete Folder asks no
+        /// page, so its record stays when a tab that is back from it is kept open later.
+        public mutating func canceled(_ tab: UUID) {
+            all.removeAll { !$0.foldersFirst && $0.archived.contains(tab) }
+        }
+
+        /// ⇧⌘T or ⌘Z (`undo`) takes `tab` from the Archive `inPlace`: what `next` brings back of the newest record that holds
+        /// `tab`, and which of its folders were open. Nil for the tab alone: no record holds it, or the Library or the
+        /// command bar (not `inPlace`) restores it. The record ends then, and once all of its group is back; a Delete
+        /// Folder record stays for the next press while a tab of it is still in the Archive (`inArchive`, `tab` in it).
+        public mutating func reopening(_ tab: UUID, inPlace: Bool, undo: Bool, today: UUID, pinned: UUID,
+                                       item: (UUID) -> SidebarItem?, inSpace: (UUID) -> Bool,
+                                       inArchive: (UUID) -> Bool) -> (back: Reopened, open: Set<UUID>)? {
+            guard let i = all.firstIndex(where: { $0.archived.contains(tab) }) else { return nil }
+            let closed = all[i]
+            let back = inPlace ? ReopenClosedGroup.next(closed, tab: tab, undo: undo, today: today, pinned: pinned, item: item,
+                                                        inSpace: inSpace, inArchive: inArchive) : nil
+            let left = closed.archived.contains { inArchive($0) && back?.rows[$0] == nil }
+            if back == nil || !closed.foldersFirst || !left { all.remove(at: i) }
+            return back.map { ($0, closed.open) }
+        }
     }
 
     /// The list `start` is in, at any depth: Today below the line, Pinned or Favorites above it.

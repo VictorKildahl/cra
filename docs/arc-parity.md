@@ -145,9 +145,13 @@ A ⌘-click group's header offers Tidy's ✕ under the pointer, on cards and off
 #1104): it archives the group's tabs and the group goes with them, while a pinned tab or favorite its links came from
 stays (scenario link-group-close). One ⇧⌘T or ⌘Z right after it builds the group again as it was, in its place, with its
 tabs in their order, open or closed as it was, the tab that was open in front, as Dia does; the same after the ✕ on a
-Tidy Tabs group, and after Delete Folder, which brings a pinned folder back in its place in Pinned with the folders and
-splits inside it (not measured in Arc). Cra keeps what it needs until it quits; the Library brings a tab back alone, as
-before (`ReopenClosedGroup`, StoreTests `reopenAndUndoBringBackAClosedGroup`, scenario link-group-reopen).
+Tidy Tabs group. After Delete Folder, ⇧⌘T does what Arc 1.176.1 does (measured by Victor, review of #1207): the first
+press brings the folder back alone in its place, with the folders inside it and no tab, and takes no tab out of the
+Archive; each later press puts one tab back into its folder. A split inside comes back on the press that reaches one of
+its panes, with its panes, since a split stands only with two. ⌘Z brings the folder back with its tabs at once, as in
+Arc. Cra keeps what it needs until it quits; the Library brings a tab back alone, as before, and a page's "Leave site?"
+Cancel during the ✕ drops the group's record (`ReopenClosedGroup`, StoreTests `reopenAndUndoBringBackAClosedGroup`,
+scenario link-group-reopen).
 
 Cra's own, not in Arc (GitHub #1015, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Switch tabs from behind other apps", off by
 default, lets the click on a sidebar row that brings Cra forward from behind another app open that row too, every time

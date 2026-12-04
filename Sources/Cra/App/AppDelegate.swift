@@ -5920,10 +5920,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Arc: ⇧⌘T brings back the tab closed last, whether pinned, archived or a closed Peek. A Peek grows from the
     /// pointer (`pointer`, screen coordinates; the mouse's own unless a test gives one) and closes back into it (#944).
-    func reopenClosedTab(pointer: NSPoint? = nil) {
+    /// `undo` is ⌘Z's (undoClosedTab): after Delete Folder it brings the folder back with its tabs at once.
+    func reopenClosedTab(pointer: NSPoint? = nil, undo: Bool = false) {
         guard !main.isIncognito else { return }  // incognito tabs leave nothing to restore
         let peek = main.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
-        let outcome = store.reopenLastClosed(in: main.windowID, peek: peek)
+        let outcome = store.reopenLastClosed(in: main.windowID, peek: peek, undo: undo)
         if case .peek(let url, let tabID)? = outcome {
             main.closedPeek = nil
             if let tabID, store.item(tabID) != nil { store.selectTab(tabID, window: main.windowID) }
@@ -5939,7 +5940,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard Shortcut("z", .command).matches(event), !textFieldHasKey(event), !easelHasKey(event) else { return false }
         // The last thing to undo may be a tidy (Arc's "Undo Tidy Tabs"); a tab closed since comes first.
         if store.undoTidy() || undoRemoveFavorite() { return true }
-        perform("reopenClosedTab")
+        // ⇧⌘T's reopen, counted as its use, but with ⌘Z's own step after Delete Folder (#1207).
+        store.recordCommandUse("reopenClosedTab")
+        reopenClosedTab(undo: true)
         return true
     }
 

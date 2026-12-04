@@ -106,8 +106,8 @@ struct ReopenClosedGroupTests {
     }
 
     /// Delete Folder (archives tabs) on a pinned folder: the record keeps the folder and every folder and split in it as
-    /// they were, its tabs in order and which folders were open, above the line. One ⇧⌘T builds it all again in its place
-    /// in Pinned, each tab back in its own folder or split. A folder that lost its tabs comes back empty, a split down to
+    /// they were, its tabs in order and which folders were open, above the line. `reopened`, which ⌘Z uses after Delete
+    /// Folder, builds it all again in its place in Pinned, each tab back in its own folder or split. A folder that lost its tabs comes back empty, a split down to
     /// one pane does not and that pane takes its place, and a split that lost its focused pane focuses its first. A folder
     /// inside comes back in its parent, or at the top of Pinned, not of Today, once that parent is gone or in another
     /// space. No record for a folder with no tab, a live folder, a folder in Favorites or a tab.
@@ -202,5 +202,195 @@ struct ReopenClosedGroupTests {
         #expect(ReopenClosedGroup.reopened(inner, today: today.id, pinned: pinned.id, item: lookup([today, pinned, project]),
                                            inSpace: { $0 != project.id }, inArchive: { $0 == p2.id })?.parent == pinned.id,
                 "Project in another space: the top of Pinned")
+    }
+
+    /// Delete Folder on a pinned folder with two tabs, as Victor measured Arc 1.176.1 (review of #1207). The first ⇧⌘T
+    /// brings back the folder alone, empty, in its place in Pinned, and takes no tab out of the Archive. The next ⇧⌘T puts
+    /// the tab archived last back into it, and the one after puts the other back before it, as it was. ⌘Z brings back the
+    /// folder with both tabs at once. The record stays until its last tab is back.
+    @Test func deleteFolderBringsBackTheFolderFirstThenOneTabAPress() {
+        let today = SidebarItem.container(.today(spaceID: space))
+        var pinned = SidebarItem.container(.pinned(spaceID: space))
+        var launch = SidebarItem.folder("Launch", parent: pinned.id)
+        let k1 = tab(launch.id), k2 = tab(launch.id), first = tab(pinned.id)
+        launch.children = [k1.id, k2.id]
+        pinned.children = [first.id, launch.id]
+        guard let closed = ReopenClosedGroup.closing(launch.id, deleting: true, item: lookup([today, pinned, launch, k1, k2, first]),
+                                                     isOpen: { _ in true }), closed.foldersFirst else {
+            Issue.record("Delete Folder on Launch keeps no record that brings the folder back first")
+            return
+        }
+        var records = ReopenClosedGroup.Records()
+        records.keep(closed)
+        // Delete Folder: Launch leaves Pinned, and k1 then k2 go to the Archive, so ⇧⌘T takes k2 first.
+        pinned.children = [first.id]
+        var archive: Set<UUID> = [k1.id, k2.id]
+        func press(_ tab: UUID, undo: Bool = false, _ sidebar: [SidebarItem]) -> ReopenClosedGroup.Reopened? {
+            records.reopening(tab, inPlace: true, undo: undo, today: today.id, pinned: pinned.id, item: lookup(sidebar),
+                              inSpace: anywhere, inArchive: { archive.contains($0) })?.back
+        }
+
+        var empty = launch
+        empty.children = []
+        #expect(press(k2.id, [today, pinned, first])
+                == ReopenClosedGroup.Reopened(frames: [empty], rows: [:], top: [launch.id], parent: pinned.id, index: 1),
+                "the first ⇧⌘T: Launch alone, empty, in its place in Pinned, and k2 stays in the Archive")
+        #expect(records.all == [closed], "the record stays for the next press")
+
+        pinned.children = [first.id, launch.id]
+        #expect(press(k2.id, [today, pinned, first, empty])
+                == ReopenClosedGroup.Reopened(frames: [], rows: [k2.id: launch.id], top: [k2.id], parent: launch.id, index: 0),
+                "the next ⇧⌘T: k2 back into Launch")
+        #expect(records.all == [closed], "k1 is still in the Archive: the record stays")
+        archive.remove(k2.id)
+        var withK2 = launch
+        withK2.children = [k2.id]
+        #expect(press(k1.id, [today, pinned, first, withK2, k2])
+                == ReopenClosedGroup.Reopened(frames: [], rows: [k1.id: launch.id], top: [k1.id], parent: launch.id, index: 0),
+                "the ⇧⌘T after it: k1 back into Launch, before k2, as it was")
+        #expect(records.all.isEmpty, "both tabs are back: the record ends")
+
+        // Delete Folder again, then ⌘Z.
+        records.keep(closed)
+        archive = [k1.id, k2.id]
+        pinned.children = [first.id]
+        #expect(press(k2.id, undo: true, [today, pinned, first])
+                == ReopenClosedGroup.Reopened(frames: [launch], rows: [k1.id: launch.id, k2.id: launch.id], top: [launch.id],
+                                              parent: pinned.id, index: 1),
+                "⌘Z: Launch back with k1 and k2 at once, in its place")
+        #expect(records.all.isEmpty, "and its record ends")
+    }
+
+    /// Delete Folder on a pinned folder that holds a folder and a split: the first ⇧⌘T brings back Project with Docs and
+    /// Later in it, empty. A split stands only with two panes, so it comes back on the press that reaches one of its panes,
+    /// with every pane still in the Archive, as the one row the sidebar shows; with one pane left, as that tab in its
+    /// place. Each row goes back after the nearest row before it that is back, so the last press leaves Project as it was.
+    @Test func deleteFolderBringsBackNestedFoldersFirstAndASplitAsOneRow() {
+        let today = SidebarItem.container(.today(spaceID: space))
+        var pinned = SidebarItem.container(.pinned(spaceID: space))
+        var project = SidebarItem.folder("Project", parent: pinned.id)
+        var docs = SidebarItem.folder("Docs", parent: project.id)
+        var later = SidebarItem.folder("Later", parent: project.id)
+        var split = SidebarItem.split(parent: project.id)
+        let p1 = tab(project.id), p2 = tab(docs.id), p3 = tab(project.id), s1 = tab(split.id), s2 = tab(split.id)
+        var s = SplitData()
+        s.focusTabID = s2.id
+        split.data = .split(s)
+        split.children = [s1.id, s2.id]
+        docs.children = [p2.id]
+        project.children = [p1.id, docs.id, split.id, p3.id, later.id]
+        pinned.children = [project.id]
+        let all = [today, pinned, project, docs, later, split, p1, p2, p3, s1, s2]
+        guard let closed = ReopenClosedGroup.closing(project.id, deleting: true, item: lookup(all), isOpen: { _ in false }) else {
+            Issue.record("Delete Folder on Project keeps no record")
+            return
+        }
+        // Delete Folder archives p1, p2, s1, s2 and p3 in that order: ⇧⌘T takes p3, then s2, s1, p2 and p1.
+        pinned.children = []
+        var archive = Set(closed.archived)
+        func next(_ tab: UUID, _ sidebar: [SidebarItem]) -> ReopenClosedGroup.Reopened? {
+            ReopenClosedGroup.next(closed, tab: tab, undo: false, today: today.id, pinned: pinned.id, item: lookup(sidebar),
+                                   inSpace: anywhere, inArchive: { archive.contains($0) })
+        }
+
+        project.children = [docs.id, later.id]
+        docs.children = []
+        later.children = []
+        #expect(next(p3.id, [today, pinned])
+                == ReopenClosedGroup.Reopened(frames: [project, later, docs], rows: [:], top: [project.id], parent: pinned.id, index: 0),
+                "the first ⇧⌘T: Project with Docs and Later, empty, no split, no tab")
+
+        pinned.children = [project.id]
+        #expect(next(p3.id, [today, pinned, project, docs, later])
+                == ReopenClosedGroup.Reopened(frames: [], rows: [p3.id: project.id], top: [p3.id], parent: project.id, index: 1),
+                "p3 back after Docs, the nearest row before it that is back")
+        archive.remove(p3.id)
+        project.children = [docs.id, p3.id, later.id]
+        #expect(next(s2.id, [today, pinned, project, docs, later, p3])
+                == ReopenClosedGroup.Reopened(frames: [split], rows: [s1.id: split.id, s2.id: split.id], top: [split.id],
+                                              parent: project.id, index: 1),
+                "s2's press: the split with s1 and s2, as one row, between Docs and p3")
+        #expect(ReopenClosedGroup.next(closed, tab: s2.id, undo: false, today: today.id, pinned: pinned.id,
+                                       item: lookup([today, pinned, project, docs, later, p3]), inSpace: anywhere,
+                                       inArchive: { $0 == s2.id })
+                == ReopenClosedGroup.Reopened(frames: [], rows: [s2.id: project.id], top: [s2.id], parent: project.id, index: 1),
+                "with s1 out of the Archive already, s2 alone in the split's place")
+        archive.subtract([s1.id, s2.id])
+        project.children = [docs.id, split.id, p3.id, later.id]
+        #expect(next(p2.id, [today, pinned, project, docs, later, p3, split, s1, s2])
+                == ReopenClosedGroup.Reopened(frames: [], rows: [p2.id: docs.id], top: [p2.id], parent: docs.id, index: 0),
+                "p2 back into Docs")
+        archive.remove(p2.id)
+        docs.children = [p2.id]
+        #expect(next(p1.id, [today, pinned, project, docs, later, p3, split, s1, s2, p2])
+                == ReopenClosedGroup.Reopened(frames: [], rows: [p1.id: project.id], top: [p1.id], parent: project.id, index: 0),
+                "p1 back first in Project: Project holds p1, Docs, the split, p3 and Later again, as it did")
+        #expect(next(p1.id, [today, pinned, docs, later]) == nil, "Project deleted again meanwhile: p1 goes back alone")
+    }
+
+    /// The ✕ stays as it was: one ⇧⌘T brings back a Tidy Tabs group or a ⌘-click group with all its tabs. Delete Folder on
+    /// either does the same, since neither stands empty.
+    @Test func aGroupThatCannotStandEmptyComesBackWholeOnOnePress() {
+        var today = SidebarItem.container(.today(spaceID: space))
+        let pinned = SidebarItem.container(.pinned(spaceID: space))
+        var reading = SidebarItem.tabGroup("Reading", parent: today.id)
+        var group = SidebarItem.folder("Group 1", parent: today.id)
+        group.linkGroup = true
+        let r1 = tab(reading.id), r2 = tab(reading.id), l1 = tab(group.id), l2 = tab(group.id)
+        reading.children = [r1.id, r2.id]
+        group.children = [l1.id, l2.id]
+        today.children = [reading.id, group.id]
+        let before = lookup([today, pinned, reading, group, r1, r2, l1, l2])
+        var gone = today
+        gone.children = []
+        for (g, tabs) in [(reading, [r1.id, r2.id]), (group, [l1.id, l2.id])] {
+            for deleting in [false, true] {
+                guard let closed = ReopenClosedGroup.closing(g.id, deleting: deleting, item: before, isOpen: { _ in true }) else {
+                    Issue.record("\(g.displayTitle) keeps no record")
+                    continue
+                }
+                #expect(!closed.foldersFirst)
+                #expect(ReopenClosedGroup.next(closed, tab: tabs[1], undo: false, today: today.id, pinned: pinned.id,
+                                               item: lookup([gone, pinned]), inSpace: anywhere, inArchive: { _ in true })?.rows
+                        == [tabs[0]: g.id, tabs[1]: g.id],
+                        "\(deleting ? "Delete Folder" : "the ✕") on \(g.displayTitle), then one ⇧⌘T: the group with both tabs")
+            }
+        }
+    }
+
+    /// A header's ✕ that a page's "Leave site?" Cancel stopped (Greptile on #1207): Reading keeps r2, so its record goes.
+    /// When r2 closes later and Reading goes with it, ⇧⌘T brings back r2 alone, not Reading with r1 and r2. A Delete
+    /// Folder record stays when a tab that is back from it is kept open later: Delete Folder asks no page.
+    @Test func aCanceledCloseKeepsNoRecord() {
+        var today = SidebarItem.container(.today(spaceID: space))
+        var pinned = SidebarItem.container(.pinned(spaceID: space))
+        var reading = SidebarItem.tabGroup("Reading", parent: today.id)
+        let r1 = tab(reading.id), r2 = tab(reading.id)
+        reading.children = [r1.id, r2.id]
+        today.children = [reading.id]
+        var launch = SidebarItem.folder("Launch", parent: pinned.id)
+        let k1 = tab(launch.id)
+        launch.children = [k1.id]
+        pinned.children = [launch.id]
+        let all = lookup([today, pinned, reading, r1, r2, launch, k1])
+        guard let closeReading = ReopenClosedGroup.closing(reading.id, item: all, isOpen: { _ in true }),
+              let deleteLaunch = ReopenClosedGroup.closing(launch.id, deleting: true, item: all, isOpen: { _ in true }) else {
+            Issue.record("set up: no record for Reading or Launch")
+            return
+        }
+        var records = ReopenClosedGroup.Records()
+        records.keep(deleteLaunch)
+        records.keep(closeReading)
+
+        // The ✕ on Reading: r1 closes, r2's page asks, and Cancel keeps r2 in Reading.
+        records.canceled(r2.id)
+        #expect(records.all == [deleteLaunch], "the ✕'s record goes; Delete Folder's stays")
+        // r2 closed later, and Reading with it.
+        today.children = []
+        #expect(records.reopening(r2.id, inPlace: true, undo: false, today: today.id, pinned: pinned.id, item: lookup([today, pinned]),
+                                  inSpace: anywhere, inArchive: { $0 == r1.id || $0 == r2.id }) == nil,
+                "⇧⌘T: r2 back alone, not Reading with r1 and r2")
+        records.canceled(k1.id)
+        #expect(records.all == [deleteLaunch], "a tab back from Delete Folder kept open later leaves its record")
     }
 }
