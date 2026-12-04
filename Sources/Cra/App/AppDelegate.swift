@@ -2641,6 +2641,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // extensionTitleGaps=<label>: how far each group's title after the first in Settings ▸ Extensions sits under
+            // the card above it.
+            if let label = dict["extensionTitleGaps"] { CraLog.note(ExtensionsPane.titleGapsReadout(label)); return }
             if let id = dict["stopSharing"] ?? dict["removeShared"],
                let e = ExtensionStore.shared.entries.first(where: { $0.extensionID == id }) {
                 if dict["stopSharing"] != nil { ExtensionStore.shared.stopSharing(e) } else { ExtensionStore.shared.removeShared(e) }
