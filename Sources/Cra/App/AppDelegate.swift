@@ -4532,6 +4532,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("row look \(dict["label"] ?? r): \(look ?? "none")")
                 return
             }
+            // rowShadow=<id>&label=<label> (#831): "row shadow <label>: opacity=<o> radius=<r> drop=<points below the row>"
+            // or "none", the shadow that item's sidebar row casts now; "absent" where no row shows it.
+            if let r = dict["rowShadow"] {
+                let shadow = UUID(uuidString: r).flatMap { SpaceListView.debugRowShadow($0, ui: main.sidebarUI) }
+                CraLog.note("row shadow \(dict["label"] ?? r): \(shadow ?? "absent")")
+                return
+            }
             // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
             // way down, as a drag would, resting `hold` seconds at each (Arc's split wait unless given; 0 passes over
             // without stopping, #942); "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;

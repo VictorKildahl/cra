@@ -1,0 +1,45 @@
+# promise: #831
+# The open tab's row casts Arc's shadow on a light theme: tight and below the row (black, opacity 0.20, radius 0.8,
+# 1 pt down as Core Animation draws it; CraCore SidebarRowShadow), in the docked sidebar and in the floating one
+# slid out at the window's edge. Cra's was faint (0.06, radius 3), sat 1 pt ABOVE the row (the rows are flipped views) and
+# was cut to the row's bounds, so the white row read as inset and the open tab was hard to see (joodaloop's side-by-side with Arc, GitHub #831).
+# Readout: drop is points below the row on screen, negative above.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-12-04T09:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["B0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103", "B0000000-0000-0000-0000-000000000104"], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=pinned", "savedURL": "http://127.0.0.1/page.html?n=pinned", "savedTitle": "Pinned"}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=one", "savedURL": "http://127.0.0.1/page.html?n=one", "savedTitle": "One"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=two", "savedURL": "http://127.0.0.1/page.html?n=two", "savedTitle": "Two"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=three", "savedURL": "http://127.0.0.1/page.html?n=three", "savedTitle": "Three"}}}}, {"id": "B0000000-0000-0000-0000-000000000104", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=four", "savedURL": "http://127.0.0.1/page.html?n=four", "savedTitle": "Four"}}}}]}
+pace 0.5
+wait 2
+cra://debug?mainFrame=0,0,800,700
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://debug?rowShadow=B0000000-0000-0000-0000-000000000101&label=docked-open
+expect-log row shadow docked-open: opacity=0\.20 radius=0\.8 drop=1\.0$
+cra://debug?rowShadow=B0000000-0000-0000-0000-000000000102&label=docked-other
+expect-log row shadow docked-other: none$
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+# Slid out, the open row still casts it: the sidebar moved into the floating panel, and AppKit cleared the shadow of
+# the row view's own layer there, so the open row lay flat among the others until a click.
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000101&label=floating-open
+expect-log row look floating-open: fill=selected lifted=1 panel=floating$
+cra://debug?rowShadow=B0000000-0000-0000-0000-000000000101&label=floating-open
+expect-log row shadow floating-open: opacity=0\.20 radius=0\.8 drop=1\.0$
+cra://debug?rowShadow=B0000000-0000-0000-0000-000000000102&label=floating-other
+expect-log row shadow floating-other: none$
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102
+wait 1
+cra://debug?rowShadow=B0000000-0000-0000-0000-000000000102&label=floating-clicked
+expect-log row shadow floating-clicked: opacity=0\.20 radius=0\.8 drop=1\.0$
+cra://debug?rowShadow=B0000000-0000-0000-0000-000000000101&label=floating-left
+expect-log row shadow floating-left: none$
+# Shown again with ⌘S: back in the window, the open row keeps it.
+cra://debug?floatingSidebar=0
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?rowShadow=B0000000-0000-0000-0000-000000000102&label=docked-again
+expect-log row shadow docked-again: opacity=0\.20 radius=0\.8 drop=1\.0$
+reject-log fault:

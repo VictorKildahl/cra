@@ -699,10 +699,15 @@ class SidebarRowView: NSView {
         wantsLayer = true
         layer?.cornerRadius = CraMetrics.rowCorner
         layer?.cornerCurve = .continuous
+        // The open row's shadow spills past the row (#831): clipped, it showed only in the 2 pt between the row's edge
+        // and its fill, cut flat, and the row read as inset. What the row draws inside rounds its own corners.
+        clipsToBounds = false
         fillLayer.cornerRadius = CraMetrics.rowCorner
         fillLayer.cornerCurve = .continuous
         // Changes show at once, as the view's own layer background did.
-        fillLayer.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull()]
+        fillLayer.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull(),
+                             "shadowOpacity": NSNull(), "shadowPath": NSNull(), "shadowOffset": NSNull(),
+                             "shadowColor": NSNull(), "shadowRadius": NSNull()]
         layer?.insertSublayer(fillLayer, at: 0)
     }
 
@@ -795,28 +800,44 @@ class SidebarRowView: NSView {
         let drawn = fillLayer.backgroundColor
         func same(_ c: NSColor) -> Bool { drawn.map { CFEqual($0, c.cgColor) } ?? (c.alphaComponent == 0) }
         let f = boxed ? "box" : same(colors.selectedFill) ? "selected" : same(colors.hoverFill) ? "hover" : same(.clear) ? "clear" : "other"
-        let lifted = (layer?.shadowOpacity ?? 0) > 0
+        let lifted = fillLayer.shadowOpacity > 0
         return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(window is FloatingSidebarPanel ? "floating" : "docked")"
     }
 
-    /// The open row's soft shadow under its fill, on light themes only.
+    /// cra://debug?rowShadow (#831): the shadow the row casts now, "opacity=<o> radius=<r> drop=<points below the row,
+    /// negative above>", or "none".
+    var debugShadow: String {
+        let l = fillLayer
+        guard l.shadowOpacity > 0, l.superlayer != nil else { return "none" }
+        let drop = l.contentsAreFlipped() ? l.shadowOffset.height : -l.shadowOffset.height
+        return String(format: "opacity=%.2f radius=%.1f drop=%.1f", l.shadowOpacity, l.shadowRadius, drop)
+    }
+
+    /// The open row's shadow under its fill, on light themes only: Arc's, tight and below the row, so the row reads
+    /// as lifted (CraCore SidebarRowShadow, #831). The fill casts it, not the view's own layer: AppKit owns that
+    /// layer's shadow and cleared it when the sidebar moved into the floating panel, so the open row there lay flat
+    /// among the others until a click.
     func setLifted(_ selected: Bool) {
         let lifted = selected && !colors.isDark && decor.combine == nil
-        layer?.shadowOpacity = lifted ? 0.06 : 0
+        fillLayer.shadowOpacity = lifted ? Float(SidebarRowShadow.layerOpacity) : 0
         if lifted {
-            layer?.shadowColor = NSColor.black.cgColor
-            layer?.shadowRadius = 3
-            layer?.shadowOffset = CGSize(width: 0, height: -1)
-            layer?.shadowPath = CGPath(roundedRect: fillRect, cornerWidth: CraMetrics.rowCorner, cornerHeight: CraMetrics.rowCorner, transform: nil)
+            fillLayer.shadowColor = NSColor.black.cgColor
+            fillLayer.shadowRadius = SidebarRowShadow.layerRadius
+            placeShadow()
         }
+    }
+
+    /// The shadow follows the fill's shape, and lies below it whichever way its layers are flipped.
+    private func placeShadow() {
+        let l = fillLayer
+        l.shadowPath = CGPath(roundedRect: l.bounds, cornerWidth: l.cornerRadius, cornerHeight: l.cornerRadius, transform: nil)
+        l.shadowOffset = CGSize(width: 0, height: SidebarRowShadow.layerOffsetHeight(contentsFlipped: l.contentsAreFlipped()))
     }
 
     override func layout() {
         super.layout()
         fillLayer.frame = fillRect
-        if layer?.shadowOpacity ?? 0 > 0 {
-            layer?.shadowPath = CGPath(roundedRect: fillRect, cornerWidth: CraMetrics.rowCorner, cornerHeight: CraMetrics.rowCorner, transform: nil)
-        }
+        if fillLayer.shadowOpacity > 0 { placeShadow() }
     }
 
     func applyDecor(_ d: DropDecor, animated: Bool) {
