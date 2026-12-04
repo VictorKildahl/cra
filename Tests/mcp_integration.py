@@ -150,7 +150,8 @@ def command(value):
 
 def launch(enabled):
     global process
-    environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands), CRA_TEST_BACKGROUND="1")
+    # localhost is listed as a DRM service, so its pages open in WebKit as Spotify's and Netflix's do (ProtectedMediaSites).
+    environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands), CRA_TEST_BACKGROUND="1", CRA_WEBKIT_HOSTS="localhost")
     process = subprocess.Popen([str(executable), "-mcpEnabled", "YES" if enabled else "NO", "-mcpApprovesAgents", "YES", "-mcpAllowsScripts", "YES"],
                                env=environment, stdout=log, stderr=log)
     marker = ("pid " + str(process.pid) + " reads commands from CRA_COMMAND_FILE").encode()
@@ -424,6 +425,15 @@ try:
     value(evaluate(client, tab, "document.querySelector('#name').replaceWith(document.querySelector('#name').cloneNode(true)); true"))
     check("detached ref cannot retarget replacement", client.tool("page_click", {"tabId": tab, "ref": name_ref})["result"]["isError"])
     check("stale ref screenshot returns tool error", client.tool("page_screenshot", {"tabId": tab, "ref": name_ref})["result"]["isError"])
+    # #1158 (locked by MCPScreenshotTests.theViewportCaptureNeverAsksForTheDevicePixelRatio)
+    # A WebKit tab answers the layout metrics and the capture, not the frame tree that reading devicePixelRatio
+    # needs; #1158 read it for every capture, so a plain page_screenshot of a DRM site came back as an error.
+    webkit_tab = value(client.tool("tab_open", {"url": url.replace("127.0.0.1", "localhost") + "/webkit"}))["tabId"]
+    eventually(lambda: any(t["id"] == webkit_tab and t["loaded"] for t in tabs(client)))
+    webkit_shot = client.tool("page_screenshot", {"tabId": webkit_tab})["result"]
+    print("WebKit screenshot: " + (webkit_shot["content"][0].get("text", "image") if webkit_shot["isError"] else "image"), flush=True)
+    check("a WebKit tab's viewport screenshot is a JPEG", not webkit_shot["isError"] and base64.b64decode(webkit_shot["content"][0]["data"])[:3] == b"\xff\xd8\xff")
+    value(client.tool("tab_close", {"tabId": webkit_tab}))
     # tab_open opens like a ⌘-clicked link: in the sidebar, loading, not selected.
     agent_tab = value(client.tool("tab_open", {"url": url + "/next?agent=1"}))["tabId"]
     eventually(lambda: any(t["id"] == agent_tab and t["loaded"] for t in tabs(client)))

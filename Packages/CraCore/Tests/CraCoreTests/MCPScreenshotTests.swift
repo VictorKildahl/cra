@@ -75,6 +75,28 @@ struct MCPScreenshotTests {
         #expect(inlineSelector.isExtended)
     }
 
+    /// A WebKit tab (a DRM site) answers Page.getLayoutMetrics and Page.captureScreenshot but not the
+    /// Page.getFrameTree that reading devicePixelRatio needs, so a plain page_screenshot there failed once
+    /// #1158 read the ratio for every capture. Only clipped captures use it; the viewport plan comes out
+    /// the same whatever the ratio, so the viewport capture never asks.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1158"))
+    func theViewportCaptureNeverAsksForTheDevicePixelRatio() throws {
+        #expect(!MCPScreenshot.Options().needsDevicePixelRatio)
+        #expect(!MCPScreenshot.Options(target: .viewport, format: .png).needsDevicePixelRatio)
+        #expect(MCPScreenshot.Options(target: .fullPage).needsDevicePixelRatio)
+        #expect(MCPScreenshot.Options(target: .ref("e-1")).needsDevicePixelRatio)
+        #expect(MCPScreenshot.Options(target: .selector("#hero")).needsDevicePixelRatio)
+
+        let viewport = CGRect(x: 0, y: 120, width: 1874, height: 1132)
+        let atOne = try MCPScreenshot.plan(rect: viewport, dpr: 1, options: .init()).get()
+        let atTwo = try MCPScreenshot.plan(rect: viewport, dpr: 2, options: .init()).get()
+        #expect(atOne.imageScale == atTwo.imageScale)
+        #expect(atOne.expectedWidth == atTwo.expectedWidth && atOne.expectedHeight == atTwo.expectedHeight)
+        #expect(atOne.updatesScreenshotScale && atTwo.updatesScreenshotScale)
+        let request = MCPScreenshot.viewportRequest(format: .jpeg, rescaling: true)
+        #expect(request["clip"] == nil)
+    }
+
     @Test func argumentValidationAndParsing() {
         #expect(MCPScreenshot.parse(["tabId": "t1"]) == MCPScreenshot.Options(target: .viewport, format: .jpeg))
         #expect(MCPScreenshot.parse(["tabId": "t1", "fullPage": false]) == MCPScreenshot.Options(target: .viewport, format: .jpeg))

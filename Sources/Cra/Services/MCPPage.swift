@@ -520,8 +520,11 @@ final class MCPPage {
         guard let options = MCPScreenshot.parse(arguments) else {
             throw MCPCDP.Failure(message: MCPScreenshot.problem(arguments: arguments) ?? "Invalid screenshot options.")
         }
-        let view = try await cdp.inspect("({scale:devicePixelRatio})") as? [String: Any] ?? [:]
-        let dpr = (view["scale"] as? NSNumber)?.doubleValue ?? 1.0
+        var dpr = 1.0
+        if options.needsDevicePixelRatio {
+            let view = try await cdp.inspect("({scale:devicePixelRatio})") as? [String: Any] ?? [:]
+            dpr = (view["scale"] as? NSNumber)?.doubleValue ?? 1.0
+        }
         let rect: CGRect
         let document: String?
         var elementViewportCrop: (crop: CGRect, viewport: MCPScreenshot.ViewportState)?

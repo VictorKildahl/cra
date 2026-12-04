@@ -46,6 +46,12 @@ public enum MCPScreenshot {
 
         /// True whenever any option beyond the default viewport JPEG is requested.
         public var isExtended: Bool { target != .viewport || format != .jpeg }
+
+        /// Only a clipped capture (the full page, an element) scales by the page's device pixel ratio. The
+        /// viewport capture never clips, so it doesn't ask the page for it: reading it needs
+        /// `Page.getFrameTree`, which a WebKit tab (Spotify, Netflix: ProtectedMediaSites) doesn't answer,
+        /// and a plain `page_screenshot` there failed once #1158 asked every time.
+        public var needsDevicePixelRatio: Bool { target != .viewport }
     }
 
     public struct Plan: Equatable, Sendable {

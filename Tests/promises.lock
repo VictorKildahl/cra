@@ -2484,6 +2484,7 @@
 #1157  Packages/CraCore/Tests/CraCoreTests/LittleExtensionsMenuTests.swift::thePuzzleShowsOnlyWithExtensions  84ba50cd0a7c
 #1157  Tests/Scenarios/little-window-extensions-click.scenario  50d01a345ff3
 #1157  Tests/Scenarios/little-window-extensions.scenario  ca8937c82ed3
+#1158  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theViewportCaptureNeverAsksForTheDevicePixelRatio  a2eaad21016a
 #1159  Tests/Scenarios/tooltip-long-title.scenario  2a86a0224e30
 #1167  Packages/CraCore/Tests/CraCoreTests/SettingsSyncTests.swift::noIdentityNamesICloudDriveAsWellAsSigningIn  5de53ae325bb
 #1171  Packages/CraCore/Tests/CraCoreTests/SidebarPresentationTests.swift::aSecondPressSlidesItBack  dd7249f6d13f
