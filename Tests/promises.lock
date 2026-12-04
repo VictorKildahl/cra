@@ -2540,6 +2540,8 @@
 #1188  Tests/BrowserManagerLifecycleTests.swift::islandHidesOutsideDocumentTimeCase  ffe8b12cdbfe
 #1188  Tests/BrowserManagerLifecycleTests.swift::playerPausesOutsideDocumentCase  16a0b82d0db6
 #1188  Tests/Scenarios/player-pauses-outside-document.scenario  d38bec0381ca
+#1189  Packages/CraCore/Tests/CraCoreTests/MobileStatusBandTests.swift::theDrawerOverTheHomeScreenKeepsTheAppsOwnStatusBarText  f099327cc8ae
+#1189  iOS/CraUITests/BrowserTests.swift::testTheFirstRunHomeKeepsDarkStatusBarTextUnderTheDrawer  572994879931
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

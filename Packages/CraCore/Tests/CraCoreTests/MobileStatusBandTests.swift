@@ -47,4 +47,18 @@ struct MobileStatusBandTests {
         #expect(!MobileStatusBand.shown(hasPage: true, switching: false, covered: true))
         #expect(MobileStatusBand.shown(hasPage: true, switching: false, covered: false))
     }
+
+    /// The new tab drawer grown out of the bar pushes the page back onto black: white text over it, even over a
+    /// light page. On the home screen there is no page behind the drawer, only the light (or dark) home: the text
+    /// is the app's own, not white on the light first-run home.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1189"))
+    func theDrawerOverTheHomeScreenKeepsTheAppsOwnStatusBarText() {
+        #expect(MobileStatusBand.lightText(drawerFromBar: true, pageBehind: true, fill: "#FFFFFF") == true)
+        #expect(MobileStatusBand.lightText(drawerFromBar: true, pageBehind: true, fill: nil) == true)
+        #expect(MobileStatusBand.lightText(drawerFromBar: true, pageBehind: false, fill: nil) == nil,
+                "the first-run home: no page pushed back, the app's own text")
+        #expect(MobileStatusBand.lightText(drawerFromBar: false, pageBehind: false, fill: nil) == nil)
+        #expect(MobileStatusBand.lightText(drawerFromBar: false, pageBehind: true, fill: "#FFFFFF") == false)
+        #expect(MobileStatusBand.lightText(drawerFromBar: false, pageBehind: true, fill: "#1C1C1E") == true)
+    }
 }

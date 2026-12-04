@@ -2690,6 +2690,25 @@ final class EmptyHomeTests: BrowserTestCase {
         XCTAssertFalse(app.buttons["bar-tabs"].exists)
     }
 
+    // promise: #1189
+    /// The first run opens on the home screen with the drawer up. The status bar's text was white there, as over a page
+    /// pushed back onto black, but the light home has no page behind it: the time and battery all but vanished. It is
+    /// black on the light home now; over a pushed-back page, even a white one, it is still white.
+    func testTheFirstRunHomeKeepsDarkStatusBarTextUnderTheDrawer() {
+        launch(["-CraAppearance", "light", "-CraTraceNewTabDrawer", "YES"])
+        XCTAssertTrue(app.textFields["search-field"].waitForExistence(timeout: 10))
+        waitForTrace("the drawer is up over the light home") { $0.contains("field 1.00") }
+        waitForTrace("dark text on the light home") { $0.contains("status dark") }
+        keep("first-run-status-bar")
+
+        launch(["-CraOpenURL", Self.page("First", color: "white"), "-CraSearch", "NO", "-CraAppearance", "light",
+                "-CraTraceNewTabDrawer", "YES"])
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        waitForTrace("the drawer is up over the pushed-back page") { $0.contains("field 1.00") }
+        waitForTrace("white text over the pushed-back page") { $0.contains("status light") }
+    }
+
     /// The empty home is a field of dots under the logo (PR #708; a setting from 23 Nov 2026, the only look since
     /// Victor's 25 Nov) that sends a ring out wherever it is tapped, with "Tap to search" over the pill; the pill
     /// still brings the sheet back.

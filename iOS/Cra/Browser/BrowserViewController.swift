@@ -552,10 +552,23 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
-        // The new tab drawer over the pushed-back page takes white status bar text while it is up.
-        if isSearching, drawer.growsFromBar { return .lightContent }
-        guard let fill = statusBarFill else { return .default }
-        return MobileStatusBand.lightContent(fill: fill) ? .lightContent : .darkContent
+        // The new tab drawer over the pushed-back page takes white status bar text while it is up;
+        // over the home screen there is no page to push back, so the text stays the app's own (#1189).
+        switch MobileStatusBand.lightText(drawerFromBar: isSearching && drawer.growsFromBar,
+                                          pageBehind: shownPage != nil, fill: statusBarFill) {
+        case true?: return .lightContent
+        case false?: return .darkContent
+        case nil: return .default
+        }
+    }
+
+    /// The status bar's text as it shows, for `-CraTraceNewTabDrawer`: `.default` resolved by the app's appearance.
+    private var statusTextTrace: String {
+        switch preferredStatusBarStyle {
+        case .lightContent: return "light"
+        case .darkContent: return "dark"
+        default: return traitCollection.userInterfaceStyle == .dark ? "light" : "dark"
+        }
     }
 
     /// The band the status bar's text sits on, as hex; nil when there is none showing. While a
@@ -1083,11 +1096,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// the field, and whether the drawer's colour is over the bar's material.
     func newTabDrawerTrace() -> String {
         String(format: "rise %.0f field %.2f material %.2f base %.2f list %.2f word %.2f tabs %@ sheet %.2f "
-               + "incognito %@ under black %.2f",
+               + "incognito %@ under black %.2f status %@",
                bar.drawerRise, sheet.fieldOpenness, bar.drawerAppearance, bar.materialAlpha,
                sheet.listOpenness, sheet.incognitoWordOpacity,
                bar.tabsButton.isUserInteractionEnabled ? "live" : "off", sheet.alpha,
-               bar.isIncognito ? "on" : "off", bar.incognitoSwapCover)
+               bar.isIncognito ? "on" : "off", bar.incognitoSwapCover, statusTextTrace)
     }
 
     /// Keeps a drag's last frame for `-CraTraceNewTabDrawer`: the release overwrites the settled
