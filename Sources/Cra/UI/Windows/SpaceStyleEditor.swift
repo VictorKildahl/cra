@@ -129,16 +129,20 @@ struct SpaceStyleEditor: View {
                 pad.appearance = a
                 CraLog.note("theme editor appearance \(a): card \(SpaceTheme.isLight(a, systemDark: SystemAppearance.shared.isDark) ? "light" : "dark")")
             }
-            if note.userInfo?["add"] != nil { (pad.key, pad.wheel) = SpaceColorWheel.adding(to: pad.key, wheel: pad.wheel); pressed = true }
-            if note.userInfo?["remove"] != nil { pad.key = SpaceColorWheel.removing(from: pad.key, wheel: pad.wheel); pressed = true }
+            if note.userInfo?["add"] != nil { (pad.key, pad.wheel) = SpaceColorWheel.adding(to: pad.key, wheel: pad.wheel, held: pad.held); pressed = true }
+            if note.userInfo?["remove"] != nil { pad.key = SpaceColorWheel.removing(from: pad.key, wheel: pad.wheel, held: pad.held); pressed = true }
             // …or presses the pad that many points right of its centre, as ColorPad's press does (#754).
             if let d = note.userInfo?["press"] as? Double, d >= 0 {
-                pad.key = SpaceColorWheel.placed(pad.key, handle: 0, hue: 0, saturation: SpaceColorWheel.padSaturation(distance: d), wheel: pad.wheel)
+                (pad.key, pad.held) = SpaceColorWheel.dragged(pad.key, handle: 0, hue: 0, saturation: SpaceColorWheel.padSaturation(distance: d),
+                                                              wheel: pad.wheel, held: pad.held)
                 pressed = true
             }
             if pressed {
                 SpaceStyleTick.padPresses += 1
                 CraLog.note("theme editor pad \(SpaceStyleTick.padPresses): wheel=\(pad.wheel.rawValue) key=\(pad.key.joined(separator: ","))")
+                // Where the knobs are drawn, in points from the pad's centre (#1196).
+                let knobs = SpaceColorWheel.knobs(pad.key, wheel: pad.wheel, held: pad.held)
+                CraLog.note("theme editor knobs \(SpaceStyleTick.padPresses): " + knobs.map { String(format: "%.0f pt at %.0f°", $0.distance, $0.hue) }.joined(separator: ", "))
             }
         }
     }
@@ -189,6 +193,10 @@ struct PadState: Equatable {
     var noise: Double
     /// "auto", "light" or "dark".
     var appearance: String
+    /// Where the pointer last put the first colour (P3 hue, saturation, brightness). The knobs, + and −
+    /// go on from it while the first colour is still the one it gives: the saved hex comes back
+    /// clipped near the centre, and a knob drawn from it stopped short of the pointer (#1196).
+    var held: SpaceColorWheel.Place? = nil
 }
 
 /// The dotted pad, a colour wheel: a handle's angle (clockwise from three o'clock) is its Display P3
@@ -224,6 +232,7 @@ private struct ColorPad: View {
                         .foregroundStyle(ink.opacity(0.85))
                         .allowsHitTesting(false)
                 }
+                let knobs = Self.points(pad, centre: centre)
                 ForEach(Array(pad.key.prefix(3).enumerated()), id: \.offset) { i, hex in
                     let main = i == 0
                     Circle()
@@ -241,7 +250,7 @@ private struct ColorPad: View {
                         }
                         // Arc: an open hand over a knob, a closed one while dragging it.
                         .editorPointer(draggingKnob == i ? .grabbing : .grab)
-                        .position(Self.point(for: hex, centre: centre))
+                        .position(knobs[min(i, knobs.count - 1)])
                 }
                 VStack {
                     AppearanceToggles(appearance: $pad.appearance).padding(.top, 24)
@@ -249,7 +258,7 @@ private struct ColorPad: View {
                     HStack(spacing: 16) {
                         // − takes the last colour too: an empty pad is Arc's colourless theme (#300).
                         padButton("minus", label: "Remove a color", enabled: SpaceColorWheel.canRemove(pad.key.count)) {
-                            pad.key = SpaceColorWheel.removing(from: pad.key, wheel: pad.wheel)
+                            pad.key = SpaceColorWheel.removing(from: pad.key, wheel: pad.wheel, held: pad.held)
                         }
                         padButton("plus", label: "Add a color", enabled: SpaceColorWheel.canAdd(pad.key)) { addColor() }
                     }
@@ -268,14 +277,29 @@ private struct ColorPad: View {
                     draggingKnob = i
                     place(handle: i, at: g.location, centre: centre)
                 }
-                .onEnded { _ in draggingKnob = nil })
+                .onEnded { g in
+                    // Where the dragged knob is drawn against where the pointer let go, for a scenario's
+                    // real drag (#1196): the knob was drawn from the saved hex and stopped short of the
+                    // pointer in the pad's middle.
+                    if let i = draggingKnob {
+                        let knobs = Self.points(pad, centre: centre)
+                        if knobs.indices.contains(i) {
+                            let off = hypot(knobs[i].x - g.location.x, knobs[i].y - g.location.y)
+                            let reach = hypot(g.location.x - centre.x, g.location.y - centre.y)
+                            CraLog.note(String(format: "theme editor drag: let go %.0f pt from the centre, knob %.0f pt from the pointer", reach, off))
+                        }
+                    }
+                    draggingKnob = nil
+                })
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { SpaceStyleTick.padFrame = $0 }
+            .onDisappear { SpaceStyleTick.padFrame = nil }
         }
     }
 
     /// The knob a press at `p` takes: SpaceColorWheel.grabbedKnob over the knobs as drawn, main 44 pt, others 27 pt.
     private func grabbed(at p: CGPoint, centre: CGPoint) -> Int {
-        let knobs = pad.key.prefix(3).enumerated().map { i, hex in (centre: Self.point(for: hex, centre: centre), radius: CGFloat(i == 0 ? 22 : 13.5)) }
-        return SpaceColorWheel.grabbedKnob(at: p, knobs: Array(knobs))
+        let knobs = Self.points(pad, centre: centre).enumerated().map { i, point in (centre: point, radius: CGFloat(i == 0 ? 22 : 13.5)) }
+        return SpaceColorWheel.grabbedKnob(at: p, knobs: knobs)
     }
 
     private func padButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -294,20 +318,18 @@ private struct ColorPad: View {
         let dx = p.x - c.x, dy = p.y - c.y
         let angle = Double(atan2(dy, dx) * 180 / .pi)
         let sat = SpaceColorWheel.padSaturation(distance: Double(hypot(dx, dy)))
-        pad.key = SpaceColorWheel.placed(pad.key, handle: i, hue: angle, saturation: sat, wheel: pad.wheel)
+        (pad.key, pad.held) = SpaceColorWheel.dragged(pad.key, handle: i, hue: angle, saturation: sat, wheel: pad.wheel, held: pad.held)
     }
 
-    private func addColor() { (pad.key, pad.wheel) = SpaceColorWheel.adding(to: pad.key, wheel: pad.wheel) }
+    private func addColor() { (pad.key, pad.wheel) = SpaceColorWheel.adding(to: pad.key, wheel: pad.wheel, held: pad.held) }
 
-    private static func wheel(_ hex: String) -> (CGFloat, CGFloat) {
-        let w = SpaceColorWheel.padHSB(hex)
-        return (CGFloat(w.hue), CGFloat(w.saturation))
-    }
-
-    static func point(for hex: String, centre c: CGPoint) -> CGPoint {
-        let (h, _) = wheel(hex)
-        let a = h * .pi / 180, r = CGFloat(SpaceColorWheel.padDistance(hex))
-        return CGPoint(x: c.x + r * cos(a), y: c.y + r * sin(a))
+    /// The knobs' centres: where the pointer left the colours, else where their hex puts them
+    /// (SpaceColorWheel.knobs, #1196).
+    static func points(_ pad: PadState, centre c: CGPoint) -> [CGPoint] {
+        SpaceColorWheel.knobs(pad.key, wheel: pad.wheel, held: pad.held).map { k in
+            let a = k.hue * .pi / 180, r = k.distance
+            return CGPoint(x: c.x + CGFloat(r * cos(a)), y: c.y + CGFloat(r * sin(a)))
+        }
     }
 }
 
@@ -391,6 +413,9 @@ enum SpaceStyleTick {
     static var count = 0
     /// Swatches, + and − a scenario has pressed, numbering its "theme editor pad" lines.
     static var padPresses = 0
+    /// The open pad's frame in its window (SwiftUI's global space, top-left), where scenario.sh's
+    /// `drag theme-pad` aims a real drag (cra://debug?themePadPoint=<dx>,<dy>, #1196).
+    static var padFrame: CGRect?
     static let debugSet = Notification.Name("CraDebugThemeEditorSet")
 
     static func play() {

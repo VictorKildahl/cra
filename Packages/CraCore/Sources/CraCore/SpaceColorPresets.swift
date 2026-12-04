@@ -164,32 +164,75 @@ public enum SpaceColorWheel {
     /// teal, the reporter's recording on #455). Before, every drag went to brightness 0.95, so a
     /// dark swatch jumped to a light colour at the first touch. An empty pad starts at `padBrightness`.
     public static func placed(_ key: [String], handle: Int, hue: Double, saturation: Double, wheel: Wheel) -> [String] {
-        let brightness = key.first.map { first in
+        dragged(key, handle: handle, hue: hue, saturation: saturation, wheel: wheel, held: nil).key
+    }
+
+    /// Where the pointer put the pad's first colour: its Display P3 hue (degrees), saturation and
+    /// brightness. The saved hex can't always hold it (#1196): near the centre most full colours are
+    /// past sRGB and come back from the hex clipped, at another hue and paler.
+    public struct Place: Equatable, Sendable {
+        public var hue: Double
+        public var saturation: Double
+        public var brightness: Double
+        public init(hue: Double, saturation: Double, brightness: Double) {
+            self.hue = hue; self.saturation = saturation; self.brightness = brightness
+        }
+    }
+
+    /// `held` while the first colour is still the one it gives, else nil: a swatch, + on another
+    /// colour or an editor opened on a saved theme starts again from the hex.
+    static func holds(_ key: [String], _ held: Place?) -> Place? {
+        guard let held, let first = key.first,
+              padHex(hue: held.hue, saturation: held.saturation, brightness: held.brightness) == first else { return nil }
+        return held
+    }
+
+    /// The first colour's place: the held one, else read from its hex.
+    static func place(of first: String, _ key: [String], held: Place?) -> Place {
+        if let h = holds(key, held) { return h }
+        let p = padHSB(first)
+        return Place(hue: p.hue, saturation: p.saturation, brightness: p.brightness)
+    }
+
+    /// Where the pad draws its knobs, first colour first: each one's angle (its P3 hue, degrees) and
+    /// distance from the centre (points).
+    public static func knobs(_ key: [String], wheel: Wheel, held: Place?) -> [(hue: Double, distance: Double)] {
+        guard let h = holds(key, held) else { return key.prefix(3).map { (padHSB($0).hue, padDistance($0)) } }
+        let distance = (1 - min(1, h.saturation)) * padFade
+        return offsets(wheel, count: key.count).map { (h.hue + $0, distance) }
+    }
+
+    /// A drag of handle `handle` to `hue` and `saturation`: the colours, as `placed`, and where the
+    /// drag put the first one, which the next frame of the drag goes on from.
+    public static func dragged(_ key: [String], handle: Int, hue: Double, saturation: Double, wheel: Wheel,
+                               held: Place?) -> (key: [String], held: Place) {
+        let brightness = holds(key, held)?.brightness ?? key.first.map { first in
             let b = padHSB(first).brightness
             return isGreyscale(first) ? max(b, darkestDrag) : b
         } ?? padBrightness
         let count = max(1, key.count)
         let turn = offsets(wheel, count: count)[min(max(0, handle), count - 1)]
-        return set(hue: hue - turn, saturation: saturation, brightness: brightness, count: count, wheel: wheel)
+        return (set(hue: hue - turn, saturation: saturation, brightness: brightness, count: count, wheel: wheel),
+                Place(hue: hue - turn, saturation: saturation, brightness: brightness))
     }
 
     /// The pad after +: one colour more on the wheel, from the first one's hue, saturation and
     /// brightness (a dark colour gets dark companions, #455). + on one colour turns to the
     /// complimentary wheel whatever page the colour came from, as Arc's does; + on two keeps the
     /// wheel. Unchanged when + is off.
-    public static func adding(to key: [String], wheel: Wheel) -> (key: [String], wheel: Wheel) {
+    public static func adding(to key: [String], wheel: Wheel, held: Place? = nil) -> (key: [String], wheel: Wheel) {
         guard canAdd(key), let first = key.first else { return (key, wheel) }
         let w = key.count == 1 ? Wheel.complimentary : wheel
-        let p = padHSB(first)
+        let p = place(of: first, key, held: held)
         return ([first] + set(hue: p.hue, saturation: p.saturation, brightness: p.brightness, count: key.count + 1, wheel: w).dropFirst(), w)
     }
 
     /// The pad after −: the last colour goes and the rest sit where the wheel puts that many, so a
     /// complimentary three goes back to a pair 180° apart (Arc's state keeps only the first colour,
     /// the count and the wheel).
-    public static func removing(from key: [String], wheel: Wheel) -> [String] {
+    public static func removing(from key: [String], wheel: Wheel, held: Place? = nil) -> [String] {
         guard let first = key.first, key.count > 1 else { return [] }
-        let p = padHSB(first)
+        let p = place(of: first, key, held: held)
         return [first] + set(hue: p.hue, saturation: p.saturation, brightness: p.brightness, count: key.count - 1, wheel: wheel).dropFirst()
     }
 

@@ -79,6 +79,8 @@
 #                               the pointer only moves there, as a hand rests it on the row (#743)
 #   drag row <id> <target> [dy]  a real drag the same way of that item's sidebar row onto the middle of <target>'s row, dy
 #                               points lower (negative: higher), held there and let go, as a hand drags a row (#831)
+#   drag theme-pad <dx,dy> <dx,dy>  a real drag the same way on the open theme editor's pad, from the first point to the
+#                               second, each that many points right of and below the pad's centre (#1196)
 #   click bar-delete <text>     a real click the same way on the ✕ of the open command bar's row whose address holds
 #                               <text>, after selecting that row (#779)
 #   bare-helper <suffix>        runs the engine's "Cra Helper (<suffix>)" with no arguments, as macOS launches the
@@ -710,9 +712,32 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         *) problem "click $2: nowhere to click (${xy:-no answer})" ;;
       esac ;;
     drag)
-      [ "${2:-}" = row ] || { problem "drag: unknown target ${2:-}"; continue; }
+      [ "${2:-}" = row ] || [ "${2:-}" = theme-pad ] || { problem "drag: unknown target ${2:-}"; continue; }
       [ -x "$OUT/click" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/hid-click/click.m" -o "$OUT/click" 2>"$OUT/click-build.log"
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
+      if [ "${2:-}" = theme-pad ]; then
+        ends=()
+        for offset in "${3:-}" "${4:-}"; do
+          seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "theme pad point:")
+          send "cra://debug?themePadPoint=$offset"
+          xy=""
+          for _ in $(seq 1 50); do
+            [ "$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "theme pad point:")" -gt "$seen" ] && \
+              { xy=$(cat "$DATA"/cra*.log | grep "theme pad point:" | tail -1 | sed "s/.*theme pad point: //"); break; }
+            sleep 0.2
+          done
+          ends+=("$xy")
+        done
+        case "${ends[0]}|${ends[1]}" in
+          [0-9]*" "[0-9]*"|"[0-9]*" "[0-9]*)
+            read -r -a from <<< "${ends[0]}"
+            read -r -a to <<< "${ends[1]}"
+            out=$("$OUT/click" "$PID" "${from[@]}" drag "${to[@]}") || problem "drag theme-pad: $out"
+            echo "  $out" ;;
+          *) problem "drag theme-pad: nowhere to drag (${ends[0]:-no answer} to ${ends[1]:-no answer})" ;;
+        esac
+        continue
+      fi
       ends=()
       for item in "${3:-}" "${4:-}"; do
         seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "row point:")

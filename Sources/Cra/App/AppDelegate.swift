@@ -4531,6 +4531,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("row ax \(label): " + (SpaceListView.debugRowAccessibility(id, action: dict["action"], ui: main.sidebarUI) ?? "no row"))
                 return
             }
+            // themePadPoint=<dx>,<dy>: "theme pad point: <x> <y>", top-left screen points <dx>, <dy> from the open theme
+            // editor pad's centre, where scenario.sh's `drag theme-pad` presses and lets go (#1196).
+            if let v = dict["themePadPoint"] {
+                let d = v.split(separator: ",").compactMap { Double($0) }
+                guard d.count == 2, let f = SpaceStyleTick.padFrame, let top = NSScreen.screens.first?.frame.maxY,
+                      let panel = main.window?.childWindows?.first(where: { $0 is StyleEditorPanel && $0.isVisible }),
+                      let content = panel.contentView else { CraLog.note("theme pad point: none"); return }
+                let inWindow = NSPoint(x: f.midX + d[0], y: content.frame.maxY - (f.midY + d[1]))
+                let p = panel.convertPoint(toScreen: inWindow)
+                CraLog.note("theme pad point: \(Int(p.x.rounded())) \(Int((top - p.y).rounded()))")
+                return
+            }
             // rowPoint=<id>: "row point: <x> <y>", where scenario.sh's `click row <id> move` rests the real pointer (#743).
             // rowPoint=open: the focused space's open tab. A favorite's tile when it is one (#1124).
             if let r = dict["rowPoint"] {

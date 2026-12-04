@@ -1,0 +1,27 @@
+# promise: #1196
+# A real drag through the theme pad's middle: wherever the pointer lets go, the knob is under it. Near the
+# centre a full colour is past sRGB and its saved hex comes back clipped; Cra drew the knob from that hex,
+# so it stopped up to ~80 pt short of the pointer and hopped between colours ("resistance in the middle
+# and jumps between colors", Birol Sevim's video on GitHub #1196, 0.1.63). Brand red first, then a drag
+# from its lower right to 5 pt from the centre (a yellow), and one from below to 3 pt from it (a green).
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=800 stalls50=20
+pace 0.5
+wait 2
+cra://debug?mainFrame=0,0,1100,800
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?themeEditor=1
+wait 1.5
+cra://debug?themeEditor=swatch:03
+wait 0.5
+drag theme-pad 100,40 3,4
+wait 0.5
+expect-log theme editor drag: let go 5 pt from the centre, knob 0 pt from the pointer$
+drag theme-pad 0,90 -1,3
+wait 0.5
+expect-log theme editor drag: let go 3 pt from the centre, knob 0 pt from the pointer$
+cra://dismiss
+reject-log fault:

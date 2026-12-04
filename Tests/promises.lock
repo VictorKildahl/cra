@@ -1756,7 +1756,7 @@
 #753   Packages/CraCore/Tests/CraCoreTests/DialogCornerTests.swift::onMacOS26TheCardKeepsArcsCorners  3523ab84e392
 #754   Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::aPressTakesTheKnobUnderIt  eaf83a9ebb6c
 #754   Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::padIsFullAtTheCentreAndPaleAtTheRim  dbd36a201d86
-#754   Tests/Scenarios/theme-editor-pad-press.scenario  4d4f4f3f7fc9
+#754   Tests/Scenarios/theme-editor-pad-press.scenario  be06d06ef154
 #755   Packages/CraCore/Tests/CraCoreTests/FaviconInkTests.swift::githubsWhiteOctocatIsALightMark  889f15ea2465
 #755   Packages/CraCore/Tests/CraCoreTests/FaviconInkTests.swift::halfSeeThroughPixelsCountByTheirColour  81a671c376e9
 #755   Packages/CraCore/Tests/CraCoreTests/FaviconInkTests.swift::iconsThatShowOnWhiteStayAsTheyAre  e16cfe1232c0
@@ -2578,6 +2578,10 @@
 #1191  iOS/CraUITests/CertificateTests.swift::testTypedHostWithPortOpensOverHTTPS  394c9cc5c6fe
 #1194  Packages/CraCore/Tests/CraCoreTests/ChromiumStartFeaturesTests.swift::screenSharingUsesMacOSsPickerFromSequoia  7fff58858a39
 #1194  Tests/Scenarios/page-share-screen-native-picker.scenario  57f27804671c
+#1196  Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::plusAndMinusGoOnFromTheHeldColour  cbb0385def07
+#1196  Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::theKnobStaysUnderThePointerThroughTheMiddle  8b0b4447a31a
+#1196  Tests/Scenarios/theme-editor-pad-drag.scenario  9f41f04f6217
+#1196  Tests/Scenarios/theme-editor-pad-middle.scenario  b68370c5b6f1
 #1199  Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::bundlesAnotherMacIsTiedToOutlastTheLimit  a4df56e5dfa2
 #1199  Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::withoutABaseNothingIsDeleted  5e081ef88828
 #1199  Tests/StoreTests.swift::syncKeepsChangesHereWhenTheOtherMacWroteFromAnOlderBundle  574a35fce80a
