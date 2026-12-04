@@ -194,4 +194,34 @@ import Testing
         #expect(NowPlayingIsland.title(nil, tabTitle: "▶") == "▶")
         #expect(NowPlayingIsland.title(NowPlayingMedia(title: "▶ Intro"), tabTitle: "x") == "▶ Intro")
     }
+
+    // MARK: A call (#1054)
+
+    /// Open, the microphone and camera stand where the transport stood, half a pitch either side of its middle
+    /// and inside the room between the tab's icon and the card's right edge at every width.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1054"))
+    func callButtonsTakeTheTransportsPlace() {
+        let wide = NowPlayingIsland.openLayout(width: 252)
+        let c = NowPlayingIsland.callCentres(wide)
+        #expect(c.microphone == 102)
+        #expect(c.camera == 150)
+        for w in stride(from: 120.0, through: 400, by: 10) {
+            let l = NowPlayingIsland.openLayout(width: w)
+            let c = NowPlayingIsland.callCentres(l)
+            #expect(c.camera - c.microphone == l.pitch)
+            #expect((c.microphone + c.camera) / 2 == l.transportCentre)
+            let left: Double = 10 + (l.showsBack ? 28 + 6 : 0)
+            #expect(c.microphone - l.button / 2 >= left)
+            #expect(c.camera + l.button / 2 <= w - 10)
+        }
+    }
+
+    /// At rest the camera takes the play button's place 6 pt in from the right, the microphone 24 pt left of it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1054"))
+    func restingCallButtonsTakeTheEndsPlace() {
+        let c = NowPlayingIsland.restCallCentres(width: 236)
+        #expect(c.camera == 236 - 17)
+        #expect(c.microphone == 236 - 41)
+        #expect(c.camera - c.microphone >= NowPlayingIsland.restCallButton)
+    }
 }

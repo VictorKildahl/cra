@@ -2343,6 +2343,8 @@
 #1049  Packages/CraCore/Tests/CraCoreTests/CommandBarShadowTests.swift::theRoomAroundTheBarHoldsTheWholeShadow  fcd52f53685d
 #1049  Tests/Scenarios/command-bar-shadow.scenario  0fa3dd06a158
 #1052  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aSpaceSwitchFollowsTheSettingAndATabSwitchAlwaysOpensIt  06a960b6e7c3
+#1054  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::callButtonsTakeTheTransportsPlace  9569b932ae5d
+#1054  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::restingCallButtonsTakeTheEndsPlace  a28c43d7c12f
 #1054  Packages/CraCore/Tests/CraCoreTests/PlayerCallTests.swift::aCaptureMakesTheCard  b2ed322f3e82
 #1054  Packages/CraCore/Tests/CraCoreTests/PlayerCallTests.swift::aCaptureWithoutHandlersHasBothButtonsDimmed  3cc43bb87370
 #1054  Packages/CraCore/Tests/CraCoreTests/PlayerCallTests.swift::aMeetCallHasBothButtonsOn  0993d529b60f
@@ -2353,6 +2355,7 @@
 #1054  Packages/CraCore/Tests/CraCoreTests/PlayerCallTests.swift::theCallsOwnCardLeavesWithIt  e97d849fd2b1
 #1054  Tests/BrowserManagerLifecycleTests.swift::playerCallCase  6ff9cb856f9c
 #1054  Tests/Scenarios/player-call-buttons.scenario  402b5f2fbfe5
+#1054  Tests/Scenarios/player-call-island.scenario  72b70a9cc8a3
 #1056  Tests/Scenarios/player-after-call.scenario  f5988fd09b74
 #1057  Packages/CraCore/Tests/CraCoreTests/ProfileSearchEngineTests.swift::aProfileThatHasntLoadedReadsItsFile  16a17027d142
 #1057  Packages/CraCore/Tests/CraCoreTests/ProfileSearchEngineTests.swift::aProfileThatRanBeforeReadsItsMirroredDefault  18484c1f9cab

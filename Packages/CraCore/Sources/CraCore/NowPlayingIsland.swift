@@ -206,6 +206,22 @@ public enum NowPlayingIsland {
                           button: pick.0, pitch: pick.1, showsBack: pick.2, showsVolume: pick.3, transportCentre: (left + right) / 2)
     }
 
+    /// A call (#1054) swaps the transport for its microphone and camera, as Arc's call card swaps its music
+    /// buttons: open, the two stand half a pitch either side of where the transport's middle button was, at
+    /// its size; the volume button and Picture in Picture go, as on Arc's call card.
+    public static func callCentres(_ fit: OpenLayout) -> (microphone: Double, camera: Double) {
+        (fit.transportCentre - fit.pitch / 2, fit.transportCentre + fit.pitch / 2)
+    }
+
+    /// At rest the call's two buttons take the end button's place: the camera where the play button's 22 pt
+    /// square sits, 6 pt in from the right, and the microphone one 24 pt step left of it.
+    public static let restCallButton: Double = 22
+    public static let restCallStep: Double = 24
+    public static func restCallCentres(width w: Double) -> (microphone: Double, camera: Double) {
+        let camera = w - 6 - restCallButton / 2
+        return (camera - restCallStep, camera)
+    }
+
     /// Seeking needs a position and a finite length (a live stream has neither).
     public static func canSeek(_ media: NowPlayingMedia?) -> Bool {
         guard let m = media, m.position != nil, let d = m.duration else { return false }

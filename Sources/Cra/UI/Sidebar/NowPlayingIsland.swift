@@ -66,6 +66,11 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     private let playPause: SidebarGlyphButton
     private let trailing: SidebarGlyphButton
     private let volume: SidebarGlyphButton
+    /// A call's microphone and camera (#1054), at rest in the end button's place and open in the transport's.
+    private let restMicrophone: SidebarGlyphButton
+    private let restCamera: SidebarGlyphButton
+    private let microphone: SidebarGlyphButton
+    private let camera: SidebarGlyphButton
     private let slider = NowPlayingVolumeSlider()
     private let fill: NowPlayingFillView
     private let perform: (NowPlaying.Action) -> Void
@@ -104,6 +109,11 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         playPause = button("pause.fill", 36, 20, "Pause") { forward(.togglePlayback) }
         trailing = button("forward.end.fill", 36, 17, "Next Track") { forward(.next) }
         volume = button("speaker.wave.3.fill", 28, 13, "Adjust Tab Volume") { forward(.toggleMute) }
+        let restSize = CGFloat(NowPlayingIsland.restCallButton)
+        restMicrophone = button("mic", restSize, Self.restCallIcon, "Toggle Microphone") { forward(.call(.microphone)) }
+        restCamera = button("video.fill", restSize, Self.restCallIcon, "Toggle Camera") { forward(.call(.camera)) }
+        microphone = button("mic", 36, Self.openCallIcon, "Toggle Microphone") { forward(.call(.microphone)) }
+        camera = button("video.fill", 36, Self.openCallIcon, "Toggle Camera") { forward(.call(.camera)) }
         fill = NowPlayingFillView(colors: colors)
         super.init(frame: .zero)
         Self.all.add(self)
@@ -125,7 +135,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         lineBox.addSubview(line)
         lineBox.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(lineClicked)))
         end.onClick = { [weak self] in self?.act(.togglePlayback) }
-        for v in [restCover, lineBox, end] as [NSView] { rest.addSubview(v) }
+        for v in [restCover, lineBox, end, restMicrophone, restCamera] as [NSView] { rest.addSubview(v) }
         addSubview(rest)
 
         // Open.
@@ -145,7 +155,8 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         slider.isHidden = true
         slider.onChange = { [weak self] v in self?.act(.setVolume(v)) }
         pip.isHidden = true
-        for v in [cover, title, artist, scrubber, elapsed, remaining, pip, close, back, leading, playPause, trailing, volume, slider] as [NSView] {
+        for b in [restMicrophone, restCamera, microphone, camera] { b.isHidden = true }
+        for v in [cover, title, artist, scrubber, elapsed, remaining, pip, close, back, leading, playPause, trailing, volume, microphone, camera, slider] as [NSView] {
             open.addSubview(v)
         }
         open.alphaValue = 0
@@ -186,6 +197,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
             b.tint = colors.foreground
         }
         refreshTransport()
+        refreshCall()
     }
 
     private func refreshLine() {
@@ -222,7 +234,14 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
             volume.setSymbol(symbol, iconSize: 13, help: "Adjust Tab Volume")
         }
         if !slider.isTracking { slider.value = m.volume }
-        pip.isHidden = !m.hasVideo
+        pip.isHidden = !m.hasVideo || m.call != nil
+        // A call swaps the music controls for its microphone and camera, as Arc's call card does (#1054): no
+        // play button at rest, no transport, volume or Picture in Picture open.
+        let call = m.call != nil
+        end.isHidden = call
+        for b in [restMicrophone, restCamera, microphone, camera] { b.isHidden = !call }
+        for b in [leading, playPause, trailing] { b.isHidden = call }
+        if call { drawerOpen = false }
         applyColors()
         tick(now: Date().timeIntervalSinceReferenceDate)
         needsLayout = true
@@ -234,6 +253,21 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
             NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5).addClip()
             icon.draw(in: r)
             return true
+        }
+    }
+
+    private static let restCallIcon: CGFloat = 12
+    private static let openCallIcon: CGFloat = 18
+
+    /// The call's buttons: a slash while off, dimmed with no tooltip where the page has no handler.
+    private func refreshCall() {
+        guard let call = model?.call else { return }
+        for (b, which, size) in [(restMicrophone, PlayerCall.Button.microphone, Self.restCallIcon), (restCamera, .camera, Self.restCallIcon),
+                                 (microphone, .microphone, Self.openCallIcon), (camera, .camera, Self.openCallIcon)] {
+            b.setSymbol(call.symbol(which), iconSize: size, help: call.help(which))
+            b.colors = colors.buttonColors
+            b.enabled = call.enabled(which)
+            b.tint = call.enabled(which) ? colors.foreground : colors.disabled
         }
     }
 
@@ -257,7 +291,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
 
     /// The progress row from the clock, moved on to `now` (the tray ticks it while the card is open).
     func tick(now: TimeInterval) {
-        switch NowPlayingIsland.progress(model?.clock, at: now) {
+        switch model?.call != nil ? .hidden : NowPlayingIsland.progress(model?.clock, at: now) {
         case .hidden:
             scrubber.isHidden = true
             elapsed.isHidden = true
@@ -309,7 +343,10 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         rest.frame = NSRect(x: 0, y: 0, width: w, height: M.collapsedHeight)
         restCover.frame = NSRect(x: M.coverInset, y: M.coverInset, width: M.cover, height: M.cover)
         end.frame = NSRect(x: w - 6 - 22, y: 4, width: 22, height: 22)
-        let lineRight = end.frame.minX - 4
+        let restCall = NowPlayingIsland.restCallCentres(width: Double(w)), rs = CGFloat(NowPlayingIsland.restCallButton)
+        restMicrophone.frame = NSRect(x: CGFloat(restCall.microphone) - rs / 2, y: (M.collapsedHeight - rs) / 2, width: rs, height: rs)
+        restCamera.frame = NSRect(x: CGFloat(restCall.camera) - rs / 2, y: (M.collapsedHeight - rs) / 2, width: rs, height: rs)
+        let lineRight = (model?.call != nil ? restMicrophone.frame.minX : end.frame.minX) - 4
         lineBox.frame = NSRect(x: M.textLeading, y: 0, width: max(0, lineRight - M.textLeading), height: M.collapsedHeight)
         let lh = line.intrinsicContentSize.height
         line.frame = NSRect(x: -SidebarText.inset, y: ((M.collapsedHeight - lh) / 2).rounded(), width: max(lineBox.bounds.width, line.intrinsicContentSize.width) + 4, height: lh)
@@ -355,13 +392,17 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         remaining.frame = NSRect(x: w / 2, y: scrubTop + 20, width: (w - 2 * p) / 2 + SidebarText.inset, height: eh)
         let row = full - M.barRowCentreFromBottom
         back.isHidden = !fit.showsBack
-        volume.isHidden = !fit.showsVolume
+        volume.isHidden = !fit.showsVolume || model?.call != nil
         back.frame = NSRect(x: 10, y: row - 14, width: 28, height: 28)
         volume.frame = NSRect(x: w - 10 - 28, y: row - 14, width: 28, height: 28)
         let size = CGFloat(fit.button)
         for (i, b) in [leading, playPause, trailing].enumerated() {
             let cx = CGFloat(fit.transportCentre) + CGFloat(i - 1) * CGFloat(fit.pitch)
             b.frame = NSRect(x: (cx - size / 2).rounded(), y: (row - size / 2).rounded(), width: size, height: size)
+        }
+        let callAt = NowPlayingIsland.callCentres(fit)
+        for (b, cx) in [(microphone, callAt.microphone), (camera, callAt.camera)] {
+            b.frame = NSRect(x: (CGFloat(cx) - size / 2).rounded(), y: (row - size / 2).rounded(), width: size, height: size)
         }
         if drawerOpen { slider.frame = NSRect(x: 8, y: full + 6.5, width: w - 16, height: 20) }
     }
@@ -384,7 +425,14 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     /// cra://debug's readout of the card: what it shows and its colour.
     var debugReadout: String {
         let left = transport.leading, right = transport.trailing
-        return "island h=\(Int(frame.height.rounded())) open=\(opened ? 1 : 0) line=\"\(line.stringValue)\" art=\(model?.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none") fill=\(colors.fillHex)\(fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : "") times=\(elapsed.isHidden ? "-" : elapsed.stringValue)/\(remaining.isHidden ? "-" : remaining.stringValue) buttons=\(left)/\(right) layout=\(layoutReadout)"
+        return "island h=\(Int(frame.height.rounded())) open=\(opened ? 1 : 0) line=\"\(line.stringValue)\" art=\(model?.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none") fill=\(colors.fillHex)\(fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : "") times=\(elapsed.isHidden ? "-" : elapsed.stringValue)/\(remaining.isHidden ? "-" : remaining.stringValue) buttons=\(left)/\(right) layout=\(layoutReadout) call=\(callReadout)"
+    }
+
+    /// "none", or what the call's buttons show: "mic:on,camera:off", "-dimmed" where the page has no handler.
+    private var callReadout: String {
+        guard let call = model?.call, !microphone.isHidden else { return "none" }
+        func one(_ name: String, _ b: PlayerCall.Button, _ on: Bool) -> String { "\(name):\(on ? "on" : "off")\(call.enabled(b) ? "" : "-dimmed")" }
+        return one("mic", .microphone, call.microphoneOn) + "," + one("camera", .camera, call.cameraOn)
     }
 }
 

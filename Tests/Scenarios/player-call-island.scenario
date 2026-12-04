@@ -1,0 +1,45 @@
+# promise: #1054
+# The island player (Settings ▸ Tabs ▸ "Player with artwork", Discussion #761) shows a call the way Arc's call card
+# does: a tab in a call gets an island with the call's microphone and camera where the play button goes, and, open,
+# the two in the transport's place, with no volume, Picture in Picture or progress bar. The buttons run the page's
+# own handlers, and the island follows the page: a slash on each once it is off.
+budget rss=1200 stalls50=60
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island"}
+pace 0.5
+arg --use-fake-device-for-media-stream
+cra://open?url=file://${FIXTURES}/Pages/call.html
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"join();'calling'","returnByValue":true,"userGesture":true}
+expect-log "value":"calling"
+wait 2
+cra://debug?permissionCard=Allow
+expect-log permission card: .*; pressed Allow
+expect-log tab \S+ uses the camera or microphone
+wait 2
+cra://open?url=${PAGE}?n=away
+expect-log GET /page\.html\?n=away
+wait 3
+cra://debug?nowPlaying=state&label=rest
+expect-log Cra nowPlaying\[rest\] file: playing=1 .* call=mic:on,camera:on
+expect-log Cra nowPlaying\[rest\] card island h=30 open=0 line="Call joined mic=on camera=on" .* call=mic:on,camera:on
+snapshot NowPlayingIslandCardView player-island-call
+cra://debug?nowPlaying=open&label=open
+wait 1
+cra://debug?nowPlaying=state&label=opened
+expect-log Cra nowPlaying\[opened\] card island h=1[34][0-9] open=1 .* times=-/- .* call=mic:on,camera:on
+snapshot NowPlayingIslandCardView player-island-call-open
+# The microphone and camera buttons mute the call through the page's handlers; the island follows the page.
+cra://debug?nowPlaying=mic
+wait 2
+cra://debug?nowPlaying=camera
+wait 2
+cra://debug?nowPlaying=state&label=off
+expect-log Cra nowPlaying\[off\] card island h=1[34][0-9] open=1 .* call=mic:off,camera:off
+snapshot NowPlayingIslandCardView player-island-call-open-off
+cra://debug?nowPlaying=fold&label=fold
+wait 1
+cra://debug?nowPlaying=state&label=folded
+expect-log Cra nowPlaying\[folded\] card island h=30 open=0 .* call=mic:off,camera:off
+snapshot NowPlayingIslandCardView player-island-call-off
+reject-log fault:
