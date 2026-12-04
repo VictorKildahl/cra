@@ -8044,9 +8044,24 @@ enum StoreTests {
         expect(store.numberedTabs(in: space.id) == [pinned.id, today.id], "shortcuts skip hidden folder contents")
         expect(!store.recentTabs(in: space.id, limit: 5).contains(inside.id), "Control-Tab skips a hidden recent tab")
         store.togglePinnedCollapsed(space.id)
+        store.selectTab(pinned.id)
+        store.selectTab(today.id)
+        final class Flag: @unchecked Sendable { var changed = false }
+        let hidden = Flag()
+        let count = withObservationTracking {
+            store.visibleTabCount(in: space.id, upTo: 2)
+        } onChange: { hidden.changed = true }
+        store.items.notify(inside.id)
+        expect(count == 2 && !hidden.changed, "counting a peeked pin and Today must not read hidden folder tabs")
         let other = store.addWindow(spaceID: space.id, frame: nil)
         expect(store.listedPinnedItems(in: space, window: other.id).isEmpty, "the new window has no peeked pin")
         expect(!store.recentTabsInAllSpaces(limit: 20, window: other.id).contains(pinned.id), "the all-spaces switcher skips pins hidden in its window")
+        store.moveItem(today.id, to: folder.id, index: 0)
+        expect(store.numberedTabs(in: space.id) == [today.id, pinned.id], "distinct open and peeked pins follow their branches in sidebar order")
+        store.moveItem(pinned.id, to: space.pinnedContainerID, index: 0)
+        expect(store.numberedTabs(in: space.id) == [pinned.id, today.id], "reordering the peek before the folder reverses the shortcut order")
+        store.unpinTab(pinned.id)
+        expect(store.listedPinnedItems(in: space).map(\.id) == [today.id], "a moved peek no longer counts as a pinned row")
     }
 
     /// Arc's Today tab menu: "Archive Tabs Below" archives every Today row under the one clicked.

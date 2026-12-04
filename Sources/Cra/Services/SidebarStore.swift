@@ -333,19 +333,6 @@ final class SidebarStore {
         return row.id
     }
 
-    /// Every row a space's pinned section can draw, in sidebar order: tabs and splits, the ones
-    /// in folders included.
-    private func pinnedRows(in space: Space) -> [UUID] {
-        var out: [UUID] = []
-        func walk(_ id: UUID) {
-            for c in children(of: id) {
-                if c.isTab || c.isSplit { out.append(c.id) } else { walk(c.id) }
-            }
-        }
-        walk(space.pinnedContainerID)
-        return out
-    }
-
     /// A new window on `spaceID` with nothing open yet (never on another window's own space).
     func addWindow(spaceID: UUID, frame: String?) -> WindowSession {
         let w = WindowSession(focusedSpaceID: isStandalone(space: spaceID) ? spaceOrder.first : spaceID, frame: frame,
@@ -625,11 +612,27 @@ final class SidebarStore {
     /// tab stays, and the one last open after a favorite or a Today tab is picked (PinnedPeek).
     func listedPinnedItems(in space: Space, window: UUID? = nil) -> [SidebarItem] {
         guard isPinnedCollapsed(space.id) else { return children(of: space.pinnedContainerID) }
-        var open = selectedTabID(in: space.id, window: window).flatMap { pinnedRow(of: $0, in: space.id) }
-        if let o = open, droppedOpen[self.window(window).id]?[space.id] == o { open = nil }
-        let peek = pinnedPeeks[self.window(window).id]?[space.id]
-        guard open != nil || peek != nil else { return [] }
-        return PinnedPeek.listed(open: open, peek: peek, pinnedRows: pinnedRows(in: space)).compactMap { items[$0] }
+        let wid = self.window(window).id
+        let openID = selectedTabID(in: space.id, window: wid).flatMap { pinnedRow(of: $0, in: space.id) }
+        let open = openID.flatMap { droppedOpen[wid]?[space.id] == $0 ? nil : items[$0] }
+        // A peek can have moved out of Pinned or become a pane since it was last shown.
+        guard let id = pinnedPeeks[wid]?[space.id], id != open?.id,
+              pinnedRow(of: id, in: space.id) == id, let peek = items[id] else { return open.map { [$0] } ?? [] }
+        guard let open else { return [peek] }
+
+        // Two distinct rows take their order from the first siblings where their paths diverge.
+        // Compare those stored IDs without reading any other pin or descending into its folder.
+        let openPath = folderChain(of: open.id) + [open.id]
+        let peekPath = folderChain(of: peek.id) + [peek.id]
+        var parent = space.pinnedContainerID
+        for (a, b) in zip(openPath, peekPath) {
+            if a != b {
+                let first = items[parent]?.children.first { $0 == a || $0 == b }
+                return first == b ? [peek, open] : [open, peek]
+            }
+            parent = a
+        }
+        return [open, peek]
     }
 
     /// Every tab of a space, favorites + pinned + today, in sidebar order, each pane of a split
