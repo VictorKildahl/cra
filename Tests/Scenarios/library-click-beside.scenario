@@ -1,3 +1,4 @@
+# promise: #1136
 # Settings ▸ Tabs ▸ "Click beside the Library closes it" (not in Arc, off by default; CraCore LibraryClickBeside). Off, a
 # click on the page beside the open Library leaves the Library open, as in Arc 1.176.0. On, a left click there leaves it
 # the way its back arrow does (leaveLibrary), the page gets the keys, and the click goes no further: a link over the

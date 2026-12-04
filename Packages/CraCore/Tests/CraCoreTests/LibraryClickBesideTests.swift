@@ -13,45 +13,45 @@ struct LibraryClickBesideTests {
                                   sheetOrMenuOpen: sheetOrMenuOpen, broughtCraForward: broughtCraForward)
     }
 
-    @Test func aLeftClickOnThePageBesideTheLibraryLeavesIt() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136")) func aLeftClickOnThePageBesideTheLibraryLeavesIt() {
         #expect(leaves())
     }
 
     /// Off, Cra is Arc 1.176.0: the click does nothing to the Library.
-    @Test func offTheClickLeavesTheLibraryOpenAsInArc() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136")) func offTheClickLeavesTheLibraryOpenAsInArc() {
         #expect(!leaves(setting: false))
     }
 
-    @Test func withTheLibraryClosedAClickIsThePagesAlone() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136")) func withTheLibraryClosedAClickIsThePagesAlone() {
         #expect(!leaves(libraryOpen: false))
         #expect(!leaves(setting: false, libraryOpen: false))
     }
 
     /// A right click, a ⌃-click (the Mac's right click) and a middle click still open the page's menu or act on it.
-    @Test(arguments: [(LibraryClickBeside.Button.right, false), (.other, false), (.left, true)])
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136"), arguments: [(LibraryClickBeside.Button.right, false), (.other, false), (.left, true)])
     func onlyAPlainLeftClickLeaves(button: LibraryClickBeside.Button, control: Bool) {
         #expect(!leaves(button: button, control: control))
     }
 
     /// The Library's own rows, rail and search take their clicks; the toolbar and the window's margin keep theirs.
-    @Test(arguments: [LibraryClickBeside.Place.library, .elsewhere])
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136"), arguments: [LibraryClickBeside.Place.library, .elsewhere])
     func aClickInTheLibraryOrBesideThePageLeavesItOpen(place: LibraryClickBeside.Place) {
         #expect(!leaves(place: place))
     }
 
     /// A sheet, a dialog or a popover over the window takes the click to close itself.
-    @Test func aClickThatClosesASheetOrAMenuLeavesTheLibraryOpen() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136")) func aClickThatClosesASheetOrAMenuLeavesTheLibraryOpen() {
         #expect(!leaves(sheetOrMenuOpen: true))
     }
 
     /// The click that brings Cra forward from behind another app only does that, as on a page or a sidebar row (#947).
-    @Test func theClickThatBringsCraForwardOnlyDoesThat() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136")) func theClickThatBringsCraForwardOnlyDoesThat() {
         #expect(!leaves(broughtCraForward: true))
     }
 
     /// The press that left the Library keeps its drags and release from the page, and so does the second press of a
     /// double-click on it: the page would take a release with no press, or a link's click.
-    @Test func theRestOfALeavingClickGoesNoFurther() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136")) func theRestOfALeavingClickGoesNoFurther() {
         var kept = LibraryClickBeside.Kept()
         let leaving = [kept.keepsPress(leaves: true, repeatsClick: false), kept.keepsFollowUp(release: false),
                        kept.keepsFollowUp(release: true)]
@@ -65,7 +65,7 @@ struct LibraryClickBesideTests {
     }
 
     /// A double-click on the page with the Library closed is the page's, both presses.
-    @Test func aDoubleClickThatLeftNothingIsThePages() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136")) func aDoubleClickThatLeftNothingIsThePages() {
         var kept = LibraryClickBeside.Kept()
         let answers = [kept.keepsPress(leaves: false, repeatsClick: false), kept.keepsFollowUp(release: true),
                        kept.keepsPress(leaves: false, repeatsClick: true), kept.keepsFollowUp(release: true)]
@@ -74,7 +74,7 @@ struct LibraryClickBesideTests {
 
     /// Off by default; on, it is saved, read back and named in a usage report, as every switch of a feature Arc
     /// never had is.
-    @Test func theSettingIsOffByDefaultAndReported() throws {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136")) func theSettingIsOffByDefaultAndReported() throws {
         let fresh = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(!fresh.libraryClickBesideCloses)
         #expect(!AppSettings().libraryClickBesideCloses)
