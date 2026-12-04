@@ -88,6 +88,72 @@ public enum MCPAgentPresence {
     public static func pillLook(shown: [UUID], before: [UUID], tabWatched: Bool) -> PillLook? {
         Set(shown) == Set(before) ? nil : pillLook(tabWatched: tabWatched, opened: false)
     }
+
+    /// The agents' steps in one window's tabs, and the step its one pill shows: its agent, its
+    /// words and its Take Over. The look follows the tabs in front, not the last step. While a tab
+    /// an agent acts in is in front, the pill is whole with that tab's latest step, and a step in
+    /// a tab out of sight, of the same agent or another, changes nothing over it. Chosen at each
+    /// step alone, the pill of an agent that works in two tabs by turns, or of two agents in one
+    /// window, grew and shrank at each turn, and changed its agent, over the page the user reads.
+    /// The words stay those of the tab in front: they name what the agent clicks there, by the
+    /// page's own words, and the cursor there moves with them. With no agent's tab in front, the
+    /// pill is the face of the latest step, as before. A tab counts as an agent's while its latest
+    /// step is within the linger, as its row's face does. `Words` is what the app shows for a step.
+    public struct PillTabs<Words> {
+        public struct Step {
+            public let session: UUID
+            /// nil for a step with no tab of the window, which is never in front.
+            public let tab: UUID?
+            public let at: Date
+            public let words: Words
+
+            public init(session: UUID, tab: UUID?, at: Date, words: Words) {
+                self.session = session
+                self.tab = tab
+                self.at = at
+                self.words = words
+            }
+        }
+
+        /// The step the pill shows.
+        public private(set) var shown: Step?
+        /// Each tab's latest step within the linger.
+        private var latest: [UUID: Step] = [:]
+
+        public init() {}
+
+        /// A step that shows the pill (a read never does), with `watched` the window's tabs the
+        /// user sees: its look when the pill shows it, with its agent and words, or nil when the
+        /// pill keeps the step it shows, whole over an agent's tab in front.
+        public mutating func step(_ step: Step, watched: Set<UUID>, linger: TimeInterval) -> PillLook? {
+            latest = latest.filter { step.at.timeIntervalSince($0.value.at) < linger }
+            if let tab = step.tab { latest[tab] = step }
+            let inFront = step.tab.map(watched.contains) == true
+            if !inFront, let shown, Self.inFront(shown, watched: watched, at: step.at, linger: linger) { return nil }
+            shown = step
+            return inFront ? .full : .face
+        }
+
+        /// The window shows other tabs (`tabs`) than at the pill's last look (`before`), at `now`:
+        /// the look, and the step the pill shows from now on when that is another one (the latest
+        /// step in an agent's tab now in front, with its words and agent), or nil when the same
+        /// tabs are in front. With no agent's tab in front, the face keeps the step it shows.
+        public mutating func follow(shown tabs: [UUID], before: [UUID], watched: Set<UUID>, at now: Date,
+                                    linger: TimeInterval) -> (look: PillLook, newStep: Step?)? {
+            let kept = shown.map { Self.inFront($0, watched: watched, at: now, linger: linger) } == true
+            let front = kept ? shown : latest.values.filter { Self.inFront($0, watched: watched, at: now, linger: linger) }
+                .max { $0.at < $1.at }
+            guard let look = MCPAgentPresence.pillLook(shown: tabs, before: before, tabWatched: front != nil) else { return nil }
+            guard !kept, let front else { return (look, nil) }
+            shown = front
+            return (look, front)
+        }
+
+        /// The step's tab is in front, and the step is within the linger.
+        static func inFront(_ step: Step, watched: Set<UUID>, at now: Date, linger: TimeInterval) -> Bool {
+            step.tab.map(watched.contains) == true && now.timeIntervalSince(step.at) < linger
+        }
+    }
     /// The longest a watched page takes to scroll smoothly to an agent's target before it jumps
     /// the rest of the way, so a page that never settles can't hold the agent up.
     public static let revealLimit: TimeInterval = 1.2
@@ -101,6 +167,68 @@ public enum MCPAgentPresence {
 
     /// How long new words wait when the pill's words have shown for `shownFor` seconds.
     public static func pillWait(shownFor: TimeInterval) -> TimeInterval { max(0, pillHold - max(0, shownFor)) }
+
+    /// The pill's words and the hold between them (`pillHold`): what the pill says, and the latest
+    /// newer words, waiting for those to have shown long enough. `now` is the app's media clock;
+    /// the app's timer shows what `due` returns.
+    public struct PillWords: Sendable, Equatable {
+        /// The words on the pill, empty while it isn't up.
+        public private(set) var text = ""
+        /// Words that show when the hold is over.
+        public private(set) var waiting: String?
+        private var shownAt: TimeInterval = 0
+
+        public init() {}
+
+        /// The pill comes up with `words`.
+        public init(_ words: String, at now: TimeInterval) {
+            text = words
+            shownAt = now
+        }
+
+        /// A step the pill shows says `words`: nil when the pill says them already, else the
+        /// seconds until they show, 0 when they are `text` from now on. Words that waited before
+        /// never show.
+        public mutating func step(_ words: String, at now: TimeInterval) -> TimeInterval? {
+            waiting = nil
+            guard words != text else { return nil }
+            let wait = MCPAgentPresence.pillWait(shownFor: now - shownAt)
+            if wait == 0 { show(words, at: now) } else { waiting = words }
+            return wait
+        }
+
+        /// The hold is over: the waiting words, `text` from now on, or nil when none wait.
+        public mutating func due(at now: TimeInterval) -> String? {
+            guard let words = waiting else { return nil }
+            waiting = nil
+            show(words, at: now)
+            return words
+        }
+
+        /// Another tab came to the front with its own step (PillTabs.follow): its words show at
+        /// once, true when they change the pill. Words that waited for the hold never show, also
+        /// when the new step says what the pill says: they were a step in the tab the user left,
+        /// and an agent that clicks on one site in two tabs says the same in both.
+        public mutating func follow(_ words: String, at now: TimeInterval) -> Bool {
+            waiting = nil
+            guard words != text else { return false }
+            show(words, at: now)
+            return true
+        }
+
+        /// The same, as `step` answers: nil when the pill says the words already, else the seconds until they show.
+        /// When the agent's own step brought the tab to the front (`byAgent`: it closed the tab in front, or showed
+        /// or opened another), its words wait for the hold as a step's do. The user went nowhere, and at once they
+        /// came a few milliseconds after the words of that step: two slides within the hold (Tests/mcp_agent.py).
+        public mutating func follow(_ words: String, at now: TimeInterval, byAgent: Bool) -> TimeInterval? {
+            byAgent ? step(words, at: now) : (follow(words, at: now) ? 0 : nil)
+        }
+
+        private mutating func show(_ words: String, at now: TimeInterval) {
+            text = words
+            shownAt = now
+        }
+    }
 
     /// The longest quoted page text in the toast (a ref's accessible name is the page's own words).
     public static let targetLimit = 32
@@ -230,14 +358,18 @@ public enum MCPAgentPresence {
     /// their agent drives. It comes and goes with the pill, brightens a little at each step and stays still
     /// between steps, so it adds no motion while the agent thinks (the complaint of discussion #579).
     public enum PageGlow {
-        /// How far in from each edge it reaches.
-        public static let depth: CGFloat = 24
-        /// Its strength across that depth: (points in from the edge, alpha), as Dia's mask has it.
-        public static let falloff: [(inset: CGFloat, alpha: Double)] = [(0, 0.85), (8, 0.35), (24, 0)]
-        /// Dia's gradient, clockwise round the page from `startAngle`: blue, violet, pink, orange (sRGB).
+        /// How far in from each edge it reaches: a thin edge (Victor picked "subtle", 3 Dec 2026, from captures of
+        /// four depths in the running app).
+        public static let depth: CGFloat = 16
+        /// Its strength across that depth: (points in from the edge, alpha). A soft fall: bright at the edge, a
+        /// long faint tail, so the edge reads without a line.
+        public static let falloff: [(inset: CGFloat, alpha: Double)] = [(0, 0.8), (4, 0.5), (9.6, 0.18), (16, 0)]
+        /// Dia's own default theme gradient (Dia 1.59.0's asset catalog, Themes/Default/Background/Gradient
+        /// Stop1–6), clockwise round the page from `startAngle`: white, cream, peach, mauve, violet, blue (sRGB).
         public static let colours: [(red: Double, green: Double, blue: Double)] = [
-            (0x5B / 255.0, 0x9D / 255.0, 1), (0xA2 / 255.0, 0x74 / 255.0, 1),
-            (0xF0 / 255.0, 0x6B / 255.0, 0xB5 / 255.0), (1, 0x9A / 255.0, 0x4D / 255.0),
+            (1, 1, 1), (1, 0xFA / 255.0, 0xDE / 255.0), (0xF0 / 255.0, 0xA7 / 255.0, 0x75 / 255.0),
+            (0xA8 / 255.0, 0x69 / 255.0, 0xA3 / 255.0), (0x86 / 255.0, 0x5F / 255.0, 0xEF / 255.0),
+            (0x41 / 255.0, 0x60 / 255.0, 1),
         ]
         /// Where the gradient starts, in degrees clockwise from the top: below the page's middle, a little left.
         public static let startAngle: Double = 200
@@ -258,7 +390,7 @@ public enum MCPAgentPresence {
         }
 
         public static func strength(reduceMotion: Bool) -> Strength {
-            reduceMotion ? Strength(rest: 0.7, step: 0.7) : Strength(rest: 0.55, step: 0.92)
+            reduceMotion ? Strength(rest: 0.52, step: 0.52) : Strength(rest: 0.45, step: 0.67)
         }
 
         /// In with the pill, a step's quick rise and slower settle, and out with the pill.

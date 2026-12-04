@@ -1,0 +1,42 @@
+diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
+index 8efc130..5bca2ab 100644
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -1457,6 +1457,7 @@ if (!is_android) {
+       "//ui/base:types",
+       "//ui/base/mojom",
+       "//ui/gfx",
++      "//ui/views/controls/webview",
+       "//url",
+     ]
+     if (is_chromeos) {
+diff --git a/chrome/browser/ui/browser.cc b/chrome/browser/ui/browser.cc
+index e3026dd..60c805f 100644
+--- a/chrome/browser/ui/browser.cc
++++ b/chrome/browser/ui/browser.cc
+@@ -173,6 +173,7 @@
+ #include "ui/gfx/font_list.h"
+ #include "ui/gfx/text_elider.h"
+ #include "ui/gfx/text_utils.h"
++#include "ui/views/controls/webview/cra_hosted_page.h"
+ #include "url/scheme_host_port.h"
+ 
+ #if BUILDFLAG(IS_WIN)
+@@ -570,8 +571,16 @@ void Browser::OnTabStripModelChanged(TabStripModel* tab_strip_model,
+       // is inserted in a new window.
+       find_in_page::FindTabHelper* find_tab_helper =
+           find_in_page::FindTabHelper::FromWebContents(selection.new_contents);
++      // Cra: never for a page Cra shows in its own window (cra_hosted_page.h).
++      // Cra's own find bar runs the page's find session, and this Browser's
++      // window is never seen: Chrome's bar for it was a 1x1 window, a child of
++      // that window, which a resize left at the primary display's top-left
++      // corner whenever a page came into the profile while Cra's Find was
++      // open (Live Calendar's reader every five minutes), so Expose and
++      // Mission Control outlined the whole window group (GitHub #1108).
+       if (!FindBarController::From(this)->HasFindBar() && find_tab_helper &&
+-          find_tab_helper->is_find_session_active()) {
++          find_tab_helper->is_find_session_active() &&
++          !selection.new_contents->GetUserData(views::CraHostedPageKey())) {
+         FindBarController::From(this)->find_bar();
+       }
+       for (const auto& contents : change.GetInsert()->contents) {

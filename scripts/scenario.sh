@@ -71,6 +71,7 @@
 #   click little-close          a real click (through the window server, scripts/hid-click/click.m) on the newest
 #                               Little Window's close button, only if that window is in front there; needs a screen
 #                               (requires screen), as Cra comes forward for it as for a mouse (#659)
+#   click little-puzzle         a real click the same way on the newest Little Window's puzzle piece (#1157)
 #   click toolbar-empty double  a real double click the same way on the focused page's toolbar where no button is (#685)
 #   click page-top double       the same 5 pt into the focused page's top (#685)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
@@ -87,7 +88,8 @@
 #                               recorder's "launch failed" then counts as no crash)
 #   ends-a-page                the scenario ends a page's process itself (Task Manager's End task, #855): a renderer
 #                               the recorder saw "killed" then counts as no crash
-#   requires screen
+#   requires screen            takes over the screen (CRA_SCENARIO_SCREEN=1); cra://debug?activate=1 there also brings the
+#                               copy forward from outside (scripts/front-app/front.m), which Cra can't do over the app in use
 #   port <n>                   serve ${PAGE} on a fixed port (snapshots show the address)
 # The fixture server answers an address with ?delay=<s> (or &delay=<s>) that many seconds late, and /auth with an
 # HTTP sign-in (401 Basic) until the browser sends a user name and password, and /redirect?to=<path> with a 302 there.
@@ -389,6 +391,11 @@ MUSIC="http://nts.live:${PORT}"
 # A name on the user's own network (#625), mapped to this Mac by the scenario:
 #   arg --host-resolver-rules=MAP nas.local 127.0.0.1
 LOCALNET="http://nas.local:${PORT}"
+# A Cyrillic name, мысдобройодежды.рф in Punycode (#1148), mapped to this Mac by the scenario:
+#   arg --host-resolver-rules=MAP xn--90afbaegsvtbbvj3lm.xn--p1ai 127.0.0.1
+IDN="http://xn--90afbaegsvtbbvj3lm.xn--p1ai:${PORT}"
+# The same address as people read and type it.
+IDN_UNICODE="http://мысдобройодежды.рф:${PORT}"
 # A port that accepts connections (the kernel's backlog does) and never answers one.
 python3 -I -u -c '
 import socket, time
@@ -453,7 +460,7 @@ WS_SERVER=$!
 disown "$WS_SERVER"
 for _ in $(seq 1 50); do WS_PORT=$(head -1 "$OUT/ws.log"); [ -n "$WS_PORT" ] && break; sleep 0.1; done
 WS="ws://127.0.0.1:${WS_PORT:?WebSocket server did not start}"
-expand() { local s="$1"; s="${s//\$\{FIXTURES\}/$FIXTURES}"; s="${s//\$\{ORIGIN\}/$ORIGIN}"; s="${s//\$\{PAGE\}/$PAGE}"; s="${s//\$\{WEBKIT\}/$WEBKIT}"; s="${s//\$\{MUSIC\}/$MUSIC}"; s="${s//\$\{LOCALNET\}/$LOCALNET}"; s="${s//\$\{STALL\}/$STALL}"; s="${s//\$\{TRICKLE\}/$TRICKLE}"; s="${s//\$\{WS\}/$WS}"; s="${s//\$\{COVER\}/${COVER:-}}"; s="${s//\$\{EXTENSION_ID\}/$EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_EXTENSION_ID\}/$SIDE_PANEL_EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_TABS_EXTENSION_ID\}/$SIDE_PANEL_TABS_EXTENSION_ID}"; s="${s//\$\{DOWNLOAD_EXTENSION_ID\}/$DOWNLOAD_EXTENSION_ID}"; s="${s//\$\{WEB_STORE_COPY_ID\}/$WEB_STORE_COPY_ID}"; s="${s//\$\{STORE_COPY_EXTENSION_ID\}/$STORE_COPY_EXTENSION_ID}"; s="${s//\$\{TABS_CREATE_EXTENSION_ID\}/$TABS_CREATE_EXTENSION_ID}"; s="${s//\$\{TABS_QUERY_EXTENSION_ID\}/$TABS_QUERY_EXTENSION_ID}"; s="${s//\$\{CAPTURE_EXTENSION_ID\}/$CAPTURE_EXTENSION_ID}"; s="${s//\$\{POPUP_CONTEXT_EXTENSION_ID\}/$POPUP_CONTEXT_EXTENSION_ID}"; s="${s//\$\{COMMANDS_EXTENSION_ID\}/$COMMANDS_EXTENSION_ID}"; printf '%s' "$s"; }
+expand() { local s="$1"; s="${s//\$\{FIXTURES\}/$FIXTURES}"; s="${s//\$\{ORIGIN\}/$ORIGIN}"; s="${s//\$\{PAGE\}/$PAGE}"; s="${s//\$\{WEBKIT\}/$WEBKIT}"; s="${s//\$\{MUSIC\}/$MUSIC}"; s="${s//\$\{LOCALNET\}/$LOCALNET}"; s="${s//\$\{IDN\}/$IDN}"; s="${s//\$\{IDN_UNICODE\}/$IDN_UNICODE}"; s="${s//\$\{STALL\}/$STALL}"; s="${s//\$\{TRICKLE\}/$TRICKLE}"; s="${s//\$\{WS\}/$WS}"; s="${s//\$\{COVER\}/${COVER:-}}"; s="${s//\$\{EXTENSION_ID\}/$EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_EXTENSION_ID\}/$SIDE_PANEL_EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_TABS_EXTENSION_ID\}/$SIDE_PANEL_TABS_EXTENSION_ID}"; s="${s//\$\{DOWNLOAD_EXTENSION_ID\}/$DOWNLOAD_EXTENSION_ID}"; s="${s//\$\{WEB_STORE_COPY_ID\}/$WEB_STORE_COPY_ID}"; s="${s//\$\{STORE_COPY_EXTENSION_ID\}/$STORE_COPY_EXTENSION_ID}"; s="${s//\$\{TABS_CREATE_EXTENSION_ID\}/$TABS_CREATE_EXTENSION_ID}"; s="${s//\$\{TABS_QUERY_EXTENSION_ID\}/$TABS_QUERY_EXTENSION_ID}"; s="${s//\$\{CAPTURE_EXTENSION_ID\}/$CAPTURE_EXTENSION_ID}"; s="${s//\$\{POPUP_CONTEXT_EXTENSION_ID\}/$POPUP_CONTEXT_EXTENSION_ID}"; s="${s//\$\{COMMANDS_EXTENSION_ID\}/$COMMANDS_EXTENSION_ID}"; printf '%s' "$s"; }
 # AppKit asks "reopen windows?" after a test copy was killed, and that modal blocks every command;
 # Cra restores its own windows from windows.json, so AppKit's restoration is off.
 app_args=(-ApplePersistenceIgnoreState YES)
@@ -554,7 +561,17 @@ while IFS= read -r raw || [ -n "$raw" ]; do
   read -r -a words <<< "$line"
   set -- "${words[@]}"
   case "$1" in
-    cra://*) send "$line"; sleep "$PACE" ;;
+    cra://*)
+      send "$line"; sleep "$PACE"
+      # Cra can't take the front from the app in use on macOS 14 and later, so in a scenario that takes the screen the
+      # copy is brought forward from outside, as a person's click does (scripts/front-app/front.m). Only there: a copy
+      # kept in the background stays behind.
+      if [ "$line" = "cra://debug?activate=1" ] && grep -q '^requires screen' "$FILE"; then
+        [ -x "$OUT/front" ] || clang -fobjc-arc -framework AppKit -framework ApplicationServices "$ROOT/scripts/front-app/front.m" \
+          -o "$OUT/front" 2>"$OUT/front-build.log"
+        if [ -x "$OUT/front" ]; then out=$("$OUT/front" "$PID") || echo "  activate: $out"
+        else problem "the front helper did not build (front-build.log)"; fi
+      fi ;;
     wait) sleep "$2" ;;
     pace) PACE="$2" ;;
     repeat)
@@ -662,6 +679,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
     click)
       case "${2:-}" in
         little-close) ask="littleClose=point"; mark="little close point:" ;;
+        little-puzzle) ask="littlePuzzle=point"; mark="little puzzle point:" ;;
         toolbar-empty) ask="toolbarDoubleClick=point"; mark="toolbar empty point:" ;;
         page-top) ask="pageTop=point"; mark="page top point:" ;;
         sidebar-empty) ask="sidebarEmpty=point"; mark="sidebar empty point:" ;;

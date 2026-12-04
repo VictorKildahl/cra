@@ -8,9 +8,10 @@ public enum ChromePageAddress {
     public static let chromePrefix = "chrome://"
     public static let craPrefix = "cra://"
 
-    /// `url` as Cra shows it: a Chromium page under `cra://`, anything else as it is.
+    /// `url` as Cra shows it: a Chromium page under `cra://`, a Punycode host in Unicode where that is safe
+    /// (IDNDisplay, #1148), anything else as it is.
     public static func display(_ url: String) -> String {
-        guard url.lowercased().hasPrefix(chromePrefix) else { return url }
+        guard url.lowercased().hasPrefix(chromePrefix) else { return IDNDisplay.url(url) }
         return craPrefix + url.dropFirst(chromePrefix.count)
     }
 

@@ -63,7 +63,11 @@ never show it. While the agent acts in a tab you aren't looking at, the pill is 
 face, still, where the pill would be: no words and no motion over the page you read. A click on
 the face opens the whole pill, and ⌘. takes over either way. The pill follows the tab in front as
 soon as you switch, not at the agent's next step: whole on the agent's tab, the face on any other,
-also after a click on the face. On hover the whole pill shows a ×,
+also after a click on the face. When an agent works in two tabs, or two agents work in one window,
+the tab in front decides, not the last step: on an agent's tab the pill stays whole with that
+agent's words about that tab and its Take Over, and a step in a tab you aren't looking at changes
+nothing over it. A tab counts as the agent's until its last step there is as old as the time the
+pill stays (below). On hover the whole pill shows a ×,
 which puts it away until that agent's session ends without stopping the agent; ⌘. still takes
 over while it acts in the window.
 
@@ -80,7 +84,7 @@ every 0.7 s, the latest winning. On a tab you aren't looking at there is no curs
 works at full speed.
 
 Settings ▸ Agents ▸ Glow on the page an agent controls (off until you turn it on, `pageGlow` in
-`mcp.json`) adds a soft glow from the edges of that page, in Dia's gradient, while the pill is up
+`mcp.json`) adds a soft glow from the edges of that page, in Dia's theme gradient, while the pill is up
 over it. It brightens a little at each step and stays still between steps (one strength throughout
 with Reduce Motion on), goes when another tab comes to the front and comes back with the agent's
 tab, and goes at once on Take Over. It is drawn above the page, so pages can't see it and

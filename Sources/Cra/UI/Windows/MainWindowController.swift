@@ -472,7 +472,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.reload = { [weak self] in
             let peek = self?.sidebarPeek
             guard let b = peek?.browser ?? self?.currentBrowser else { return }
-            b.isLoading ? b.stopLoading() : b.reload()
+            b.showsPageLoading ? b.stopLoading() : b.reload()
             peek?.focusPage()
         }
         // A new space is made in the sidebar (Arc's Create a Space page).
@@ -500,7 +500,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.manageSpaces = { [weak self] in self?.showManageSpaces() }
         sidebarActions.deleteSpace = { [weak self] s in self?.app.confirmDeleteSpace(s, in: self?.window) }
         sidebarActions.toggleSidebar = { [weak self] in self?.toggleSidebar() }
-        sidebarActions.toggleLibrary = { [weak self] in self?.toggleLibrary() }
+        sidebarActions.toggleLibrary = { [weak self] in
+            guard let self else { return }
+            // The Library button with a download over it opens Downloads, as Arc's indicator does (#1172).
+            if self.sidebarUI.libraryPage == nil {
+                self.sidebarUI.lastLibraryPage = DownloadBin.page(binShown: self.sidebarUI.recentDownload != nil, last: self.sidebarUI.lastLibraryPage)
+            }
+            self.toggleLibrary()
+        }
         sidebarActions.showLibrary = { [weak self] page in self?.showLibrary(page) }
         sidebarActions.closeLibrary = { [weak self] in self?.leaveLibrary() }
         sidebarActions.shareCra = { [weak self] in self?.showShareCra() }
@@ -568,7 +575,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             case "goBack": self.commandClicked ? self.openHistoryInNewTab(.back, from: id) : self.goBack(id)
             case "goForward": self.commandClicked ? self.openHistoryInNewTab(.forward, from: id) : b.goForward()
             case "reload":
-                if b.isLoading { b.stopLoading() } else if self.store.settings.refreshesIgnoringCache(url: b.currentURL) { b.reloadIgnoringCache() } else { b.reload() }
+                if b.showsPageLoading { b.stopLoading() } else if self.store.settings.refreshesIgnoringCache(url: b.currentURL) { b.reloadIgnoringCache() } else { b.reload() }
             default: break
             }
         }
@@ -1182,8 +1189,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let canGoBack = canNavigateBack(browsers.visibleTabID, b)
         if sidebarUI.canGoBack != canGoBack { sidebarUI.canGoBack = canGoBack }
         if sidebarUI.canGoForward != (b?.canGoForward ?? false) { sidebarUI.canGoForward = b?.canGoForward ?? false }
-        if sidebarUI.isLoading != (b?.isLoading ?? false) { sidebarUI.isLoading = b?.isLoading ?? false }
-        shell.setLoading(LoadingIndicator.Phase(isLoading: b?.isLoading ?? false, committed: b?.hasCommittedLoad ?? false),
+        let loading = b?.showsPageLoading ?? false
+        if sidebarUI.isLoading != loading { sidebarUI.isLoading = loading }
+        shell.setLoading(LoadingIndicator.Phase(isLoading: loading, committed: b?.hasCommittedLoad ?? false),
                          tab: browsers.visibleTabID)
         let themeColor = browsers.visibleRuntime?.themeColor ?? ""
         if sidebarUI.pageThemeColor != themeColor { sidebarUI.pageThemeColor = themeColor }
@@ -1252,7 +1260,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         var nav: [UUID: TabNavState] = [:]
         for id in ids {
             guard let rt = browsers.runtime(for: id) else { continue }
-            nav[id] = TabNavState(canGoBack: canNavigateBack(id, rt.browser), canGoForward: rt.browser.canGoForward, isLoading: rt.browser.isLoading,
+            nav[id] = TabNavState(canGoBack: canNavigateBack(id, rt.browser), canGoForward: rt.browser.canGoForward, isLoading: rt.browser.showsPageLoading,
                                   themeColor: rt.themeColor, protectedMedia: PageEngines.protectedMediaService(of: rt.browser),
                                   translation: rt.translation, blockedPopups: rt.blockedPopups.waiting.count)
         }
@@ -3171,7 +3179,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func syncPeekAddress() {
         let page = frontPeek.map { p in
             PeekAddress.Page(id: p.peekID, url: p.currentURL == "about:blank" ? "" : p.currentURL, canGoBack: p.browser?.canGoBack ?? false,
-                             canGoForward: p.browser?.canGoForward ?? false, isLoading: p.browser?.isLoading ?? false)
+                             canGoForward: p.browser?.canGoForward ?? false, isLoading: p.browser?.showsPageLoading ?? false)
         }
         if sidebarUI.peekPage != page { sidebarUI.peekPage = page }
     }
@@ -3721,9 +3729,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             closeLibrary()
             if showed { return }
         }
-        // New windows open with it as it is now, as in Arc (#644).
-        store.chooseSidebar(visible: !sidebarVisible, window: windowID)
-        if !sidebarVisible { floatingSidebar?.hide(animated: true) }
+        switch sidebarToggle {
+        case .slideOver(let out):
+            // Over a page in full screen the docked sidebar is out of sight: it comes out over the page, as in
+            // Arc, and the saved choice stays (#1171).
+            guard let floating = floatingSidebar else { return }
+            if out { slideFloatingSidebarOutByKey(floating, why: "Toggle Sidebar over a full-screen page") } else { floating.hide(animated: true) }
+        case .choose(let visible):
+            // New windows open with it as it is now, as in Arc (#644).
+            store.chooseSidebar(visible: visible, window: windowID)
+            if !sidebarVisible { floatingSidebar?.hide(animated: true) }
+        }
+    }
+
+    /// What Toggle Sidebar does now (CraCore SidebarToggle): dock or hide, or over a full-screen page slide out or back.
+    var sidebarToggle: SidebarToggle {
+        SidebarToggle(sidebarVisible: sidebarVisible, pageFullscreen: shell.contentFullscreen, floatingOut: floatingSidebar?.isShown == true)
     }
 
     // MARK: Library
@@ -3891,6 +3912,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         f.staysShown = { [weak self, weak f] in
             // While a space is being made in it (Arc's Create a Space page), it stays.
             if self?.sidebarUI.spaceCreation != nil { return true }
+            // And while Edit Theme Color… is open beside it, whose changes it shows (#1144).
+            if self?.window?.childWindows?.contains(where: { $0 is StyleEditorPanel && $0.isVisible }) == true { return true }
             // Its address being edited keeps it too: Arc's panel hanging from it (#691), or in place (#692).
             let addressOpen = (self?.commandBar.isOpen == true && self?.commandBar.compact == true)
                 || (self?.shell.sidebarHost as? SidebarView)?.isEditingAddress == true
@@ -5197,7 +5220,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// reveal is out: the sidebar slides back, as in Arc 1.175 (#1094). True when it took the event (Esc only;
     /// the press still goes where it was aimed).
     func endKeyRevealIfAsked(by event: NSEvent) -> Bool {
-        guard floatingOpenedByKey, !sidebarVisible, let floating = floatingSidebar, floating.isShown else { return false }
+        guard floatingOpenedByKey, let floating = floatingSidebar, floating.isShown,
+              FloatingSidebarGeometry.mayReveal(sidebarShown: sidebarVisible, pageFullscreen: shell.contentFullscreen) else { return false }
         let end: FloatingSidebarKeepOut.RevealEnd
         switch event.type {
         case .keyDown where event.keyCode == 53
@@ -5380,6 +5404,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Scenario hook (#531): "floating sidebar <step>: out" or "in".
     func debugFloatingSidebarState(_ step: String) {
         CraLog.note("floating sidebar \(step): \(floatingSidebar?.isShown == true ? "out" : "in")")
+        // The window's saved choice and what Toggle Sidebar's row says it does next (#1171).
+        CraLog.note("floating sidebar \(step) saved: \(sidebarVisible ? "docked" : "hidden"), "
+                    + "page fullscreen=\(shell.contentFullscreen ? 1 : 0), menu: \(sidebarToggle.shows ? "Show" : "Hide") Sidebar")
     }
 
     func debugSiteControlsRead(label: String = "1") { siteControlCenter.debugRead(label: label) }
@@ -5459,6 +5486,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                         + (commandBar.isOpen ? ", " + debugCommandPanelPlace : ""))
             return
         }
+        if step == "shows" {
+            CraLog.note("url field shows: " + (sidebar?.debugURLFieldShows ?? "none"))
+            return
+        }
         if step == "state" {
             CraLog.note("url field state: " + (sidebar?.debugURLFieldState ?? "none") + ", command bar " + (commandBar.isOpen ? "open" : "closed")
                         + (commandBar.isOpen ? ", " + debugCommandPanelPlace : ""))
@@ -5492,6 +5523,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         switch step {
         case "click": CraLog.note("toolbar address click: " + (bar?.debugAddressClick() ?? "none") + place)
         case "state": CraLog.note("toolbar address state: " + (bar?.debugAddressState ?? "none") + place)
+        case "shows": CraLog.note("toolbar address shows: " + (bar?.debugAddressShows ?? "none"))
         default:
             let commit = step.hasPrefix("type:")
             let text = String(step.drop(while: { $0 != ":" }).dropFirst())
@@ -5754,21 +5786,27 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if sidebarUI.libraryPage != nil { closeLibrary() }
         if !sidebarVisible {
             if let floating = floatingSidebar {
-                let at = Date()
-                floatingRevealedAt = at
-                floatingOpenedByKey = true
-                floating.show(why: "Reveal Current Tab")
-                // When the hold runs out, the pointer decides, still or not (#1094).
-                DispatchQueue.main.asyncAfter(deadline: .now() + FloatingSidebarKeepOut.revealHold + 0.05) { [weak self, weak floating] in
-                    guard self?.floatingRevealedAt == at else { return }
-                    floating?.lookAtPointer()
-                }
+                slideFloatingSidebarOutByKey(floating, why: "Reveal Current Tab")
             } else {
                 toggleSidebar()
             }
         }
         let ui = sidebarUI, space = focusedSpaceID
         DispatchQueue.main.async { SpaceListView.jumpToSelected(for: ui, space: space) }
+    }
+
+    /// A key slides the floating sidebar out (⌃Space, or ⌘S over a full-screen page): it holds about 3 s with the
+    /// pointer elsewhere, then the pointer decides; Esc or a click outside it sends it back (#1094, #1171).
+    private func slideFloatingSidebarOutByKey(_ floating: FloatingSidebarController, why: String) {
+        let at = Date()
+        floatingRevealedAt = at
+        floatingOpenedByKey = true
+        floating.show(why: why)
+        // When the hold runs out, the pointer decides, still or not (#1094).
+        DispatchQueue.main.asyncAfter(deadline: .now() + FloatingSidebarKeepOut.revealHold + 0.05) { [weak self, weak floating] in
+            guard self?.floatingRevealedAt == at else { return }
+            floating?.lookAtPointer()
+        }
     }
 
     /// Arc's Switch to Split View 1–4 (⌃⇧1…4): the n-th pane of the open split.
@@ -6330,21 +6368,41 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// with its × still acts here, stops the agent instead of the page.
     func takeOverFromAgent() -> Bool { agentPill.takeOverIfUp() || MCPServer.shared.takeOverClosedPill(in: windowID) }
 
-    /// The tab the pill's agent acts in, and the tabs in front at the pill's last look (followAgentPill);
-    /// nil until an agent first acts here, so a window no agent used never makes its pill.
-    private var agentPillTab: UUID?
+    /// A step's words, and the Take Over and × of its agent.
+    struct AgentPillWords {
+        let text: String
+        let takeOver: () -> Void
+        let close: () -> Void
+    }
+
+    /// The agents' steps in this window's tabs and the one the pill shows (MCPAgentPresence.PillTabs), and the tabs
+    /// in front at the pill's last look (followAgentPill); nil until an agent first acts here, so a window no agent
+    /// used never makes its pill.
+    private var agentPillTabs = MCPAgentPresence.PillTabs<AgentPillWords>()
     private var agentPillShown: [UUID]?
 
-    /// `tabWatched`: the agent acts in a tab the user is looking at (the whole pill), else only its face.
-    func showAgentPill(_ text: String, tab: UUID?, tabWatched: Bool, lingers: TimeInterval, takeOver: @escaping () -> Void,
+    /// The tabs of this window the user can see (agentTabIsWatched).
+    private var agentTabsWatched: Set<UUID> { Set(browsers.visibleTabIDs.filter(agentTabIsWatched)) }
+
+    /// A step of `session`'s agent in `tab`: the whole pill while an agent's tab is in front, with that tab's words,
+    /// else only the face (MCPAgentPresence.PillTabs).
+    func showAgentPill(_ text: String, tab: UUID?, session: UUID, lingers: TimeInterval, takeOver: @escaping () -> Void,
                        close: @escaping () -> Void) {
         guard let window else { return }
-        agentPillTab = tab
+        // A pill that went (its linger, its ×, Take Over) keeps no step: the next one shows.
+        if agentPill.shownLook == nil { agentPillTabs = .init() }
         agentPillShown = browsers.visibleTabIDs
-        agentPill.show(text, tabWatched: tabWatched, lingers: lingers, page: { [weak self] in
-            guard let self else { return nil }
-            return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
-        }, in: window, takeOver: takeOver, close: close)
+        let step = MCPAgentPresence.PillTabs<AgentPillWords>.Step(session: session, tab: tab, at: Date(),
+                                                                  words: AgentPillWords(text: text, takeOver: takeOver, close: close))
+        if let look = agentPillTabs.step(step, watched: agentTabsWatched, linger: lingers) {
+            agentPill.show(text, tabWatched: look == .full, lingers: lingers, page: { [weak self] in
+                guard let self else { return nil }
+                return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
+            }, in: window, takeOver: takeOver, close: close)
+        } else {
+            agentPill.stay(lingers: lingers)
+        }
+        // The glow takes every step, also one the pill doesn't show: a step that names no tab takes it down.
         agentGlowTab = tab
         updateAgentGlow(step: true)
     }
@@ -6378,7 +6436,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         MCPAgentPresence.PageGlow.shows(enabled: MCPServer.shared.pageGlow, pillUp: agentPill.isUp, tabWatched: agentTabIsWatched(tab))
     }
 
-    /// Tests (cra://debug?mcpGlow=<label>): the glow on screen, "shown fits=1" over the agent's page, or "none".
+    /// Tests (cra://debug?mcpGlow=<label>): the glow on screen, "shown fits=1" over the agent's page, "fading" while a
+    /// fade-out is still on screen, or "none".
     var agentGlowState: String { agentGlow?.state ?? "none" }
 
     /// Tests (cra://debug?mcpPill=open|close|takeover): a click on the pill's face, on its ×, or ⌘.
@@ -6391,14 +6450,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// The tabs in front changed (refresh): the pill follows the user at once instead of at the
-    /// agent's next step, the whole pill on the agent's tab and its face on any other (discussion #579).
+    /// agent's next step, the whole pill on an agent's tab, with that tab's words, and its face on any other
+    /// (discussion #579). When the agent's own call changed them (agentMovesTheFront), the new words wait for the hold.
     private func followAgentPill() {
-        guard let before = agentPillShown, agentPill.isShown,
-              let look = MCPAgentPresence.pillLook(shown: browsers.visibleTabIDs, before: before,
-                                                   tabWatched: agentPillTab.map(agentTabIsWatched) ?? false) else { return }
+        let byAgent = agentMovesTheFront
+        agentMovesTheFront = false
+        guard let before = agentPillShown, agentPill.shownLook != nil,
+              let follow = agentPillTabs.follow(shown: browsers.visibleTabIDs, before: before, watched: agentTabsWatched,
+                                                at: Date(), linger: MCPServer.shared.linger.seconds) else { return }
         agentPillShown = browsers.visibleTabIDs
-        agentPill.follow(look)
+        agentPill.follow(follow.look, step: follow.newStep.map { ($0.words.text, $0.words.takeOver, $0.words.close) }, byAgent: byAgent)
     }
+
+    /// An agent's call is about to change the tabs in front (MCPServer: tab_close, tab_show, tab_open with select): the
+    /// next refresh's change is the agent's own, not the user's, and the pill's new words wait for its hold.
+    var agentMovesTheFront = false
 
     /// Tests (cra://debug?mcpPillLook=<label>): the pill's look on screen, "full", "face" or "none".
     var agentPillLook: String {
@@ -6427,7 +6493,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The user can see tab `id`'s page: it is shown in this window, and the window is on screen
     /// and not covered. Only then does the agent's cursor show and its pointer slow down to be followed.
     func agentTabIsWatched(_ id: UUID) -> Bool {
-        guard let window, window.isVisible, !window.isMiniaturized, window.occlusionState.contains(.visible) || Self.agentTabsWatchedUnseen,
+        guard !Self.agentTabsNeverWatched, let window, window.isVisible, !window.isMiniaturized, window.occlusionState.contains(.visible) || Self.agentTabsWatchedUnseen,
               browsers.visibleTabIDs.contains(id), browsers.runtime(for: id)?.pageScreenFrame != nil else { return false }
         return true
     }
@@ -6435,6 +6501,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Tests (cra://debug?mcpWatched=on): a shown tab counts as watched in a window behind other
     /// apps, so Tests/mcp_agent.py sees the watched cursor and scrolling without taking the screen.
     static var agentTabsWatchedUnseen = false
+
+    /// Tests (cra://debug?mcpWatched=never): no tab counts as watched, even in a window on screen, so a check of what the
+    /// pill does while nobody looks holds after Tests/mcp_agent.py brought the copy forward (activate=true).
+    static var agentTabsNeverWatched = false
 
     /// The update banner's news while this window's sidebar (which carries the banner) is hidden:
     /// Cra's toast with the banner's action, staying until its ✕ so it isn't missed.
@@ -6724,14 +6794,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if commandBar.isOpen { positionCommandPanel() }
         floatingSidebar?.reposition()
         for p in peeks { p.repositionPeek() }
-        // A toast that stays (the protected media one) follows the page's corner, once laid out.
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let window = self.window else { return }
-            // The page behind a Peek shrinks around its new centre.
-            if self.peekVeil.isOn { self.applyPeekVeil(duration: 0) }
-            self.toast.follow(page: self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil), in: window)
-        }
+        DispatchQueue.main.async { [weak self] in self?.followResize() }
         saveFrame()
+    }
+
+    /// After a resize: the page behind a Peek shrinks around its new centre, and a toast that stays (the protected media
+    /// one, the slow-response notice) follows the page's corner. cra://debug?toastFrame=…&resizeFirst= runs it in the
+    /// resize's own turn.
+    func followResize() {
+        guard let window else { return }
+        // The hop from windowDidResize does not wait for AppKit's layout, and the page's frame is set only when its card
+        // is laid out (PaneCardView.layout): a toast placed on the frame from before the resize stayed there.
+        shell.layoutSubtreeIfNeeded()
+        if peekVeil.isOn { applyPeekVeil(duration: 0) }
+        toast.follow(page: shell.webContainer.convert(shell.webContainer.bounds, to: nil), in: window)
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
@@ -6809,7 +6885,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         updateFullscreenLayout(.willEnter)
         (window as? CraWindow)?.fullScreenChanged()
     }
-    func windowWillExitFullScreen(_ notification: Notification) { updateFullscreenLayout(.willExit) }
+    func windowWillExitFullScreen(_ notification: Notification) {
+        CraLog.note("full screen: leaving")
+        updateFullscreenLayout(.willExit)
+        (window as? CraWindow)?.fullScreenWillExit()
+    }
     func windowDidEnterFullScreen(_ notification: Notification) {
         updateFullscreenLayout(.didEnter)
         (window as? CraWindow)?.fullScreenChanged()
@@ -6834,10 +6914,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         runAfterFullScreen()
     }
     func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        CraLog.note("full screen: failed to leave")
         updateFullscreenLayout(.didFailToExit)
         (self.window as? CraWindow)?.fullScreenChanged()
     }
     func windowDidExitFullScreen(_ notification: Notification) {
+        CraLog.note("full screen: left")
         updateFullscreenLayout(.didExit)
         (window as? CraWindow)?.fullScreenChanged()
         // Put away into the menu bar, it leaves full screen only to order out: it comes back in it.
@@ -7474,11 +7556,20 @@ final class CraWindow: NSWindow {
     /// Entering or leaving full screen changes whether the lights show (#308), so they are
     /// recomputed then rather than waiting for a layout pass to reach `layoutIfNeeded`.
     func fullScreenChanged() {
+        leavingFullScreen = false
         updateTrafficLights(animated: false)
     }
 
+    /// AppKit announced the way out of full screen: with the sidebar hidden the lights go now, not once it has ended (#1175).
+    func fullScreenWillExit() {
+        leavingFullScreen = true
+        updateTrafficLights(animated: false)
+    }
+    private var leavingFullScreen = false
+
     private func updateTrafficLights(animated: Bool) {
-        let hide = trafficLightsHidden && !styleMask.contains(.fullScreen)
+        let hide = TrafficLightLayout.windowButtonsHidden(sidebarHidden: trafficLightsHidden, fullScreen: styleMask.contains(.fullScreen),
+                                                          leavingFullScreen: leavingFullScreen)
         guard hide != appliedTrafficLightsHidden else { return }
         appliedTrafficLightsHidden = hide
         let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }

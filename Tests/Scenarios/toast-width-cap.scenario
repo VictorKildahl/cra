@@ -1,0 +1,33 @@
+# A toast wider than its window is cut to start 9 pt in from the window's left edge, and its text ends in "…"
+# (ToastPlacement, #1129). Before, a toast measured its whole text and only its right edge kept inside the window, so a
+# long one started past the window's left edge. In Cra's narrowest window (640 pt) with the tab sidebar on the right
+# (#464), the page ends 328 pt short of the window's edge, and "Still waiting for 127.0.0.1 to respond" with Stop
+# Loading and its ✕ (400 pt) is wider than the 294 pt left of it. That notice stays until its ✕, so it also follows the
+# window as it widens (whole again) and narrows (cut again). ${STALL} accepts connections and never answers one.
+budget rss=800 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "sidebarSide": "right"}
+
+cra://debug?windowSize=640x420
+wait 1
+cra://open?url=${STALL}/
+expect-log page 127\.0\.0\.1 still waiting for a response: notice shown \(navigation 1\)
+wait 1
+cra://debug?toastFrame=narrow
+expect-log toast frame narrow: inside the window, the toast at 9,\d+ \d+x42 in 640x420$
+
+# Wider: the notice is laid out whole again, at its own width. The resize and what follows it run in one turn, before
+# AppKit lays the window out at its new size, as they do when a page's work comes first: the toast follows the page's
+# frame after the layout, not the one from before the resize (it stayed cut at 9,360 294x42 in some runs).
+cra://debug?toastFrame=wide&resizeFirst=1280x800
+expect-log toast frame wide: inside the window, the toast at \d+,\d+ 400x42 in 1280x800$
+
+# Narrow again, through windowDidResize as a resize comes: cut again.
+cra://debug?windowSize=640x420
+wait 1
+cra://debug?toastFrame=narrow-again
+expect-log toast frame narrow-again: inside the window, the toast at 9,\d+ \d+x42 in 640x420$
+
+# ⌘. ends the wait, and the notice goes with it.
+cra://action/stop
+expect-log page 127\.0\.0\.1 no longer waiting: notice gone \(navigation 1\)
+cra://debug?checkStore=1

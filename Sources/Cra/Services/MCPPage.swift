@@ -1,5 +1,6 @@
 import AppKit
 import CraCEF
+import ImageIO
 
 /// Bounded CDP calls shared by page inspection and native input. No DevTools port is opened.
 @MainActor
@@ -307,6 +308,29 @@ final class MCPPage {
         }
     }
 
+    /// `image` (Chromium's capture, at the display's pixels) drawn at `size` pixels, as a JPEG at MCPScreenshot.quality.
+    static func jpeg(_ image: Data, size: CGSize) -> Data? { encode(image, size: size, format: .jpeg) }
+
+    /// Scales `image` to `size` pixels and encodes it as JPEG or PNG so viewport captures avoid CDP `clip` (#1180).
+    static func encode(_ image: Data, size: CGSize, format: MCPScreenshot.Format) -> Data? {
+        let width = Int(size.width), height = Int(size.height)
+        guard width > 0, height > 0,
+              let source = CGImageSourceCreateWithData(image as CFData, nil),
+              let picture = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(picture, in: CGRect(origin: .zero, size: CGSize(width: width, height: height)))
+        guard let drawn = context.makeImage() else { return nil }
+        let out = NSMutableData()
+        let uti: CFString = (format == .png ? "public.png" : "public.jpeg") as CFString
+        guard let destination = CGImageDestinationCreateWithData(out, uti, 1, nil) else { return nil }
+        let options: CFDictionary? = format == .jpeg ? [kCGImageDestinationLossyCompressionQuality: MCPScreenshot.quality] as CFDictionary : nil
+        CGImageDestinationAddImage(destination, drawn, options)
+        return CGImageDestinationFinalize(destination) ? out as Data : nil
+    }
+
     func run(_ name: String, arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
         switch name {
         case "page_read":
@@ -507,16 +531,31 @@ final class MCPPage {
         case .success(let planned): plan = planned
         case .failure(let error): throw MCPCDP.Failure(message: error.message)
         }
+        let rescaleViewport = options.target == .viewport && (!options.export || plan.scaledDown)
+        let captureParams = options.target == .viewport
+            ? MCPScreenshot.viewportRequest(format: options.format, rescaling: rescaleViewport)
+            : MCPScreenshot.cdpParams(plan: plan, format: options.format)
         do {
             return try await MCPScreenshot.captureGuarded(
                 expectedDocument: document,
                 currentDocument: { try await cdp.frame()["loaderId"] as? String },
                 capture: {
-                    let shot = try await cdp.call("Page.captureScreenshot", MCPScreenshot.cdpParams(plan: plan, format: options.format), timeout: options.isExtended ? 30 : 10)
-                    guard let data = shot["data"] as? String else {
+                    let shot = try await cdp.call("Page.captureScreenshot", captureParams, timeout: options.isExtended ? 30 : 10)
+                    guard let rawData = shot["data"] as? String else {
                         throw MCPCDP.Failure(message: "Screenshot data unavailable.")
                     }
-                    return data
+                    guard rescaleViewport else { return rawData }
+                    guard let decoded = Data(base64Encoded: rawData) else {
+                        throw MCPCDP.Failure(message: "Invalid screenshot image data.")
+                    }
+                    let targetSize = MCPScreenshot.ImageSize(width: plan.expectedWidth, height: plan.expectedHeight)
+                    if options.format == .png, MCPScreenshot.imageSize(of: decoded, format: .png) == targetSize {
+                        return rawData
+                    }
+                    guard let scaled = Self.encode(decoded, size: CGSize(width: plan.expectedWidth, height: plan.expectedHeight), format: options.format) else {
+                        throw MCPCDP.Failure(message: "Screenshot unavailable.")
+                    }
+                    return scaled.base64EncodedString()
                 },
                 finish: { data in
                     if options.export {

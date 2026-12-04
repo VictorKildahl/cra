@@ -206,7 +206,8 @@ final class PaneToolbarView: NSView {
             m.reloadIgnoresCache = store.settings.refreshesIgnoringCache(url: t.url)
             m.url = t.url
             let human = SuggestionEngine.humanURL(t.url)
-            m.host = AppSettings.siteKey(for: t.url) ?? human
+            // The host as people read it: Cyrillic, not Punycode (IDNDisplay, #1148).
+            m.host = AppSettings.siteKey(for: t.url).map(IDNDisplay.host) ?? human
             // Arc shows the host only unless "Show Full URL" is on (#88).
             m.path = store.settings.toolbarShowsFullURL && human.hasPrefix(m.host) ? String(human.dropFirst(m.host.count)) : ""
             // An easel's bar shows its name (Arc 1.172.1).
@@ -284,6 +285,8 @@ final class PaneToolbarView: NSView {
         guard let text = urlButton.editingText else { return "not editing" }
         return "editing \(text), " + (urlButton.frame.width >= bounds.width / 2 ? "wide" : "narrow")
     }
+    /// Scenarios (#1148): what the address reads.
+    var debugAddressShows: String { urlButton.isHidden ? "hidden" : urlButton.shownText }
     /// Scenarios: replace the edited text, then Return (commit) or Escape.
     func debugAddressType(_ text: String, commit: Bool) -> Bool { urlButton.debugType(text, commit: commit) }
 
@@ -1128,6 +1131,9 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     /// The glyph's own width, as SwiftUI lays an Image out; developer mode boxes it at 14 pt.
     private var iconWidth: CGFloat { developer ? 14 : ceil(icon.image?.size.width ?? 12) }
 
+    /// What the address reads, for scenarios (#1148).
+    var shownText: String { label.stringValue }
+
     func show(host: String, path: String, url: String, developer: Bool, fg: NSColor, fgDim: NSColor, hover: NSColor,
               copyHover: NSColor) {
         self.developer = developer
@@ -1145,7 +1151,8 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
             developerGlyph = url.hasPrefix("https://") ? "lock.fill" : "info"
             icon.image = SidebarSymbols.image(developerGlyph, size: 11, weight: .semibold)
             icon.contentTintColor = fgDim
-            label.attributedStringValue = NSAttributedString(string: url, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: fg])
+            // A Punycode host as people read it (#1148).
+            label.attributedStringValue = NSAttributedString(string: IDNDisplay.url(url), attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: fg])
         } else {
             icon.image = SidebarSymbols.image("link", size: 12, weight: .medium)
             icon.contentTintColor = fgDim
@@ -1206,7 +1213,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     /// The full URL becomes editable where it is drawn, all of it selected, in Arc's selection tint.
     func beginEditing() {
         guard field == nil, let window else { return }
-        let f = NSTextField(string: url)
+        let f = NSTextField(string: IDNDisplay.url(url))  // edited as read: a Cyrillic host in Cyrillic (#1148)
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none

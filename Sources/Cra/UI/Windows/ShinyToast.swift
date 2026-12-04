@@ -95,6 +95,11 @@ final class ShinyToast {
     var isTappable: Bool { isShown && onTap != nil }
     /// The text colour: the button is a wash of it.
     private var buttonTint = NSColor.black
+    /// What show(…) was given besides the text, for follow(page:in:) to lay the toast out again in a window that
+    /// cuts it more or less, and the toast's width before the window cuts it.
+    private var keyCap: (keys: String, after: String)?
+    private var colors: Colors?
+    private var wantedWidth: CGFloat = 0
 
     init() {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 140, height: Self.height),
@@ -171,7 +176,10 @@ final class ShinyToast {
     /// toggles included; one that goes on its time isn't moved.
     func follow(page: NSRect, in window: NSWindow) {
         guard isShown, persistent, panel.parent === window else { return }
-        let local = ToastPlacement.frame(size: pill.bounds.size, page: page, window: NSRect(origin: .zero, size: window.frame.size))
+        let local = ToastPlacement.frame(size: CGSize(width: wantedWidth, height: pill.bounds.height), page: page,
+                                         window: NSRect(origin: .zero, size: window.frame.size))
+        // The window cuts it more or less than before: laid out again, its text ending in "…" or whole again.
+        if local.width != pill.bounds.width, let colors { return layOut(page: page, in: window, colors: colors) }
         panel.setFrame(window.convertToScreen(local.insetBy(dx: -Self.margin, dy: -Self.margin)), display: false)
     }
 
@@ -195,6 +203,28 @@ final class ShinyToast {
         self.onTap = onTap
         persistent = onClose != nil
         self.onClose = onClose
+        self.text = text
+        self.keyCap = keyCap
+        self.colors = colors
+        layOut(page: page, in: window, colors: colors)
+        if !isShown {
+            // Opening the tab's page holds the main thread for ~0.1 s, so the toast waits for the
+            // next turn, invisible: started now, its first frame showed it most of the way in.
+            setOpacity(0)
+            window.addChildWindow(panel, ordered: .above)
+            DispatchQueue.main.async { [weak self] in self?.springIn() }
+        } else {
+            if panel.parent !== window { window.addChildWindow(panel, ordered: .above) }
+            setOpacity(1)
+            // Another message while it is up: Arc bumps it (1 → 1.044 → 1 in ~0.2 s) and restarts its time.
+            DispatchQueue.main.async { [weak self] in self?.pulse() }
+        }
+        scheduleHide()
+    }
+
+    /// Lays out what show(…) was given at the top right of `page` in `window`, cut to the window when the toast is
+    /// wider (ToastPlacement), its text then ending in "…".
+    private func layOut(page: NSRect, in window: NSWindow, colors: Colors) {
         let closeRoom = persistent ? Self.closeGap + Self.closeSize : 0
         let glyph = action?.symbol
         let measure = { (t: String, f: NSFont) in ceil((t as NSString).size(withAttributes: [.font: f]).width) }
@@ -211,12 +241,14 @@ final class ShinyToast {
         let secondWidth = self.second.map { ceil(($0.title as NSString).size(withAttributes: [.font: Self.buttonFont]).width) + 2 * Self.buttonPadding }
         let secondRoom = secondWidth.map { $0 + Self.buttonSpacing } ?? 0
         let height = glyph != nil ? Self.glyphHeight : Self.height
-        let width = glyph != nil ? Self.glyphPadding + textWidth + Self.glyphGap + Self.glyphButton.width + Self.glyphPadding
+        wantedWidth = glyph != nil ? Self.glyphPadding + textWidth + Self.glyphGap + Self.glyphButton.width + Self.glyphPadding
             : textWidth + 2 * Self.padding + (buttonWidth.map { $0 + Self.buttonGap - Self.padding + (Self.height - Self.buttonHeight) / 2 } ?? 0)
                 + secondRoom + closeRoom
-        // At the top right of what the window shows of the page, which runs past its edge beside the Library.
-        let local = ToastPlacement.frame(size: CGSize(width: width, height: height), page: page,
+        // At the top right of what the window shows of the page, which runs past its edge beside the Library, and cut to
+        // the window when it is wider: `cut` comes off the text, which then ends in "…".
+        let local = ToastPlacement.frame(size: CGSize(width: wantedWidth, height: height), page: page,
                                          window: NSRect(origin: .zero, size: window.frame.size))
+        let width = local.width, cut = wantedWidth - local.width
         panel.setFrame(window.convertToScreen(local.insetBy(dx: -Self.margin, dy: -Self.margin)), display: false)
         let scale = window.backingScaleFactor
         CATransaction.begin()
@@ -231,24 +263,29 @@ final class ShinyToast {
         label.foregroundColor = colors.text.cgColor
         label.contentsScale = scale
         label.string = text
-        self.text = text
         let lineHeight = ceil(Self.font.ascender - Self.font.descender)
-        label.frame = CGRect(x: buttonWidth == nil ? 0 : glyph != nil ? Self.glyphPadding : Self.padding, y: (height - lineHeight) / 2,
-                             width: buttonWidth == nil ? width : textWidth, height: lineHeight)
+        let textX = glyph != nil ? Self.glyphPadding : Self.padding
+        label.frame = cut > 0 ? CGRect(x: textX, y: (height - lineHeight) / 2, width: ToastPlacement.texts([textWidth], cut: cut)[0], height: lineHeight)
+            : CGRect(x: buttonWidth == nil ? 0 : textX, y: (height - lineHeight) / 2, width: buttonWidth == nil ? width : textWidth, height: lineHeight)
+        // An uncut toast's text is drawn as before.
+        label.truncationMode = cut > 0 ? .end : .none
+        labelAfter.truncationMode = label.truncationMode
         cap.isHidden = keyCap == nil
         capLabel.isHidden = keyCap == nil
         labelAfter.isHidden = keyCap == nil
         if let keyCap, let capWidth {
+            // Cut, the words after the cap give up their width first, then the words before it.
+            let kept = ToastPlacement.texts([lead, afterWidth], cut: cut)
             label.alignmentMode = .left
-            label.frame = CGRect(x: Self.padding, y: (height - lineHeight) / 2, width: lead, height: lineHeight)
-            cap.frame = CGRect(x: Self.padding + capLead, y: (height - Self.capHeight) / 2, width: capWidth, height: Self.capHeight)
+            label.frame = CGRect(x: Self.padding, y: (height - lineHeight) / 2, width: kept[0], height: lineHeight)
+            cap.frame = CGRect(x: Self.padding + capLead - (lead - kept[0]), y: (height - Self.capHeight) / 2, width: capWidth, height: Self.capHeight)
             cap.backgroundColor = colors.text.withAlphaComponent(0.1).cgColor
             let capLine = ceil(Self.capFont.ascender - Self.capFont.descender)
             capLabel.frame = CGRect(x: cap.frame.minX, y: (height - capLine) / 2, width: capWidth, height: capLine)
             capLabel.string = keyCap.keys
             capLabel.foregroundColor = colors.text.cgColor
             capLabel.contentsScale = scale
-            labelAfter.frame = CGRect(x: cap.frame.maxX + Self.capGap, y: (height - lineHeight) / 2, width: afterWidth, height: lineHeight)
+            labelAfter.frame = CGRect(x: cap.frame.maxX + Self.capGap, y: (height - lineHeight) / 2, width: kept[1], height: lineHeight)
             labelAfter.string = keyCap.after
             labelAfter.foregroundColor = colors.text.cgColor
             labelAfter.contentsScale = scale
@@ -313,19 +350,6 @@ final class ShinyToast {
         panel.ignoresMouseEvents = !clickable
         view.handRect = onTap == nil ? .zero : NSRect(x: Self.margin, y: Self.margin, width: width, height: height)
         view.hitRect = !clickable ? .zero : NSRect(x: Self.margin, y: Self.margin, width: width, height: height)
-        if !isShown {
-            // Opening the tab's page holds the main thread for ~0.1 s, so the toast waits for the
-            // next turn, invisible: started now, its first frame showed it most of the way in.
-            setOpacity(0)
-            window.addChildWindow(panel, ordered: .above)
-            DispatchQueue.main.async { [weak self] in self?.springIn() }
-        } else {
-            if panel.parent !== window { window.addChildWindow(panel, ordered: .above) }
-            setOpacity(1)
-            // Another message while it is up: Arc bumps it (1 → 1.044 → 1 in ~0.2 s) and restarts its time.
-            DispatchQueue.main.async { [weak self] in self?.pulse() }
-        }
-        scheduleHide()
     }
 
     private func scheduleHide() {

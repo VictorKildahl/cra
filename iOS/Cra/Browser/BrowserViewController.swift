@@ -98,6 +98,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// For UI tests (`-CraTraceSheetDrag YES`): of the last drag down on the open sheet, how many frames had the sheet
     /// out of sight under the keyboard (#655).
     let sheetDragTraceView = UIView()
+    let privateDiskTraceView = PrivateDiskTrace()
     var sheetDragTrace = (frames: 0, hidden: 0)
     /// How far above the bar the open sheet's top was when a drag down on it started (#655).
     var sheetDragStartPull: CGFloat?
@@ -410,6 +411,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         dismissArea.accessibilityIdentifier = "search-dismiss"
         view.addSubview(dismissArea)
         installTrace(sheetDragTraceView, flag: "CraTraceSheetDrag", id: "sheet-drag-trace")
+        installTrace(privateDiskTraceView, flag: "CraTracePrivateDisk", id: "private-disk-trace")
+        privateDiskTraceView.look = { [weak self] in
+            guard let self else { return ([], false, false) }
+            let open = store.tabs.filter(\.isIncognito)
+            let sites = open.compactMap { URL(string: $0.url)?.host }
+            return (open.map(\.id.uuidString) + sites,
+                    open.contains { self.favicons.icon(for: $0.url) != nil }, open.contains { self.store.snapshot($0.id) != nil })
+        }
         installTrace(pullTraceView, flag: "CraTracePull", id: "pull-trace", label: "Pull", value: "pull 0 band 0 page 0")
         installTrace(viewportTraceView, flag: "CraTraceViewport", id: "viewport-trace", label: "Viewport",
                      value: "changes 0 apart 0 range 0")
@@ -1554,6 +1563,10 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     func searchSheet(_ sheet: SearchSheet, didMoveFavoriteFrom source: Int, to destination: Int) {
         favorites.move(from: source, to: destination)
+    }
+
+    func searchSheet(_ sheet: SearchSheet, didUnpinFavorite site: MobileFavorites.Site) {
+        if favorites.value.contains(site.url) { favorites.toggle(url: site.url, title: site.title) }
     }
 
     func searchSheetDidAskForVoice(_ sheet: SearchSheet) {

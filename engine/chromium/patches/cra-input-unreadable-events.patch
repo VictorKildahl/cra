@@ -1,0 +1,147 @@
+diff --git a/components/input/input_router_impl.cc b/components/input/input_router_impl.cc
+index c6efe7d0fc..441ed4c76b 100644
+--- a/components/input/input_router_impl.cc
++++ b/components/input/input_router_impl.cc
+@@ -10,6 +10,7 @@
+ 
+ #include "base/command_line.h"
+ #include "base/functional/bind.h"
++#include "base/logging.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/task/common/task_annotator.h"
+ #include "base/task/sequenced_task_runner.h"
+@@ -74,6 +75,49 @@ std::unique_ptr<blink::WebCoalescedInputEvent> ScaleEvent(
+       std::vector<std::unique_ptr<WebInputEvent>>(), latency_info);
+ }
+ 
++// Cra: why the renderer would refuse `event`, or nullptr. Blink's reader of a DispatchEvent message
++// (web_coalesced_input_event_mojom_traits.cc) fails on a type that is no key, mouse, wheel, gesture or touch, and
++// gfx::PointF's on a position that is not a finite number. The renderer then drops the widget's input pipe for good
++// ("Message 10 rejected by interface blink.mojom.WidgetInputHandler"): the page keeps painting but never takes a
++// key, click or scroll again, and a key it would have left to the browser (⌘R) never comes back to it. Cra drops
++// the one event in the browser instead, as if the page had no handler for it.
++const char* CraUnreadableInputEvent(const WebInputEvent& event) {
++  auto finite = [](const gfx::PointF& p) {
++    return std::isfinite(p.x()) && std::isfinite(p.y());
++  };
++  const WebInputEvent::Type type = event.GetType();
++  if (WebInputEvent::IsKeyboardEventType(type)) {
++    return nullptr;
++  }
++  if (WebInputEvent::IsMouseEventType(type) ||
++      type == WebInputEvent::Type::kMouseWheel) {
++    const auto& mouse = static_cast<const WebMouseEvent&>(event);
++    return finite(mouse.PositionInWidget()) && finite(mouse.PositionInScreen())
++               ? nullptr
++               : "a position that is not a finite number";
++  }
++  if (WebInputEvent::IsGestureEventType(type)) {
++    const auto& gesture = static_cast<const WebGestureEvent&>(event);
++    return finite(gesture.PositionInWidget()) &&
++                   finite(gesture.PositionInScreen())
++               ? nullptr
++               : "a position that is not a finite number";
++  }
++  if (WebInputEvent::IsTouchEventType(type)) {
++    const auto& touch = static_cast<const WebTouchEvent&>(event);
++    for (unsigned i = 0;
++         i < touch.touches_length && i < WebTouchEvent::kTouchesLengthCap;
++         ++i) {
++      if (!finite(touch.touches[i].PositionInWidget()) ||
++          !finite(touch.touches[i].PositionInScreen())) {
++        return "a touch at a position that is not a finite number";
++      }
++    }
++    return nullptr;
++  }
++  return "a type the page has no reader for";
++}
++
+ }  // namespace
+ 
+ InputRouterImpl::InputRouterImpl(
+@@ -713,6 +757,21 @@ void InputRouterImpl::FilterAndSendWebInputEvent(
+                WebInputEvent::GetName(input_event.GetType()));
+ 
+   auto weak_this = weak_ptr_factory_.GetWeakPtr();
++  if (const char* unreadable = CraUnreadableInputEvent(input_event)) {
++    LOG(ERROR) << "Cra: dropped " << WebInputEvent::GetName(input_event.GetType())
++               << " (type " << static_cast<int>(input_event.GetType())
++               << "), the page could not read it: " << unreadable;
++    std::move(dispatch_callback)
++        .Run(input_event, DispatchToRendererResult::kNotDispatched);
++    if (!weak_this) {
++      return;
++    }
++    std::move(callback).Run(
++        blink::mojom::InputEventResultSource::kBrowser, latency_info,
++        blink::mojom::InputEventResultState::kNoConsumerExists, nullptr,
++        nullptr);
++    return;
++  }
+   output_stream_validator_.Validate(input_event);
+   blink::mojom::InputEventResultState filtered_state =
+       client_->FilterInputEvent(input_event, latency_info);
+diff --git a/components/input/web_input_event_builders_mac.mm b/components/input/web_input_event_builders_mac.mm
+index 79f42d4569..b0b94698e5 100644
+--- a/components/input/web_input_event_builders_mac.mm
++++ b/components/input/web_input_event_builders_mac.mm
+@@ -34,10 +34,15 @@
+ #import <Cocoa/Cocoa.h>
+ #include <stdint.h>
+ 
++#include <cmath>
++#include <string>
++
+ #include "base/apple/owned_objc.h"
++#include "base/logging.h"
+ #include "base/mac/mac_util.h"
+ #include "base/notimplemented.h"
+ #include "base/strings/string_util.h"
++#include "base/strings/sys_string_conversions.h"
+ #include "base/time/time.h"
+ #include "third_party/blink/public/common/input/web_input_event.h"
+ #include "ui/events/base_event_utils.h"
+@@ -149,6 +154,32 @@ EventLocationInfo GetWebEventLocationForEventInView(
+   result.position_in_widget.SetPoint(content_local.x,
+                                      view.frame.size.height - content_local.y);
+ 
++  // Cra: an event at a position that is not a number never reaches the page (InputRouterImpl drops it, so the
++  // renderer doesn't drop its input pipe); this says where it came from.
++  if (!std::isfinite(result.position_in_widget.x()) ||
++      !std::isfinite(result.position_in_widget.y()) ||
++      !std::isfinite(result.position_in_screen.x()) ||
++      !std::isfinite(result.position_in_screen.y())) {
++    std::string views;
++    for (NSView* v = view; v; v = v.superview) {
++      views += base::SysNSStringToUTF8([NSString
++          stringWithFormat:@" %@ %@ bounds %@;", NSStringFromClass(v.class),
++                           NSStringFromRect(v.frame),
++                           NSStringFromRect(v.bounds)]);
++    }
++    LOG(ERROR) << "Cra: NSEvent type " << static_cast<long>(event.type)
++               << " at "
++               << base::SysNSStringToUTF8(
++                      NSStringFromPoint(event.locationInWindow))
++               << " in window " << static_cast<long>(event.windowNumber)
++               << " gives widget " << result.position_in_widget.ToString()
++               << " screen " << result.position_in_screen.ToString()
++               << "; view window " << static_cast<long>(view.window.windowNumber)
++               << " "
++               << base::SysNSStringToUTF8(NSStringFromRect(view.window.frame))
++               << ";" << views;
++  }
++
+   CGEventRef cg_event = nullptr;
+   if (unaccelerated_movement && (cg_event = event.CGEvent) != nullptr) {
+     result.movement_x = CGEventGetIntegerValueField(
+@@ -409,6 +440,9 @@ blink::WebMouseEvent WebMouseEventBuilder::Build(
+       break;
+     default:
+       NOTIMPLEMENTED();
++      // Cra: the page can't read a mouse event of no type; InputRouterImpl drops it. Which NSEvent it was.
++      LOG(ERROR) << "Cra: mouse event from NSEvent type "
++                 << static_cast<long>(type) << " has no type";
+   }
+ 
+   // Set id = 0 for all mouse events, disable multi-pen on mac for now.

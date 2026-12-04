@@ -104,9 +104,29 @@ public enum MCPScreenshot {
         }
     }
 
+    /// Page.captureScreenshot's parameters for inline viewport JPEGs (#1180): no clip, nothing beyond
+    /// the viewport, so Chromium never resizes the live page's view. A near-lossless JPEG, a tenth of a
+    /// Retina PNG's bytes over the DevTools pipe; Cra scales it and encodes the reply at `quality`.
+    public static let request: [String: Any] = ["format": "jpeg", "quality": 92, "captureBeyondViewport": false, "optimizeForSpeed": true]
+
+    /// The reply's JPEG quality, as before (75).
+    public static let quality = 0.75
+
+    /// The longest side of an inline image, in pixels.
+    public static let longestSide = 1280.0
+
+    /// Image pixels per CSS pixel for a viewport of `width` × `height` CSS pixels: 1 up to the budget.
+    public static func scale(width: Double, height: Double) -> Double { min(1, longestSide / max(width, height)) }
+
+    /// The inline viewport image's size in pixels.
+    public static func size(width: Double, height: Double) -> CGSize {
+        let s = scale(width: width, height: height)
+        return CGSize(width: (width * s).rounded(), height: (height * s).rounded())
+    }
+
     /// Longest edge of inline screenshots, matching Cra's original viewport cap so inline responses
     /// stay compact and fast to inspect.
-    public static let inlineMaxEdge: Double = 1280
+    public static let inlineMaxEdge: Double = longestSide
     /// Maximum UTF-8 byte length of base64 image data returned inline over MCP stdio.
     public static let inlineBase64Limit = 750_000
     /// Maximum edge length (CSS or output pixels) for extended/exported captures, staying within
@@ -257,7 +277,18 @@ public enum MCPScreenshot {
         ))
     }
 
-    /// Builds `Page.captureScreenshot` CDP parameters for a planned capture.
+    /// Builds unclipped `Page.captureScreenshot` parameters for viewport captures (#1180), keeping
+    /// Chromium from resizing the live view while the capture runs.
+    public static func viewportRequest(format: Format, rescaling: Bool) -> [String: Any] {
+        switch format {
+        case .jpeg:
+            return rescaling ? request : ["format": "jpeg", "quality": jpegQuality, "captureBeyondViewport": false]
+        case .png:
+            return ["format": "png", "captureBeyondViewport": false]
+        }
+    }
+
+    /// Builds clipped `Page.captureScreenshot` CDP parameters for full-page and element captures.
     /// `quality` is included only for JPEG because Chromium ignores it for PNG.
     public static func cdpParams(plan: Plan, format: Format) -> [String: Any] {
         var params: [String: Any] = [

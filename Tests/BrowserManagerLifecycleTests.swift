@@ -124,6 +124,7 @@ enum BrowserManagerLifecycleTests {
 
     @MainActor
     static func main() async {
+        mainDocumentLoadingCase()
         downloadSourceAdoptionCase()
         fullscreenTabClosedCase()
         await sparePagesCase()
@@ -1214,6 +1215,31 @@ enum BrowserManagerLifecycleTests {
             old.browser.reply(to: "Page.captureScreenshot", with: "{\"data\":\"\(pixels)\"}")
         }
         expect(manager.runtime(for: id)?.snapshot == nil, "a late thumbnail cannot overwrite the replacement page's snapshot")
+        manager.closeAll()
+    }
+
+    // promise: #1155
+    @MainActor
+    private static func mainDocumentLoadingCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let url = "https://example.test/document"
+        let browser = manager.ensureRuntime(for: store.createTab(url: url).id)!.browser
+        browser.hasCommittedLoad = true
+        browser.setLoading(true)
+        expect(browser.showsPageLoading, "a committed document still loading shows the bar")
+        manager.browser(browser, didFinishLoadingURL: url, title: "Ready", statusCode: 200)
+        expect(browser.isLoading && !browser.showsPageLoading, "main document completion clears the bar while a child loads")
+
+        browser.hasCommittedLoad = false
+        manager.browser(browser, didChangeCommittedLoad: false)
+        manager.browser(browser, didFinishLoadingURL: url, title: "Previous", statusCode: 200)
+        expect(browser.showsPageLoading, "a late finish cannot hide a replacement navigation to the same URL")
+        browser.hasCommittedLoad = true
+        expect(browser.showsPageLoading, "the replacement keeps the bar through commit")
+        browser.setLoading(false)
+        browser.setLoading(true)
+        expect(!browser.showsPageLoading, "a restored document stays finished when a child starts loading")
         manager.closeAll()
     }
 

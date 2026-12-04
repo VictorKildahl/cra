@@ -158,6 +158,31 @@ final class SpaceListView: NSView, NSDraggingSource {
         for l in all.allObjects where l.ui === ui { l.refreshHover() }
     }
 
+    /// The pointer came into the window's sidebar or left it (SidebarUIState.pointerInSidebar): every line above Today in
+    /// that window shows or hides ↓ Clear. A Library ▸ Spaces card's line keeps it whatever the pointer does.
+    static func sidebarHoverChanged(for ui: SidebarUIState) {
+        for l in all.allObjects where l.ui === ui { (l.views[.divider] as? DividerRowView)?.sidebarHoverChanged() }
+    }
+
+    /// Scenarios (cra://debug?todayClear=<label>): "sidebar=shown|hidden|no line" for the line above Today in the shown
+    /// space's list, and "cards=<shown>/<lines>" for the Library ▸ Spaces cards' lines.
+    static func debugTodayClear(ui: SidebarUIState) -> String {
+        let line = { (l: SpaceListView) in (l.views[.divider] as? DividerRowView)?.debugClear ?? "no line" }
+        let cards = all.allObjects.filter { $0.ui === ui && $0.window != nil && !$0.showsNewTab }.map(line).filter { $0 != "no line" }
+        return "sidebar=\(shownList(ui: ui).map(line) ?? "no list") cards=\(cards.filter { $0 == "shown" }.count)/\(cards.count)"
+    }
+
+    /// Scenarios (cra://debug?todayClearLook=<label>): the shown space's ↓ Clear as drawn (DividerRowView.debugClearLook).
+    static func debugTodayClearLook(ui: SidebarUIState, hover: Bool?) -> String {
+        guard let line = shownList(ui: ui)?.views[.divider] as? DividerRowView else { return "no line" }
+        return line.debugClearLook(hover: hover)
+    }
+
+    /// The shown space's list in the sidebar of `ui`'s window, not a Spaces card's.
+    private static func shownList(ui: SidebarUIState) -> SpaceListView? {
+        all.allObjects.first { $0.ui === ui && $0.window != nil && $0.showsNewTab && $0.store.showsSpace($0.spaceID, in: $0, window: ui.windowID) }
+    }
+
     /// Measure only in the window that initiated the pin, using its layout at completion time.
     static func tidyTitleLayout(for id: UUID, window windowID: UUID) -> TidyTitleLayout? {
         for list in all.allObjects where TidyTitles.usesSidebarLayout(windowID: list.ui.windowID,
@@ -1068,6 +1093,19 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
+    /// Scenarios (cra://debug?developerRow=<label>, #1174): the shown list's first tab row in developer mode, its
+    /// lines and ring (TabRowView.debugTextReadout).
+    static func debugDeveloperRow(ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let w = l.window, w.isVisible, !l.isHiddenOrHasHiddenAncestor else { continue }
+            for r in l.rows {
+                guard case .item(let id) = r.key, let row = l.views[.item(id)] as? TabRowView, row.isDeveloperRow else { continue }
+                return row.debugTextReadout
+            }
+        }
+        return nil
+    }
+
     /// Scenarios (cra://debug?spaceHeader=<label>): "header=shown|hidden" for the shown list's space header.
     static func debugHeader(ui: SidebarUIState) -> String? {
         for l in all.allObjects where l.ui === ui {
@@ -1078,10 +1116,11 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// `cra://debug?rowAx=<id>&label=<l>`: what accessibility reads on the row (#1084 #1085); with `action`, that custom
-    /// action run first, as an assistive app runs it.
+    /// action run first, as an assistive app runs it, or with `Press` the row pressed, as VoiceOver presses a button.
     static func debugRowAccessibility(_ itemID: UUID, action: String?, ui: SidebarUIState) -> String? {
         for l in all.allObjects where l.ui === ui {
             guard let row = l.views[.item(itemID)] else { continue }
+            if action == "Press" { _ = row.accessibilityPerformPress() }
             if let action, let a = row.accessibilityCustomActions()?.first(where: { $0.name == action }) { _ = a.handler?() }
             let actions = (row.accessibilityCustomActions() ?? []).map(\.name).joined(separator: ",")
             return "role=\(row.accessibilityRole()?.rawValue ?? "-") selected=\(row.isAccessibilitySelected()) "

@@ -95,6 +95,13 @@ public enum DownloadRow {
         return labels.suffix(keep).joined(separator: ".")
     }
 
+    /// A running download's speed as Arc's Library shows it on hover ("9.7 MB/s", Arc's "Format string for download
+    /// speed in seconds (e.g. 3 MB/s)"), nil until it has one. Cra showed nothing there (#1172).
+    public static func speedText(_ bytesPerSecond: Double?) -> String? {
+        guard let s = bytesPerSecond, s.isFinite, s >= 1 else { return nil }
+        return bytes(Int64(min(s, 1e15))) + "/s"
+    }
+
     /// Bytes per second from two progress reports; nil until there is a span to measure.
     public static func speed(fromBytes a: Int64, at t0: Date, toBytes b: Int64, at t1: Date) -> Double? {
         let dt = t1.timeIntervalSince(t0)

@@ -148,6 +148,13 @@ public struct SpaceTheme: Codable, Equatable {
     /// one-colour material and the theme editor's card (light card, black controls) alike (#455).
     /// View ▸ Appearance set to Light or Dark (`forcedDark`) is that setting for every space, as in Arc,
     /// where it is one for the whole browser (#700).
+    /// Which of the sun, moon and Auto the theme editor opens on for a space whose appearance is `appearance`: View ▸
+    /// Appearance while it is Light or Dark (`forcedDark`), which the sidebar shows whatever the space says (#700), else
+    /// the space's own (#1144).
+    public static func themeEditorAppearance(_ appearance: String, forcedDark: Bool?) -> String {
+        forcedDark.map { $0 ? "dark" : "light" } ?? appearance
+    }
+
     public static func isLight(_ appearance: String, systemDark: Bool, forcedDark: Bool? = nil) -> Bool {
         if let forcedDark { return !forcedDark }
         switch appearance {

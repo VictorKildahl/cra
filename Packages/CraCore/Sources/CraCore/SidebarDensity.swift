@@ -72,6 +72,18 @@ public struct TabSize: Equatable, Sendable {
     /// line through both, so 31 at 28. Shorter, never narrower: the grid keeps Arc's columns.
     public var tileHeight: CGFloat { (47 - (40 - rowHeight) * 11 / 8).rounded() }
 
+    /// How far a tab row's fill stays in from the row's top and bottom edges; developer mode's ring runs on its edge.
+    public static let fillInset: CGFloat = 2
+
+    /// Whether a tab row `rowHeight` tall has room for a second line under its title (a site in developer mode's
+    /// address, GitHub #88): both lines, 1 pt apart, inside the row's fill, where developer mode's ring runs. Arc's
+    /// 14 pt title just fits at 36 pt, which looks right (#1174); a shorter row drew both lines over the ring, the
+    /// address across its bottom dashes, at any text size. Then the line goes and the title is centred.
+    /// `titleLine` and `subtitleLine` are the two labels' line heights.
+    public static func fitsSubtitle(rowHeight: CGFloat, titleLine: CGFloat, subtitleLine: CGFloat) -> Bool {
+        titleLine + 1 + subtitleLine <= rowHeight - 2 * fillInset
+    }
+
     /// Rows from the top of the list to `height` points down, for `rows` rows.
     public func height(rows: Int) -> CGFloat {
         rows <= 0 ? 0 : CGFloat(rows) * rowHeight + CGFloat(rows - 1) * rowSpacing

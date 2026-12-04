@@ -424,6 +424,8 @@ final class MCPServer {
                 }
                 space = requestedSpace
             }
+            // The agent, not the user, changes the tabs in front: the pill's words keep their hold (followAgentPill).
+            if select { window.agentMovesTheFront = true }
             if let splitWithID {
                 // Without select=true nothing is picked: the window stays on what the user looks at, in
                 // whatever space, and the split shows when they next pick it.
@@ -490,9 +492,12 @@ final class MCPServer {
                 }
                 transfers.removeValue(forKey: id)?.close()
                 if let page = pages[id] { page.detach() }
+                // The tab now in front is the agent's doing: the pill's words keep their hold (followAgentPill).
+                window.agentMovesTheFront = true
                 if inSplit { window.closeSplitPane(id) } else { window.closeTab(id) }
                 ownedTabs[owner]?.remove(id); pages.removeValue(forKey: id); pointerPositions.removeValue(forKey: id)
             } else {
+                window.agentMovesTheFront = true
                 app.store.selectTab(id, window: window.windowID)
                 if arguments["activate"] as? Bool == true {
                     window.window?.makeKeyAndOrderFront(nil)
@@ -690,7 +695,8 @@ final class MCPServer {
     /// works in: its face, what it does ("Claude Code is clicking “Sign in”", MCPAgentPresence), and
     /// Take Over (⌘.), which stops it. Each step changes the words; it stays up while the agent works
     /// and goes `linger` after its last action. Reading never shows it. In a tab the user isn't
-    /// looking at it is only the agent's face (MCPAgentPresence.pillLook, discussion #579).
+    /// looking at it is only the agent's face (MCPAgentPresence.pillLook, discussion #579). While a tab
+    /// an agent acts in is in front, steps in tabs out of sight change nothing in it (MCPAgentPresence.PillTabs).
     @ObservationIgnored private var pillShown: [UUID: UUID] = [:]
     /// Sessions whose pill the user put away with its ×: it stays away until the session ends, and
     /// ⌘. still takes over in the window the agent acts in (each window's session, until when).
@@ -714,7 +720,8 @@ final class MCPServer {
         let url = id.flatMap { agentTabs[$0]?.browser.currentURL ?? app.runtime(for: $0)?.browser.currentURL ?? app.store.mcpTab($0)?.tab?.url }
         let target = id.flatMap { tab in (arguments["ref"] as? String).flatMap { pages[tab]?.name(of: $0) } }
         let text = MCPAgentPresence.activity(agent: agent, tool: tool, arguments: arguments, target: target, site: url.flatMap(MCPAgentPresence.site))
-        // Another agent acting in the window takes the pill at once, so Take Over stops the one it names.
+        // Another agent acting in a tab in front, or anywhere in the window while no agent's tab is in front, takes the
+        // pill at once, so Take Over stops the one it names (MainWindowController.showAgentPill).
         if pillShown[window.windowID] != session || lastPillText[window.windowID] != text { CraLog.note("mcp pill: \(text)") }
         lastPillSession = session
         if closedPills.contains(session) {
@@ -723,18 +730,20 @@ final class MCPServer {
         }
         pillShown[window.windowID] = session
         lastPillText[window.windowID] = text
-        let watched = id.map { window.agentTabIsWatched($0) } ?? false
         let windowID = window.windowID
-        window.showAgentPill(text, tab: id, tabWatched: watched, lingers: linger.seconds,
+        window.showAgentPill(text, tab: id, session: session, lingers: linger.seconds,
                              takeOver: { [weak self] in self?.stopFromPill(session: session) },
                              close: { [weak self] in self?.closePill(session: session, in: windowID) })
     }
 
-    /// cra://debug?mcpStep=<tool>&tab=<id>: a step of an agent with no connection ("Test agent"), noted as
-    /// a call is (the pill, the face on the tab's row), so a scenario can show the pill without an MCP client.
-    @ObservationIgnored private let debugSession = UUID()
-    func debugStep(tool: String, tab: UUID?) {
-        noteActivity(agent: "Test agent", session: debugSession, tool: tool, arguments: tab.map { ["tabId": $0.uuidString] } ?? [:])
+    /// cra://debug?mcpStep=<tool>&tab=<id>[&agent=<name>]: a step of an agent with no connection ("Test agent", or
+    /// that name, each name a session of its own), noted as a call is (the pill, the face on the tab's row), so a
+    /// scenario can show the pill without an MCP client. A nil tab is a step that names no tab (tab_open).
+    @ObservationIgnored private var debugSessions: [String: UUID] = [:]
+    func debugStep(tool: String, tab: UUID?, agent: String = "Test agent") {
+        let session = debugSessions[agent] ?? UUID()
+        debugSessions[agent] = session
+        noteActivity(agent: agent, session: session, tool: tool, arguments: tab.map { ["tabId": $0.uuidString] } ?? [:])
     }
 
     /// The pill's ×: away until this agent's session ends, without stopping it.

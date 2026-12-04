@@ -1,0 +1,31 @@
+# promise: #1148
+# A Cyrillic domain reads in Cyrillic, as in Chrome and Arc: мысдобройодежды.рф, not
+# xn--90afbaegsvtbbvj3lm.xn--p1ai, in the toolbar's address, the sidebar's URL field and the field it is
+# edited in. An address typed in Cyrillic loads the same page in the same tab (history 2), since
+# Chromium encodes the host again. Which hosts read in Unicode (and which spoofs stay Punycode) is
+# CraCore IDNDisplay (IDNDisplayTests).
+budget rss=600 stalls50=10
+arg --host-resolver-rules=MAP xn--90afbaegsvtbbvj3lm.xn--p1ai 127.0.0.1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "editAddressInPlace": true}
+cra://open?url=${IDN}/page.html?n=idn
+expect-log GET /page.html\?n=idn
+wait 2
+cra://debug?toolbarAddressEdit=shows
+expect-log toolbar address shows: мысдобройодежды\.рф$
+
+cra://action/toggleToolbar
+wait 1
+cra://debug?urlFieldEdit=shows
+expect-log url field shows: мысдобройодежды\.рф$
+cra://debug?urlFieldEdit=click
+expect-log url field click: editing http://мысдобройодежды\.рф:[0-9]+/page\.html\?n=idn, command bar closed
+cra://debug?urlFieldEdit=type:${IDN_UNICODE}/page.html?n=again
+expect-log url field return: done
+expect-log GET /page.html\?n=again
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'page:'+location.host+location.search+' h'+history.length"}
+expect-log Cra cdp Runtime.evaluate .*"value":"page:xn--90afbaegsvtbbvj3lm\.xn--p1ai:[0-9]+\?n=again h2"
+cra://debug?urlFieldEdit=click
+expect-log url field click: editing http://мысдобройодежды\.рф:[0-9]+/page\.html\?n=again, command bar closed
+cra://debug?urlFieldEdit=escape:x
+expect-log url field escape: done

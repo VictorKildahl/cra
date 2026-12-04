@@ -68,7 +68,7 @@ final class FloatingSidebarController {
     private let blur = NSVisualEffectView()
     private let lift = NSView()
     private var gradientHost: PaletteBackgroundView?
-    private var trafficLights: FloatingTrafficLights?
+    private(set) var trafficLights: FloatingTrafficLights?
     /// The floating sidebar's right edge drags its width, like the anchored sidebar's handle.
     private let resizeHandle = ResizeHandleView()
 
@@ -672,6 +672,16 @@ final class FloatingSidebarController {
         }
     }
 
+    /// The panel's collection behaviour for its role in full screen (TrafficLightLayout.floatingPanelRole, #1175).
+    static func collection(_ behavior: NSWindow.CollectionBehavior, role: TrafficLightLayout.PanelFullScreenRole) -> NSWindow.CollectionBehavior {
+        var b = behavior
+        switch role {
+        case .primary: b.remove(.fullScreenAuxiliary); b.insert(.fullScreenPrimary)
+        case .auxiliary: b.remove(.fullScreenPrimary); b.insert(.fullScreenAuxiliary)
+        }
+        return b
+    }
+
     private func makePanel() -> FloatingSidebarPanel {
         let p = FloatingSidebarPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 600),
                                      styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView, .nonactivatingPanel],
@@ -754,18 +764,28 @@ final class FloatingSidebarController {
         lift.isHidden = !pal.vibrant
         // Translucent sidebar (#366): the HUD material, which lets the page under the panel through;
         // underWindowBackground is close to opaque.
+        // A theme over the material takes the light or dark one its Light or Dark picks, as the docked sidebar does
+        // (#1144); it went by the colour alone, so the editor's sun and moon left the floating sidebar as it was.
+        let dark = SidebarBackdrop.floatingMaterialDark(paletteDark: pal.isDark, overMaterial: pal.solid, lightMaterial: pal.lightMaterial)
         if pal.glass {
-            Self.useGlassMaterial(blur, dark: pal.isDark)
+            Self.useGlassMaterial(blur, dark: dark)
         } else {
-            blur.material = pal.isDark ? .underWindowBackground : t.material
+            blur.material = dark ? .underWindowBackground : t.material
             blur.appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
         }
         let reduce = ReduceTransparency.shared.isOn
         // Translucent sidebar (#366): the page under the panel shows through, darkened rather than greyed.
-        let amount = pal.glass ? Self.glassLift(dark: pal.isDark)
-            : SidebarBackdrop.floatingLift(dark: pal.isDark, reduceTransparency: reduce, lift: t.liftActive)
+        let amount = pal.glass ? Self.glassLift(dark: dark)
+            : SidebarBackdrop.floatingLift(dark: dark, reduceTransparency: reduce, lift: t.liftActive)
         lift.layer?.backgroundColor = NSColor(white: 1, alpha: amount).cgColor
+        let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), text \(pal.isDark ? "light" : "dark")"
+        if line != loggedBackdrop {
+            loggedBackdrop = line
+            CraLog.note("floating sidebar backdrop: " + line)
+        }
     }
+    /// The last backdrop cra.log heard of (#1144).
+    private var loggedBackdrop = ""
 
     /// `why`, for cra.log: what brought it out (#679 asks what brought it back after a swipe out of the
     /// Library on a reporter's Mac, where no test made it come back).
@@ -844,6 +864,10 @@ final class FloatingSidebarController {
         // The window's own traffic lights hide with the sidebar; these stand in at the
         // same spot in the sidebar's top row. Full screen has none: Arc's floating sidebar there
         // starts with the toggle, as the docked one does (#315).
+        // A full-screen-capable panel is what gives its green button the full-screen arrows (#1107), but one ordered
+        // in over a window in full screen left that window unable to leave it: the green button, ⌃⌘F and the menu
+        // did nothing after the sidebar had been out once (#1175). There its buttons are hidden, so it only rides along.
+        p.collectionBehavior = Self.collection(p.collectionBehavior, role: TrafficLightLayout.floatingPanelRole(windowFullScreen: windowFullScreen()))
         if let lights = trafficLights {
             lights.align(in: slider.bounds)
             lights.isHidden = windowFullScreen()
@@ -1025,6 +1049,9 @@ final class FloatingTrafficLights: NSView {
         setFrameOrigin(NSPoint(x: TrafficLightLayout.leading - buttonFrame.minX,
                                y: sidebar.maxY - CraMetrics.titleRowCenter - buttonFrame.midY))
     }
+
+    /// Scenarios (#1175): the green button pressed, as a click on it does.
+    func debugPressZoom() { zoomWindow() }
 
     @objc private func closeWindow() { willAct(); browserWindow.performClose(nil) }
     @objc private func minimizeWindow() { willAct(); browserWindow.performMiniaturize(nil) }

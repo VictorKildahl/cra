@@ -1,0 +1,45 @@
+# promise: #1175
+# Full screen with the sidebar hidden, the sidebar slid out over the page, then out of full screen (the reporter's
+# steps). Since 0.1.63 the floating sidebar's panel was full-screen capable (for its green button's arrows, #1107),
+# and once it had been out over the full-screen window AppKit no longer let the window leave: its green button,
+# ⌃⌘F and the menu did nothing. Now the panel only rides along in full screen and the window leaves as asked.
+# On the way out the window's own lights go as the exit starts, not once it has ended: they showed at the
+# window's corner over the page, where the sidebar wasn't, and went late.
+requires screen
+budget rss=600 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=main
+wait 3
+cra://action/toggleSidebar
+wait 2
+cra://debug?fullscreen=1
+wait 3
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowState=full-out
+expect-log window state full-out: main0 fullscreen=1 .* lightsHidden=1 lights=1\.0,1\.0,1\.0
+
+# The reporter's way out: the green button on the sidebar out over the page.
+cra://debug?floatingSidebar=pressZoom
+expect-log full screen: leaving
+cra://debug?windowState=leaving
+expect-log window state leaving: main0 .* lightsHidden=1 lights=hidden,hidden,hidden
+expect-log full screen: left
+wait 2
+cra://debug?windowState=left
+expect-log window state left: main0 fullscreen=0 .* lightsHidden=1 lights=hidden,hidden,hidden
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+wait 1
+
+# Back into full screen, the sidebar out once and in again, then ⌃⌘F's way out: the window leaves.
+cra://debug?fullscreen=1
+wait 3
+cra://debug?floatingSidebar=1
+wait 1
+cra://debug?floatingSidebar=0
+wait 1
+cra://debug?fullscreen=0
+wait 3
+cra://debug?windowState=left-again
+expect-log window state left-again: main0 fullscreen=0 .* lightsHidden=1 lights=hidden,hidden,hidden

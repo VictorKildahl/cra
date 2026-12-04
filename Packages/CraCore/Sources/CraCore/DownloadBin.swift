@@ -1,0 +1,27 @@
+import CoreGraphics
+
+/// The download indicator over the sidebar's Library button (Arc 1.175's DownloadProgressBadge in BaseHomeComponents,
+/// #1172). Measured on the reporter's recording of Arc (2x, a 5 GB download, a light space): while the download runs
+/// Arc shows the badge alone where the file lands later, a pale disc (#E5E9FC) about 19 pt across under a 2 pt ring
+/// in Arc's blue (#2A2EFF) on a faint track of the same blue, with a blue ↓ inside; the same on the Library's dark
+/// Downloads page, where it stands in a running download's row for the file's picture. Cra drew the file's white
+/// document on the bin with a 16 pt grey ring on its corner, and the file type's icon in the row.
+///
+/// A click anywhere on the indicator opens Library ▸ Downloads. Cra's file opened a Finder window, which Arc's
+/// indicator never does.
+public enum DownloadBin {
+    public static let badgeSize: CGFloat = 20
+    /// The same badge standing in for a running download's picture on Library ▸ Downloads, about 24 pt there.
+    public static let rowBadgeSize: CGFloat = 24
+    public static let ringWidth: CGFloat = 2
+    /// The ring, its track (faint) and the arrow.
+    public static let ink = RGB(0x2A / 255.0, 0x2E / 255.0, 0xFF / 255.0)
+    public static let disc = RGB(0xE5 / 255.0, 0xE9 / 255.0, 0xFC / 255.0)
+    public static let trackOpacity: CGFloat = 0.3
+
+    /// The file shows on the bin once its download has stopped running; until then the badge stands in its place.
+    public static func showsFile(running: Bool) -> Bool { !running }
+
+    /// The Library page a click on the button opens: Downloads while the bin is up, else the page last shown.
+    public static func page(binShown: Bool, last: LibraryPage) -> LibraryPage { binShown ? .downloads : last }
+}
