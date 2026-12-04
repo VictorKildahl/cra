@@ -15,6 +15,9 @@ import Foundation
 ///     ──
 ///     Share…, Capture…, Capture Full Page, Capture in Portrait Mode, Save Page As, Print
 ///
+/// Cra adds Install Page as App… after Save Page As (Discussion #470; Victor asked for it in the menu, 4 Dec 2026).
+/// Arc had no such row; Chrome keeps it beside Save Page As in its "Cast, save and share" menu.
+///
 /// Arc also carries New Note, Archive Tab and Send to Dia as hidden rows; they never show, so
 /// Cra leaves them out. Arc keeps New Space… in the Spaces menu and New Folder… in Tabs.
 public enum FileMenu {
@@ -23,7 +26,7 @@ public enum FileMenu {
         ["editURL"],
         ["newProfile", "newEasel"],
         ["closeWindow", "closeTab"],
-        ["share", "capturePage", "captureFullPage", "capturePortrait", "savePageAs", "print"],
+        ["share", "capturePage", "captureFullPage", "capturePortrait", "savePageAs", "installApp", "print"],
     ]
 
     /// Whether a row shows. Arc hides Close Tab while no tab is selected (its window shows the

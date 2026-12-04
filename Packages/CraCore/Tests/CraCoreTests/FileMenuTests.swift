@@ -11,7 +11,7 @@ struct FileMenuTests {
             ["editURL"],
             ["newProfile", "newEasel"],
             tabSelected ? ["closeWindow", "closeTab"] : ["closeWindow"],
-            ["share", "capturePage", "captureFullPage", "capturePortrait", "savePageAs", "print"],
+            ["share", "capturePage", "captureFullPage", "capturePortrait", "savePageAs", "installApp", "print"],
         ])
     }
 

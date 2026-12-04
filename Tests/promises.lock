@@ -481,7 +481,7 @@
 #278   Packages/CraCore/Tests/CraCoreTests/AutoArchiveSettingTests.swift::whatLoadedIsWhatIsSaved  db175813c67a
 #278   Tests/Scenarios/long-auto-archive.scenario  b7df5580f706
 #278   Tests/StoreTests.swift::longAutoArchive  34bbe172ee08
-#279   Packages/CraCore/Tests/CraCoreTests/FileMenuTests.swift::arcSections  656af4dd9bf7
+#279   Packages/CraCore/Tests/CraCoreTests/FileMenuTests.swift::arcSections  9259a0c3d457
 #279   Tests/Scenarios/arc-file-menu.scenario  a38584c2b20a
 #286   Packages/CraCore/Tests/CraCoreTests/PermissionAskTests.swift::onlyTheTabInFrontAsks  fc757adafaca
 #286   Tests/BrowserManagerLifecycleTests.swift::permissionWaitsForItsTabCase  47983328a052
