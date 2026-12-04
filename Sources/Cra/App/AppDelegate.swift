@@ -2274,8 +2274,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // mcpPillLook=<label>: the window's pill as it is on screen, "mcp pill look <label>: full", "face" or "none".
             if let label = dict["mcpPillLook"] { CraLog.note("mcp pill look \(label): \(main.agentPillLook)"); return }
-            // mcpWatched=on|off: a shown tab counts as watched even while its window is covered.
-            if let watched = dict["mcpWatched"] { MainWindowController.agentTabsWatchedUnseen = watched == "on"; return }
+            // mcpWatched=on|off|never: on, a shown tab counts as watched even while its window is covered; never, no tab
+            // counts as watched even while its window is on screen (Tests/mcp_agent.py brings the copy forward); off, as macOS says.
+            if let watched = dict["mcpWatched"] {
+                MainWindowController.agentTabsWatchedUnseen = watched == "on"
+                MainWindowController.agentTabsNeverWatched = watched == "never"
+                return
+            }
             // agentWorking=<url part>|none: the tab whose address holds it counts as worked in by an agent, as an MCP call that
             // names it makes it, so its row or its favorite's tile wears the face; none: that agent stops and its faces go.
             // For scenarios, which have no MCP client.
