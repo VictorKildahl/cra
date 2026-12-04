@@ -1,0 +1,32 @@
+# promise: #1108
+# Cra's Find and a page that comes into the profile meanwhile put up no window of Chrome's (#1108). Every page
+# of a profile is a tab of its never-shown Chrome Browser, and Cra's Find runs a find session on the page in
+# front. When a tab came into that Browser while the session ran (Live Calendar's reader every five minutes,
+# a link opened in a new tab), Chrome built its own find bar for it: a 1×1 window, a child of the page host,
+# that a resize left at the primary display's top-left corner, so Exposé and Mission Control outlined the
+# whole window group from there. `chrome windows` lists every window of Chrome's views, seen or not.
+budget rss=900 stalls50=35
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/find.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?chromeWindows=before
+expect-log chrome windows before: seen=0 of [0-9]+ \(BrowserNativeWidgetWindow on a0\.0 1200x1 parent=Cra\.CraWindow
+cra://action/find
+cra://debug?findQuery=cobalt
+expect-log find generation=\S+ identifier=[0-9]+ count=3 ordinal=1 final=true purpose=ordinary
+cra://debug?windowSize=900x600
+wait 1
+# A hidden page, as Live Calendar's reader makes one, while Find is still open.
+cra://debug?hiddenPageScript=${ORIGIN}/features.html%3Fn%3Dcalendar&profile=Default
+expect-log hidden page script answered 127\.0\.0\.1
+wait 1
+cra://debug?findBar=after
+expect-log findBar after: visible=1
+cra://debug?chromeWindows=after
+expect-log chrome windows after: seen=0 of
+reject-log chrome windows after: .*NativeWidgetMacNSWindow (on|off) a[0-9.]+ [0-9]+x[0-9]+ parent=BrowserNativeWidgetWindow
+cra://debug?pageWindows=after
+expect-log page windows after: .* chrome-away=0 last-away=none
+cra://debug?findStep=close

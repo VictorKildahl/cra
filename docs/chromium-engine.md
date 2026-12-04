@@ -491,3 +491,11 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   event builder logs the NSEvent and the page view's ancestors when it makes a position that is not a number, so the
   next report says where the event came from. Scenario `page-input-unreadable-event` hands the page view a mouse
   exit at a NaN point through `cra://debug?pageUnreadableMouse`: typing stops reaching the page on -7, passes on -8.
+- 4 Dec 2026: **engine-159.0.8154.74-9**, no window of Chrome's find bar at the display's corner (#1108). Cra's Find
+  runs the find session of the page in front, a tab of the profile's never-shown Browser, and Chrome builds its own
+  find bar for a Browser when a tab comes in while the active tab's session runs (`Browser::OnTabStripModelChanged`):
+  Live Calendar's hidden page every five minutes, a link opened in a new tab. Its `FindBarHost` is a 1×1 window, a
+  child of the page host, that a resize left at the primary display's top-left corner, so Exposé and Mission Control
+  outlined the whole window group from there. `cra-find-bar-hosted-page.patch` skips it for a page that carries
+  `views::CraHostedPageKey`. Scenario `find-hidden-page-no-chrome-find-bar` (Find, a resize, `hiddenPageScript`):
+  Chrome's window is on screen at (0,1116) 1×1 on -8, none on -9.
