@@ -228,6 +228,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PageHostWindows.install()
         // A click on a page while another app is in front only brings Cra forward, as in Arc (#947).
         PageFirstClickPatch.install()
+        // A link from a site installed as an app (#470) leaves it as one from any other app does (Air Traffic Control).
+        InstalledApps.store = { [weak self] in self?.store }
+        InstalledApps.installLinkHandler(settings: { [weak self] in self?.store.settings ?? AppSettings() }) { [weak self] url in
+            self?.openExternalURL(url)
+        }
         CraCEFRuntime.setStrayPageHandler { [weak self] url, profile in
             Task { @MainActor in
                 guard let self, !dropsStartUpPage(url) else { return }
@@ -4735,6 +4740,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // browserCdp=<method>&params=<json>: a method on the browser's own DevTools target (PWA.*, Browser.*).
+            // installApp=<name>: Install Page as App… on the page in front, past its sheet, under that name (#470);
+            // the log says what the engine read ("install app: ...") and how it went.
+            if let name = dict["installApp"] {
+                guard let b = main.currentBrowser else { CraLog.note("install app: no page"); return }
+                b.prepareAppInstall { info in
+                    MainActor.assumeIsolated {
+                        guard let info else { CraLog.note("install app: can't install"); return }
+                        let suggested = WebAppName.suggested(title: info["name"] as? String ?? "", url: info["startURL"] as? String ?? "")
+                        CraLog.note("install app: read name \"\(info["name"] as? String ?? "")\" suggested \"\(suggested)\" manifest=\(info["hasManifest"] as? Bool ?? false) icon=\((info["icon"] as? Data)?.count ?? 0) scope \(info["scope"] as? String ?? "?")")
+                        b.finishAppInstall(named: name.isEmpty ? suggested : name) { id in
+                            MainActor.assumeIsolated {
+                                CraLog.note("install app: \(id.map { "installed \($0)" } ?? "failed")")
+                                InstalledApps.shared.reload()
+                            }
+                        }
+                    }
+                }
+                return
+            }
+            // installedApps=1 logs the list; openApp=<name> opens one; removeApp=<name> removes it (#470).
+            if dict["installedApps"] != nil { InstalledApps.shared.reload(); return }
+            if let name = dict["openApp"] {
+                InstalledApps.shared.reload()
+                if let app = InstalledApps.shared.apps.first(where: { $0.app.name == name }) { InstalledApps.shared.open(app) } else { CraLog.note("installed apps: no \(name)") }
+                return
+            }
+            if let name = dict["removeApp"] {
+                InstalledApps.shared.reload()
+                if let app = InstalledApps.shared.apps.first(where: { $0.app.name == name }) { InstalledApps.shared.remove(app) } else { CraLog.note("installed apps: no \(name)") }
+                return
+            }
             if let method = dict["browserCdp"] {
                 guard CraCEFRuntime.hasBrowserDevTools() else { CraLog.note("Cra browser cdp \(method) → no pipe"); return }
                 CraCEFRuntime.sendBrowserDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
@@ -5289,7 +5325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "allowAppleEventsJavaScript": item.state = store.settings.allowAppleEventsJavaScript ? .on : .off
         case "appearanceAutomatic", "appearanceLight", "appearanceDark":
             item.state = "appearance" + store.settings.websiteAppearance.title == item.representedObject as? String ? .on : .off
-        case "copyURLQuote", "savePageAs", "captureFullPage", "capturePortrait", "share":
+        case "copyURLQuote", "savePageAs", "captureFullPage", "capturePortrait", "share", "installApp":
             if let little = keyLittleWindow { return little.hasPage }
             return store.selectedTabID != nil
         case "revealTab": return store.selectedTabID != nil
@@ -5876,6 +5912,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // Read on the press: the user asked for the paste, so macOS lets it through or asks once.
             pasteAndGo(clipboard: Self.pasteboard.string(forType: .string), in: main)
         case "savePageAs": main.savePageAs()
+        case "installApp": main.installPageAsApp()
         case "captureFullPage": main.captureFullPage()
         case "capturePortrait": main.capturePortrait()
         case "collapsePinned": if !main.isStandalone { store.togglePinnedCollapsed(main.focusedSpaceID) }

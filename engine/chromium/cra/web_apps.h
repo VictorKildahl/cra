@@ -24,7 +24,7 @@ using WebAppInstallReady = void (^)(NSDictionary<NSString*, id>* info);
 void PrepareWebAppInstall(content::WebContents* contents, WebAppInstallReady ready);
 
 // Installs what PrepareWebAppInstall read for `contents` under `name` (nil: cancel), always in its own window
-// (Gmail's manifest doesn't ask for one), writes its launcher and opens it. `done` gets the app's id, or nil.
+// (Gmail's manifest doesn't ask for one), and writes its launcher (the app opens it with LaunchWebApp). `done` gets the app's id, or nil.
 using WebAppInstallDone = void (^)(NSString* app_id);
 void FinishWebAppInstall(content::WebContents* contents, NSString* name, WebAppInstallDone done);
 

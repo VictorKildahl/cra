@@ -470,8 +470,8 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// install waits for -finishAppInstallNamed:. Engine only; the CEF bridge answers nil.
 - (void)prepareAppInstall:(void (^)(NSDictionary<NSString *, id> *_Nullable info))completion
     NS_SWIFT_NAME(prepareAppInstall(_:));
-/// Installs it under `name` (nil cancels) in a window of its own, writes its launcher to ~/Applications/Cra Apps and
-/// opens it. `completion` gets the app's id, or nil.
+/// Installs it under `name` (nil cancels) in a window of its own and writes its launcher to ~/Applications/Cra Apps
+/// (+launchApp:profilePath: opens it). `completion` gets the app's id, or nil.
 - (void)finishAppInstallNamed:(nullable NSString *)name completion:(void (^)(NSString *_Nullable appID))completion
     NS_SWIFT_NAME(finishAppInstall(named:completion:));
 - (void)executeJavaScript:(NSString *)script;

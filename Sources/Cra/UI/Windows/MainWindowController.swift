@@ -5887,6 +5887,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Arc's Edit ▸ Copy URL as Quote, Save Page As and the page captures, on the open tab (PageCommands).
     func copyURLAsQuote() { PageCommands.copyURLAsQuote(self) }
     func savePageAs() { PageCommands.savePageAs(self) }
+    func installPageAsApp() { PageCommands.installApp(self) }
 
     func captureFullPage() {
         captureOverlay?.close()

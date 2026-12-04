@@ -307,6 +307,7 @@ enum ShortcutDescriptions {
         "capturePage": "Take a screenshot of the page.",
         ChatGPTCommandBar.actionID: "Compose a ChatGPT message in the Command Bar.",
         "print": "Print the page.",
+        "installApp": "Make the page an app of its own, with its own window and Dock icon.",
         "copyURL": "Copy the page’s URL.",
         "copyURLMarkdown": "Copy the page’s title and URL as a Markdown link.",
         "pasteAndGo": "Open the copied link as a new tab, or search the copied text. In a text field it just pastes.",

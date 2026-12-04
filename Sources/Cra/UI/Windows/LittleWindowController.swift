@@ -2269,6 +2269,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         case "share": PageCommands.share(self)
         case "copyURLQuote": PageCommands.copyURLAsQuote(self)
         case "savePageAs": PageCommands.savePageAs(self)
+        case "installApp": PageCommands.installApp(self)
         case "captureFullPage": PageCommands.captureFullPage(self)
         case "capturePortrait": PageCommands.capturePortrait(self)
         case "jumpToSelection": PageCommands.jumpToSelection(browser)

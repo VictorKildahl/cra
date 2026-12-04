@@ -186,9 +186,6 @@ void PrepareWebAppInstall(content::WebContents* contents, WebAppInstallReady rea
             if (WebAppInstallReady ready = pending->ready) {
               ready(nil);
             }
-            if (installed && pending->profile) {
-              LaunchWebApp(pending->profile.get(), base::SysUTF8ToNSString(app_id));
-            }
             if (WebAppInstallDone done = pending->done) {
               done(installed ? base::SysUTF8ToNSString(app_id) : nil);
             }

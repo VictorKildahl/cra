@@ -1,0 +1,13 @@
+# Discussion #470: an installed site opens in its own window, through its launcher in Applications ▸ Cra Apps (a
+# Dock icon and ⌘-Tab entry of its own: lsappinfo lists the launcher as a Foreground app while it runs).
+requires screen
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)
+cra://debug?openApp=Fixture%20App
+expect-log installed apps: opened Fixture App
+wait 5

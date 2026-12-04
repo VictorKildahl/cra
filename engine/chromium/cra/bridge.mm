@@ -5268,8 +5268,11 @@ void DropFirstResponderAfterResigningException() {
       return;
     }
   }
-  NSString* app = NSBundle.mainBundle.bundlePath;
-  if (![[NSBundle bundleForClass:self].bundlePath hasPrefix:[app stringByAppendingString:@"/"]]) {
+  // +[NSBundle bundleForClass:] here would run +[BrowserCrApplication initialize] before this, which reads the
+  // command line not made yet: a crash at start. The browser is the app that carries the framework.
+  NSString* frameworks = NSBundle.mainBundle.privateFrameworksPath;
+  if (!frameworks || ![NSFileManager.defaultManager
+                         fileExistsAtPath:[frameworks stringByAppendingPathComponent:@"Cra Framework.framework"]]) {
     return;
   }
   if (!base::CommandLine::InitializedForCurrentProcess()) {
