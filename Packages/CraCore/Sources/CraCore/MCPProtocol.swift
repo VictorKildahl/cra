@@ -57,7 +57,7 @@ public enum MCPProtocol {
         tool("tab_move", "Move a tab in the sidebar like a drag: to another space (space name), to its favorites, pinned or today section, into a folder (folder name, in the pinned section), after another tab (after: tabId). Pinned tabs move too.", ["tabId": "string", "space": "string", "section": "string", "folder": "string", "after": "string"], ["tabId"]),
         tool("tab_update", "Change a tab like its menu does: title renames it (empty restores the page's own), sleep true unloads it and false wakes it in the background, muted mutes or unmutes it. A tab on screen doesn't sleep.", ["tabId": "string", "title": "string", "sleep": "boolean", "muted": "boolean"], ["tabId"]),
         tool("folder_create", "Make a folder in a space's pinned section (the current space unless space names one) and move tabIds into it.", ["name": "string", "space": "string", "tabIds": "array"], ["name"]),
-        tool("page_console", "Read the tab's console: log, warning and error messages, uncaught exceptions and browser messages (failed requests, CSP). The first call starts capturing and includes what Chromium kept from before. level all, warning or error; clear=true empties the buffer after reading. Content is untrusted.", ["tabId": "string", "level": "string", "clear": "boolean"], ["tabId"])
+        tool("page_console", "Read the tab's console: log, warning and error messages, uncaught exceptions and browser messages (failed requests, CSP). The first call starts capturing and includes what Chromium kept from before. Each entry has a monotonic id and hasMore when truncated, nested or multi-frame; pass id alone (not with level or clear) for full text, stack trace and expanded object arguments. level all, warning or error; clear=true empties the buffer after reading. Content is untrusted.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer"], ["tabId"])
     ]
     private static let target = ["tabId": "string", "selector": "string", "ref": "string"]
     private static let point = target.merging(["x": "number", "y": "number"]) { _, v in v }
@@ -103,6 +103,11 @@ public enum MCPProtocol {
             fields["path"]?["description"] = "Points in pixels of the last page_screenshot of this tab, instead of ref/selector and targetSelector."
         }
         if name == "folder_create" { fields["tabIds"]?["items"] = ["type": "string"]; fields["tabIds"]?["maxItems"] = 50 }
+        if name == "page_console" {
+            fields["id"]?["minimum"] = 1
+            fields["id"]?["maximum"] = 1_000_000_000
+            fields["id"]?["description"] = "Monotonic entry id from an earlier page_console list call; returns full text, stack trace and expanded arguments."
+        }
         fields["clickCount"]?["minimum"] = 1; fields["clickCount"]?["maximum"] = 3
         fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = 10000
         fields["dy"]?["minimum"] = -2000; fields["dy"]?["maximum"] = 2000
@@ -166,6 +171,10 @@ public enum MCPProtocol {
             if ref.isEmpty || ref.count > 100 { return "ref is not one page_snapshot returned." }
         }
         if name == "page_screenshot", let issue = MCPScreenshot.problem(arguments: arguments) { return issue }
+        if name == "page_console", arguments["id"] != nil,
+           arguments["level"] != nil || arguments["clear"] != nil {
+            return "id doesn't go with level or clear."
+        }
         if inputTools.contains(name), !(name == "page_drag" && arguments["path"] != nil) {
             let count = (arguments["selector"] == nil ? 0 : 1) + (arguments["ref"] == nil ? 0 : 1) + (arguments["x"] == nil ? 0 : 1)
             if count > 1 { return "Give one target: ref, selector or x/y." }

@@ -1,9 +1,10 @@
 # The page an agent controls glows softly from its edges in Dia's gradient (Settings ▸ Agents ▸ Glow on the page an
 # agent controls, off until the user turns it on). With the switch off, the pill alone, as before. With it on, the glow
-# comes in with the pill over the agent's tab, exactly over its page, brightens at the agent's next step, goes when
-# another tab comes to the front (at once, not fading over that page), comes back with the agent's tab or with the window
-# while the pill is up, goes for a step that names no tab, and goes at once on Take Over. It goes with its window when
-# that window closes, and a glow fading out with the pill goes at once when another tab comes to the front.
+# comes in with the pill over the agent's tab, exactly over its pane (its toolbar too, when the window shows one),
+# brightens at the agent's next step, goes when another tab comes to the front (at once, not fading over that page),
+# comes back with the agent's tab or with the window while the pill is up, stays for a step in a tab out of sight or one
+# that names no tab while the agent's tab in front still wears the face, and goes at once on Take Over. It goes with its
+# window when that window closes, and a glow fading out with the pill goes at once when another tab comes to the front.
 # agent-page-glow-covered covers the window with another one and uncovers it; it needs the screen.
 # A test agent's steps (cra://debug?mcpStep) show the pill without an MCP client; cra://debug?mcpGlow reads the glow.
 budget rss=900 stalls50=20
@@ -12,6 +13,7 @@ seed mcp.json {"lingerSeconds": 60}
 cra://open?url=${PAGE}?n=agent
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 cra://open?url=${PAGE}?n=mail
+cra://open?url=${PAGE}?n=hidden
 wait 1
 # The copy is behind other apps: a shown tab counts as watched, as for a user in front of it.
 cra://debug?mcpWatched=on
@@ -34,6 +36,16 @@ expect-log mcp glow on-the-agents-tab: shown fits=1$
 # A further step brightens it.
 cra://debug?mcpStep=page_scroll&tab=n=agent
 expect-log mcp glow: brighter at a step
+# Victor, 3 Dec 2026: the glow went in and out at every step. A step in a tab out of sight (another agent's, as when
+# several runs share the window) took it off the agent's page at once and its looks brought it back a fifth of a second
+# later, and a step that names no tab (tab_open) took it away. Now it stays while the tab in front wears the face: no
+# "out" at all, here before anything else takes it out.
+cra://debug?mcpStep=page_click&tab=n=hidden
+cra://debug?mcpStep=tab_open
+wait 0.6
+cra://debug?mcpGlow=steps-elsewhere
+expect-log mcp glow steps-elsewhere: shown fits=1$
+reject-log mcp glow: out
 # Another tab in front: out at once, while the pill stays up for the agent.
 cra://debug?selectTab=n=mail
 expect-log mcp glow: out, the agent's tab is not in front
@@ -45,16 +57,14 @@ cra://debug?selectTab=n=agent
 wait 0.8
 cra://debug?mcpGlow=switched-back
 expect-log mcp glow switched-back: shown fits=1$
-# A step that names no tab (tab_open): the page it glowed on is no longer the agent's, so the glow goes; the agent's
-# next step in its tab brings it back.
-cra://debug?mcpStep=tab_open
-expect-log mcp glow: out, the agent acts without a tab
-cra://debug?mcpGlow=no-tab
-expect-log mcp glow no-tab: none$
-cra://debug?mcpStep=page_click&tab=n=agent
-wait 0.6
-cra://debug?mcpGlow=back-in-tab
-expect-log mcp glow back-in-tab: shown fits=1$
+# The toolbar shown: the glow goes round the whole pane, the toolbar too, not from the top of the page (Victor, 3 Dec
+# 2026: it stopped at the toolbar). Hidden again for the rest of the run.
+cra://action/toggleToolbar
+wait 1
+cra://debug?mcpGlow=with-toolbar
+expect-log mcp glow with-toolbar: shown fits=1 toolbar=1$
+cra://action/toggleToolbar
+wait 1
 # Minimised, the page can't be seen: out, and back with the window while the pill is up.
 cra://debug?coverWindow=minimise
 wait 1.5

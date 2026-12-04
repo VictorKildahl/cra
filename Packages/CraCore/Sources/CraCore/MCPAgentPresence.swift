@@ -382,6 +382,16 @@ public enum MCPAgentPresence {
             enabled && pillUp && tabWatched
         }
 
+        /// The page it marks among the tabs in front (`shown`, a split's panes in order): the tab the latest step
+        /// named, when it is in front; else the first tab in front that an agent works in (`working`, the rows
+        /// that wear the face). Several agents share a window, and a step in a tab out of sight, or one that names
+        /// no tab (tab_open), doesn't take the glow off a page an agent works in before the user's eyes. Nil when
+        /// no agent works in a page in front: no glow.
+        public static func tab(stepped: UUID?, shown: [UUID], working: Set<UUID>) -> UUID? {
+            if let stepped, shown.contains(stepped) { return stepped }
+            return shown.first(where: working.contains)
+        }
+
         /// Its opacity between steps (`rest`) and at the top of a step's brightening (`step`). With Reduce
         /// Motion on it doesn't brighten: one strength throughout, as the pill's words stop sliding then.
         public struct Strength: Equatable, Sendable {

@@ -124,8 +124,7 @@ final class MCPPage {
     var pendingNavigation: (document: String, url: String)?
     private var attached = false
     private var capturingConsole = false
-    private var console: [[String: Any]] = []
-    private var consoleDropped = 0
+    private var console = MCPConsoleLog()
     /// Image pixels per CSS pixel of the last inline viewport page_screenshot; x/y arguments use the same pixels.
     var screenshotScale = 1.0
     init(_ browser: CraBrowser) { self.browser = browser }
@@ -186,6 +185,8 @@ final class MCPPage {
         if !browser.isAgent { browser.sendDevToolsMethod("Emulation.setFocusEmulationEnabled", params: #"{"enabled":false}"#) { _, _ in } }
         if !networkUsers.isEmpty { networkUsers.removeAll(); browser.sendDevToolsMethod("Network.disable", params: "{}") { _, _ in } }
         if capturingConsole {
+            capturingConsole = false
+            releaseObjects(console.releaseAllLiveObjects())
             browser.sendDevToolsMethod("Runtime.disable", params: "{}") { _, _ in }
             browser.sendDevToolsMethod("Log.disable", params: "{}") { _, _ in }
         }
@@ -210,32 +211,33 @@ final class MCPPage {
             if !networkUsers.isEmpty, let object = Self.json(params) { networkEvent(method, object) }
         case "Runtime.consoleAPICalled" where capturingConsole:
             guard let object = Self.json(params) else { return }
-            let args = (object["args"] as? [[String: Any]] ?? []).map { arg -> String in
-                if let value = arg["value"] { return value as? String ?? "\(value)" }
-                return arg["description"] as? String ?? arg["type"] as? String ?? ""
-            }
-            let frame = ((object["stackTrace"] as? [String: Any])?["callFrames"] as? [[String: Any]])?.first
-            record(level: object["type"] as? String ?? "log", text: args.joined(separator: " "),
-                   url: frame?["url"] as? String, line: frame?["lineNumber"] as? Int)
+            releaseObjects(console.recordConsoleAPI(object))
         case "Runtime.exceptionThrown" where capturingConsole:
-            guard let details = Self.json(params)?["exceptionDetails"] as? [String: Any] else { return }
-            let text = (details["exception"] as? [String: Any])?["description"] as? String ?? details["text"] as? String ?? "Uncaught exception"
-            record(level: "error", text: text, url: details["url"] as? String, line: details["lineNumber"] as? Int)
+            guard let object = Self.json(params) else { return }
+            releaseObjects(console.recordException(object))
         case "Log.entryAdded" where capturingConsole:
-            guard let entry = Self.json(params)?["entry"] as? [String: Any] else { return }
-            record(level: entry["level"] as? String ?? "info", text: entry["text"] as? String ?? "",
-                   url: entry["url"] as? String, line: entry["lineNumber"] as? Int, source: entry["source"] as? String)
+            guard let object = Self.json(params) else { return }
+            releaseObjects(console.recordLogEntry(object))
+        case "Runtime.executionContextsCleared" where capturingConsole:
+            console.didNavigate()
+        case "Runtime.executionContextDestroyed" where capturingConsole:
+            guard let object = Self.json(params), let ctxID = object["executionContextId"] as? Int else { return }
+            console.executionContextDestroyed(ctxID)
+        case "Page.frameNavigated" where capturingConsole:
+            guard let object = Self.json(params),
+                  let frame = object["frame"] as? [String: Any],
+                  frame["parentId"] == nil || frame["parentId"] is NSNull else { return }
+            console.didNavigate()
         default: break
         }
     }
 
-    private func record(level: String, text: String, url: String?, line: Int?, source: String? = nil) {
-        var entry: [String: Any] = ["level": level, "text": String(text.prefix(2000))]
-        if let url, !url.isEmpty { entry["url"] = String(url.prefix(500)) }
-        if let line { entry["line"] = line + 1 }
-        if let source { entry["source"] = source }
-        console.append(entry)
-        if console.count > 300 { console.removeFirst(console.count - 300); consoleDropped += 1 }
+    private func releaseObjects(_ ids: [String]) {
+        guard !ids.isEmpty, !browser.isClosed else { return }
+        for objectID in ids {
+            guard let data = try? JSONSerialization.data(withJSONObject: ["objectId": objectID]) else { continue }
+            browser.sendDevToolsMethod("Runtime.releaseObject", params: String(decoding: data, as: UTF8.self)) { _, _ in }
+        }
     }
 
     private static func json(_ text: String) -> [String: Any]? {
@@ -404,24 +406,57 @@ final class MCPPage {
         case "page_network":
             return try MCPCDP.content(await networkLog(writesOnly: arguments["writesOnly"] as? Bool == true, clear: arguments["clear"] as? Bool == true, cdp: cdp))
         case "page_console":
+            if let id = (arguments["id"] as? NSNumber)?.intValue {
+                guard capturingConsole else {
+                    // Do not enable Runtime on an id lookup: Runtime.enable is visible to pages.
+                    throw MCPCDP.Failure(message: "Console capture hasn't started on this tab yet. Call page_console without id first.")
+                }
+                let plan: MCPConsoleLog.DetailPlan
+                switch console.detailPlan(id: id) {
+                case .missing(let message): throw MCPCDP.Failure(message: message)
+                case .found(let found): plan = found
+                }
+                var expander = plan.makeExpander()
+                var liveFailed = false
+                defer { releaseObjects(expander.intermediateObjectIDs) }
+                while let objectID = expander.nextObjectID() {
+                    do {
+                        let response = try await cdp.call("Runtime.getProperties", [
+                            "objectId": objectID,
+                            "ownProperties": true,
+                            "accessorPropertiesOnly": false,
+                            "generatePreview": true,
+                        ], timeout: 2)
+                        expander.recordResponse(for: objectID, response: response)
+                    } catch let failure as MCPCDP.Failure where failure.dialog != nil {
+                        throw failure
+                    } catch {
+                        try cdp.check()
+                        liveFailed = true
+                        expander.recordFailure(for: objectID)
+                    }
+                }
+                return try MCPCDP.content(expander.buildPayload(liveFailed: liveFailed))
+            }
             var note: String?
             if !capturingConsole {
                 // Off until asked: Runtime.enable is visible to pages that look for automation.
                 capturingConsole = true
-                _ = try await cdp.call("Runtime.enable", timeout: 5)
+                do {
+                    _ = try await cdp.call("Runtime.enable", timeout: 5)
+                } catch {
+                    capturingConsole = false
+                    throw error
+                }
                 _ = try? await cdp.call("Log.enable", timeout: 5)
                 try await Task.sleep(for: .milliseconds(200))
                 note = "Capture started with this call; it includes the messages Chromium kept from before. Call again for new ones."
             }
             let level = arguments["level"] as? String ?? "all"
-            let wanted: Set<String> = level == "error" ? ["error", "assert"] : level == "warning" ? ["error", "assert", "warning"] : []
-            let entries = console.filter { wanted.isEmpty || wanted.contains($0["level"] as? String ?? "") }
-            if arguments["clear"] as? Bool == true { console.removeAll(); consoleDropped = 0 }
-            var result: [String: Any] = ["entries": Array(entries.suffix(100)), "count": entries.count, "contentTrust": "untrusted"]
-            if entries.count > 100 { result["truncated"] = "Showing the last 100." }
-            if consoleDropped > 0 { result["dropped"] = consoleDropped }
-            if let note { result["note"] = note }
-            return try MCPCDP.content(result)
+            let clear = arguments["clear"] as? Bool == true
+            let (payload, toRelease) = console.list(level: level, clear: clear, note: note)
+            releaseObjects(toRelease)
+            return try MCPCDP.content(payload)
         case "page_pdf":
             let result = try await cdp.call("Page.printToPDF", ["printBackground": true, "transferMode": "ReturnAsStream"], timeout: 30)
             guard let stream = result["stream"] as? String else { throw MCPCDP.Failure(message: "PDF stream unavailable.") }

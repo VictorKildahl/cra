@@ -60,18 +60,20 @@ final class AgentGlowLayer: CALayer {
     }
 }
 
-/// The glow over the agent's page, in a click-through panel above it, as AgentCursor draws the cursor: the page's
-/// scripts can't see it, page_screenshot never captures it, and every click goes through to the page. It comes in
-/// with the pill over the agent's tab, brightens a little at each step and stays still between steps, and goes with
-/// the pill, at once on Take Over, and as soon as another tab comes to the front.
+/// The glow round the agent's pane (its toolbar too, when the window shows one), in a click-through panel above it,
+/// as AgentCursor draws the cursor: the page's scripts can't see it, page_screenshot never captures it, and every
+/// click goes through to the page. It comes in with the pill over a tab in front that an agent works in
+/// (MCPAgentPresence.PageGlow.tab), brightens a little at each step there and stays still between steps, and goes
+/// with the pill, at once on Take Over, and as soon as no agent works in a tab in front.
 @MainActor
 final class AgentGlow {
     private let panel: NSPanel
     private let glow = AgentGlowLayer()
-    private var pageFrame: () -> NSRect? = { nil }
+    /// Where it goes on screen and its corners' radius, asked at every look: the pane it marks can change between
+    /// steps (another agent's tab in front, a split, the toolbar shown or hidden).
+    private var spot: () -> (frame: NSRect, radius: CGFloat)? = { nil }
     /// Asked again while the glow is up (MCPAgentPresence.PageGlow.shows); it goes when the answer is no.
     private var stillShows: () -> Bool = { false }
-    private var radius: CGFloat = 0
     private var watch: Timer?
     private var resize: NSObjectProtocol?
 
@@ -100,15 +102,16 @@ final class AgentGlow {
     }
 
     var isShown: Bool { panel.parent != nil && glow.opacity > 0 }
+    /// Where it is on screen while it is in the window.
+    var frame: NSRect? { panel.parent != nil ? panel.frame : nil }
 
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    /// Over `pageFrame()` (on screen) in `window`, its corners `radius` round. `step`: the agent just acted, so a
-    /// glow already up brightens a little and settles back (not with Reduce Motion on).
-    func show(pageFrame: @escaping () -> NSRect?, radius: CGFloat, step: Bool, stillShows: @escaping () -> Bool, in window: NSWindow) {
-        self.pageFrame = pageFrame
+    /// Over `spot()` (on screen, with its corners' radius) in `window`. `step`: the agent just acted there, so a glow
+    /// already up brightens a little and settles back (not with Reduce Motion on).
+    func show(spot: @escaping () -> (frame: NSRect, radius: CGFloat)?, step: Bool, stillShows: @escaping () -> Bool, in window: NSWindow) {
+        self.spot = spot
         self.stillShows = stillShows
-        self.radius = radius
         guard place(in: window) else {
             // Out for now, and back when the page is: the pill is still up.
             out(why: "the agent's page is not on screen", atOnce: true)
@@ -146,7 +149,7 @@ final class AgentGlow {
     /// Over the page now (it may have moved with the sidebar, a split or the window), or false when it can't be.
     @discardableResult
     private func place(in window: NSWindow) -> Bool {
-        guard let frame = pageFrame(), frame.width > 0, frame.height > 0 else { return false }
+        guard let (frame, radius) = spot(), frame.width > 0, frame.height > 0 else { return false }
         if panel.frame != frame { panel.setFrame(frame, display: false) }
         if glow.bounds.size != frame.size || glow.cornerRadius != radius { glow.layout(size: frame.size, radius: radius) }
         if panel.parent !== window {
@@ -184,7 +187,7 @@ final class AgentGlow {
     private func look() {
         guard let window = host else { return stop() }
         if stillShows() {
-            if !isShown { show(pageFrame: pageFrame, radius: radius, step: false, stillShows: stillShows, in: window) }
+            if !isShown { show(spot: spot, step: false, stillShows: stillShows, in: window) }
             else if !place(in: window) { out(why: "the agent's page is not on screen", atOnce: true) }
         } else if panel.parent != nil {
             out(why: "the agent's tab is not in front", atOnce: true)
@@ -248,12 +251,12 @@ final class AgentGlow {
         panel.orderOut(nil)
     }
 
-    /// For cra://debug?mcpGlow: "shown" with whether it covers the agent's page (to half a point, as the window server may
+    /// For cra://debug?mcpGlow: "shown" with whether it covers the agent's pane (to half a point, as the window server may
     /// round a panel's frame), "fading" while a fade-out is still on screen, or "none".
     var state: String {
         guard panel.parent != nil else { return "none" }
         guard glow.opacity > 0 else { return "fading" }
-        let fits = pageFrame().map { page in
+        let fits = spot().map(\.frame).map { page in
             [page.minX - panel.frame.minX, page.minY - panel.frame.minY, page.width - panel.frame.width, page.height - panel.frame.height]
                 .allSatisfy { abs($0) <= 0.5 }
         } ?? false
