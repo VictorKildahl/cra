@@ -157,7 +157,11 @@ window content and sidebar both ways, and a Light one must not (#155).
 So do `pip-window-covered` and `pip-window-minimised`: a background copy reports every window
 visible, so automatic Picture in Picture of a window out of sight only runs on screen. They cover
 the window with `cra://debug?coverWindow=` and play `sound-video.html`, the fixture that makes sound
-(#117, #533).
+(#117, #533). So does `member-card-pointer`: its pointer tool (`click member-card <x>,<y> move`,
+scripts/hid-click) moves the real pointer only onto a Cra window in front, so it brings Settings
+forward. It moves the pointer onto the member card, into the band that only the grown card covers,
+and off it. `member-card-tilt` checks the same card in the background, through
+`cra://debug?memberCardHover=`, which does not pass through the card's hover handler.
 `CRA_FLAGS=backdrop=material` runs any scenario on the sidebar's `NSVisualEffectView` path
 instead of the private `CABackdropLayer` one (`FeatureFlags`); nightly runs both, so a macOS
 that breaks the private path fails a run instead of shipping.

@@ -1,0 +1,39 @@
+# Settings' member card answers a real pointer, moved through the window server (scripts/hid-click/click.m), the way
+# a mouse moves it: member-card-tilt puts the pointer on the card with cra://debug?memberCardHover=, which skips the
+# card's .onContinuousHover and the reach it reads around the flat card (MemberCardTilt.reach). Onto the card from
+# off it, the card grows and turns; in the band past the flat card's edge that only the grown card covers, it stays
+# up, turned as at that edge; past the band it goes flat. The pointer lands on whole screen points, so a turn of up
+# to 0.09° and a light up to 0.01 off the middle still count as the middle.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=card
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?activate=1
+wait 1
+# After activate=1, which brings the browser window forward: Settings comes over it, so the card is in front.
+cra://debug?settingsPane=sync
+wait 1
+cra://debug?windowState=card
+expect-log window state card: settings visible=1 front=1 tab=sync
+# Off the card first, wherever the pointer was, so the next move comes onto the card from outside.
+click member-card 300,180 move
+wait 1
+cra://debug?memberCard=start
+expect-log member card start: yaw=0\.00 pitch=0\.00 scale=1\.00 light=[0-9.]+,[0-9.]+ strength=0\.00 pictures=[0-9]+$
+click member-card 120,180 move
+wait 0.5
+cra://debug?memberCard=middle
+expect-log member card middle: yaw=-?0\.0[0-9] pitch=-?0\.0[0-9] scale=1\.05 light=0\.(49|50|51),0\.(49|50|51) strength=1\.00 pictures=0$
+# 4 pt past the flat card's right edge, inside the grown card (to about 247 pt turned 2°).
+click member-card 244,180 move
+wait 0.5
+cra://debug?memberCard=band
+expect-log member card band: yaw=2\.00 pitch=-?0\.0[0-9] scale=1\.05 light=1\.00,0\.(49|50|51) strength=1\.00 pictures=0$
+# 60 pt past it, over the Sync card: off the card, past the reach.
+click member-card 300,180 move
+wait 1
+cra://debug?memberCard=off
+expect-log member card off: yaw=0\.00 pitch=0\.00 scale=1\.00 light=1\.00,0\.(49|50|51) strength=0\.00 pictures=0$

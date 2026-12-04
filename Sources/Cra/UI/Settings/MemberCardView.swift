@@ -148,6 +148,8 @@ private struct TiltingMemberCard: View {
             // around it as the grown, turned card reaches, so the card stays up while the pointer is on it near an
             // edge (MemberCardTilt.isOnCard). The padding back out keeps the layout to the flat card.
             .frame(width: MemberCardFace.size.width, height: MemberCardFace.size.height)
+            // Where the flat card is in its window, for `cra://debug?memberCardPoint=` (a scripted Cra only).
+            .clickTarget(MemberCardHover.target)
             .padding(reach)
             .contentShape(Rectangle())
             .onContinuousHover(coordinateSpace: .local) { phase in
@@ -401,6 +403,22 @@ final class MemberCardHover {
         func n(_ v: Double) -> String { String(format: "%.2f", v) }
         return "member card \(label): yaw=\(n(t.yaw)) pitch=\(n(t.pitch)) scale=\(n(t.scale)) "
             + "light=\(n(t.light.x)),\(n(t.light.y)) strength=\(n(t.lightStrength)) pictures=\(pictures)"
+    }
+
+    /// The flat card's name in DialogClick.frames.
+    static let target = "member card"
+
+    /// `cra://debug?memberCardPoint=<x>,<y>`: "member card point: <x> <y>", that point of the flat card (its 240 × 360
+    /// points, past them in the band the grown card reaches) in top-left screen points, as `rowPoint` gives a row's:
+    /// where scripts/scenario.sh's `click member-card <x>,<y> move` puts the real pointer, so the card's own
+    /// `.onContinuousHover` reads it. "none" with no Settings window on the card's tab.
+    static func screenPoint(_ value: String, in window: NSWindow?) -> String {
+        let xy = value.split(separator: ",").compactMap { Double($0) }
+        guard xy.count == 2, let card = DialogClick.frames[target], let window, let root = window.contentView,
+              let top = NSScreen.screens.first?.frame.maxY else { return "member card point: none" }
+        let x = card.minX + xy[0], y = card.minY + xy[1]
+        let p = window.convertPoint(toScreen: root.convert(NSPoint(x: x, y: root.isFlipped ? y : root.bounds.height - y), to: nil))
+        return "member card point: \(Int(p.x)) \(Int(top - p.y))"
     }
 }
 
