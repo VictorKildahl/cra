@@ -3559,6 +3559,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("symbol picker \(label): \(SpaceSymbolGrid.readout ?? "closed") space=\(main.focusedSpace.symbol ?? "none")")
                 return
             }
+            // folderIcon=<label>&id=<uuid>: a folder's Change Icon… pick, Arc's glyph as "folder:<name>", an SF Symbol by
+            // its name, or "none", and whether the folder's front draws it ("drawn" or "not drawn").
+            if let label = dict["folderIcon"], let id = dict["id"].flatMap(UUID.init(uuidString:)) {
+                let pick = store.item(id)?.folderIconPick
+                CraLog.note("folder icon \(label): \(pick?.pickerID ?? "none") \(pick?.image == nil ? "not drawn" : "drawn")")
+                return
+            }
             // libraryShown=<label> (#649): the Library's page on screen, or "closed".
             // tabIcon=picker|emoji:<e>|symbol:<name>|none (#640): Change Icon… on the selected tab, see testTabIcon.
             if let step = dict["tabIcon"] { main.testTabIcon(step); return }

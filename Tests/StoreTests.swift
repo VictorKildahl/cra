@@ -108,6 +108,7 @@ enum StoreTests {
         pinnedURL()
         tabFavicons()
         folderSymbols()
+        folderSystemSymbols()
         moveTabToSpace()
         moveTabToFolder()
         moveFolderToSpace()
@@ -3929,6 +3930,28 @@ enum StoreTests {
         store.selectTab(before.id, window: main)
         store.selectTab(pl.id, window: main)
         expect(store.closeSuccessor(ofPinned: pl.id, window: main) == nil, "a pinned split hands over to nothing (Arc)")
+    }
+
+    /// Change Icon…'s search on a folder (PR #1185): any SF Symbol, saved beside Arc's glyph, one replacing the other.
+    @MainActor private static func folderSystemSymbols() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let folder = store.createFolder(named: "Home", in: store.focusedSpace.pinnedContainerID)
+        store.setFolderSymbol(.code, for: folder.id)
+        store.setFolderIconPick(.system("house.fill"), for: folder.id)
+        expect(store.item(folder.id)?.folderIconPick == .system("house.fill") && store.item(folder.id)?.folderSymbol == nil,
+               "an SF Symbol replaces Arc's glyph")
+        store.setFolderIconPick(.system("leaf"), for: store.focusedSpace.pinnedContainerID)
+        expect(store.item(store.focusedSpace.pinnedContainerID)?.folderSystemSymbol == nil, "SF Symbols are only set on folders")
+        store.saveAll()
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.item(folder.id)?.folderIconPick == .system("house.fill"), "a folder's SF Symbol survives a store reload")
+        reloaded.setFolderSymbol(.star, for: folder.id)
+        expect(reloaded.item(folder.id)?.folderIconPick == .arc(.star) && reloaded.item(folder.id)?.folderSystemSymbol == nil,
+               "Arc's glyph replaces the SF Symbol")
+        reloaded.setFolderIconPick(.system("house.fill"), for: folder.id)
+        reloaded.setFolderIconPick(nil, for: folder.id)
+        expect(reloaded.item(folder.id)?.folderIconPick == nil, "Remove Icon clears an SF Symbol")
+        reloaded.saveAll()
     }
 
     @MainActor

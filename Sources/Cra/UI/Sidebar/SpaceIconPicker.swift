@@ -124,7 +124,7 @@ struct SpaceIconPicker: View {
 
 /// Esc closes the icon picker it sits in, as Arc's does (IconPickerEscape): a space's, a split's, a tab's or a folder's.
 struct IconPickerEscapeWatch: NSViewRepresentable {
-    /// What the search field shows: "" on the Image tab and in a folder's picker, which have none.
+    /// What the search field shows: "" on the Image tab, which has none.
     var searchText = ""
     var clearSearch: () -> Void = {}
 
@@ -222,11 +222,16 @@ struct IconPickerSearchField: View {
 
 /// The Icon tab: Arc's 56 glyphs first, then Cra's extras, as SF Symbols. Arc's Icon tab has no
 /// search; Cra's searches every SF Symbol the Mac can draw (SFSymbolCatalog), by name and by the
-/// SF Symbols app's keywords, and its menu browses them by category.
+/// SF Symbols app's keywords, and its menu browses them by category. A folder's picker is the same
+/// grid on its own list, Arc's folder glyphs first (FolderIconPicker).
 struct SpaceSymbolGrid: View {
     let current: String?
     @Binding var query: String
     var searchFocused: FocusState<Bool>.Binding
+    /// The grid before anything is typed. Search results are always SF Symbols.
+    let suggestions: [String]
+    /// What draws a suggestion that isn't an SF Symbol (Arc's folder glyphs), and its name.
+    let artwork: (String) -> (image: NSImage, title: String)?
     let onPick: (String) -> Void
     @State private var scope: SFSymbolCatalog.Scope
 
@@ -242,25 +247,29 @@ struct SpaceSymbolGrid: View {
 
     private var catalog: SFSymbolCatalog { .mac }
 
-    init(current: String?, query: Binding<String>, searchFocused: FocusState<Bool>.Binding, onPick: @escaping (String) -> Void) {
+    init(current: String?, query: Binding<String>, searchFocused: FocusState<Bool>.Binding,
+         suggestions: [String] = SpaceSymbolGrid.symbols, artwork: @escaping (String) -> (image: NSImage, title: String)? = { _ in nil },
+         onPick: @escaping (String) -> Void) {
         self.current = current
         _query = query
         self.searchFocused = searchFocused
+        self.suggestions = suggestions
+        self.artwork = artwork
         self.onPick = onPick
         // Set here, not in onAppear: a scope set after the first frame counts as a change, and a
         // change scrolls the grid to the top, away from the current symbol.
-        _scope = State(initialValue: SFSymbolCatalog.mac.openingScope(current: current, suggestions: Self.symbols))
+        _scope = State(initialValue: SFSymbolCatalog.mac.openingScope(current: current, suggestions: suggestions))
     }
 
     var body: some View {
         // Searched once per pass. Hover lives in the cells, so moving the pointer over the grid
         // doesn't run it again.
-        let results = catalog.pickerResults(query: query, scope: scope, suggestions: Self.symbols)
+        let results = catalog.pickerResults(query: query, scope: scope, suggestions: suggestions)
         VStack(spacing: 0) {
             HStack(spacing: 4) {
                 // Return picks the first match of a search.
                 IconPickerSearchField(text: $query, focused: searchFocused) {
-                    if let pick = catalog.returnPick(query: query, scope: scope, suggestions: Self.symbols) { onPick(pick) }
+                    if let pick = catalog.returnPick(query: query, scope: scope, suggestions: suggestions) { onPick(pick) }
                 }
                 scopeMenu
             }
@@ -270,7 +279,7 @@ struct SpaceSymbolGrid: View {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(31), spacing: 0), count: 8), spacing: 0) {
                         ForEach(results, id: \.self) { name in
-                            SpaceSymbolCell(name: name, isCurrent: name == current) { onPick(name) }
+                            SpaceSymbolCell(name: name, artwork: artwork(name), isCurrent: name == current) { onPick(name) }
                         }
                     }
                     .padding(.horizontal, 11)
@@ -343,12 +352,13 @@ struct SpaceSymbolGrid: View {
 /// search for every cell the pointer crosses.
 private struct SpaceSymbolCell: View {
     let name: String
+    let artwork: (image: NSImage, title: String)?
     let isCurrent: Bool
     let pick: () -> Void
     @State private var hovered = false
 
     var body: some View {
-        SpaceSymbolImage(name: name, size: 13, weight: .medium)
+        glyph
             .foregroundStyle(.primary)
             .frame(width: 31, height: 31)
             .background(
@@ -359,7 +369,20 @@ private struct SpaceSymbolCell: View {
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
             .onTapGesture(perform: pick)
-            .help(name)
+            .help(artwork?.title ?? name)
+            .accessibilityElement()
+            .accessibilityLabel(artwork?.title ?? name)
+            .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { pick() }
+    }
+
+    @ViewBuilder private var glyph: some View {
+        if let artwork {
+            // Arc's folder glyphs, at the size Arc's folder picker drew them.
+            Image(nsImage: artwork.image).resizable().scaledToFit().frame(width: 14, height: 14)
+        } else {
+            SpaceSymbolImage(name: name, size: 13, weight: .medium)
+        }
     }
 }
 

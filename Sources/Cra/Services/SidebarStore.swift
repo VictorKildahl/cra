@@ -2119,9 +2119,14 @@ final class SidebarStore {
     }
 
     func setFolderSymbol(_ symbol: FolderSymbol?, for id: UUID) {
+        setFolderIconPick(symbol.map(FolderIconPick.arc), for: id)
+    }
+
+    /// Change Icon… on a folder: one of Arc's glyphs or any SF Symbol (the picker's search), nil to remove it.
+    func setFolderIconPick(_ pick: FolderIconPick?, for id: UUID) {
         guard var item = items[id], item.isFolder, !item.isLiveFolder, !item.isTabGroup,
-              item.folderSymbol != symbol else { return }
-        item.folderSymbol = symbol
+              item.folderIconPick != pick else { return }
+        item.folderIconPick = pick
         items[id] = item
         touch()
     }

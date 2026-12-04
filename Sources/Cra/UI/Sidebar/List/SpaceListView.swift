@@ -471,7 +471,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     tabCount: row.folderTabCount,
                     liveBusy: refreshing.contains(item.id), liveWarning: item.liveFolder.flatMap(LiveFolderText.warning),
                     liveHelp: LiveFolderText.refreshHelp(item.liveFolder), liveIcon: item.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon },
-                    symbol: item.folderSymbol, cards: cards))
+                    symbol: item.folderIconPick, cards: cards))
             case .tab:
                 guard let tab = item.tab else { return nil }
                 let selected = row.selected, pinned = row.pinned
@@ -1258,8 +1258,8 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     func showFolderIconPicker(_ id: UUID) {
         guard let row = views[.item(id)] as? FolderRowView, let item = store.item(id) else { return }
-        FolderIconPicker.show(current: item.folderSymbol, anchor: row, rect: row.iconRect) { [store] symbol in
-            store.setFolderSymbol(symbol, for: id)
+        FolderIconPicker.show(current: item.folderIconPick, anchor: row, rect: row.iconRect) { [store] pick in
+            store.setFolderIconPick(pick, for: id)
         }
     }
 

@@ -195,6 +195,10 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     /// The symbol picked with Change Icon… (Arc's folder icon picker). A key of its own, beside
     /// `folderIcon`, so a Cra that predates symbols still reads the file.
     public var folderSymbol: FolderSymbol? = nil
+    /// Any SF Symbol picked with Change Icon…'s search (Cra's own, `FolderIconPick`). A key of its own: a Cra that
+    /// knows only Arc's 24 glyphs fails the whole file on a `folderSymbol` it can't read, and skips this one (the
+    /// folder then has no icon there, and saving drops it).
+    public var folderSystemSymbol: String? = nil
     /// Set on a folder that fills itself (Arc: list.automaticLiveFolderData).
     public var liveFolder: LiveFolderData? = nil
     /// A Today folder shown as a group header, as Tidy Tabs makes them (Arc: SidebarItemData.tabGroup,
@@ -224,7 +228,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource
+        case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, folderSystemSymbol, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource
     }
 
     public init(from decoder: Decoder) throws {
@@ -238,6 +242,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         data = try c.decode(ItemData.self, forKey: .data)
         folderIcon = try c.decodeIfPresent(FolderIconStyle.self, forKey: .folderIcon)
         folderSymbol = try c.decodeIfPresent(FolderSymbol.self, forKey: .folderSymbol)
+        folderSystemSymbol = try c.decodeIfPresent(String.self, forKey: .folderSystemSymbol)
         liveFolder = try c.decodeIfPresent(LiveFolderData.self, forKey: .pluginFolder)
             ?? c.decodeIfPresent(LiveFolderData.self, forKey: .liveFolder)
         tabGroup = try c.decodeIfPresent(Bool.self, forKey: .tabGroup)
@@ -259,6 +264,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         try c.encode(data, forKey: .data)
         try c.encodeIfPresent(folderIcon, forKey: .folderIcon)
         try c.encodeIfPresent(folderSymbol, forKey: .folderSymbol)
+        try c.encodeIfPresent(folderSystemSymbol, forKey: .folderSystemSymbol)
         try c.encodeIfPresent(liveFolder, forKey: liveFolder?.source == .plugin ? .pluginFolder : .liveFolder)
         try c.encodeIfPresent(tabGroup, forKey: .tabGroup)
         try c.encodeIfPresent(linkGroup, forKey: .linkGroup)

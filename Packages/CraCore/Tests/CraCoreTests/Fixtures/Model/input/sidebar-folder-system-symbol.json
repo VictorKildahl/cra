@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "spaceOrder": [
+    "A0000000-0000-0000-0000-000000000001"
+  ],
+  "spaces": [
+    {
+      "id": "A0000000-0000-0000-0000-000000000001",
+      "title": "Projects",
+      "emoji": "",
+      "symbol": "house.fill",
+      "theme": {
+        "colors": [
+          "#2861B3",
+          "#2861B3"
+        ],
+        "intensity": 1,
+        "noise": 0,
+        "appearance": "dark",
+        "vibrant": true,
+        "accent": "#2861B3",
+        "solid": true
+      },
+      "favoritesContainerID": "C0000000-0000-0000-0000-000000000001",
+      "pinnedContainerID": "C0000000-0000-0000-0000-000000000002",
+      "todayContainerID": "C0000000-0000-0000-0000-000000000003",
+      "createdAt": "2026-11-05T08:00:00Z"
+    }
+  ],
+  "items": [
+    {
+      "id": "C0000000-0000-0000-0000-000000000001",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-11-05T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "favorites": {
+              "spaceID": "A0000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000002",
+      "children": [
+        "D0000000-0000-0000-0000-000000000001",
+        "D0000000-0000-0000-0000-000000000002",
+        "D0000000-0000-0000-0000-000000000003"
+      ],
+      "isUnread": false,
+      "createdAt": "2026-11-05T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "pinned": {
+              "spaceID": "A0000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000003",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-11-05T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "today": {
+              "spaceID": "A0000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "D0000000-0000-0000-0000-000000000001",
+      "parentID": "C0000000-0000-0000-0000-000000000002",
+      "title": "Home",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-04T08:00:00Z",
+      "data": {
+        "folder": {}
+      },
+      "folderIcon": "white",
+      "folderSystemSymbol": "house.fill"
+    },
+    {
+      "id": "D0000000-0000-0000-0000-000000000002",
+      "parentID": "C0000000-0000-0000-0000-000000000002",
+      "title": "Code",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-04T08:00:00Z",
+      "data": {
+        "folder": {}
+      },
+      "folderSymbol": "code"
+    },
+    {
+      "id": "D0000000-0000-0000-0000-000000000003",
+      "parentID": "C0000000-0000-0000-0000-000000000002",
+      "title": "Both",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-04T08:00:00Z",
+      "data": {
+        "folder": {}
+      },
+      "folderSymbol": "star",
+      "folderSystemSymbol": "leaf.fill"
+    }
+  ]
+}

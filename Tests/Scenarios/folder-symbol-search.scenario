@@ -1,0 +1,76 @@
+# A folder's Change Icon… searches every SF Symbol, as a space's Icon tab does (Cra's own; asked for on PR #1185 so a
+# folder can wear its space's icon). Arc's folder picker has only its 24 glyphs: they open the grid, then the space
+# picker's 117 SF Symbols (its 120 less the three a space draws as Arc's artwork). An SF Symbol is saved under
+# `folderSystemSymbol`, beside Arc's `folderSymbol`, and the folder's front draws it.
+# cra://debug?symbolPicker= logs the grid's scope, search text, count and first cell; folderIcon= the folder's pick.
+budget rss=800 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "🏠", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["F0000000-0000-0000-0000-000000000001", "F0000000-0000-0000-0000-000000000002"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "F0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "title": "Reading", "children": ["F0000000-0000-0000-0000-000000000101"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"folder": {}}}, {"id": "F0000000-0000-0000-0000-000000000101", "parentID": "F0000000-0000-0000-0000-000000000001", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=read", "savedURL": "http://127.0.0.1/page.html?n=read", "savedTitle": "read"}}}}, {"id": "F0000000-0000-0000-0000-000000000002", "parentID": "C0000000-0000-0000-0000-000000000012", "title": "Code", "children": ["F0000000-0000-0000-0000-000000000102"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"folder": {}}, "folderSymbol": "code"}, {"id": "F0000000-0000-0000-0000-000000000102", "parentID": "F0000000-0000-0000-0000-000000000002", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=code", "savedURL": "http://127.0.0.1/page.html?n=code", "savedTitle": "code"}}}}]}
+cra://open?url=${PAGE}?n=folder-symbol-picker
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?folderIcon=start&id=F0000000-0000-0000-0000-000000000001
+expect-log folder icon start: none not drawn$
+
+# A folder with no icon: the grid opens on Arc's glyphs, star first, the search field taking the keys.
+cra://debug?folderMenu=1&label=reading&run=Change%20Icon%E2%80%A6
+wait 1
+cra://debug?symbolPicker=opens
+expect-log symbol picker opens: scope=suggested search= count=141 first=folder:star space=none$
+cra://debug?key=%0D,36,0&target=iconPicker
+wait 0.5
+cra://debug?symbolPicker=empty-return
+expect-log symbol picker empty-return: scope=suggested search= count=141 first=folder:star space=none$
+
+# "home" is a keyword of house: typing searches every SF Symbol, and Return picks the first match and closes it.
+cra://debug?key=h,4,0&target=iconPicker
+cra://debug?key=o,31,0&target=iconPicker
+cra://debug?key=m,46,0&target=iconPicker
+cra://debug?key=e,14,0&target=iconPicker
+wait 0.5
+cra://debug?iconPicker=typed
+expect-log icon picker typed: shown search=home$
+cra://debug?symbolPicker=keyword
+expect-log symbol picker keyword: scope=suggested search=home count=[0-9]+ first=house space=none$
+cra://debug?key=%0D,36,0&target=iconPicker
+wait 1
+cra://debug?iconPicker=picked
+expect-log icon picker picked: closed$
+cra://debug?folderIcon=picked&id=F0000000-0000-0000-0000-000000000001
+expect-log folder icon picked: house drawn$
+
+# house isn't in the folder's list: the picker opens on All Symbols, where it shows as chosen. Esc empties a search
+# first, then closes the picker, the icon as it was.
+cra://debug?folderMenu=1&label=reopen&run=Change%20Icon%E2%80%A6
+wait 1
+cra://debug?symbolPicker=reopens
+expect-log symbol picker reopens: scope=all search= count=[0-9]{4} first=\S+ space=none$
+cra://debug?key=s,1,0&target=iconPicker
+cra://debug?key=t,17,0&target=iconPicker
+cra://debug?key=a,0,0&target=iconPicker
+cra://debug?key=r,15,0&target=iconPicker
+wait 0.5
+cra://debug?symbolPicker=star
+expect-log symbol picker star: scope=all search=star count=[0-9]+ first=star space=none$
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?iconPicker=cleared
+expect-log icon picker cleared: shown search=$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?iconPicker=closed
+expect-log icon picker closed: closed$
+cra://debug?folderIcon=kept&id=F0000000-0000-0000-0000-000000000001
+expect-log folder icon kept: house drawn$
+
+# A folder with Arc's code glyph keeps it, and its picker opens on Arc's glyphs.
+cra://debug?folderIcon=arc&id=F0000000-0000-0000-0000-000000000002
+expect-log folder icon arc: folder:code drawn$
+cra://debug?folderMenu=2&label=code&run=Change%20Icon%E2%80%A6
+wait 1
+cra://debug?symbolPicker=arc
+expect-log symbol picker arc: scope=suggested search= count=141 first=folder:star space=none$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?iconPicker=arc-closed
+expect-log icon picker arc-closed: closed$

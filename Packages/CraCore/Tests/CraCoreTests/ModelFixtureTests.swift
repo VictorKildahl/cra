@@ -49,7 +49,7 @@ struct ModelFixtureTests {
     }
 
     @Test(arguments: ["sidebar.json", "sidebar-legacy.json", "sidebar-stacked-icon.json", "sidebar-auto-theme.json",
-                     "sidebar-plugin-folder.json", "sidebar-image-icon.json"])
+                     "sidebar-plugin-folder.json", "sidebar-image-icon.json", "sidebar-folder-system-symbol.json"])
     func sidebarLoadsAsRecorded(name: String) throws {
         let (loaded, recorded) = try Self.load(name, as: SidebarDocument.self)
         #expect(loaded == recorded)
@@ -83,6 +83,30 @@ struct ModelFixtureTests {
         let reloaded = try Self.decoder.decode(SidebarDocument.self, from: saved)
         #expect(reloaded.items.first { $0.id == jira }?.liveFolder?.plugin?.id == "cra.jira")
         #expect(reloaded.items.first { $0.id == jira }?.liveFolder?.source == .plugin)
+    }
+
+    /// sidebar.json as Cra 0.1.64 reads a folder: `folderSymbol` is one of Arc's 24 glyphs, and any other value fails
+    /// the whole file (set aside as corrupt, the sidebar starting empty).
+    private struct SidebarBeforeFolderSearch: Decodable {
+        struct Item: Decodable {
+            var id: UUID
+            var folderSymbol: FolderSymbol?
+        }
+        var items: [Item]
+    }
+
+    /// A folder's SF Symbol (Change Icon…'s search, PR #1185) saves under `folderSystemSymbol`, so a Cra from before
+    /// the search still opens the sidebar: that folder shows no icon there, Arc's glyphs stay as they were.
+    @Test func folderSystemSymbolsStayReadableByOlderCra() throws {
+        let (loaded, _) = try Self.load("sidebar-folder-system-symbol.json", as: SidebarDocument.self)
+        let icon = { (n: Int) in loaded.items.first { $0.id == UUID(uuidString: "D0000000-0000-0000-0000-00000000000\(n)")! }?.folderIconPick }
+        #expect(icon(1) == .system("house.fill"))
+        #expect(icon(2) == .arc(.code))
+        #expect(icon(3) == .system("leaf.fill"))
+        let older = try Self.decoder.decode(SidebarBeforeFolderSearch.self, from: Self.encoder.encode(loaded))
+        let symbol = { (n: Int) in older.items.first { $0.id == UUID(uuidString: "D0000000-0000-0000-0000-00000000000\(n)")! }?.folderSymbol }
+        #expect(symbol(1) == .some(nil))
+        #expect(symbol(2) == .code)
     }
 
     /// A newer Cra's source this one doesn't know loads as a plugin folder, not as a corrupt file.

@@ -1823,7 +1823,8 @@ struct FolderRowModel: Equatable {
     var liveWarning: LiveFolderWarning?
     var liveHelp: String
     var liveIcon: NSImage? = nil
-    var symbol: FolderSymbol? = nil
+    /// Change Icon…'s pick: Arc's glyph or an SF Symbol.
+    var symbol: FolderIconPick? = nil
     /// Settings ▸ Tabs ▸ "Open folders on cards": Dia's header (TabGroupCards.header).
     var cards = false
 }
@@ -1870,7 +1871,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         header = TabGroupCards.header(m.live ? .liveFolder : .folder, expanded: m.expanded, cards: m.cards)
         let emblem: FolderEmblem? = m.live
             ? m.liveIcon.map { FolderEmblem(image: $0, coloring: .template) }
-            : m.symbol.map { FolderEmblem(image: $0.image, coloring: .template) }
+            : m.symbol?.image.map { FolderEmblem(image: $0, coloring: .template) }
         glyph.show(expanded: m.expanded, peeked: m.peeked && header.peekDots, emblem: emblem,
                    tint: m.tint, fillColor: m.fill, backColor: m.back, animated: toggled && window != nil)
         titleLabel.stringValue = m.title
