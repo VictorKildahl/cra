@@ -114,7 +114,7 @@ final class GroupColorSwatches: NSView {
     /// its swatch shows the × under the pointer. `pick` gets the color clicked.
     init(current: GroupColor, own: GroupColor?, pick: @escaping (GroupColor) -> Void) {
         let ring = Self.diameter + 2 * (Self.gap + Self.line)
-        swatches = GroupColor.allCases.enumerated().map { i, color in
+        swatches = GroupColor.dias.enumerated().map { i, color in
             Swatch(color, removes: GroupColor.removes(color, own: own),
                    frame: NSRect(x: Self.side + CGFloat(i) * Self.pitch, y: Self.edge, width: ring, height: ring))
         }

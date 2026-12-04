@@ -215,9 +215,9 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     /// The pinned tab or favorite whose ⌘-clicked links a link group holds (#999): it stays where it is, so its later
     /// links find their group by this. nil for a group a Today tab started (that tab is in it). Saved only when set.
     public var linkGroupSource: UUID? = nil
-    /// A group's color on Open folders on cards (`GroupColor`), picked at the top of its menu. Saved only when set, so a
-    /// Cra that predates it reads the folder as a plain one; none inherits the nearest group around it that has one, or
-    /// is neutral (`GroupColor.drawn`).
+    /// A group's color on Open folders on cards (`GroupColor`), picked at the top of its menu: one of Dia's 8 by name, or
+    /// a custom color as its Display P3 hex. Saved only when set, so a Cra that predates it reads the folder as a plain
+    /// one; none inherits the nearest group around it that has one, or is neutral (`GroupColor.drawn`).
     public var groupColor: GroupColor? = nil
 
     public init(id: UUID, parentID: UUID?, title: String?, children: [UUID], isUnread: Bool, createdAt: Date, data: ItemData,
@@ -694,6 +694,9 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
+    /// On Open folders on cards, the custom colors last picked in the picker the ring after Dia's 8 swatches opens,
+    /// newest first, at most 3 (`GroupColor.recents`). Empty until one is picked.
+    public var recentGroupColors: [GroupColor] = []
     /// Settings ▸ Tabs ▸ "Switch tabs from behind other apps", Cra's own, not in Arc (GitHub #1015), off by default: the
     /// click on a sidebar row that brings Cra forward from behind another app opens the row too
     /// (`PageFirstClick.sidebarRowTakesClick`). Arc's only brings it forward.
@@ -1233,6 +1236,9 @@ extension AppSettings {
         splitMiddleClickAddsPane = try c.decodeIfPresent(Bool.self, forKey: .splitMiddleClickAddsPane) ?? false
         groupCommandClickedLinks = try c.decodeIfPresent(Bool.self, forKey: .groupCommandClickedLinks) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
+        // A color this Cra can't read, such as one a newer Cra adds, is left out, not a settings.json that can't be read.
+        recentGroupColors = (try? c.decodeIfPresent([String].self, forKey: .recentGroupColors))?
+            .compactMap(GroupColor.init(rawValue:)) ?? []
         switchTabsFromBehind = try c.decodeIfPresent(Bool.self, forKey: .switchTabsFromBehind) ?? false
         backgroundTabsBelowCurrent = try c.decodeIfPresent(Bool.self, forKey: .backgroundTabsBelowCurrent) ?? false
         folderPreviews = try c.decodeIfPresent(Bool.self, forKey: .folderPreviews) ?? true

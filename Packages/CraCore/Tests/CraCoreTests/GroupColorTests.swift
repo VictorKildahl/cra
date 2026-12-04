@@ -15,9 +15,9 @@ struct GroupColorTests {
     /// space and a swatch of its own in a dark and in a light menu. Neutral's name and chevron are the row's own; every
     /// other color has a name, lighter on a dark space than on a light one.
     @Test func diasEightColors() {
-        #expect(GroupColor.allCases.map(\.rawValue) == ["neutral", "green", "blue", "purple", "amber", "rose", "red", "orange"])
+        #expect(GroupColor.dias.map(\.rawValue) == ["neutral", "green", "blue", "purple", "amber", "rose", "red", "orange"])
         #expect(GroupColor.neutral.tones(dark: true).title == nil && GroupColor.neutral.tones(dark: false).title == nil)
-        for color in GroupColor.allCases {
+        for color in GroupColor.dias {
             let dark = color.tones(dark: true), light = color.tones(dark: false)
             #expect(dark.boxAlpha > 0 && dark.boxAlpha < 1 && light.boxAlpha > 0 && light.boxAlpha < 1, "\(color)")
             if color != .neutral, let darkTitle = dark.title, let lightTitle = light.title {
@@ -27,7 +27,7 @@ struct GroupColorTests {
             }
         }
         for dark in [true, false] {
-            #expect(Set(GroupColor.allCases.map { "\($0.swatch(dark: dark))" }).count == 8, "dark \(dark)")
+            #expect(Set(GroupColor.dias.map { "\($0.swatch(dark: dark))" }).count == 8, "dark \(dark)")
         }
     }
 
@@ -38,9 +38,9 @@ struct GroupColorTests {
     /// colored one is Dia's own `--dia-color-*` value, a dark and a light one for each color; neutral's is translucent,
     /// and this is its value over a neutral space.
     @Test func diasSwatchesInADarkAndALightMenu() {
-        #expect(GroupColor.allCases.map { bytes($0.swatch(dark: true)) }
+        #expect(GroupColor.dias.map { bytes($0.swatch(dark: true)) }
                 == [0x1B1B1C, 0x008B5D, 0x007FBD, 0x625DA5, 0xC98400, 0xBD556B, 0xCC4A55, 0xC95125].map(hex))
-        #expect(GroupColor.allCases.map { bytes($0.swatch(dark: false)) }
+        #expect(GroupColor.dias.map { bytes($0.swatch(dark: false)) }
                 == [0xEDECEE, 0x3EB489, 0x3A88C4, 0x5F5B9E, 0xE3AC38, 0xD37B8B, 0xC1575C, 0xD87249].map(hex))
     }
 
@@ -127,6 +127,9 @@ struct GroupColorTests {
         museums.groupColor = nil
         #expect([trip, museums, denmark, copenhagen].map { drawn($0.id) } == [.red, .red, .red, .amber],
                 "no color of its own: it inherits again")
+        trip.groupColor = .custom(0x12A5A8)
+        #expect([trip, museums, denmark, copenhagen].map { drawn($0.id) } == [.custom(0x12A5A8), .custom(0x12A5A8), .custom(0x12A5A8), .amber],
+                "a custom color is inherited as Dia's are")
         trip.groupColor = nil
         #expect([trip, museums, denmark].map { drawn($0.id) } == [.neutral, .neutral, .neutral],
                 "no color anywhere around: neutral")
@@ -158,17 +161,95 @@ struct GroupColorTests {
     /// A click on a swatch makes its color the group's own, also the color it inherits and neutral. A second click on
     /// the group's own color, the ringed swatch, removes it: the group inherits again, or has none at the top level.
     /// Only that swatch shows a × under the pointer; a swatch ringed for a color the group inherits has none, as a
-    /// click there removes nothing.
+    /// click there removes nothing. A custom color under Recent in the ring's picker does the same.
     @Test func aSecondClickOnTheGroupsOwnColorRemovesIt() {
-        for color in GroupColor.allCases {
+        let colors = GroupColor.dias + [.custom(0x12A5A8), .custom(0xA0B020)]
+        for color in colors {
             #expect(GroupColor.clicked(color, own: nil) == color, "\(color) on a group with none")
             #expect(GroupColor.clicked(color, own: color) == nil, "\(color) clicked again")
             #expect(GroupColor.removes(color, own: color), "\(color): its × shows")
             #expect(!GroupColor.removes(color, own: nil), "\(color) inherited: no ×")
-            for other in GroupColor.allCases where other != color {
+            for other in colors where other != color {
                 #expect(GroupColor.clicked(color, own: other) == color, "\(color) over \(other)")
                 #expect(!GroupColor.removes(color, own: other), "\(color) over \(other): no ×")
             }
         }
+    }
+
+    /// A custom color is saved under the group's key as its Display P3 value in hex, and read back as the same color;
+    /// Dia's 8 by name. Anything else is no color. A color from the picker, in P3 numbers, is kept to 8 bits a channel.
+    @Test func aCustomColorIsSavedAsItsDisplayP3Hex() {
+        #expect(GroupColor(rawValue: "#12A5A8") == .custom(0x12A5A8))
+        #expect(GroupColor.custom(0x12A5A8).rawValue == "#12A5A8" && GroupColor.custom(0x0000FF).rawValue == "#0000FF")
+        #expect(GroupColor(rawValue: "#12a5a8") == .custom(0x12A5A8), "lowercase reads too")
+        #expect(GroupColor.dias.allSatisfy { GroupColor(rawValue: $0.rawValue) == $0 && !$0.isCustom })
+        for bad in ["12A5A8", "#12A5A", "#12A5A80", "#12A5AZ", "#+2A5A8", "#-2A5A8", "teal", ""] {
+            #expect(GroupColor(rawValue: bad) == nil, "\(bad)")
+        }
+        #expect(GroupColor(p3: RGB(18 / 255, 165 / 255, 168 / 255)) == .custom(0x12A5A8))
+        #expect(GroupColor(p3: RGB(1.2, -0.1, 0.5)) == .custom(0xFF0080), "outside 0...1 is kept to the edge")
+        let json = try? JSONEncoder().encode([GroupColor.custom(0x12A5A8), .blue])
+        #expect(json.flatMap { String(data: $0, encoding: .utf8) } == ##"["#12A5A8","blue"]"##)
+    }
+
+    /// A custom color is its own swatch in both menus. Its box is the color at full brightness, the same hue and
+    /// saturation, at the median share of Dia's 7 colored boxes, dark and light. Its name on a light space is 88 % of
+    /// the color; on a dark space the color 11.6 % of the way to white in linear light, so lighter there than on a light
+    /// space.
+    @Test func aCustomColorTakesTonesDerivedAsDiasFollowTheirSwatches() {
+        let teal = GroupColor.custom(0x12A5A8), c = RGB(18 / 255, 165 / 255, 168 / 255)
+        #expect(teal.swatch(dark: true) == c && teal.swatch(dark: false) == c)
+        func median(_ dark: Bool) -> Double {
+            let a = GroupColor.dias.filter { $0 != .neutral }.map { $0.tones(dark: dark).boxAlpha }.sorted()
+            return a[a.count / 2]
+        }
+        #expect(median(true) == 0.1522 && median(false) == 0.1293)
+        for dark in [true, false] {
+            let t = teal.tones(dark: dark)
+            #expect(t.boxAlpha == median(dark), "dark \(dark)")
+            #expect(abs(t.box.b - 1) < 1e-9 && abs(t.box.r - 18.0 / 168) < 1e-9 && abs(t.box.g - 165.0 / 168) < 1e-9, "dark \(dark)")
+            let hsb = (SpaceTheme.hsb(c.r, c.g, c.b), SpaceTheme.hsb(t.box.r, t.box.g, t.box.b))
+            #expect(abs(hsb.0.h - hsb.1.h) < 1e-9 && abs(hsb.0.s - hsb.1.s) < 1e-9 && hsb.1.v == 1, "dark \(dark)")
+        }
+        #expect(teal.tones(dark: false).title.map(bytes) == [16, 145, 148])
+        #expect(teal.tones(dark: true).title.map(bytes) == [98, 179, 181])
+        #expect(GroupColor.custom(0x000000).tones(dark: true).box == .white, "black has no hue: its box is white")
+        if let dark = teal.tones(dark: true).title, let light = teal.tones(dark: false).title {
+            #expect(luminance(dark) > luminance(c) && luminance(c) > luminance(light))
+        }
+    }
+
+    /// The rules a custom color's names follow come from Dia's own: through them, Dia's 7 light swatches land within
+    /// 1 unit of 255 of their names but for green's red, and its 7 dark swatches within 7 but for amber's and orange's
+    /// blue, all within 18. Measured on a running Dia 1.59, Display P3.
+    @Test func theNameRulesFitDiasSevenNames() {
+        var over = [String]()
+        for color in GroupColor.dias where color != .neutral {
+            for dark in [true, false] {
+                let derived = GroupColor(p3: color.swatch(dark: dark)).tones(dark: dark).title
+                let measured = color.tones(dark: dark).title
+                guard let derived, let measured else { Issue.record("\(color) has no name"); continue }
+                for (channel, (a, b)) in zip(["r", "g", "b"], zip(bytes(derived), bytes(measured))) {
+                    #expect(abs(a - b) <= 18, "\(color) dark \(dark) \(channel)")
+                    if abs(a - b) > (dark ? 7 : 1) { over.append("\(color)\(dark ? "D" : "L").\(channel)") }
+                }
+            }
+        }
+        #expect(over.sorted() == ["amberD.b", "greenL.r", "orangeD.b"])
+    }
+
+    /// The ring's picker keeps the last 3 custom colors picked, newest first, each once: one picked again moves to the
+    /// front. Dia's 8 never join them, as the menu row always holds those.
+    @Test func theRecentCustomColorsAreTheLastThreeNewestFirst() {
+        let a = GroupColor.custom(0x12A5A8), b = GroupColor.custom(0xA0B020), c = GroupColor.custom(0xB040C0), d = GroupColor.custom(0x2050E0)
+        var recents: [GroupColor] = []
+        for color in [a, b, c] { recents = GroupColor.recents(recents, adding: color) }
+        #expect(recents == [c, b, a])
+        recents = GroupColor.recents(recents, adding: a)
+        #expect(recents == [a, c, b], "picked again: to the front, once")
+        recents = GroupColor.recents(recents, adding: d)
+        #expect(recents == [d, a, c], "at most 3: the oldest goes")
+        for dia in GroupColor.dias { #expect(GroupColor.recents(recents, adding: dia) == recents, "\(dia) never joins") }
+        #expect(GroupColor.recentLimit == 3)
     }
 }

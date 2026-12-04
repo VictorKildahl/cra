@@ -1000,7 +1000,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 return [d.redComponent - c.redComponent, d.greenComponent - c.greenComponent, d.blueComponent - c.blueComponent,
                         d.alphaComponent - c.alphaComponent].allSatisfy { abs($0) < 0.5 / 255 }
             }
-            return GroupColor.allCases.first { same(tone($0)) }?.rawValue ?? "other"
+            return GroupColor.dias.first { same(tone($0)) }?.rawValue ?? "other"
         }
         let headers = list.rows.compactMap { r -> String? in
             let view = list.views[r.key]
