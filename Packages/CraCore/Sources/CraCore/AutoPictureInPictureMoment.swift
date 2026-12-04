@@ -12,4 +12,15 @@ public enum AutoPictureInPictureMoment {
         guard let from, let to else { return true }
         return from == to || alsoOnSpaceSwitch
     }
+
+    /// Chrome opens a call's automatic Picture in Picture window (Google Meet's, #198) only while no Picture in Picture
+    /// window is up. A call left as a tab whose video is in that window comes back on screen (the video goes home as
+    /// its tab is shown) waits until the video's window has closed, then is asked. Asked at once, Chrome refused it, the
+    /// video went home, and there was no window at all: Meet in Work, switching back to Personal, where a video had gone
+    /// into Picture in Picture when Personal was left (#1044).
+    /// `isCall`: the tab left uses the camera or microphone, in a Chromium page. `videoComesHome`: a tab coming on
+    /// screen is in Picture in Picture.
+    public static func callWaitsForWindow(isCall: Bool, videoComesHome: Bool) -> Bool {
+        isCall && videoComesHome
+    }
 }

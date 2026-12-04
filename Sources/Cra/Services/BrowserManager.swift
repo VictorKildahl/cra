@@ -520,6 +520,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let previousFocus = visibleTabID
         let currentSpace = store.focusedSpaceID(window: windowID)
         let newSet = Set(tabIDs)
+        // A video coming home from Picture in Picture still has the window: a call left now waits for it (#1044).
+        let videoComesHome = tabIDs.contains { !visibleTabIDs.contains($0) && runtimes[$0]?.browser.isInPictureInPicture == true }
         for previous in visibleTabIDs where !newSet.contains(previous) {
             runtimes[previous]?.hiddenAt = clock.now
             // Where the page was scrolled to goes with its history.
@@ -528,7 +530,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 if !handOver(previous, to: copy) { hibernate(previous) }
             } else if autoPictureInPicture {
                 runtimes[previous]?.lastShownSpaceID = currentSpace
-                leaveTab(previous)
+                if let rt = runtimes[previous],
+                   AutoPictureInPictureMoment.callWaitsForWindow(isCall: rt.browser.isCapturingMedia && !(rt.browser is WebKitBrowser),
+                                                                 videoComesHome: videoComesHome) {
+                    waitForPictureInPictureWindow(previous)
+                } else {
+                    leaveTab(previous)
+                }
             }
         }
         let wasVisible = Set(visibleTabIDs)
@@ -542,6 +550,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             rt.lastShownSpaceID = currentSpace
             if !wasVisible.contains(id) {
                 wake(id, rt)
+                callsWaitingForPictureInPicture.remove(id)
                 returnToTab(rt)
                 // A page can change its colours while hidden. One still loading reports them as it
                 // paints; asked now, before its styles arrive, it would answer white.
@@ -1278,6 +1287,25 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
+    /// Calls left while a video coming on screen still had the Picture in Picture window (#1044).
+    private var callsWaitingForPictureInPicture: Set<UUID> = []
+
+    /// Chrome opens a call's window only while no Picture in Picture window is up (AutoPictureInPictureMoment
+    /// .callWaitsForWindow): the call is asked once the video coming home has left its window, or after two seconds
+    /// if Cra never hears it leave.
+    private func waitForPictureInPictureWindow(_ tabID: UUID) {
+        log(tabID, "waits for the Picture in Picture window of the page coming on screen")
+        callsWaitingForPictureInPicture.insert(tabID)
+        clock.after(2) { [weak self] in self?.askWaitingCalls() }
+    }
+
+    /// The calls still out of sight are asked for their Picture in Picture; one shown again in the meantime is not.
+    private func askWaitingCalls() {
+        let waiting = callsWaitingForPictureInPicture
+        callsWaitingForPictureInPicture = []
+        for id in waiting where !visibleTabIDs.contains(id) { leaveTab(id, video: false) }
+    }
+
     /// A split pane that stands in for a pinned tab: the Today copy `createSplit` and
     /// `addToSplit` make of a pinned or favorite tab, which loads the page anew.
     private func isSplitCopy(_ paneID: UUID, of tabID: UUID) -> Bool {
@@ -1505,6 +1533,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         } else {
             rt.autoPictureInPicture = false
             rt.pictureInPictureSpaceID = nil
+            // The window a waiting call needs is free once no page here has it (#1044); Chrome lets go of it just after.
+            if !callsWaitingForPictureInPicture.isEmpty, !runtimes.values.contains(where: { $0.browser.isInPictureInPicture }) {
+                clock.after(0.1) { [weak self] in self?.askWaitingCalls() }
+            }
         }
         delegate?.browserManagerDidUpdate(id)
     }

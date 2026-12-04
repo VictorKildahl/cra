@@ -41,4 +41,15 @@ struct AutoPictureInPictureMomentTests {
         #expect(AutoPictureInPictureMoment.opensOnLeaving(from: youtube, to: other,
                                                            alsoOnSpaceSwitch: on.autoPictureInPictureOnSpaceSwitch), "another space, with the switch on")
     }
+
+    /// #1044 (0.1.64): Meet in Work, a switch to Personal opened no window when a video of Personal was in Picture in
+    /// Picture: Chrome opens a call's window only when none is up, and Cra asked before the video had gone home. The
+    /// call waits for that window to close; a video tab left, or a call with nothing coming home, goes at once.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1044"))
+    func aCallWaitsForAVideoComingHomeToCloseItsWindow() {
+        #expect(AutoPictureInPictureMoment.callWaitsForWindow(isCall: true, videoComesHome: true))
+        #expect(!AutoPictureInPictureMoment.callWaitsForWindow(isCall: true, videoComesHome: false), "no window up: asked at once")
+        #expect(!AutoPictureInPictureMoment.callWaitsForWindow(isCall: false, videoComesHome: true),
+                "a video left: its own request, which replaces the window")
+    }
 }

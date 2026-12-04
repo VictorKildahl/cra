@@ -2324,9 +2324,11 @@
 #1043  Packages/CraCore/Tests/CraCoreTests/WindowCoverageRecheckTests.swift::aWindowThatLostKeyIsLookedAtAgain  b78b83ec16dc
 #1043  Packages/CraCore/Tests/CraCoreTests/WindowCoverageRecheckTests.swift::theWindowsInFrontDecideNotMacOSsOcclusion  adc390b5babc
 #1043  Tests/Scenarios/pip-window-covered-late.scenario  1c33a525e972
+#1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aCallWaitsForAVideoComingHomeToCloseItsWindow  adfed536f95f
 #1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aSpaceSwitchOpensItWhenAskedTo  fbed28697699
 #1044  Tests/Scenarios/meet-auto-pip-empty-space.scenario  f62c5181c6d4
 #1044  Tests/Scenarios/meet-auto-pip-space-switch.scenario  91f8f02d688a
+#1044  Tests/Scenarios/meet-auto-pip-video-comes-home.scenario  ddd4e0394cf0
 #1044  Tests/Scenarios/pip-space-switch-setting.scenario  f0fc7b5c34fe
 #1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::aFontCellShowsADiscPickedOrUnderThePointer  701041e594ae
 #1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::buttonsDarkenUnderThePointerAsArcs  a88054496de8

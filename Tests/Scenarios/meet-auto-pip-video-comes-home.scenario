@@ -1,0 +1,43 @@
+# promise: #1044
+# Settings ▸ Advanced ▸ "Also when you switch to another space" (#1044) with a call in Work, on its own profile, and a
+# video playing aloud in Home, on the Default profile. Leaving Home put the video in Picture in Picture; switching back
+# brings it home and should put the call in its window. In 0.1.64 the call got none: Chrome opens a call's automatic
+# Picture in Picture only while no window is up, and Cra asked while the video still had it (Brady Sewall: Meet in
+# Work opened its window on a switch to Profiles 3 and 4, not to Personal on Default). The call now waits for the
+# video's window to close (AutoPictureInPictureMoment.callWaitsForWindow).
+budget rss=900 stalls50=40
+arg --use-fake-device-for-media-stream
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoPictureInPictureOnSpaceSwitch": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "🏠", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "💼", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z", "profileID": "B0000000-0000-0000-0000-000000000001"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}], "profiles": [{"id": "B0000000-0000-0000-0000-000000000001", "name": "Hobbies"}]}
+# A video playing aloud in Home, on the Default profile: leaving Home puts it in Picture in Picture.
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(v.muted=false,v.volume=1,'unmuted'))(document.getElementById('v'))","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+# The unmute's own activation runs out after five seconds.
+wait 6
+# The call, in the other space on its profile. Chrome offers it to https and file pages only.
+cra://action/nextSpace
+wait 4
+expect-log enters Picture in Picture
+cra://open?url=file://${FIXTURES}/Pages/sounds.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__asked=false;navigator.mediaSession.setActionHandler('enterpictureinpicture',async()=>{window.__asked=true;const w=await documentPictureInPicture.requestWindow({width:320,height:240});window.__opened=Date.now();w.addEventListener('pagehide',()=>{window.__closed=Date.now()});});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')window.__back=Date.now()});navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{window.__mic=s});'armed'","returnByValue":true,"userGesture":true}
+wait 2
+cra://debug?permissionCard=1
+expect-log permission card: \S+ wants to use your microphone
+cra://debug?permissionCard=Allow
+expect-log permission card: .*; pressed Allow
+expect-log tab \S+ uses the camera or microphone
+wait 2
+# Home, on the Default profile: the call goes into its Picture in Picture window, because the setting is on.
+cra://action/previousSpace
+wait 3
+expect-log asks the page for Picture in Picture
+cra://action/nextSpace
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"['call window',window.__opened?'opened':'never opened',window.__opened?(window.__closed===undefined||window.__closed>=window.__back-100?'stayed until back':'closed after '+(window.__closed-window.__opened)+' ms'):''].join(' ')","returnByValue":true}
+expect-log "value":"call window opened stayed until back"
