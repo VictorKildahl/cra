@@ -103,6 +103,8 @@ final class DocumentPictureInPictureSpring {
     }
 
     /// `cra://debug?docPip=<label>`: the Document PiP windows and whether each is wholly on screen.
+    /// `seen` is macOS's own word on whether any of the window shows, `space` whether it is on the desktop in use: a
+    /// window up but out of sight (behind another, on another desktop) reads onScreen=1 seen=0 (#1044).
     func readout() -> String {
         let shown = Self.windows()
         let displays = NSScreen.screens.map(PictureInPictureChrome.display)
@@ -111,6 +113,7 @@ final class DocumentPictureInPictureSpring {
         return "windows=\(shown.count)" + shown.map { w in
             let s = (w.screen ?? NSScreen.main)?.frame.origin ?? .zero
             return " frame=\(Int(w.frame.minX - s.x)),\(Int(w.frame.minY - s.y)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: displays) == nil ? 1 : 0) at=\(Int(w.frame.minX)),\(Int(w.frame.minY)) on \(w.screen?.localizedName ?? "no screen")"
+                + " seen=\(w.occlusionState.contains(.visible) ? 1 : 0) space=\(w.isOnActiveSpace ? 1 : 0)"
         }.joined()
     }
 

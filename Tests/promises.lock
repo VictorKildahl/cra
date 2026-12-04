@@ -2330,6 +2330,7 @@
 #1043  Tests/Scenarios/pip-window-covered-late.scenario  1c33a525e972
 #1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aCallWaitsForAVideoComingHomeToCloseItsWindow  adfed536f95f
 #1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aSpaceSwitchOpensItWhenAskedTo  fbed28697699
+#1044  Tests/Scenarios/meet-auto-pip-after-tab-switch.scenario  f73005a7c7ae
 #1044  Tests/Scenarios/meet-auto-pip-empty-space.scenario  f62c5181c6d4
 #1044  Tests/Scenarios/meet-auto-pip-space-switch.scenario  91f8f02d688a
 #1044  Tests/Scenarios/meet-auto-pip-video-comes-home.scenario  ddd4e0394cf0

@@ -1273,6 +1273,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                     // Chrome's own setting for the site: allow, so its overlay doesn't ask again over the window (#943).
                     self.log(tabID, "asks the page for Picture in Picture (Chrome's setting: \(answer["chromeSetting"] as? String ?? "-"))")
                     rt.sessionPictureInPictureAt = asked
+                    // What became of the call's window, for Export Diagnostics: Chrome doesn't say, and a window that
+                    // never opened, closed again or opened out of sight all read the same to the user (#1044).
+                    self.clock.after(1) { [weak self, weak rt] in
+                        guard let self, let rt, self.runtimes[tabID] === rt, rt.sessionPictureInPictureAt == asked else { return }
+                        self.log(tabID, "its Picture in Picture a second on: \(DocumentPictureInPictureSpring.shared.readout())")
+                    }
                     // Back on the tab before Chromium answered.
                     if !rt.pendingAutoPictureInPicture { self.returnToTab(rt) }
                     rt.pendingAutoPictureInPicture = false
@@ -1422,6 +1428,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         if let asked = rt.sessionPictureInPictureAt {
             rt.sessionPictureInPictureAt = nil
+            log(rt.tabID, "comes back from its Picture in Picture: \(DocumentPictureInPictureSpring.shared.readout())")
             closeAutomaticPictureInPicture(rt, again: clock.now.timeIntervalSince(asked) < 2)
         }
     }

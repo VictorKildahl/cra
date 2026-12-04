@@ -295,6 +295,11 @@ final class PictureInPictureChrome {
     func videoEntered() {}
     func videoLeft() {}
 }
+/// Document Picture in Picture windows on screen (Sources/Cra/UI/PictureInPicture): here none, for the call's log lines.
+final class DocumentPictureInPictureSpring {
+    static let shared = DocumentPictureInPictureSpring()
+    func readout() -> String { "windows=0" }
+}
 /// The WebKit page (Sources/Cra/Services/WebKit/WebKitBrowser.swift): here only its type, which
 /// is what PageEngines and BrowserManager decide on.
 final class WebKitBrowser: CraBrowser {
