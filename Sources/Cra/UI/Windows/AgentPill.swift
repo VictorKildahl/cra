@@ -9,12 +9,16 @@ import QuartzCore
 /// works (and while the pointer is on it) and goes `lingers` after the last step (Settings ▸
 /// Advanced ▸ Agents, discussion #862).
 ///
-/// While the agent acts in a tab the user isn't looking at, the pill is only the agent's face,
-/// still, where the pill would be (MCPAgentPresence.pillLook, discussion #579): no words, no
-/// blinking. A click on the face opens the whole pill; ⌘. takes over either way. A switch to
-/// another tab, or to the agent's, changes the look at once (follow). The whole pill
-/// shows a × on hover, as macOS's notifications do: the pill goes until the agent's session ends,
-/// and the agent keeps working.
+/// Two ways to show it, Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" (MCPSettings.pillPerPage):
+/// - Off (discussion #579): one pill per window. While the agent acts in a tab the user isn't looking at, the pill is
+///   only the agent's face, still, where the pill would be (MCPAgentPresence.pillLook): no words, no blinking. A click
+///   on the face opens the whole pill; ⌘. takes over either way. A switch to another tab, or to the agent's, changes
+///   the look at once (follow).
+/// - On (Discussion #1123): one pill per tab an agent works in, over that tab's page, or its pane in a split, and only
+///   while the tab is on screen (MCPAgentPresence.drawnPills): out of sight it goes `away` with its words and its time,
+///   and comes `back` with them while they last. A page the agent doesn't work in shows nothing.
+/// The whole pill shows a × on hover, as macOS's notifications do: the pill goes until the agent's session ends, and
+/// the agent keeps working.
 @MainActor
 final class AgentPill {
     static let height: CGFloat = 46
@@ -154,6 +158,12 @@ final class AgentPill {
     }
 
     var isShown: Bool { panel.parent != nil }
+    /// Out of sight with its tab (away): its words and its time kept for when the tab is back.
+    private(set) var parked = false
+    /// On screen over its tab's page, for cra://debug?mcpPills.
+    var isDrawn: Bool { isShown && pill.opacity > 0 }
+    /// Its panel on the screen while it is, for cra://debug?mcpPills.
+    var panelFrame: NSRect? { isShown ? panel.frame : nil }
     /// Up on screen, not going: what the glow on the agent's page comes and goes with (AgentGlow). Once Take Over
     /// is pressed the pill is going, though it stays a moment longer to show the press.
     var isUp: Bool { isShown && pill.opacity > 0 && takeOver != nil }
@@ -175,19 +185,28 @@ final class AgentPill {
         return (fixed + text, text)
     }
 
-    /// Shows `text` over the bottom middle of `page()` (window coordinates; asked again as the
-    /// window resizes), whole while the agent acts in a tab the user is looking at (`tabWatched`),
-    /// else its face alone; it goes `lingers` after the last call. `takeOver` runs on the button or
-    /// ⌘., once; `close` on the ×.
-    func show(_ text: String, tabWatched: Bool, lingers: TimeInterval, page: @escaping () -> NSRect?, in window: NSWindow,
-              takeOver: @escaping () -> Void, close: @escaping () -> Void) {
+    /// Shows `text` over the bottom middle of `page()` (window coordinates; asked again as the window resizes). It goes
+    /// `lingers` after the last call. `takeOver` runs on the button or ⌘., once; `close` on the ×.
+    /// - One pill per window (`drawn` always true): whole while the agent acts in a tab the user is looking at
+    ///   (`tabWatched`), else its face alone.
+    /// - One per tab: whole while its tab is on screen (`drawn`, `tabWatched` true), else away with the words for when
+    ///   the tab is back.
+    func show(_ text: String, drawn: Bool = true, tabWatched: Bool = true, lingers: TimeInterval, page: @escaping () -> NSRect?,
+              in window: NSWindow, takeOver: @escaping () -> Void, close: @escaping () -> Void) {
         self.takeOver = takeOver
         self.close = close
         self.page = page
         self.lingers = lingers
-        guard let frame = page() else { return }
+        guard drawn, let frame = page() else {
+            away()
+            words = .init(text, at: CACurrentMediaTime())
+            view.setAccessibilityLabel(text)
+            parked = true
+            return scheduleHide()
+        }
         let first = !isShown || pill.opacity == 0
         if first { opened = false }
+        parked = false
         place(frame, in: window)
         let scale = window.backingScaleFactor
         let sizes = Self.widths(text: text, available: frame.width)
@@ -244,6 +263,11 @@ final class AgentPill {
     }
 
     private func finishShow(in window: NSWindow) {
+        observeResize(of: window)
+        scheduleHide()
+    }
+
+    private func observeResize(of window: NSWindow) {
         if resize == nil {
             resize = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -252,7 +276,60 @@ final class AgentPill {
                 }
             }
         }
-        scheduleHide()
+    }
+
+    /// Its tab out of sight: off the page at once, the words and the time kept (Discussion #1123: nothing over a page
+    /// the agent doesn't work in). The pill still goes when its time is up.
+    func away() {
+        guard isDrawn else { return }
+        CraLog.note("mcp pill: away with its tab")
+        waiting?.cancel()
+        waiting = nil
+        pointerInside = false
+        closeButton.opacity = 0
+        if let resize { NotificationCenter.default.removeObserver(resize) }
+        resize = nil
+        face.stopBlinking()
+        view.hitRect = .zero
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pill.removeAllAnimations()
+        pill.opacity = 0
+        CATransaction.commit()
+        Self.showing.remove(panel)
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
+        parked = true
+        if hide == nil { scheduleHide() }
+    }
+
+    /// Its tab's page moved (a split, the sidebar, the window): the pill along its bottom again.
+    func follow(in window: NSWindow) {
+        guard isDrawn, let frame = page?() else { return }
+        place(frame, in: window)
+    }
+
+    /// Its tab on screen again while the pill's time lasts: back over the page with its last words.
+    func back(in window: NSWindow) {
+        guard parked, !text.isEmpty, takeOver != nil, let frame = page?() else { return }
+        parked = false
+        place(frame, in: window)
+        let sizes = Self.widths(text: text, available: frame.width)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layout(width: width(sizes), scale: window.backingScaleFactor)
+        label?.removeFromSuperlayer()
+        label = makeLabel(text, width: sizes.text, scale: window.backingScaleFactor)
+        clip.addSublayer(label!)
+        showParts()
+        pill.opacity = 1
+        CATransaction.commit()
+        appear()
+        face.startBlinking()
+        words = .init(text, at: CACurrentMediaTime())
+        observeResize(of: window)
+        updateHitRects()
+        CraLog.note("mcp pill: back with its tab")
     }
 
     /// The panel along the bottom of the page, the capsule in its middle.
@@ -433,23 +510,23 @@ final class AgentPill {
         CraLog.note("mcp pill look: \(look == .full ? "full" : "face")")
     }
 
-    /// A click on the face alone (or cra://debug?mcpPill=open): the whole pill until it goes.
+    /// A click on the face alone (or cra://debug?mcpPill=open): the whole pill until it goes (one pill per window).
     func open() {
-        guard isShown, pill.opacity > 0, look == .face, let window = panel.parent, let frame = page?() else { return }
+        guard isDrawn, look == .face, let window = panel.parent, let frame = page?() else { return }
         CraLog.note("mcp pill: opened from the face")
         opened = true
         look = .full
         morph(text: text, available: frame.width, scale: window.backingScaleFactor)
     }
 
-    /// The window shows other tabs (MainWindowController.refresh): `wanted` at once, rather than at
+    /// The window shows other tabs (MainWindowController.refresh, one pill per window): `wanted` at once, rather than at
     /// the agent's next step, and a pill opened from the face no longer stays open
     /// (MCPAgentPresence.pillLook(shown:before:tabWatched:)). `step`: another agent's tab, or
     /// another tab of the same agent, came to the front, so the pill takes its latest step's words,
     /// and its Take Over and × act on that step's agent (MCPAgentPresence.PillTabs). `byAgent`: the agent's own step
     /// brought that tab to the front, so its words wait for the hold.
     func follow(_ wanted: MCPAgentPresence.PillLook, step: (text: String, takeOver: () -> Void, close: () -> Void)?, byAgent: Bool) {
-        guard isShown, pill.opacity > 0, let window = panel.parent, let frame = page?() else { return }
+        guard isDrawn, let window = panel.parent, let frame = page?() else { return }
         opened = false
         if let step {
             takeOver = step.takeOver
@@ -473,11 +550,11 @@ final class AgentPill {
     }
 
     /// For cra://debug?mcpPillLook: the look on screen, nil while the pill isn't up.
-    var shownLook: MCPAgentPresence.PillLook? { isShown && pill.opacity > 0 ? look : nil }
+    var shownLook: MCPAgentPresence.PillLook? { isDrawn ? look : nil }
 
     /// The × (or cra://debug?mcpPill=close): away until the agent's session ends; it keeps working.
     func pressClose() {
-        guard isShown, pill.opacity > 0, look == .full, let run = close else { return }
+        guard isDrawn, look == .full, let run = close else { return }
         close = nil
         run()
         dismiss()
@@ -520,7 +597,7 @@ final class AgentPill {
     }
 
     func takeOverIfUp() -> Bool {
-        guard isShown, pill.opacity > 0, takeOver != nil else { return false }
+        guard isDrawn, takeOver != nil else { return false }
         pressTakeOver()
         return true
     }
@@ -602,8 +679,11 @@ final class AgentPill {
         resize = nil
         face.stopBlinking()
         words = .init()
-        guard isShown else { return }
+        let wasAway = parked
+        parked = false
+        guard isShown || wasAway else { return }
         onGone?(false)
+        guard isShown else { return }
         view.hitRect = .zero
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in

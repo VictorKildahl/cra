@@ -71,6 +71,21 @@ pill stays (below). On hover the whole pill shows a ×,
 which puts it away until that agent's session ends without stopping the agent; ⌘. still takes
 over while it acts in the window.
 
+Settings ▸ Agents has three more choices from Discussion #1123, each off until you turn it on:
+
+- **Show the pill only on pages the agent works in.** Each tab an agent works in has a pill of its
+  own, with that tab's last step, drawn only while that tab is on screen (in a split, over the
+  agent's pane alone). A page the agent doesn't work in shows nothing, no pill, no face and no Take
+  Over, and ⌘. there stops that page loading. Go back to the agent's tab while its pill lasts and the
+  pill is there again with its own words.
+- **Agent card in the sidebar.** A card at the bottom of the sidebar, in the player's stack, for each
+  tab an agent works in while that tab isn't on screen: the agent's face, what it last did there and a
+  small turning ring (still with Reduce Motion). A click on it opens that page.
+- **Mark in the sidebar.** Besides the face on the row: a ring in Dia's gradient round the tab's icon
+  (Ring around the icon), a tint of it over the row and a gradient rim on a favorite (Tinted row), or a
+  face on the icon of each space an agent works in, its tip naming the agent and its tabs (Face on the
+  space). With Reduce Motion the ring's light and the row's shimmer stay still.
+
 The same face sits at the end of the sidebar row of every tab an agent works in, reading too.
 The pill, the row's face and the cursor stay 10 seconds after the agent's last step, so they don't
 come and go while it thinks; Settings ▸ Agents ▸ Keep an agent on screen for picks 5,

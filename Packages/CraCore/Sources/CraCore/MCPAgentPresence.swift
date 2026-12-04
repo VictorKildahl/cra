@@ -66,11 +66,11 @@ public enum MCPAgentPresence {
         return full
     }
 
-    /// How the pill looks while an agent acts (discussion #579). In the tab the user is looking at,
-    /// the whole pill: what the agent does, each step, and Take Over. In a tab out of sight, only
-    /// the agent's face, still, where the pill would be: an agent that works in the background for
-    /// minutes doesn't move words over the page the user reads. A click on the face opens the
-    /// whole pill until it goes or the user goes to another tab; ⌘. takes over either way.
+    /// How the pill looks while an agent acts, with Settings ▸ Agents ▸ "Show the pill only on pages the agent works in"
+    /// off (discussion #579). In the tab the user is looking at, the whole pill: what the agent does, each step, and
+    /// Take Over. In a tab out of sight, only the agent's face, still, where the pill would be: an agent that works in
+    /// the background for minutes doesn't move words over the page the user reads. A click on the face opens the whole
+    /// pill until it goes or the user goes to another tab; ⌘. takes over either way.
     public enum PillLook: Sendable, Equatable {
         case full, face
     }
@@ -154,6 +154,24 @@ public enum MCPAgentPresence {
             step.tab.map(watched.contains) == true && now.timeIntervalSince(step.at) < linger
         }
     }
+    /// With the setting on (Discussion #1123, in place of #579's face over every other tab): each tab an agent
+    /// works in has a pill of its own, with that tab's last step and Take Over, as wide as its words; it is drawn over
+    /// that tab's page (its pane in a split) only while the tab is on screen, and lingers out of sight with its words
+    /// until its time is up. A page the agent doesn't work in shows nothing: no pill, no face, no Take Over, so nothing
+    /// over a page the user reads (their bank, say) suggests an agent is in it. The tab's sidebar row, or favorite
+    /// tile, keeps the agent's face meanwhile. A step that names no tab has no page, so it shows no pill.
+    ///
+    /// The agent tabs whose pill is drawn, in `pills`' order: those on screen (`watched`), and no other.
+    public static func drawnPills(_ pills: [UUID], watched: (UUID) -> Bool) -> [UUID] {
+        pills.filter(watched)
+    }
+
+    /// The agent tab ⌘. (Stop Loading) takes over: the tab with the keys (`focused`), when its pill is drawn. Anywhere
+    /// else, nil: ⌘. stops that page loading, as it does with no agent, on a page the agent doesn't work in too.
+    public static func takeOverTab(focused: UUID?, drawn: [UUID]) -> UUID? {
+        focused.flatMap { drawn.contains($0) ? $0 : nil }
+    }
+
     /// The longest a watched page takes to scroll smoothly to an agent's target before it jumps
     /// the rest of the way, so a page that never settles can't hold the agent up.
     public static let revealLimit: TimeInterval = 1.2

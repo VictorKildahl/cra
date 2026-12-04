@@ -1,0 +1,50 @@
+# Settings ▸ Agents ▸ Agent card in the sidebar (Discussion #1123, Toni Biočić), off until turned on: a card at the bottom
+# of the sidebar, in the player's stack, for each tab an agent works in while its page isn't on screen, saying what the
+# agent last did there; none while its page is in front (its pill is there); a click on it opens that page. Off, no card.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed mcp.json {"lingerSeconds": 60}
+cra://open?url=${PAGE}?n=pulls
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=bank
+wait 1
+cra://debug?mcpWatched=on
+cra://debug?selectTab=n=bank
+wait 1
+# Off: the agent works in the pull request, and the sidebar shows no card.
+cra://debug?mcpStep=page_click&tab=n=pulls
+expect-log mcp pill: Test agent is clicking on 127\.0\.0\.1
+wait 0.5
+cra://debug?agentCards=off
+expect-log agent cards off: none$
+# On: on the bank's page, the pull request's card, with the agent's words.
+cra://debug?mcpAgentCard=on
+expect-log mcp agent card: on
+wait 0.5
+cra://debug?agentCards=on-the-bank
+expect-log agent cards on-the-bank: 'Test agent is clicking on 127\.0\.0\.1'$
+# On the pull request: its pill is on the page, so no card.
+cra://debug?selectTab=n=pulls
+wait 0.5
+cra://debug?agentCards=on-pulls
+expect-log agent cards on-pulls: none$
+# Back on the bank, a new step changes the card's words.
+cra://debug?selectTab=n=bank
+wait 0.5
+cra://debug?mcpStep=page_type&tab=n=pulls
+wait 0.5
+cra://debug?agentCards=after-a-step
+expect-log agent cards after-a-step: 'Test agent is typing on 127\.0\.0\.1'$
+# A click on the card opens the pull request.
+cra://debug?agentCardClick=1
+expect-log agent card: opens its page
+wait 0.5
+cra://debug?selectedTab=clicked
+expect-log selected tab clicked: \S+n=pulls$
+# Off again: no card, wherever the agent works.
+cra://debug?selectTab=n=bank
+cra://debug?mcpAgentCard=off
+wait 0.5
+cra://debug?agentCards=off-again
+expect-log agent cards off-again: none$
+cra://debug?checkStore=1

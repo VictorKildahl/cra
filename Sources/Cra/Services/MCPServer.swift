@@ -43,6 +43,30 @@ final class MCPServer {
         get { settings.pageGlow }
         set { settings.pageGlow = newValue }
     }
+    /// The pill only over the pages an agent works in, one per page (Settings ▸ Agents, Discussion #1123, off by
+    /// default): off, one pill per window with its face over the other tabs (#579). A switch takes every pill down,
+    /// so the next step shows the chosen one.
+    var pillPerPage: Bool {
+        get { settings.pillPerPage }
+        set {
+            guard newValue != settings.pillPerPage else { return }
+            settings.pillPerPage = newValue
+            for window in app?.mainWindows ?? [] { window.dropAgentPills() }
+            pillShown.removeAll()
+            lastPillText.removeAll()
+        }
+    }
+    /// A card at the bottom of the sidebar for each tab an agent works in that isn't on screen (Settings ▸ Agents,
+    /// Discussion #1123, off by default; NowPlayingTrayView).
+    var agentCard: Bool {
+        get { settings.agentCard }
+        set { settings.agentCard = newValue }
+    }
+    /// What marks the sidebar's agent tabs and spaces (Settings ▸ Agents, Discussion #1123): the face alone by default.
+    var sidebarMark: MCPAgentPresence.SidebarMark {
+        get { settings.sidebarMark }
+        set { settings.sidebarMark = newValue }
+    }
     /// For this run only (launch arguments of isolated test copies): agents allowed without a
     /// prompt (-mcpApprovesAgents YES), never persisted to mcp.json.
     @ObservationIgnored private let approvesAgentsForRun = MCPServer.launchArgument("mcpApprovesAgents")
@@ -245,6 +269,7 @@ final class MCPServer {
                 self?.stoppedSessions.remove(owner)
                 self?.stopWorking(session: owner)
                 self?.closedPills.remove(owner)
+                self?.closedPillTabs = self?.closedPillTabs.filter { $0.value.session != owner } ?? [:]
                 self?.closedPillWindows = self?.closedPillWindows.filter { $0.value.session != owner } ?? [:]
                 self?.agentNames.removeValue(forKey: owner)
                 if self?.lastPillSession == owner { self?.lastPillSession = nil }
@@ -691,16 +716,22 @@ final class MCPServer {
 
     // MARK: The pill
 
-    /// The agent's pill while it acts (AgentPill), at the bottom of the window that holds the tab it
-    /// works in: its face, what it does ("Claude Code is clicking “Sign in”", MCPAgentPresence), and
-    /// Take Over (⌘.), which stops it. Each step changes the words; it stays up while the agent works
-    /// and goes `linger` after its last action. Reading never shows it. In a tab the user isn't
-    /// looking at it is only the agent's face (MCPAgentPresence.pillLook, discussion #579). While a tab
-    /// an agent acts in is in front, steps in tabs out of sight change nothing in it (MCPAgentPresence.PillTabs).
+    /// The agent's pill while it acts (AgentPill): its face, what it does ("Claude Code is clicking “Sign in”",
+    /// MCPAgentPresence), and Take Over (⌘.), which stops it. Each step changes the words; it stays up while the agent
+    /// works and goes `linger` after its last action. Reading never shows it. Settings ▸ Agents ▸ "Show the pill only on
+    /// pages the agent works in" (pillPerPage) picks how:
+    /// - off (#579): one pill at the bottom of the window that holds the tab it works in. In a tab the user isn't looking
+    ///   at it is only the agent's face (MCPAgentPresence.pillLook). While a tab an agent acts in is in front, steps in
+    ///   tabs out of sight change nothing in it (MCPAgentPresence.PillTabs).
+    /// - on (Discussion #1123): one per tab it works in, at the bottom of that tab's page, drawn only while the tab is on
+    ///   screen: a page the agent doesn't work in shows nothing (MCPAgentPresence.drawnPills), and a step that names no
+    ///   tab shows no pill.
     @ObservationIgnored private var pillShown: [UUID: UUID] = [:]
-    /// Sessions whose pill the user put away with its ×: it stays away until the session ends, and
-    /// ⌘. still takes over in the window the agent acts in (each window's session, until when).
+    /// Sessions whose pill the user put away with its ×: it stays away until the session ends, and ⌘. on a tab the agent
+    /// still acts in takes over all the same (each tab's session, until when).
     @ObservationIgnored private var closedPills: Set<UUID> = []
+    @ObservationIgnored private var closedPillTabs: [UUID: (session: UUID, until: Date)] = [:]
+    /// The same for one pill per window (Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" off).
     @ObservationIgnored private var closedPillWindows: [UUID: (session: UUID, until: Date)] = [:]
     @ObservationIgnored private var lastPillText: [UUID: String] = [:]
     /// page_batch says nothing itself: each of its steps does (batch()).
@@ -719,20 +750,33 @@ final class MCPServer {
         let url = id.flatMap { agentTabs[$0]?.browser.currentURL ?? app.runtime(for: $0)?.browser.currentURL ?? app.store.mcpTab($0)?.tab?.url }
         let target = id.flatMap { tab in (arguments["ref"] as? String).flatMap { pages[tab]?.name(of: $0) } }
         let text = MCPAgentPresence.activity(agent: agent, tool: tool, arguments: arguments, target: target, site: url.flatMap(MCPAgentPresence.site))
-        // Another agent acting in a tab in front, or anywhere in the window while no agent's tab is in front, takes the
-        // pill at once, so Take Over stops the one it names (MainWindowController.showAgentPill).
-        if pillShown[window.windowID] != session || lastPillText[window.windowID] != text { CraLog.note("mcp pill: \(text)") }
+        // The tab's card in the sidebar says what the agent last did there (Settings ▸ Agents ▸ Agent card in the sidebar).
+        if let id, working[id] != nil {
+            cards[id] = MCPAgentPresence.AgentCard(tab: id, agent: agent, text: text, at: Date())
+            showCards()
+        }
+        // Another agent acting in the tab (one pill per page) or the window (one per window) takes its pill at once, so
+        // Take Over stops the one it names.
+        let perPage = pillPerPage
+        let key = perPage ? id ?? window.windowID : window.windowID
+        if pillShown[key] != session || lastPillText[key] != text { CraLog.note("mcp pill: \(text)") }
         lastPillSession = session
         if closedPills.contains(session) {
-            closedPillWindows[window.windowID] = (session, Date().addingTimeInterval(linger.seconds))
+            let until = Date().addingTimeInterval(linger.seconds)
+            if perPage { if let id { closedPillTabs[id] = (session, until) } } else { closedPillWindows[window.windowID] = (session, until) }
             return
         }
-        pillShown[window.windowID] = session
-        lastPillText[window.windowID] = text
+        pillShown[key] = session
+        lastPillText[key] = text
         let windowID = window.windowID
-        window.showAgentPill(text, tab: id, session: session, lingers: linger.seconds,
-                             takeOver: { [weak self] in self?.stopFromPill(session: session) },
-                             close: { [weak self] in self?.closePill(session: session, in: windowID) })
+        let close: () -> Void = { [weak self] in self?.closePill(session: session, tab: perPage ? id : nil, window: windowID) }
+        if perPage {
+            window.showAgentPill(text, tab: id, lingers: linger.seconds,
+                                 takeOver: { [weak self] in self?.stopFromPill(session: session) }, close: close)
+        } else {
+            window.showWindowAgentPill(text, tab: id, session: session, lingers: linger.seconds,
+                                       takeOver: { [weak self] in self?.stopFromPill(session: session) }, close: close)
+        }
     }
 
     /// cra://debug?mcpStep=<tool>&tab=<id>[&agent=<name>]: a step of an agent with no connection ("Test agent", or
@@ -745,18 +789,34 @@ final class MCPServer {
         noteActivity(agent: agent, session: session, tool: tool, arguments: tab.map { ["tabId": $0.uuidString] } ?? [:])
     }
 
-    /// The pill's ×: away until this agent's session ends, without stopping it.
-    private func closePill(session: UUID, in windowID: UUID) {
+    /// The pill's ×: away until this agent's session ends, without stopping it. One pill per page names its `tab`; one per
+    /// window, its window.
+    private func closePill(session: UUID, tab: UUID?, window windowID: UUID) {
         CraLog.note("mcp pill: closed until the session ends")
         closedPills.insert(session)
-        closedPillWindows[windowID] = (session, Date().addingTimeInterval(linger.seconds))
-        if pillShown[windowID] == session { pillShown.removeValue(forKey: windowID); lastPillText.removeValue(forKey: windowID) }
+        let until = Date().addingTimeInterval(linger.seconds)
+        guard let tab else {
+            closedPillWindows[windowID] = (session, until)
+            if pillShown[windowID] == session { pillShown.removeValue(forKey: windowID); lastPillText.removeValue(forKey: windowID) }
+            return
+        }
+        closedPillTabs[tab] = (session, until)
+        if pillShown[tab] == session { pillShown.removeValue(forKey: tab); lastPillText.removeValue(forKey: tab) }
     }
 
-    /// ⌘. in a window whose pill the user closed while its agent still acts there: Take Over all the same.
+    /// ⌘. in a window whose pill the user closed while its agent still acts there (one pill per window): Take Over all
+    /// the same.
     func takeOverClosedPill(in windowID: UUID) -> Bool {
         guard let closed = closedPillWindows[windowID], closed.until > Date(), connections[closed.session] != nil else { return false }
         closedPillWindows.removeValue(forKey: windowID)
+        stopFromPill(session: closed.session)
+        return true
+    }
+
+    /// ⌘. on a tab whose pill the user closed while its agent still acts there: Take Over all the same.
+    func takeOverClosedPill(tab: UUID) -> Bool {
+        guard let closed = closedPillTabs[tab], closed.until > Date(), connections[closed.session] != nil else { return false }
+        closedPillTabs.removeValue(forKey: tab)
         stopFromPill(session: closed.session)
         return true
     }
@@ -770,6 +830,21 @@ final class MCPServer {
     private func noteWorking(_ id: UUID, session: UUID) {
         working[id] = (session, Date().addingTimeInterval(linger.seconds))
         showWorking()
+    }
+
+    /// What each tab's card says (Settings ▸ Agents ▸ Agent card in the sidebar), while its face shows.
+    @ObservationIgnored private var cards: [UUID: MCPAgentPresence.AgentCard] = [:]
+
+    /// Every window's sidebar gets the cards of the tabs it has, and the agents' names for the space's face.
+    private func showCards() {
+        cards = cards.filter { working[$0.key] != nil }
+        for window in app?.mainWindows ?? [] {
+            let mine = cards.values.filter { window.browsers.runtime(for: $0.tab) != nil || app?.store.item($0.tab) != nil }
+                .sorted { $0.at < $1.at }
+            if window.sidebarUI.agentCards != mine { window.sidebarUI.agentCards = mine }
+            let names = working.compactMapValues { agentNames[$0.session] }
+            if window.sidebarUI.agentNames != names { window.sidebarUI.agentNames = names }
+        }
     }
 
     /// The faces of `session`'s tabs go (it stopped or disconnected).
@@ -786,6 +861,7 @@ final class MCPServer {
         var changed = false
         for window in app?.mainWindows ?? [] where window.sidebarUI.agentTabIDs != ids { window.sidebarUI.agentTabIDs = ids; changed = true }
         if changed { CraLog.note("mcp faces: \(ids.count) tab\(ids.count == 1 ? "" : "s")") }
+        showCards()
         workingSweep?.cancel()
         guard let next = working.values.map(\.until).min() else { workingSweep = nil; return }
         let work = DispatchWorkItem { [weak self] in self?.showWorking() }

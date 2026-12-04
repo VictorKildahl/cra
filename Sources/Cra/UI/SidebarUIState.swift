@@ -38,6 +38,10 @@ final class SidebarUIState {
     var shareInsteadTabIDs: Set<UUID> = []
     /// Tabs an MCP agent works in (MCPServer, MCPServer.linger after its last call): a face on the row.
     var agentTabIDs: Set<UUID> = []
+    /// The agent tabs' cards (Settings ▸ Agents ▸ Agent card in the sidebar, Discussion #1123), oldest step first, and each
+    /// worked-in tab's agent by name (for the space's face tooltip). Fed by MCPServer.
+    var agentCards: [MCPAgentPresence.AgentCard] = []
+    var agentNames: [UUID: String] = [:]
     /// Recently audible tabs, held for 2 s after sound stops so the speaker stays steady.
     var audibleTabIDs: Set<UUID> = []
     /// Immediate sound state for favorite music notes.

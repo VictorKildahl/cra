@@ -1672,6 +1672,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("recording dot \(label): " + main.recordingDotReadout()); return
             }
             if let label = dict["fadedRows"] { CraLog.note(main.fadedRowsReadout(label)); return }
+            // rowAgentMark=<label>&row=<text in its address>: the ring or tint on an agent tab's row (Mark in the sidebar).
+            if let label = dict["rowAgentMark"], let part = dict["row"] { CraLog.note(main.rowAgentMarkReadout(label, row: part)); return }
             if let label = dict["rowControls"], let part = dict["row"] {
                 main.rowControlsReadout(label, row: part, hover: dict["hover"] == "1") { CraLog.note($0) }
                 return
@@ -2349,12 +2351,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let history = dict["mcpHistory"] { MCPServer.shared.allowsHistory = history == "on"; return }
             // mcpPageGlow=on|off: Settings ▸ Agents ▸ Glow on the page an agent controls.
             if let glow = dict["mcpPageGlow"] { MCPServer.shared.pageGlow = glow == "on"; return }
+            // agentCards=<label>: the agent cards at the bottom of the sidebar, front first, "agent cards <label>: 'words', …" or
+            // "none" (Settings ▸ Agents ▸ Agent card in the sidebar).
+            if let label = dict["agentCards"] {
+                let cards = (main.shell.sidebarHost as? SidebarView)?.debugAgentCards ?? []
+                CraLog.note("agent cards \(label): \(cards.isEmpty ? "none" : cards.joined(separator: ", "))")
+                return
+            }
+            // agentCardClick=1: a click on the front agent card (it opens its page).
+            if dict["agentCardClick"] != nil { (main.shell.sidebarHost as? SidebarView)?.debugClickAgentCard(); return }
+            // mcpPillPerPage=on|off, mcpAgentCard=on|off, mcpSidebarMark=none|ring|tint|spaceFace: Settings ▸ Agents' marks of
+            // Discussion #1123 ("Show the pill only on pages the agent works in", "Agent card in the sidebar", "Mark in the
+            // sidebar").
+            if let v = dict["mcpPillPerPage"] { MCPServer.shared.pillPerPage = v == "on"; CraLog.note("mcp pill per page: \(v)"); return }
+            if let v = dict["mcpAgentCard"] { MCPServer.shared.agentCard = v == "on"; CraLog.note("mcp agent card: \(v)"); return }
+            if let v = dict["mcpSidebarMark"] {
+                MCPServer.shared.sidebarMark = MCPAgentPresence.SidebarMark(saved: v)
+                CraLog.note("mcp sidebar mark: \(MCPServer.shared.sidebarMark.rawValue)")
+                return
+            }
             // mcpGlow=<label>: the front window's glow, "mcp glow <label>: shown fits=1" over the agent's page, "fading"
             // while a fade-out is still on screen, or "none".
             if let label = dict["mcpGlow"] { CraLog.note("mcp glow \(label): \(main.agentGlowState)"); return }
             // mcpStop=1: the latest pill's Stop (that agent disconnects, MCP stays on).
             if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return }
-            // mcpPill=open|close|takeover: a click on the pill's face (opens the whole pill), on its ×, or ⌘.
+            // mcpPill=close|takeover: a click on the × of the pill over the focused tab, or ⌘. there.
             if let part = dict["mcpPill"] { main.pressAgentPill(part); return }
             // mcpStep=<tool>&tab=<id, or text in its address>[&agent=<name>]: a step of a test agent in that tab, noted as
             // an MCP call is (the pill, the face on its row), with no agent connected; each agent name is its own session.
@@ -2367,8 +2388,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 MCPServer.shared.debugStep(tool: tool, tab: t, agent: agent); return
             }
-            // mcpPillLook=<label>: the window's pill as it is on screen, "mcp pill look <label>: full", "face" or "none".
+            // mcpPillLook=<label>: the pill over the tab with the keys, "mcp pill look <label>: full" or "none".
             if let label = dict["mcpPillLook"] { CraLog.note("mcp pill look \(label): \(main.agentPillLook)"); return }
+            // mcpPills=<label>: each agent tab's pill, "mcp pills <label>: n=agent shown fits=1, n=other away", or "none".
+            if let label = dict["mcpPills"] { CraLog.note("mcp pills \(label): \(main.agentPillsReadout)"); return }
             // mcpWatched=on|off|never: on, a shown tab counts as watched even while its window is covered; never, no tab
             // counts as watched even while its window is on screen (Tests/mcp_agent.py brings the copy forward); off, as macOS says.
             if let watched = dict["mcpWatched"] {

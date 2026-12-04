@@ -1,0 +1,233 @@
+import AppKit
+import QuartzCore
+
+/// Discussion #1123's marks in the sidebar (Toni Biočić), each behind its setting in Settings ▸ Agents, off by default:
+/// the agent's card in the player's stack (AgentCardView), a ring in Dia's gradient round a tab's icon
+/// (AgentRingLayer) and a tint of it over the row (AgentTintLayer). The colours are the page glow's
+/// (MCPAgentPresence.PageGlow.colours); with Reduce Motion nothing in them moves (SidebarMark.moves).
+@MainActor
+enum AgentMarkColors {
+    static var dia: [CGColor] {
+        MCPAgentPresence.PageGlow.colours.map { NSColor(srgbRed: $0.red, green: $0.green, blue: $0.blue, alpha: 1).cgColor }
+    }
+    static var moves: Bool { MCPAgentPresence.SidebarMark.moves(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }
+}
+
+/// A thin ring in Dia's gradient round a site icon, a light running round it while the agent works (Mark in the sidebar ▸
+/// Ring around the icon). The gradient turns inside the ring's mask; with Reduce Motion it stays still.
+@MainActor
+final class AgentRingLayer: CALayer {
+    private let gradient = CAGradientLayer()
+    private let ring = CAShapeLayer()
+    static let width: CGFloat = 1.6
+    static let gap: CGFloat = 2
+
+    override init() {
+        super.init()
+        gradient.type = .conic
+        gradient.startPoint = CGPoint(x: 0.5, y: 0.5)
+        gradient.endPoint = CGPoint(x: 0.5, y: 0)
+        let c = AgentMarkColors.dia
+        gradient.colors = c + [c[0]]
+        addSublayer(gradient)
+        ring.fillColor = nil
+        ring.strokeColor = NSColor.black.cgColor
+        ring.lineWidth = Self.width
+        mask = ring
+    }
+
+    override init(layer: Any) { super.init(layer: layer) }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Round `icon` (in the superlayer's coordinates), `radius` its corners.
+    func place(around icon: CGRect, radius: CGFloat) {
+        let outer = icon.insetBy(dx: -(Self.gap + Self.width), dy: -(Self.gap + Self.width))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        frame = outer
+        let side = max(outer.width, outer.height) * 1.5
+        gradient.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        gradient.position = CGPoint(x: outer.width / 2, y: outer.height / 2)
+        let inset = Self.width / 2
+        ring.frame = bounds
+        ring.path = CGPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), cornerWidth: radius + Self.gap,
+                           cornerHeight: radius + Self.gap, transform: nil)
+        CATransaction.commit()
+        run()
+    }
+
+    /// The light runs round, or stays still with Reduce Motion.
+    func run() {
+        guard AgentMarkColors.moves else { return gradient.removeAnimation(forKey: "turn") }
+        guard gradient.animation(forKey: "turn") == nil else { return }
+        let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+        turn.fromValue = 0
+        turn.toValue = -2 * Double.pi
+        turn.duration = 2.4
+        turn.repeatCount = .infinity
+        gradient.add(turn, forKey: "turn")
+    }
+}
+
+/// A light tint of Dia's gradient over a row, Dia's shimmer crossing it while the agent works (Mark in the sidebar ▸
+/// Tinted row). With Reduce Motion the shimmer stays away and the tint stays.
+@MainActor
+final class AgentTintLayer: CALayer {
+    private let tint = CAGradientLayer()
+    private let shimmer = CAGradientLayer()
+    static let tintAlpha: Float = 0.32
+
+    override init() {
+        super.init()
+        masksToBounds = true
+        tint.colors = AgentMarkColors.dia
+        tint.startPoint = CGPoint(x: 0, y: 0.5)
+        tint.endPoint = CGPoint(x: 1, y: 0.5)
+        tint.opacity = Self.tintAlpha
+        addSublayer(tint)
+        let white = NSColor.white
+        shimmer.colors = [white.withAlphaComponent(0).cgColor, white.withAlphaComponent(0.22).cgColor, white.withAlphaComponent(0).cgColor]
+        shimmer.startPoint = CGPoint(x: 0, y: 0.5)
+        shimmer.endPoint = CGPoint(x: 1, y: 0.5)
+        addSublayer(shimmer)
+    }
+
+    override init(layer: Any) { super.init(layer: layer) }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Over `rect` (the row's fill), `radius` its corners.
+    func place(over rect: CGRect, radius: CGFloat) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        frame = rect
+        cornerRadius = radius
+        cornerCurve = .continuous
+        tint.frame = bounds
+        shimmer.frame = CGRect(x: -bounds.width * 0.4, y: 0, width: bounds.width * 0.4, height: bounds.height)
+        CATransaction.commit()
+        run()
+    }
+
+    func run() {
+        guard AgentMarkColors.moves else {
+            shimmer.removeAnimation(forKey: "cross")
+            shimmer.isHidden = true
+            return
+        }
+        shimmer.isHidden = false
+        guard shimmer.animation(forKey: "cross") == nil, bounds.width > 0 else { return }
+        let cross = CABasicAnimation(keyPath: "position.x")
+        cross.fromValue = -bounds.width * 0.2
+        cross.toValue = bounds.width * 1.2
+        cross.duration = 2.2
+        cross.repeatCount = .infinity
+        cross.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        shimmer.add(cross, forKey: "cross")
+    }
+}
+
+/// The agent's card in the sidebar's player stack (Settings ▸ Agents ▸ Agent card in the sidebar, Discussion #1123): the
+/// agent's face, what its pill says it does in that tab, and a small ring in Dia's gradient that turns while it works.
+/// It shows while the agent's page isn't on screen (NowPlaying.onScreen: its pill is there then), and a click on it opens
+/// that page. Dark, as the agent's pill is, whatever the space's colours.
+@MainActor
+final class AgentCardView: NSView, NowPlayingCard {
+    let tab: UUID
+    private let content = NSView()
+    private let face = AgentFaceLayer()
+    private let label = NSTextField(wrappingLabelWithString: "")
+    private let spinner = AgentRingLayer()
+    private let open: () -> Void
+    private(set) var text = ""
+    var colors: NowPlayingColors
+    var drawerOpen = false
+    var contentHidden: Bool {
+        get { content.isHidden }
+        set { if content.isHidden != newValue { content.isHidden = newValue } }
+    }
+    var ghostVisible = false
+    private var opened = false
+    static let fill = AgentPill.background
+    static let faceSide: CGFloat = 18
+    static let ringSide: CGFloat = 12
+
+    init(tab: UUID, colors: NowPlayingColors, open: @escaping () -> Void) {
+        self.tab = tab
+        self.colors = colors
+        self.open = open
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = Self.fill.cgColor
+        layer?.cornerRadius = NowPlayingMetrics.corner
+        layer?.cornerCurve = .continuous
+        addSubview(content)
+        content.wantsLayer = true
+        content.layer?.addSublayer(face)
+        content.layer?.addSublayer(spinner)
+        label.font = .systemFont(ofSize: 12.5, weight: .medium)
+        label.textColor = NSColor.white.withAlphaComponent(0.9)
+        label.maximumNumberOfLines = 1
+        label.lineBreakMode = .byTruncatingTail
+        label.cell?.truncatesLastVisibleLine = true
+        content.addSubview(label)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        toolTip = nil
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func apply(_ m: NowPlayingCardModel) {}
+
+    /// The card's words: what the agent last did in its tab.
+    func apply(card: MCPAgentPresence.AgentCard) {
+        guard card.text != text else { return }
+        text = card.text
+        label.stringValue = card.text
+        setAccessibilityLabel(card.text)
+        setAccessibilityHelp("Opens the page the agent works in")
+        needsLayout = true
+    }
+
+    func setOpened(_ open: Bool, animated: Bool) {
+        opened = open
+        label.maximumNumberOfLines = open ? 2 : 1
+        needsLayout = true
+    }
+
+    var debugReadout: String { "agent h=\(Int(frame.height.rounded())) '\(text)'" }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        content.frame = bounds
+        let scale = window?.backingScaleFactor ?? 2
+        let lead: CGFloat = 12, gap: CGFloat = 9
+        face.configure(side: Self.faceSide, fill: .white, eyes: Self.fill, outline: nil, scale: scale)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        face.frame = CGRect(x: lead, y: (bounds.height - Self.faceSide) / 2, width: Self.faceSide, height: Self.faceSide)
+        CATransaction.commit()
+        let ringBox = CGRect(x: bounds.width - lead - Self.ringSide, y: (bounds.height - Self.ringSide) / 2,
+                             width: Self.ringSide, height: Self.ringSide)
+            .insetBy(dx: AgentRingLayer.gap + AgentRingLayer.width, dy: AgentRingLayer.gap + AgentRingLayer.width)
+        spinner.place(around: ringBox, radius: ringBox.width / 2)
+        let textX = lead + Self.faceSide + gap
+        let textW = max(0, bounds.width - textX - lead - Self.ringSide - gap)
+        let lines: CGFloat = opened ? 2 : 1
+        let h = ceil(label.font!.boundingRectForFont.height * lines) + 2
+        label.preferredMaxLayoutWidth = textW
+        label.frame = CGRect(x: textX, y: (bounds.height - h) / 2, width: textW, height: h)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        open()
+    }
+
+    override func accessibilityPerformPress() -> Bool { open(); return true }
+}

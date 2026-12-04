@@ -1059,6 +1059,7 @@ final class FavoritesGridView: NSView {
             let logoOutline = store.settings.favoriteLogoOutline
             let soundPlaying = ui.soundPlayingTabIDs
             let agents = ui.agentTabIDs
+            let agentMark = MCPServer.shared.sidebarMark
             for item in store.children(of: space.favoritesContainerID) where item.isTab || item.isSplit {
                 let panes = item.isSplit ? store.children(of: item.id).filter(\.isTab) : [item]
                 guard !panes.isEmpty else { continue }
@@ -1093,7 +1094,8 @@ final class FavoritesGridView: NSView {
                                                           tileColor: item.tab?.tileColor, selected: open != nil, openCell: open,
                                                           unread: panes.contains(where: \.isUnread), focus: ui.keyboardFocusID == item.id,
                                                           logoOutline: logoOutline, peek: peek,
-                                                          agent: MCPAgentPresence.tileShowsFace(panes: panes.map(\.id), working: agents))))
+                                                          agent: MCPAgentPresence.tileShowsFace(panes: panes.map(\.id), working: agents),
+                                                          agentMark: agentMark)))
             }
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -1774,6 +1776,9 @@ struct FavoriteTileModel: Equatable {
     /// An MCP agent works in the favorite's tab or one of its panes: the tile wears the face a row would
     /// (MCPAgentPresence.tileShowsFace).
     var agent = false
+    /// Settings ▸ Agents ▸ Mark in the sidebar (Discussion #1123): with an agent at work, a ring round the tile's icons
+    /// (Ring around the icon) or a rim in Dia's gradient (Tinted row).
+    var agentMark: MCPAgentPresence.SidebarMark = .none
 }
 
 /// The Peek's favicon on a favorite's tile (GitHub #381), Arc 1.172.2's AppTrayItemBadgeView as its
@@ -1902,6 +1907,27 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     private let unreadDot = CALayer()
     /// The face of an agent at work in the favorite's tab, made the first time one is.
     private var agentFace: AgentFaceView?
+    /// Mark in the sidebar ▸ Ring around the icon: a ring round each of the tile's icons while an agent works there.
+    private var agentRings: [AgentRingLayer] = []
+
+    private func syncAgentRings(_ on: Bool) {
+        let wanted = on ? favicons.count : 0
+        while agentRings.count > wanted { agentRings.removeLast().removeFromSuperlayer() }
+        while agentRings.count < wanted {
+            let ring = AgentRingLayer()
+            ring.zPosition = 6
+            layer?.addSublayer(ring)
+            agentRings.append(ring)
+        }
+        if on { needsLayout = true }
+    }
+
+    /// Scenarios (cra://debug?favoriteAgentFaces=): the tile's mark besides the face, " mark=ring", " mark=rim" or "".
+    var agentMarkReadout: String {
+        if !agentRings.isEmpty { return " mark=ring" }
+        if model?.agent == true, model?.agentMark == .tint, !rim.isHidden { return " mark=rim" }
+        return ""
+    }
     /// Live Calendar's Show Time to Next Meeting ("12m", "Now") at the tile's top right.
     private let countdown = CATextLayer()
     nonisolated(unsafe) private var calendarObserver: NSObjectProtocol?
@@ -1948,7 +1974,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         let hit = root.hitTest(root.superview?.convert(at, from: nil) ?? at)
         let reached = hit === self ? "tile" : hit === f ? "face" : hit.map { String(describing: type(of: $0)) } ?? "none"
         return String(format: "frame=%.0f,%.0f,%.0fx%.0f inset=%.0f,%.0f clear=%d hit=%@", r.minX, r.minY, r.width, r.height,
-                      bounds.maxX - r.maxX, bounds.maxY - r.maxY, clear ? 1 : 0, reached)
+                      bounds.maxX - r.maxX, bounds.maxY - r.maxY, clear ? 1 : 0, reached) + agentMarkReadout
     }
 
     init(itemID: UUID, spaceID: UUID, grid: FavoritesGridView) {
@@ -2049,7 +2075,15 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             rim.colors = arcRim.colors.map { NSColor(hex: $0).cgColor }
             rim.opacity = Float(arcRim.opacity)
         }
-        rim.isHidden = !m.selected
+        // Mark in the sidebar ▸ Tinted row: an agent at work gives the tile a rim in Dia's gradient (Discussion #1123).
+        let agentRim = m.agent && m.agentMark == .tint
+        if agentRim {
+            let dia = AgentMarkColors.dia
+            rim.colors = dia + [dia[0]]
+            rim.opacity = 0.9
+        }
+        rim.isHidden = !m.selected && !agentRim
+        syncAgentRings(m.agent && m.agentMark == .ring)
         var faviconColors = colors
         faviconColors.isDark = dark
         for (f, c) in zip(favicons, m.cells) { f.show(c.icon, flip: c.icon != nil && c.glyphDark == dark, colors: faviconColors) }
@@ -2121,6 +2155,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         unreadDot.frame = CGRect(x: bounds.width - 5 - 6, y: 5, width: 6, height: 6)
         // Clear of every pane's icon on a split favorite (MCPAgentPresence.tileFaceFrame).
         agentFace?.frame = MCPAgentPresence.tileFaceFrame(tile: bounds.size, icons: favicons.map(\.frame))
+        for (ring, icon) in zip(agentRings, favicons) { ring.place(around: icon.frame, radius: 3) }
         countdown.frame = CGRect(x: 4, y: 3, width: bounds.width - 9, height: 12)
         focusRing?.frame = bounds
         CATransaction.commit()

@@ -185,6 +185,9 @@ final class NowPlayingTrayView: NSView {
     private let favicons: FaviconCache
     private var cards: [UUID: any NowPlayingCard] = [:]
     private var order: [UUID] = []
+    /// The key of each agent tab's card in `cards` (Settings ▸ Agents ▸ Agent card in the sidebar): its own, as the same
+    /// tab can have a playing card too.
+    private var agentKeys: [UUID: UUID] = [:]
     private var expanded = false
     /// Arc's cards or the island (Settings ▸ Tabs ▸ "Player with artwork", Discussion #761).
     private(set) var style: NowPlayingStyle = .arc
@@ -207,6 +210,7 @@ final class NowPlayingTrayView: NSView {
         style = new
         for card in cards.values { card.removeFromSuperview() }
         cards = [:]
+        agentKeys = [:]
         order = []
         expanded = false
         drawerID = nil
@@ -266,8 +270,16 @@ final class NowPlayingTrayView: NSView {
         // replaced may still fire once, and then does nothing.
         observation &+= 1
         let generation = observation
+        var agents: [MCPAgentPresence.AgentCard] = []
         let shown = withObservationTracking { () -> [(NowPlaying.Entry, NowPlayingCardModel)] in
-            ui.nowPlaying.shown.map { e in
+            // Agent cards join the stack (Discussion #1123): a tab an agent works in, while its page isn't on screen.
+            let onScreen = ui.nowPlaying.onScreen
+            let stack = MCPAgentPresence.cardStack(media: [], agents: ui.agentCards, onScreen: onScreen, enabled: MCPServer.shared.agentCard)
+            agents = stack.compactMap { item in
+                guard case .agent(let tab) = item else { return nil }
+                return ui.agentCards.first { $0.tab == tab }
+            }
+            return ui.nowPlaying.shown.map { e in
                 let item = store.item(e.id)
                 let icon = favicons.image(forKey: item?.tab?.iconKey)
                 // What's playing: the page's own title (a video's name), not a favorite's or a
@@ -290,16 +302,27 @@ final class NowPlayingTrayView: NSView {
                 self.observe()
             }
         }
-        apply(shown)
+        apply(shown, agents: agents)
     }
 
-    private func apply(_ shown: [(NowPlaying.Entry, NowPlayingCardModel)]) {
-        let ids = shown.map(\.0.id)
+    private func apply(_ shown: [(NowPlaying.Entry, NowPlayingCardModel)], agents: [MCPAgentPresence.AgentCard] = []) {
+        // Oldest first, the newest in front: the playing tabs, then the agents' by their last step (cardStack).
+        for gone in agentKeys.keys where !agents.contains(where: { $0.tab == gone }) { agentKeys.removeValue(forKey: gone) }
+        let agentIDs = agents.map { card in
+            let key = agentKeys[card.tab] ?? UUID()
+            agentKeys[card.tab] = key
+            return key
+        }
+        let ids = shown.map(\.0.id) + agentIDs
         for (e, m) in shown {
             let fresh = cards[e.id] == nil
             let card = cards[e.id] ?? makeCard(e.id)
             card.apply(m)
             if fresh, style == .island { ui.nowPlaying.perform(e.id, .refreshMedia) }
+        }
+        for (key, a) in zip(agentIDs, agents) {
+            let card = cards[key] as? AgentCardView ?? makeAgentCard(key, tab: a.tab)
+            card.apply(card: a)
         }
         for (id, card) in cards where !ids.contains(id) {
             cards[id] = nil
@@ -317,6 +340,28 @@ final class NowPlayingTrayView: NSView {
         if let d = drawerID, !ids.contains(d) { drawerID = nil }
         place(animated: true)
         if countChanged { onCountChange?() }
+    }
+
+    /// An agent tab's card: a click opens its page in this window.
+    private func makeAgentCard(_ key: UUID, tab: UUID) -> AgentCardView {
+        let card = AgentCardView(tab: tab, colors: colors) { [weak self] in
+            guard let self else { return }
+            CraLog.note("agent card: opens its page")
+            self.store.selectTab(tab, window: self.ui.windowID)
+        }
+        card.frame = restFrame(level: 0)
+        card.alphaValue = 0
+        addSubview(card, positioned: .below, relativeTo: nil)
+        cards[key] = card
+        return card
+    }
+
+    /// cra://debug?agentCards=<label>: the agent cards in the stack, front first, with their words.
+    var debugAgentCards: [String] { order.reversed().compactMap { (cards[$0] as? AgentCardView).map { "'\($0.text)'" } } }
+    /// cra://debug?agentCardClick=1: the front agent card's click.
+    func debugClickAgentCard() {
+        guard let card = order.reversed().lazy.compactMap({ self.cards[$0] as? AgentCardView }).first else { return CraLog.note("agent card: none to click") }
+        _ = card.accessibilityPerformPress()
     }
 
     private func makeCard(_ id: UUID) -> any NowPlayingCard {

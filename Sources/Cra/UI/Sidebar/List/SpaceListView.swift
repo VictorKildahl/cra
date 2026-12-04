@@ -356,6 +356,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         let shared = ui.sharedTabIDs
         let shareInstead = ui.shareInsteadTabIDs
         let agents = ui.agentTabIDs
+        // Settings ▸ Agents ▸ Mark in the sidebar (Discussion #1123): a ring or a tint on an agent tab's row as well.
+        let agentMark = MCPServer.shared.sidebarMark
         let audible = ui.audibleTabIDs
         let awake = ui.awakeTabIDs
         let fadeUnloaded = store.settings.fadeUnloadedPinnedTabs
@@ -501,7 +503,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                     editing: renaming == item.id, selected: selected,
                     highlighted: picks.isEmpty ? selected && !placeholder : picks.contains(item.id),
                     capturing: capturing.contains(item.id), shared: shared.contains(item.id),
-                    canShareInstead: shareInstead.contains(item.id), agent: agents.contains(item.id), audible: audible.contains(item.id), muted: tab.muted, unread: item.isUnread,
+                    canShareInstead: shareInstead.contains(item.id), agent: agents.contains(item.id),
+                    agentMark: agents.contains(item.id) ? agentMark : .none, audible: audible.contains(item.id), muted: tab.muted, unread: item.isUnread,
                     navigatedAway: navigatedAway,
                     focusRing: focusID == item.id, developerMode: developerMode, peeked: row.peeked,
                     homeIcon: homeImg, homeFlipIcon: homeFlip,

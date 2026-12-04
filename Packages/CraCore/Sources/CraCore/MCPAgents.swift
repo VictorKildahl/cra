@@ -176,18 +176,31 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     /// The page an agent controls glows softly from its edges (Settings ▸ Agents, MCPAgentPresence.PageGlow).
     /// Arc never had an agent, so it is off until the user turns it on.
     public var pageGlow = false
+    /// The pill only over the pages an agent works in, one per page, and nothing over any other (Settings ▸ Agents,
+    /// Discussion #1123). Off, as before: one pill per window, its face over the other tabs (#579).
+    public var pillPerPage = false
+    /// A card at the bottom of the sidebar for each tab an agent works in that isn't on screen, in the player's stack
+    /// (Settings ▸ Agents, Discussion #1123).
+    public var agentCard = false
+    /// What marks the sidebar's tabs and spaces an agent works in (Settings ▸ Agents, Discussion #1123): the face alone
+    /// as before, or a ring, a tinted row, or a face on the space as well.
+    public var sidebarMark: MCPAgentPresence.SidebarMark = .none
 
     public init(allowsScripts: Bool = false, allowsHistory: Bool = false, approvesAgents: Bool = false,
-                agents: [MCPAgent] = [], linger: MCPAgentPresence.Linger = .standard, pageGlow: Bool = false) {
+                agents: [MCPAgent] = [], linger: MCPAgentPresence.Linger = .standard, pageGlow: Bool = false,
+                pillPerPage: Bool = false, agentCard: Bool = false, sidebarMark: MCPAgentPresence.SidebarMark = .none) {
         self.allowsScripts = allowsScripts
         self.allowsHistory = allowsHistory
         self.approvesAgents = approvesAgents
         self.agents = agents
         self.linger = linger
         self.pageGlow = pageGlow
+        self.pillPerPage = pillPerPage
+        self.agentCard = agentCard
+        self.sidebarMark = sidebarMark
     }
 
-    private enum CodingKeys: String, CodingKey { case allowsScripts, allowsHistory, approvesAgents, agents, lingerSeconds, pageGlow }
+    private enum CodingKeys: String, CodingKey { case allowsScripts, allowsHistory, approvesAgents, agents, lingerSeconds, pageGlow, pillPerPage, agentCard, sidebarMark }
 
     /// The tools the user's answers leave off.
     public var disabledTools: Set<String> {
@@ -207,6 +220,10 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         linger = MCPAgentPresence.Linger(saved: try? c.decodeIfPresent(Int.self, forKey: .lingerSeconds))
         // A file from before the switch, or a value that isn't true or false: off, as it was.
         pageGlow = (try? c.decodeIfPresent(Bool.self, forKey: .pageGlow)) ?? false
+        // The same for the marks of Discussion #1123: off, the face alone, as before.
+        pillPerPage = (try? c.decodeIfPresent(Bool.self, forKey: .pillPerPage)) ?? false
+        agentCard = (try? c.decodeIfPresent(Bool.self, forKey: .agentCard)) ?? false
+        sidebarMark = MCPAgentPresence.SidebarMark(saved: try? c.decodeIfPresent(String.self, forKey: .sidebarMark))
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -217,6 +234,9 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         try c.encode(agents, forKey: .agents)
         try c.encode(linger.rawValue, forKey: .lingerSeconds)
         try c.encode(pageGlow, forKey: .pageGlow)
+        try c.encode(pillPerPage, forKey: .pillPerPage)
+        try c.encode(agentCard, forKey: .agentCard)
+        try c.encode(sidebarMark.rawValue, forKey: .sidebarMark)
     }
 
     /// Missing or unreadable: nothing allowed, so every agent is asked again.

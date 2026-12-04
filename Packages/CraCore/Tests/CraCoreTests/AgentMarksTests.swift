@@ -1,0 +1,55 @@
+import CraCore
+import Foundation
+import Testing
+
+/// Discussion #1123's agent card and sidebar marks, each behind its own setting (MCPAgentPresence, AgentMarks).
+struct AgentMarksTests {
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// The card stack: the playing tabs as the player lists them, then the agent tabs by their last step (the newest
+    /// is the front card, last). An agent tab on screen has no card, as its pill shows there; with the setting off, none.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1123"))
+    func agentCardsJoinThePlayersStackForTabsOutOfSight() {
+        let song = UUID(), pulls = UUID(), flights = UUID(), docs = UUID()
+        let cards = [MCPAgentPresence.AgentCard(tab: pulls, agent: "Claude Code", text: "Claude Code is clicking “Merge”", at: t0.addingTimeInterval(30)),
+                     MCPAgentPresence.AgentCard(tab: flights, agent: "Claude Code", text: "Claude Code is typing", at: t0.addingTimeInterval(10)),
+                     MCPAgentPresence.AgentCard(tab: docs, agent: "Codex", text: "Codex is scrolling", at: t0.addingTimeInterval(20))]
+        // On the bank's page: every agent tab has a card, newest in front, after the song.
+        #expect(MCPAgentPresence.cardStack(media: [song], agents: cards, onScreen: [], enabled: true)
+            == [.media(song), .agent(flights), .agent(docs), .agent(pulls)])
+        // On the pull request: its pill is on the page, so no card for it.
+        #expect(MCPAgentPresence.cardStack(media: [song], agents: cards, onScreen: [pulls], enabled: true)
+            == [.media(song), .agent(flights), .agent(docs)])
+        // A split with two agent tabs: neither has a card.
+        #expect(MCPAgentPresence.cardStack(media: [], agents: cards, onScreen: [pulls, docs], enabled: true) == [.agent(flights)])
+        // The setting off: the player as it was.
+        #expect(MCPAgentPresence.cardStack(media: [song], agents: cards, onScreen: [], enabled: false) == [.media(song)])
+    }
+
+    /// Face on the space: every space with a tab an agent works in, and a tip that names who and how many.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1123"))
+    func aSpaceWearsTheFaceWhileAnAgentWorksInOneOfItsTabs() {
+        let work = UUID(), home = UUID(), a = UUID(), b = UUID(), loose = UUID()
+        let space: [UUID: UUID] = [a: work, b: work]
+        #expect(MCPAgentPresence.spacesWithAgents([a, b, loose], spaceOf: { space[$0] }) == [work])
+        #expect(!MCPAgentPresence.spacesWithAgents([a], spaceOf: { space[$0] }).contains(home))
+        #expect(MCPAgentPresence.spacesWithAgents([], spaceOf: { space[$0] }).isEmpty)
+        #expect(MCPAgentPresence.spaceFaceTip(agents: ["Codex"], tabs: 1, space: "Work") == "Codex is working in 1 tab in Work")
+        #expect(MCPAgentPresence.spaceFaceTip(agents: ["Codex", "Claude Code", "Codex"], tabs: 3, space: "Work")
+            == "Claude Code and Codex are working in 3 tabs in Work")
+        #expect(MCPAgentPresence.spaceFaceTip(agents: ["C", "A", "B"], tabs: 3, space: "") == "A, B and C are working in 3 tabs")
+        #expect(MCPAgentPresence.spaceFaceTip(agents: [], tabs: 2, space: "Home") == "An agent is working in 2 tabs in Home")
+    }
+
+    /// The marks: the face alone unless chosen; a saved value that isn't one is the face alone; with Reduce Motion the
+    /// ring's light and the row's shimmer stay still.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1123"))
+    func theSidebarMarkIsTheFaceAloneUnlessChosen() {
+        #expect(MCPAgentPresence.SidebarMark(saved: nil) == .none)
+        #expect(MCPAgentPresence.SidebarMark(saved: "glow") == .none)
+        #expect(MCPAgentPresence.SidebarMark(saved: "ring") == .ring)
+        #expect(MCPAgentPresence.SidebarMark.allCases.map(\.title) == ["Face only", "Ring around the icon", "Tinted row", "Face on the space"])
+        #expect(MCPAgentPresence.SidebarMark.moves(reduceMotion: false))
+        #expect(!MCPAgentPresence.SidebarMark.moves(reduceMotion: true))
+    }
+}

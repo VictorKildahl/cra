@@ -116,6 +116,28 @@ struct AgentsPane: View {
                               isOn: Binding(get: { server.pageGlow }, set: { server.pageGlow = $0 }), enabled: on) {
                 AgentsArt.glow
             }
+            // Discussion #1123's marks (Toni Biočić), each its own setting, off until turned on: with them off, as before.
+            SettingsCardDivider()
+            SettingsSwitchRow("Show the pill only on pages the agent works in",
+                              detail: "Each page an agent works in gets its own pill. Other pages show nothing, not even the agent’s face.",
+                              isOn: Binding(get: { server.pillPerPage }, set: { server.pillPerPage = $0 }), enabled: on) {
+                AgentsArt.pillPerPage
+            }
+            SettingsCardDivider()
+            SettingsSwitchRow("Agent card in the sidebar",
+                              detail: "A card at the bottom of the sidebar says what the agent does while its page isn’t in front. Click it to go there.",
+                              isOn: Binding(get: { server.agentCard }, set: { server.agentCard = $0 }), enabled: on) {
+                AgentsArt.agentCard
+            }
+            SettingsCardDivider()
+            SettingsFeatureRow("Mark in the sidebar",
+                               detail: "How the sidebar marks the tabs an agent works in, besides its face.",
+                               picture: { AgentsArt.sidebarMark }) {
+                Picker("Mark in the sidebar", selection: Binding(get: { server.sidebarMark }, set: { server.sidebarMark = $0 })) {
+                    ForEach(MCPAgentPresence.SidebarMark.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().fixedSize().disabled(!on)
+            }
         }
     }
 

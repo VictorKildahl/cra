@@ -988,6 +988,9 @@ struct TabRowModel: Equatable {
     var canShareInstead: Bool = false
     /// An MCP agent works in the tab: its face sits where the close button shows on hover.
     var agent: Bool = false
+    /// What else marks it while the agent works (Settings ▸ Agents ▸ Mark in the sidebar, Discussion #1123): a ring
+    /// round its icon or a tint over the row; `.none` with no agent.
+    var agentMark: MCPAgentPresence.SidebarMark = .none
     var audible: Bool
     var muted: Bool
     var unread: Bool
@@ -1478,6 +1481,32 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         return shown.isEmpty ? "none" : shown.map { "\($0.1)@\(Int($0.0.frame.minX))" }.joined(separator: " ")
     }
     private lazy var agentFace = AgentFaceView()
+    /// Mark in the sidebar ▸ Ring around the icon, or ▸ Tinted row (Discussion #1123), made the first time it shows.
+    private var agentRing: AgentRingLayer?
+    private var agentTint: AgentTintLayer?
+
+    private func syncAgentMark(_ mark: MCPAgentPresence.SidebarMark) {
+        if mark == .ring, agentRing == nil {
+            let ring = AgentRingLayer()
+            layer?.addSublayer(ring)
+            agentRing = ring
+        }
+        if mark == .tint, agentTint == nil {
+            let tint = AgentTintLayer()
+            layer?.insertSublayer(tint, at: 1)
+            agentTint = tint
+        }
+        agentRing?.isHidden = mark != .ring
+        agentTint?.isHidden = mark != .tint
+        if mark == .ring || mark == .tint { needsLayout = true }
+    }
+
+    /// Scenarios (cra://debug?rowAgentMark=<row>): what marks the row besides the face: "ring", "tint" or "none".
+    var agentMarkReadout: String {
+        if let r = agentRing, !r.isHidden { return "ring around=\(favicon.frame.contains(r.frame) ? 0 : 1)" }
+        if let t = agentTint, !t.isHidden { return "tint" }
+        return "none"
+    }
     private lazy var unreadDot: NSView = {
         let dot = NSView(frame: NSRect(x: 0, y: 0, width: 6, height: 6))
         dot.wantsLayer = true
@@ -1524,6 +1553,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             agentFace.show(fill: colors.textPrimary)
             shown.append(agentFace)
         }
+        syncAgentMark(m.agentMark)
         // A tab with a Peek open keeps its badge on hover, as Arc's does: the × comes in after it, not in its place (#944).
         if let peek = m.peekIcon, !m.editing {
             peekBadge.show(peek, flip: false, colors: colors)
@@ -1582,6 +1612,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         }
         var x = CGFloat(lead.iconX)
         favicon.frame = NSRect(x: x, y: (h - CraMetrics.favicon) / 2, width: CraMetrics.favicon, height: CraMetrics.favicon)
+        if let ring = agentRing, !ring.isHidden { ring.place(around: favicon.frame, radius: 3) }
+        if let tint = agentTint, !tint.isHidden { tint.place(over: fillRect, radius: CraMetrics.rowCorner) }
         if m.navigatedAway {
             // Arc: 4 pt, the slash, then the name 5 pt on (2 pt later than without it).
             x += CraMetrics.favicon + 4

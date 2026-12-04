@@ -1,0 +1,87 @@
+import Foundation
+
+/// The marks Discussion #1123 (Toni Biočić) proposed for where an agent works, each behind its own setting in
+/// Settings ▸ Agents, off by default (Victor, 3 Dec 2026: "it should be as settings, so users can toggle this on and
+/// off"). With every one off, Cra is as before: the face at the end of the row and on a favorite's tile.
+extension MCPAgentPresence {
+    /// Settings ▸ Agents ▸ Mark in the sidebar. The face on the row (and a favorite's tile) stays with every choice; the
+    /// others add to it.
+    public enum SidebarMark: String, CaseIterable, Sendable, Codable {
+        /// The face alone, as Cra has it (Toni's A).
+        case none
+        /// A thin ring in Dia's gradient around the site icon on the row and the favorite's tile, with a light running
+        /// around it while the agent works (B).
+        case ring
+        /// The row takes a light tint of Dia's gradient with Dia's shimmer crossing it; a favorite's tile a gradient rim (C).
+        case tint
+        /// As now, plus a small still face on the icon of each space an agent works in, its tooltip naming the agent and
+        /// its tabs (D): an agent in another space stays in sight.
+        case spaceFace
+
+        public var title: String {
+            switch self {
+            case .none: "Face only"
+            case .ring: "Ring around the icon"
+            case .tint: "Tinted row"
+            case .spaceFace: "Face on the space"
+            }
+        }
+
+        /// A saved choice, or the face alone for a file from before the setting or a value that isn't one of them.
+        public init(saved: String?) { self = saved.flatMap(SidebarMark.init(rawValue:)) ?? .none }
+
+        /// The light runs around the ring and the shimmer crosses the row; with Reduce Motion both stay still.
+        public static func moves(reduceMotion: Bool) -> Bool { !reduceMotion }
+    }
+
+    /// One tab an agent works in, for its card in the sidebar (Settings ▸ Agents ▸ Agent card in the sidebar): the
+    /// agent's name, what the pill says it does there, and when it last did.
+    public struct AgentCard: Equatable, Sendable {
+        public let tab: UUID
+        public var agent: String
+        public var text: String
+        public var at: Date
+        public init(tab: UUID, agent: String, text: String, at: Date) {
+            self.tab = tab
+            self.agent = agent
+            self.text = text
+            self.at = at
+        }
+    }
+
+    /// One card in the sidebar's stack: a playing tab's or an agent tab's.
+    public enum CardItem: Equatable, Sendable {
+        case media(UUID)
+        case agent(UUID)
+    }
+
+    /// The sidebar's stack with agent cards, oldest first (the newest is the front card, as the player stacks): the
+    /// playing tabs as the player lists them, then the agent tabs by their last step. A tab on screen (`onScreen`: its
+    /// pane in the window) has no card, as a playing tab on screen has none: the pill shows there. With the setting off,
+    /// no agent card.
+    public static func cardStack(media: [UUID], agents: [AgentCard], onScreen: Set<UUID>, enabled: Bool) -> [CardItem] {
+        let shown = enabled ? agents.filter { !onScreen.contains($0.tab) }.sorted { $0.at < $1.at } : []
+        return media.map(CardItem.media) + shown.map { .agent($0.tab) }
+    }
+
+    /// The spaces whose icon wears the face (Mark in the sidebar ▸ Face on the space): every space with a tab an agent
+    /// works in, `spaceOf` giving a tab's space (nil for one that's in none, a Little Window's).
+    public static func spacesWithAgents(_ tabs: Set<UUID>, spaceOf: (UUID) -> UUID?) -> Set<UUID> {
+        Set(tabs.compactMap(spaceOf))
+    }
+
+    /// The tooltip on a space's face: "Codex is working in 1 tab in Work", "Claude Code and Codex are working in 3 tabs
+    /// in Work". `agents` are the names of the agents at work there, in any order (each named once, sorted).
+    public static func spaceFaceTip(agents: [String], tabs: Int, space: String) -> String {
+        let names = Array(Set(agents.filter { !$0.isEmpty })).sorted()
+        let who: String
+        switch names.count {
+        case 0: who = "An agent is"
+        case 1: who = "\(names[0]) is"
+        case 2: who = "\(names[0]) and \(names[1]) are"
+        default: who = names.dropLast().joined(separator: ", ") + " and \(names.last!) are"
+        }
+        let place = space.isEmpty ? "" : " in \(space)"
+        return "\(who) working in \(tabs) tab\(tabs == 1 ? "" : "s")\(place)"
+    }
+}

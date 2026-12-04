@@ -1,0 +1,68 @@
+# Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" on (Discussion #1123; off, #579's look,
+# agent-pill-follows-tab): an agent's pill sits over a tab it works in, with that tab's
+# own last step, and only while that tab is on screen; over a split, on the agent's pane alone. A page the agent
+# doesn't work in shows nothing, no pill, no face, no Take Over, and ⌘. there stops that page, not the agent. #579 put
+# the agent's face over such a page, and a click on it showed another tab's step and Take Over over it (the bank in
+# #1123's example). The pill of a tab out of sight keeps its words for when the tab is back.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed mcp.json {"lingerSeconds": 60}
+cra://open?url=${PAGE}?n=pulls
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=flights
+cra://open?url=${PAGE}?n=bank
+wait 1
+# The copy is behind other apps: a shown tab counts as watched, as for a user in front of it.
+cra://debug?mcpWatched=on
+cra://debug?mcpPillPerPage=on
+expect-log mcp pill per page: on
+cra://debug?selectTab=n=pulls
+wait 1
+cra://debug?mcpStep=page_click&tab=n=pulls
+expect-log mcp pill shows: Test agent is clicking on 127\.0\.0\.1
+cra://debug?mcpPillLook=on-pulls
+expect-log mcp pill look on-pulls: full$
+cra://debug?mcpPills=on-pulls
+expect-log mcp pills on-pulls: n=pulls shown fits=1 'Test agent is clicking[^']*'$
+# A step in another tab, out of sight: that tab's pill waits there with its words; nothing changes on this page.
+cra://debug?mcpStep=page_type&tab=n=flights
+cra://debug?mcpPills=two-tabs
+expect-log mcp pills two-tabs: n=pulls shown fits=1 'Test agent is clicking[^']*', n=flights away$
+# The bank, a page the agent doesn't work in: nothing at all.
+cra://debug?selectTab=n=bank
+wait 0.5
+cra://debug?mcpPillLook=on-the-bank
+expect-log mcp pill look on-the-bank: none$
+cra://debug?mcpPills=on-the-bank
+expect-log mcp pills on-the-bank: n=pulls away, n=flights away$
+# ⌘. on the bank stops the bank's page, not the agent.
+cra://debug?mcpPill=takeover
+expect-log mcp pill: ⌘\. found no agent
+reject-log mcp pill: Take Over
+# The second agent tab: its own pill, with its own step.
+cra://debug?selectTab=n=flights
+wait 0.5
+cra://debug?mcpPills=on-flights
+expect-log mcp pills on-flights: n=pulls away, n=flights shown fits=1 'Test agent is typing[^']*'$
+# A split of the agent's tab and a page beside it: the pill over the agent's pane alone; ⌘. in the other pane stops
+# that page.
+cra://debug?selectTab=n=pulls
+wait 0.5
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=notes
+wait 1
+cra://debug?mcpPills=split
+expect-log mcp pills split: n=pulls shown fits=1 'Test agent is clicking[^']*', n=flights away$
+cra://debug?mcpPillLook=split-other-pane
+expect-log mcp pill look split-other-pane: none$
+cra://debug?mcpPill=takeover
+expect-log mcp pill: ⌘\. found no agent$
+# In the agent's pane, ⌘. takes over: that tab's pill goes, the other agent tab's stays.
+cra://debug?selectTab=n=pulls
+wait 0.5
+cra://debug?mcpPill=takeover
+expect-log mcp pill: ⌘\. took over
+wait 0.5
+cra://debug?mcpPills=taken-over
+expect-log mcp pills taken-over: n=flights away$
+cra://debug?checkStore=1

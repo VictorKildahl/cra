@@ -226,6 +226,9 @@ final class SidebarView: NSView {
     var debugPlayerFill: String { player.debugFillHex }
     /// cra://debug's readout of the player's cards, front first (Discussion #761).
     var debugPlayerCards: [String] { player.debugCards }
+    /// cra://debug?agentCards=<label>: the agent cards in the player's stack, front first (Discussion #1123).
+    var debugAgentCards: [String] { player.debugAgentCards }
+    func debugClickAgentCard() { player.debugClickAgentCard() }
     func debugSetPlayerOpen(_ open: Bool) { player.debugSetOpen(open) }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1566,7 +1569,17 @@ final class SpaceDockView: NSView {
         syncQueued = false
         var spaces: [Space] = []
         var pending: SpaceCreationDraft?
+        var agentTabs: Set<UUID> = []
+        var agentNames: [UUID: String] = [:]
+        var spaceFaces = false
         withObservationTracking {
+            // Settings ▸ Agents ▸ Mark in the sidebar ▸ Face on the space (Discussion #1123): a face on each space an agent
+            // works in.
+            spaceFaces = MCPServer.shared.sidebarMark == .spaceFace
+            if spaceFaces {
+                agentTabs = ui.agentTabIDs
+                agentNames = ui.agentNames
+            }
             colors = SidebarColors(store.focusedSpace(window: ui.windowID).theme.palette)
             incognito = store.window(ui.windowID).isIncognito
             let f = store.focusedSpaceID(window: ui.windowID)
@@ -1619,6 +1632,14 @@ final class SpaceDockView: NSView {
             }()
             c.show(icon: s.icon, title: s.title)
         }
+        // The spaces an agent works in wear its face, its tip naming the agents and how many of the space's tabs.
+        let withAgents = MCPAgentPresence.spacesWithAgents(agentTabs, spaceOf: { store.spaceID(ofItem: $0) })
+        for s in spaces {
+            let tabs = agentTabs.filter { store.spaceID(ofItem: $0) == s.id }
+            let tip = withAgents.contains(s.id)
+                ? MCPAgentPresence.spaceFaceTip(agents: tabs.compactMap { agentNames[$0] }, tabs: tabs.count, space: s.title) : nil
+            cells[s.id]?.showAgent(tip)
+        }
         order = ids
         refreshCells()
         needsLayout = true
@@ -1627,7 +1648,7 @@ final class SpaceDockView: NSView {
     /// What each cell draws and how wide, and whether the Library and "+" buttons show, for a scenario.
     var debugLine: String {
         let ws = cellWidths
-        let drawn = order.enumerated().map { i, id in "\(cells[id]?.markLabel ?? "?")@\(String(format: "%g", ws[i]))" }
+        let drawn = order.enumerated().map { i, id in "\(cells[id]?.markLabel ?? "?")\(cells[id]?.agentLabel ?? "")@\(String(format: "%g", ws[i]))" }
         return "\(drawn.joined(separator: " ")) buttons=\(library.isHidden ? 0 : 1)\(plus.isHidden ? 0 : 1)"
     }
 
@@ -1637,7 +1658,7 @@ final class SpaceDockView: NSView {
         hovered = cells.first { $0.value === cell }?.key
         // The readout the space-dots-hover scenario checks: what each cell draws, at what width.
         let ws = cellWidths
-        let drawn = order.enumerated().map { i, id in "\(cells[id]?.markLabel ?? "?")@\(String(format: "%g", ws[i]))" }
+        let drawn = order.enumerated().map { i, id in "\(cells[id]?.markLabel ?? "?")\(cells[id]?.agentLabel ?? "")@\(String(format: "%g", ws[i]))" }
         let order = order
         let place = { (id: UUID?) in id.flatMap { order.firstIndex(of: $0) }.map { "\($0 + 1)" } ?? "-" }
         CraLog.note("space dock: hovered \(place(hovered)), wide \(place(wide)): \(drawn.joined(separator: " "))")
@@ -1888,6 +1909,12 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         }
     }
     private var title = ""
+    /// Mark in the sidebar ▸ Face on the space (Discussion #1123): an agent works in one of the space's tabs; the tip
+    /// says who and in how many.
+    private var agentTip: String?
+    private var agentFace: AgentFaceView?
+    /// Scenarios (cra://debug?spaceDock): " agent" on a cell that wears the face.
+    var agentLabel: String { agentTip == nil ? "" : "+agent" }
     private var selected = false
     private var colors = SidebarColors()
     private var state: (Bool, Bool, Bool)?
@@ -2016,6 +2043,11 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
             dot.cornerRadius = d / 2
             dot.position = CGPoint(x: bounds.midX, y: bounds.midY)
         }
+        // The agent's face on the space's icon, at its top right (Face on the space).
+        if let face = agentFace, !face.isHidden {
+            let side = face.frame.width > 0 ? face.frame.width : 12
+            face.frame = NSRect(x: bounds.maxX - side + 2, y: bounds.maxY - side + 2, width: side, height: side)
+        }
     }
 
     override func accessibilityPerformPress() -> Bool {
@@ -2057,7 +2089,20 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
 
     // Arc's tip: the space's name, its profile in a pill, then Go to Space N's keys for the
     // space's place in the order (⌃1–⌃9, the user's own if rebound; none past the ninth).
-    var text: String { title }
+    var text: String { agentTip ?? title }
+
+    func showAgent(_ tip: String?) {
+        guard tip != agentTip else { return }
+        agentTip = tip
+        if tip != nil, agentFace == nil {
+            let face = AgentFaceView(side: 8, ownsPointer: false)
+            addSubview(face)
+            agentFace = face
+        }
+        agentFace?.isHidden = tip == nil
+        if tip != nil { agentFace?.show(fill: colors.textPrimary) }
+        needsLayout = true
+    }
     var keys: [String] {
         guard let i = store.spaceOrder.firstIndex(of: spaceID), i < 9 else { return [] }
         return KeyBindingRegistry.shared.action("space\(i + 1)")?.primary?.caps ?? []

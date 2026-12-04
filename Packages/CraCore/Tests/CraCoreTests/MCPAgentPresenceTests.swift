@@ -313,6 +313,32 @@ struct MCPAgentPresenceTests {
         #expect(pill.go(to: inbox) == "face: Claude Code is clicking “Result”")
     }
 
+    /// Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" on (Discussion #1123): a pill per tab the
+    /// agent works in, drawn only while that tab is on screen; a page the agent doesn't work in shows nothing, and a
+    /// step that names no tab has no pill. Off, #579's look above.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"), .bug("https://github.com/VictorKildahl/cra/discussions/1123"))
+    func aPillOnlyOverATabTheAgentWorksIn() {
+        let pulls = UUID(), flights = UUID(), bank = UUID()
+        // The agent works in two tabs; the user reads a third (their bank). On the bank: nothing at all. #579 put the
+        // agent's face there, and a click on it showed another tab's step and Take Over over the bank's page.
+        let agentTabs = [pulls, flights]
+        #expect(MCPAgentPresence.drawnPills(agentTabs, watched: { $0 == bank }).isEmpty)
+        // On an agent's tab: its own pill. In a split with both agent tabs: both, each over its own pane.
+        #expect(MCPAgentPresence.drawnPills(agentTabs, watched: { $0 == flights }) == [flights])
+        #expect(MCPAgentPresence.drawnPills(agentTabs, watched: { $0 == pulls || $0 == flights }) == [pulls, flights])
+    }
+
+    /// ⌘. takes over only from the tab with the keys when its pill is drawn; on a page the agent doesn't work in it
+    /// stops that page loading, as without an agent (#579 took over from any tab in the window).
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"), .bug("https://github.com/VictorKildahl/cra/discussions/1123"))
+    func theStopKeyTakesOverOnlyOnTheAgentsTab() {
+        let agent = UUID(), bank = UUID()
+        #expect(MCPAgentPresence.takeOverTab(focused: agent, drawn: [agent]) == agent)
+        #expect(MCPAgentPresence.takeOverTab(focused: bank, drawn: [agent]) == nil)
+        #expect(MCPAgentPresence.takeOverTab(focused: bank, drawn: []) == nil)
+        #expect(MCPAgentPresence.takeOverTab(focused: nil, drawn: [agent]) == nil)
+    }
+
     @Test func aWatchedPageScrollsOnlyToWhatIsOutOfView() throws {
         let view = CGSize(width: 1000, height: 800)
         // In view: nothing moves.

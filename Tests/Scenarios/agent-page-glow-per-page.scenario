@@ -1,0 +1,83 @@
+# With a pill per page (Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" on, Discussion #1123): the
+# glow follows the pills. The page an agent controls glows softly from its edges in Dia's gradient (Settings ▸ Agents ▸ Glow on the page an
+# agent controls, off until the user turns it on). With the switch off, the pill alone, as before. With it on, the glow
+# comes in with the pill over the agent's tab, exactly over its page, brightens at the agent's next step, goes when
+# another tab comes to the front (at once, not fading over that page), comes back with the agent's tab or with the window
+# while the pill is up, stays on the agent's page in front whatever tab the agent's last step was in, and goes at once
+# on Take Over.
+# A test agent's steps (cra://debug?mcpStep) show the pill without an MCP client; cra://debug?mcpGlow reads the glow.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed mcp.json {"lingerSeconds": 60}
+cra://open?url=${PAGE}?n=agent
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=mail
+wait 1
+# The copy is behind other apps: a shown tab counts as watched, as for a user in front of it.
+cra://debug?mcpWatched=on
+cra://debug?mcpPillPerPage=on
+expect-log mcp pill per page: on
+cra://debug?selectTab=n=agent
+wait 1
+# The switch off: the pill, and no glow.
+cra://debug?mcpStep=page_click&tab=n=agent
+expect-log mcp pill shows: Test agent is clicking on 127\.0\.0\.1
+wait 1
+cra://debug?mcpGlow=switch-off
+expect-log mcp glow switch-off: none$
+reject-log mcp glow: in
+# The switch on: in at the agent's next step, over exactly the agent's page.
+cra://debug?mcpPageGlow=on
+cra://debug?mcpStep=page_type&tab=n=agent
+expect-log mcp glow: in over the agent's page
+wait 0.6
+cra://debug?mcpGlow=on-the-agents-tab
+expect-log mcp glow on-the-agents-tab: shown fits=1$
+# A further step brightens it.
+cra://debug?mcpStep=page_scroll&tab=n=agent
+expect-log mcp glow: brighter at a step
+# Another tab in front: out at once, while the pill stays up for the agent.
+cra://debug?selectTab=n=mail
+expect-log mcp glow: out, no agent tab in front
+cra://debug?mcpGlow=switched-away
+expect-log mcp glow switched-away: none$
+reject-log mcp glow switched-away: fading
+# Back to the agent's tab while the pill is up: the glow comes back.
+cra://debug?selectTab=n=agent
+wait 0.8
+cra://debug?mcpGlow=switched-back
+expect-log mcp glow switched-back: shown fits=1$
+# A step that names no tab (tab_open) has no page: the agent's page in front keeps its pill and its glow.
+cra://debug?mcpStep=tab_open
+wait 0.6
+cra://debug?mcpGlow=no-tab
+expect-log mcp glow no-tab: shown fits=1$
+# A step in another tab the agent works in, out of sight, leaves the glow on the page in front, unblinking: the glow
+# marks the agent page on screen, as its pill does (Discussion #1123), not the latest step's tab.
+cra://debug?mcpStep=page_type&tab=n=mail
+cra://debug?mcpGlow=other-tab-step
+expect-log mcp glow other-tab-step: shown fits=1$
+wait 0.6
+cra://debug?mcpGlow=other-tab-later
+expect-log mcp glow other-tab-later: shown fits=1$
+reject-log mcp glow: out, the agent's tab is not in front
+reject-log mcp glow: out, the agent acts without a tab
+cra://debug?mcpStep=page_click&tab=n=agent
+wait 0.6
+cra://debug?mcpGlow=back-in-tab
+expect-log mcp glow back-in-tab: shown fits=1$
+# Minimised, the page can't be seen: out, and back with the window while the pill is up.
+cra://debug?coverWindow=minimise
+wait 1.5
+cra://debug?mcpGlow=minimised
+expect-log mcp glow minimised: none$
+cra://debug?coverWindow=off
+wait 1.5
+cra://debug?mcpGlow=restored
+expect-log mcp glow restored: shown fits=1$
+# Take Over hands the page back: the glow goes at once.
+cra://debug?mcpPill=takeover
+expect-log mcp glow: out, at once on Take Over
+cra://debug?mcpGlow=taken-over
+expect-log mcp glow taken-over: none$
+cra://debug?checkStore=1

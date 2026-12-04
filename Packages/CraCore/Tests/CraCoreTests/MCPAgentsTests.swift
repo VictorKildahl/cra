@@ -236,4 +236,23 @@ struct MCPAgentsTests {
         let saved = MCPSettings.decode(try Data(contentsOf: file))
         #expect(saved == latest)
     }
+
+    /// Discussion #1123's marks, each a setting in Settings ▸ Agents (Victor, 3 Dec 2026): off in a new profile and in an
+    /// mcp.json from before them, so Cra is as it was; turned on, kept; a value that isn't one is off.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1123"))
+    func theAgentMarksAreOffUntilTurnedOnAndKeptInMCPJSON() throws {
+        for settings in [MCPSettings(), MCPSettings.decode(nil),
+                         MCPSettings.decode(Data(#"{"agents":[],"allowsHistory":true,"pageGlow":true}"#.utf8))] {
+            #expect(!settings.pillPerPage && !settings.agentCard && settings.sidebarMark == .none)
+        }
+        let on = MCPSettings(pageGlow: true, pillPerPage: true, agentCard: true, sidebarMark: .tint)
+        #expect(MCPSettings.decode(on.encoded()) == on)
+        let object = try #require(try JSONSerialization.jsonObject(with: on.encoded()) as? [String: Any])
+        #expect(object["pillPerPage"] as? Bool == true && object["agentCard"] as? Bool == true && object["sidebarMark"] as? String == "tint")
+        for mark in MCPAgentPresence.SidebarMark.allCases {
+            #expect(MCPSettings.decode(MCPSettings(sidebarMark: mark).encoded()).sidebarMark == mark)
+        }
+        let odd = MCPSettings.decode(Data(#"{"allowsHistory":true,"pillPerPage":"yes","agentCard":1,"sidebarMark":"sparkles"}"#.utf8))
+        #expect(odd.allowsHistory && !odd.pillPerPage && !odd.agentCard && odd.sidebarMark == .none)
+    }
 }
