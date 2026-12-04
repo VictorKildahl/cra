@@ -713,7 +713,8 @@ final class MCPServer {
         agentNames[session] = agent
         let id = (arguments["tabId"] as? String).flatMap(UUID.init(uuidString:))
         if let id, agentTabs[id] == nil, app.store.mcpTab(id) != nil { noteWorking(id, session: session) }
-        guard !MCPProtocol.readTools.contains(tool), !Self.quietTools.contains(tool), tool != "page_snapshot" else { return }
+        let exportsScreenshot = tool == "page_screenshot" && arguments["export"] as? Bool == true
+        guard !MCPProtocol.readTools.contains(tool) || exportsScreenshot, !Self.quietTools.contains(tool), tool != "page_snapshot" else { return }
         guard let window = id.flatMap({ tab in app.mainWindows.first { !$0.isIncognito && $0.browsers.runtime(for: tab) != nil } })
                 ?? app.mainWindows.first(where: { $0.windowID == app.store.lastNormalWindowID && !$0.isIncognito }) else { return }
         let url = id.flatMap { agentTabs[$0]?.browser.currentURL ?? app.runtime(for: $0)?.browser.currentURL ?? app.store.mcpTab($0)?.tab?.url }
