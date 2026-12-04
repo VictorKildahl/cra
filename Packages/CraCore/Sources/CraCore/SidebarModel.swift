@@ -1377,6 +1377,19 @@ public enum WebsiteAppearance: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// After the theme editor's sun, moon or Auto ("light", "dark", "auto") is pressed. They are Arc's View ▸ Appearance
+    /// (SpaceTheme.usesLightMaterial), and Cra's Light or Dark here decides every space's sidebar (#700), so while it is
+    /// set the press moves it, Auto handing the browser back to the Mac; otherwise a press changed the editor's card and
+    /// left the sidebar as it was (#1144). On Automatic the press is the space's own Light or Dark.
+    public func pressedInThemeEditor(_ appearance: String) -> WebsiteAppearance {
+        guard self != .automatic else { return self }
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return .automatic
+        }
+    }
+
     public var title: String {
         switch self {
         case .automatic: "Automatic"

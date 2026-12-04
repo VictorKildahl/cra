@@ -22,16 +22,21 @@ struct SpaceStyleEditor: View {
     let blursBehind: Bool
     /// Told whether the card is light, as it opens and as the sun and moon change it, for the blur under it.
     var onLightCard: (Bool) -> Void = { _ in }
+    /// The sun, the moon or Auto pressed ("light", "dark", "auto"): View ▸ Appearance follows while it is set (#1144).
+    var onAppearance: (String) -> Void = { _ in }
 
     init(theme: SpaceTheme, blursBehind: Bool = false, onLightCard: @escaping (Bool) -> Void = { _ in },
-         onChange: @escaping (SpaceTheme) -> Void) {
+         onAppearance: @escaping (String) -> Void = { _ in }, onChange: @escaping (SpaceTheme) -> Void) {
         self.blursBehind = blursBehind
         self.onLightCard = onLightCard
+        self.onAppearance = onAppearance
         _theme = State(initialValue: theme)
         // A one-colour theme stores its colour twice (a flat fill): one handle on the pad.
         let key = theme.key ?? (theme.solid || Set(theme.colors).count == 1 ? Array(theme.colors.prefix(1)) : theme.colors)
+        // The sun or moon lit is what the sidebar shows: View ▸ Appearance while it is Light or Dark (#1144).
+        let appearance = SpaceTheme.themeEditorAppearance(theme.appearance, forcedDark: SystemAppearance.shared.forcedDark)
         _pad = State(initialValue: PadState(key: key, wheel: theme.wheel ?? SpaceColorPresets.wheel(of: key),
-                                            intensity: theme.intensity, noise: theme.noise, appearance: theme.appearance))
+                                            intensity: theme.intensity, noise: theme.noise, appearance: appearance))
         // The page with the space's colour, else the one shown last (Arc: currentThemeEditorPresetPage).
         let last = UserDefaults.standard.integer(forKey: Self.pageKey)
         _swatchPage = State(initialValue: SpaceColorPresets.page(of: key)
@@ -97,6 +102,7 @@ struct SpaceStyleEditor: View {
         )
         .onAppear { onLightCard(lightCard) }
         .onChange(of: lightCard) { _, light in onLightCard(light) }
+        .onChange(of: pad.appearance) { _, a in onAppearance(a) }
         .environment(\.colorScheme, lightCard ? .light : .dark)
         .environment(\.editorInk, lightCard ? .black : .white)
         // Opening the editor leaves the theme as it is; the first change rebuilds it from the pad.

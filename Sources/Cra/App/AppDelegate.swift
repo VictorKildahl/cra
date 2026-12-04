@@ -3207,6 +3207,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // sidebarColour=<label>: what the window server shows at the middle of the docked sidebar, "RRGGBB", the colour a
+            // person sees there with the material, the blur and the theme's fill composited (#1144).
+            if let label = dict["sidebarColour"] {
+                func sidebar(in v: NSView) -> SidebarView? {
+                    v as? SidebarView ?? v.subviews.lazy.compactMap { sidebar(in: $0) }.first
+                }
+                let view = main.window?.contentView.flatMap(sidebar(in:))
+                CraLog.note("sidebar colour \(label): \(view.flatMap { WindowColourProbe.colour(at: $0) } ?? "none")")
+                return
+            }
             // themeShown=<label>: which half each window draws now (the space's theme, the window content
             // and the sidebar), without redrawing first, so a missed macOS switch shows (#155).
             if let label = dict["themeShown"] {

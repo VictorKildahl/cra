@@ -68,7 +68,14 @@ extension MainWindowController {
         if let open = window.childWindows?.first(where: { $0 is StyleEditorPanel }) { open.close() }
         let store = self.store, id = space.id
         var lightCard: (Bool) -> Void = { _ in }
-        let editor = SpaceStyleEditor(theme: space.theme, blursBehind: true, onLightCard: { lightCard($0) }) { theme in
+        // The sun and moon are Arc's View ▸ Appearance: while Cra's is Light or Dark, which decides every sidebar (#700),
+        // a press moves it, or the sidebar stayed as it was under the moon (#1144).
+        let editor = SpaceStyleEditor(theme: space.theme, blursBehind: true, onLightCard: { lightCard($0) }, onAppearance: { pressed in
+            let next = store.settings.websiteAppearance.pressedInThemeEditor(pressed)
+            guard next != store.settings.websiteAppearance else { return }
+            CraLog.note("theme editor appearance \(pressed): View ▸ Appearance \(next.title)")
+            store.settings.websiteAppearance = next
+        }) { theme in
             store.previewTheme(theme, forSpace: id)
         }
         // The card sits 12 pt into its 382 × 534 pt window (19 pt above the bottom), room for the shadow.
