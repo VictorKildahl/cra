@@ -2010,6 +2010,33 @@ struct MobileFavoritesTests {
         #expect(try JSONDecoder().decode(MobileFavorites.self, from: saved) == favorites)
         #expect(try JSONDecoder().decode(MobileFavorites.self, from: Data("{}".utf8)).sites.isEmpty)
     }
+
+    /// One site is pinned once, whatever its scheme, "www.", host case, trailing slash or fragment: the same page the
+    /// drawer switches to an open tab for (`MobileSuggestions.pageKey`). Each copy was pinned again, listed in the
+    /// drawer, and needed its own swipe to go.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1212")) func aSiteIsPinnedOnceWhateverItsSpelling() {
+        var favorites = MobileFavorites()
+        favorites.toggle(url: "https://example.com/", title: "Example")
+        for same in ["https://www.example.com/", "http://example.com", "https://EXAMPLE.com/", "https://example.com/#top"] {
+            #expect(favorites.contains(same), "\(same)")
+        }
+        #expect(!favorites.contains("https://example.com/other"))
+        #expect(!favorites.contains("https://example.com/?q=1"))
+        #expect(!favorites.contains("https://sub.example.com/"))
+        // Pin pressed on another spelling unpins the site.
+        let stillPinned = favorites.toggle(url: "https://www.example.com/", title: "Example")
+        #expect(!stillPinned)
+        #expect(favorites.shown().isEmpty)
+        // Another port is another site: two apps on one machine.
+        favorites.toggle(url: "http://localhost:3000/", title: "App")
+        #expect(favorites.contains("http://LOCALHOST:3000"))
+        #expect(!favorites.contains("http://localhost:8080/"))
+        #expect(favorites.contains("https://localhost:3000/"))
+        // A page that isn't on the web keeps its own address as its key.
+        favorites.toggle(url: "file:///tmp/a.html", title: "A")
+        #expect(favorites.contains("file:///tmp/a.html"))
+        #expect(!favorites.contains("file:///tmp/b.html"))
+    }
 }
 
 struct MobileMotionTests {

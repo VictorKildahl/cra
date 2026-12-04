@@ -2219,6 +2219,43 @@ final class SpacesTests: BrowserTestCase {
         XCTAssertEqual(after.first?.tabID, requests.first?.id)
     }
 
+    /// One site is pinned once, whatever its spelling: with localhost's page pinned, the same page at www.localhost shows
+    /// Pinned, and Pin there takes the one pin away. Each spelling was pinned again and listed in the drawer.
+    // promise: #1212
+    func testASiteIsPinnedOnceWhateverItsSpelling() {
+        let page = fixtureBase.replacingOccurrences(of: "127.0.0.1", with: "localhost") + "/plain"
+        launch(["-CraOpenURL", page, "-CraSearch", "NO"])
+        waitForPage("Plain HTTP Fixture")
+        app.buttons["bar-menu"].tap()
+        let pin = app.buttons["menu-tile-pin"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        pin.tap()
+        XCTAssertEqual(pin.label, "Pinned")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertFalse(app.staticTexts["menu-host"].waitForExistence(timeout: 2))
+
+        // The same page with www., in a new tab.
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText(page.replacingOccurrences(of: "//localhost", with: "//www.localhost") + "\n")
+        waitForPage("Plain HTTP Fixture")
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        XCTAssertEqual(pin.label, "Pinned", "the site is pinned already")
+        keep("pinned-whatever-the-spelling")
+        pin.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Pin'"), object: pin)],
+                                      timeout: 5), .completed, "unpinned")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertFalse(app.staticTexts["menu-host"].waitForExistence(timeout: 2))
+        // Gone from the drawer too: no copy left behind.
+        app.buttons["bar-search"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertFalse(app.scrollViews["suggestion-list"].staticTexts["Plain HTTP Fixture"].exists, "no pin left for the site")
+    }
+
     /// The Pin to Folder… menu lists the Space's folders and pins into the one picked.
     // promise: #829
     func testPinningAPageToAFolderOfTheMacsSpace() throws {
