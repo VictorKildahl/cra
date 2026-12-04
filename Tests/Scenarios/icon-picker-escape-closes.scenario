@@ -4,8 +4,8 @@
 # become key, so under a picker the browser window keeps the keys and Esc is that window's press. On the Emoji tab the
 # search field takes the keys as the picker opens (cra://debug?keys= reads its editor as the browser window's first
 # responder) and passes Esc up as cancelOperation:, so that picker closes without the fix too, on screen by hand as
-# here (3 Dec 2026). Nothing in the Icon tab, the Image tab or a folder's picker takes the keys: Esc goes to the page
-# and the picker stays open. Each round but one opens a picker and presses Esc in the browser window. Without the fix
+# here (3 Dec 2026). Nothing in the Image tab or a folder's picker takes the keys, and nothing in the Icon tab did before
+# it had a search field of its own (space-symbol-search): Esc goes to the page and the picker stays open. Each round but one opens a picker and presses Esc in the browser window. Without the fix
 # (no key watcher, run 2 Dec 2026) the rounds fail on the watcher's "icon picker escape" lines, the typed round closes
 # at its first Esc instead of emptying the search, and the folder's picker and the Icon tab of a space with a symbol
 # stay open. The round in the picker's own window fails only on its "icon picker escape in the picker" line.

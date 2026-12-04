@@ -1,0 +1,79 @@
+# The Icon tab of a space's icon picker has a search field, which Arc's doesn't. It opens on the picker's own list
+# (Arc's 56 glyphs, then Cra's 64). Typing searches every SF Symbol the Mac can draw (SFSymbolCatalog), and Return picks
+# the first match. A space whose symbol isn't in the list opens on All Symbols, where it can show as chosen.
+# cra://debug?symbolPicker= logs the grid's scope, search text, symbol count and first symbol, then the space's symbol.
+budget rss=800 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "", "symbol": "cloud.sun.rain", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["F0000000-0000-0000-0000-000000000001", "F0000000-0000-0000-0000-000000000201"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "F0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "title": "Reading", "children": ["F0000000-0000-0000-0000-000000000101", "F0000000-0000-0000-0000-000000000002"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"folder": {}}}, {"id": "F0000000-0000-0000-0000-000000000101", "parentID": "F0000000-0000-0000-0000-000000000001", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=read-1", "savedURL": "http://127.0.0.1/page.html?n=read-1", "savedTitle": "Article 1"}}}}, {"id": "F0000000-0000-0000-0000-000000000102", "parentID": "F0000000-0000-0000-0000-000000000002", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=read-2", "savedURL": "http://127.0.0.1/page.html?n=read-2", "savedTitle": "Article 2"}}}}, {"id": "F0000000-0000-0000-0000-000000000002", "parentID": "F0000000-0000-0000-0000-000000000001", "title": "Nested", "children": ["F0000000-0000-0000-0000-000000000102"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"folder": {}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": ["F0000000-0000-0000-0000-000000000202"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "F0000000-0000-0000-0000-000000000201", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=stay", "savedURL": "http://127.0.0.1/page.html?n=stay", "savedTitle": "stay"}}}}, {"id": "F0000000-0000-0000-0000-000000000202", "parentID": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=work", "savedURL": "http://127.0.0.1/page.html?n=work", "savedTitle": "work"}}}}]}
+cra://open?url=${PAGE}?n=symbol-picker
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# Home has an emoji: its picker opens on the Emoji tab, and the Icon tab's grid is not on screen.
+cra://debug?listMenu=emoji&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?symbolPicker=emoji
+expect-log symbol picker emoji: closed space=none$
+cra://debug?key=%1B,53,0
+wait 1
+
+# Work's symbol is not one of the 120: the Icon tab opens on All Symbols, nothing typed.
+cra://action/nextSpace
+wait 1.5
+cra://debug?listMenu=searched&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?symbolPicker=opens
+expect-log symbol picker opens: scope=all search= count=[0-9]{4} first=\S+ space=cloud\.sun\.rain$
+
+# "star" puts `star` first. A second word narrows it, and Return picks the first match and closes the picker.
+cra://debug?key=s,1,0&target=iconPicker
+cra://debug?key=t,17,0&target=iconPicker
+cra://debug?key=a,0,0&target=iconPicker
+cra://debug?key=r,15,0&target=iconPicker
+wait 0.5
+cra://debug?iconPicker=typed
+expect-log icon picker typed: shown search=star$
+cra://debug?symbolPicker=typed
+expect-log symbol picker typed: scope=all search=star count=[0-9]{2} first=star space=cloud\.sun\.rain$
+cra://debug?key=%20,49,0&target=iconPicker
+cra://debug?key=f,3,0&target=iconPicker
+cra://debug?key=i,34,0&target=iconPicker
+cra://debug?key=l,37,0&target=iconPicker
+cra://debug?key=l,37,0&target=iconPicker
+wait 0.5
+cra://debug?symbolPicker=two-words
+expect-log symbol picker two-words: scope=all search=star fill count=[0-9]+ first=star\.fill space=cloud\.sun\.rain$
+cra://debug?key=%0D,36,0&target=iconPicker
+wait 1
+cra://debug?symbolPicker=return
+expect-log symbol picker return: closed space=star\.fill$
+cra://debug?iconPicker=return
+expect-log icon picker return: closed$
+
+# star.fill is one of Arc's 56: the tab now opens on the picker's own list, all 120 of it. Return with nothing typed
+# picks nothing, and a word typed there searches every symbol ("home" is a keyword of house, not a name).
+cra://debug?listMenu=suggested&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?symbolPicker=suggested
+expect-log symbol picker suggested: scope=suggested search= count=120 first=\S+ space=star\.fill$
+cra://debug?key=%0D,36,0&target=iconPicker
+wait 0.5
+cra://debug?symbolPicker=empty-return
+expect-log symbol picker empty-return: scope=suggested search= count=120 first=\S+ space=star\.fill$
+cra://debug?key=h,4,0&target=iconPicker
+cra://debug?key=o,31,0&target=iconPicker
+cra://debug?key=m,46,0&target=iconPicker
+cra://debug?key=e,14,0&target=iconPicker
+wait 0.5
+cra://debug?symbolPicker=keyword
+expect-log symbol picker keyword: scope=suggested search=home count=[0-9]+ first=house space=star\.fill$
+
+# Esc empties the search and the grid is the list again; the next Esc closes the picker, the symbol as it was.
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?symbolPicker=cleared
+expect-log symbol picker cleared: scope=suggested search= count=120 first=\S+ space=star\.fill$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?symbolPicker=closed
+expect-log symbol picker closed: closed space=star\.fill$
