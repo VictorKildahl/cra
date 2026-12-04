@@ -68,8 +68,7 @@ extension MainWindowController {
         if let open = window.childWindows?.first(where: { $0 is StyleEditorPanel }) { open.close() }
         let store = self.store, id = space.id
         var lightCard: (Bool) -> Void = { _ in }
-        // The sun and moon are Arc's View ▸ Appearance: while Cra's is Light or Dark, which decides every sidebar (#700),
-        // a press moves it, or the sidebar stayed as it was under the moon (#1144).
+        // The sun and moon are Arc's View ▸ Appearance, websites included: every press sets it (#1144).
         let editor = SpaceStyleEditor(theme: space.theme, blursBehind: true, onLightCard: { lightCard($0) }, onAppearance: { pressed in
             let next = store.settings.websiteAppearance.pressedInThemeEditor(pressed)
             guard next != store.settings.websiteAppearance else { return }

@@ -827,6 +827,9 @@ public struct AppSettings: Codable, Equatable {
     /// bring back a tab closed with its ✕ while another tab was selected in its place, and the selected tab stays
     /// selected (`ReopenClosedTab.next(wasClosedUnselected:)`). Off is Arc's, which selects whatever comes back.
     public var reopenClosedTabKeepsSelection: Bool = false
+    /// Settings ▸ General ▸ "Fade pinned tabs that aren’t loaded", Cra's own, not in Arc, off by default: a pinned tab
+    /// with no live page shows its icon and title faded (`UnloadedTabFade`). Off is Arc's: every pinned tab looks the same.
+    public var fadeUnloadedPinnedTabs: Bool = false
     /// Settings ▸ Advanced ▸ Command bar ▸ "Fill the command bar with the site’s color" (not in Arc,
     /// GitHub #457): while Tab's site search is on, the bar takes the site's colour
     /// (`ScopedSearchFill`). Off, the bar stays Arc's: the site only in the pill and a one-second wash.
@@ -1236,6 +1239,7 @@ extension AppSettings {
         }
         reopenClosedTabCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabCurrentSpaceOnly) ?? false
         reopenClosedTabKeepsSelection = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabKeepsSelection) ?? false
+        fadeUnloadedPinnedTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedPinnedTabs) ?? false
         commandBarSiteColor = try c.decodeIfPresent(Bool.self, forKey: .commandBarSiteColor) ?? false
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false
         showSpaceHeaderOnSingleSpace = try c.decodeIfPresent(Bool.self, forKey: .showSpaceHeaderOnSingleSpace) ?? true
@@ -1377,12 +1381,11 @@ public enum WebsiteAppearance: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// After the theme editor's sun, moon or Auto ("light", "dark", "auto") is pressed. They are Arc's View ▸ Appearance
-    /// (SpaceTheme.usesLightMaterial), and Cra's Light or Dark here decides every space's sidebar (#700), so while it is
-    /// set the press moves it, Auto handing the browser back to the Mac; otherwise a press changed the editor's card and
-    /// left the sidebar as it was (#1144). On Automatic the press is the space's own Light or Dark.
+    /// After the theme editor's sun, moon or Auto ("light", "dark", "auto") is pressed. They are Arc's View ▸ Appearance,
+    /// one setting for the whole browser and its websites (SpaceTheme.usesLightMaterial), so every press sets it, Auto
+    /// handing the browser back to the Mac. While it was left alone, Cra's Light or Dark here decided every space's
+    /// sidebar (#700) and a press changed only the editor's card (#1144).
     public func pressedInThemeEditor(_ appearance: String) -> WebsiteAppearance {
-        guard self != .automatic else { return self }
         switch appearance {
         case "light": return .light
         case "dark": return .dark

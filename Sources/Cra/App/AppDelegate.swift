@@ -1621,6 +1621,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let label = dict["recordingDot"] {
                 CraLog.note("recording dot \(label): " + main.recordingDotReadout()); return
             }
+            if let label = dict["fadedRows"] { CraLog.note(main.fadedRowsReadout(label)); return }
             if let label = dict["rowControls"], let part = dict["row"] {
                 main.rowControlsReadout(label, row: part, hover: dict["hover"] == "1") { CraLog.note($0) }
                 return
@@ -1860,6 +1861,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // instantLinks=<label>: the Instant Links row and the last run, as one line (#407).
             if let v = dict["instantLinksSetting"] { store.settings.instantLinks = v == "on"; return }
+            // fadeUnloadedPinnedTabs=on|off: Settings ▸ General ▸ "Fade pinned tabs that aren’t loaded" switched.
+            if let v = dict["fadeUnloadedPinnedTabs"] { store.settings.fadeUnloadedPinnedTabs = v == "on"; return }
             // editAddressInPlace=on|off: Settings ▸ Tabs ▸ "Edit the address in place" switched (#344).
             if let v = dict["editAddressInPlace"] { store.settings.editAddressInPlace = v == "on"; return }
             // pageMarginSetting=<points>: Settings ▸ Pages ▸ Margin moved to that value, as the slider does (Ideas #366).
@@ -1889,6 +1892,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let label = dict["spaceHeader"] {
                 let header = SpaceListView.debugHeader(ui: main.sidebarUI) ?? "header=none"
                 CraLog.note("space header \(label): \(header) icons=\(SpaceDockView.debugIconCount(ui: main.sidebarUI) ?? -1)")
+                return
+            }
+            // spacesCard=<label>: "spaces card <label>: field=0|1 dash=0|1", Library ▸ Spaces' first card: its name field and
+            // the dashed square of its icon box. click=name|icon: a click there through the event queue instead, as the
+            // pointer's would go; hover=icon: the pointer on its icon box first.
+            if let label = dict["spacesCard"] {
+                guard let w = main.window, let card = SpacesManagerView.debugFirstCard(in: w) else {
+                    CraLog.note("spaces card \(label): no card")
+                    return
+                }
+                if let part = dict["click"] {
+                    if let p = card.point(part) { TestGesture.click(at: p, in: w) }
+                    return
+                }
+                if dict["hover"] == "icon" { card.hoverIcon() }
+                CraLog.note("spaces card \(label): \(card.look())")
+                return
+            }
+            // spaceHeaderLook=<label>: "space header look <label>: name=<x> box= chevron= fill= more= field=", the shown
+            // space's header as drawn (SpaceHeaderView.debugLook).
+            if let label = dict["spaceHeaderLook"] {
+                let look = (ViewSnapshot.find("SpaceHeaderView", in: main.window) as? SpaceHeaderView)?.debugLook ?? "none"
+                CraLog.note("space header look \(label): \(look)")
                 return
             }
             // sidebarRowMetrics=<label>: "sidebar rows <label>: row=<h> pitch=<p> corner=<r> tile=<w>x<h> text=<title pt>",
@@ -1942,6 +1968,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let label = dict["todayClearLook"] {
                 let look = SpaceListView.debugTodayClearLook(ui: main.sidebarUI, hover: dict["hover"].map { $0 == "1" })
                 CraLog.note("today clear look \(label): " + look)
+                return
+            }
+            // groupHeaders=<label>: "group headers <label>: <header>[…] …", each folder and Tidy Tabs header as drawn:
+            // "Project[dia icon=1 semibold 12 h32 chevron=open+4 count=0 hover=none]".
+            if let label = dict["groupHeaders"] {
+                CraLog.note("group headers \(label): \(SpaceListView.debugGroupHeaders(ui: main.sidebarUI) ?? "no list")")
                 return
             }
             // sidebarSide=left|right: Settings ▸ Sidebar on the right, as its switch sets it (#464).
@@ -2540,6 +2572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 case let pill as SidebarURLPill: pill.debugHover()
                 case let tile as FavoriteTileView: tile.debugHover()
                 case let cell as SpaceCellView: (cell.superview as? SpaceDockView)?.debugHover(cell)
+                case let header as SpaceHeaderView: header.debugHover()
                 default: CraLog.note("hover: no visible \(spec)")
                 }
                 return
@@ -4229,6 +4262,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // the list is scrolled (#544).
             if let n = dict["folderPreviewPointer"].flatMap(Int.init) { FolderPreviewController.shared.preview?.debugPointer(onRow: n); return }
             if let n = dict["folderPreviewScroll"].flatMap(Int.init) { FolderPreviewController.shared.preview?.debugScroll(rows: n); return }
+            // folderPreviewRows=<label>: "Cra folderPreview <label>: rows=<title>, …", the open preview's rows as drawn, a
+            // group's + row (Open folders on cards) as "+ New Tab". folderPreviewClick=<n>: a click on the nth row.
+            if let label = dict["folderPreviewRows"] {
+                guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return }
+                NSLog("Cra folderPreview %@: rows=%@", label, preview.debugRows.joined(separator: ", "))
+                return
+            }
+            if let n = dict["folderPreviewClick"].flatMap(Int.init) { FolderPreviewController.shared.preview?.debugClick(row: n); return }
             if let label = dict["folderPreviewLit"] {
                 guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return }
                 NSLog("Cra folderPreview %@: lit=%@ top=%.0f", label, preview.debugLit.map(String.init).joined(separator: ","), preview.debugTop)

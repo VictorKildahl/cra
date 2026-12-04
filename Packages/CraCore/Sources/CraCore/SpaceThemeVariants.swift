@@ -41,16 +41,13 @@ public enum SpaceThemeVariants {
         }
     }
 
-    /// Auto's half shown while macOS is light, from the pad's colours: the colours themselves (Arc
-    /// saves a colour picked in Light as that colour), lifted to Arc's default light half (HSL
-    /// lightness 0.9, #8389FF → #C8CAFF) when they would read as a dark theme. One colour is Arc's
-    /// one-dot theme (`blendedSingleColor`), a flat fill like an imported one (ArcThemeImport).
+    /// Auto's half shown while macOS is light, from the pad's colours: the colours themselves over the light material,
+    /// as Arc on Automatic draws a picked colour (saved as itself, the appearance changing only the material under it),
+    /// so it is the same as Cra's Light, the editor's sun, as the dark half is its Dark (#677). One colour is Arc's
+    /// one-dot theme (SpaceTheme.solid), two or three a see-through gradient. Until #677's light side (4 Dec 2026) a pad
+    /// that read dark was lifted to HSL lightness 0.9 here (`liftedHalf`), a pale lavender grey.
     public static func light(key: [String], intensity: Double, noise: Double) -> SpaceTheme {
-        var t = SpaceTheme(colors: key, intensity: intensity, noise: noise, appearance: "auto", accent: key.first)
-        if t.isDark { t.colors = key.map { shade($0, lightness: 0.9) }; t.accent = t.colors.first }
-        t.appearance = "light"
-        if t.colors.count == 1 { t.colors.append(t.colors[0]); t.solid = true } else { t.vibrant = true }
-        return t
+        picked(key: key, intensity: intensity, noise: noise, appearance: "light")
     }
 
     /// Auto's half shown while macOS is dark, from the pad's colours: the colours themselves over the dark
@@ -88,6 +85,33 @@ public enum SpaceThemeVariants {
         return out
     }
 
+    /// The light half Cra built before #677's light side: a pad that read dark lifted to HSL lightness 0.9 in its hues,
+    /// so purple, green and olive came out a pale lavender grey. Only to recognise a saved half `upgradedLightHalf`
+    /// replaces.
+    public static func liftedHalf(key: [String], intensity: Double, noise: Double) -> SpaceTheme {
+        var t = SpaceTheme(colors: key, intensity: intensity, noise: noise, appearance: "auto", accent: key.first)
+        if t.isDark { t.colors = key.map { shade($0, lightness: 0.9) }; t.accent = t.colors.first }
+        t.appearance = "light"
+        if t.colors.count == 1 { t.colors.append(t.colors[0]); t.solid = true } else { t.vibrant = true }
+        return t
+    }
+
+    /// An Auto theme saved with the lifted light half, with today's (the pad's colours as they are); nil for any other
+    /// theme: Light, Dark, an Arc import's own halves, a pad that was never lifted, or a half edited since. Run where
+    /// sidebar.json is loaded, beside `upgradedDarkHalf`.
+    public static func upgradedLightHalf(_ theme: SpaceTheme) -> SpaceTheme? {
+        guard theme.followsSystem, let key = theme.key, !key.isEmpty else { return nil }
+        let old = liftedHalf(key: key, intensity: theme.intensity, noise: theme.noise).variant
+        let new = light(key: key, intensity: theme.intensity, noise: theme.noise).variant
+        guard theme.variant == old, old != new else { return nil }
+        var out = theme
+        out.colors = new.colors
+        out.accent = new.accent
+        out.vibrant = new.vibrant
+        out.solid = new.solid
+        return out
+    }
+
     static func darkTone(_ hex: String) -> String {
         (HexColor.luminance(hex) ?? 1) < 0.45 ? hex.uppercased() : shade(hex, lightness: 0.064)
     }
@@ -95,8 +119,8 @@ public enum SpaceThemeVariants {
     /// Light or Dark, as Arc draws a picked colour on either appearance (offline Arc 1.172, 12 Nov
     /// 2026): the pad's colours as they are, one colour Arc's one-dot fill, at the slider's intensity.
     /// Arc lightens and darkens nothing: a light colour is a light sidebar with dark text and a dark
-    /// one a dark sidebar with white text, on Light and Dark alike (SpaceTheme.isDark, #392). Only
-    /// Auto's halves are lifted or darkened (`light`, `dark`), so an Auto space follows macOS (#155).
+    /// one a dark sidebar with white text, on Light and Dark alike (SpaceTheme.isDark, #392). Auto's
+    /// halves are Light and Dark (`light`, `dark`): an Auto space follows macOS through the material (#155, #677).
     /// Two or three colours are a see-through gradient: Arc's editor saves every pick as one `single`
     /// theme with `isVibrant` (offline Arc 1.171–1.172, its preset pairs and Victor's own space), drawn
     /// over the blurred desktop at the slider's intensity. Cra made them opaque, so the slider only

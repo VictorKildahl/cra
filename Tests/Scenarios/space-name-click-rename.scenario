@@ -1,0 +1,70 @@
+# The sidebar's space header as Arc 1.176.0 has it (Toni's captures, 1 Dec 2026). With something pinned, a click on
+# the name collapses or expands the pinned tabs, and a double-click on the icon's box is two such clicks (a
+# double-click on the name still renames, Cra's own: space-name-double-click-rename.scenario); the pointer on the header fills it, puts the chevron in the icon's place and shows the •••. A space without an
+# icon has its name at the row's edge until the chevron comes. With nothing pinned, one click on the name renames
+# the space in place, and the pointer brings only the •••. The clicks go through the event queue to the header, as
+# the pointer's would. A background copy has no key window, and the icon box's chevron, a plain view, takes no click
+# that would make the window key (the name's label does): the scenario takes the screen.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=800 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?activate=1
+wait 1
+cra://open?url=${PAGE}?n=pinned
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/pinTab
+wait 1
+# The header row is 8,195, 312x36: its icon box to x 39, the name from x 44.
+cra://debug?snapshot=SpaceHeaderView&out=/dev/null
+expect-log snapshot: SpaceHeaderView at 8,195 size 312x36
+# At rest the icon and the name after it, nothing else. Without the icon, the name moves to the row's edge.
+cra://debug?spaceHeaderLook=rest
+expect-log space header look rest: name=36 box=1 chevron=0 fill=0 more=0 field=0$
+cra://debug?spacesMenuChange=removeFirstIcon
+wait 0.5
+cra://debug?spaceHeaderLook=no-icon
+expect-log space header look no-icon: name=8 box=0 chevron=0 fill=0 more=0 field=0$
+# The pointer on it fills the row, and the chevron takes the icon's place with the name after it.
+cra://debug?hover=SpaceHeaderView
+cra://debug?spaceHeaderLook=hover
+expect-log space header look hover: name=36 box=1 chevron=1 fill=1 more=1 field=0$
+
+# One click on the name collapses the pinned tabs and renames nothing.
+cra://debug?clickAt=80,213
+wait 1
+cra://debug?browserWindows=folded
+expect-log Cra browser windows folded: .* pinnedCollapsed=1
+# A double-click on the icon's box expands and collapses them again, and renames nothing.
+cra://debug?clickAt=26,213&clicks=2
+wait 1
+cra://debug?browserWindows=double
+expect-log Cra browser windows double: .* pinnedCollapsed=1
+cra://debug?spaceHeaderLook=double
+expect-log space header look double: name=36 box=1 chevron=1 fill=1 more=1 field=0$
+# A click on the chevron expands them.
+cra://debug?clickAt=26,213
+wait 1
+cra://debug?browserWindows=expanded
+expect-log Cra browser windows expanded: .* pinnedCollapsed=0
+
+# With nothing pinned, the pointer brings only the •••, and the name stays at the edge.
+cra://action/pinTab
+wait 1
+cra://debug?spaceHeaderLook=nothing-pinned
+expect-log space header look nothing-pinned: name=8 box=0 chevron=0 fill=0 more=1 field=0$
+# One click on the name opens the field at once.
+cra://debug?clickAt=80,213
+expect-log space header click: rename
+wait 0.5
+cra://debug?spaceHeaderLook=field
+expect-log space header look field: name=8 box=0 chevron=0 fill=0 more=0 field=1$
+cra://debug?key=Q,12,0
+cra://debug?key=x,7,0
+cra://debug?key=%0D,36,0
+wait 1
+cra://debug?browserWindows=renamed
+expect-log Cra browser windows renamed: kind=normal space=Qx .* pinnedCollapsed=0
+cra://debug?checkStore=1

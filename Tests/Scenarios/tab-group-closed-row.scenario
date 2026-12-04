@@ -1,0 +1,112 @@
+# Settings ▸ Tabs ▸ "Open folders on cards": a closed folder or group is one plain row, as in Dia 1.58. Off, the closed
+# pinned folder Project keeps its open tab in sight with Arc's three dots in its glyph and shows its tab count under the
+# pointer, and its preview lists only its tabs. On, its glyph has no dots, and the pointer gives the row a box, #971's
+# card one row tall, in place of the hover fill. The Tidy Tabs group Reading, closed around Fixture wiki, is a plain row
+# with no dots and its box under the pointer too; open again, it has none (TabGroupCards.Header). Closed with the open
+# tab elsewhere, Reading's preview lists its tabs and ends in Dia's + row: the + row opens ⌘T's bar for Reading, and the
+# typed address opens at Reading's end, as the open tab, in sight under the closed group (TypedDestination.group).
+budget rss=1200 stalls50=40
+port 47143
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=overview","savedTitle":"Fixture overview","timeLastActiveAt":"2026-11-06T09:00:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=mock","savedTitle":"Fixture mock","timeLastActiveAt":"2026-11-06T08:30:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=mock"}}}},{"id":"F0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000006","E0000000-0000-0000-0000-000000000008"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=wiki","savedTitle":"Fixture wiki","timeLastActiveAt":"2026-11-06T09:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=news","savedTitle":"Fixture news","timeLastActiveAt":"2026-11-06T08:30:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=loose","savedTitle":"Fixture loose","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}}]}
+wait 3
+cra://debug?selectTab=n=overview
+expect-log n=overview HTTP
+wait 1
+cra://debug?groupHeaders=off
+expect-log group headers off: .*Project\[arc icon=1\+dots medium 12 h32 chevron=none count=1 hover=none\]
+expect-log group headers off: .*Reading\[arc icon=0 semibold 13 h32 chevron=none count=0 hover=folder\.badge\.plus,xmark\]
+cra://debug?folderPreview=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?folderPreviewRows=off
+expect-log Cra folderPreview off: rows=Fixture overview, Fixture mock$
+cra://debug?folderPreview=close
+wait 1
+
+# On, Project keeps its tab in sight with no dots, and the pointer gives it a box; the open Reading has none. A click with
+# Fixture wiki open closes Reading around it: a plain row with no dots, and its box under the pointer. A second click
+# opens it again.
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?groupHeaders=on
+expect-log group headers on: .*Project\[dia icon=1 semibold 12 h32 chevron=closed\+4 count=0 hover=box\]
+expect-log group headers on: .*Reading\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=folder\.badge\.plus,xmark\]
+cra://debug?selectTab=n=wiki
+expect-log n=wiki HTTP
+wait 1
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000005
+wait 1
+cra://debug?groupRows=closed
+expect-log group rows closed: .*Reading d0 glyph=closed, Fixture wiki d1, Fixture loose d0$
+cra://debug?groupHeaders=closed
+expect-log group headers closed: .*Reading\[dia icon=1 semibold 12 h32 chevron=closed\+4 count=0 hover=box,folder\.badge\.plus,xmark\]
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000005
+wait 1
+cra://debug?groupRows=opened
+expect-log group rows opened: .*Reading d0 glyph=open, Fixture wiki d1, Fixture news d1, Fixture loose d0$
+cra://debug?groupHeaders=opened
+expect-log group headers opened: .*Reading\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=folder\.badge\.plus,xmark\]
+
+# With the open tab in no group, a click closes all of Reading. Its preview lists its tabs, the one used last first, then
+# the + row. Read here, before the relaunch: a relaunched Cra writes its NSLog lines to /dev/null (AppDelegate.relaunch).
+cra://debug?selectTab=n=loose
+expect-log n=loose HTTP
+wait 1
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000005
+wait 1
+cra://debug?groupRows=elsewhere
+expect-log group rows elsewhere: .*Reading d0 glyph=closed, Fixture loose d0$
+cra://debug?folderPreview=F0000000-0000-0000-0000-000000000005
+wait 1
+cra://debug?folderPreviewRows=on
+expect-log Cra folderPreview on: rows=Fixture wiki, Fixture news, \+ New Tab$
+
+# A closed group's preview closes when the group opens without a click, as a folder's does (#1118): Expand, the action
+# VoiceOver's Expand, Expand All Folders and Reveal Tab take, on the row under the open preview. The row is read once the
+# list has drawn it again, as in expanded-folder-preview. A click closes Reading again.
+cra://debug?folderPreviewOpen=group-before
+expect-log Cra folderPreview group-before: open=F0000000-0000-0000-0000-000000000005
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&action=Expand&label=group-expand
+wait 1
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&label=group-expanded
+cra://debug?folderPreviewOpen=group-after
+expect-log row ax group-expanded: .*expanded=true
+expect-log Cra folderPreview group-after: open=none
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000005
+wait 1
+cra://debug?groupRows=shut
+expect-log group rows shut: .*Reading d0 glyph=closed, Fixture loose d0$
+
+# Closed after a relaunch; off, Project and Reading are Arc's again.
+relaunch
+wait 3
+cra://debug?groupRows=relaunched
+expect-log group rows relaunched: .*Reading d0 glyph=closed, Fixture loose d0$
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?groupHeaders=back
+expect-log group headers back: .*Project\[arc icon=1\+dots medium 12 h32 chevron=none count=1 hover=none\]
+expect-log group headers back: .*Reading\[arc icon=0 semibold 13 h32 chevron=none count=0 hover=folder\.badge\.plus,xmark\]
+
+# On again, Reading is closed as it was. The + row of its preview opens ⌘T's bar for Reading, and Today's New Tab row
+# isn't lit for it; the address typed there opens at Reading's end, as the open tab, in sight under the closed group.
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?groupRows=again
+expect-log group rows again: .*Reading d0 glyph=closed, Fixture loose d0$
+cra://debug?folderPreview=F0000000-0000-0000-0000-000000000005
+wait 1
+cra://debug?folderPreviewClick=2
+wait 1
+cra://debug?newTabRow=group
+expect-log new tab row group: fill=clear ink=secondary lifted=0
+cra://commandbar?query=${PAGE}?n=added
+cra://debug?commandBarReturn=added
+expect-log n=added HTTP
+wait 2
+cra://debug?todayOrder=added
+expect-log today order added: Reading\{\S+n=wiki , \S+n=news , \S+n=added\} \| \S+n=loose$
+cra://debug?selectedTab=added
+expect-log selected tab added: \S+n=added$
+cra://debug?groupRows=added
+expect-log group rows added: .*Reading d0 glyph=closed, Fixture added d1, Fixture loose d0$

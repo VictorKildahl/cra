@@ -40,15 +40,15 @@ struct SpaceColorPresetsTests {
     }
 
     /// A new space starts on one colour (#170) on Auto, so it follows macOS like every Auto space
-    /// (#155): the colour, flat, while macOS is light (a pastel of it when it reads dark), and the colour
-    /// itself over the dark material while macOS is dark, as Arc keeps it (#677).
+    /// (#155): the colour itself, flat, over the light material while macOS is light and over the dark
+    /// material while macOS is dark, as Arc keeps it (#677; a pastel of it when it read dark, before).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/155"), arguments: 0..<9)
     func newSpaceIsOneColourOnAuto(index: Int) {
         let hex = SpaceColorPresets.brand[index]
         let theme = SpaceColorPresets.newSpaceTheme(index: index)
         #expect(theme.key == [hex] && theme.appearance == "auto" && theme.dark != nil)
         let light = theme.resolved(systemDark: false), dark = theme.resolved(systemDark: true)
-        #expect(light.solid && light.colors.count == 2 && light.colors[0] == light.colors[1] && !light.isDark)
+        #expect(light.colors == [hex.uppercased(), hex.uppercased()] && light.solid && light.usesLightMaterial(systemDark: false))
         #expect(dark.colors == [hex.uppercased(), hex.uppercased()] && dark.solid && !dark.usesLightMaterial(systemDark: true))
     }
 

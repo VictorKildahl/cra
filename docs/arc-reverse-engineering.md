@@ -1211,10 +1211,10 @@ Duplicate pressed over AX, StorableSidebar.json read after each.
   The header keeps its hover look while the menu is open. Cra leaves out Share Space… (Arc's servers).
 - [O] Rename Space…: the name turns into a selected text field and the ••• into a grey "Done" (10 pt semibold,
   `Sidebar space header done button`, 32×26). Cra addition (X request, 27 Nov): a double-click on the name
-  (past the icon box) opens the same field; its first click has already toggled the pinned tabs, so the second
-  puts them back (ToggleRowClick). Export … into Folder deletes the space afterwards
-  (`completeDeleteSpace`, "Space turned into folder"). Delete alert: "Delete your <name> Space?" / "This will
-  archive all the tabs and folders inside it."
+  (past the icon box) opens the same field, kept (Victor, 4 Dec) though Arc 1.176.0's double-click there only
+  folds and unfolds; one click opens it on a space with nothing pinned (Space header row, below). Export … into
+  Folder deletes the space afterwards (`completeDeleteSpace`, "Space turned into folder"). Delete alert: "Delete
+  your <name> Space?" / "This will archive all the tabs and folders inside it."
 - [O] Arc 1.176.0, 2x captures, 30 Nov 2026: a right-click under the sidebar's rows (the TEST space, header
   shown, many spaces) opens the same menu, row for row. Its Rename Space… opens a dialog over the dimmed window
   instead of the header's field: `Rename “TEST”`, no icon and no message, the name selected in the field, Cancel
@@ -1437,6 +1437,34 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
   1 px at 2x; the ••• square sits 0.5 pt off so its dots land on Arc's.
 - Cra deviation (4 Nov, X DM): collapsed, Cra keeps the space icon at rest and shows the right-pointing
   chevron only on hover, so the icon is always visible. A space without an icon keeps Arc's resting chevron.
+- [O] Arc 1.176.0, 30 Nov and 1 Dec 2026 (Toni's side-by-side recording of Arc and a Cra test build, 27 s, frames
+  at 2 fps, of the space TEST with no icon and nothing pinned; his 2x captures of the space TEST 2, which has a
+  pinned folder, without and with an icon, folded and not, and of a space with nothing pinned before and after one
+  click on its name):
+  - Something pinned: a click or a double-click on the name folds or unfolds the pinned part, and never renames.
+    Hovered, the row fills, the chevron (down, right while folded) takes the icon's place and the ••• shows, as in
+    1.171. Without an icon the name's glyphs start where a Blank Window's do at rest, and under the pointer they
+    move 28 pt in, after the chevron, to where they start after an icon (31 px and 87 px from the window's edge).
+  - Nothing pinned: at rest the name alone, where a Blank Window's starts when there is no icon; hovered, only the
+    ••• shows, with no fill and no chevron; one click on the name, or on the row after it, selects the name in
+    place with Done at the right end.
+  - Change Space Icon… on a space without an icon brings a dashed icon box before the name and moves the name
+    right, the picker under it.
+  - Not measured: a folded space without an icon with the pointer away, a click on the icon of a space with
+    nothing pinned, and Rename Space… on a space with something pinned.
+- Cra (SpaceHeaderLook; scenarios space-name-click-rename, space-name-double-click-rename): as Arc 1.176.0 but
+  the double-click. A click on the name of a space with something pinned folds or unfolds as before, and a
+  double-click there still renames, putting back what its first click folded (Cra's own, kept by Victor 4 Dec,
+  2026); a double-click on the icon's box is two folds. One click anywhere on
+  the header of a space with nothing pinned renames it. Folded, the 4 Nov deviation holds. The name starts at
+  BlankHeader.titleX while the icon's box holds neither an icon nor the chevron. Not built: the dashed box while
+  Change Space Icon… is open on a space without an icon (the popover points where the box would be).
+- [O] Arc 1.176.0, Library ▸ Spaces (Toni's captures, 30 Nov 2026): the pointer on a card's icon draws a dashed
+  square around it with the tip "Edit Space icon", and a click there edits the icon; one click on the card's
+  name selects it for a rename in place.
+- Cra (SpaceCardClick; scenario spaces-card-edit-in-place): as Arc 1.176.0. Not measured: the size and tone of
+  the card's dashed square (Cra draws a 1 pt 3/2 dash on the icon's 26 pt box, corner 6, in the card's secondary
+  text tone).
 
 ### DevTools docking, Arc's way (25 Oct)
 
@@ -2838,8 +2866,9 @@ GitHub issue #4: opening in window B a tab that window A shows left A with no ta
   test bundle with two windows on the same tab: page and blur swap each time the other window becomes main.
 
 ### Folder icon picker (7 Nov 2026, user-supplied Arc captures)
-- Cra addition (X request, 27 Nov): a double-click on a folder's name renames it as the space header's does
-  (ToggleRowClick): the second click puts the folder back open or closed. Clicks on the glyph only toggle.
+- Cra addition (X request, 27 Nov): a double-click on a folder's name renames it, as the space header's does
+  (ToggleRowClick): the second click puts the folder back open or closed. Clicks on the glyph only
+  toggle.
 - [O] A regular folder's context menu has Change Icon… before Rename…. Its popover points to the
   folder glyph and shows the title Icon, a trash button, and 24 glyphs in three rows of eight.
   There are no Emoji tab, search field or category bar. The current glyph has a rounded highlight.
