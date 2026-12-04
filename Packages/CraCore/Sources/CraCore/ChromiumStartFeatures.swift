@@ -15,6 +15,19 @@ public enum ChromiumStartFeatures {
         macOSMajor >= 27 ? [occlusionShutoff] : []
     }
 
+    /// Chrome's switch for sharing a screen or a window through macOS's own picker (SCContentSharingPicker) instead of
+    /// Chrome's dialog of thumbnails. macOS counts the pick as the user's permission for that one share, so no Screen
+    /// Recording permission is asked for, which a work Mac's management can forbid (GitHub #1194). Chrome turns it on
+    /// by field trial, which Cra doesn't get; Chromium uses the picker only on macOS 15 and later, where it exists
+    /// without recurring permission prompts. Sharing a tab still goes through Chrome's own prompt.
+    public static let nativeSharePicker = "UseSCContentSharingPicker"
+
+    /// Every feature Cra starts Chromium with on `macOSMajor`: `enabled(macOSMajor:)`'s, then macOS's share picker
+    /// from Sequoia.
+    public static func all(macOSMajor: Int) -> [String] {
+        enabled(macOSMajor: macOSMajor) + (macOSMajor >= 15 ? [nativeSharePicker] : [])
+    }
+
     /// The macOS major version a scenario says it is (`CRA_MACOS_MAJOR`), else the Mac's own.
     public static func macOSMajor(environment: [String: String], actual: Int) -> Int {
         environment["CRA_MACOS_MAJOR"].flatMap { Int($0) } ?? actual

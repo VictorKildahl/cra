@@ -1,0 +1,28 @@
+# promise: #1194
+# web-features: a page shares a screen or a window (getDisplayMedia: Meet's or Slack's "share screen"). Since #1194
+# Cra does it as Chrome does on macOS 15 and later: through macOS's own picker (SCContentSharingPicker,
+# UseSCContentSharingPicker), which asks for no Screen Recording permission, instead of Chrome's dialog of
+# thumbnails, which does (and which a work Mac's management can forbid). Chromium's fake native picker stands in for
+# macOS's here and picks Cra's own window's display; it is used only when that feature is on, so without it the page
+# would get Chrome's dialog and no stream. Sharing a tab keeps Chrome's prompt (page-share-tab).
+arg --use-fake-native-screen-capture-picker
+arg --auto-select-screen-capture-source
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?windowSize=1200x800
+cra://open?url=chrome://version
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'picker:'+((document.getElementById('command_line').innerText.match(/--enable-features[^ ]*/)||[''])[0].indexOf('UseSCContentSharingPicker')>0)"}
+expect-log Cra cdp Runtime.evaluate .*"value":"picker:true"
+cra://open?url=${ORIGIN}/features.html?n=screen
+expect-log GET /features.html\?n=screen
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"settle('display',navigator.mediaDevices.getDisplayMedia({video:true}).then(function(s){window.shared=s;return s}))","userGesture":true}
+expect-log "value":"display asked"
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'display '+state.display+' '+(window.shared?shared.getVideoTracks()[0].getSettings().displaySurface:'none')"}
+expect-log "value":"display ok (monitor|window)"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"shared.getTracks().forEach(function(t){t.stop()});'stopped'"}
+expect-log "value":"stopped"
+reject-log fault:

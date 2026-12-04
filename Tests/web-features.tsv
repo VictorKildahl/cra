@@ -148,7 +148,7 @@ feature	USB chooser	scenarios page-device-chooser	navigator.usb.requestDevice
 feature	HID chooser	scenarios page-device-choosers	navigator.hid.requestDevice
 feature	serial chooser	scenarios page-device-choosers	navigator.serial.requestPort
 feature	Bluetooth chooser	checklist	navigator.bluetooth.requestDevice (asks macOS for Bluetooth first)
-feature	screen share picker	checklist	getDisplayMedia for a screen or a window (macOS's picker and Screen Recording)
+feature	screen share picker	scenarios page-share-screen-native-picker	getDisplayMedia for a screen or a window (macOS's own picker, no Screen Recording permission: #1194)
 feature	tab share prompt	scenarios page-share-tab	getDisplayMedia({preferCurrentTab: true})
 feature	shared tab marks	scenarios page-shared-tab-marks	a call sharing a tab: Arc's yellow ring on its row and page, "Share this tab instead" on the others
 feature	recording dot	scenarios recording-dot	a page using the camera or microphone: Arc's pulsing red dot leading its tab's row

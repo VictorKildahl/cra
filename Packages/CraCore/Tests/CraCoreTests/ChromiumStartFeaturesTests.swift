@@ -10,6 +10,17 @@ import Testing
         #expect(ChromiumStartFeatures.enabled(macOSMajor: 15).isEmpty)
     }
 
+    /// Chrome on macOS 15 and later shares a screen or a window through macOS's own picker (SCContentSharingPicker),
+    /// which needs no Screen Recording permission; Chrome gets it by field trial and Cra doesn't, so Cra turns it on.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1194"))
+    func screenSharingUsesMacOSsPickerFromSequoia() {
+        #expect(ChromiumStartFeatures.all(macOSMajor: 15) == ["UseSCContentSharingPicker"])
+        #expect(ChromiumStartFeatures.all(macOSMajor: 26) == ["UseSCContentSharingPicker"])
+        #expect(ChromiumStartFeatures.all(macOSMajor: 27) == ["MacOcclusionForceShutoff", "UseSCContentSharingPicker"])
+        // Sonoma has no such picker: Chrome's own, with Screen Recording, as before.
+        #expect(ChromiumStartFeatures.all(macOSMajor: 14).isEmpty)
+    }
+
     @Test func aScenarioCanSayWhichMacOSItIs() {
         #expect(ChromiumStartFeatures.macOSMajor(environment: ["CRA_MACOS_MAJOR": "27"], actual: 26) == 27)
         #expect(ChromiumStartFeatures.macOSMajor(environment: [:], actual: 26) == 26)

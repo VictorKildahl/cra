@@ -483,13 +483,14 @@ built release app with a test profile. Note anything that fails in the release's
   Cancel cancels the download.
 - **#574:** what a page shows over itself needs a real site or macOS's own prompts, so the
   scenarios (`page-dialogs`, `page-dialog-sign-in`, …) can't reach these: on meet.google.com,
-  Present now shows Chrome's picker over the page (after macOS's Screen Recording prompt the first
-  time), and Cancel ends it; on webauthn.io, Register shows Chrome's passkey dialog over the page,
+  Present now shows macOS's own sharing picker (no Screen Recording prompt, #1194), and Cancel ends it; on webauthn.io, Register shows Chrome's passkey dialog over the page,
   then Touch ID; a site that asks for a client certificate shows the certificate picker over the page.
 - **Web features without a scenario** (docs/web-features.md: macOS's own prompts or a real site; each
   line names its row in Tests/web-features.tsv):
-  - web feature: screen share picker. On meet.google.com, Present now ▸ A window shows the picker over
-    the page and shares the window picked; Stop sharing ends it.
+  - **#1194:** on macOS 15 or later, with Cra not allowed in System Settings ▸ Privacy ▸ Screen Recording, Present
+    now on meet.google.com (or a Slack huddle's share screen) shows macOS's own picker, not Chrome's dialog of
+    thumbnails, and asks for no permission; the window or screen picked is shared, and Stop sharing ends it.
+    (`page-share-screen-native-picker` shares through Chromium's fake picker: macOS's own needs a human.)
   - web feature: passkey with Touch ID. On webauthn.io, Register and then Authenticate each show the
     passkey sheet over the page and take Touch ID.
   - web feature: client certificate. On a site that asks for one (badssl.com's client certificate
