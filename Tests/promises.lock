@@ -1160,7 +1160,7 @@
 #549   Packages/CraCore/Tests/CraCoreTests/LittleStripTonesTests.swift::anAutoThemesNameFollowsMacOSButItsStripDoesnt  8f73c859196b
 #549   Packages/CraCore/Tests/CraCoreTests/LittleStripTonesTests.swift::onlyTheSpaceNameTakesTheSpacesColour  efd6d2934c10
 #549   Packages/CraCore/Tests/CraCoreTests/LittleStripTonesTests.swift::theStripIsArcsGradientWhateverTheSpaceTheme  249428d34570
-#549   Tests/Scenarios/little-window-strip-theme.scenario  f10613bb9d57
+#549   Tests/Scenarios/little-window-strip-theme.scenario  77dbe50f7c48
 #550   Tests/FloatingSidebarTests.swift::theShadowStaysUnderTheSidebar  831fdb6d0b6c
 #550   Tests/Scenarios/floating-sidebar-shadow.scenario  a59106d5ba21
 #551   Packages/CraCore/Tests/CraCoreTests/CommandBarClosingTests.swift::leavingCraKeepsTheBarOpen  d0842a6daad8
@@ -2494,6 +2494,8 @@
 #1175  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::overAFullScreenWindowThePanelRidesAlong  389abef5da79
 #1175  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::theyGoAsFullScreenStartsToEnd  7bc4caeed491
 #1175  Tests/Scenarios/fullscreen-exit-floating-lights.scenario  5b1a0902b5c3
+#1178  Packages/CraCore/Tests/CraCoreTests/LittleChromeTonesTests.swift::theStripTakesTheAppearanceItOpenedIn  4bd1b87f1264
+#1178  Tests/Scenarios/little-window-strip-appearance.scenario  2169e1539d82
 #1180  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theImageKeepsThePixelBudget  8c472eed135a
 #1180  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theRequestLeavesThePageAlone  90b6ab660b55
 #1180  Tests/Scenarios/mcp-screenshot-keeps-page-size.scenario  f0a895139b86

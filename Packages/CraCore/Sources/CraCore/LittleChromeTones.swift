@@ -1,9 +1,10 @@
 import Foundation
 
-/// The Little Window's colours: its strip in the page's colour, as a browser window's toolbar and Peek's bar
-/// (ToolbarColor, #629), and the strip's controls and the "Open in" menu drawn for a light or a dark strip.
+/// The Little Window's colours: its strip, and the strip's controls and the "Open in" menu drawn for a light or a dark
+/// strip. A Little Window takes Little Arc's own strip for the appearance it opened in (`init(openedDark:target:)`,
+/// #1178); `init(page:)` can still put a page's colour on it, as a browser window's toolbar (ToolbarColor, #629).
 ///
-/// Until the page reports a colour the strip is Little Arc's own for the Mac's appearance: the dark gradient of
+/// Without a page colour the strip is Little Arc's own for the appearance: the dark gradient of
 /// 1.172.1 (LittleStripTones) on a dark Mac, the light one of 1.174.3 on a light Mac. Arc 1.174.3's strip follows
 /// macOS and never the page (a white, a navy and a green page gave the same strip, light and dark Mac, 25 Nov 2026).
 /// The dark set is Arc's dark Little Arc as measured before; the light set is 1.174.3's light Little Arc.
@@ -45,6 +46,13 @@ public struct LittleChromeTones: Equatable, Sendable {
     /// The open padlock for a page that isn't served over https (#330): Arc's orange, its lightness moved until it
     /// reads on the strip as a graphic does (3:1), so it doesn't vanish on a red or an orange page.
     public var padlock: RGB
+
+    /// A Little Window's strip: Little Arc's own for the appearance the window opened in (`openedDark`: the browser's,
+    /// View ▸ Appearance included), never the page's colour. Arc takes the appearance as Little Arc opens and keeps it if
+    /// it changes while open; a white page under Dark gave Cra a light strip (#1178, undoing #810's page colour).
+    public init(openedDark: Bool, target theme: SpaceTheme) {
+        self.init(page: nil, target: theme, systemDark: openedDark)
+    }
 
     /// `page`: the colour the page reported ("#RRGGBB"), nil or malformed before it has one.
     public init(page: String?, target theme: SpaceTheme, systemDark: Bool) {
