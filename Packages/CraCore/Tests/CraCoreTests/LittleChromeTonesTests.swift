@@ -72,4 +72,16 @@ struct LittleChromeTonesTests {
         #expect(Self.bytes(LittleChromeTones(page: "#FFFFFF", target: Self.space, systemDark: false).padlock) == [233, 55, 0])
         #expect(Self.bytes(LittleChromeTones(page: nil, target: Self.space, systemDark: true).padlock) == [233, 55, 0])
     }
+
+    /// Little Arc takes the browser's appearance as it opens, View ▸ Appearance included, and never the page: a white
+    /// page gave Cra a light strip under Dark (#1178), where Arc's is its dark one. The strip is Arc's own for the
+    /// appearance the window opened in, whatever the page reports.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1178"))
+    func theStripTakesTheAppearanceItOpenedIn() {
+        let dark = LittleChromeTones(openedDark: true, target: Self.space)
+        #expect(!dark.light && dark.left == LittleStripTones.stripLeft && dark.right == LittleStripTones.stripRight)
+        #expect(dark == LittleChromeTones(page: nil, target: Self.space, systemDark: true))
+        let light = LittleChromeTones(openedDark: false, target: Self.space)
+        #expect(light.light && Self.bytes(light.left) == [0xEB, 0xEC, 0xFE] && Self.bytes(light.right) == [0xFE, 0xF5, 0xF5])
+    }
 }
