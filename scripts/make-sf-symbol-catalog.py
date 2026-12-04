@@ -8,7 +8,7 @@ Run it on the newest macOS once a year, when SF Symbols gets its new release, an
 There is no public API that lists the symbols, so Cra keeps this snapshot instead of reading the
 system's files at run time; the files are undocumented and could change shape in any release.
 The snapshot records the release each symbol arrived in, so the picker hides the ones the running
-OS can't draw yet (SFSymbolCatalog.init(platform:version:)).
+OS can't draw yet (SFSymbolCatalog.init(platform:version:)), and the name a renamed symbol had before.
 
 Leaves out what the SF Symbols app also keeps apart: symbols Apple allows only for its own features
 (symbol_restrictions), script and right-to-left variants of a glyph, and the showcase categories
@@ -45,6 +45,7 @@ category_list = load("categories.plist")
 membership = load("symbol_categories.plist")
 search = load("symbol_search.plist")
 availability = load("name_availability.plist")
+aliases = load("name_aliases.strings")
 restricted = set(load("symbol_restrictions.strings"))
 
 def usable(name):
@@ -71,7 +72,16 @@ for c in categories:
             ordered.append(name)
 ordered += [n for n in names if n not in seen]
 
-releases = sorted({availability["symbols"][n] for n in ordered})
+# An older OS only knows a renamed symbol by its old name (mic.fill became microphone.fill in
+# 2024), so each row also carries the oldest name the symbol had.
+earlier = {}
+for old, new in sorted(aliases.items()):
+    release = availability["symbols"].get(old)
+    if release and usable(old) and release < availability["symbols"].get(new, ""):
+        if new not in earlier or release < earlier[new][1]:
+            earlier[new] = (old, release)
+
+releases = sorted({availability["symbols"][n] for n in ordered} | {release for _, release in earlier.values()})
 release_os = availability["year_to_release"]
 
 
@@ -84,7 +94,8 @@ rows = []
 for name in ordered:
     cats = ",".join(c for c in membership.get(name, []) if c not in SKIPPED_CATEGORIES)
     words = ",".join(w for w in (keyword(k) for k in search.get(name, [])) if w)
-    rows.append(f"{name}|{availability['symbols'][name]}|{cats}|{words}")
+    before = ":".join(earlier.get(name, ()))
+    rows.append(f"{name}|{availability['symbols'][name]}|{cats}|{words}|{before}")
 
 macos = platform.mac_ver()[0] or "?"
 out = [
@@ -106,7 +117,7 @@ out += [f'        ("{c["key"]}", "{TITLES.get(c["key"], c["key"].capitalize())}"
 out += [
     "    ]",
     "",
-    "    /// One symbol per line, in browsing order: name|release|categories|search keywords.",
+    "    /// One symbol per line, in browsing order: name|release|categories|search keywords|older name:its release.",
     '    static let rowData = #"""',
     *rows,
     '"""#',

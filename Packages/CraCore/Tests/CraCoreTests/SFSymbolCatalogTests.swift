@@ -33,6 +33,29 @@ struct SFSymbolCatalogTests {
         #expect(sonoma.symbols.count < newest.symbols.count)
     }
 
+    /// `mic.fill` became `microphone.fill` in macOS 15. An older Mac only knows the old name, so
+    /// its catalog has to offer that one.
+    @Test func aRenamedSymbolKeepsItsOldNameOnAnOlderMac() {
+        #expect(newest.symbols.contains("microphone.fill"))
+        #expect(!newest.symbols.contains("mic.fill"))
+        #expect(sonoma.symbols.contains("mic.fill"))
+        #expect(!sonoma.symbols.contains("microphone.fill"))
+        #expect(sonoma.search("mic").contains("mic.fill"))
+        #expect(sonoma.search("dictation").contains("mic"))
+        let communication = sonoma.search("", in: "communication")
+        #expect(communication.contains("mic.fill"))
+        #expect(Set(sonoma.symbols).count == sonoma.symbols.count)
+    }
+
+    /// macOS 14 is Cra's oldest and draws the picker's whole list, so the search there should find
+    /// it too. The three exceptions: an old spelling of `square.fill.on.square.fill` (found under
+    /// that name) and two symbols Apple restricts to its own products.
+    @Test func theOldestMacFindsThePickersOwnList() {
+        let found = Set(sonoma.symbols)
+        #expect(SpaceIcon.pickerSymbols.filter { !found.contains($0) } == ["square.on.square.fill", "video.fill", "iphone"])
+        #expect(found.contains("square.fill.on.square.fill"))
+    }
+
     @Test func theIPhoneGoesByItsOwnVersions() {
         // 2023.1 is macOS 14.1 and iOS 17.1.
         #expect(!SFSymbolCatalog(platform: .iOS, version: os(17, 0)).symbols.contains("person.crop.square.badge.camera"))
@@ -107,7 +130,7 @@ struct SFSymbolCatalogTests {
         }
         let fields = row?.split(separator: "|", omittingEmptySubsequences: false) ?? []
         let name = String(fields.first ?? "")
-        let second = fields.last?.split(separator: ",").first { $0.contains(" ") }?.split(separator: " ").last.map(String.init) ?? ""
+        let second = (fields.count > 3 ? fields[3] : "").split(separator: ",").first { $0.contains(" ") }?.split(separator: " ").last.map(String.init) ?? ""
         #expect(!second.isEmpty)
         #expect(newest.search(second).contains(name), "\(second) should find \(name)")
         #expect(newest.search("covid").contains("syringe"))
@@ -166,7 +189,7 @@ struct SFSymbolPickerScopeTests {
     }
 
     @Test func allAndACategoryBrowseTheCatalog() {
-        #expect(catalog.pickerResults(query: "", scope: .all, suggestions: suggestions) == catalog.symbols)
+        #expect(catalog.pickerResults(query: "", scope: .all, suggestions: suggestions).count == catalog.symbols.count - 3)
         #expect(catalog.pickerResults(query: "sun", scope: .category("weather"), suggestions: suggestions)
             == catalog.search("sun", in: "weather"))
     }
@@ -177,6 +200,22 @@ struct SFSymbolPickerScopeTests {
         #expect(catalog.openingScope(current: "cloud.sun.rain", suggestions: suggestions) == .all)
         // An alias or a symbol this OS can't draw isn't in the catalog either: the list is a better start.
         #expect(catalog.openingScope(current: "not.a.symbol", suggestions: suggestions) == .suggested)
+    }
+
+    /// Three names in the list are drawn as Arc's planet, pizza and skull (#944). They stay in
+    /// the list but not in search results, where "cake" would show a pizza.
+    @Test func arcsStandInsStayOutOfTheSearch() {
+        let standIns = ["globe.americas.fill", "birthday.cake.fill", "theatermasks.fill"]
+        for name in standIns {
+            #expect(ArcSpaceIcon.ionicon(forSymbol: name) != nil)
+            #expect(suggestions.contains(name))
+            #expect(catalog.pickerResults(query: "", scope: .suggested, suggestions: suggestions).contains(name))
+            #expect(!catalog.pickerResults(query: "", scope: .all, suggestions: suggestions).contains(name))
+        }
+        #expect(!catalog.pickerResults(query: "cake", scope: .suggested, suggestions: suggestions).contains("birthday.cake.fill"))
+        #expect(catalog.pickerResults(query: "cake", scope: .suggested, suggestions: suggestions).contains("birthday.cake"))
+        #expect(!catalog.pickerResults(query: "theater", scope: .all, suggestions: suggestions).contains("theatermasks.fill"))
+        #expect(catalog.returnPick(query: "birthday cake fill", scope: .all, suggestions: suggestions) != "birthday.cake.fill")
     }
 
     /// Return picks the first match, and nothing while the field is empty.

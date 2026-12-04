@@ -35,10 +35,12 @@ public struct SFSymbolCatalog: Sendable {
     /// The symbols `platform` at `version` can draw.
     public init(platform: Platform, version: OperatingSystemVersion) {
         let releases = Self.releaseData
-        let entries = Self.parsed.filter { entry in
+        let draws = { (entry: Entry) -> Bool in
             guard let first = releases[entry.release] else { return false }
             return Self.version(platform == .macOS ? first.macOS : first.iOS, isAtMost: version)
         }
+        // A renamed symbol uses its new name if the OS has it, otherwise the old one.
+        let entries = Self.parsed.compactMap { row in draws(row.entry) ? row.entry : row.earlier.flatMap { draws($0) ? $0 : nil } }
         let used = Set(entries.flatMap(\.categories))
         self.entries = entries
         symbols = entries.map(\.name)
@@ -91,13 +93,19 @@ public struct SFSymbolCatalog: Sendable {
         return entry.name.contains(term) ? .inside : nil
     }
 
-    private static let parsed: [Entry] = rowData.split(separator: "\n").compactMap { line in
+    /// A row of the snapshot: the symbol, plus the same symbol under its name from before a
+    /// rename (`mic.fill` for `microphone.fill`). An older OS only knows the old name.
+    private static let parsed: [(entry: Entry, earlier: Entry?)] = rowData.split(separator: "\n").compactMap { line in
         let fields = line.split(separator: "|", omittingEmptySubsequences: false)
-        guard fields.count == 4, !fields[0].isEmpty else { return nil }
-        return Entry(name: String(fields[0]), release: String(fields[1]),
-                     categories: fields[2].split(separator: ",").map(String.init),
-                     parts: fields[0].split(separator: ".").map(String.init),
-                     words: fields[3].lowercased().split { $0 == "," || $0 == " " }.map(String.init))
+        guard fields.count == 5, !fields[0].isEmpty else { return nil }
+        let categories = fields[2].split(separator: ",").map(String.init)
+        let words = fields[3].lowercased().split { $0 == "," || $0 == " " }.map(String.init)
+        let entry = { (name: Substring, release: Substring) in
+            Entry(name: String(name), release: String(release), categories: categories,
+                  parts: name.split(separator: ".").map(String.init), words: words)
+        }
+        let before = fields[4].split(separator: ":")
+        return (entry(fields[0], fields[1]), before.count == 2 ? entry(before[0], before[1]) : nil)
     }
 
     /// "14.0" against the running version: only major and minor count, as in name_availability.plist.
@@ -118,16 +126,21 @@ extension SFSymbolCatalog {
     }
 
     /// The Icon tab's grid. Searching the suggestions alone would find next to nothing, so a query
-    /// typed there searches every symbol.
+    /// typed there searches every symbol. Three names in the suggestions are drawn as Arc's planet,
+    /// pizza and skull (`ArcSpaceIcon.ionicon`) instead of their own symbol. Search results skip
+    /// them, or "cake" would show a pizza.
     public func pickerResults(query: String, scope: Scope, suggestions: [String]) -> [String] {
+        let found: [String]
         switch scope {
         case .suggested:
-            query.trimmingCharacters(in: .whitespaces).isEmpty ? suggestions : search(query)
+            if query.trimmingCharacters(in: .whitespaces).isEmpty { return suggestions }
+            found = search(query)
         case .all:
-            search(query)
+            found = search(query)
         case .category(let id):
-            search(query, in: id)
+            found = search(query, in: id)
         }
+        return found.filter { ArcSpaceIcon.ionicon(forSymbol: $0) == nil }
     }
 
     /// What Return in the search field picks: the first match, or nothing while the field is
