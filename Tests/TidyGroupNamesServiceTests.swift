@@ -17,6 +17,7 @@ enum TidyGroupNamesServiceTests {
         await aRenameWhileTheModelThinksWins()
         await aNameMaxGaveStays()
         await noUsableAnswerWaitsForNewTabs()
+        await aGroupIsNamedAfterItsSiteWithoutMax()
         print("Tidy group names: \(checks) checks passed")
     }
 
@@ -84,7 +85,7 @@ enum TidyGroupNamesServiceTests {
         }
         await f.settle()
         expect(f.model.asked.isEmpty, "the link's page has no title yet: not asked")
-        expect(f.group(of: link.id)?.title == "Group 1", "still Group 1")
+        expect(f.group(of: link.id)?.title == "nytimes.com", "still named after its site (#999)")
         f.store.updateTab(link.id, title: "Breville Die-Cast 4-Slice Toaster")
         await f.settle()
         expect(f.model.asked.count == 1 && f.model.asked.first?.count == 2, "asked once its title came, with both tabs")
@@ -166,5 +167,43 @@ enum TidyGroupNamesServiceTests {
         f.click(from: a.id, "https://c.example/z", title: "Gamma article")
         await f.settle()
         expect(f.model.asked.count == 2 && f.group(of: l.id)?.title == "Alphabet", "a new tab: asked again, and named")
+    }
+
+    // promise: #999
+    /// brady-sewall on #999, Victor 4 Dec 2026: without Max, or before it answers, a ⌘-click group is named after the site its
+    /// links came from, not "Group N": a Today tab's group after that tab's site, a pinned tab's or a favorite's after
+    /// the pinned tab's or favorite's. Max then replaces the site's name as it replaces "Group N", and a page that isn't
+    /// a site (an IP address here) keeps "Group N".
+    @MainActor
+    private static func aGroupIsNamedAfterItsSiteWithoutMax() async {
+        let off = Fixture(enabled: false)
+        let video = off.store.createTab(url: "https://www.youtube.com/watch?v=a", select: false)
+        guard let v1 = off.click(from: video.id, "https://www.youtube.com/watch?v=b", title: "Second video") else {
+            return expect(false, "grouped")
+        }
+        await off.settle()
+        expect(off.group(of: v1.id)?.title == "YouTube" && off.model.asked.isEmpty, "Max off: the group is YouTube")
+
+        let pinned = off.store.createTab(url: "https://www.amazon.com/s?k=PIAA+94045", pinned: true, select: false)
+        expect(off.click(from: pinned.id, "https://www.amazon.com/dp/1", title: "Wiper 1") == nil, "a pinned tab's first link opens loose")
+        let p1 = off.store.createTab(url: "https://www.amazon.com/dp/1", select: false, referrer: pinned.id)
+        off.store.linkOpenedUngrouped(p1.id, from: pinned.id)
+        let p2 = off.click(from: pinned.id, "https://www.amazon.com/dp/2", title: "Wiper 2")
+        expect(p2.flatMap { off.group(of: $0.id)?.title } == "Amazon" && off.group(of: p1.id)?.id == p2.flatMap { off.group(of: $0.id)?.id },
+               "its second gathers both in Amazon")
+
+        let ip = off.store.createTab(url: "http://192.168.1.10/admin", select: false)
+        let i1 = off.click(from: ip.id, "http://192.168.1.10/logs", title: "Logs")
+        expect(i1.flatMap { off.group(of: $0.id)?.title }.map(LinkGroupNames.isDefaultName) == true, "no site: Group N")
+
+        let on = Fixture()
+        let page = on.store.createTab(url: "https://www.youtube.com/watch?v=a", select: false)
+        on.store.updateTab(page.id, title: "First video")
+        guard let l = on.click(from: page.id, "https://www.youtube.com/watch?v=b", title: "Second video") else {
+            return expect(false, "grouped with Max on")
+        }
+        expect(on.group(of: l.id)?.title == "YouTube", "YouTube until Max answers")
+        await on.settle()
+        expect(on.model.asked.count == 1 && on.group(of: l.id)?.title == "Toaster Shopping", "then Max's name replaces it")
     }
 }

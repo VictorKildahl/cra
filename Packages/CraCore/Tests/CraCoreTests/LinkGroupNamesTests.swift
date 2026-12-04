@@ -78,4 +78,53 @@ struct LinkGroupNamesTests {
         let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on))
         #expect(back.tidyGroupNames)
     }
+
+    // MARK: The site's name, without Apple Intelligence (#999, brady-sewall; Victor 4 Dec 2026)
+
+    /// A group ⌘-clicked links make is named after the site they came from: Arc's name for it when it has one, otherwise
+    /// the address as people read it, without www.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/999"))
+    func aNewGroupIsNamedAfterItsSite() {
+        #expect(LinkGroupNames.siteName(url: "https://www.youtube.com/watch?v=abc") == "YouTube")
+        #expect(LinkGroupNames.siteName(url: "https://m.youtube.com/") == "YouTube")
+        #expect(LinkGroupNames.siteName(url: "https://www.amazon.com/s?k=PIAA+94045") == "Amazon")
+        #expect(LinkGroupNames.siteName(url: "https://mail.google.com/mail/u/0/#inbox") == "Gmail", "the most specific of Arc's names")
+        #expect(LinkGroupNames.siteName(url: "https://github.com/VictorKildahl/cra") == "GitHub")
+        #expect(LinkGroupNames.siteName(url: "https://www.nytimes.com/wirecutter/toasters") == "nytimes.com")
+        #expect(LinkGroupNames.siteName(url: "https://news.bbc.co.uk/sport") == "bbc.co.uk", "a country's second level kept")
+        #expect(LinkGroupNames.siteName(url: "https://WWW.Example-Shop.DE./x") == "example-shop.de")
+        #expect(LinkGroupNames.siteName(url: "http://xn--90afbaegsvtbbvj3lm.xn--p1ai/") == "мысдобройодежды.рф")
+        #expect(LinkGroupNames.newGroupName(sourceURL: "https://www.youtube.com/", otherwise: "Group 3") == "YouTube")
+    }
+
+    /// A page that isn't a site keeps Dia's "Group N".
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/999"))
+    func aPageWithoutASiteKeepsGroupN() {
+        for url in [nil, "", "about:blank", "file:///Users/me/a.html", "cra://settings", "chrome://extensions",
+                    "http://127.0.0.1:8080/page", "http://[::1]:3000/", "http://localhost:3000/", "http://printer/",
+                    "https://source.example/", "https://www.example.com/", "https://app.test/", "https://x.invalid/",
+                    "http://dev.localhost:8080/", "data:text/html,hi"] {
+            #expect(LinkGroupNames.siteName(url: url) == nil, "\(url ?? "nil")")
+            #expect(LinkGroupNames.newGroupName(sourceURL: url, otherwise: "Group 1") == "Group 1")
+        }
+    }
+
+    /// Max may still replace the site's name, as it replaces "Group N"; not a name someone else gave.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/999"))
+    func maxStillNamesAGroupCalledAfterItsSite() {
+        let sites = LinkGroupNames.siteNames(urls: [page.url, link.url, nil, "http://127.0.0.1/"])
+        #expect(sites == ["nytimes.com", "breville.com"])
+        #expect(LinkGroupNames.isCraName("nytimes.com", siteNames: sites))
+        #expect(LinkGroupNames.isCraName("Group 2", siteNames: sites))
+        #expect(!LinkGroupNames.isCraName("Toaster Shopping", siteNames: sites), "Max's own name stays")
+        #expect(!LinkGroupNames.isCraName("YouTube", siteNames: sites), "another site's name isn't this group's")
+        #expect(LinkGroupNames.asks(enabled: true, modelAvailable: true, isLinkGroup: true, title: "nytimes.com",
+                                    tabs: [page, link], siteNames: sites))
+        #expect(!LinkGroupNames.asks(enabled: true, modelAvailable: true, isLinkGroup: true, title: "Toaster Shopping",
+                                     tabs: [page, link], siteNames: sites))
+        #expect(LinkGroupNames.canApply(enabled: true, isLinkGroup: true, title: "nytimes.com", askedTitle: "nytimes.com",
+                                        siteNames: sites))
+        #expect(!LinkGroupNames.canApply(enabled: true, isLinkGroup: true, title: "Toasters", askedTitle: "nytimes.com",
+                                         siteNames: sites), "renamed while the model thought")
+    }
 }

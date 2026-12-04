@@ -2245,10 +2245,15 @@
 #998   Tests/Scenarios/extension-install-engine-prompt.scenario  a584a434995f
 #999   Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aPinnedTabOrFavoritesSecondLinkGathersTheFirst  0032e171ef43
 #999   Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aPinnedTabsNextLinksJoinItsGroup  31db1c54eb14
+#999   Packages/CraCore/Tests/CraCoreTests/LinkGroupNamesTests.swift::aNewGroupIsNamedAfterItsSite  628cc580452f
+#999   Packages/CraCore/Tests/CraCoreTests/LinkGroupNamesTests.swift::aPageWithoutASiteKeepsGroupN  53d2d4f799b3
+#999   Packages/CraCore/Tests/CraCoreTests/LinkGroupNamesTests.swift::maxStillNamesAGroupCalledAfterItsSite  a58b0c728192
 #999   Tests/Scenarios/link-group-command-click.scenario  d79a1e4a9bea
 #999   Tests/Scenarios/link-group-pinned-command-click.scenario  7a551903a192
+#999   Tests/Scenarios/link-group-site-name.scenario  50eccd6c6b56
 #999   Tests/StoreTests.swift::linkGroupsFormAndGo  d05bc8405934
 #999   Tests/StoreTests.swift::pinnedLinkGroupsGather  9ce95963d140
+#999   Tests/TidyGroupNamesServiceTests.swift::aGroupIsNamedAfterItsSiteWithoutMax  a26bc0b52e35
 #1002  Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::pageZoomLaysThePageOutAgain  c15e882900a9
 #1002  iOS/CraUITests/PageZoomTests.swift::testAZoomedPageIsLaidOutAgainWhenTurned  9a539a81ba03
 #1002  iOS/CraUITests/PageZoomTests.swift::testZoomingOutLaysThePageOutWider  d535641d699f

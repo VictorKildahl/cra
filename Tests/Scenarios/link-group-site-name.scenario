@@ -1,0 +1,44 @@
+# promise: #999
+# brady-sewall on #999, Victor 4 Dec 2026: without Max ▸ Tidy Group Names, a group of ⌘-clicked links is named after the
+# site they came from, not Dia's "Group 1". Real ⌘-clicks on the engine in a page on nts.live (the fixture server under
+# that name) make "nts.live"; the next link joins it under that name, and a page that isn't a site (an IP address)
+# still makes "Group 1". The names are CraCore's (LinkGroupNamesTests); Max replacing a site's name is
+# TidyGroupNamesServiceTests' and tidy-group-names'.
+budget rss=1200 stalls50=40
+pace 0.5
+home
+arg --host-resolver-rules=MAP nts.live 127.0.0.1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": false, "groupCommandClickedLinks": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+expect-log n=other HTTP
+cra://open?url=${MUSIC}/page.html?n=page
+expect-log n=page HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${MUSIC}/page.html?n=l1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed l1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l1 HTTP
+wait 1
+cra://debug?todayOrder=site
+expect-log today order site: \S+n=other \| nts\.live\{\S+n=page , \S+n=l1\}$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${MUSIC}/page.html?n=l2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed l2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l2"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l2 HTTP
+wait 1
+cra://debug?todayOrder=joined
+expect-log today order joined: \S+n=other \| nts\.live\{\S+n=page , \S+n=l1 , \S+n=l2\}$
+
+# A page on an IP address isn't a site: its links make "Group 1", as before.
+cra://debug?selectTab=n=other
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=i1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed i1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed i1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=i1 HTTP
+wait 1
+cra://debug?todayOrder=ip
+expect-log today order ip: Group 1\{\S+n=other , \S+n=i1\} \| nts\.live\{\S+n=page , \S+n=l1 , \S+n=l2\}$
+reject-log fault:

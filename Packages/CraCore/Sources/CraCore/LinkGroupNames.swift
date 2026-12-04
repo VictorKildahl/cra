@@ -27,6 +27,45 @@ public enum LinkGroupNames {
         return !n.isEmpty && n.first != "0" && n.allSatisfy(\.isASCII) && n.allSatisfy(\.isNumber)
     }
 
+    /// The name a new link group gets before, or without, Apple Intelligence (#999, Victor 4 Dec 2026): the site its links
+    /// came from, so a ⌘-click on YouTube makes "YouTube", not Dia's "Group 1". Arc's own name for a site when it has one
+    /// (Site Search's list: `mail.google.com` is "Gmail"), otherwise the address as people read it without `www.`
+    /// (`nytimes.com`, `bbc.co.uk`, Unicode for a Punycode host as IDNDisplay allows). nil, so the group stays "Group N",
+    /// for a page that isn't a site: not http(s), no host, an IP address, a one-word host (`localhost`, a printer), or a
+    /// name reserved for tests and examples (RFC 2606, 6761: .example, .test, .invalid, .localhost).
+    public static func siteName(url: String?) -> String? {
+        guard let url, let u = URL(string: url), let scheme = u.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              var host = u.host?.lowercased(), !host.isEmpty else { return nil }
+        if host.hasSuffix(".") { host.removeLast() }
+        if host.contains(":") || host.allSatisfy({ $0.isNumber || $0 == "." }) { return nil }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        guard labels.count >= 2, !labels.contains(where: \.isEmpty),
+              !["example", "test", "invalid", "localhost"].contains(labels[labels.count - 1]),
+              !(labels.count >= 2 && labels[labels.count - 2] == "example" && ["com", "net", "org"].contains(labels[labels.count - 1]))
+        else { return nil }
+        if let known = SiteSearch.all.filter({ host == $0.host || host.hasSuffix("." + $0.host) })
+            .max(by: { $0.host.count < $1.host.count }) { return known.name }
+        // The registrable part: the last two labels, three under a country's second level (co.uk, com.au, ne.jp).
+        let secondLevel: Set<String> = ["co", "com", "org", "net", "ac", "gov", "edu", "ne", "or", "go", "gob", "nic"]
+        let keep = labels.count >= 3 && labels[labels.count - 1].count == 2 && secondLevel.contains(labels[labels.count - 2]) ? 3 : 2
+        return TidyTabs.clip(IDNDisplay.host(labels.suffix(keep).joined(separator: ".")), TidyTabs.maximumNameLength)
+    }
+
+    /// A new link group's name: its source page's site (`siteName`), or Dia's "Group N" (`LinkGroupFolder.name`).
+    public static func newGroupName(sourceURL: String?, otherwise groupN: String) -> String {
+        siteName(url: sourceURL) ?? groupN
+    }
+
+    /// Whether `title` is still a name Cra gave the group, not one the person or Max gave: "Group N", or the site name of
+    /// one of its pages (`siteNames`, the group's tabs' and its source's), so Max may still replace it.
+    public static func isCraName(_ title: String?, siteNames: Set<String>) -> Bool {
+        isDefaultName(title) || title.map(siteNames.contains) == true
+    }
+
+    /// The site names `isCraName` accepts for a group whose pages (its tabs and the pinned tab or favorite it came from)
+    /// are at `urls`.
+    public static func siteNames(urls: [String?]) -> Set<String> { Set(urls.compactMap { siteName(url: $0) }) }
+
     /// Whether a tab's title has come in: a page still loading shows its address, or nothing.
     public static func hasTitle(_ tab: Tab) -> Bool {
         let t = tab.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -35,16 +74,18 @@ public enum LinkGroupNames {
     }
 
     /// Whether to ask the model for the group's name now: the switch on, the model able to run, the folder still a link
-    /// group under the name Cra gave it, and at least two of its tabs with their titles in (a group is made from a page
+    /// group under a name Cra gave it ("Group N" or its site's, `isCraName`), and at least two of its tabs with their titles in (a group is made from a page
     /// and a link that's still loading; it's asked again once the link's title comes).
-    public static func asks(enabled: Bool, modelAvailable: Bool, isLinkGroup: Bool, title: String?, tabs: [Tab]) -> Bool {
-        enabled && modelAvailable && isLinkGroup && isDefaultName(title) && tabs.filter(hasTitle).count >= 2
+    public static func asks(enabled: Bool, modelAvailable: Bool, isLinkGroup: Bool, title: String?, tabs: [Tab],
+                            siteNames: Set<String> = []) -> Bool {
+        enabled && modelAvailable && isLinkGroup && isCraName(title, siteNames: siteNames) && tabs.filter(hasTitle).count >= 2
     }
 
     /// The name, once the model answers, goes on the folder only if nothing changed it meanwhile: still a link group,
     /// still called what it was when Cra asked.
-    public static func canApply(enabled: Bool, isLinkGroup: Bool, title: String?, askedTitle: String) -> Bool {
-        enabled && isLinkGroup && title == askedTitle && isDefaultName(title)
+    public static func canApply(enabled: Bool, isLinkGroup: Bool, title: String?, askedTitle: String,
+                                siteNames: Set<String> = []) -> Bool {
+        enabled && isLinkGroup && title == askedTitle && isCraName(title, siteNames: siteNames)
     }
 
     public static func instructions(language: String) -> String {

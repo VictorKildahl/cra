@@ -1311,6 +1311,8 @@ final class SidebarStore {
             linkGroupChanged(folder)
             return LinkTabPlacement.Slot(parent: folder, index: index)
         case .group(let parentID, let index, let name):
+            // Named after the site the links come from (#999), "Group N" for a page that isn't one.
+            let name = LinkGroupNames.newGroupName(sourceURL: items[source]?.tab?.url, otherwise: name)
             var group = SidebarItem.folder(name, parent: parentID)
             group.linkGroup = true
             group.children = [source]
@@ -1329,6 +1331,7 @@ final class SidebarStore {
             // A pinned tab's or a favorite's second link (#999, Dia 1.58.2): its first link's tab and this one in a
             // group in the first's place, the pinned tab or favorite staying where it is.
             guard var parent = items[parentID] else { return nil }
+            let name = LinkGroupNames.newGroupName(sourceURL: items[source]?.tab?.url, otherwise: name)
             var group = SidebarItem.folder(name, parent: parentID)
             group.linkGroup = true
             group.linkGroupSource = source

@@ -58,12 +58,19 @@ final class TidyGroupNamesService {
         return (items.map(\.id), items.map { LinkGroupNames.Tab(title: $0.tab?.savedTitle ?? "", url: $0.tab?.url ?? "") })
     }
 
+    /// The site names a group may still carry as Cra's (#999): its tabs' and its pinned tab's or favorite's.
+    private func siteNames(of id: UUID, tabs: [LinkGroupNames.Tab], store: SidebarStore) -> Set<String> {
+        let source = store.item(id)?.linkGroupSource.flatMap { store.item($0)?.tab?.url }
+        return LinkGroupNames.siteNames(urls: tabs.map(\.url) + [source])
+    }
+
     private func look(_ id: UUID, store: SidebarStore) {
         guard requests[id] == nil, let folder = store.item(id) else { return }
         let (ids, tabs) = tabs(of: id, store: store)
         guard gaveNothing[id] != ids,
               LinkGroupNames.asks(enabled: store.settings.tidyGroupNames, modelAvailable: modelAvailable(),
-                                  isLinkGroup: folder.isLinkGroup, title: folder.title, tabs: tabs),
+                                  isLinkGroup: folder.isLinkGroup, title: folder.title, tabs: tabs,
+                                  siteNames: siteNames(of: id, tabs: tabs, store: store)),
               let asked = folder.title else { return }
         let language = Locale.preferredLanguages.first.flatMap { Locale(identifier: "en_US").localizedString(forLanguageCode: $0) } ?? "English"
         let request = Request(askedTitle: asked)
@@ -80,8 +87,9 @@ final class TidyGroupNamesService {
 
     private func answered(_ answer: String?, for id: UUID, asked: String, tabIDs: [UUID], store: SidebarStore) {
         let folder = store.item(id)
+        let sites = siteNames(of: id, tabs: tabs(of: id, store: store).tabs, store: store).union([asked])
         guard LinkGroupNames.canApply(enabled: store.settings.tidyGroupNames, isLinkGroup: folder?.isLinkGroup == true,
-                                      title: folder?.title, askedTitle: asked) else { return }
+                                      title: folder?.title, askedTitle: asked, siteNames: sites) else { return }
         guard let name = answer.flatMap(LinkGroupNames.name) else {
             gaveNothing[id] = tabIDs
             CraLog.note("Tidy Group Names: no name for a link group (\(tabIDs.count) tabs)")
