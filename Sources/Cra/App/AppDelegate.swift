@@ -853,19 +853,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
             }
         }
-        send("Target.getTargets", [:]) { result in
-            let targets = (result?["targetInfos"] as? [[String: Any]]) ?? []
-            let open = Set(InstalledApps.shared.apps.map { $0.app.scope })
-            guard let target = targets.first(where: { t in
-                (t["type"] as? String) == "page" && open.contains(where: { ((t["url"] as? String) ?? "").hasPrefix($0) })
-                    && ((t["url"] as? String) ?? "") != ""
-            }), let id = target["targetId"] as? String else { CraLog.note("app click: no app page"); return }
+        // The page in the app's own window: a Cra tab can show the same URL (the one it was installed from), so of the
+        // pages in an app's scope, the one whose display mode is standalone.
+        func click(in candidates: [[String: Any]]) {
+            guard let target = candidates.first, let id = target["targetId"] as? String else { CraLog.note("app click: no app page"); return }
             send("Target.attachToTarget", ["targetId": id, "flatten": true]) { attached in
-                guard let session = attached?["sessionId"] as? String else { return }
-                let find = "(() => { const r = document.querySelector(\(String(reflecting: selector))).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"
+                guard let session = attached?["sessionId"] as? String else { click(in: Array(candidates.dropFirst())); return }
+                let find = "(() => { if (!matchMedia('(display-mode: standalone)').matches) return null; const r = document.querySelector(\(String(reflecting: selector))).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"
                 send("Runtime.evaluate", ["expression": find, "returnByValue": true], session: session) { value in
                     guard let point = ((value?["result"] as? [String: Any])?["value"] as? [Double]), point.count == 2 else {
-                        CraLog.note("app click: no \(selector)"); return
+                        click(in: Array(candidates.dropFirst())); return
                     }
                     CraLog.note("app click: \(selector) in \(target["url"] as? String ?? "?")")
                     for type in ["mousePressed", "mouseReleased"] {
@@ -873,6 +870,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     }
                 }
             }
+        }
+        send("Target.getTargets", [:]) { result in
+            let targets = (result?["targetInfos"] as? [[String: Any]]) ?? []
+            let open = Set(InstalledApps.shared.apps.map { $0.app.scope })
+            click(in: targets.filter { t in
+                let url = (t["url"] as? String) ?? ""
+                return (t["type"] as? String) == "page" && !url.isEmpty && open.contains(where: { url.hasPrefix($0) })
+            })
         }
     }
 
