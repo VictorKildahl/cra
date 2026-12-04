@@ -1012,7 +1012,9 @@ final class FloatingSidebarPanel: FloatingSidebarPanelBase {
 /// The panel's native button group travels with the sidebar and acts on the browser window.
 /// AppKit tracks hover and Option across all three when the buttons belong to the panel (#1107).
 final class FloatingTrafficLights: NSView {
-    private unowned let browserWindow: NSWindow
+    /// Weak: the buttons can outlive the window they act on, and a press then does nothing. Unowned, that press
+    /// quit Cra (crash-floating-lights-window-gone, 0.1.63).
+    private weak var browserWindow: NSWindow?
     /// Runs before a button acts (the sidebar gets out of the way first).
     var willAct: () -> Void = {}
 
@@ -1053,11 +1055,12 @@ final class FloatingTrafficLights: NSView {
     /// Scenarios (#1175): the green button pressed, as a click on it does.
     func debugPressZoom() { zoomWindow() }
 
-    @objc private func closeWindow() { willAct(); browserWindow.performClose(nil) }
-    @objc private func minimizeWindow() { willAct(); browserWindow.performMiniaturize(nil) }
+    @objc private func closeWindow() { willAct(); browserWindow?.performClose(nil) }
+    @objc private func minimizeWindow() { willAct(); browserWindow?.performMiniaturize(nil) }
     /// The green button's click: full screen, or zoom with ⌥ held.
     @objc private func zoomWindow() {
         willAct()
+        guard let browserWindow else { return }
         if NSApp.currentEvent?.modifierFlags.contains(.option) == true { browserWindow.zoom(nil) } else { browserWindow.toggleFullScreen(nil) }
     }
 }

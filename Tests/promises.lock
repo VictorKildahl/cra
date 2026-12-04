@@ -2597,6 +2597,7 @@ crash-extension-remove-other-profile Tests/Scenarios/extension-remove-other-prof
 crash-extensions-renderer-reused-on-exit Tests/Scenarios/extensions-renderer-reused-on-exit.scenario  d08af40f6a0a
 crash-fedcm-dialog Tests/Scenarios/fedcm-sign-in-dialog.scenario  d1ccf325b5a7
 crash-first-responder-after-resigning Tests/Scenarios/appkit-first-responder-exception.scenario  b8e1773493da
+crash-floating-lights-window-gone Tests/FloatingSidebarTests.swift::buttonsOutliveTheirWindow  4bfd0761418c
 crash-hidden-page-closed-in-callback Tests/Scenarios/hidden-page-closes-in-callback.scenario  3e9967b994ed
 crash-mcp-bridge-closed-stderr Tests/MCPTransportTests.swift::bridgeWithoutStderr  28bfe7ac9a93
 crash-page-closed-while-loading Tests/Scenarios/page-closes-while-loading.scenario  315477abf178
