@@ -2491,6 +2491,9 @@
 #1175  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::overAFullScreenWindowThePanelRidesAlong  389abef5da79
 #1175  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::theyGoAsFullScreenStartsToEnd  7bc4caeed491
 #1175  Tests/Scenarios/fullscreen-exit-floating-lights.scenario  5b1a0902b5c3
+#1180  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theImageKeepsThePixelBudget  8c472eed135a
+#1180  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theRequestLeavesThePageAlone  90b6ab660b55
+#1180  Tests/Scenarios/mcp-screenshot-keeps-page-size.scenario  f0a895139b86
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

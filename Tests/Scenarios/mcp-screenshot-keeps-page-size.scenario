@@ -1,0 +1,16 @@
+# promise: #1180
+# MCP's page_screenshot leaves the page as it is. It asked Chromium for a clip scaled to the 1280-pixel budget, and Chromium
+# takes a clipped capture by resizing the page's view to the image's size and emulating that scale, until the capture comes
+# back. One that never came back (the reporter's: a stuck tab, a timeout, then a navigation) left the page drawn at a
+# third of its size in the top-left corner. Now Cra captures the viewport as it is and scales the image down itself, so the
+# view keeps its size through the capture, and the image still fits the budget.
+requires screen
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1700x1000
+wait 1
+cra://open?url=file://${FIXTURES}/Pages/page.html?n=shot
+expect-log loaded file:
+wait 2
+cra://debug?mcpScreenshot=wide
+expect-log mcp screenshot wide: image 1280x[0-9]+ says 1280x[0-9]+; view ([0-9]+)x([0-9]+), smallest \1x\2, now \1x\2$

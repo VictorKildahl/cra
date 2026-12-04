@@ -1,5 +1,6 @@
 import AppKit
 import CraCEF
+import ImageIO
 
 /// Bounded CDP calls shared by page inspection and native input. No DevTools port is opened.
 @MainActor
@@ -307,6 +308,22 @@ final class MCPPage {
         }
     }
 
+    /// `image` (Chromium's capture, at the display's pixels) drawn at `size` pixels, as a JPEG at MCPScreenshot.quality.
+    static func jpeg(_ image: Data, size: CGSize) -> Data? {
+        guard let source = CGImageSourceCreateWithData(image as CFData, nil),
+              let picture = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(picture, in: CGRect(origin: .zero, size: size))
+        guard let drawn = context.makeImage() else { return nil }
+        let out = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, drawn, [kCGImageDestinationLossyCompressionQuality: MCPScreenshot.quality] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? out as Data : nil
+    }
+
     func run(_ name: String, arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
         switch name {
         case "page_read":
@@ -347,16 +364,20 @@ final class MCPPage {
         case "page_screenshot":
             // Works on hidden tabs too (attach()). One image pixel is one CSS pixel unless the
             // viewport is wider than 1280; coordinate tools divide by the same scale.
-            let view = try await cdp.inspect("({scale:devicePixelRatio})") as? [String: Any] ?? [:]
             let metrics = try await cdp.call("Page.getLayoutMetrics")
             guard let viewport = metrics["cssVisualViewport"] as? [String: Any],
                   let width = viewport["clientWidth"] as? Double, let height = viewport["clientHeight"] as? Double,
                   width > 0, height > 0 else { throw MCPCDP.Failure(message: "Viewport unavailable.") }
-            let imageScale = min(1, 1280 / max(width, height))
-            let shot = try await cdp.call("Page.captureScreenshot", ["format": "jpeg", "quality": 75, "captureBeyondViewport": false,
-                "clip": ["x": viewport["pageX"] ?? 0, "y": viewport["pageY"] ?? 0, "width": width, "height": height,
-                         "scale": imageScale / (view["scale"] as? Double ?? 1)]], timeout: 10)
-            guard let data = shot["data"] as? String, data.utf8.count < 750_000 else { throw MCPCDP.Failure(message: "Screenshot exceeds the response limit.") }
+            let imageScale = MCPScreenshot.scale(width: width, height: height)
+            // The viewport as it is, scaled here: a clip made Chromium resize the page's view until the capture came
+            // back, and one that never did left the page small in the top-left corner (MCPScreenshot, #1180).
+            let shot = try await cdp.call("Page.captureScreenshot", MCPScreenshot.request, timeout: 10)
+            guard let full = (shot["data"] as? String).flatMap({ Data(base64Encoded: $0) }),
+                  let scaled = Self.jpeg(full, size: MCPScreenshot.size(width: width, height: height)) else {
+                throw MCPCDP.Failure(message: "Screenshot unavailable.")
+            }
+            let data = scaled.base64EncodedString()
+            guard data.utf8.count < 750_000 else { throw MCPCDP.Failure(message: "Screenshot exceeds the response limit.") }
             screenshotScale = imageScale
             let info: [String: Any] = ["width": Int((width * imageScale).rounded()), "height": Int((height * imageScale).rounded()),
                                        "coordinates": imageScale == 1 ? "x/y for page_click, page_hover and page_scroll are these image pixels (CSS pixels)."

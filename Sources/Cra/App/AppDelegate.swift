@@ -3217,6 +3217,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("sidebar colour \(label): \(view.flatMap { WindowColourProbe.colour(at: $0) } ?? "none")")
                 return
             }
+            // mcpScreenshot=<label>: MCP's page_screenshot on the shown tab, the page's view (RenderWidgetHostViewCocoa)
+            // measured every 4 ms while it runs: "view WxH, smallest WxH". A clipped capture resized the view to the image's
+            // size until it came back, and kept it there when it never did (#1180).
+            if let label = dict["mcpScreenshot"] {
+                guard let rt = main.browsers.visibleRuntime, let view = rt.pageViews.last.flatMap(EmbeddedPages.renderView(in:)) else {
+                    CraLog.note("mcp screenshot \(label): no page view"); return
+                }
+                let full = view.frame.size
+                var smallest = full
+                let sampler = Task { @MainActor in
+                    while !Task.isCancelled {
+                        let s = view.frame.size
+                        if s.width * s.height < smallest.width * smallest.height { smallest = s }
+                        try? await Task.sleep(for: .milliseconds(4))
+                    }
+                }
+                let browser = rt.browser, page = MCPPage(browser), cdp = MCPCDP(browser) { true }
+                Task { @MainActor in
+                    await page.attach(cdp)
+                    var outcome: String
+                    do {
+                        let reply = try await page.run("page_screenshot", arguments: [:], cdp: cdp)
+                        let parts = reply["content"] as? [[String: Any]] ?? []
+                        let info = (parts.last?["text"] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any]
+                        let data = (parts.first?["data"] as? String).flatMap { Data(base64Encoded: $0) }
+                        let image = data.flatMap { NSBitmapImageRep(data: $0) }
+                        outcome = "image \(image?.pixelsWide ?? 0)x\(image?.pixelsHigh ?? 0) says \(info?["width"] ?? 0)x\(info?["height"] ?? 0)"
+                    } catch { outcome = "failed: \(error.localizedDescription)" }
+                    try? await Task.sleep(for: .milliseconds(300))
+                    sampler.cancel()
+                    page.detach()
+                    CraLog.note("mcp screenshot \(label): \(outcome); view \(Int(full.width))x\(Int(full.height)), smallest \(Int(smallest.width))x\(Int(smallest.height)), now \(Int(view.frame.width))x\(Int(view.frame.height))")
+                }
+                return
+            }
             // themeShown=<label>: which half each window draws now (the space's theme, the window content
             // and the sidebar), without redrawing first, so a missed macOS switch shows (#155).
             if let label = dict["themeShown"] {
