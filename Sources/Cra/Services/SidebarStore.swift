@@ -126,6 +126,8 @@ final class SidebarStore {
         for var s in doc.spaces {
             // An Auto theme saved before #677 gets today's dark half: its colours as Arc keeps them, not darkened.
             if let theme = SpaceThemeVariants.upgradedDarkHalf(s.theme) { s.theme = theme }
+            // And one saved with the lifted light half (a pale lavender grey) gets the pad's colours as they are, as Light.
+            if let theme = SpaceThemeVariants.upgradedLightHalf(s.theme) { s.theme = theme }
             spaces[s.id] = s
             if s.standaloneWindowID != nil { blankSpaceIDs.insert(s.id) }
         }

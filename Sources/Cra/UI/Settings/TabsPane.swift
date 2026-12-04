@@ -152,6 +152,11 @@ struct TabsPane: View {
                 SettingsToggleRow("Switch tabs from behind other apps",
                                   detail: "While another app is in front, one click on a tab in the sidebar brings Cra forward and opens that tab. Off, as in Arc, that click only brings Cra forward and the next one opens the tab.",
                                   isOn: $store.settings.switchTabsFromBehind)
+                SettingsCardDivider()
+                // Not in Arc (asked on X, Victor 2 Dec 2026): Arc draws every pinned tab alike (UnloadedTabFade).
+                SettingsToggleRow("Fade pinned tabs that aren’t loaded",
+                                  detail: "A pinned tab whose page isn’t open, because it hasn’t loaded since you opened Cra or was put to sleep to free memory, shows its icon and name faded. It loads when you open it. Off, as in Arc, every pinned tab looks the same.",
+                                  isOn: $store.settings.fadeUnloadedPinnedTabs)
             }
 
             SettingsHeader("Memory").padding(.top, 20)
