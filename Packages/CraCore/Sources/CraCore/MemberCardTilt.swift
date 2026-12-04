@@ -62,6 +62,14 @@ public struct MemberCardTilt: Equatable, Sendable {
         MemberCardTilt(yaw: 0, pitch: 0, scale: 1, light: light, lightStrength: 0)
     }
 
+    /// The card as drawn with Reduce Motion on or off. On, it is flat and at its size, and its light shows, still, in
+    /// its middle, as strong as it is; off, it is as the pointer turned it. The view keeps what the pointer did and
+    /// draws it through this, so Reduce Motion turned on or off with the pointer resting on the card shows at once.
+    public func drawn(reduceMotion: Bool) -> MemberCardTilt {
+        guard reduceMotion else { return self }
+        return MemberCardTilt(yaw: 0, pitch: 0, scale: 1, light: CGPoint(x: 0.5, y: 0.5), lightStrength: lightStrength)
+    }
+
     /// Whether the pointer at `point`, in the card's flat frame of `size` (origin at the top left), is on the card.
     /// Coming onto the card starts on the flat card. Once it is up (`hovered`), the pointer is on it for as long as
     /// it is on the card as drawn there, grown and turned toward it, as it turns at that point; so near an edge, in

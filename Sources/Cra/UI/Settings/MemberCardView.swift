@@ -65,8 +65,6 @@ private struct DefaultBrowserBanner: View {
 /// pointer and lights its art there, as Arc's does (MemberCardTilt); the buttons and the picture they make stay flat.
 private struct MemberCardColumn: View {
     @State private var copied = false
-    @State private var tilt = MemberCardTilt.flat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var card: MemberCard {
         MemberCard(fullName: NSFullUserName(), since: Self.joined, now: Date())
@@ -79,31 +77,8 @@ private struct MemberCardColumn: View {
 
     var body: some View {
         let card = card
-        let reach = MemberCardTilt.reach(in: MemberCardFace.size)
         VStack(spacing: 18) {
-            MemberCardFace(card: card, hover: tilt)
-                .scaleEffect(tilt.scale)
-                // SwiftUI turns the left edge (about y) and the bottom edge (about x) of a positive angle toward the
-                // viewer, with the eye one card height away, as Arc's card turns.
-                .rotation3DEffect(.degrees(-tilt.yaw), axis: (x: 0, y: 1, z: 0))
-                .rotation3DEffect(.degrees(-tilt.pitch), axis: (x: 1, y: 0, z: 0))
-                .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-                // The pointer is read in the flat card's points, so the turn doesn't move what is under it, and as far
-                // around it as the grown, turned card reaches, so the card stays up while the pointer is on it near an
-                // edge (MemberCardTilt.isOnCard). The padding back out keeps the layout to the flat card.
-                .frame(width: MemberCardFace.size.width, height: MemberCardFace.size.height)
-                .padding(reach)
-                .contentShape(Rectangle())
-                .onContinuousHover(coordinateSpace: .local) { phase in
-                    switch phase {
-                    case .active(let point): hover(at: CGPoint(x: point.x - reach, y: point.y - reach))
-                    case .ended: leave()
-                    }
-                }
-                .padding(-reach)
-                .onChange(of: MemberCardHover.shared.point) { _, point in
-                    if let point { hover(at: point) } else { leave() }
-                }
+            TiltingMemberCard(card: card)
             HStack(spacing: 34) {
                 if let image = Self.render(card) {
                     ShareLink(item: Image(nsImage: image), message: Text(ShareCra.text),
@@ -123,24 +98,8 @@ private struct MemberCardColumn: View {
         }
     }
 
-    private func hover(at point: CGPoint) {
-        guard MemberCardTilt.isOnCard(point, in: MemberCardFace.size, hovered: tilt.lightStrength > 0,
-                                      reduceMotion: reduceMotion) else { return leave() }
-        let next = MemberCardTilt.hovered(at: point, in: MemberCardFace.size, reduceMotion: reduceMotion)
-        guard next != tilt else { return }
-        let coming = tilt.lightStrength == 0
-        withAnimation(.smooth(duration: coming ? MemberCardTilt.settle : MemberCardTilt.follow)) { tilt = next }
-        MemberCardHover.shared.shown = next
-    }
-
-    private func leave() {
-        let next = tilt.left
-        guard next != tilt else { return }
-        withAnimation(.smooth(duration: MemberCardTilt.settle)) { tilt = next }
-        MemberCardHover.shared.shown = next
-    }
-
     @MainActor static func render(_ card: MemberCard) -> NSImage? {
+        MemberCardHover.shared.pictures += 1
         let renderer = ImageRenderer(content: MemberCardFace(card: card).environment(\.colorScheme, .light))
         renderer.scale = 2
         return renderer.nsImage
@@ -162,6 +121,63 @@ private struct MemberCardColumn: View {
         NSPasteboard.general.writeObjects([image])
         copied = true
         Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+    }
+}
+
+/// The card on screen, turned toward the pointer. A view of its own, so a pointer move redraws the card alone: in the
+/// column it reran the column's body, which draws the 480 × 720 share picture and reads the data folder's creation
+/// date (docs/reviewing.md: nothing expensive per update; `cra://debug?memberCard=` counts the pictures).
+private struct TiltingMemberCard: View {
+    let card: MemberCard
+    /// What the pointer did. It is drawn through Reduce Motion as the setting is now, so a change of the setting shows
+    /// with the pointer at rest (MemberCardTilt.drawn).
+    @State private var tilt = MemberCardTilt.flat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let reach = MemberCardTilt.reach(in: MemberCardFace.size)
+        let drawn = tilt.drawn(reduceMotion: reduceMotion)
+        MemberCardFace(card: card, hover: drawn)
+            .scaleEffect(drawn.scale)
+            // SwiftUI turns the left edge (about y) and the bottom edge (about x) of a positive angle toward the
+            // viewer, with the eye one card height away, as Arc's card turns.
+            .rotation3DEffect(.degrees(-drawn.yaw), axis: (x: 0, y: 1, z: 0))
+            .rotation3DEffect(.degrees(-drawn.pitch), axis: (x: 1, y: 0, z: 0))
+            .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+            // The pointer is read in the flat card's points, so the turn doesn't move what is under it, and as far
+            // around it as the grown, turned card reaches, so the card stays up while the pointer is on it near an
+            // edge (MemberCardTilt.isOnCard). The padding back out keeps the layout to the flat card.
+            .frame(width: MemberCardFace.size.width, height: MemberCardFace.size.height)
+            .padding(reach)
+            .contentShape(Rectangle())
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                switch phase {
+                case .active(let point): hover(at: CGPoint(x: point.x - reach, y: point.y - reach))
+                case .ended: leave()
+                }
+            }
+            .padding(-reach)
+            .onChange(of: MemberCardHover.shared.point) { _, point in
+                if let point { hover(at: point) } else { leave() }
+            }
+    }
+
+    private func hover(at point: CGPoint) {
+        guard MemberCardTilt.isOnCard(point, in: MemberCardFace.size, hovered: tilt.lightStrength > 0,
+                                      reduceMotion: reduceMotion) else { return leave() }
+        // Turned as with Reduce Motion off; the body draws it as the setting is.
+        let next = MemberCardTilt.hovered(at: point, in: MemberCardFace.size, reduceMotion: false)
+        guard next != tilt else { return }
+        let coming = tilt.lightStrength == 0
+        withAnimation(.smooth(duration: coming ? MemberCardTilt.settle : MemberCardTilt.follow)) { tilt = next }
+        MemberCardHover.shared.shown = next.drawn(reduceMotion: reduceMotion)
+    }
+
+    private func leave() {
+        let next = tilt.left
+        guard next != tilt else { return }
+        withAnimation(.smooth(duration: MemberCardTilt.settle)) { tilt = next }
+        MemberCardHover.shared.shown = next.drawn(reduceMotion: reduceMotion)
     }
 }
 
@@ -363,13 +379,16 @@ private struct ArtLight: View {
 /// `cra://debug?memberCardHover=<x>,<y>|off`: the pointer on Settings' member card at that point (in the flat card's
 /// points, 240 × 360, past them in the band the grown card reaches) or gone, as a mouse moves it, so a scenario turns
 /// the card with no mouse. `memberCard=<label>`:
-/// "member card <label>: yaw=… pitch=… scale=… light=<x>,<y> strength=…", what the card last turned to.
+/// "member card <label>: yaw=… pitch=… scale=… light=<x>,<y> strength=… pictures=<n>", what the card last turned to,
+/// and how many share pictures the column drew since the last readout, then none again.
 @MainActor
 @Observable
 final class MemberCardHover {
     static let shared = MemberCardHover()
     var point: CGPoint?
     @ObservationIgnored var shown = MemberCardTilt.flat
+    /// The share pictures MemberCardColumn.render drew since the last readout: none for a pointer move.
+    @ObservationIgnored var pictures = 0
 
     static func move(_ value: String) {
         let xy = value.split(separator: ",").compactMap { Double($0) }
@@ -377,10 +396,11 @@ final class MemberCardHover {
     }
 
     static func readout(_ label: String) -> String {
-        let t = shared.shown
+        let t = shared.shown, pictures = shared.pictures
+        shared.pictures = 0
         func n(_ v: Double) -> String { String(format: "%.2f", v) }
         return "member card \(label): yaw=\(n(t.yaw)) pitch=\(n(t.pitch)) scale=\(n(t.scale)) "
-            + "light=\(n(t.light.x)),\(n(t.light.y)) strength=\(n(t.lightStrength))"
+            + "light=\(n(t.light.x)),\(n(t.light.y)) strength=\(n(t.lightStrength)) pictures=\(pictures)"
     }
 }
 

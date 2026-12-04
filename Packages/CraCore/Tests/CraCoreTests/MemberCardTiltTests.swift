@@ -47,6 +47,15 @@ struct MemberCardTiltTests {
         #expect(a.light == CGPoint(x: 0.5, y: 0.5) && a.lightStrength == 1)
     }
 
+    @Test func reduceMotionTurnedOnUnderARestingPointerFlattensTheCardAtOnce() {
+        let turned = Self.at(240, 0)
+        #expect(turned.drawn(reduceMotion: true) == Self.at(240, 0, reduceMotion: true),
+                "drawn as if the pointer had come with Reduce Motion on, with no pointer move")
+        #expect(turned.drawn(reduceMotion: false) == turned, "turned off again, the card turns as the pointer has it")
+        let gone = turned.left.drawn(reduceMotion: true)
+        #expect(gone.scale == 1 && gone.lightStrength == 0, "off the card its light stays out")
+    }
+
     @Test func offTheCardItGoesFlatAndTheLightFadesWhereItWas() {
         let left = Self.at(180, 90).left
         #expect(left.yaw == 0 && left.pitch == 0 && left.scale == 1)
