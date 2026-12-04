@@ -1,0 +1,35 @@
+Cra: sites installed as apps (Discussion #470) go in ~/Applications/Cra Apps,
+the way Chrome's go in "Chrome Apps". A build without Chrome's branding put
+them in "Chromium Apps", and Finder named the folder that.
+
+diff --git a/chrome/browser/web_applications/os_integration/mac/apps_folder_support.mm b/chrome/browser/web_applications/os_integration/mac/apps_folder_support.mm
+--- a/chrome/browser/web_applications/os_integration/mac/apps_folder_support.mm
++++ b/chrome/browser/web_applications/os_integration/mac/apps_folder_support.mm
+@@ -38,13 +38,14 @@
+ std::atomic<bool> g_have_localized_app_dir_name{false};
+ 
+ base::FilePath GetLocalizableAppShortcutsSubdirName() {
+-  static const char kChromiumAppDirName[] = "Chromium Apps.localized";
++  static const char kCraAppDirName[] = "Cra Apps.localized";
+   static const char kChromeAppDirName[] = "Chrome Apps.localized";
+   static const char kChromeCanaryAppDirName[] = "Chrome Canary Apps.localized";
+ 
+   switch (chrome::GetChannel()) {
+     case version_info::Channel::UNKNOWN:
+-      return base::FilePath(kChromiumAppDirName);
++      // Cra: its installed sites go in ~/Applications/Cra Apps, not Chromium's folder.
++      return base::FilePath(kCraAppDirName);
+ 
+     case version_info::Channel::CANARY:
+       return base::FilePath(kChromeCanaryAppDirName);
+@@ -115,8 +116,8 @@
+   }
+ 
+   base::FilePath directory_name = apps_directory.BaseName().RemoveExtension();
+-  std::u16string localized_name =
+-      shell_integration::GetAppShortcutsSubdirName();
++  // Cra: the folder's name in Finder, which Chromium's strings call "Chromium Apps".
++  std::u16string localized_name = u"Cra Apps";
+   NSDictionary* strings_dict = @{
+     base::apple::FilePathToNSString(directory_name) :
+         base::SysUTF16ToNSString(localized_name)

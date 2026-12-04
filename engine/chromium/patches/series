@@ -103,3 +103,4 @@ cra-link-handlers.patch
 cra-pip-session-gone.patch
 cra-input-unreadable-events.patch
 cra-find-bar-hosted-page.patch
+cra-web-app-folder.patch

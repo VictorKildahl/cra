@@ -22,6 +22,7 @@
 #include "cra/extension_install_prompt.h"
 #include "cra/fetch.h"
 #include "cra/history.h"
+#include "cra/web_apps.h"
 #include "cra/managed_extensions.h"
 #include "cra/page_protocol.h"
 #include "cra/permission_prompt.h"
@@ -2187,6 +2188,8 @@ class CraNavigationThrottle : public content::NavigationThrottle {
 void AddNavigationThrottles(content::NavigationThrottleRegistry& registry) {
   if (BrowserFor(registry.GetNavigationHandle().GetWebContents())) {
     registry.AddThrottle(std::make_unique<CraNavigationThrottle>(registry));
+  } else {
+    cra::AddWebAppNavigationThrottle(registry);
   }
 }
 
@@ -3969,6 +3972,20 @@ static extensions::MenuItem* CraFindMenuItem(const extensions::MenuItem::OwnedLi
 }
 // "Always allow <origin> to open links of this type": kept in the page's profile as Chrome's external protocol dialog
 // keeps it (protocol_handler.allowed_origin_protocol_pairs), so that origin opens the app without asking (#785).
+- (void)prepareAppInstall:(void (^)(NSDictionary<NSString*, id>*))completion {
+  if (!_contents || !g_ready || g_quitting) {
+    completion(nil);
+    return;
+  }
+  cra::PrepareWebAppInstall(_contents, completion);
+}
+- (void)finishAppInstallNamed:(NSString*)name completion:(void (^)(NSString*))completion {
+  if (!_contents || g_quitting) {
+    completion(nil);
+    return;
+  }
+  cra::FinishWebAppInstall(_contents, name, completion);
+}
 - (void)allowAppLinkScheme:(NSString*)scheme fromOrigin:(NSString*)origin {
   url::Origin allowed = url::Origin::Create(GURL(base::SysNSStringToUTF8(origin)));
   if (!_contents || allowed.opaque() || !ExternalProtocolHandler::MayRememberAllowDecisionsForThisOrigin(&allowed)) {
@@ -5111,6 +5128,27 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
   registry->RemoveHandler(handler);
   return YES;
 }
++ (NSArray<NSDictionary<NSString*, id>*>*)installedAppsForProfile:(NSString*)profilePath {
+  Profile* profile = (!g_ready || g_quitting)
+                         ? nullptr
+                         : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
+  return cra::InstalledWebApps(profile);
+}
++ (void)uninstallApp:(NSString*)appID profilePath:(NSString*)profilePath completion:(void (^)(BOOL))completion {
+  Profile* profile = (!g_ready || g_quitting)
+                         ? nullptr
+                         : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
+  cra::UninstallWebApp(profile, appID, completion);
+}
++ (void)setInstalledAppLinkHandler:(BOOL (^)(NSString*, NSString*, NSString*))handler {
+  cra::SetWebAppLinkHandler(handler);
+}
++ (BOOL)launchApp:(NSString*)appID profilePath:(NSString*)profilePath {
+  Profile* profile = (!g_ready || g_quitting)
+                         ? nullptr
+                         : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
+  return cra::LaunchWebApp(profile, appID);
+}
 + (void)setProfileLoadedHandler:(void (^)(NSString*))handler {
   cra::SetProfileLoadedHandler(handler);
 }
@@ -5219,12 +5257,20 @@ void DropFirstResponderAfterResigningException() {
 
 // Cra's app makes NSApp (this class) before ChromeMain, and +[BrowserCrApplication initialize] reads the
 // process's command line (cocoa_l10n_util::ApplyForcedRTL): an empty one until CraEngineMain hands Chrome
-// the real one. Only in the browser process; a helper's ChromeMain reads its own (--type=...).
+// the real one. Only in the browser process; a helper's ChromeMain reads its own (--type=...). Chrome's other
+// programs that load the framework read their own too: an installed site's app (app_mode_loader in "Cra Apps",
+// whose ChromeAppModeStart gets --launched-by-chrome-process-id from Cra) and the helper that writes it there
+// (web_app_shortcut_copier, whose --mojo-platform-channel-handle is Cra's line to it). Neither is inside Cra.app,
+// and with an empty command line ahead of theirs the copier wrote nothing (Discussion #470).
 + (void)load {
   for (NSString* arg in NSProcessInfo.processInfo.arguments) {
     if ([arg hasPrefix:@"--type="]) {
       return;
     }
+  }
+  NSString* app = NSBundle.mainBundle.bundlePath;
+  if (![[NSBundle bundleForClass:self].bundlePath hasPrefix:[app stringByAppendingString:@"/"]]) {
+    return;
   }
   if (!base::CommandLine::InitializedForCurrentProcess()) {
     base::CommandLine::Init(0, nullptr);

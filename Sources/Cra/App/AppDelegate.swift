@@ -4734,6 +4734,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // browserCdp=<method>&params=<json>: a method on the browser's own DevTools target (PWA.*, Browser.*).
+            if let method = dict["browserCdp"] {
+                guard CraCEFRuntime.hasBrowserDevTools() else { CraLog.note("Cra browser cdp \(method) → no pipe"); return }
+                CraCEFRuntime.sendBrowserDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
+                    CraLog.note("Cra browser cdp \(method) → \(result ?? "error: \(error ?? "?")")")
+                }
+                return
+            }
             if let method = dict["cdp"] {
                 // target=little: the newest Little Window's (or Peek's) page; tab=<id>: that tab's page.
                 let tab = dict["tab"].flatMap(UUID.init(uuidString:)).flatMap { main.browsers.runtime(for: $0)?.browser }
