@@ -149,7 +149,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `history_search` | Your history, newest first, only with **Let agents read your history** on (off by default) |
 | `tab_move`, `tab_update`, `folder_create` | Organize the sidebar (see above) |
 | `page_dialog` | Accept or dismiss an alert, confirm, prompt or Leave Site? |
-| `page_console` | Console messages, uncaught exceptions and browser messages |
+| `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; pass `id` for full text, stack trace and deeper object details |
 | `page_drag`, `page_upload` | Native HTML or pointer drags, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
 | `page_pdf` | Print to a new private PDF in the profile's `mcp-exports` folder |
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
@@ -307,11 +307,21 @@ ones stay for you or the agent. A download still running after 60 seconds closes
 
 ### Console
 
-`page_console` starts capturing on its first call for a tab (it includes what Chromium kept from
-before) and returns up to the last 100 of 300 kept entries: `console.*` calls, uncaught
-exceptions and browser messages such as failed requests. `level` narrows to warnings or errors;
-`clear=true` empties the buffer after reading. Capture turns on DevTools' Runtime domain, which
-some pages look for, so it stays off until asked.
+`page_console` starts capturing on its first list call for a tab (it includes what Chromium kept
+from before) and returns up to the last 100 of 300 kept entries: `console.*` calls, uncaught
+exceptions and browser messages such as failed requests. Each entry carries a monotonic `id` and
+one-level previews for object arguments, plus `hasMore: true` when full text, nested properties or
+more stack frames are available. `level` narrows to warnings or errors; `clear=true` empties the
+buffer after reading.
+
+Pass `id` (without `level` or `clear`) to inspect one entry in full: text up to 20 KB, up to 25
+stack frames (including uncaught exceptions, with raw URLs and 1-based line and column numbers; no
+source maps are fetched or resolved), and up to 3 levels of object properties while the tab stays
+on the same document. Properties are read through DevTools without running JavaScript in the page,
+so this works with `page_evaluate` off and never invokes getters or `Proxy` traps; after
+navigation, context destruction or live-handle eviction it falls back to the recorded preview.
+Capture turns on DevTools' Runtime domain, which some pages look for, so it stays off until the
+first list call (passing `id` before then is refused).
 
 ## Access and limits
 
