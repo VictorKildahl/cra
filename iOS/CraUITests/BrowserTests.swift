@@ -2591,6 +2591,79 @@ final class OnboardingTests: BrowserTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "finished: keyboard appears")
     }
 
+    /// At the largest text size every step's words wrap rather than cut off, and what doesn't fit above the buttons
+    /// scrolls: the four cards, each step's title, and the last step's text above Set as Default and Skip.
+    // promise: #1211
+    func testTheLargestTextSizeWrapsAndScrolls() {
+        launch(["-CraOnboarding", "YES", "-CraFakeModel", "YES",
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let next = app.buttons["onboarding-next"]
+        let title = app.staticTexts["onboarding-title"]
+        let check = app.descendants(matching: .any)["onboarding-check"]
+        let scroll = app.scrollViews["onboarding-scroll"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10), "welcome: Next appears")
+        keep("xxxl-welcome")
+        next.tap()
+
+        // The four cards wrap and scroll; the last one comes up clear of Next.
+        let last = app.staticTexts["Navigate faster"]
+        XCTAssertTrue(app.staticTexts["Meet your new favorite browser"].waitForExistence(timeout: 3))
+        sleep(1)
+        keep("xxxl-meet")
+        XCTAssertTrue(scroll.exists, "meet: the cards scroll")
+        XCTAssertLessThanOrEqual(scroll.frame.maxY, next.frame.minY + 0.5, "meet: the cards end above Next")
+        scroll.swipeUp(velocity: .fast)
+        sleep(1)
+        XCTAssertTrue(last.exists)
+        XCTAssertLessThanOrEqual(last.frame.maxY, next.frame.minY + 0.5, "meet: the last card comes up above Next: \(last.frame)")
+        keep("xxxl-meet-scrolled")
+        next.tap()
+
+        // A step's title keeps its lines: a one-line title at this size was cut off.
+        func wraps(_ step: String) {
+            XCTAssertGreaterThan(title.frame.height, 90, "\(step): the title wraps to more lines, not cut to one: \(title.frame)")
+        }
+        XCTAssertTrue(app.buttons["onboarding-try"].waitForExistence(timeout: 3))
+        sleep(1)
+        wraps("browse")
+        keep("xxxl-browse")
+        app.buttons["onboarding-try"].tap()
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        next.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding-pinch-page"].waitForExistence(timeout: 3))
+        sleep(1)
+        wraps("pinch")
+        keep("xxxl-pinch")
+        app.descendants(matching: .any)["onboarding-pinch-page"].pinch(withScale: 0.5, velocity: -1)
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        next.tap()
+        XCTAssertTrue(app.buttons["icon-violet"].waitForExistence(timeout: 3))
+        sleep(1)
+        keep("xxxl-icon")
+        next.tap()
+        XCTAssertTrue(app.switches["onboarding-blocking"].waitForExistence(timeout: 3))
+        sleep(1)
+        wraps("blocking")
+        keep("xxxl-blocking")
+        next.tap()
+
+        // The last step's words end above Set as Default and Skip, which grows to hold its two lines.
+        let skip = app.buttons["onboarding-skip"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 4))
+        sleep(1)
+        keep("xxxl-default")
+        XCTAssertGreaterThan(next.frame.height, 60, "default: Set as Default Browser wraps in a taller button: \(next.frame)")
+        XCTAssertTrue(scroll.exists, "default: the words scroll")
+        XCTAssertLessThanOrEqual(scroll.frame.maxY, next.frame.minY + 0.5, "default: the words end above the buttons")
+        scroll.swipeUp(velocity: .fast)
+        sleep(1)
+        let body = app.staticTexts["onboarding-body"]
+        XCTAssertTrue(body.exists)
+        XCTAssertLessThanOrEqual(body.frame.maxY, next.frame.minY + 0.5, "default: the text comes up above the buttons: \(body.frame)")
+        keep("xxxl-default-scrolled")
+        XCTAssertTrue(skip.isHittable)
+    }
+
     /// First launch walks through Arc Search's steps; the blocking switch decides the global
     /// blockers, and afterwards the app is ready to type.
     func testOnboardingWalksThroughAndLeavesTheAppReadyToType() {
