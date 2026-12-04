@@ -185,9 +185,21 @@ final class GroupColorPicker: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// Return in the hex field enters what is typed (entered).
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
+        entered(textView.string)
+        return true
+    }
+
+    /// Editing that ends without Return, as when the picker closes or a click lands elsewhere while the hex field has
+    /// the focus, picks nothing and puts the shown color's hex back: the hex shown is not a pick, so a group the picker
+    /// opened on keeps the color it had, and a color removed under Recent stays removed.
+    func controlTextDidEndEditing(_ obj: Notification) { refresh() }
+
     /// A hex entered, with or without its #, is the color picked; anything else puts the shown color's hex back.
-    func controlTextDidEndEditing(_ obj: Notification) {
-        let text = hex.stringValue.trimmingCharacters(in: .whitespaces)
+    private func entered(_ typed: String) {
+        let text = typed.trimmingCharacters(in: .whitespaces)
         guard let c = GroupColor(rawValue: text.hasPrefix("#") ? text.uppercased() : "#" + text.uppercased()), c.isCustom else {
             refresh()
             return
@@ -227,6 +239,13 @@ final class GroupColorPicker: NSView, NSTextFieldDelegate {
 
     /// Tests without the pointer: `text` entered in the hex field, as typed and Return.
     func debugEnter(_ text: String) {
+        hex.stringValue = text
+        entered(text)
+    }
+
+    /// Tests without the pointer: `text` typed in the hex field, and the editing ended without Return, as the picker
+    /// closing or a click elsewhere ends it.
+    func debugType(_ text: String) {
         hex.stringValue = text
         controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification, object: hex))
     }

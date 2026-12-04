@@ -984,16 +984,18 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// cra://debug?groupColorPicker=: the ring's picker open in the shown list, as "<group title> color=… recent=… ring=…
-    /// x=…" (GroupColorPicker.debugReadout), or "none". `enter` types a hex in it and presses Return, `recent` clicks the
-    /// n-th color under Recent, each before the readout; `back` presses Back, and reads the menu it opens again as
-    /// "back to <menu>" (MainWindowController.menuReadout) instead of opening it.
-    static func debugGroupColorPicker(ui: SidebarUIState, enter: String?, recent: Int?, back: Bool) -> String {
+    /// x=…" (GroupColorPicker.debugReadout), or "none". `enter` types a hex in it and presses Return, `type` types one and
+    /// ends the editing without Return, as the picker closing does, `recent` clicks the n-th color under Recent, each
+    /// before the readout; `back` presses Back, and reads the menu it opens again as "back to <menu>"
+    /// (MainWindowController.menuReadout) instead of opening it.
+    static func debugGroupColorPicker(ui: SidebarUIState, enter: String?, type: String?, recent: Int?, back: Bool) -> String {
         guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor }),
               let open = list.colorPicker else { return "none" }
         if back {
             return "back to " + (list.groupMenuAgain(open.id, popUp: false).map(MainWindowController.menuReadout) ?? "no menu")
         }
         if let enter { open.picker.debugEnter(enter) }
+        if let type { open.picker.debugType(type) }
         if let recent, !open.picker.debugRecent(recent) { return "no recent \(recent)" }
         return "\(list.store.item(open.id)?.title ?? "?") \(open.picker.debugReadout)"
     }

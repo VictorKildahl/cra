@@ -44,6 +44,10 @@ expect-log group color picker again: Project color=#A0B020 recent=#A0B020,#2050E
 # Not a hex: nothing changes.
 cra://debug?groupColorPicker=word&enter=chartreuse
 expect-log group color picker word: Project color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=#A0B020 x=#A0B020$
+# A hex typed without Return, as when the picker closes or a click lands elsewhere while the field has the focus: no
+# pick, and the shown color's hex goes back.
+cra://debug?groupColorPicker=typed&type=FF0000
+expect-log group color picker typed: Project color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=#A0B020 x=#A0B020$
 
 # Back: the picker closes and Project's menu opens again, its ring marking the custom color.
 cra://debug?groupColorPicker=back&back=1
@@ -69,7 +73,8 @@ wait 1
 cra://debug?groupColors=design-removed
 expect-log group colors design-removed: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading
 
-# A ⌘-click group and a Tidy Tabs group take a custom color from the same ring.
+# A ⌘-click group and a Tidy Tabs group take a custom color from the same ring. Design's picker closes as Links's
+# opens, with the color just removed still shown, and Design stays without one: "group colors all" reads it.
 cra://debug?folderMenu=3&label=links-ring&run=Color custom
 wait 1
 cra://debug?groupColorPicker=links&enter=E07020
