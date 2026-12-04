@@ -42,7 +42,6 @@ final class GroupColorSwatches: NSView {
             let d = GroupColorSwatches.diameter, out = GroupColorSwatches.gap + GroupColorSwatches.line
             dot.frame = NSRect(x: out, y: out, width: d, height: d)
             dot.cornerRadius = d / 2
-            dot.backgroundColor = NSColor(color.look.swatch).cgColor
             dot.borderWidth = 1
             ring.frame = bounds
             ring.cornerRadius = bounds.width / 2
@@ -82,10 +81,13 @@ final class GroupColorSwatches: NSView {
             CATransaction.commit()
         }
 
-        /// The hairline round the dot, so a dark swatch reads on a dark menu, and the ring, in this appearance's tones.
+        /// The dot in Dia's swatch for a dark or a light menu, the hairline round it, so a dark swatch reads on a dark
+        /// menu, and the ring, in this appearance's tones.
         func paint() {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            dot.backgroundColor = NSColor(color.swatch(dark: dark)).cgColor
             effectiveAppearance.performAsCurrentDrawingAppearance {
                 self.dot.borderColor = NSColor.labelColor.withAlphaComponent(0.15).cgColor
                 self.ring.borderColor = NSColor.controlAccentColor.cgColor

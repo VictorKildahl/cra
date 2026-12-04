@@ -13,7 +13,7 @@ struct GroupColorTests {
 
     /// Dia's 8, in the order of its swatches and saved under these names. Neutral draws the card and the header as they
     /// are; every other color has its tones over a dark and a light space, with a name lighter on a dark space than on
-    /// a light one, and a swatch of its own.
+    /// a light one, and a swatch of its own in a dark and in a light menu.
     @Test func diasEightColors() {
         #expect(GroupColor.allCases.map(\.rawValue) == ["neutral", "green", "blue", "purple", "amber", "rose", "red", "orange"])
         #expect(GroupColor.neutral.tones(dark: true) == nil && GroupColor.neutral.tones(dark: false) == nil)
@@ -25,23 +25,42 @@ struct GroupColorTests {
                 #expect(dark.boxAlpha > 0 && dark.boxAlpha < 1 && light.boxAlpha > 0 && light.boxAlpha < 1, "\(color)")
             }
         }
-        #expect(Set(GroupColor.allCases.map { "\($0.look.swatch)" }).count == 8)
+        for dark in [true, false] {
+            #expect(Set(GroupColor.allCases.map { "\($0.swatch(dark: dark))" }).count == 8, "dark \(dark)")
+        }
     }
 
-    /// Blue and orange as Dia draws them over a dark space, measured on its screenshots at 2x: the box laid over the
-    /// space it was measured on, and the name. Blue's box is #155068 over #202D38, its name #B1CFE6; orange's box
-    /// #493F31 over #23323D, its name #D47755.
-    @Test func blueAndOrangeAsDiaDrawsThem() {
-        func bytes(_ c: RGB) -> [Int] { [c.r, c.g, c.b].map { Int(($0 * 255).rounded()) } }
-        func hex(_ h: Int) -> [Int] { [(h >> 16) & 0xFF, (h >> 8) & 0xFF, h & 0xFF] }
-        func box(_ color: GroupColor, over space: Int) -> [Int] {
-            guard let t = color.tones(dark: true) else { return [] }
+    func bytes(_ c: RGB) -> [Int] { [c.r, c.g, c.b].map { Int(($0 * 255).rounded()) } }
+    func hex(_ h: Int) -> [Int] { [(h >> 16) & 0xFF, (h >> 8) & 0xFF, h & 0xFF] }
+
+    /// Dia 1.59's swatches, measured on screenshots of a group's menu at 2x in a dark and a light appearance and
+    /// converted from Display P3 to sRGB. Each is Dia's own `--dia-color-*` value, a dark and a light one for each color.
+    @Test func diasSwatchesInADarkAndALightMenu() {
+        #expect(GroupColor.allCases.map { bytes($0.swatch(dark: true)) }
+                == [0x262E32, 0x008E59, 0x0081C2, 0x635DAA, 0xD58000, 0xCC4D6A, 0xDD3D51, 0xD94608].map(hex))
+        #expect(GroupColor.allCases.map { bytes($0.swatch(dark: false)) }
+                == [0xE2EFF2, 0x00B786, 0x008AC9, 0x605BA3, 0xEDA900, 0xE1758A, 0xD04E59, 0xE86B3D].map(hex))
+    }
+
+    /// Rose and orange as Dia draws them, measured on its screenshots at 2x and converted to sRGB: the box laid over the
+    /// space it was measured on comes within 6/255 of the box Dia drew, and the name is Dia's. Rose's box is #494750
+    /// over #2C3F4B dark and #DBD7E1 over #D1DFEA light, its name #D7758C and #C66779. Orange's box is #4C4130 over
+    /// #1E323E dark and #BAC9CE over #ABD8EC light, a group inside a group over that group's box, its name #E1704C and
+    /// #CB5D35.
+    @Test func roseAndOrangeAsDiaDrawsThem() {
+        func box(_ color: GroupColor, dark: Bool, over space: Int) -> [Int] {
+            guard let t = color.tones(dark: dark) else { return [] }
             return zip(bytes(t.box), hex(space)).map { Int((Double($1) + t.boxAlpha * Double($0 - $1)).rounded()) }
         }
-        #expect(box(.blue, over: 0x202D38) == hex(0x155068))
-        #expect(GroupColor.blue.tones(dark: true).map { bytes($0.title) } == hex(0xB1CFE6))
-        #expect(box(.orange, over: 0x23323D) == hex(0x493F31))
-        #expect(GroupColor.orange.tones(dark: true).map { bytes($0.title) } == hex(0xD47755))
+        func near(_ a: [Int], _ b: Int) -> Bool { a.count == 3 && zip(a, hex(b)).allSatisfy { abs($0 - $1) <= 6 } }
+        #expect(near(box(.rose, dark: true, over: 0x2C3F4B), 0x494750))
+        #expect(near(box(.rose, dark: false, over: 0xD1DFEA), 0xDBD7E1))
+        #expect(near(box(.orange, dark: true, over: 0x1E323E), 0x4C4130))
+        #expect(near(box(.orange, dark: false, over: 0xABD8EC), 0xBAC9CE))
+        #expect(GroupColor.rose.tones(dark: true).map { bytes($0.title) } == hex(0xD7758C))
+        #expect(GroupColor.rose.tones(dark: false).map { bytes($0.title) } == hex(0xC66779))
+        #expect(GroupColor.orange.tones(dark: true).map { bytes($0.title) } == hex(0xE1704C))
+        #expect(GroupColor.orange.tones(dark: false).map { bytes($0.title) } == hex(0xCB5D35))
     }
 
     /// A group without a color of its own draws the color of the nearest group around it that has one, at any depth,
