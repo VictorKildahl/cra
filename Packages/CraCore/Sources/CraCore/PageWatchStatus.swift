@@ -16,7 +16,7 @@ public enum PageWatchStatus {
 
     /// The result of the last check, as a line: "Checked 2 hours ago: no change", "Matched yesterday: $89.00,
     /// was $99.00", "Matched today: In stock - ships within 24 hours", "Changed 3 hours ago, not what you asked for",
-    /// "Couldn't load the page 5 minutes ago", "Not checked yet".
+    /// "Couldn't load the page 5 minutes ago", "The page asked to sign in 2 hours ago", "Not checked yet".
     public static func line(for watch: PageWatch, now: Date) -> String {
         guard let checked = watch.lastCheckedAt else { return "Not checked yet" }
         guard let event = watch.lastEvent else {
@@ -34,7 +34,19 @@ public enum PageWatchStatus {
             // Watching for any change, a change that isn't a match was only noise (a date, a rotating teaser).
             return watch.watchesAnyChange ? "Changed \(when), only in small details" : "Changed \(when), not what you asked for"
         case .failed:
-            return "Couldn't load the page \(when)"
+            return "\(failure(event.reason)) \(when)"
+        }
+    }
+
+    /// A failed check in words, to go before when it was.
+    static func failure(_ reason: PageWatchFailure?) -> String {
+        switch reason {
+        case .load, nil: "Couldn't load the page"
+        case .signIn: "The page asked to sign in"
+        case .errorStatus: "The page answered with an error"
+        case .notAllowed: "The page led somewhere Cra doesn't watch"
+        case .model: "Couldn't judge a change"
+        case .timeout: "The check took too long"
         }
     }
 

@@ -66,10 +66,10 @@ struct PageWatchTests {
     @Test func aFailingWatchIsRetriedOnTheBackoffUntilItLoads() {
         var w = checked(watch(interval: .daily), at: t0)
         let t1 = t0.addingTimeInterval(86_400)
-        w = w.recording(.failed, at: t1)
+        w = w.recording(.failed(.load), at: t1)
         #expect(w.failures == 1 && w.dueDate() == t1.addingTimeInterval(300))
         let t2 = t1.addingTimeInterval(300)
-        w = w.recording(.failed, at: t2)
+        w = w.recording(.failed(.load), at: t2)
         #expect(w.failures == 2 && w.dueDate() == t2.addingTimeInterval(600))
         #expect(w.history.map(\.outcome) == [.failed] && w.history.last?.checkedAt == t2, "failures in a row share one event")
         #expect(w.snapshot == ["Kettle", "Price: $120"], "a failed check keeps the snapshot")
@@ -228,7 +228,7 @@ struct PageWatchTests {
     @Test func aCheckOfARemovedWatchIsDropped() throws {
         let list = try PageWatches().adding(watch(), incognito: false).get()
         let id = list.watches[0].id
-        #expect(list.removing(id: id).recording(.failed, for: id, at: t0) == PageWatches())
+        #expect(list.removing(id: id).recording(.failed(.load), for: id, at: t0) == PageWatches())
     }
 
     // MARK: The file
@@ -271,5 +271,147 @@ struct PageWatchTests {
         let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on))
         #expect(back.notifyMe)
         #expect(UsageStats.reportedSettings.contains("notifyMe"))
+    }
+
+    // MARK: Already so when the watch began
+
+    /// Watched with the price already under the amount: the baseline says so, once.
+    @Test func aBaselineThatAlreadyMatchesIsAnEvent() {
+        let met = watch().recording(.loaded(lines: ["Kettle", "Price: $95"], answer: PageWatchAnswer(matches: true, summary: "Price: $95")), at: t0)
+        #expect(met.snapshot == ["Kettle", "Price: $95"] && met.failures == 0)
+        #expect(met.history == [PageWatchEvent(checkedAt: t0, outcome: .matched, summary: "Price: $95")])
+        let notMet = watch().recording(.loaded(lines: ["Kettle", "Price: $120"], answer: PageWatchAnswer(matches: false, summary: "Kettle")), at: t0)
+        #expect(notMet.snapshot == ["Kettle", "Price: $120"] && notMet.history.isEmpty, "a baseline that doesn't match is no event")
+    }
+
+    @Test func onlyALimitIsJudgedAtTheBaseline() {
+        let limit = PageWatchCondition(kind: .below, limit: 100, quantity: "price", question: "Is the price below $100?")
+        #expect(limit.judgedAtBaseline && PageWatchCondition(kind: .above, limit: 5, quantity: "stock", question: "?").judgedAtBaseline)
+        for kind in [PageWatchCondition.Kind.decreases, .increases, .other] {
+            #expect(!PageWatchCondition(kind: kind, quantity: "price", question: "Did it?").judgedAtBaseline, "\(kind)")
+        }
+    }
+
+    // MARK: A watch that keeps failing
+
+    @Test func aFailedCheckKeepsItsReason() {
+        var w = checked(watch(), at: t0)
+        let t1 = t0.addingTimeInterval(3600), t2 = t1.addingTimeInterval(300)
+        w = w.recording(.failed(.load), at: t1)
+        #expect(w.history == [PageWatchEvent(checkedAt: t1, outcome: .failed, reason: .load)])
+        w = w.recording(.failed(.signIn), at: t2)
+        #expect(w.history == [PageWatchEvent(checkedAt: t2, outcome: .failed, reason: .signIn)], "a run of failures says the latest reason")
+        let unjudged = checked(watch(), at: t0).recording(.loaded(lines: ["Kettle", "Price: $95"], answer: nil), at: t1)
+        #expect(unjudged.lastEvent?.reason == .model, "a change nobody could judge is the model's failure, not the page's")
+        #expect(PageWatchEvent(checkedAt: t0, outcome: .unchanged, reason: .load).reason == nil, "only a failed event has one")
+    }
+
+    /// Told once, at the sixth failure in a row, with why; a check that loads starts the count again.
+    @Test func aWatchThatKeepsFailingIsSaidOnce() {
+        var w = checked(watch(), at: t0)
+        var now = t0
+        for n in 1...8 {
+            now = now.addingTimeInterval(PageWatch.retryDelay(failures: n - 1, interval: .hourly))
+            w = w.recording(.failed(.signIn), at: now)
+            let notice = PageWatchNotification.broken(for: w)
+            #expect((notice != nil) == (n == PageWatch.failuresBeforeTelling), "failure \(n)")
+            #expect(w.isBroken == (n >= PageWatch.failuresBeforeTelling))
+            if let notice {
+                #expect(notice.title == "Kettle | Example Shop" && notice.body.contains("sign in"), "\(notice.body)")
+            }
+        }
+        w = w.recording(.loaded(lines: ["Kettle", "Price: $120"], answer: nil), at: now.addingTimeInterval(3600))
+        #expect(!w.isBroken && PageWatchNotification.broken(for: w) == nil)
+        // On the backoff that failure comes over two hours after the first, whatever the interval.
+        for interval in PageWatchInterval.allCases {
+            let waits = (1..<PageWatch.failuresBeforeTelling).map { PageWatch.retryDelay(failures: $0, interval: interval) }
+            #expect(waits.reduce(0, +) >= 2 * 3600, "\(interval)")
+        }
+    }
+
+    @Test func everyReasonHasItsOwnNotice() {
+        var bodies = Set<String>()
+        for reason in PageWatchFailure.allCases {
+            var w = checked(watch(), at: t0)
+            for n in 1...PageWatch.failuresBeforeTelling { w = w.recording(.failed(reason), at: t0.addingTimeInterval(Double(n) * 7200)) }
+            let body = PageWatchNotification.broken(for: w)?.body ?? ""
+            #expect(!body.isEmpty && body.count <= PageWatchAnswer.maximumSummaryLength, "\(reason): \(body)")
+            bodies.insert(body)
+        }
+        #expect(bodies.count == PageWatchFailure.allCases.count)
+    }
+
+    // MARK: A change judged before
+
+    /// A page flipping between two states: each way is judged once, then known.
+    @Test func aDismissedChangeIsKnownWhenItComesAgain() {
+        let a = ["Kettle", "Price: $120", "Free delivery over $50"], b = ["Kettle", "Price: $120", "Free delivery over $40"]
+        let no = PageWatchAnswer(matches: false, summary: "")
+        var w = checked(watch(), at: t0, lines: a)
+        var now = t0
+        func next() -> Date { now = now.addingTimeInterval(3600); return now }
+        guard case .changed(let there) = w.comparing(b) else { Issue.record("not a change"); return }
+        w = w.recording(.loaded(lines: b, answer: no), at: next())
+        #expect(w.dismissed == [there.signature])
+        guard case .changed(let back) = w.comparing(a) else { Issue.record("the way back is another change"); return }
+        #expect(back.signature != there.signature)
+        w = w.recording(.loaded(lines: a, answer: no), at: next())
+        #expect(w.comparing(b) == .dismissed(there), "the same change again")
+        #expect(w.comparing(["Kettle", "Price: $95", "Free delivery over $40"]) != .dismissed(there), "not one with more in it")
+        // Recorded without an answer: none was asked for. The snapshot follows the page.
+        w = w.recording(.loaded(lines: b, answer: nil), at: next())
+        #expect(w.snapshot == b && w.failures == 0)
+        #expect(w.lastEvent == PageWatchEvent(checkedAt: now, outcome: .changed, summary: "Free delivery over $40", seenBefore: true))
+        w = w.recording(.loaded(lines: a, answer: nil), at: next())
+        #expect(w.history.count == 3 && w.lastEvent?.checkedAt == now && w.lastEvent?.summary == "Free delivery over $50",
+                "repeats in a row share one event: \(w.history)")
+        #expect(w.dismissed == [there.signature, back.signature], "the latest last")
+    }
+
+    @Test func aMatchIsNeverDismissed() {
+        let a = ["Kettle", "Sold out"], b = ["Kettle", "In stock"]
+        var w = checked(watch(lookFor: "it is in stock"), at: t0, lines: a)
+        w = w.recording(.loaded(lines: b, answer: PageWatchAnswer(matches: true, summary: "In stock")), at: t0.addingTimeInterval(3600))
+        w = w.recording(.loaded(lines: a, answer: PageWatchAnswer(matches: false, summary: "")), at: t0.addingTimeInterval(7200))
+        guard case .changed = w.comparing(b) else { Issue.record("a restock seen before must be judged again"); return }
+        #expect(w.dismissed.count == 1)
+    }
+
+    @Test func aWatchRemembersItsLastEightDismissedChanges() throws {
+        var w = checked(watch(), at: t0, lines: ["Kettle", "0"])
+        for n in 1...12 {
+            w = w.recording(.loaded(lines: ["Kettle", "\(n)"], answer: PageWatchAnswer(matches: false, summary: "")), at: t0.addingTimeInterval(Double(n) * 3600))
+        }
+        #expect(w.dismissed.count == PageWatch.maximumDismissed)
+        let list = try PageWatches().adding(w, incognito: false).get()
+        #expect(list.editing(id: w.id, lookFor: w.lookFor, interval: .daily).watches[0].dismissed == w.dismissed, "the interval alone keeps them")
+        #expect(list.editing(id: w.id, lookFor: "it is in stock", interval: .hourly).watches[0].dismissed.isEmpty, "a new sentence is a new question")
+        let saved = try JSONDecoder().decode(PageWatch.self, from: JSONEncoder().encode(w))
+        #expect(saved == w)
+    }
+
+    @Test func aReasonFromANewerCraLoadsAsNone() throws {
+        let json = #"{"id":"E0000000-0000-0000-0000-000000000001","url":"https://shop.example.com/kettle","failures":2,"history":[{"checkedAt":0,"outcome":"failed","reason":"captcha"},{"checkedAt":60,"outcome":"failed","reason":"signIn"}]}"#
+        let w = try JSONDecoder().decode(PageWatch.self, from: Data(json.utf8))
+        #expect(w.history.map(\.reason) == [nil, .signIn] && w.dismissed.isEmpty)
+    }
+
+    // MARK: Where the number stands
+
+    @Test func aReadingIsKeptForANumberAndDroppedWithTheSentence() throws {
+        let limit = PageWatchCondition(kind: .below, limit: 100, quantity: "price", question: "Is the price below $100?")
+        let w = watch()
+        var list = try PageWatches().adding(w, incognito: false).get()
+        #expect(list.keepingReading("Price: $120", for: w.id, sentence: w.lookFor).watches[0].reading == nil, "no number is watched before the sentence is read")
+        list = list.keeping(limit, for: w.id, sentence: w.lookFor).keepingReading("  Price:   $120 ", for: w.id, sentence: w.lookFor)
+        #expect(list.watches[0].reading == "Price: $120", "kept as a snapshot holds the line")
+        #expect(list.keepingReading("Price: $95", for: w.id, sentence: "another sentence").watches[0].reading == "Price: $120", "a stale one is not")
+        #expect(list.editing(id: w.id, lookFor: w.lookFor, interval: .daily).watches[0].reading == "Price: $120")
+        #expect(list.editing(id: w.id, lookFor: "it is in stock", interval: .hourly).watches[0].reading == nil)
+        let saved = try JSONDecoder().decode(PageWatches.self, from: JSONEncoder().encode(list))
+        #expect(saved == list)
+        let question = PageWatch(url: kettle, title: "", lookFor: "it is in stock", createdAt: t0,
+                                 condition: PageWatchCondition(kind: .other, question: "Is it in stock?"), reading: "In stock")
+        #expect(question.reading == nil, "a question has no number to stand anywhere")
     }
 }

@@ -38,6 +38,34 @@ struct PageWatchContentTests {
         #expect(PageWatchContent.page(answer(page(contentType: "application/pdf"))) == nil)
         #expect(PageWatchContent.page(answer(page(text: "Too short"))) == nil)
         #expect(PageWatchContent.page(answer(page(url: "chrome-error://chromewebdata/"))) == nil)
-        #expect(PageWatchContent.page(String(repeating: " ", count: 300_001)) == nil)
+    }
+
+    // MARK: What the page states for machines
+
+    @Test func theScriptCollectsJSONLDAndProductTags() {
+        let script = PageWatchContent.script
+        #expect(script.contains(#"script[type="application/ld+json"]"#) && script.contains("page.ld") && script.contains("page.meta"))
+        for name in PageWatchStructured.metaNames { #expect(script.contains("\"\(name)\""), "\(name)") }
+        #expect(script.contains(#"[itemprop="price"]"#) && script.contains(#"[itemprop="availability"]"#))
+    }
+
+    @Test func aPagesStatedPriceLeadsItsLines() throws {
+        var fields = page()
+        fields["ld"] = [#"{"@type":"Product","name":"Kettle","offers":{"@type":"Offer","price":"95.00","priceCurrency":"USD","availability":"https://schema.org/InStock"}}"#, "not json"]
+        fields["meta"] = [["og:price:amount", "95.00"], ["broken"], "nonsense"]
+        let read = try #require(PageWatchContent.page(answer(fields)))
+        #expect(read.structured == ["Price: 95.00 USD", "Availability: In stock"])
+        #expect(read.text == text && read.status == 200, "the text is Ask on Page's, as before")
+        #expect(read.lines == ["Price: 95.00 USD", "Availability: In stock", "Kettle", "Price: $120", "In stock, ships tomorrow from our warehouse."])
+        let plain = try #require(PageWatchContent.page(answer(page())))
+        #expect(plain.structured.isEmpty && plain.lines == ["Kettle", "Price: $120", "In stock, ships tomorrow from our warehouse."])
+    }
+
+    /// The script's own bounds, with JSON's escaping, fit; more than that is no page.
+    @Test func anAnswerPastItsBoundIsNoPage() {
+        var fields = page()
+        fields["ld"] = [String(repeating: "\"", count: 40_000)]
+        #expect(PageWatchContent.page(answer(fields)) != nil)
+        #expect(PageWatchContent.page(String(repeating: " ", count: 400_001)) == nil)
     }
 }

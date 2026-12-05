@@ -37,6 +37,9 @@ final class PageWatchNotifier {
     /// toast shows only while Cra is in front, so `cra://debug?pageWatch=state` reads what was put to the person here.
     private(set) var deliveredCount = 0
     private(set) var lastDelivered: PageWatchNotification.Content?
+    /// The same for notices of a watch that keeps failing.
+    private(set) var brokenCount = 0
+    private(set) var lastBroken: PageWatchNotification.Content?
 
     @ObservationIgnored private let center: PageWatchNotificationCenter?
     @ObservationIgnored private let inApp: @MainActor (PageWatch, PageWatchNotification.Content) -> Void
@@ -87,6 +90,19 @@ final class PageWatchNotifier {
         // One identifier per match: an older notification about the page stays in Notification Center.
         center.post(identifier: "page-watch-\(watch.id.uuidString)-\(UUID().uuidString)", title: content.title,
                     body: content.body, userInfo: info)
+    }
+
+    /// `watch` keeps failing (`PageWatchNotification.broken`): said the way a match is, so the page's row gets its dot
+    /// and a click opens the page, where the person can sign in again or see what became of it.
+    func tellBroken(_ watch: PageWatch, content: PageWatchNotification.Content) {
+        brokenCount += 1
+        lastBroken = content
+        inApp(watch, content)
+        guard let center else { return }
+        var info = [Self.urlKey: watch.url, Self.watchKey: watch.id.uuidString]
+        if let profile = watch.profileID { info[Self.profileKey] = profile.uuidString }
+        // One per watch: a second run of failures replaces the first notice instead of stacking under it.
+        center.post(identifier: "page-watch-broken-\(watch.id.uuidString)", title: content.title, body: content.body, userInfo: info)
     }
 
     /// The page a clicked notification opens: its address and profile, or nil for one that isn't Notify Me's.

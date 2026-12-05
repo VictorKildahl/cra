@@ -37,6 +37,10 @@ public struct PageWatchCondition: Codable, Equatable, Sendable {
     /// Whether this is decided by comparing numbers.
     public var isNumeric: Bool { kind != .other }
 
+    /// Whether the page is asked about when the watch begins (`PageWatchJudging.judgeBaseline`): a limit can already
+    /// be met, and `decide` without an old value says so.
+    public var judgedAtBaseline: Bool { kind == .below || kind == .above }
+
     /// The model's reading of `sentence` (`PageWatchConditionReply`) and its `question`, checked: an amount the sentence
     /// doesn't contain is dropped, a direction with an amount becomes a limit, a limit without an amount a direction,
     /// and an empty question is the sentence itself.

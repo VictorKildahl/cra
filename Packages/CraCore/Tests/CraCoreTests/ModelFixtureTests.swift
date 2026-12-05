@@ -312,7 +312,11 @@ struct ModelFixtureTests {
     /// with its default (the registration page: no title, sentence or history, a daily interval for one it can't
     /// read); a watch without an address and a history event it can't read are left out, not the file. The reading of
     /// a watch's sentence (`condition`, added with the staged judgement, 5 Dec 2026) is kept; one of a kind this Cra
-    /// doesn't know, or on a watch for any change, loads as none and is read again at the next check.
+    /// doesn't know, or on a watch for any change, loads as none and is read again at the next check. Added 5 Dec 2026
+    /// with the watch that says when it keeps failing and remembers changes it dismissed: `dismissed` (absent or
+    /// unreadable loads empty), an event's `reason` (one this Cra doesn't know loads as none, the event stays) and
+    /// `seenBefore`, and `reading` (the line a watched number stands on, kept normalised, only with a condition about a
+    /// number).
     @Test func pageWatchesLoadAsRecorded() throws {
         let (loaded, recorded) = try Self.load("page-watches.json", as: PageWatches.self)
         #expect(loaded == recorded)
@@ -327,6 +331,9 @@ struct ModelFixtureTests {
         #expect(loaded.watches[3].condition == nil && loaded.watches[3].watchesAnyChange, "nothing to read without a sentence")
         #expect(kettle.snapshot == ["Kettle", "Price: $95", "In stock"])
         #expect(kettle.history.map(\.outcome) == [.changed, .matched, .unchanged])
+        #expect(kettle.dismissed == ["6cff37092fca41e0"] && registration.dismissed.isEmpty)
+        #expect(kettle.reading == "Price: $95" && loaded.watches[3].reading == nil, "where the price stands; none without a number watched")
+        #expect(registration.history.map(\.reason) == [nil, nil, .signIn] && registration.history.first?.seenBefore == true)
         #expect(kettle.profileID == UUID(uuidString: "B0000000-0000-0000-0000-000000000002") && kettle.interval == .hourly)
         #expect(registration.interval == .daily && registration.failures == 3 && registration.watchesAnyChange)
         #expect(registration.dueDate() == registration.lastCheckedAt?.addingTimeInterval(1200), "three failures: 20 minutes")

@@ -123,11 +123,15 @@ public enum PageWatchJudging {
         public var condition: PageWatchCondition?
         /// Model calls made, the sentence's reading included.
         public var calls: Int
+        /// The line of the page the number asked about was read from, when this check read it, for the watch to keep
+        /// (`PageWatch.reading`).
+        public var reading: String?
 
-        public init(judgement: PageWatchJudgement, condition: PageWatchCondition? = nil, calls: Int = 0) {
+        public init(judgement: PageWatchJudgement, condition: PageWatchCondition? = nil, calls: Int = 0, reading: String? = nil) {
             self.judgement = judgement
             self.condition = condition
             self.calls = calls
+            self.reading = reading
         }
     }
 
@@ -138,7 +142,13 @@ public enum PageWatchJudging {
     private final class Asker {
         let calls: PageWatchModelCalls
         var made = 0
-        init(_ calls: PageWatchModelCalls) { self.calls = calls }
+        /// The line the number was last read from before this check, and the one this check read it from.
+        let known: String?
+        var reading: String?
+        init(_ calls: PageWatchModelCalls, known: String? = nil) {
+            self.calls = calls
+            self.known = known
+        }
 
         func ask<Value>(_ call: PageWatchModelCalls.Call<Value>, _ request: PageWatchModelRequest) async throws -> Value {
             if Task.isCancelled { throw Stop.failed }
@@ -192,7 +202,7 @@ public enum PageWatchJudging {
 
     /// `diff` of `watch`'s page judged against what it watches for.
     public static func judge(_ watch: PageWatch, diff: PageWatchDiff, language: String, calls: PageWatchModelCalls) async -> Result {
-        let asker = Asker(calls)
+        let asker = Asker(calls, known: watch.reading)
         var derived: PageWatchCondition?
         do {
             let answer: PageWatchAnswer
@@ -208,7 +218,7 @@ public enum PageWatchJudging {
                 }
                 answer = try await judge(condition, diff: diff, asker)
             }
-            return Result(judgement: .answer(answer), condition: derived, calls: asker.made)
+            return Result(judgement: .answer(answer), condition: derived, calls: asker.made, reading: asker.reading)
         } catch Stop.refused {
             return Result(judgement: .refused, condition: derived, calls: asker.made)
         } catch {
@@ -231,56 +241,96 @@ public enum PageWatchJudging {
     private static func judge(_ condition: PageWatchCondition, diff: PageWatchDiff, _ asker: Asker) async throws -> PageWatchAnswer {
         let start = asker.made
         let counts = (countTokens: asker.calls.countTokens, estimated: asker.calls.estimatedTokenCount)
-        if condition.isNumeric, let fitted = try await asker.fitted({
-            try await PageWatchPrompt.fitAmounts(quantity: condition.quantity, diff: diff, countTokens: counts.countTokens,
-                                                 estimatedTokenCount: counts.estimated)
-        }) {
-            let reply = try await asker.ask(asker.calls.amounts, PageWatchModelRequest(
-                fitted: fitted, text: condition.quantity, lines: PageWatchPrompt.numbered(diff, fitted), diff: diff))
-            if let decided = decide(condition, reply, diff: diff) { return decided }
+        if condition.isNumeric, let decided = try await amounts(condition, in: diff, asker) {
+            return decided.matches ? decided : noMatch(diff)
         }
-        // Not about a number, or the number didn't show in the change: the line that best answers the question.
+        // Not about a number, or the number didn't show in the change: the line that best answers the question. Of
+        // a change too long to show whole, the lines that have most to do with the question.
+        let whole = diff
+        let diff = whole.focused(on: condition.question)
         guard let fitted = try await asker.fitted({
             try await PageWatchPrompt.fitEvidence(question: condition.question, diff: diff, countTokens: counts.countTokens,
                                                   estimatedTokenCount: counts.estimated)
-        }) else { return noMatch(diff) }
+        }) else { return noMatch(whole) }
         let numbered = PageWatchPrompt.numbered(diff, fitted)
         let picked = try await asker.ask(asker.calls.evidence, PageWatchModelRequest(fitted: fitted, text: condition.question,
                                                                                     lines: numbered, diff: diff))
         // Only a number the prompt showed is a line of the change; anything else, or 0, is no evidence.
-        guard let evidence = evidence(picked, numbered: numbered, addedShown: fitted.addedShown) else { return noMatch(diff) }
+        guard let evidence = evidence(picked, numbered: numbered, addedShown: fitted.addedShown) else { return noMatch(whole) }
         guard let lineFitted = try await asker.fitted({
             try await PageWatchPrompt.fitLine(question: condition.question, line: evidence.line, appeared: evidence.appeared,
                                               countTokens: counts.countTokens, estimatedTokenCount: counts.estimated)
-        }) else { return noMatch(diff) }
+        }) else { return noMatch(whole) }
         let said = try await asker.ask(asker.calls.line, PageWatchModelRequest(fitted: lineFitted, text: condition.question,
                                                                               lines: [evidence.line], diff: diff))
         switch said {
         case .yes: return PageWatchAnswer(matches: true, summary: evidence.line)
-        case .no: return noMatch(diff)
+        case .no: return noMatch(whole)
         case .doesNotSay:
             // One line can be too little to tell (measured: "Only 3 left" read as in stock only from the whole change),
             // so the question goes to all the changed lines, while the ceiling allows.
             guard asker.made - start < maximumCalls, let allFitted = try await asker.fitted({
                 try await PageWatchPrompt.fitLines(question: condition.question, diff: diff, countTokens: counts.countTokens,
                                                    estimatedTokenCount: counts.estimated)
-            }) else { return noMatch(diff) }
+            }) else { return noMatch(whole) }
             let all = try await asker.ask(asker.calls.lines, PageWatchModelRequest(
                 fitted: allFitted, text: condition.question, lines: PageWatchPrompt.numbered(diff, allFitted), diff: diff))
-            return all == .yes ? PageWatchAnswer(matches: true, summary: evidence.line) : noMatch(diff)
+            return all == .yes ? PageWatchAnswer(matches: true, summary: evidence.line) : noMatch(whole)
         }
     }
 
-    /// The amounts the model copied, checked against the change and compared; nil when they don't decide it.
-    static func decide(_ condition: PageWatchCondition, _ reply: PageWatchAmountsReply, diff: PageWatchDiff) -> PageWatchAnswer? {
+    /// The number `condition` is about, copied by the model from `diff`'s lines (of a change too long to show whole,
+    /// those with a number and most to do with it) and compared in code; nil when they don't decide it.
+    private static func amounts(_ condition: PageWatchCondition, in diff: PageWatchDiff, _ asker: Asker) async throws -> PageWatchAnswer? {
+        let shown = diff.focused(on: condition.quantity, amountsFirst: true)
+        guard let fitted = try await asker.fitted({
+            try await PageWatchPrompt.fitAmounts(quantity: condition.quantity, diff: shown, countTokens: asker.calls.countTokens,
+                                                 estimatedTokenCount: asker.calls.estimatedTokenCount)
+        }) else { return nil }
+        let reply = try await asker.ask(asker.calls.amounts, PageWatchModelRequest(
+            fitted: fitted, text: condition.quantity, lines: PageWatchPrompt.numbered(shown, fitted), diff: shown))
+        let decided = decide(condition, reply, diff: shown, known: asker.known)
+        asker.reading = decided?.reading
+        return decided?.answer
+    }
+
+    /// Whether a page just taken as a watch's baseline already shows what `condition` asks for: its `lines` (the
+    /// snapshot) read as lines that all appeared. Only a limit is asked about (`PageWatchCondition.judgedAtBaseline`),
+    /// in one call: a price already under the amount would otherwise say nothing until it fell further, and the
+    /// person would wait for a notification that was owed at the start. A direction has nothing to compare with yet,
+    /// and a question ("is there a new post?") can't be told from one look at a page.
+    public static func judgeBaseline(_ condition: PageWatchCondition, lines: [String], calls: PageWatchModelCalls) async -> Result {
+        let none = PageWatchAnswer(matches: false, summary: "")
+        guard condition.judgedAtBaseline else { return Result(judgement: .answer(none)) }
+        let asker = Asker(calls)
+        do {
+            let answer = try await amounts(condition, in: PageWatchDiff(old: [], new: PageWatchDiff.snapshot(lines)), asker)
+            return Result(judgement: .answer(answer?.matches == true ? answer! : none), calls: asker.made, reading: asker.reading)
+        } catch Stop.refused {
+            return Result(judgement: .refused, calls: asker.made)
+        } catch {
+            return Result(judgement: .failed, calls: asker.made)
+        }
+    }
+
+    /// The amounts the model copied, checked against the change and compared, with the line the new value stands on;
+    /// nil when they don't decide it.
+    ///
+    /// `known` is the line the number was read from before (`PageWatch.reading`). A new value without its old one
+    /// only appeared; while the known line is still on the page the number itself hasn't changed, so what appeared is
+    /// another amount beside it. Measured: with "Or $29.17 per month for 12 months" added under an unchanged $349.99
+    /// the model copies $29.17 as the price whatever its instructions say, and a watch for under $300 notified.
+    static func decide(_ condition: PageWatchCondition, _ reply: PageWatchAmountsReply, diff: PageWatchDiff,
+                       known: String? = nil) -> (answer: PageWatchAnswer, reading: String?)? {
         // The new value must be in an added line and the old one in a removed line: a copied amount that isn't there
         // (made up, or the other side's) counts as not shown.
         guard let after = PageWatchAmount.found(reply.after, in: diff.added) else { return nil }
         let before = PageWatchAmount.found(reply.before, in: diff.removed)
+        if before == nil, let known, !diff.removes(known) { return (noMatch(diff), nil) }
         guard let matches = condition.decide(before: before?.value, after: after.value) else { return nil }
-        guard matches else { return noMatch(diff) }
+        guard matches else { return (noMatch(diff), after.line) }
         let summary = before == nil ? after.line : "\(amountText(reply.after)), was \(amountText(reply.before))"
-        return PageWatchAnswer(matches: true, summary: summary)
+        return (PageWatchAnswer(matches: true, summary: summary), after.line)
     }
 
     /// The line numbered `n` in `numbered` and whether it appeared (it is one of the first `addedShown`), or nil.

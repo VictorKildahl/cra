@@ -56,4 +56,18 @@ struct PageWatchStatusTests {
         #expect(PageWatchStatus.name(watch()) == "Sneakers")
         #expect(PageWatchStatus.name(watch(title: "")) == "shop.example.com")
     }
+
+    @Test func aFailedCheckSaysWhy() {
+        let lines: [(PageWatchFailure?, String)] = [
+            (nil, "Couldn't load the page"), (.load, "Couldn't load the page"), (.signIn, "The page asked to sign in"),
+            (.errorStatus, "The page answered with an error"), (.notAllowed, "The page led somewhere Cra doesn't watch"),
+            (.model, "Couldn't judge a change"), (.timeout, "The check took too long"),
+        ]
+        for (reason, words) in lines {
+            let checked = now.addingTimeInterval(-300)
+            let w = PageWatch(url: "https://shop.example.com/p/1", title: "Sneakers", createdAt: checked, lastCheckedAt: checked,
+                              failures: 1, history: [PageWatchEvent(checkedAt: checked, outcome: .failed, reason: reason)])
+            #expect(PageWatchStatus.line(for: w, now: now) == "\(words) 5 minutes ago")
+        }
+    }
 }

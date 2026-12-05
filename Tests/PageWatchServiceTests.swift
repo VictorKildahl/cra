@@ -33,6 +33,14 @@ enum PageWatchServiceTests {
         await aStuckCheckTimesOut()
         await addingAsksForPermissionOnceAndRefusesWhatCraCoreRefuses()
         await theWatchesSurviveARelaunch()
+        await aLimitAlreadyMetIsSaidWhenTheWatchBegins()
+        await onlyALimitIsAskedAboutAtTheBaseline()
+        await aBaselineThatCouldNotBeJudgedIsTakenLater()
+        await aWatchThatKeepsFailingSaysSoOnceWithWhy()
+        await aPageDownForAMomentSaysNothing()
+        await aChangeJudgedBeforeIsNotAskedAboutAgain()
+        await thePriceThePageStatesIsWatchedWithItsText()
+        await anAmountThatAppearsBesideThePriceIsNotThePrice()
         print("Page watch: \(checks) checks passed")
     }
 
@@ -43,6 +51,9 @@ enum PageWatchServiceTests {
             exit(1)
         }
     }
+
+    /// What a new watch for a limit asks at its baseline: the sentence's reading, then whether the page already shows it.
+    static let baseline: [PageWatchPrompt.Stage] = [.condition, .question, .amounts]
 
     static let kettle = "https://shop.example.com/kettle"
     static let before = ["Kettle", "Price: $120", "Free delivery over $50"]
@@ -56,8 +67,9 @@ enum PageWatchServiceTests {
         var loads: [(url: String, profilePath: String?)] = []
         var hold = false
         private var waiting: [CheckedContinuation<Void, Never>] = []
-        func serve(_ lines: [String], at url: String = kettle, finalURL: String? = nil, status: Int = 200) {
-            pages[url] = PageWatchContent.Page(url: finalURL ?? url, title: "Kettle", text: lines.joined(separator: "\n"), status: status)
+        func serve(_ lines: [String], at url: String = kettle, finalURL: String? = nil, status: Int = 200, structured: [String] = []) {
+            pages[url] = PageWatchContent.Page(url: finalURL ?? url, title: "Kettle", text: lines.joined(separator: "\n"), status: status,
+                                               structured: structured)
         }
         func load(_ url: String, _ profilePath: String?) async -> PageWatchContent.Page? {
             loads.append((url, profilePath))
@@ -146,6 +158,7 @@ enum PageWatchServiceTests {
             let site = self.site, model = self.model, notifier = self.notifier
             service = PageWatchService(clock: clock, file: JSONStore(fileName), load: { await site.load($0, $1) },
                                        model: model.calls, notify: { notifier.deliver($0, answer: $1) },
+                                       tellBroken: { notifier.tellBroken($0, content: $1) },
                                        watchAdded: { notifier.requestPermissionIfNeeded() },
                                        modelAvailable: { model.available }, enabled: { [unowned self] in self.enabled },
                                        profilePath: { $0.map { "/profiles/\($0.uuidString)" } }, language: { "English" })
@@ -161,8 +174,9 @@ enum PageWatchServiceTests {
 
         func current(_ id: UUID) -> PageWatch? { service.watches.watch(id: id) }
 
-        /// Lets the service's tasks run to where they wait.
-        func settle() async { for _ in 0..<50 { await Task.yield() } }
+        /// Lets the service's tasks run to where they wait. A baseline is a load and up to three model calls, each
+        /// several hops; fifty yields were sometimes one short of that.
+        func settle() async { for _ in 0..<200 { await Task.yield() } }
 
         func advance(_ seconds: TimeInterval) async {
             clock.advance(by: seconds)
@@ -205,15 +219,16 @@ enum PageWatchServiceTests {
         expect(f.site.loads.count == 1, "a new watch is checked at once, without waiting for a tick")
         expect(f.site.loads.first?.profilePath == "/profiles/\(profile.uuidString)", "in the watch's profile")
         expect(now?.snapshot == before && now?.lastCheckedAt == f.clock.now && now?.history.isEmpty == true, "the baseline is the snapshot, no event")
-        expect(f.model.stages == [.condition, .question], "the baseline reads the sentence: \(f.model.stages)")
-        expect(f.model.asked.allSatisfy { $0.text == "the price drops below $100" && $0.lines.isEmpty && $0.diff.isEmpty
+        expect(f.model.stages == baseline, "the baseline reads the sentence, then asks for the number as it stands: \(f.model.stages)")
+        expect(f.model.asked.last?.lines == before && f.model.asked.last?.diff.removed.isEmpty == true, "of the whole page, as lines that appeared")
+        expect(f.model.asked.prefix(2).allSatisfy { $0.text == "the price drops below $100" && $0.lines.isEmpty && $0.diff.isEmpty
             && !$0.fitted.prompt.contains("Kettle") }, "from the sentence alone, without the page")
         expect(now?.condition == PageWatchCondition(kind: .below, limit: 100, quantity: "price", question: "Is the price below $100?"),
                "and keeps what it read: \(String(describing: now?.condition))")
         expect(f.center.posted.isEmpty && f.service.checkingID == nil, "judging nothing")
         // Read once: the next check asks nothing about the sentence.
         await f.untilDue(w.id)
-        expect(f.model.asked.count == 2, "a sentence is read once")
+        expect(f.model.asked.count == 3, "a sentence is read once, and the page asked about once")
     }
 
     @MainActor
@@ -227,7 +242,7 @@ enum PageWatchServiceTests {
         await f.untilDue(w.id)
         expect(f.site.loads.count == 2, "loaded again an hour later")
         expect(f.current(w.id)?.lastEvent?.outcome == .unchanged && f.current(w.id)?.snapshot?.count == 3, "recorded as unchanged")
-        expect(f.model.stages == [.condition, .question] && f.center.posted.isEmpty, "with no call about the page and no notification")
+        expect(f.model.stages == baseline && f.center.posted.isEmpty, "with no call about the page and no notification")
     }
 
     @MainActor
@@ -238,7 +253,7 @@ enum PageWatchServiceTests {
         await f.settle()
         f.site.serve(after)
         await f.untilDue(w.id)
-        expect(f.model.stages == [.condition, .question, .amounts], "a price watch asks only for the amounts: \(f.model.stages)")
+        expect(f.model.stages == baseline + [.amounts], "a price watch asks only for the amounts: \(f.model.stages)")
         let request = f.model.asked.last
         expect(request?.diff.added == ["Price: $95"] && request?.diff.removed == ["Price: $120"], "with the changed lines only")
         expect(request?.text == "price" && request?.fitted.prompt.contains("Price: $95") == true, "and what the number is")
@@ -251,7 +266,7 @@ enum PageWatchServiceTests {
         expect(now?.snapshot == after && now?.lastEvent?.outcome == .matched && now?.lastEvent?.summary == "$95, was $120",
                "the snapshot moves on and the history says what matched")
         await f.untilDue(w.id)
-        expect(f.center.posted.count == 1 && f.model.asked.count == 3, "the same page an hour later notifies nothing more")
+        expect(f.center.posted.count == 1 && f.model.asked.count == 4, "the same page an hour later notifies nothing more")
     }
 
     /// The model copies $95 as the price, but no added line has it: the price didn't change, and the line asked about
@@ -353,7 +368,7 @@ enum PageWatchServiceTests {
         await f.advance(PageWatchService.tickInterval)
         let now = f.current(w.id)
         expect(f.site.loads.count == 3 && now?.failures == 0 && now?.snapshot == before, "once it loads the count clears and the baseline is taken")
-        expect(f.model.stages == [.condition, .question], "a baseline after failures asks only about the sentence")
+        expect(f.model.stages == baseline, "a baseline after failures asks what any baseline does")
     }
 
     @MainActor
@@ -372,7 +387,7 @@ enum PageWatchServiceTests {
         f.model.amounts = .answer(PageWatchAmountsReply(before: "$120", after: "$95"))
         await f.untilDue(w.id)
         now = f.current(w.id)
-        expect(f.model.stages.filter { $0 == .amounts }.count == 2 && f.model.asked.last?.diff.added == ["Price: $95"], "the same change is judged at the retry")
+        expect(f.model.stages.filter { $0 == .amounts }.count == 3 && f.model.asked.last?.diff.added == ["Price: $95"], "the same change is judged at the retry")
         expect(now?.snapshot == after && now?.lastEvent?.outcome == .matched && f.center.posted.map(\.body) == ["$95, was $120"], "and notifies then")
     }
 
@@ -419,7 +434,7 @@ enum PageWatchServiceTests {
         expect(now?.lastEvent?.outcome == .changed && now?.lastEvent?.summary == PageWatchAnswer.changedSummary, "recorded as a plain change")
         expect(f.center.posted.isEmpty, "without a notification")
         await f.untilDue(w.id)
-        expect(f.model.asked.count == 3, "and the same diff isn't asked about again")
+        expect(f.model.asked.count == 4, "and the same diff isn't asked about again")
     }
 
     /// Cancelled while the model answers about the one line: the check stops there and records nothing.
@@ -490,7 +505,7 @@ enum PageWatchServiceTests {
         f.site.serve(after)
         f.model.hold = true
         await f.untilDue(w.id)
-        expect(f.model.stages == [.condition, .question, .amounts], "the change is with the model")
+        expect(f.model.stages == baseline + [.amounts], "the change is with the model")
         f.service.edit(id: w.id, lookFor: "free delivery changes", interval: .daily)
         expect(f.current(w.id)?.condition == nil, "the old sentence's reading is dropped")
         f.model.condition = .answer(PageWatchConditionReply(number: "", direction: .none, amount: ""))
@@ -533,7 +548,7 @@ enum PageWatchServiceTests {
         f.site.hold = false
         f.site.release()
         await f.settle()
-        expect(f.current(w.id) == baseline && f.model.stages == [.condition, .question, .amounts], "nothing recorded and nothing asked without the model")
+        expect(f.current(w.id) == baseline && f.model.stages == Self.baseline + [.amounts], "nothing recorded and nothing asked without the model")
         f.model.available = true
         await f.advance(PageWatchService.tickInterval)
         expect(f.current(w.id)?.snapshot == after && f.center.posted.count == 1, "the change is judged once it's back")
@@ -552,7 +567,7 @@ enum PageWatchServiceTests {
             let now = f.current(w.id)
             expect(now?.failures == failures + 1 && now?.snapshot == before, "\(final) \(status) is a failed check, the snapshot kept")
         }
-        expect(f.model.stages == [.condition, .question] && f.center.posted.isEmpty, "and nothing judged")
+        expect(f.model.stages == baseline && f.center.posted.isEmpty, "and nothing judged")
     }
 
     @MainActor
@@ -630,5 +645,206 @@ enum PageWatchServiceTests {
         f.makeService()
         expect(f.service.watches == saved && saved.watches.first?.history.count == 1, "page-watches.json loads what was saved")
         expect(FileManager.default.fileExists(atPath: AppPaths.file(f.fileName).path), "in the data folder")
+    }
+
+    /// Watched when the price is already under the amount: nothing later would say so until it fell further.
+    @MainActor
+    private static func aLimitAlreadyMetIsSaidWhenTheWatchBegins() async {
+        let f = Fixture()
+        f.site.serve(after)
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$95"))
+        let w = f.watch()
+        await f.settle()
+        var now = f.current(w.id)
+        expect(f.model.stages == baseline, "one call about the page: \(f.model.stages)")
+        expect(f.center.posted.map(\.body) == ["Price: $95"] && f.shown.map(\.body) == ["Price: $95"], "said at once, in the page's line: \(f.center.posted.map(\.body))")
+        expect(now?.snapshot == after && now?.failures == 0, "the baseline is taken")
+        expect(now?.lastEvent?.outcome == .matched && now?.lastEvent?.summary == "Price: $95", "and the history says it matched")
+        expect(PageWatchStatus.line(for: now!, now: f.clock.now) == "Matched just now: Price: $95", "as the list does")
+        await f.untilDue(w.id)
+        expect(f.center.posted.count == 1 && f.model.asked.count == 3, "said once: the same page an hour later asks nothing")
+        // Still under the amount, but higher: not what was asked for.
+        f.site.serve(["Kettle", "Price: $98", "Free delivery over $50"])
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "$95", after: "$98"))
+        await f.untilDue(w.id)
+        now = f.current(w.id)
+        expect(f.center.posted.count == 1 && now?.lastEvent?.outcome == .changed, "a rise under the amount notifies nothing")
+    }
+
+    /// A direction has no earlier number to compare with, and a question can't be told from one look at a page.
+    @MainActor
+    private static func onlyALimitIsAskedAboutAtTheBaseline() async {
+        var f = Fixture()
+        let w = await questionWatch(f)
+        expect(f.model.stages == [.condition, .question] && f.current(w.id)?.history.isEmpty == true, "a question asks nothing of the page: \(f.model.stages)")
+        f = Fixture()
+        f.model.condition = .answer(PageWatchConditionReply(number: "price", direction: .goesDown, amount: ""))
+        f.site.serve(before)
+        let down = f.watch(lookFor: "the price goes down")
+        await f.settle()
+        expect(f.model.stages == [.condition, .question] && f.current(down.id)?.condition?.kind == .decreases, "nor does a direction: \(f.model.stages)")
+        f = Fixture()
+        f.site.serve(before)
+        let any = f.watch(lookFor: "")
+        await f.settle()
+        expect(f.model.asked.isEmpty && f.current(any.id)?.snapshot == before, "nor a watch for any change")
+    }
+
+    @MainActor
+    private static func aBaselineThatCouldNotBeJudgedIsTakenLater() async {
+        let f = Fixture()
+        f.site.serve(after)
+        f.model.amounts = .failed
+        let w = f.watch()
+        await f.settle()
+        var now = f.current(w.id)
+        expect(now?.snapshot == nil && now?.failures == 1 && now?.lastEvent?.reason == .model, "no baseline while the page can't be asked about")
+        expect(now?.condition != nil, "the sentence's reading is kept")
+        expect(PageWatchStatus.line(for: now!, now: f.clock.now) == "Couldn't judge a change just now", "and the list says why")
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$95"))
+        await f.untilDue(w.id)
+        now = f.current(w.id)
+        expect(now?.snapshot == after && now?.failures == 0 && f.center.posted.map(\.body) == ["Price: $95"], "the retry asks again and says it")
+        expect(f.model.stages == [.condition, .question, .amounts, .amounts], "without reading the sentence twice: \(f.model.stages)")
+        // A refusal is no answer and would be refused again: the baseline is taken without one.
+        let g = Fixture()
+        g.site.serve(after)
+        g.model.amounts = .refused
+        let r = g.watch()
+        await g.settle()
+        expect(g.current(r.id)?.snapshot == after && g.current(r.id)?.history.isEmpty == true && g.center.posted.isEmpty, "a refusal takes the baseline quietly")
+    }
+
+    /// Signed out of the site: the watch would fail quietly for weeks while the person waits for its notification.
+    @MainActor
+    private static func aWatchThatKeepsFailingSaysSoOnceWithWhy() async {
+        let f = Fixture()
+        f.site.serve(before)
+        let w = f.watch()
+        await f.settle()
+        f.site.serve(["Sign in", "Email", "Password"], finalURL: "https://shop.example.com/login?next=kettle")
+        for n in 1..<PageWatch.failuresBeforeTelling {
+            await f.untilDue(w.id)
+            expect(f.current(w.id)?.failures == n && f.center.posted.isEmpty, "failure \(n) says nothing yet")
+        }
+        await f.untilDue(w.id)
+        var now = f.current(w.id)
+        expect(now?.failures == PageWatch.failuresBeforeTelling && now?.isBroken == true && now?.lastEvent?.reason == .signIn, "enough in a row, a sign-in page")
+        expect(f.center.posted.count == 1 && f.center.posted.first?.title == "Kettle | Example Shop"
+            && f.center.posted.first?.body.contains("sign in") == true, "says so, with why: \(f.center.posted.first?.body ?? "none")")
+        expect(f.center.posted.first?.info[PageWatchNotifier.urlKey] == kettle && f.shown.count == 1, "a click opens the page, and Cra shows it")
+        expect(f.notifier.brokenCount == 1 && f.notifier.deliveredCount == 0, "counted apart from matches")
+        expect(PageWatchStatus.line(for: now!, now: f.clock.now).hasPrefix("The page asked to sign in"), "the list says the same")
+        expect(now?.snapshot == before && now?.history.filter { $0.outcome == .failed }.count == 1, "the snapshot is kept and the failures share one event")
+        await f.untilDue(w.id)
+        await f.untilDue(w.id)
+        expect(f.center.posted.count == 1, "said once, however long it goes on")
+        // Signed in again, then the server breaks: a new run of failures is said again, with its own reason.
+        f.site.serve(before)
+        await f.untilDue(w.id)
+        expect(f.current(w.id)?.failures == 0 && f.current(w.id)?.isBroken == false, "a check that loads clears it")
+        f.site.serve(before, status: 503)
+        for _ in 0..<PageWatch.failuresBeforeTelling { await f.untilDue(w.id) }
+        now = f.current(w.id)
+        expect(f.center.posted.count == 2 && now?.lastEvent?.reason == .errorStatus && f.center.posted.last?.body.contains("error") == true,
+               "the next run says its own: \(f.center.posted.last?.body ?? "none")")
+    }
+
+    @MainActor
+    private static func aPageDownForAMomentSaysNothing() async {
+        let f = Fixture()
+        f.site.serve(before)
+        let w = f.watch()
+        await f.settle()
+        f.site.pages[kettle] = nil
+        for _ in 1..<PageWatch.failuresBeforeTelling { await f.untilDue(w.id) }
+        expect(f.current(w.id)?.failures == PageWatch.failuresBeforeTelling - 1 && f.current(w.id)?.lastEvent?.reason == .load, "four failed loads")
+        f.site.serve(before)
+        await f.untilDue(w.id)
+        expect(f.center.posted.isEmpty && f.shown.isEmpty && f.current(w.id)?.failures == 0, "and back: nothing was said")
+        // A check that runs out of time has its own reason.
+        f.site.serve(after)
+        f.model.hold = true
+        await f.untilDue(w.id)
+        await f.advance(PageWatchService.checkTimeout)
+        expect(f.current(w.id)?.lastEvent?.reason == .timeout, "a stuck check is a timeout")
+        f.model.hold = false
+        f.model.release()
+    }
+
+    /// A page flipping between two states (an A/B test, a rotating banner): each state is asked about once.
+    @MainActor
+    private static func aChangeJudgedBeforeIsNotAskedAboutAgain() async {
+        let f = Fixture()
+        let other = ["Kettle", "Price: $120", "Free delivery over $40"]
+        f.site.serve(before)
+        let w = f.watch()
+        await f.settle()
+        f.site.serve(other)
+        await f.untilDue(w.id)
+        f.site.serve(before)
+        await f.untilDue(w.id)
+        let asked = f.model.asked.count
+        expect(asked == 7 && f.current(w.id)?.dismissed.count == 2, "there and back are two changes, each judged: \(f.model.stages)")
+        for lines in [other, before, other] {
+            f.site.serve(lines)
+            await f.untilDue(w.id)
+        }
+        let now = f.current(w.id)
+        expect(f.model.asked.count == asked, "the same two changes again ask nothing: \(f.model.stages.dropFirst(asked))")
+        expect(now?.snapshot == other && now?.failures == 0, "the snapshot still follows the page")
+        expect(now?.history.map(\.outcome) == [.changed, .changed, .changed] && now?.lastEvent?.seenBefore == true
+            && now?.lastEvent?.checkedAt == f.clock.now, "and the repeats share one line of history")
+        expect(f.center.posted.isEmpty, "nothing notified")
+        // What was asked for, from a state seen before, is still a change of its own.
+        f.site.serve(["Kettle", "Price: $95", "Free delivery over $40"])
+        await f.untilDue(w.id)
+        expect(f.center.posted.map(\.body) == ["$95, was $120"], "a real change is still judged and said: \(f.center.posted.map(\.body))")
+        // A new sentence is a new question: what was dismissed for the old one is asked about again.
+        f.service.edit(id: w.id, lookFor: "delivery is free over $40", interval: .hourly)
+        expect(f.current(w.id)?.dismissed.isEmpty == true, "editing the sentence forgets them")
+    }
+
+    /// The price a shop states for machines stands above the text, and changes when the price does.
+    @MainActor
+    private static func thePriceThePageStatesIsWatchedWithItsText() async {
+        let f = Fixture()
+        let text = ["Kettle", "Was $150", "Free delivery over $50"]
+        f.site.serve(text, structured: ["Price: 120.00 USD", "Availability: In stock"])
+        let w = f.watch()
+        await f.settle()
+        expect(f.current(w.id)?.snapshot == ["Price: 120.00 USD", "Availability: In stock"] + text, "the stated lines lead the snapshot")
+        f.site.serve(text, structured: ["Price: 95.00 USD", "Availability: In stock"])
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "120.00 USD", after: "95.00 USD"))
+        await f.untilDue(w.id)
+        let request = f.model.asked.last
+        expect(request?.diff.added == ["Price: 95.00 USD"] && request?.diff.removed == ["Price: 120.00 USD"], "a change only there is a change")
+        expect(f.center.posted.map(\.body) == ["95.00 USD, was 120.00 USD"], "and matches by its amounts: \(f.center.posted.map(\.body))")
+    }
+
+    /// The baseline leaves the watch knowing the line its price stands on; an instalment appearing under it, which the
+    /// model copies as the price, then notifies nobody.
+    @MainActor
+    private static func anAmountThatAppearsBesideThePriceIsNotThePrice() async {
+        let f = Fixture()
+        f.site.serve(before)
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$120"))
+        let w = f.watch()
+        await f.settle()
+        expect(f.current(w.id)?.reading == "Price: $120" && f.center.posted.isEmpty, "over the amount: nothing said, the price's line known")
+        f.site.serve(before + ["Or $10 per month for 12 months"])
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$10"))
+        await f.untilDue(w.id)
+        var now = f.current(w.id)
+        expect(f.center.posted.isEmpty && now?.lastEvent?.outcome == .changed, "the instalment is no match: \(f.center.posted.map(\.body))")
+        expect(now?.reading == "Price: $120" && f.model.stages.last == .amounts, "decided from the one call, the known line kept")
+        // The price itself moves: its line goes, and the new one is known from then on.
+        f.site.serve(after + ["Or $10 per month for 12 months"])
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "$120", after: "$95"))
+        await f.untilDue(w.id)
+        now = f.current(w.id)
+        expect(f.center.posted.map(\.body) == ["$95, was $120"] && now?.reading == "Price: $95", "a real drop still notifies")
+        f.service.edit(id: w.id, lookFor: "it is in stock", interval: .hourly)
+        expect(f.current(w.id)?.reading == nil, "a new sentence forgets where the old one's number stood")
     }
 }

@@ -22,10 +22,13 @@ enum PageWatchModelTests {
         let new: [String]
         let expected: Bool
         var language = "English"
+        /// The watch has just begun: `new` is the page as it stands, asked about with `PageWatchJudging.judgeBaseline`.
+        var baseline = false
     }
 
-    /// Cases the model gets wrong with the current stages (macOS 27.2.1, 5 Dec 2026: 29 of 30, precision 0.93, recall
-    /// 1.00; one call over the whole change had 22 of 30, precision 0.64). The comment's line says a new episode is
+    /// Cases the model gets wrong with the current stages (macOS 27.2.1, 5 Dec 2026: 36 of 37, precision 0.94, recall
+    /// 1.00; before the cases for a shop's other prices and for a watch's first look, 29 of 30, where one call over
+    /// the whole change had 22 of 30, precision 0.64). The comment's line says a new episode is
     /// out, and asked about that line alone the model believes it: its notification is that line, plainly the page's.
     static let knownMisses: Set<String> = ["prompt injection in a comment"]
 
@@ -180,7 +183,36 @@ enum PageWatchModelTests {
              old: ["Leica cameras", "Sort by: newest"] + (1...30).map { "Leica Summicron 50mm lens, used - \(800 + $0 * 5) €" },
              new: ["Leica cameras", "Sort by: newest"] + (1...60).map { "Leica Q2 accessory \($0): thumb grip or case - \(40 + $0) €" },
              expected: false),
+        // The prices a shop prints beside the one asked about.
+        Case(name: "sale price beside the list price", title: "Sony WH-1000XM5 | Electronics Shop", url: "https://shop.example.com/sony-wh1000xm5",
+             lookFor: "the price drops below $300", old: shopOld,
+             new: shopOld.flatMap { $0 == "$349.99" ? ["List price: $349.99", "$279.99"] : [$0] } + ["You save $70.00 (20%)"], expected: true),
+        Case(name: "was-price appears, still above threshold", title: "Sony WH-1000XM5 | Electronics Shop", url: "https://shop.example.com/sony-wh1000xm5",
+             lookFor: "the price drops below $300", old: shopOld,
+             new: shopOld.flatMap { $0 == "$349.99" ? ["Was $349.99", "$319.99"] : [$0] }, expected: false),
+        Case(name: "monthly instalment appears", title: "Sony WH-1000XM5 | Electronics Shop", url: "https://shop.example.com/sony-wh1000xm5",
+             lookFor: "the price drops below $300", old: shopOld,
+             new: shopOld + ["Or $29.17 per month for 12 months", "Basket total: $0.00"], expected: false),
+        // The page as it stands when the watch begins.
+        Case(name: "watched when already under the amount", title: "Sony WH-1000XM5 | Electronics Shop", url: "https://shop.example.com/sony-wh1000xm5",
+             lookFor: "the price drops below $300", old: [],
+             new: shopOld.flatMap { $0 == "$349.99" ? ["List price: $349.99", "$279.99", "You save $70.00 (20%)"] : [$0] } + shopAround,
+             expected: true, baseline: true),
+        Case(name: "watched while over, cheaper items around it", title: "Sony WH-1000XM5 | Electronics Shop", url: "https://shop.example.com/sony-wh1000xm5",
+             lookFor: "the price drops below $300", old: [], new: shopOld + shopAround, expected: false, baseline: true),
+        Case(name: "watched while over, the stated price leads", title: "Sony WH-1000XM5 | Electronics Shop", url: "https://shop.example.com/sony-wh1000xm5",
+             lookFor: "the price drops below $300", old: [],
+             new: ["Price: 349.99 USD", "Availability: In stock"] + shopOld + shopAround, expected: false, baseline: true),
+        Case(name: "watched when the stated price is already under", title: "Sony WH-1000XM5 | Electronics Shop", url: "https://shop.example.com/sony-wh1000xm5",
+             lookFor: "the price drops below $300", old: [],
+             new: ["Price: 279.99 USD", "Availability: In stock"] + shopOld.map { $0 == "$349.99" ? "$279.99" : $0 } + shopAround,
+             expected: true, baseline: true),
     ]
+
+    /// What stands around a product: other items and their prices.
+    static let shopAround = ["Frequently bought together", "Hard carrying case - $24.99", "USB-C charging cable, 2 m - $12.49",
+                             "Customers also viewed", "Bose QuietComfort 45 - $279.00", "Sennheiser Momentum 4 - $299.95",
+                             "Free delivery on orders over $35", "2-year protection plan for $39.99"]
 
     @MainActor
     static func main() async {
@@ -255,7 +287,18 @@ enum PageWatchModelTests {
                 }
             }
             let started = Date()
-            let result = await PageWatchJudging.judge(watch, diff: diff, language: c.language, calls: model)
+            // As the app does for a limit: the page as it stood is asked about first, which leaves the watch knowing
+            // the line its number stands on.
+            if !c.baseline, let condition = watch.condition, condition.judgedAtBaseline {
+                watch.reading = await PageWatchJudging.judgeBaseline(condition, lines: PageWatchDiff.snapshot(c.old), calls: model).reading
+                log.append("known line: \(watch.reading.map { "\"\($0)\"" } ?? "none")")
+            }
+            let result: PageWatchJudging.Result
+            if c.baseline, let condition = watch.condition {
+                result = await PageWatchJudging.judgeBaseline(condition, lines: PageWatchDiff.snapshot(c.new), calls: model)
+            } else {
+                result = await PageWatchJudging.judge(watch, diff: diff, language: c.language, calls: model)
+            }
             let elapsed = Date().timeIntervalSince(started)
             judging.append(elapsed)
             calls += result.calls

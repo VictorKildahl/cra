@@ -8,6 +8,7 @@ extension PageWatchService {
         load: { url, profilePath in await PageWatchPage.load(url: url, profilePath: profilePath) },
         model: TidyTabsService.fakeModel ? .fixture : PageWatchModel.calls,
         notify: { watch, answer in PageWatchNotifier.shared.deliver(watch, answer: answer) },
+        tellBroken: { watch, content in PageWatchNotifier.shared.tellBroken(watch, content: content) },
         watchAdded: { PageWatchNotifier.shared.requestPermissionIfNeeded() },
         // The cached status is what views observe; the fresh one catches Apple Intelligence turned off since.
         modelAvailable: { TidyTabsService.shared.modelAvailable && TidyTabsService.shared.currentModelAvailable },

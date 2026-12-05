@@ -43,12 +43,13 @@ extension MainWindowController {
             let notifier = PageWatchNotifier.shared
             let tab = selectedTabID.flatMap { store.item($0)?.tab }
             let offered = PageWatchCommand.offered(url: tab?.url, incognito: selectedTabID.map { store.isIncognito(item: $0) } ?? false)
-            CraLog.note("page watch \(label): on=\(service.isOn ? 1 : 0) offered=\(offered ? 1 : 0) checking=\(service.checkingID == nil ? 0 : 1) popover=\(notifyMePopover.isShown ? "shown" : "none") error=\"\(view?.errorText ?? "")\" note=\(view?.notificationsNoteIsShown == true ? 1 : 0) watches=\(service.watches.watches.count) delivered=\(notifier.deliveredCount)")
+            CraLog.note("page watch \(label): on=\(service.isOn ? 1 : 0) offered=\(offered ? 1 : 0) checking=\(service.checkingID == nil ? 0 : 1) popover=\(notifyMePopover.isShown ? "shown" : "none") error=\"\(view?.errorText ?? "")\" note=\(view?.notificationsNoteIsShown == true ? 1 : 0) broken=\(notifier.brokenCount) watches=\(service.watches.watches.count) delivered=\(notifier.deliveredCount)")
             for (n, w) in service.watches.watches.enumerated() {
                 let unread = store.allTabs().contains { $0.tab?.url == w.url && $0.isUnread }
                 CraLog.note("page watch \(label) #\(n + 1): url=\(w.url) lookFor=\"\(w.lookFor)\" interval=\(w.interval.rawValue) last=\(w.lastEvent?.outcome.rawValue ?? "none") summary=\"\(w.lastEvent?.summary ?? "")\" lines=\(w.snapshot?.count ?? -1) failures=\(w.failures) unread=\(unread ? 1 : 0)")
             }
             if let d = notifier.lastDelivered { CraLog.note("page watch \(label) delivered: title=\"\(d.title)\" body=\"\(d.body)\"") }
+            if let b = notifier.lastBroken { CraLog.note("page watch \(label) broken: title=\"\(b.title)\" body=\"\(b.body)\"") }
         default:
             if step.hasPrefix("setting:") {
                 store.settings.notifyMe = step == "setting:on"

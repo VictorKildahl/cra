@@ -187,16 +187,21 @@ time, on one core.
   for new tabs.
 - `scripts/test-page-watch.sh`: Max ▸ Notify Me's service and notifier with a scripted site, a model
   scripted stage by stage, a fake notification center and a manual clock: nothing runs with the setting or
-  the model off, the first check only reads the sentence (never with the page) and an unchanged page asks
-  nothing, a price is compared in code and a question answered by one line of the change, a match notifies
-  once in the page's words, a load failure backs off, a model error at any stage keeps the old snapshot while
-  a refusal moves on, a check cancelled between stages records nothing, one page loads at a time, a watch
-  removed or edited mid-check is not brought back or judged on its old sentence, a redirect to a sign-in,
-  error or local page is a failure, and page-watches.json loads what was saved. `--real` also asks the Mac's
-  own model (needs Apple Intelligence) to judge 30 recorded page changes through the real stages and prints
-  each verdict, summary and stage, precision, recall and the time a change takes; a wrong verdict not listed
-  as a known miss fails it. It then scores `Tests/PageWatchHeldOutCases.swift`'s cases, written apart from
-  the 30 to show whether the stages were fitted to them, the same way, without failing.
+  the model off, the first check reads the sentence (never with the page) and, for a limit, asks whether the
+  page already meets it (said at once when it does), an unchanged page asks nothing, a price is compared in
+  code and a question answered by one line of the change, a match notifies once in the page's words, a load
+  failure backs off, a watch that keeps failing says so once with why (a sign-in page, an error) while a page
+  down for a moment says nothing, a model error at any stage keeps the old snapshot while a refusal moves on,
+  a change judged before (a page flipping between two states) is not asked about again, the price a page
+  states for machines is watched with its text, an amount that appears beside the price's known line is not
+  the price, a check cancelled between stages records nothing, one page loads at a time, a watch removed or
+  edited mid-check is not brought back or judged on its old sentence, a redirect to a sign-in, error or local
+  page is a failure, and page-watches.json loads what was saved. `--real` also asks the Mac's own model (needs
+  Apple Intelligence) to judge 37 recorded cases (page changes, and pages as they stand when a watch begins)
+  through the real stages and prints each verdict, summary and stage, precision, recall and the time a change
+  takes; a wrong verdict not listed as a known miss fails it. It then scores
+  `Tests/PageWatchHeldOutCases.swift`'s cases, written apart from the recorded ones to show whether the stages
+  were fitted to them, the same way, without failing.
 - `scripts/test-filter-group-card.sh`: opens and closes a filter group using its accessibility button and checks the visible rows and selected count. The harness accepts the standard coverage flags.
 - `scripts/test-mcp-agent-row.sh`: hosts `AnsweredAgentRow` in AppKit and checks **Forget**, **Copy Path**, **Show in Finder**, and legacy `team:` fallback without a path. Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
 - `scripts/test-dns-provider-menu.sh`: hosts the DNS over HTTPS popup in AppKit and checks

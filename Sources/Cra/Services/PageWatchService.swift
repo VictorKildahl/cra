@@ -4,7 +4,8 @@ import Observation
 /// Max ▸ Notify Me (Cra's own, after Safari's): pages checked on a schedule for what the person described, on the
 /// Mac's Apple Intelligence model. Every minute the clock asks for the watch owed a check (`PageWatches.next`); its
 /// page loads unseen in the watch's profile, its text is compared with the snapshot in plain code, and only a
-/// changed page goes to the model. A match notifies. One check runs at a time, and nothing runs with the setting off
+/// changed page goes to the model. A match notifies, and so does a watch that keeps failing, once. One check runs at
+/// a time, and nothing runs with the setting off
 /// or without the model. Unlike live folders this doesn't wait for Cra to be in front: watching is for while the
 /// person is elsewhere.
 ///
@@ -14,6 +15,7 @@ import Observation
 final class PageWatchService {
     typealias Load = @MainActor (_ url: String, _ profilePath: String?) async -> PageWatchContent.Page?
     typealias Notify = @MainActor (PageWatch, PageWatchAnswer) -> Void
+    typealias TellBroken = @MainActor (PageWatch, PageWatchNotification.Content) -> Void
 
     /// How often the clock looks for a watch owed a check. The shortest interval is an hour, so a minute's delay is
     /// noise, and a Mac waking from sleep catches up within one.
@@ -44,6 +46,7 @@ final class PageWatchService {
     @ObservationIgnored private let load: Load
     @ObservationIgnored private let model: PageWatchModelCalls
     @ObservationIgnored private let notify: Notify
+    @ObservationIgnored private let tellBroken: TellBroken
     @ObservationIgnored private let watchAdded: @MainActor () -> Void
     @ObservationIgnored private let modelAvailable: @MainActor () -> Bool
     @ObservationIgnored private let enabled: @MainActor () -> Bool
@@ -56,10 +59,12 @@ final class PageWatchService {
 
     /// - Parameters:
     ///   - model: the model's calls and tokenizer, which `PageWatchJudging` makes.
+    ///   - tellBroken: a watch has failed `PageWatch.failuresBeforeTelling` checks in a row (`PageWatchNotification.broken`).
     ///   - watchAdded: after a watch is added (the notifier asks for permission to notify the first time).
     ///   - profilePath: a profile's Chromium folder by `Space.profileID`, nil for Default and for a profile that's gone.
     init(clock: Scheduler, file: JSONStore<PageWatches> = JSONStore("page-watches.json"), load: @escaping Load,
-         model: PageWatchModelCalls, notify: @escaping Notify, watchAdded: @escaping @MainActor () -> Void = {},
+         model: PageWatchModelCalls, notify: @escaping Notify, tellBroken: @escaping TellBroken = { _, _ in },
+         watchAdded: @escaping @MainActor () -> Void = {},
          modelAvailable: @escaping @MainActor () -> Bool, enabled: @escaping @MainActor () -> Bool,
          profilePath: @escaping @MainActor (UUID?) -> String?,
          language: @escaping @MainActor () -> String = PageWatchService.preferredLanguage) {
@@ -68,6 +73,7 @@ final class PageWatchService {
         self.load = load
         self.model = model
         self.notify = notify
+        self.tellBroken = tellBroken
         self.watchAdded = watchAdded
         self.modelAvailable = modelAvailable
         self.enabled = enabled
@@ -191,41 +197,66 @@ final class PageWatchService {
 
     /// What a check found, and the sentence's reading if the check made one.
     private struct Outcome {
-        let check: PageWatchCheck
+        var check: PageWatchCheck
         var condition: PageWatchCondition?
+        /// The line the number asked about was read from, if the check read it (`PageWatch.reading`).
+        var reading: String?
     }
 
     /// The check's result, or nil when it was cancelled and must record nothing.
     private func perform(_ watch: PageWatch) async -> Outcome? {
         if PageWatchPolicy.refusal(url: watch.url, incognito: false) != nil {
             CraLog.note("Notify Me: a watched page can't be loaded any more")
-            return Outcome(check: .failed)
+            return Outcome(check: .failed(.notAllowed))
         }
         let page = await load(watch.url, profilePath(watch.profileID))
         if Task.isCancelled { return nil }
         guard let page else {
             CraLog.note("Notify Me: a watched page didn't load or had no readable text")
-            return Outcome(check: .failed)
+            return Outcome(check: .failed(.load))
         }
         if let refusal = PageWatchPolicy.loadRefusal(watchedURL: watch.url, finalURL: page.url, status: page.status) {
             CraLog.note("Notify Me: a watched page wasn't read (\(Self.describe(refusal)))")
-            return Outcome(check: .failed)
+            return Outcome(check: .failed(Self.failure(refusal)))
         }
-        let lines = PageWatchDiff.lines(from: page.text)
-        guard !lines.isEmpty else { return Outcome(check: .failed) }
+        let lines = page.lines
+        guard !lines.isEmpty else { return Outcome(check: .failed(.load)) }
         let diff: PageWatchDiff
-        switch watch.comparing(lines) {
+        let comparison = watch.comparing(lines)
+        switch comparison {
         case .baseline, .unchanged:
             var outcome = Outcome(check: .loaded(lines: lines, answer: nil))
+            var condition = watch.condition
             // The sentence is read while there is nothing to judge (normally at the baseline), so a change later
             // doesn't wait for its two calls on top of judging's. A reading that fails is tried at the next check.
-            if !watch.watchesAnyChange, watch.condition == nil, isOn {
+            if !watch.watchesAnyChange, condition == nil, isOn {
                 let read = await PageWatchJudging.condition(for: watch.lookFor, calls: model)
                 if Task.isCancelled { return nil }
                 outcome.condition = read.condition
+                condition = read.condition
                 CraLog.note("Notify Me: read what a watch looks for (\(read.condition.map { $0.isNumeric ? "a number" : "a question" } ?? "failed"))")
             }
+            // A limit the page already meets is said now: nothing later would say it until the number moved again.
+            if case .baseline = comparison, let condition, condition.judgedAtBaseline, isOn {
+                let result = await PageWatchJudging.judgeBaseline(condition, lines: lines, calls: model)
+                if Task.isCancelled { return nil }
+                outcome.reading = result.reading
+                switch result.judgement {
+                case .answer(let answer):
+                    CraLog.note("Notify Me: asked whether a new watch's page already shows it (\(answer.matches ? "yes" : "no"))")
+                    outcome.check = .loaded(lines: lines, answer: answer)
+                case .refused:
+                    break
+                case .failed:
+                    // No baseline yet, so the retry asks again instead of the question being dropped.
+                    CraLog.note("Notify Me: model generation failed at a new watch's page, the baseline is taken later")
+                    outcome.check = .failed(.model)
+                }
+            }
             return outcome
+        case .dismissed(let d):
+            CraLog.note("Notify Me: a change judged before came again (\(d.addedCount) added, \(d.removedCount) removed lines), not asked about")
+            return Outcome(check: .loaded(lines: lines, answer: nil))
         case .changed(let d): diff = d
         }
         // The model may have gone while the page loaded: the change waits for it rather than being lost.
@@ -236,7 +267,7 @@ final class PageWatchService {
         switch result.judgement {
         case .answer(let answer):
             CraLog.note("Notify Me: judged a change (\(changed))")
-            return Outcome(check: .loaded(lines: lines, answer: answer), condition: result.condition)
+            return Outcome(check: .loaded(lines: lines, answer: answer), condition: result.condition, reading: result.reading)
         case .refused:
             CraLog.note("Notify Me: the model refused a change (\(changed)), moved past")
             return Outcome(check: .loaded(lines: lines, answer: PageWatchAnswer(matches: false, summary: "")), condition: result.condition)
@@ -262,6 +293,7 @@ final class PageWatchService {
         }
         // Kept only while the sentence it was read from is still the watch's (`keeping`).
         if let condition = outcome.condition { watches = watches.keeping(condition, for: c.id, sentence: c.lookFor) }
+        if let reading = outcome.reading { watches = watches.keepingReading(reading, for: c.id, sentence: c.lookFor) }
         record(outcome.check, for: c.id)
         tick()
     }
@@ -272,7 +304,7 @@ final class PageWatchService {
         checkingID = nil
         c.task?.cancel()
         CraLog.note("Notify Me: a check took longer than \(Int(Self.checkTimeout)) s")
-        record(.failed, for: c.id)
+        record(.failed(.timeout), for: c.id)
         tick()
     }
 
@@ -288,6 +320,18 @@ final class PageWatchService {
         CraLog.note("Notify Me: checked a page: \(event.outcome.rawValue)")
         if event.outcome == .matched, case .loaded(_, let answer?) = result {
             notify(watch, answer.cleaned())
+        }
+        if event.outcome == .failed, let content = PageWatchNotification.broken(for: watch) {
+            CraLog.note("Notify Me: a watch has failed \(watch.failures) checks in a row (\(event.reason?.rawValue ?? "unknown")), said so")
+            tellBroken(watch, content)
+        }
+    }
+
+    private static func failure(_ refusal: PageWatchPolicy.LoadRefusal) -> PageWatchFailure {
+        switch refusal {
+        case .notAllowed: .notAllowed
+        case .errorStatus: .errorStatus
+        case .signIn: .signIn
         }
     }
 

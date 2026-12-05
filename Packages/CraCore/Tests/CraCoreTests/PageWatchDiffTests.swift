@@ -64,4 +64,67 @@ struct PageWatchDiffTests {
         #expect(lines.last?.hasSuffix(String(repeating: "y", count: 90)) == true, "whole lines only")
         #expect(PageWatchDiff.snapshot(lines) == lines, "a snapshot is already normalised")
     }
+
+    // MARK: The whole change as one string
+
+    @Test func theSameChangeHasTheSameSignature() {
+        let old = ["Kettle", "Price: $120", "Free delivery over $50"], new = ["Kettle", "Price: $120", "Free delivery over $40", "New: green"]
+        let change = PageWatchDiff(old: old, new: new)
+        #expect(change.signature == PageWatchDiff(old: old.reversed(), new: ["NEW: GREEN", "kettle", "free delivery over $40", "price: $120"]).signature,
+                "whatever the order and case")
+        #expect(change.signature != PageWatchDiff(old: new, new: old).signature, "the way back is another change")
+        #expect(change.signature != PageWatchDiff(old: old, new: old + ["New: green"]).signature)
+        #expect(PageWatchDiff(old: ["a", "b"], new: []).signature != PageWatchDiff(old: ["a"], new: ["b"]).signature)
+        // Written to page-watches.json: it must not change between launches or releases.
+        #expect(PageWatchDiff(old: ["Price: $120"], new: ["Price: $95"]).signature == "6cff37092fca41e0")
+    }
+
+    /// More changed than a diff carries: the signature is of all of it.
+    @Test func aLongChangesSignatureCoversLinesTheDiffDoesNotCarry() {
+        let old = (0..<60).map { "Item \($0)" }
+        var new = (0..<60).map { "Item \($0) new" }
+        let first = PageWatchDiff(old: old, new: new)
+        new[59] = "Item 59 sold"
+        #expect(first.added == PageWatchDiff(old: old, new: new).added && first.signature != PageWatchDiff(old: old, new: new).signature)
+    }
+
+    // MARK: The lines that have to do with what was asked
+
+    /// A front page that changed in sixty places, the line asked about far down.
+    @Test func aLongChangeShowsTheLinesAskedAbout() {
+        let old = (0..<60).map { "Headline number \($0) from yesterday" }
+        var new = (0..<60).map { "Another story, number \($0), from today" }
+        new[55] = "Tickets for the Berlin concert are on sale now"
+        let diff = PageWatchDiff(old: old, new: new)
+        #expect(diff.isTruncated && !diff.added.contains(new[55]), "in page order the line is cut off")
+        let focused = diff.focused(on: "Are tickets for the Berlin concert on sale?")
+        #expect(focused.added.first == new[55], "the line with the question's words leads: \(focused.added.prefix(2))")
+        #expect(focused.added.count == PageWatchDiff.maximumLines && focused.addedCount == 60 && focused.removedCount == 60)
+        #expect(focused.signature == diff.signature, "the same change")
+        #expect(Array(focused.added.dropFirst()) == Array(new.prefix(40).dropLast()), "the rest in page order")
+    }
+
+    /// "ticket" finds "Tickets", a word every line has counts for little, and short words for nothing.
+    @Test func wordsMatchInTheirFormsAndRareOnesCountMore() {
+        var new = (0..<50).map { "Concert in town \($0)" }
+        new[45] = "Tickets from Friday"
+        new[48] = "Concert tickets in Berlin on sale"
+        let focused = PageWatchDiff(old: [], new: new).focused(on: "is a ticket for the concert in Berlin on sale")
+        #expect(Array(focused.added.prefix(2)) == [new[48], new[45]], "\(focused.added.prefix(3))")
+    }
+
+    @Test func aNumberAskedAboutPutsLinesWithNumbersFirst() {
+        // Told apart by a word, not a number: a line with any number counts as having an amount.
+        var new = (0..<50).map { "A review: the price is right, says buyer \(String(repeating: "x", count: $0 + 1))" }
+        new[47] = "€279,99"
+        let diff = PageWatchDiff(old: [], new: new)
+        #expect(diff.focused(on: "price").added.first == new[0], "by words alone the lines that say price lead")
+        #expect(diff.focused(on: "price", amountsFirst: true).added.first == "€279,99")
+    }
+
+    /// A change that fits is shown as it is, in page order, as the model was measured on it.
+    @Test func aChangeThatFitsIsLeftAsItIs() {
+        let diff = PageWatchDiff(old: ["Kettle", "Sold out"], new: ["Kettle", "Add to basket", "In stock"])
+        #expect(diff.focused(on: "Is it in stock?", amountsFirst: true) == diff)
+    }
 }

@@ -29,6 +29,9 @@ public struct PageWatchDiff: Equatable, Sendable {
     /// How many lines were added and removed in all, before the cap.
     public let addedCount: Int
     public let removedCount: Int
+    /// Every added and removed line, in page order: what `focused` picks from and `signature` is made of.
+    let allAdded: [String]
+    let allRemoved: [String]
 
     public var isEmpty: Bool { addedCount == 0 && removedCount == 0 }
     /// More lines changed than `added` and `removed` hold.
@@ -52,8 +55,91 @@ public struct PageWatchDiff: Equatable, Sendable {
         }
         addedCount = added.count
         removedCount = removed.count
+        allAdded = added
+        allRemoved = removed
         self.added = Array(added.prefix(Self.maximumLines))
         self.removed = Array(removed.prefix(Self.maximumLines))
+    }
+
+    private init(added: [String], removed: [String], of diff: PageWatchDiff) {
+        self.added = added
+        self.removed = removed
+        addedCount = diff.addedCount
+        removedCount = diff.removedCount
+        allAdded = diff.allAdded
+        allRemoved = diff.allRemoved
+    }
+
+    /// Whether `line` is one of the removed lines, those past the cap included.
+    public func removes(_ line: String) -> Bool {
+        let k = Self.key(line)
+        return allRemoved.contains { Self.key($0) == k }
+    }
+
+    /// The whole change as one short string: the same lines added and removed give the same one, in any order and
+    /// case. A watch keeps these for changes it dismissed (`PageWatch.dismissed`).
+    public var signature: String {
+        // FNV-1a, 64 bits: stable across launches (Hasher isn't), and CraCore has no CryptoKit.
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        func mix(_ text: String) {
+            for byte in text.utf8 {
+                hash ^= UInt64(byte)
+                hash = hash &* 0x0000_0100_0000_01b3
+            }
+        }
+        for line in allAdded.map(Self.key).sorted() { mix("+" + line + "\n") }
+        for line in allRemoved.map(Self.key).sorted() { mix("-" + line + "\n") }
+        return String(hash, radix: 16)
+    }
+
+    /// This change with the lines that have most to do with `query` as its `added` and `removed`, the most relevant
+    /// first, when more changed than a diff carries; itself otherwise. A long page that changed in many places (a news
+    /// front, a listing) then still shows the model the line that was asked about, where the first forty in page
+    /// order would cut it off and the check would record that nothing asked for had changed.
+    ///
+    /// A line scores by the query's words it has, a rare word among the changed lines counting for more than one
+    /// every line has. `amountsFirst` puts lines that have a number before those that don't: the amount asked about
+    /// ("$279.99") often stands on a line without the word for it.
+    public func focused(on query: String, amountsFirst: Bool = false) -> PageWatchDiff {
+        guard isTruncated else { return self }
+        let words = Set(Self.words(query))
+        return PageWatchDiff(added: Self.most(allAdded, words: words, amountsFirst: amountsFirst),
+                             removed: Self.most(allRemoved, words: words, amountsFirst: amountsFirst), of: self)
+    }
+
+    static func most(_ lines: [String], words: Set<String>, amountsFirst: Bool) -> [String] {
+        guard lines.count > maximumLines else { return lines }
+        let lineWords = lines.map { Set(Self.words($0)) }
+        var weight: [String: Double] = [:]
+        for word in words {
+            let having = lineWords.filter { has($0, word) }.count
+            weight[word] = having == 0 ? 0 : log(1 + Double(lines.count) / Double(having))
+        }
+        let scored = lines.indices.map { i -> (index: Int, amount: Bool, score: Double) in
+            let score = words.reduce(0.0) { $0 + (has(lineWords[i], $1) ? weight[$1] ?? 0 : 0) }
+            return (i, amountsFirst && !PageWatchAmount.numbers(in: lines[i]).isEmpty, score)
+        }
+        let ordered = scored.sorted {
+            if $0.amount != $1.amount { return $0.amount }
+            if $0.score != $1.score { return $0.score > $1.score }
+            return $0.index < $1.index
+        }
+        return ordered.prefix(maximumLines).map { lines[$0.index] }
+    }
+
+    /// A line's or a query's words: lowercased runs of letters and digits, three characters or more.
+    static func words(_ text: String) -> [String] {
+        text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count >= 3 }
+    }
+
+    /// Whether `word` is among `words`, or one of them is the same word in another form: one starts with the other
+    /// and the shorter has at least four characters ("ticket" and "tickets", "Preis" and "Preise").
+    static func has(_ words: Set<String>, _ word: String) -> Bool {
+        if words.contains(word) { return true }
+        return words.contains { other in
+            let (short, long) = other.count < word.count ? (other, word) : (word, other)
+            return short.count >= 4 && long.hasPrefix(short)
+        }
     }
 
     /// The snapshot of a page's text (`AskOnPageContent`'s readable text, or any text with one block per line).

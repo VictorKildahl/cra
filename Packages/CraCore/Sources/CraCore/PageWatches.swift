@@ -70,11 +70,16 @@ public struct PageWatches: Codable, Equatable, Sendable {
     }
 
     /// What to look for and how often. The snapshot and history stay: the page is the same page, and the next check
-    /// still falls one (new) interval after the last. A new sentence drops the condition read from the old one.
+    /// still falls one (new) interval after the last. A new sentence drops the condition read from the old one and the
+    /// changes dismissed for it.
     public func editing(id: UUID, lookFor: String, interval: PageWatchInterval) -> PageWatches {
         update(id) {
             let sentence = PageWatch.cleanLookFor(lookFor)
-            if sentence != $0.lookFor { $0.condition = nil }
+            if sentence != $0.lookFor {
+                $0.condition = nil
+                $0.dismissed = []
+                $0.reading = nil
+            }
             $0.lookFor = sentence
             $0.interval = interval
         }
@@ -86,6 +91,15 @@ public struct PageWatches: Codable, Equatable, Sendable {
         update(id) {
             guard !$0.lookFor.isEmpty, $0.lookFor == PageWatch.cleanLookFor(sentence) else { return }
             $0.condition = condition
+        }
+    }
+
+    /// `line`, where a check read the number watch `id` asks about, kept while `sentence` is still its sentence and it
+    /// has a condition about a number (set `keeping` first when the same check read both).
+    public func keepingReading(_ line: String, for id: UUID, sentence: String) -> PageWatches {
+        update(id) {
+            guard $0.condition?.isNumeric == true, $0.lookFor == PageWatch.cleanLookFor(sentence) else { return }
+            $0.reading = PageWatch.cleanReading(line)
         }
     }
 

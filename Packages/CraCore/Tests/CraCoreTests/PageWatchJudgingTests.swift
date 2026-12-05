@@ -50,7 +50,8 @@ struct PageWatchJudgingTests {
         let script = Script()
         script.amounts = .answer(PageWatchAmountsReply(before: "$349.99", after: "$279.99"))
         let result = await PageWatchJudging.judge(watch("the price drops below $300", under300), diff: priceDrop, language: "English", calls: script.calls)
-        #expect(result == PageWatchJudging.Result(judgement: .answer(PageWatchAnswer(matches: true, summary: "$279.99, was $349.99")), calls: 1))
+        #expect(result == PageWatchJudging.Result(judgement: .answer(PageWatchAnswer(matches: true, summary: "$279.99, was $349.99")), calls: 1,
+                                                  reading: "$279.99"), "with the line the price now stands on, for the watch to keep")
         #expect(script.stages == [.amounts] && script.asked[0].text == "price" && script.asked[0].lines == ["$279.99", "You save $70.00", "$349.99"])
         script.amounts = .answer(PageWatchAmountsReply(before: "$349.99", after: "$319.99"))
         let above = await PageWatchJudging.judge(watch("the price drops below $300", under300), diff: priceDrop, language: "English", calls: script.calls)
@@ -256,5 +257,137 @@ struct PageWatchJudgingTests {
             == .answer(PageWatchAnswer(matches: false, summary: "Shipping takes a week")))
         #expect(await PageWatchJudging.judge(watch(""), diff: noise, language: "English", calls: .fixture).judgement
             == .answer(PageWatchAnswer(matches: true, summary: "Shipping takes a week")))
+    }
+
+    // MARK: A change too long to show whole
+
+    /// A listing that changed in sixty places, the price far down: in page order the model never saw it, and the
+    /// check recorded that nothing asked for had changed.
+    @Test func aLongChangeStillFindsThePriceAskedAbout() async {
+        var old = (0..<60).map { "Related item \($0), seen yesterday" }
+        var new = (0..<60).map { "Related item \($0), seen today" }
+        old[50] = "Kettle price $349.99"
+        new[50] = "Kettle price $279.99"
+        let diff = PageWatchDiff(old: old, new: new)
+        #expect(!diff.added.contains(new[50]))
+        let script = Script()
+        script.amounts = .answer(PageWatchAmountsReply(before: "$349.99", after: "$279.99"))
+        let result = await PageWatchJudging.judge(watch("the price drops below $300", under300), diff: diff, language: "English", calls: script.calls)
+        #expect(result.judgement == .answer(PageWatchAnswer(matches: true, summary: "$279.99, was $349.99")))
+        #expect(script.asked[0].lines.first == new[50] && script.asked[0].fitted.prompt.contains("Kettle price $349.99"), "both sides of it are shown")
+    }
+
+    @Test func aLongChangeStillFindsTheLineAskedAbout() async {
+        let old = (0..<60).map { "Headline number \($0) from yesterday" }
+        var new = (0..<60).map { "Another story, number \($0), from today" }
+        new[55] = "Kettle: in stock again"
+        let diff = PageWatchDiff(old: old, new: new)
+        let script = Script()
+        script.question = .answer("Is the kettle in stock?")
+        script.evidence = .answer(1)
+        script.line = .answer(.yes)
+        let kettle = PageWatchCondition(kind: .other, question: "Is the kettle in stock?")
+        let result = await PageWatchJudging.judge(watch("the kettle is in stock", kettle), diff: diff, language: "English", calls: script.calls)
+        #expect(result.judgement == .answer(PageWatchAnswer(matches: true, summary: "Kettle: in stock again")))
+        // Nothing asked for: the change is summed up by its first line on the page, not the first one shown.
+        script.evidence = .answer(0)
+        let none = await PageWatchJudging.judge(watch("the kettle is in stock", kettle), diff: diff, language: "English", calls: script.calls)
+        #expect(none.judgement == .answer(PageWatchAnswer(matches: false, summary: new[0])))
+    }
+
+    // MARK: Already so when the watch began
+
+    let page = ["Price: 279.99 USD", "Availability: In stock", "Kettle", "Was $349.99", "You save $70.00", "Similar: toaster $49.00"]
+
+    @Test func aLimitAlreadyMetIsFoundOnThePageAsItStands() async {
+        let script = Script()
+        script.amounts = .answer(PageWatchAmountsReply(before: "", after: "279.99 USD"))
+        let met = await PageWatchJudging.judgeBaseline(under300, lines: page, calls: script.calls)
+        #expect(met == PageWatchJudging.Result(judgement: .answer(PageWatchAnswer(matches: true, summary: "Price: 279.99 USD")), calls: 1,
+                                               reading: "Price: 279.99 USD"),
+                "said in the page's own line")
+        #expect(script.stages == [.amounts] && script.asked[0].text == "price" && script.asked[0].lines == page)
+        #expect(script.asked[0].fitted.prompt.contains("LINES REMOVED:\n(none)"), "every line appeared, none went")
+        let under200 = PageWatchCondition(kind: .below, limit: 200, quantity: "price", question: "Is the price below $200?")
+        let notMet = await PageWatchJudging.judgeBaseline(under200, lines: page, calls: script.calls)
+        #expect(notMet.judgement == .answer(PageWatchAnswer(matches: false, summary: "")) && notMet.reading == "Price: 279.99 USD",
+                "not met, but the price's line is known from here on")
+        let over250 = PageWatchCondition(kind: .above, limit: 250, quantity: "price", question: "Is the price above $250?")
+        #expect(await PageWatchJudging.judgeBaseline(over250, lines: page, calls: script.calls).judgement
+            == .answer(PageWatchAnswer(matches: true, summary: "Price: 279.99 USD")))
+    }
+
+    /// The amount must be the page's: one the model made up, or left empty, is no match. Nothing else is asked.
+    @Test func aBaselineAmountNotOnThePageIsNoMatch() async {
+        for after in ["$199.00", ""] {
+            let script = Script()
+            script.amounts = .answer(PageWatchAmountsReply(before: "", after: after))
+            let result = await PageWatchJudging.judgeBaseline(under300, lines: page, calls: script.calls)
+            #expect(result == PageWatchJudging.Result(judgement: .answer(PageWatchAnswer(matches: false, summary: "")), calls: 1))
+            #expect(script.stages == [.amounts], "no question about a page nobody saw change")
+        }
+    }
+
+    @Test func aDirectionOrAQuestionAsksNothingAtTheBaseline() async {
+        let script = Script()
+        for condition in [stock, PageWatchCondition(kind: .decreases, quantity: "price", question: "Did the price go down?")] {
+            let result = await PageWatchJudging.judgeBaseline(condition, lines: page, calls: script.calls)
+            #expect(result == PageWatchJudging.Result(judgement: .answer(PageWatchAnswer(matches: false, summary: "")), calls: 0))
+        }
+        #expect(script.asked.isEmpty)
+    }
+
+    @Test func aBaselineTheModelCouldNotAnswerSaysSo() async {
+        let script = Script()
+        script.amounts = .failed
+        #expect(await PageWatchJudging.judgeBaseline(under300, lines: page, calls: script.calls).judgement == .failed)
+        script.amounts = .refused
+        #expect(await PageWatchJudging.judgeBaseline(under300, lines: page, calls: script.calls).judgement == .refused)
+    }
+
+    /// A long page: the lines with a number lead, those that name it first.
+    @Test func aLongPagesBaselineShowsTheNumbersFirst() async {
+        var lines = (0..<80).map { "A paragraph of the description \(String(repeating: "x", count: $0 + 1))" }
+        lines[70] = "Our price: $279.99"
+        let script = Script()
+        script.amounts = .answer(PageWatchAmountsReply(before: "", after: "$279.99"))
+        let result = await PageWatchJudging.judgeBaseline(under300, lines: lines, calls: script.calls)
+        #expect(result.judgement == .answer(PageWatchAnswer(matches: true, summary: "Our price: $279.99")))
+        #expect(script.asked[0].lines.first == "Our price: $279.99")
+    }
+
+    // MARK: A number that only appeared beside the one watched
+
+    /// The price's own line is still on the page: an instalment that appeared under it is not the price. Measured on
+    /// the real model, which copies it as the price whatever its instructions say.
+    @Test func anAmountBesideTheKnownLineIsNotTheNumber() async {
+        let old = ["Headphones", "$349.99", "In stock"], new = ["Headphones", "$349.99", "Or $29.17 per month for 12 months", "In stock"]
+        let diff = PageWatchDiff(old: old, new: new)
+        let script = Script()
+        script.amounts = .answer(PageWatchAmountsReply(before: "", after: "$29.17"))
+        var w = watch("the price drops below $300", under300)
+        let unknown = await PageWatchJudging.judge(w, diff: diff, language: "English", calls: script.calls)
+        #expect(unknown.judgement == .answer(PageWatchAnswer(matches: true, summary: "Or $29.17 per month for 12 months")),
+                "without knowing where the price stands, a number that appeared is taken for it")
+        w.reading = "$349.99"
+        let known = await PageWatchJudging.judge(w, diff: diff, language: "English", calls: script.calls)
+        #expect(known == PageWatchJudging.Result(judgement: .answer(PageWatchAnswer(matches: false, summary: "Or $29.17 per month for 12 months")), calls: 1),
+                "knowing it, and seeing it still there, it is not; the known line stays the reading")
+    }
+
+    /// The known line went: the number moved, with or without the model finding its old value.
+    @Test func aKnownLineThatWentLetsTheNewValueDecide() async {
+        var w = watch("the price drops below $300", under300)
+        w.reading = "$349.99"
+        let script = Script()
+        script.amounts = .answer(PageWatchAmountsReply(before: "", after: "$279.99"))
+        let result = await PageWatchJudging.judge(w, diff: priceDrop, language: "English", calls: script.calls)
+        #expect(result.judgement == .answer(PageWatchAnswer(matches: true, summary: "$279.99")) && result.reading == "$279.99")
+        // In another case, as a snapshot compares lines.
+        w.reading = "KETTLE PRICE $349.99"
+        let cased = PageWatchDiff(old: ["Kettle price $349.99"], new: ["Kettle price $279.99"])
+        script.amounts = .answer(PageWatchAmountsReply(before: "", after: "$279.99"))
+        #expect(await PageWatchJudging.judge(w, diff: cased, language: "English", calls: script.calls).judgement
+            == .answer(PageWatchAnswer(matches: true, summary: "Kettle price $279.99")))
     }
 }

@@ -197,4 +197,12 @@ struct PageWatchPromptTests {
         let removedOnly = PageWatchDiff(old: ["Kettle", "Sale ends today"], new: ["Kettle"])
         #expect(PageWatchPrompt.fixtureAnswer(lookFor: "", diff: removedOnly) == PageWatchAnswer(matches: true, summary: "Sale ends today"))
     }
+
+    /// A shop's page prints several prices by the one asked about.
+    @Test func theAmountsAreToldWhichPricesAreNotThePrice() async throws {
+        let instructions = try #require(await PageWatchPrompt.fitAmounts(quantity: "price", diff: priceDrop)).instructions
+        for trap in ["a saving", "a shipping cost", "another item's number", "crossed-out", "per month", "basket total"] {
+            #expect(instructions.contains(trap), "\(trap)")
+        }
+    }
 }

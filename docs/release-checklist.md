@@ -560,6 +560,11 @@ built release app with a test profile. Note anything that fails in the release's
   Settings saying matches show in Cra only, while the dot and the toast still work. A test copy never shows the prompt.
 - **Signed-in page:** a page behind a real sign-in (a site you are signed in to in that space's profile) is read as you, and a
   watch on it records a failed check, not a changed page, after you sign out of the site (it redirects to its sign-in page).
+- **A shop's stated price:** watch a real product page whose source has a schema.org offer for "the price drops below" an
+  amount above its price: the notification comes at once and reads "Price: <amount> <currency>". The harness checks the
+  lines and `PageWatchStructuredTests` the reading; only a real shop shows what its markup really holds.
+- **A watch that keeps failing:** sign out of a watched site and press Check Now six times in Settings ▸ Max ▸ Watched Pages
+  (or wait out the backoff): one banner says the page asks to sign in, clicking it opens the page, and the row says the same.
 - **Real model:** a real page judged by the real model: a price drop, a restock or "registration opens" sentence matches its
   change, and a page that only changed a date or a rotating teaser does not (scripts/test-page-watch.sh --real measures
   recorded diffs; this is a real page).

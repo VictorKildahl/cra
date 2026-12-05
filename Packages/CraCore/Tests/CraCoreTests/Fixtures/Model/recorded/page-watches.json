@@ -8,6 +8,9 @@
         "question" : "Is the price below $100?"
       },
       "createdAt" : "2026-12-01T09:00:00Z",
+      "dismissed" : [
+        "6cff37092fca41e0"
+      ],
       "failures" : 0,
       "history" : [
         {
@@ -30,6 +33,7 @@
       "lastCheckedAt" : "2026-12-03T14:00:00Z",
       "lookFor" : "the price drops below $100",
       "profileID" : "B0000000-0000-0000-0000-000000000002",
+      "reading" : "Price: $95",
       "snapshot" : [
         "Kettle",
         "Price: $95",
@@ -40,9 +44,26 @@
     },
     {
       "createdAt" : "0001-01-01T00:00:00Z",
+      "dismissed" : [
+
+      ],
       "failures" : 3,
       "history" : [
-
+        {
+          "checkedAt" : "2026-12-03T09:00:00Z",
+          "outcome" : "changed",
+          "seenBefore" : true,
+          "summary" : "Doors open at 7"
+        },
+        {
+          "checkedAt" : "2026-12-03T11:00:00Z",
+          "outcome" : "failed"
+        },
+        {
+          "checkedAt" : "2026-12-03T12:00:00Z",
+          "outcome" : "failed",
+          "reason" : "signIn"
+        }
       ],
       "id" : "E0000000-0000-0000-0000-000000000002",
       "interval" : "daily",
@@ -53,6 +74,9 @@
     },
     {
       "createdAt" : "0001-01-01T00:00:00Z",
+      "dismissed" : [
+
+      ],
       "failures" : 0,
       "history" : [
 
@@ -65,6 +89,9 @@
     },
     {
       "createdAt" : "0001-01-01T00:00:00Z",
+      "dismissed" : [
+
+      ],
       "failures" : 0,
       "history" : [
 
