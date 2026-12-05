@@ -2512,6 +2512,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // readout, "member card <label>: yaw=… pitch=… … pictures=<n>". memberCardPoint=<x>,<y>: "member card point:
             // <x> <y>", that card point in top-left screen points, where scenario.sh's `click member-card` puts the pointer.
             if let v = dict["memberCardHover"] { MemberCardHover.move(v); return }
+            // memberCardReduceMotion=1|0|off: Reduce Motion on, off, or the system's, for that card only.
+            if let v = dict["memberCardReduceMotion"] { MemberCardHover.shared.reduceMotion = v == "off" ? nil : v == "1"; return }
             if let label = dict["memberCard"] { CraLog.note(MemberCardHover.readout(label)); return }
             if let v = dict["memberCardPoint"] {
                 CraLog.note(MemberCardHover.screenPoint(v, in: debugSettingsPane == SettingsTab.sync.rawValue ? settingsWindow : nil))
