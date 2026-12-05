@@ -5484,7 +5484,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         siteControlCenterSpaceID = focusedSpaceID
         let show = { [weak self] (safariEngine: SafariEngineRow?) in
             guard let self, let window = self.window, window.isVisible else { return }
+            // The space's colour for a light popover's circles and pinned badge (#1215).
+            let theme = self.store.space(self.focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark)
             self.siteControlCenter.show(relativeTo: rect, of: content, url: url, secure: secure, dark: SystemAppearance.shared.isDark,
+                                        themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
                                         profile: self.profileDirectoryName, incognito: self.pageIsIncognito, tab: self.selectedTabID,
                                         protectedMedia: self.browsers.visibleTabID.flatMap { self.sidebarUI.navState(for: $0).protectedMedia },
                                         safariEngine: safariEngine, toggleChecked: true, store: self.store, actions: actions)
