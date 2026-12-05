@@ -4,12 +4,12 @@ import Testing
 
 /// The bar's colour where no status band shows (an iPhone on its side, the iPhone Duo).
 struct MobilePageColorTests {
-    @Test func whereABandShowsTheDeclaredColourDecides() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1231")) func whereABandShowsTheDeclaredColourDecides() {
         // A portrait iPhone: the band paints the declared colour, so the bar follows it.
         #expect(MobilePageColor.fill(safeTop: 62, declared: "#FFFFFF", shown: "#212529") == "#FFFFFF")
     }
 
-    @Test func withNoBandThePageShownUnderTheBarDecides() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1231")) func withNoBandThePageShownUnderTheBarDecides() {
         // A dark site that declares white: the closed Duo and a sideways iPhone had a white bar.
         let fill = MobilePageColor.fill(safeTop: 0, declared: "#FFFFFF", shown: "#212529")
         #expect(fill == "#212529")
@@ -17,24 +17,24 @@ struct MobilePageColorTests {
         #expect(!MobileBottomBar.pageIsLight(statusBarFill: fill, darkMode: false))
     }
 
-    @Test func withNothingOpaqueShownTheDeclaredColourStands() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1231")) func withNothingOpaqueShownTheDeclaredColourStands() {
         #expect(MobilePageColor.fill(safeTop: 0, declared: "#FFFFFF", shown: nil) == "#FFFFFF")
         #expect(MobilePageColor.fill(safeTop: 0, declared: nil, shown: nil) == nil)
     }
 
-    @Test func readerOverThePageDecidesWhileItIsUp() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1231")) func readerOverThePageDecidesWhileItIsUp() {
         // A light article under dark Reader, with no band: Reader's dark.
         #expect(MobilePageColor.fill(safeTop: 0, declared: "#FFFFFF", shown: "#FFFFFF", over: "#1C1C1E") == "#1C1C1E")
         // Where a band shows, the band's colour still decides, as before.
         #expect(MobilePageColor.fill(safeTop: 62, declared: "#FFFFFF", shown: "#FFFFFF", over: "#1C1C1E") == "#FFFFFF")
     }
 
-    @Test func onlyScreensWithoutABandReadThePage() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1231")) func onlyScreensWithoutABandReadThePage() {
         #expect(MobilePageColor.readsShownColours(safeTop: 0))
         #expect(!MobilePageColor.readsShownColours(safeTop: 59))
     }
 
-    @Test func theBarsColourIsReadWhereTheBarStands() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1231")) func theBarsColourIsReadWhereTheBarStands() {
         let size = CGSize(width: 466, height: 678)
         // Along the bottom: the middle of the bottom edge.
         #expect(MobilePageColor.barReadPoint(at: nil, in: size) == (0.5, 1))
@@ -45,7 +45,7 @@ struct MobilePageColorTests {
         #expect(MobilePageColor.barReadPoint(at: CGPoint(x: 500, y: -10), in: size) == (1, 0))
     }
 
-    @Test func cssColoursBecomeHex() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1231")) func cssColoursBecomeHex() {
         #expect(MobilePageColor.hex(css: "rgb(33, 37, 41)") == "#212529")
         #expect(MobilePageColor.hex(css: "rgba(255, 255, 255, 0.9)") == "#FFFFFF")
         #expect(MobilePageColor.hex(css: "rgb(33 37 41 / 80%)") == "#212529")

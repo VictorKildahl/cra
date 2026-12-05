@@ -57,6 +57,7 @@ final class BarColourTests: BrowserTestCase {
         return slabColour()
     }
 
+    // promise: #1231
     /// Where no band shows, the bar takes the page it sits on: a page dark to look at gives the
     /// same bar as a plain dark page, whatever colour it declares for its top. It took the
     /// declared colour, which only the band shows, so on the closed iPhone Duo and an iPhone on
@@ -64,7 +65,7 @@ final class BarColourTests: BrowserTestCase {
     /// and on the Duo a black clock on the dark page.
     func testWithNoStatusBandTheBarTakesThePageUnderIt() throws {
         guard let dark = slab(over: Self.plainDark) else {
-            throw XCTSkip("The screen didn't turn, and this isn't the iPhone Duo")
+            return XCTFail("The screen didn't turn, and this isn't the iPhone Duo")
         }
         let shade = { (c: (r: Int, g: Int, b: Int)) in (c.r + c.g + c.b) / 3 }
         XCTAssertLessThan(shade(dark), 170, "a plain dark page's bar is dark: \(dark)")
@@ -74,13 +75,14 @@ final class BarColourTests: BrowserTestCase {
         }
     }
 
+    // promise: #1231
     /// Reader stands over the page in its own colours: dark in a dark app, whatever the page is.
     /// Where no band shows, the bar took the page's colour under Reader, so over a light article
     /// in a dark app it was light under Reader's dark page. It takes Reader's while Reader is up.
     func testWithNoStatusBandTheBarTakesReadersColour() throws {
         let dark = ["-CraAppearance", "dark"]
         guard let reference = slab(over: Self.plainDark, arguments: dark) else {
-            throw XCTSkip("The screen didn't turn, and this isn't the iPhone Duo")
+            return XCTFail("The screen didn't turn, and this isn't the iPhone Duo")
         }
         let reader = slab(over: ReadingTests.article, title: "About Pizza", arguments: dark) {
             self.app.buttons["bar-menu"].tap()

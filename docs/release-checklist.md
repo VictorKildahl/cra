@@ -593,6 +593,20 @@ built release app with a test profile. Note anything that fails in the release's
   unfolded: App Settings from the tab switcher's gear opens at full height; the bottom bar's tab and menu buttons sit
   within 540 pt in the middle; the onboarding Next button and the Spaces sync intro's buttons are no wider than 540 pt;
   the tab switcher shows a phone-sized card in the middle with its neighbours. Folded, everything is as on an iPhone.
+- **#1230 #1231 #1232, the closed iPhone Duo:** on a TestFlight build on a real iPhone Duo, closed: turned clockwise
+  and back the other way, the bar's ⌃ and tab buttons stand clear of the camera; on a dark page that declares white
+  (`<meta name=theme-color content=white>` over a dark body) the bar is dark and the time white, upright and on its side;
+  held upright, a swipe up and a little to the side scrolls a Wikipedia page without sliding it sideways, and the
+  scroll indicator runs down the screen's edge. XCUIDevice can't turn the closed Duo's simulator, and the Duo layout
+  readout `DuoLayoutTests` needs isn't on main (Discussion #1233).
+- **#1242, the widget's mic button:** on a TestFlight build on a real iPhone with Cra's small widget on the home screen,
+  tap its mic: Cra opens listening. Then open `cra://voice` from a note or Safari: Cra opens on the search sheet, not
+  listening. In the iOS 26 simulator the widget's mic (an `OpenURLIntent` button) does nothing at all, before #1242's
+  change as after it, so what iOS names as its source there couldn't be seen; if the real widget opens the search sheet,
+  it arrives with no source and needs an intent of its own.
+- **#1241, a page's location:** on a TestFlight build on a real iPhone, open a store finder or weather site that asks
+  for the location: iOS asks for Cra, then the page gets the position. `LocationTests` checks it on the simulator's
+  simulated location.
 - **#939, pinch on a page that forbids zooming:** on a TestFlight build on an iPhone with iOS 17 or 18, open a page
   whose viewport says `maximum-scale=1, user-scalable=no` (ads.vk.com was the report's) and pinch out, then turn to
   landscape and pinch in: the page zooms both ways, as in Safari. iOS 27's WebKit zooms such pages anyway, so
