@@ -53,6 +53,16 @@ public enum AppLinks {
         }
     }
 
+    /// Whether a WebKit page's navigation to another app's address may ask "Open <app>?". A link click asks, and so
+    /// does any navigation the person started (`userInitiated`, WebKit's word for a click or key press behind it), from
+    /// any frame: Apple Music's "Open in Music" is a button whose script sends a hidden frame to music://, as it does
+    /// in Safari, and Cra dropped it as "no click" (#1228). Chrome asks for a frame's navigation with a gesture too.
+    /// Without one, only the main frame's own redirect asks, once per page load (`redirects`).
+    public static func webKitMayAsk(linkClick: Bool, userInitiated: Bool, mainFrame: Bool, redirects: inout RedirectGuard) -> Bool {
+        if linkClick || userInitiated { return redirects.mayAsk(userGesture: true) }
+        return mainFrame && redirects.mayAsk(userGesture: false)
+    }
+
     /// Whether a request to `url` with no click of its own may still go, once per page load (RedirectGuard):
     /// another app's address, asked about, and mail, opened. Chrome's flood guard lets either through once
     /// without a gesture; Cra let only the first through, so a new window a page sent to mailto: opened

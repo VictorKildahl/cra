@@ -61,6 +61,26 @@ struct AppLinksTests {
         #expect(AppLinks.closesRequester(currentURL: "about:blank#x", canGoBack: false), "still the blank page")
     }
 
+    /// Apple Music's "Open in Music" on music.apple.com, which Cra opens in WebKit: a button (no link) whose click
+    /// sends a hidden frame to music://, as Apple's script does in Safari. It asked nothing and opened nothing, since
+    /// only a link click or the main frame's own redirect could ask (#1228). A frame's navigation without a click
+    /// still gets nothing, and a click doesn't spend the page's one redirect.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1228")) func aClickThatSendsAFrameToAnAppAsks() {
+        var redirects = AppLinks.RedirectGuard()
+        #expect(AppLinks.webKitMayAsk(linkClick: false, userInitiated: true, mainFrame: false, redirects: &redirects),
+                "Open in Music: the click sends a hidden frame to music://")
+        #expect(AppLinks.webKitMayAsk(linkClick: false, userInitiated: true, mainFrame: false, redirects: &redirects),
+                "and asks again on the next click")
+        #expect(!AppLinks.webKitMayAsk(linkClick: false, userInitiated: false, mainFrame: false, redirects: &redirects),
+                "a frame sent to an app with no click gets nothing")
+        #expect(AppLinks.webKitMayAsk(linkClick: true, userInitiated: false, mainFrame: true, redirects: &redirects), "a link click")
+        #expect(AppLinks.webKitMayAsk(linkClick: false, userInitiated: true, mainFrame: true, redirects: &redirects),
+                "a button that sends the page itself to the app")
+        #expect(AppLinks.webKitMayAsk(linkClick: false, userInitiated: false, mainFrame: true, redirects: &redirects),
+                "the page's own redirect still has its one question")
+        #expect(!AppLinks.webKitMayAsk(linkClick: false, userInitiated: false, mainFrame: true, redirects: &redirects), "and only one")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/560")) func aPagesOwnRedirectAsksOncePerPageLoad() {
         var guarded = AppLinks.RedirectGuard()
         enum Step { case redirect, click, load }

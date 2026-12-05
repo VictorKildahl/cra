@@ -2656,6 +2656,8 @@
 #1226  Packages/CraCore/Tests/CraCoreTests/EmptyPaneBarTests.swift::dismissingTheBarClosesTheEmptyPane  f6fdd228e865
 #1226  Tests/Scenarios/split-empty-pane-click.scenario  af37315e921b
 #1226  Tests/Scenarios/split-empty-pane-escape.scenario  926d96f615e5
+#1228  Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::aClickThatSendsAFrameToAnAppAsks  27b2745eaeb1
+#1228  Tests/Scenarios/webkit-frame-app-links.scenario  12c21399f489
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

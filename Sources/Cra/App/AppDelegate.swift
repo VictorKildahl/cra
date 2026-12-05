@@ -2532,7 +2532,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
-            if let js = dict["pageJS"] { main.currentBrowser?.executeJavaScript(js); return }
+            // The page's own script, no click, in either engine (WebKit's evaluateJavaScript would count as one, #1228).
+            if let js = dict["pageJS"] {
+                if let page = main.currentBrowser as? WebKitBrowser { page.executeJavaScriptWithoutClick(js) } else { main.currentBrowser?.executeJavaScript(js) }
+                return
+            }
             // reader=<label>: the selected tab's Reader (#1202), "reader <label>: offered=… open=…".
             if let label = dict["reader"] { CraLog.note("reader \(label): \(main.readerReadout())"); return }
             // readerEval=<label>&js=<expression>: the expression's value in the selected tab's Reader page.
