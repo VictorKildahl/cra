@@ -809,9 +809,10 @@ final class SidebarStore {
     }
 
     /// Where a tab a link in `source` opens goes when `source` is in a Tidy Tabs group: where new tabs go, inside
-    /// the group (`LinkTabPlacement.inTabGroup`); nil outside one.
+    /// the group (`LinkTabPlacement.inTabGroup`); nil outside one. With "Open folders on cards" on, the end of any
+    /// group in Today that `source` is in, at any depth, as in Dia (`LinkTabPlacement.inGroup`).
     func linkTabGroupSlot(for source: UUID) -> LinkTabPlacement.Slot? {
-        LinkTabPlacement.inTabGroup(of: source, atTop: settings.newTabsAtTop) { self.items[$0] }
+        LinkTabPlacement.inGroup(of: source, atTop: settings.newTabsAtTop, cards: settings.folderCards) { self.items[$0] }
     }
 
     /// What Back does on tab `id`, whose page `canGoBack` or not: a tab a link opened, with no

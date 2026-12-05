@@ -2683,7 +2683,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // click goes where new tabs go, or with "Open background tabs below the current tab" on right below `source`,
         // after the tabs it opened before (#532), grouped with the tab it came from first with Settings ▸ Links ▸
         // "Group links you ⌘-click" on (LinkGroupFolder). From a tab in a Tidy Tabs group, where new tabs go is inside
-        // that group (LinkTabPlacement.inTabGroup). The order is CraCore's (LinkTabPlacement.popupSlots).
+        // that group (LinkTabPlacement.inTabGroup); with "Open folders on cards" on, from a tab in any group in Today,
+        // that group's end (LinkTabPlacement.inGroup). The order is CraCore's (LinkTabPlacement.popupSlots).
         // Each kind is asked once, in order, until one gives a slot (asking can note a link for its ⌘-click group).
         var grouped: LinkTabPlacement.Slot?
         var slot: LinkTabPlacement.Slot?

@@ -207,8 +207,13 @@ panel, and under Recent the last 3 custom colors picked, newest first, the group
 group's and a Tidy Tabs group's too, and its tones are derived from it by the rules Dia's 8 follow: its box is the color
 at full brightness at the median share of Dia's boxes, its name 88 % of it on a light space and 11.6 % of the way to
 white on a dark one (`GroupColor.derived`). The ring never removes a color; a second click on the group's own color
-under Recent does. Off, folders stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open, with
-no preview and in no color; a color saved stays for when cards are back.
+under Recent does. A link that a tab in a group in Today opens behind the page (⌘-click, middle click) goes to that
+group's end, as Dia opens it (2 Dec 2026), from a group a person made, a group in it, a ⌘-click group and a Tidy Tabs
+group alike, with new tabs at the top too. A link opened in front still goes right below its source (#1106), and with
+"Open background tabs below the current tab" on so does one behind the page; a pinned group's links keep #999's rule
+(`LinkTabPlacement.inGroup`, scenario tab-group-link-end). Off, folders stay Arc's flat rows and a Tidy Tabs group
+Arc's name over its tabs, always open, with no preview and in no color; a color saved stays for when cards are back,
+and only a Tidy Tabs group keeps a link from its tab, where new tabs go in it.
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab
