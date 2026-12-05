@@ -173,10 +173,12 @@ enum AppLinkPrompt {
     }
 
     /// A new tab or window that never showed a page and was only sent to the app's address goes, as Chrome
-    /// closes it (AppLinks.closesRequester, #684). It closes itself, as a finished sign-in pop-up does, so its
-    /// tab or Little Window goes the way window.close() takes it.
+    /// closes it (AppLinks.closesRequester, #684), also one whose first web address was sent on to the app before
+    /// it showed anything (#1221). It closes itself, as a finished sign-in pop-up does, so its tab or Little Window
+    /// goes the way window.close() takes it.
     private static func closeIfBlank(_ browser: CraBrowser, scheme: String) {
-        guard AppLinks.closesRequester(currentURL: browser.currentURL, canGoBack: browser.canGoBack) else { return }
+        guard AppLinks.closesRequester(currentURL: browser.currentURL, canGoBack: browser.canGoBack,
+                                       committedLoad: browser.hasCommittedLoad, navigationStarts: browser.navigationStarts) else { return }
         CraLog.note("blank page closes: it only took \(scheme) to an app")
         browser.executeJavaScript("window.close()")
     }

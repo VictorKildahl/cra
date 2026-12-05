@@ -305,7 +305,7 @@ What none of these see: compositing (the sidebar blur), fullscreen spaces, and h
 behave. Check those by hand, and say how in the PR.
 
 Scenario hooks for a command file (`cra://debug?…`): `checkStore=1` logs a fault per broken
-sidebar link, `pageJS=<js>` runs script in the focused page, `installExtension=<folder>` and
+sidebar link, `pageJS=<js>` runs script in the focused page (as its own, no click, in either engine), `installExtension=<folder>` and
 `removeExtension=<id>`, `extensionAction=<id>`, `sidePanelJS=<js>` (the value in the extension side panel's
 page, to cra.log), `sidePanelHeaderAboveOn=1|0` (Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name
 above its page" switched), `sidePanelLook=<label>` (the panel's look and parts in the content area from its top left:

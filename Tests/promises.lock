@@ -1922,7 +1922,7 @@
 #831   Packages/CraCore/Tests/CraCoreTests/SidebarRowShadowTests.swift::matchesArcBelowBesideAndAbove  1a582e67265d
 #831   Packages/CraCore/Tests/CraCoreTests/SidebarRowShadowTests.swift::theLayerOffsetPointsDownInFlippedAndUnflippedLayers  b0ee368b9f48
 #831   Tests/Scenarios/floating-sidebar-drag-highlight.scenario  d87b580e8500
-#831   Tests/Scenarios/sidebar-row-shadow.scenario  818538de7712
+#831   Tests/Scenarios/sidebar-row-shadow.scenario  566c0695c7f9
 #835   Packages/CraCore/Tests/CraCoreTests/ContentCaptureTests.swift::littleWindowCapturePicksNormalHostWindow  b39a23c6048a
 #835   Tests/CaptureOverlayTests.swift::checkLittleWindow  d0e59f05a0d9
 #839   iOS/CraUITests/BrowserTests.swift::testSpacesBackgroundsReachTheWindowEdges  f2c334cb5bd7
@@ -2648,6 +2648,16 @@
 #1220  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::thePointerOnOneDotGrowsEveryDot  746fd5a51247
 #1220  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::theSunAndMoonGetATileAndGrowUnderThePointer  e3a824e0d4d5
 #1220  Tests/Scenarios/theme-editor-hover.scenario  d081161d9a63
+#1221  Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::aNewTabWhoseFirstLoadWentToAnAppCloses  4450a045d312
+#1221  Tests/Scenarios/app-link-first-load-redirect.scenario  359e29171c2f
+#1226  Packages/CraCore/Tests/CraCoreTests/EmptyPaneBarTests.swift::aBarNotOpenedForAnEmptyPaneClosesNothing  6b023e4a0b3b
+#1226  Packages/CraCore/Tests/CraCoreTests/EmptyPaneBarTests.swift::aPaneThatHasAPageStays  eca1e2c6b6b5
+#1226  Packages/CraCore/Tests/CraCoreTests/EmptyPaneBarTests.swift::aPickLeavesThePaneToBeFilled  7c697eafc693
+#1226  Packages/CraCore/Tests/CraCoreTests/EmptyPaneBarTests.swift::dismissingTheBarClosesTheEmptyPane  f6fdd228e865
+#1226  Tests/Scenarios/split-empty-pane-click.scenario  af37315e921b
+#1226  Tests/Scenarios/split-empty-pane-escape.scenario  926d96f615e5
+#1228  Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::aClickThatSendsAFrameToAnAppAsks  27b2745eaeb1
+#1228  Tests/Scenarios/webkit-frame-app-links.scenario  12c21399f489
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

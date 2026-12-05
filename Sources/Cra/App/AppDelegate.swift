@@ -2532,7 +2532,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
-            if let js = dict["pageJS"] { main.currentBrowser?.executeJavaScript(js); return }
+            // The page's own script, no click, in either engine (WebKit's evaluateJavaScript would count as one, #1228).
+            if let js = dict["pageJS"] {
+                if let page = main.currentBrowser as? WebKitBrowser { page.executeJavaScriptWithoutClick(js) } else { main.currentBrowser?.executeJavaScript(js) }
+                return
+            }
             // reader=<label>: the selected tab's Reader (#1202), "reader <label>: offered=… open=…".
             if let label = dict["reader"] { CraLog.note("reader \(label): \(main.readerReadout())"); return }
             // readerEval=<label>&js=<expression>: the expression's value in the selected tab's Reader page.
@@ -3016,6 +3020,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 let hit = frame.hitTest(frame.convert(inWindow, from: nil))
                 CraLog.note("sidebar empty hit: \(hit.map { String(describing: type(of: $0)) } ?? "nil")")
                 CraLog.note("sidebar empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
+                return
+            }
+            // paneMiddle=<n> (#1226): where scenario.sh's `click pane <n>` presses, the middle of the n-th pane's page (from 1, left
+            // to right): "pane middle point: <x> <y>", top-left screen points.
+            if let n = dict["paneMiddle"].flatMap(Int.init) {
+                let cards = main.shell.paneCards
+                guard cards.indices.contains(n - 1), let w = main.window, let top = NSScreen.screens.first?.frame.maxY else {
+                    CraLog.note("pane middle point: none"); return
+                }
+                let area = cards[n - 1].webArea.convert(cards[n - 1].webArea.bounds, to: nil)
+                let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
+                CraLog.note("pane middle point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
                 return
             }
             if dict["pageTop"] == "point" {

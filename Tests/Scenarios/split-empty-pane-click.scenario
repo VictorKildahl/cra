@@ -1,0 +1,26 @@
+# promise: #1226
+# Add Split View (⌃⇧=), then a click on the other pane: the command bar and the empty pane close together, as in Arc
+# (1.175, 5 Dec 2026, a real click on the first pane). Cra left the empty pane open (GitHub #1226, 0.1.64). The click
+# is real, through the window server; split-empty-pane-escape.scenario has Esc.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+pace 0.05
+cra://open?url=${PAGE}?n=left
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?mainFrame=100,100,1000,700
+wait 1
+cra://debug?activate=1
+wait 1
+cra://action/addSplitView
+wait 1.5
+cra://debug?split=opened
+expect-log split opened: panes=\S*n=left \| +selected= downloads
+click pane 1
+wait 1.5
+cra://debug?commandBarRows=clicked
+expect-log Cra command bar rows clicked: open=0
+cra://debug?split=clicked
+expect-log split clicked: panes=none selected=\S*n=left downloads

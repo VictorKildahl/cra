@@ -1,0 +1,27 @@
+# promise: #1221
+# A new tab opened on a web address whose first load is sent on to another app before it shows anything (Requestly
+# replacing https://todoist.com/ with todoist://, here the fixture server's 302 to news:) never showed a page. Chrome
+# closes it once the address is handed over (external_protocol_handler.cc: IsInitialNavigation). Cra kept it, empty,
+# because its address was the web one it was opened on (GitHub #1221). news: stands in for the app's address: Cra
+# opens it without asking (AppLinks.openedSchemes) and no app on a Mac opens it, so nothing opens.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=stays
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?back=start
+expect-log back start: selected=.*page\.html\?n=stays .*today=1
+cra://open?url=${ORIGIN}/redirect?to=news%3Afirst-load
+expect-log page 127\.0\.0\.1 wants news:, no app opens it
+expect-log blank page closes: it only took news: to an app
+expect-log closed by its page
+wait 2
+cra://debug?back=after
+expect-log back after: selected=.*page\.html\?n=stays .*today=1
+# A tab that showed its page and is then sent to the app's address stays: it has a page to go back to.
+cra://debug?pageJS=location.href='${ORIGIN}/redirect?to=news%3Alater'
+expect-log page 127\.0\.0\.1 wants news:, no app opens it
+wait 2
+cra://debug?back=kept
+expect-log back kept: selected=.*page\.html\?n=stays .*today=1

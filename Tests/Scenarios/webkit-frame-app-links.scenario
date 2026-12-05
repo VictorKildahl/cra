@@ -1,0 +1,26 @@
+# promise: #1228
+# Apple Music's "Open in Music" (music.apple.com runs in WebKit, ProtectedMediaSites) is a button whose
+# click sends a hidden frame to music://, Apple's launcher for Safari. That click asks "Open Music?",
+# as in Safari and Arc; Cra dropped it as "no click". ${WEBKIT} pages run in WebKit; the cdp script
+# counts as a click, the page's own timer doesn't.
+budget rss=900 stalls50=40
+pace 0.5
+
+cra://open?url=${WEBKIT}/page.html?n=frame
+expect-log loaded localhost \(HTTP 200\)
+# A click's script sends a hidden frame to an app: asked about (frameapp1: has no app, so nothing opens).
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(f=>(f.style.display='none',document.body.append(f),f.contentWindow.location.href='frameapp1://music.apple.com/us/album/1',f.id))(Object.assign(document.createElement('iframe'),{id:'launch-client-opener'}))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"launch-client-opener"
+expect-log page localhost wants frameapp1:, no app opens it
+# The next click asks again.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(f=>(document.body.append(f),f.contentWindow.location.href='frameapp2://x',f.id))(Object.assign(document.createElement('iframe'),{id:'again'}))"}
+expect-log page localhost wants frameapp2:, no app opens it
+# With an app for it, the question comes up over the page (never answered here).
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(f=>(document.body.append(f),f.contentWindow.location.href='macappstore://apps.apple.com/app/id1?n=frame',f.id))(Object.assign(document.createElement('iframe'),{id:'store'}))"}
+expect-log page localhost asks to open .* for macappstore:
+# A frame the page sends to an app on its own, long after any click, gets nothing.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(setTimeout(()=>{const f=document.createElement('iframe');document.body.append(f);f.contentWindow.location.href='frameapp3://x'},3000),'later')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"later"
+expect-log page localhost can't open frameapp3: \(no click\)
+reject-log wants frameapp3:
+reject-log opens a page for frameapp
