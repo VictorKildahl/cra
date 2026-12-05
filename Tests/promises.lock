@@ -2679,8 +2679,9 @@
 #1232  Packages/CraCore/Tests/CraCoreTests/MobilePageSideScrollTests.swift::theClosedDuoGivesPagesNoRoomToSlideSideways  3a7e1506869d
 #1236  Tests/Scenarios/command-bar-step-jumps.scenario  c59117796fb2
 #1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::theOpenTileCastsArcsSoftShadow  d03db821256c
+#1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::theShadowNeverShowsUnderTheTile  eb241494f454
 #1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::tilesThatArentOpenCastNone  ae81531072ff
-#1237  Tests/Scenarios/favorite-tile-shadow.scenario  c032b4e0c15d
+#1237  Tests/Scenarios/favorite-tile-shadow.scenario  74a6c623d829
 #1238  Packages/CraCore/Tests/CraCoreTests/FullScreenWindowCloseTests.swift::aWindowClosedInFullScreenOnMacOS27LeavesFullScreenFirst  e0cacce84468
 #1238  Packages/CraCore/Tests/CraCoreTests/FullScreenWindowCloseTests.swift::onMacOS26TheWindowClosesAtOnce  7c8b65bcf0d4
 #1238  Tests/Scenarios/close-fullscreen-window-space.scenario  d6141e699efb
