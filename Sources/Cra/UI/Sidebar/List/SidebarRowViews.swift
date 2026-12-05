@@ -948,8 +948,14 @@ class SidebarRowView: NSView {
         click(event, at: p.point)
     }
 
+    /// Where the last right-click on the row opened its menu, in the row: the ring's picker opens a group's menu there
+    /// again (SpaceListView.groupMenuAgain).
+    private(set) var menuPoint: NSPoint?
+
     override func menu(for event: NSEvent) -> NSMenu? {
-        contextMenu(at: convert(event.locationInWindow, from: nil))
+        let point = convert(event.locationInWindow, from: nil)
+        menuPoint = point
+        return contextMenu(at: point)
     }
 }
 

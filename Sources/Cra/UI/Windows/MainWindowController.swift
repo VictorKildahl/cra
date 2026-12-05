@@ -1054,7 +1054,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         guard let row else { CraLog.note("\(kind) \(label): no row \(n)"); return }
         sidebarUI.clearPicks()
-        guard let menu = row.contextMenu(at: .zero) else { CraLog.note("\(kind) \(label): no menu"); return }
+        // A folder's or a group's menu opens as a right-click at the row's middle opens it, so the row keeps where its
+        // menu opened (SidebarRowView.menuPoint), which the ring's picker's Back opens it at again.
+        let menu: NSMenu?
+        if folder || group,
+           let rightClick = NSEvent.mouseEvent(with: .rightMouseDown, location: row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil),
+                                               modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+            menu = row.menu(for: rightClick)
+        } else {
+            menu = row.contextMenu(at: .zero)
+        }
+        guard let menu else { CraLog.note("\(kind) \(label): no menu"); return }
         CraLog.note("\(kind) \(label): \(Self.menuReadout(menu))")
         for item in menu.items where item.submenu != nil && (["Edit Pinned Page", "Move to", "Move to Folder"].contains(item.title) || split) {
             // Move to Folder's rows with their depth ("› " each) and the folder the tab is in (✓), discussion #987.

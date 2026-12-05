@@ -50,9 +50,10 @@ expect-log group color picker word: Project color=#A0B020 recent=#A0B020,#2050E0
 cra://debug?groupColorPicker=typed&type=FF0000
 expect-log group color picker typed: Project color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=#A0B020 x=#A0B020$
 
-# Back: the picker closes and Project's menu opens again, its ring marking the custom color.
+# Back: the picker closes and Project's menu opens again, its ring marking the custom color, where the right-click
+# (folderMenu=, at the row's middle) opened it, not at the row's start.
 cra://debug?groupColorPicker=back&back=1
-expect-log group color picker back: back to Colors 8\+custom ring=#A0B020 x=#A0B020\|──\|Change Icon…
+expect-log group color picker back: back to Colors 8\+custom ring=#A0B020 x=#A0B020\|──\|Change Icon….* at the right-click$
 wait 1
 cra://debug?groupColorPicker=closed
 expect-log group color picker closed: none$
