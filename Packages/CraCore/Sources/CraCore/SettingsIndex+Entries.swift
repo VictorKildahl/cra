@@ -79,6 +79,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .max, section: "", title: "Tidy Tab Titles", detail: "Have your tabs automatically renamed with tidier, shorter titles when you Pin them.", marked: true),
         SettingsEntry(tab: .max, section: "", title: "Tidy Downloads", detail: "Keep your many files more organized with smartly renamed downloads — and make them a little easier to find later.", marked: true),
         SettingsEntry(tab: .max, section: "", title: "Tidy Group Names", detail: "Have the folders your ⌘-clicked links make named after their tabs, instead of Group 1, Group 2.", marked: true),
+        SettingsEntry(tab: .max, section: "", title: "Notify Me", detail: "Tell Cra what to look for on a page and it checks in the background and notifies you. Pages load unseen, with your sign-ins. Checks run while Cra is open.", marked: true),
         SettingsEntry(tab: .max, section: "", title: "5-Second Previews", detail: "Instant summaries appear when you hover over links on certain websites (Google results, X and Hacker News). Or hold Shift while hovering to preview any link.", marked: true),
         SettingsEntry(tab: .agents, section: "", title: "Connect an agent", detail: "", marked: true),
         SettingsEntry(tab: .agents, section: "", title: "What agents may do", detail: "", marked: true),
