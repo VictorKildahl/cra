@@ -1522,6 +1522,13 @@ bool PageMenuCommand(content::WebContents* contents, const content::ContextMenuP
       [delegate browser:page requestsWindowWithURL:link kind:kind];
       return true;
     }
+    // Translate to <language>: the app picks the translator, as for its translate popover (on the Mac, #1201).
+    case IDC_CONTENT_CONTEXT_TRANSLATE:
+      if (![delegate respondsToSelector:@selector(browserRequestsPageTranslation:)]) {
+        return false;
+      }
+      [delegate browserRequestsPageTranslation:page];
+      return true;
     case kMenuCaptureImage:
       if ([delegate respondsToSelector:@selector(browser:requestsCaptureOfImageAt:)]) {
         [delegate browser:page requestsCaptureOfImageAt:NSMakePoint(params.x, params.y)];
@@ -4731,6 +4738,7 @@ class RendererReuseOnExit : public content::RenderProcessHostObserver {
     @"IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW" : @(IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW),
     @"IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD" : @(IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD),
     @"IDC_CONTENT_CONTEXT_COPYLINKLOCATION" : @(IDC_CONTENT_CONTEXT_COPYLINKLOCATION),
+    @"IDC_CONTENT_CONTEXT_TRANSLATE" : @(IDC_CONTENT_CONTEXT_TRANSLATE),
   };
   NSNumber* command = commands[name];
   g_next_page_menu_command = command ? command.intValue : -1;

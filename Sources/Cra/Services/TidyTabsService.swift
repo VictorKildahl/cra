@@ -38,6 +38,7 @@ final class TidyTabsService {
     @ObservationIgnored var downloadsUnavailable: () -> Void = {}
     @ObservationIgnored var previewsUnavailable: () -> Void = {}
     @ObservationIgnored var titlesUnavailable: () -> Void = {}
+    @ObservationIgnored var notifyMeUnavailable: () -> Void = {}
 
     typealias Generate = @MainActor (TidyTabs.Request) async throws -> TidyTabsModel.Answer
     private struct Key: Hashable { let store: ObjectIdentifier; let space: UUID }
@@ -77,7 +78,7 @@ final class TidyTabsService {
     func refresh() {
         let now = Self.currentStatus()
         // Invalidate synchronously even if the unavailable status was already cached.
-        if now != .available { cancelAll(); downloadsUnavailable(); previewsUnavailable(); titlesUnavailable() }
+        if now != .available { cancelAll(); downloadsUnavailable(); previewsUnavailable(); titlesUnavailable(); notifyMeUnavailable() }
         if now != status { status = now }
         else if now != .available {
             // A repeated unavailable refresh must invalidate work even when the UI cache did not change.

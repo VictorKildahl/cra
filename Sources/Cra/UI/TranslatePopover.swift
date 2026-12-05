@@ -195,6 +195,9 @@ final class TranslatePopoverButton: NSView {
 
     var title: String { label.stringValue }
 
+    /// The words on the button; its accessibility label stays as it was made, for a menu button whose label is its job.
+    func setTitle(_ title: String) { label.stringValue = title }
+
     /// White on the dark material, black on the light one.
     static func ink(for view: NSView) -> NSColor {
         view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .white : .black

@@ -109,6 +109,10 @@ enum SidebarMenus {
         muteItem(menu, id, tab, ui: ui, store: store, actions: actions)
         // Not in Arc's tab menu (View ▸ Cast there): Cra's, on Victor's call after an X DM (22 Nov 2026).
         if web != nil { add(menu, action: "cast", "Cast…") { actions.performAction("castTab:\(id.uuidString)") } }
+        // Cra's own (Max ▸ Notify Me): for this row's page, which is not always the open one.
+        if PageWatchCommand.offered(url: tab.url, incognito: store.isIncognito(item: id)) {
+            add(menu, action: PageWatchCommand.id, "Notify Me When This Page Changes…") { actions.performAction("notifyMe:\(id.uuidString)") }
+        }
         if open, web?.host != nil { add(menu, "Customize Page…") { actions.performAction("newBoost") } }
         menu.addItem(.separator())
         // Arc: "Add Split View" on the open tab, "Open in Split View" on any other.

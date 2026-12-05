@@ -554,6 +554,26 @@ built release app with a test profile. Note anything that fails in the release's
   Chip once Intel Macs have updated. None means released copies aren't checking in (docs/sharing.md,
   "Install count"); the `install-checkin` scenario only proves a test copy does.
 
+### Notify Me
+
+- **Max ▸ Notify Me (Cra's own):** on a release build with Apple Intelligence on, watch a real page (a product page, a
+  status page) for a sentence, and press Check Now in Settings ▸ Max ▸ Watched Pages once the page says it. The macOS notification shows as a banner with the page's name and the page's own line (or the amounts compared), with Cra behind another
+  app, and clicking it brings Cra forward and shows the page (the tab already open, else a new one in the watch's profile).
+  The `page-watch` scenario checks the unread dot and what was delivered with a fake model; it can't see a banner or a click.
+- **First watch:** the first Notify Me made on a Mac that never answered asks for permission to send notifications, once;
+  allowing it posts banners, and refusing (or System Settings ▸ Notifications turning Cra off) leaves the popover and
+  Settings saying matches show in Cra only, while the dot and the toast still work. A test copy never shows the prompt.
+- **Signed-in page:** a page behind a real sign-in (a site you are signed in to in that space's profile) is read as you, and a
+  watch on it records a failed check, not a changed page, after you sign out of the site (it redirects to its sign-in page).
+- **A shop's stated price:** watch a real product page whose source has a schema.org offer for "the price drops below" an
+  amount above its price: the notification comes at once and reads "Price: <amount> <currency>". The harness checks the
+  lines and `PageWatchStructuredTests` the reading; only a real shop shows what its markup really holds.
+- **A watch that keeps failing:** sign out of a watched site and press Check Now six times in Settings ▸ Max ▸ Watched Pages
+  (or wait out the backoff): one banner says the page asks to sign in, clicking it opens the page, and the row says the same.
+- **Real model:** a real page judged by the real model: a price drop, a restock or "registration opens" sentence matches its
+  change, and a page that only changed a date or a rotating teaser does not (scripts/test-page-watch.sh --real measures
+  recorded diffs; this is a real page).
+
 ### Sync
 
 - **PR #289:** with a signed build on two Macs and Sync with iCloud on, a tab opened on one Mac

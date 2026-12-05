@@ -2597,6 +2597,7 @@
 #1201  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::namesChromiumsLanguagesAsAppleDoes  ae27df5034d6
 #1201  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::translatesOnTheMacFromMacOS15  725bcbaba62f
 #1201  Tests/Scenarios/translate-on-device.scenario  4f3c619dc347
+#1201  Tests/Scenarios/translate-page-menu.scenario  00776d572d75
 #1202  Packages/CraCore/Tests/CraCoreTests/ReaderTests.swift::aChangeRestylesInPlace  569b1778c3a5
 #1202  Packages/CraCore/Tests/CraCoreTests/ReaderTests.swift::aHomePageOffersNoReader  3085979161ce
 #1202  Packages/CraCore/Tests/CraCoreTests/ReaderTests.swift::aNewsArticleIsReadAlone  315a399108fd
@@ -2644,6 +2645,9 @@
 #1218  iOS/CraUITests/BrowserTests.swift::testAThrownCardLeavesAtTheSwipesSpeed  002e8b8f1997
 #1219  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::darkFloatingSidebarDrawsArcsOutline  e5af563bbcbf
 #1219  Tests/Scenarios/floating-sidebar-dark-edge.scenario  f0fdc59ac7ad
+#1220  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::thePointerOnOneDotGrowsEveryDot  746fd5a51247
+#1220  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::theSunAndMoonGetATileAndGrowUnderThePointer  e3a824e0d4d5
+#1220  Tests/Scenarios/theme-editor-hover.scenario  d081161d9a63
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
