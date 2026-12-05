@@ -354,12 +354,21 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
             position = MobileTabCarousel.position(start: dragStart, translation: translation.x, count: cards.count, in: bounds.size, sideInsets: sideInsets)
             layoutCards()
         case .ended, .cancelled:
-            let target = MobileTabCarousel.restingIndex(position: position, velocity: velocity.x, start: dragStart, count: cards.count, in: bounds.size, sideInsets: sideInsets)
-            let speed = MobileTabCarousel.velocity(velocity.x, at: position, count: cards.count, in: bounds.size, sideInsets: sideInsets)
+            var velocity = velocity.x
+            if let speed = Self.letGoSpeed, velocity != 0 { velocity = velocity < 0 ? -speed : speed }
+            let target = MobileTabCarousel.restingIndex(position: position, velocity: velocity, start: dragStart, count: cards.count, in: bounds.size, sideInsets: sideInsets)
+            let speed = MobileTabCarousel.velocity(velocity, at: position, count: cards.count, in: bounds.size, sideInsets: sideInsets)
+            // For a UI test: how fast the row was let go, and where it goes (#1218).
+            accessibilityValue = String(format: "let go at %.0f pt/s, %.2f to %d", velocity, position, target)
             startSettling(to: target, velocity: speed)
         default: break
         }
     }
+
+    /// `-CraLetGoSpeed <points a second>`: a drag along the row is let go at this speed, in its
+    /// own direction. XCUITest's drags leave the finger at 1,750 pt a second at most, short of a
+    /// thumb's flick, which a UI test needs for how far one carries (#1218).
+    private static let letGoSpeed = LaunchOptions.value("CraLetGoSpeed").flatMap(Double.init).map { CGFloat($0) }
 
     /// Lets the row come to rest on card `target`, moving `velocity` cards a second as it starts.
     private func startSettling(to target: Int, velocity: CGFloat) {
