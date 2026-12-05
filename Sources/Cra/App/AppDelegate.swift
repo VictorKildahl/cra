@@ -3548,6 +3548,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // mcpStroke=<label>: MCP's page_drag with a path (a stroke from 100,100 to 300,100 in five points) on the shown
+            // tab: "<status>; <event>=<count> …", the trusted events it counted, sorted. pointerdown went uncounted (#1251).
+            if let label = dict["mcpStroke"] {
+                guard let rt = main.browsers.visibleRuntime else { CraLog.note("mcp stroke \(label): no page"); return }
+                let browser = rt.browser, page = MCPPage(browser), cdp = MCPCDP(browser) { true }
+                Task { @MainActor in
+                    await page.attach(cdp)
+                    let input = MCPInput(browser: browser, position: CGPoint(x: 8, y: 8), canContinue: { true })
+                    let path = (0..<5).map { ["x": 100 + 50 * $0, "y": 100] }
+                    let reply = await input.run(name: "page_drag", arguments: ["path": path])
+                    let text = (reply["content"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+                    let info = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
+                    let counts = (info["trustedEvents"] as? [String: Int] ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+                    page.detach()
+                    CraLog.note("mcp stroke \(label): \(info["status"] as? String ?? "failed: " + text); \(counts.joined(separator: " "))")
+                }
+                return
+            }
             // themeShown=<label>: which half each window draws now (the space's theme, the window content
             // and the sidebar), without redrawing first, so a missed macOS switch shows (#155).
             if let label = dict["themeShown"] {
