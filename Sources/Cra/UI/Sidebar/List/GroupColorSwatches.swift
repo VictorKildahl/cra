@@ -124,6 +124,30 @@ final class GroupColorSwatch: NSView {
         pick(color)
         return true
     }
+
+    /// Tests without the pointer: a left press and release at this swatch's middle, as the pointer's arrive. In a window,
+    /// the ring's picker, they go through the window's sendEvent: its hit test, its first-click rule, and the release to
+    /// the view that took the press. A menu that is built and not open has no window, so there they go to the view a hit
+    /// test from the top of the row finds. Either way the swatch takes no click of its own, so the click picks a color
+    /// only when the view that holds the swatch handles it.
+    func debugClick() {
+        let at = convert(NSPoint(x: bounds.midX, y: bounds.midY), to: nil)
+        var root: NSView = self
+        while let up = root.superview { root = up }
+        let hit = window == nil ? root.hitTest(at) : nil
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1,
+                                             pressure: type == .leftMouseDown ? 1 : 0) else { return }
+            if let window {
+                window.sendEvent(e)
+            } else if type == .leftMouseDown {
+                hit?.mouseDown(with: e)
+            } else {
+                hit?.mouseUp(with: e)
+            }
+        }
+    }
 }
 
 /// The ring after Dia's 8 swatches (CRA-81's mockups, Victor on Discussion #915): a multicolor ring the size of a swatch
@@ -278,15 +302,15 @@ final class GroupColorSwatches: NSView {
             + (swatches.first { $0.removes }.map { " x=\($0.color.rawValue)" } ?? "")
     }
 
-    /// Tests without the pointer: the swatch named `name` picked, as a click on it does, or the ring pressed for
-    /// "custom". False for no such swatch.
+    /// Tests without the pointer: the swatch named `name` clicked, a left press and release at its middle
+    /// (GroupColorSwatch.debugClick), or the ring pressed for "custom". False for no such swatch.
     func debugPick(_ name: String) -> Bool {
         if name == "custom" {
             ringButton.press?()
             return true
         }
         guard let s = swatches.first(where: { $0.color.rawValue == name }) else { return false }
-        s.pick?(s.color)
+        s.debugClick()
         return true
     }
 }
