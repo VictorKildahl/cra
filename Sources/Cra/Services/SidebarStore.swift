@@ -2321,6 +2321,23 @@ final class SidebarStore {
         return group.id
     }
 
+    /// Where New Group puts its empty group in the space `sid`, where Arc's New Folder is (TabGroupEdits.newGroup(inToday:)):
+    /// nil with cards off, and in an incognito or Blank Window space, as for New Group with Tab.
+    func newGroupPlace(inSpace sid: UUID) -> TabGroupEdits.NewGroup? {
+        guard settings.folderCards, let space = spaces[sid], !isIncognito(space: sid), !isBlank(space: sid) else { return nil }
+        let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
+        return TabGroupEdits.newGroup(inToday: space.todayContainerID, folderTitles: titles)
+    }
+
+    /// On Open folders on cards, New Group in the + menu, the Tabs menu, a space's menu and the command bar: an empty group
+    /// named Group N at the top of the space's Today, open, for its name to be typed. With cards off New Folder puts a
+    /// folder at the top of Pinned (createFolder(named:in:index:)). It is a plain folder, so it stays. Returns the new group.
+    @discardableResult
+    func newGroup(inSpace sid: UUID) -> UUID? {
+        guard let place = newGroupPlace(inSpace: sid) else { return nil }
+        return createFolder(named: place.name, in: place.parent, index: place.index).id
+    }
+
     /// The groups Dia's Move to Group ▸ lists for `tab`: its space's, in sidebar order (TabGroupEdits.moveTargets).
     func groupsToMoveTo(_ tab: UUID) -> [UUID] {
         guard let space = spaceID(ofItem: tab).flatMap({ spaces[$0] }) else { return [] }

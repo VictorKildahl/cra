@@ -623,9 +623,11 @@ final class SuggestionEngine {
         let pageURL = currentTabID.flatMap { store.item($0)?.tab?.url }
         for a in bindings.actions where a.inCommandBar && TabGroupEdits.offers(action: a.id, cards: cards) {
             if a.id == PageWatchCommand.id, !PageWatchCommand.offered(url: pageURL, incognito: incognito) { continue }
-            let s = nameScore(a.name, triggers: a.triggers)
+            // On cards New Folder is New Group (TabGroupEdits.commandName).
+            let name = TabGroupEdits.commandName(a.id, name: a.name, cards: cards)
+            let s = nameScore(name, triggers: a.triggers)
             guard s > 0 else { continue }
-            out.append((Suggestion(id: "cmd:\(a.id)", kind: .command(a.id), title: a.name, subtitle: "Command",
+            out.append((Suggestion(id: "cmd:\(a.id)", kind: .command(a.id), title: name, subtitle: "Command",
                                    url: nil, faviconKey: nil, symbol: a.symbol ?? "command", trailing: a.primary?.display, score: s),
                         store.ranking.commandUsage[a.id] ?? 0))
         }

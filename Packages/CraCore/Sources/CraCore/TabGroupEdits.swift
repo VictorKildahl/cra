@@ -11,7 +11,7 @@ public enum TabGroupEdits {
     }
 
     /// What a menu row calls the container it makes or names: Arc's Folder, and on cards Group, as cards draw every folder
-    /// as Dia draws a group (New Group, Share Group…).
+    /// as Dia draws a group (New Group, Move to Group ▸, Export into Group, Share Group…).
     public static func containerName(cards: Bool) -> String { cards ? "Group" : "Folder" }
 
     /// The Share row of a folder's menu, which copies its crabrowser.app link (FolderShareLink, #357): Arc's Share
@@ -178,6 +178,19 @@ public enum TabGroupEdits {
         return nil
     }
 
+    /// The name the + menu, the Tabs menu, a space's menu and the command bar give the command `id`, whose name is `name`:
+    /// on cards Arc's New Folder is Dia's New Group (`newGroup(inToday:)`). Every other command keeps its name.
+    public static func commandName(_ id: String, name: String, cards: Bool) -> String {
+        cards && id == "newFolder" ? "New \(containerName(cards: cards))" : name
+    }
+
+    /// New Group where Arc's New Folder is, on cards: the + menu, the Tabs menu, a space's menu and the command bar. An
+    /// empty group named "Group N", as New Group with Tab names one, at the top of the space's Today, `today`, where cards
+    /// keep the groups a person makes. Arc's New Folder put a folder at the top of Pinned, as Arc had no folders in Today.
+    public static func newGroup(inToday today: UUID, folderTitles: Set<String>) -> NewGroup {
+        NewGroup(parent: today, index: 0, name: LinkGroupFolder.name(taken: folderTitles))
+    }
+
     /// The submenu of a tab's menu that lists the folders of its space (discussion #987; Arc's tab menu has none): Move to
     /// Folder, and on cards Move to Group, as cards draw each folder it lists as a group (`containerName`).
     public static func moveToRow(cards: Bool) -> String {
@@ -190,8 +203,8 @@ public enum TabGroupEdits {
         "New \(containerName(cards: cards))"
     }
 
-    /// The name a new folder gets before it is typed over, from those rows, New Folder in the sidebar's and the Tabs
-    /// menu, and the command bar: Arc's New Folder, and on cards New Group, as the row that makes it says.
+    /// The name a new folder gets when none is given, before it is typed over (SidebarStore.createFolder(with:), the
+    /// agent's folder_create): Arc's New Folder, and on cards New Group (`containerName`).
     public static func newName(cards: Bool) -> String {
         "New \(containerName(cards: cards))"
     }

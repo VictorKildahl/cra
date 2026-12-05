@@ -629,17 +629,23 @@ enum SpaceMenu {
             MenuItems.add(profiles, "New Profile…") { actions.newProfile(id) }
         case .searchEngine:
             addSearchEngines(to: MenuItems.submenu(m, "Search Engine"), space: space, store: store)
+        case .newFolder where store.settings.folderCards:
+            // On Open folders on cards Dia's New Group: an empty Group N at the top of the space's Today.
+            MenuItems.add(m, action: "newFolder", title: TabGroupEdits.commandName("newFolder", name: "New Folder", cards: true),
+                          enabled: store.newGroupPlace(inSpace: id) != nil) {
+                open()
+                if let group = store.newGroup(inSpace: id) { ui.renamingID = group }
+            }
         case .newFolder:
             MenuItems.add(m, action: "newFolder") {
                 open()
-                // On cards the group it makes is New Group (TabGroupEdits.newName).
-                let name = TabGroupEdits.newName(cards: store.settings.folderCards)
-                ui.renamingID = store.createFolder(named: name, in: space.pinnedContainerID, index: 0).id
+                ui.renamingID = store.createFolder(named: "New Folder", in: space.pinnedContainerID, index: 0).id
             }
         case .liveFolders:
             SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, "Live Folders"), space: id, store: store, window: anchor.window)
         case .export:
-            let title = SpaceMenuTitle.named(space.title, prefix: "Export “", suffix: "” into Folder")
+            let into = TabGroupEdits.containerName(cards: store.settings.folderCards)
+            let title = SpaceMenuTitle.named(space.title, prefix: "Export “", suffix: "” into \(into)")
             let export = MenuItems.submenu(m, title)
             for s in store.orderedSpaces {
                 MenuItems.add(export, SpaceMenuTitle.plain(s.title), enabled: s.id != id) {

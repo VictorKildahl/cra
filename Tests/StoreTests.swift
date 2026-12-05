@@ -154,6 +154,7 @@ enum StoreTests {
         clearAndArchiveTabsBelowOrAboveTakeTheGroupsTheyEmpty()
         commandWOnAGroupsLastTabTakesTheGroup()
         pickedTabsBecomeAGroupOnCards()
+        newFolderMakesAnEmptyGroupInTodayOnCards()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -5164,6 +5165,40 @@ enum StoreTests {
         let folder = store.createFolder(with: [x, y])
         expect(store.children(of: pinned).first?.id == folder.id && store.item(folder.id)?.title == "New Folder"
                && store.item(folder.id)?.children == [x, y], "and Arc's New Folder puts a folder at the top of Pinned, as on main")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: New Folder in the + menu, the Tabs menu, a space's menu and the command bar is New Group, an empty
+    /// group named Group N at the top of Today, open; none in an incognito space. With cards off it makes nothing, and
+    /// New Folder puts a folder at the top of Pinned, as on main.
+    @MainActor
+    private static func newFolderMakesAnEmptyGroupInTodayOnCards() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "New groups", emoji: "🆕").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space New groups") }
+        let today = space.todayContainerID
+        let a = store.createTab(url: "https://a.example/new-group", in: sid, select: false).id
+        guard let first = store.newGroup(inSpace: sid), let made = store.item(first) else {
+            return expect(false, "on cards New Group makes a group")
+        }
+        expect(store.children(of: today).map(\.id) == [first, a], "at the top of Today")
+        expect(made.title == "Group 1" && made.children.isEmpty && !made.isLinkGroup && !made.isTabGroup && store.isExpanded(first),
+               "named Group 1, empty, a plain group, open")
+        expect(store.newGroup(inSpace: sid).flatMap { store.item($0)?.title } == "Group 2", "the next one is Group 2, above it")
+        expect(store.children(of: space.pinnedContainerID).isEmpty, "Pinned gets nothing")
+
+        if let isid = store.addIncognitoWindow(frame: nil).focusedSpaceID {
+            expect(store.newGroupPlace(inSpace: isid) == nil && store.newGroup(inSpace: isid) == nil, "none in an incognito space")
+        } else {
+            expect(false, "set up: an incognito window")
+        }
+
+        store.settings.folderCards = false
+        expect(store.newGroupPlace(inSpace: sid) == nil && store.newGroup(inSpace: sid) == nil, "with cards off it makes nothing")
+        let folder = store.createFolder(named: "New Folder", in: space.pinnedContainerID, index: 0)
+        expect(store.children(of: space.pinnedContainerID).first?.id == folder.id, "and New Folder puts a folder at the top of Pinned, as on main")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

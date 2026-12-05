@@ -322,6 +322,21 @@ struct TabGroupEditsTests {
         }
     }
 
+    /// New Folder in the + menu, the Tabs menu, a space's menu and the command bar: on cards it reads New Group and makes
+    /// an empty group at the top of Today, named as New Group with Tab names one; with cards off it is Arc's New Folder.
+    /// Every other command keeps its name, and every row that names the container says Group.
+    @Test func newFolderIsNewGroupInTodayOnCards() {
+        let today = UUID()
+        #expect(TabGroupEdits.newGroup(inToday: today, folderTitles: ["Work", "Group 1"]) == .init(parent: today, index: 0, name: "Group 2"))
+        #expect(TabGroupEdits.newGroup(inToday: today, folderTitles: []) == .init(parent: today, index: 0, name: "Group 1"))
+        #expect(TabGroupEdits.commandName("newFolder", name: "New Folder", cards: true) == "New Group")
+        #expect(TabGroupEdits.commandName("newFolder", name: "New Folder", cards: false) == "New Folder")
+        for (id, name) in [("newSpace", "New Space…"), ("newTab", "New Tab…"), ("newGroupWithTab", "New Group with Tab")] {
+            #expect(TabGroupEdits.commandName(id, name: name, cards: true) == name, "\(id) keeps its name")
+        }
+        #expect(TabGroupEdits.containerName(cards: true) == "Group" && TabGroupEdits.containerName(cards: false) == "Folder")
+    }
+
     /// The button on a Tidy Tabs group's header that makes a folder in Pinned from it says Create Group on cards, where
     /// that folder is drawn as a group, and Arc's Create Folder with cards off.
     @Test func theCreateFolderButtonSaysGroupOnCards() {

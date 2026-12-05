@@ -6396,9 +6396,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "editURL": main.openCommandBar(.editURL)
         case "newFolder":
             guard !main.isBlank else { break }
-            // On cards the group it makes is New Group (TabGroupEdits.newName).
-            let f = store.createFolder(named: TabGroupEdits.newName(cards: store.settings.folderCards),
-                                       in: store.focusedSpace.pinnedContainerID, index: 0)
+            // On Open folders on cards Dia's New Group: an empty Group N at the top of Today, its name ready to type.
+            if store.settings.folderCards {
+                if let group = store.newGroup(inSpace: store.focusedSpace.id) { main.sidebarUI.renamingID = group } else { NSSound.beep() }
+                break
+            }
+            let f = store.createFolder(named: "New Folder", in: store.focusedSpace.pinnedContainerID, index: 0)
             main.sidebarUI.renamingID = f.id
         case "newSpace": main.beginSpaceCreation()
         case "newProfile": if !main.isIncognito, let w = main.window { main.showNewProfileDialog(over: w) }

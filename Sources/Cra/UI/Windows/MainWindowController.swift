@@ -6177,7 +6177,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                               clearableToday: store.todayHasClearable(playing: sidebarUI.audibleTabIDs),
                               resettablePinned: !pinnedTabsAway.isEmpty,
                               window: isBlank ? .blank : isIncognito ? .incognito : .normal,
-                              littleWindowInFront: littleWindowInFront, makingSpace: sidebarUI.spaceCreation != nil)
+                              littleWindowInFront: littleWindowInFront, makingSpace: sidebarUI.spaceCreation != nil,
+                              cards: store.settings.folderCards)
     }
 
     /// Arc's Edit ▸ Copy URL as Quote, Save Page As and the page captures, on the open tab (PageCommands).
