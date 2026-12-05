@@ -1,11 +1,26 @@
 import CoreGraphics
 import Foundation
 
+/// What the window's side safe areas mean, for each thing that reads them. iOS reports three kinds of
+/// side band on an iPhone: the closed Duo's status column (upright, one side), the closed Duo's camera
+/// turned to the side (on its side, one side), and the Dynamic Island in landscape (on its side, both
+/// sides alike). Each rule keeps the one it is about and ignores the others:
+///
+/// - `applied`: the sheet and the dock keep clear of the closed Duo's status column.
+/// - `pageScroll`: a page gets no sideways room from the column, which it runs under; landscape keeps the notch's.
+/// - `MobileBottomBar.sideInsets`: the bar's buttons keep clear of the camera on its side, and of nothing else.
 public enum MobileSideInsets {
     /// Only portrait-shaped windows with side insets use them: the closed Duo's status column, leaving ordinary iPhones unchanged.
     public static func applied(size: CGSize, safeLeft: CGFloat, safeRight: CGFloat) -> (left: CGFloat, right: CGFloat) {
         guard size.height > size.width, safeLeft > 0 || safeRight > 0 else { return (0, 0) }
         return (safeLeft, safeRight)
+    }
+
+    /// A page's side scroll insets. Its view spans the window, so a side inset is room to slide the
+    /// page sideways: in a portrait-shaped window (the closed Duo's status column) there is none.
+    /// Landscape keeps the notch's sides.
+    public static func pageScroll(size: CGSize, safeLeft: CGFloat, safeRight: CGFloat) -> (left: CGFloat, right: CGFloat) {
+        size.width > size.height ? (safeLeft, safeRight) : (0, 0)
     }
 }
 

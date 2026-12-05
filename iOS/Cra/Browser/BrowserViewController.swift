@@ -274,10 +274,18 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let keyboardTop = page === shownPage && !isSearching && keyboardHeight > safe.bottom
             ? view.bounds.height - keyboardHeight : nil
         let bottom = MobileKeyboard.pageBottomInset(barCovers: covered, pageBottom: page.webView.frame.maxY, keyboardTop: keyboardTop)
-        let content = UIEdgeInsets(top: 0, left: safe.left, bottom: bottom, right: safe.right)
+        // No sideways room on the closed Duo, whose status column is a side safe area (`pageScroll`).
+        let sides = MobileSideInsets.pageScroll(size: view.bounds.size, safeLeft: safe.left, safeRight: safe.right)
+        let content = UIEdgeInsets(top: 0, left: sides.left, bottom: bottom, right: sides.right)
         if scroll.contentInset != content {
             scroll.contentInset = content
         }
+        // The scroll indicators keep to the same sides: UIKit's own adjustment would add the scroll
+        // view's safe area, and on the closed Duo run them down the status column's inner side.
+        let indicators = UIEdgeInsets(top: scroll.safeAreaInsets.top, left: sides.left,
+                                      bottom: scroll.safeAreaInsets.bottom, right: sides.right)
+        if scroll.automaticallyAdjustsScrollIndicatorInsets { scroll.automaticallyAdjustsScrollIndicatorInsets = false }
+        if scroll.verticalScrollIndicatorInsets != indicators { scroll.scrollIndicatorInsets = indicators }
     }
 
     /// Whether `page` has more to scroll than the tallest its screen lets it be, with the bar
