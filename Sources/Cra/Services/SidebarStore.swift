@@ -52,6 +52,7 @@ final class SidebarStore {
             if settings.fiveSecondPreviews != oldValue.fiveSecondPreviews { fiveSecondPreviewsChanged(settings.fiveSecondPreviews) }
             if settings.tidyTabTitles != oldValue.tidyTabTitles { tidyTabTitlesChanged(settings.tidyTabTitles) }
             if settings.tidyGroupNames != oldValue.tidyGroupNames { tidyGroupNamesChanged(settings.tidyGroupNames) }
+            if settings.notifyMe != oldValue.notifyMe { notifyMeChanged(settings.notifyMe) }
         }
     }
     @ObservationIgnored var fiveSecondPreviewsChanged: (Bool) -> Void = { _ in }
@@ -91,6 +92,8 @@ final class SidebarStore {
     /// A link group got a tab, or a tab in one its title: Max ▸ Tidy Group Names may name it (LinkGroupNames).
     @ObservationIgnored var linkGroupChanged: (UUID) -> Void = { _ in }
     @ObservationIgnored var tidyGroupNamesChanged: (Bool) -> Void = { _ in }
+    /// Max ▸ Notify Me turned on or off: checks start, or the one under way stops (PageWatchService).
+    @ObservationIgnored var notifyMeChanged: (Bool) -> Void = { _ in }
     /// A page Chrome keeps out of incognito was opened from an incognito window and went to this
     /// normal window instead (#412): AppDelegate brings that window to the front.
     @ObservationIgnored var pageLeftIncognito: (UUID) -> Void = { _ in }

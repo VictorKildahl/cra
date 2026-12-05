@@ -141,6 +141,17 @@ from its tabs by the Mac's Apple Intelligence model once two of them have titles
 name is Cra's, so the folder stays a link group (it still gathers links and goes at one tab); a group someone renamed is a
 plain folder and never asked about (`LinkGroupNames`, `TidyGroupNamesService`, scripts/test-tidy-group-names.sh,
 scenario tidy-group-names).
+Max ▸ Notify Me (Cra's own, not in Arc; Safari has one), off by default: "Notify Me When This Page Changes..." in the
+command bar and a tab's context menu asks what to look for and how often (every hour,
+day or week). Cra loads the page unseen in the tab's profile (so a page behind a sign-in works), compares its text with the
+last snapshot in plain code, and only a changed page goes to the Mac's Apple Intelligence model. A sentence about a price or
+another number crossing an amount or moving one way is decided by comparing the number the model copies from the change; for
+any other sentence the model picks the changed line that shows it and is asked about that line alone; with nothing in particular
+to look for it tells new content from noise. A match is a system notification (the page's own line or the amounts compared, or
+for any change the model's sentence; a click opens the page), the unread dot on the page's sidebar row
+and, with Cra in front, a toast; a change that isn't a match is kept in the watch's history, shown with the others in
+Settings ▸ Max ▸ Watched Pages. It runs only while Cra does, and never for pages in Incognito or on this Mac or the local
+network (`PageWatch`, `PageWatchPolicy`, `PageWatchJudging`, `PageWatchService`, scripts/test-page-watch.sh, scenario page-watch).
 
 Cra's own, not in Arc (GitHub #1015, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Switch tabs from behind other apps", off by
 default, lets the click on a sidebar row that brings Cra forward from behind another app open that row too, every time

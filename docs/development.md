@@ -60,7 +60,8 @@ through Chromium's commits) or stable is newer; a release needs every fix.
 - `vendor/engine` — the engine (fetched, not committed); `vendor/cef` for CEF builds
 
 Data lives in `~/Library/Application Support/Cra`: the sidebar and archive as JSON,
-`keybindings.json`, each tab's back and forward list in `PageHistory/`, cached favicons, the logs
+`keybindings.json`, `page-watches.json` (Max ▸ Notify Me's watched pages and their last snapshots, not synced), each tab's
+back and forward list in `PageHistory/`, cached favicons, the logs
 and a Chromium profile folder. Delete it to
 start over.
 
@@ -184,6 +185,18 @@ time, on one core.
   scripted model and a manual clock: a ⌘-click link group is named once two tabs have titles and stays a
   link group, a rename while the model thinks wins, a name Max gave stays, and an unusable answer waits
   for new tabs.
+- `scripts/test-page-watch.sh`: Max ▸ Notify Me's service and notifier with a scripted site, a model
+  scripted stage by stage, a fake notification center and a manual clock: nothing runs with the setting or
+  the model off, the first check only reads the sentence (never with the page) and an unchanged page asks
+  nothing, a price is compared in code and a question answered by one line of the change, a match notifies
+  once in the page's words, a load failure backs off, a model error at any stage keeps the old snapshot while
+  a refusal moves on, a check cancelled between stages records nothing, one page loads at a time, a watch
+  removed or edited mid-check is not brought back or judged on its old sentence, a redirect to a sign-in,
+  error or local page is a failure, and page-watches.json loads what was saved. `--real` also asks the Mac's
+  own model (needs Apple Intelligence) to judge 30 recorded page changes through the real stages and prints
+  each verdict, summary and stage, precision, recall and the time a change takes; a wrong verdict not listed
+  as a known miss fails it. It then scores `Tests/PageWatchHeldOutCases.swift`'s cases, written apart from
+  the 30 to show whether the stages were fitted to them, the same way, without failing.
 - `scripts/test-filter-group-card.sh`: opens and closes a filter group using its accessibility button and checks the visible rows and selected count. The harness accepts the standard coverage flags.
 - `scripts/test-mcp-agent-row.sh`: hosts `AnsweredAgentRow` in AppKit and checks **Forget**, **Copy Path**, **Show in Finder**, and legacy `team:` fallback without a path. Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
 - `scripts/test-dns-provider-menu.sh`: hosts the DNS over HTTPS popup in AppKit and checks
@@ -373,6 +386,13 @@ While a scenario runs, `cra://debug?instantLinksFail=none|plan|model` changes bo
 the error row's ✕. `cra://debug?instantLinks=<label>` logs the row and the last run: rows, status, current (the
 selected-row fill), plan (format/searches/counts), opened, fellback, and Today's and Pinned's items in order (a page's
 `result=` number, `+` between a split's panes, `"title"{…}` for a folder, `*` on the selected tab).
+`cra://debug?pageWatch=<step>&label=<label>` drives Max ▸ Notify Me for `Tests/Scenarios/page-watch.scenario` (`NotifyMeDebug.swift`
+lists the steps): `setting:on|off`, `open` (the popover for the front tab), `type:<text>`, `choose:hourly|daily|weekly`,
+`confirm` and `stop` (the popover's own controls), `checkNow`, `settled` (waits for the check under way) and `state`, which logs
+whether the command is offered, the popover, and each watch's outcome, summary, snapshot lines and unread dot, and what the last
+match's notification said. The scenario watches `${WATCHED}` (`http://watch.example:<port>`, mapped to the fixture server with
+`arg --host-resolver-rules=`), as the policy refuses 127.0.0.1, and changes `Tests/Fixtures/Pages/page-watch.html` between
+checks through its `pw` cookie.
 `cra://debug?key=` now sends the key to the ⌘T bar's panel while it is open, so a scenario can press Shift-Return.
 
 `cra://debug?dragEnd=<text>` ends a drag of the window's tab whose URL holds the text, let go

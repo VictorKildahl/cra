@@ -308,6 +308,30 @@ struct ModelFixtureTests {
         #expect(empty.choosing(.webKit, for: "https://www.viaplay.dk/").added == ["www.viaplay.dk"])
     }
 
+    /// page-watches.json (Notify Me): a watch's snapshot is saved normalised; a watch from before a key existed loads
+    /// with its default (the registration page: no title, sentence or history, a daily interval for one it can't
+    /// read); a watch without an address and a history event it can't read are left out, not the file. The reading of
+    /// a watch's sentence (`condition`, added with the staged judgement, 5 Dec 2026) is kept; one of a kind this Cra
+    /// doesn't know, or on a watch for any change, loads as none and is read again at the next check.
+    @Test func pageWatchesLoadAsRecorded() throws {
+        let (loaded, recorded) = try Self.load("page-watches.json", as: PageWatches.self)
+        #expect(loaded == recorded)
+        #expect(try Self.roundTrips(loaded))
+        #expect(try Self.encoder.encode(loaded) == Self.data("recorded", "page-watches.json").dropLast(
+            try Self.data("recorded", "page-watches.json").last == 0x0A ? 1 : 0))
+        #expect(loaded.watches.map(\.url) == ["https://shop.example.com/kettle", "https://events.example.org/registration",
+                                              "https://tickets.example.com/tour", "https://news.example.com/"])
+        let kettle = loaded.watches[0], registration = loaded.watches[1]
+        #expect(kettle.condition == PageWatchCondition(kind: .below, limit: 100, quantity: "price", question: "Is the price below $100?"))
+        #expect(loaded.watches[2].condition == nil && loaded.watches[2].lookFor == "tickets go on sale", "a kind this Cra doesn't know")
+        #expect(loaded.watches[3].condition == nil && loaded.watches[3].watchesAnyChange, "nothing to read without a sentence")
+        #expect(kettle.snapshot == ["Kettle", "Price: $95", "In stock"])
+        #expect(kettle.history.map(\.outcome) == [.changed, .matched, .unchanged])
+        #expect(kettle.profileID == UUID(uuidString: "B0000000-0000-0000-0000-000000000002") && kettle.interval == .hourly)
+        #expect(registration.interval == .daily && registration.failures == 3 && registration.watchesAnyChange)
+        #expect(registration.dueDate() == registration.lastCheckedAt?.addingTimeInterval(1200), "three failures: 20 minutes")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/107"), arguments: ["pinned-extensions.json", "pinned-extensions-profiles.json"])
     func pinnedExtensionsLoadAsRecorded(name: String) throws {
         let (loaded, recorded) = try Self.load(name, as: PinnedExtensions.self)

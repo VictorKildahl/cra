@@ -49,9 +49,21 @@ enum KeyBindingsTests {
         priorities(registry, file: file)
         openPasswordsKey(registry)
         siteDataKey(registry)
+        notifyMeCommand(registry)
 
         print("Key bindings: \(checks) checks, \(failures) failed")
         exit(failures == 0 ? 0 : 1)
+    }
+
+    /// Notify Me's command has no menu item and no shortcut of its own and the words people reach for.
+    /// Whether it shows is the app's (PageWatchCommand), not the registry's.
+    @MainActor
+    static func notifyMeCommand(_ registry: KeyBindingRegistry) {
+        let action = registry.action("notifyMe")
+        expect(action?.name == "Notify Me When This Page Changes…", "Notify Me has its command")
+        expect(action?.section == MenuSection.none && action?.shortcuts.isEmpty == true, "without a menu item or a shortcut")
+        expect(["notify", "watch", "monitor"].allSatisfy { action?.triggers.contains($0) == true }, "found by notify, watch and monitor")
+        expect(action?.symbol == "bell.badge" && action?.inCommandBar == true, "with a bell in the command bar")
     }
 
     // promise: #905
