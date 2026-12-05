@@ -3591,10 +3591,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // commandBarMove=<n> (#805): the open bar's selection moved n rows, as n presses of ↓ (↑ for a negative n) do.
-            // commandBarShown=<label>: "command bar shown <label>: listed=… first=… inView=… selected=… height=…", the rows in view.
+            // commandBarShown=<label>: "command bar shown <label>: listed=… first=… inView=… selected=… height=… sliding=…",
+            // the rows in view. Given with commandBarMove (#1236), it reads them on the step's own turn, laid out right then.
             if let n = dict["commandBarMove"].flatMap(Int.init) {
                 let bar = main.commandBar
                 for _ in 0..<abs(n) { bar.moveSelection(by: n < 0 ? -1 : 1) }
+                if let label = dict["commandBarShown"] { CraLog.note("command bar shown \(label): \(main.debugCommandBarShownNow)") }
                 return
             }
             // commandBarHold=1: the command bar's requests for search suggestions wait for commandBarAnswer; nothing goes

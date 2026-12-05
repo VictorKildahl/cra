@@ -2,7 +2,8 @@ import Foundation
 
 /// The ⌘T bar's list as Arc shows it (#805): five rows in view, more behind them. The arrows walk
 /// past the fifth row and the list scrolls a row at a time to keep the selected one in view; past
-/// the last row the selection wraps to the first, and the list back to the top.
+/// the last row the selection wraps to the first, and the list back to the top. The list moves on the
+/// step itself, without a slide, as Arc's does (#1236).
 public enum CommandBarRowWindow {
     /// Rows in view, as Arc's bar is sized for (the banner takes the last place while it shows).
     public static let visibleRows = 5
