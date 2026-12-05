@@ -1,0 +1,24 @@
+# 1Password's popup after it unlocks (Victor, 5 Dec 2026): locked, 1Password unlocks in its own app, then opens its popup
+# itself (chrome.action.openPopup()). Chrome shows a popup only once its page has loaded, and 1Password's loads the
+# vault it just unlocked first: it showed 4 s after the call, when Cra had stopped looking for it after 3 s. It stayed
+# where Chrome put it, unframed, and cra.log said nothing. Cra now watches for the popup's window while its page is
+# there (ExtensionPopupPlacement). The fixture's popup: no popup until 3 s after the click, then a page that loads 4 s.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+extension ${FIXTURES}/UnlockPopupExtension
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=front
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?activate=1
+wait 1
+cra://debug?extensionAction=${UNLOCK_POPUP_EXTENSION_ID}
+expect-log GET /page\.html\?n=unlock-clicked
+expect-log GET /page\.html\?n=unlock-opened
+expect-log extension popup shown
+cra://dismiss
+wait 1
+reject-log extension popup not shown
+reject-log unlock-error
+reject-log fault:

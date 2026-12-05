@@ -42,4 +42,15 @@ cra://action/toggleSidebar
 wait 1
 cra://debug?rowShadow=B0000000-0000-0000-0000-000000000102&label=docked-again
 expect-log row shadow docked-again: opacity=0\.20 radius=0\.8 drop=1\.0$
+# ⌘W and then ⇧⌘T: the open tab comes back open on a new row, and that row's shadow lies below it too. It sat above the
+# row: the new row was lifted before its layers joined the sidebar, while they still counted as not flipped
+# (tonibiocic on #831).
+cra://action/closeTab
+wait 1
+cra://debug?rowShadow=B0000000-0000-0000-0000-000000000102&label=closed
+expect-log row shadow closed: absent$
+cra://action/reopenClosedTab
+wait 2
+cra://debug?rowShadow=B0000000-0000-0000-0000-000000000102&label=reopened
+expect-log row shadow reopened: opacity=0\.20 radius=0\.8 drop=1\.0$
 reject-log fault:

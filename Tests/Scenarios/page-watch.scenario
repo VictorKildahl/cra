@@ -1,0 +1,110 @@
+# Max ▸ Notify Me (Cra's own, 4 Dec 2026): a page is checked on a schedule, its text compared in plain code, and only a
+# change goes to the model. The fake model (CRA_TIDY_FAKE_MODEL=1, `PageWatchModelCalls.fixture`) reads no sentence as a
+# number, matches when an added line holds the sentence and says that line, else the first added line. ${WATCHED} is the fixture server under a name the policy accepts (it refuses 127.0.0.1), and the
+# page's lines come from a cookie the scenario sets, so the page changes between checks. Check Now replaces the hourly
+# tick; `settled` waits for the check, so nothing sleeps. A match puts the unread dot on the page's row in the sidebar
+# (a toast needs Cra in front) and is what the notification said (page watch <label> delivered). The decisions are
+# CraCore's (PageWatchTests and its neighbours) and the checks' flow is scripts/test-page-watch.sh's.
+budget rss=1200 stalls50=40
+pace 0.5
+home
+env CRA_TIDY_FAKE_MODEL=1
+arg --host-resolver-rules=MAP watch.example 127.0.0.1, MAP nas.local 127.0.0.1
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+expect-log n=other HTTP
+cra://open?url=${WATCHED}/page-watch.html?n=watched
+expect-log n=watched HTTP
+wait 1
+
+# Off: no command, and no watch can be made.
+cra://debug?pageWatch=state&label=off
+expect-log page watch off: on=0 offered=0 checking=0 popover=none .* watches=0 delivered=0$
+
+# On: the command is there for a public page and not for one on this Mac.
+cra://debug?pageWatch=setting:on
+cra://debug?pageWatch=state&label=on
+expect-log page watch on: on=1 offered=1 checking=0 popover=none .* watches=0 delivered=0$
+cra://debug?selectTab=n=other
+wait 1
+cra://debug?pageWatch=state&label=local
+expect-log page watch local: on=1 offered=0 checking=0
+cra://debug?selectTab=n=watched
+wait 1
+
+# The popover adds a watch for the front tab, hourly, and the baseline check records its text without judging it.
+cra://debug?pageWatch=open&label=add
+expect-log page watch popover add: shown primary=Notify Me stop=0 frequency=Check Every Day field=$
+cra://debug?pageWatch=type:on sale
+cra://debug?pageWatch=choose:hourly
+cra://debug?pageWatch=confirm&label=added
+expect-log page watch popover added: none
+cra://debug?pageWatch=settled&label=baseline
+expect-log page watch baseline: on=1 offered=1 checking=0 popover=none .* watches=1 delivered=0$
+expect-log page watch baseline #1: url=\S+n=watched lookFor="on sale" interval=hourly last=none summary="" lines=3 failures=0 unread=0$
+
+# The same page again offers Done and Stop Watching, with what was typed.
+cra://debug?pageWatch=open&label=again
+expect-log page watch popover again: shown primary=Done stop=1 frequency=Check Every Hour field=on sale$
+cra://debug?pageWatch=type:on sale
+cra://debug?pageWatch=confirm&label=edited
+expect-log page watch popover edited: none
+
+# Unchanged: recorded as such, nothing delivered.
+cra://debug?selectTab=n=other
+cra://debug?pageWatch=checkNow
+cra://debug?pageWatch=settled&label=unchanged
+expect-log page watch unchanged #1: .* last=unchanged summary="" lines=3 failures=0 unread=0$
+
+# A change that is what was asked for: delivered with its summary, and the page's row is unread.
+cra://debug?selectTab=n=watched
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(document.cookie='pw=Mug costs 20|Mug on sale for 9;path=/','set')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"set"
+cra://debug?selectTab=n=other
+cra://debug?pageWatch=checkNow
+cra://debug?pageWatch=settled&label=match
+expect-log page watch match #1: .* last=matched summary="Mug on sale for 9" lines=4 failures=0 unread=1$
+expect-log page watch match delivered: title="Fixture shop" body="Mug on sale for 9"
+expect-log page watch match: .* delivered=1$
+
+# A change that isn't: recorded as changed, nothing delivered, the row not unread.
+cra://debug?selectTab=n=watched
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(document.cookie='pw=Mug costs 20|Mug on sale for 9|Shipping takes a week;path=/','set')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"set"
+cra://debug?selectTab=n=other
+cra://debug?pageWatch=checkNow
+cra://debug?pageWatch=settled&label=noise
+expect-log page watch noise #1: .* last=changed summary="Shipping takes a week" lines=5 failures=0 unread=0$
+expect-log page watch noise: .* delivered=1$
+
+# A watched page that redirects to the local network is stopped before that request goes out: the page loads unseen,
+# with the profile's cookies, long after anyone looked, and refusing what it read afterwards would not unsend it.
+cra://debug?pageWatch=watch:${WATCHED}/redirect?to=${LOCALNET}/page-watch.html?n=localnet
+cra://debug?pageWatch=settled&label=redirected
+expect-log GET /redirect\?to=
+expect-log Notify Me: a watched page wasn't read \(went to the local network\)
+expect-log page watch redirected #2: .* last=failed .* failures=1 unread=0$
+reject-log GET /page-watch.html\?n=localnet
+cra://debug?pageWatch=forget:${WATCHED}/redirect?to=${LOCALNET}/page-watch.html?n=localnet
+
+# The watch is in page-watches.json and survives a relaunch.
+wait 1
+expect-file page-watches.json "on sale"
+relaunch
+cra://debug?pageWatch=state&label=relaunched
+expect-log page watch relaunched: on=1 .* watches=1 delivered=0$
+expect-log page watch relaunched #1: url=\S+n=watched lookFor="on sale" interval=hourly last=changed .* lines=5
+
+# Stop Watching removes it.
+cra://debug?selectTab=n=watched
+wait 1
+cra://debug?pageWatch=open&label=stop
+expect-log page watch popover stop: shown primary=Done stop=1
+cra://debug?pageWatch=stop&label=stopped
+expect-log page watch popover stopped: none
+cra://debug?pageWatch=state&label=end
+expect-log page watch end: .* watches=0 delivered=0$
+reject-log fault:

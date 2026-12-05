@@ -10,5 +10,8 @@ public enum MobileUsageDescriptions {
         "NSCameraUsageDescription": "WebKit's Take Photo or Video in a file upload, and a page's camera",
         "NSMicrophoneUsageDescription": "search by voice, and a page's microphone",
         "NSSpeechRecognitionUsageDescription": "search by voice",
+        // Without it iOS never lets WebKit ask: a page's getCurrentPosition got no prompt and no
+        // answer, and maps, store finders and weather sites hung on their location step (#1241).
+        "NSLocationWhenInUseUsageDescription": "a page's navigator.geolocation",
     ]
 }

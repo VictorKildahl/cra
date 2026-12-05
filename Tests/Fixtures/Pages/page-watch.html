@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Fixture shop</title></head>
+<body>
+<main>
+<h1>Fixture shop</h1>
+<p>The shop keeps its stock notes on this page for the Notify Me scenario.</p>
+<div id="notes"></div>
+</main>
+<script>
+// The lines come from the "pw" cookie, so a scenario changes what the page says between loads (a cookie belongs to
+// the host, and the check's windowless page shares the profile's cookies) without a server that changes its answer.
+const cookie = document.cookie.match(/(?:^|; )pw=([^;]*)/);
+for (const text of (cookie ? cookie[1] : 'Mug costs 20').split('|')) {
+  const p = document.createElement('p');
+  p.textContent = text;
+  document.getElementById('notes').append(p);
+}
+</script>
+</body>
+</html>

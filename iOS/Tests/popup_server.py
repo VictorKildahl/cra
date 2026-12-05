@@ -5,7 +5,7 @@ to come back to from a refused address (PlainHTTPTests), two pages to swipe Back
 (PageGestureTests), links and a script redirect to other
 apps' addresses (ExternalLinkTests), a page naming two icons (TabSwitcherIconTests), a long page
 with a link to a short one and a two-tone page for the bottom bar's tests (CollapseBottomBarTests,
-PageUnderBarTests) and, given a certificate, the same pages over HTTPS with that certificate,
+PageUnderBarTests), a page that asks for the location (LocationTests) and, given a certificate, the same pages over HTTPS with that certificate,
 which the simulator can't verify (CertificateTests). No external requests."""
 import argparse
 import html
@@ -182,6 +182,22 @@ function createPasskey() {
             self.image(square_png(180, (20, 80, 230)))
         elif url.path == '/icon-shapes/triangle.png':
             self.image(triangle_png())
+        elif url.path == '/location':
+            # A page that asks for the location on a tap and goes to /located with the answer, a new page
+            # XCUITest reads afresh (LocationTests, #1241). 127.0.0.1 is a secure context, as geolocation needs.
+            self.page('''<title>Location Fixture</title><h1>Location Fixture</h1>
+<button id="ask" onclick="ask()">Use my location</button>
+<script>
+function ask() {
+  navigator.geolocation.getCurrentPosition(
+    p => location.href = '/located?answer=position',
+    e => location.href = '/located?answer=error' + e.code,
+    {timeout: 15000});
+}
+</script>''')
+        elif url.path == '/located':
+            answer = html.escape(parse_qs(url.query).get('answer', ['none'])[0])
+            self.page(f'<title>Located</title><h1>Location {answer}</h1>')
         elif url.path == '/plain':
             # A plain-http page (PlainHTTPTests), opened by a domain name: iOS's App Transport
             # Security lets IP addresses and plain `localhost` through, but not `cra.localhost`.

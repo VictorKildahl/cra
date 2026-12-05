@@ -43,3 +43,25 @@ public enum SiteLinks {
         return parts.string ?? url
     }
 }
+
+/// Help's links, in the order the menu shows them. A link with no URL is a command the app adds
+/// itself (Release Notes, so the ⌘T bar finds it too, #1025). crabrowser.app links carry the
+/// Help menu's tag; GitHub and Discord are left as they are.
+public enum HelpMenuLinks {
+    public struct Link: Equatable, Sendable {
+        public let title: String
+        public let url: String?
+    }
+
+    /// The Cra Discord server's permanent invite (lands in #general).
+    public static let discord = "https://discord.gg/nQMSBTgFRy"
+
+    public static let all: [Link] = [
+        Link(title: "Cra Help", url: SiteLinks.tagged("https://crabrowser.app/help", from: .helpMenu)),
+        Link(title: "Release Notes", url: nil),
+        Link(title: "Report an Issue…", url: "https://github.com/VictorKildahl/cra/issues"),
+        Link(title: "Join the Cra Discord…", url: discord),
+        Link(title: "Star Cra on GitHub", url: SiteLinks.tagged(UpdatedCardRow.starLink, from: .helpMenu)),
+        Link(title: "Support Cra…", url: SiteLinks.tagged("https://crabrowser.app/support", from: .helpMenu)),
+    ]
+}

@@ -70,15 +70,27 @@ final class PaneToolbarView: NSView {
 
     /// The developer bar as the panel Arc's ⌘L opens covers it (#663 follow-up): the card's top 40 pt and the bar's glyph
     /// centre and address start, on screen; nil unless this pane shows the developer bar.
-    var developerBarOnScreen: (bar: NSRect, glyphCenterX: CGFloat, textX: CGFloat, glyph: NSImage?, tint: NSColor?, cardRadius: CGFloat)? {
-        guard model.kind == .developer, !isHiddenOrHasHiddenAncestor, let window, let card = superview as? PaneCardView,
-              let parts = urlButton.developerParts else { return nil }
+    /// Also any toolbar's with "Show suggestions under the toolbar’s address" on (ToolbarAddressPanel): its glyph and address,
+    /// the bar as tall as it is drawn, and its font. nil for a bar that doesn't take the panel, or isn't on screen.
+    var addressBarOnScreen: (bar: NSRect, glyphCenterX: CGFloat, textX: CGFloat, glyph: NSImage?, tint: NSColor?, cardRadius: CGFloat,
+                             font: NSFont, developer: Bool)? {
+        let developer = model.kind == .developer
+        guard developer || model.kind == .normal && store.settings.suggestionsUnderToolbarAddress,
+              !isHiddenOrHasHiddenAncestor, let window, let card = superview as? PaneCardView,
+              let parts = urlButton.addressParts else { return nil }
         let cardFrame = window.convertToScreen(card.convert(card.bounds, to: nil))
-        let h = CGFloat(DeveloperBarPanel.inputHeight)
+        let h = developer ? CGFloat(DeveloperBarPanel.inputHeight) : bounds.height
         let bar = NSRect(x: cardFrame.minX, y: cardFrame.maxY - h, width: cardFrame.width, height: h)
         let icon = window.convertToScreen(parts.icon), text = window.convertToScreen(parts.text)
-        return (bar, icon.midX, text.minX + SidebarText.inset, parts.image, parts.tint, card.layer?.cornerRadius ?? 8)
+        let font = developer ? NSFont.monospacedSystemFont(ofSize: 12, weight: .regular) : parts.font
+        // The normal bar centres its host: the panel's address starts where the in-place field would, after the buttons.
+        let dx = developer ? 0 : wideAddressStart - urlButton.frame.minX
+        return (bar, icon.midX + dx, text.minX + SidebarText.inset + dx, parts.image, parts.tint, card.layer?.cornerRadius ?? 8,
+                font, developer)
     }
+    /// Where the address starts when it takes the room between the button groups (edited in place): the panel over a
+    /// normal bar types from there, not from the centred host (ToolbarAddressPanel).
+    private var wideAddressStart: CGFloat = 0
     private var syncQueued = false
     private var buttons: [String: ToolbarGlyphButton] = [:]
     /// Left group, then trailing items, as laid out.
@@ -666,6 +678,7 @@ final class PaneToolbarView: NSView {
         let rightStart = rx
         // The middle, between the groups with the HStack's 6 pt spacing around it.
         let a = leftEnd + (left.isEmpty ? 0 : 6), b = rightStart - (right.isEmpty ? 0 : 6)
+        wideAddressStart = a + 8
         switch m.kind {
         case .normal where urlButton.isEditing:
             // Edited in place: the field takes the room between the groups, as the developer bar's does.
@@ -705,7 +718,7 @@ final class PaneToolbarView: NSView {
     private func editURL() {
         let hasTab = (model.kind == .normal || model.kind == .developer) && !urlButton.isHidden
         if SidebarAddressEdit.toolbarClick(developer: model.kind == .developer, editInPlace: store.settings.editAddressInPlace,
-                                           hasTab: hasTab) == .editInPlace {
+                                           suggestionsUnder: store.settings.suggestionsUnderToolbarAddress, hasTab: hasTab) == .editInPlace {
             // A split pane's bar edits its own tab: the pane takes the focus first, as Copy does.
             if let id = paneTabID { actions.focusPane(id) }
             urlButton.beginEditing()
@@ -1025,10 +1038,12 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     private let copyTip: ArcTooltipAnchorView
     private var developer = false
 
-    /// The developer bar's glyph and address in window coordinates, for the panel ⌘L opens over them (#663 follow-up).
-    var developerParts: (icon: NSRect, text: NSRect, image: NSImage?, tint: NSColor?)? {
-        guard developer, window != nil, field == nil else { return nil }
-        return (icon.convert(icon.bounds, to: nil), label.convert(label.bounds, to: nil), icon.image, icon.contentTintColor)
+    /// The bar's glyph and address in window coordinates, for the panel ⌘L opens over them (#663 follow-up; any bar's with
+    /// ToolbarAddressPanel), and the address's font.
+    var addressParts: (icon: NSRect, text: NSRect, image: NSImage?, tint: NSColor?, font: NSFont)? {
+        guard window != nil, field == nil else { return nil }
+        return (icon.convert(icon.bounds, to: nil), label.convert(label.bounds, to: nil), icon.image, icon.contentTintColor,
+                label.font ?? .systemFont(ofSize: 13))
     }
     private var hover = NSColor.white.withAlphaComponent(0.08)
     private var copyHover = NSColor.white.withAlphaComponent(0.1)

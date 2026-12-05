@@ -111,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             TidyTitlesService.shared.cancelAll()
             TidyGroupNamesService.shared.cancelAll()
         }
+        TidyTabsService.shared.notifyMeUnavailable = { PageWatchService.shared.cancelAll() }
         // Max ▸ Tidy Group Names: a ⌘-click link group named from its tabs (LinkGroupNames).
         store.linkGroupChanged = { [unowned self] in TidyGroupNamesService.shared.groupChanged($0, store: self.store) }
         store.tidyGroupNamesChanged = { enabled in if !enabled { TidyGroupNamesService.shared.cancelAll() } }
@@ -200,6 +201,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         observeSystemWake()
         logSidebarProblems()
         LiveFolderManager.shared.start(store: store)
+        // Max ▸ Notify Me: watched pages checked in the background, whether or not Cra is in front.
+        startNotifyMe()
         store.attributeHistoryProfiles()
         // A restart into an update while the user was away leaves the front app alone.
         if HitchMonitor.background {
@@ -757,6 +760,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         for w in littleWindows { w.archivePage() }
         for w in mainWindows { w.saveFrameNow() }
         store.saveAll()
+        PageWatchService.shared.flush()
         // Each page's back and forward list, scroll positions included, as it is now (PageHistory,
         // #273). A page that doesn't answer in time keeps what was saved after its last load.
         let group = DispatchGroup()
@@ -787,13 +791,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                       warnBeforeQuitting: store.settings.warnBeforeQuitting)
     }
 
-    func applicationWillShutdown() { MCPServer.shared.stop(); MCPServer.shared.flushSaves(); store.saveAll() }
+    func applicationWillShutdown() { MCPServer.shared.stop(); MCPServer.shared.flushSaves(); store.saveAll(); PageWatchService.shared.flush() }
 
     /// Sparkle quits Cra to install an update and starts it again: no quit confirmation.
     func prepareForUpdateRelaunch() {
         isRelaunching = true
         for w in mainWindows { w.saveFrameNow() }
         store.saveAll()
+        PageWatchService.shared.flush()
     }
 
     /// Why an automatic update restart should wait (Arc: downloads in progress,
@@ -1921,6 +1926,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let v = dict["instantLinksSetting"] { store.settings.instantLinks = v == "on"; return }
             // fadeUnloadedPinnedTabs=on|off: Settings ▸ General ▸ "Fade pinned tabs that aren’t loaded" switched.
             if let v = dict["fadeUnloadedPinnedTabs"] { store.settings.fadeUnloadedPinnedTabs = v == "on"; return }
+            // resetPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Reset pinned tabs when Cra opens" switched.
+            if let v = dict["resetPinnedTabsOnLaunch"] { store.settings.resetPinnedTabsOnLaunch = v == "on"; return }
+            // suggestionsUnderToolbarAddress=on|off: Settings ▸ General ▸ "Show suggestions under the toolbar’s address" switched.
+            if let v = dict["suggestionsUnderToolbarAddress"] { store.settings.suggestionsUnderToolbarAddress = v == "on"; return }
             // showLoadedTabsInClosedFolders=on|off: Settings ▸ General ▸ "Show loaded tabs in closed folders" switched (Discussion #1031).
             if let v = dict["showLoadedTabsInClosedFolders"] { store.settings.showLoadedTabsInClosedFolders = v == "on"; return }
             // editAddressInPlace=on|off: Settings ▸ Tabs ▸ "Edit the address in place" switched (#344).
@@ -2068,10 +2077,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // groupColorPicker=<label>[&enter=<hex>][&type=<hex>][&recent=<n>][&back=1]: "group color picker <label>:
-            // Project color=#12A5A8 recent=#12A5A8,#A0B020 ring=#12A5A8 x=#12A5A8", the ring's picker open beside a group,
-            // after a hex entered in it, one typed without Return, or the n-th color under Recent clicked; back=1 presses
-            // Back and reads the menu it opens again, "back to <menu>"; "none" with no picker open (Open folders on cards,
-            // GroupColorPicker).
+            // Project color=#12A5A8 recent=#12A5A8,#A0B020 ring=#12A5A8 x=#12A5A8 focus=none", the ring's picker open
+            // beside a group, after a hex entered in it, one typed without Return, or the n-th color under Recent clicked;
+            // back=1 presses Back and reads the menu it opens again and where, "back to <menu> at the right-click"; "none"
+            // with no picker open (Open folders on cards, GroupColorPicker).
             if let label = dict["groupColorPicker"] {
                 let picker = SpaceListView.debugGroupColorPicker(ui: main.sidebarUI, enter: dict["enter"], type: dict["type"],
                                                                  recent: dict["recent"].flatMap(Int.init), back: dict["back"] == "1")
@@ -2503,6 +2512,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // readout, "member card <label>: yaw=… pitch=… … pictures=<n>". memberCardPoint=<x>,<y>: "member card point:
             // <x> <y>", that card point in top-left screen points, where scenario.sh's `click member-card` puts the pointer.
             if let v = dict["memberCardHover"] { MemberCardHover.move(v); return }
+            // memberCardReduceMotion=1|0|off: Reduce Motion on, off, or the system's, for that card only.
+            if let v = dict["memberCardReduceMotion"] { MemberCardHover.shared.reduceMotion = v == "off" ? nil : v == "1"; return }
             if let label = dict["memberCard"] { CraLog.note(MemberCardHover.readout(label)); return }
             if let v = dict["memberCardPoint"] {
                 CraLog.note(MemberCardHover.screenPoint(v, in: debugSettingsPane == SettingsTab.sync.rawValue ? settingsWindow : nil))
@@ -2527,7 +2538,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
-            if let js = dict["pageJS"] { main.currentBrowser?.executeJavaScript(js); return }
+            // The page's own script, no click, in either engine (WebKit's evaluateJavaScript would count as one, #1228).
+            if let js = dict["pageJS"] {
+                if let page = main.currentBrowser as? WebKitBrowser { page.executeJavaScriptWithoutClick(js) } else { main.currentBrowser?.executeJavaScript(js) }
+                return
+            }
             // reader=<label>: the selected tab's Reader (#1202), "reader <label>: offered=… open=…".
             if let label = dict["reader"] { CraLog.note("reader \(label): \(main.readerReadout())"); return }
             // readerEval=<label>&js=<expression>: the expression's value in the selected tab's Reader page.
@@ -3011,6 +3026,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 let hit = frame.hitTest(frame.convert(inWindow, from: nil))
                 CraLog.note("sidebar empty hit: \(hit.map { String(describing: type(of: $0)) } ?? "nil")")
                 CraLog.note("sidebar empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
+                return
+            }
+            // paneMiddle=<n> (#1226): where scenario.sh's `click pane <n>` presses, the middle of the n-th pane's page (from 1, left
+            // to right): "pane middle point: <x> <y>", top-left screen points.
+            if let n = dict["paneMiddle"].flatMap(Int.init) {
+                let cards = main.shell.paneCards
+                guard cards.indices.contains(n - 1), let w = main.window, let top = NSScreen.screens.first?.frame.maxY else {
+                    CraLog.note("pane middle point: none"); return
+                }
+                let area = cards[n - 1].webArea.convert(cards[n - 1].webArea.bounds, to: nil)
+                let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
+                CraLog.note("pane middle point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
                 return
             }
             if dict["pageTop"] == "point" {
@@ -3564,10 +3591,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // commandBarMove=<n> (#805): the open bar's selection moved n rows, as n presses of ↓ (↑ for a negative n) do.
-            // commandBarShown=<label>: "command bar shown <label>: listed=… first=… inView=… selected=… height=…", the rows in view.
+            // commandBarShown=<label>: "command bar shown <label>: listed=… first=… inView=… selected=… height=… sliding=…",
+            // the rows in view. Given with commandBarMove (#1236), it reads them on the step's own turn, laid out right then.
             if let n = dict["commandBarMove"].flatMap(Int.init) {
                 let bar = main.commandBar
                 for _ in 0..<abs(n) { bar.moveSelection(by: n < 0 ? -1 : 1) }
+                if let label = dict["commandBarShown"] { CraLog.note("command bar shown \(label): \(main.debugCommandBarShownNow)") }
                 return
             }
             // commandBarHold=1: the command bar's requests for search suggestions wait for commandBarAnswer; nothing goes
@@ -4759,6 +4788,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // Arc's translate UI (#310): what shows, and a press on its parts.
             if let step = dict["translate"] { main.debugTranslate(step); return }
+            // Notify Me's popover, checks and what they found (Tests/Scenarios/page-watch.scenario; NotifyMeDebug.swift).
+            if let step = dict["pageWatch"] { main.debugPageWatch(step, label: dict["label"] ?? "now"); return }
             // The n-th space icon's tip, without a pointer.
             if let n = dict["spaceTip"].flatMap({ Int($0) }), let content = main.window?.contentView {
                 ArcTooltipController.shared.debugShowSpaceTip(n, in: content)
@@ -5633,6 +5664,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let little = keyLittleWindow { return little.hasPage }
             return store.selectedTabID != nil
         case "revealTab": return store.selectedTabID != nil
+        case "unloadTab": return keyLittleWindow == nil && store.selectedTabID != nil
         // Reader reads the window's selected tab; a Little Window in front has none of its own (#1202).
         case "readerMode": return keyLittleWindow == nil && store.selectedTabID != nil
         case "closeTab":
@@ -6234,6 +6266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             pasteAndGo(clipboard: Self.pasteboard.string(forType: .string), in: main)
         case "savePageAs": main.savePageAs()
         case "installApp": main.installPageAsApp()
+        case PageWatchCommand.id: main.showNotifyMe()
         case "captureFullPage": main.captureFullPage()
         case "capturePortrait": main.capturePortrait()
         case "collapsePinned": if !main.isStandalone { store.togglePinnedCollapsed(main.focusedSpaceID) }
@@ -6342,6 +6375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Arc's Duplicate Current Tab (command bar) leaves the copy in the background too (#600).
         case "duplicateTab": if let c = current { store.duplicateTab(c, window: main.windowID) }
         case "resetTab": if let c = current { main.resetPinnedTab(c) }
+        case "unloadTab": if let c = current { main.unloadTab(c) }
         case "muteTab":
             if let c = current, let t = store.item(c)?.tab {
                 store.setMuted(c, !t.muted)
@@ -6685,14 +6719,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         help.addItem(withTitle: EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion(), cef: CraCEFRuntime.cefVersion()), action: nil, keyEquivalent: "")
         help.addItem(.separator())
         help.addItem(item("essentialShortcuts"))
-        for (title, url) in [("Cra Help", "https://crabrowser.app/help"), ("Release Notes", nil),
-                             ("Report an Issue…", "https://github.com/VictorKildahl/cra/issues"),
-                             ("Star Cra on GitHub", UpdatedCardRow.starLink), ("Support Cra…", "https://crabrowser.app/support")] {
+        for entry in HelpMenuLinks.all {
             // Release Notes is a command, so the ⌘T bar finds it too (#1025).
-            guard let url else { help.addItem(item("releaseNotes")); continue }
-            let link = NSMenuItem(title: title, action: #selector(openHelpLink(_:)), keyEquivalent: "")
+            guard let url = entry.url else { help.addItem(item("releaseNotes")); continue }
+            let link = NSMenuItem(title: entry.title, action: #selector(openHelpLink(_:)), keyEquivalent: "")
             link.target = self
-            link.representedObject = SiteLinks.tagged(url, from: .helpMenu)
+            link.representedObject = url
             help.addItem(link)
         }
         help.addItem(.separator())
