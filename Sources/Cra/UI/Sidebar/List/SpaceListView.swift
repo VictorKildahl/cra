@@ -140,6 +140,23 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var restTodayFrame = CGRect.zero
     /// The rows the drag lifted out of the list. Their views stay, hidden, and show at once where the gap was.
     private var liftedKeys = Set<RowKey>()
+    /// While a row's drag that began here is up, on cards: Dia's floating row, which takes the level where the gap
+    /// is (moveFloating). nil off cards and for an open folder, which floats as its whole card.
+    private var floating: FloatingRow?
+    /// The drag that began on a row here, while it is up.
+    private var dragSession: NSDraggingSession?
+
+    /// Dia's floating row: a tab's, a split's, or a closed folder's or group's box, drawn once for each fill width the
+    /// gap can give it when the drag began, with the hover's ✕ (SidebarDragGap.fillWidths).
+    private struct FloatingRow {
+        var header: Bool
+        var color: GroupColor
+        var fillLeading: CGFloat
+        var rowHeight: CGFloat
+        var shots: [(width: CGFloat, rep: NSBitmapImageRep)]
+        /// Where it floats now, in the list: the x and width of its level.
+        var level: CGRect
+    }
     private let jumpPill = SidebarJumpPill()
     private var syncQueued = false
     private var synced = false
@@ -689,6 +706,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         restRows = nil
         liftedKeys = []
         if let gap = b.gap { openGap(gap) }
+        moveFloating()
         // Let go, a lifted row shows at once where its gap was, as Dia's dropped row does.
         let landed = wasLifted.subtracting(liftedKeys)
 
@@ -1466,8 +1484,10 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// Scenarios (cra://debug?dragGap=): Dia's gap in the shown list as drawn, "gap <pitch> d<depth> after <row> before
-    /// <row> moved=<row><dy>,… [box=<folder> <height>] line=none", where pitch is the gap with the space above it and
-    /// moved lists the rows drawn away from their place at rest; "none line=shown|none" with no gap.
+    /// <row> moved=<row><dy>,… [box=<folder> <height>] float=l<left> r<right> h<height> line=none", where pitch is the
+    /// gap with the space above it and moved lists the rows drawn away from their place at rest; float is where Dia's
+    /// floating row floats at the gap's level, its edges from the list's left and right and its height. "none
+    /// line=shown|none" with no gap.
     static func debugDragGap(ui: SidebarUIState) -> String? {
         guard let l = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
         else { return nil }
@@ -1485,8 +1505,11 @@ final class SpaceListView: NSView, NSDraggingSource {
         let box = l.rows.first { $0.decor.growBox > 0 }.flatMap { r in
             l.views[r.key]?.debugBoxHeight.map { " box=\(title(r)) \(Int($0))" }
         } ?? ""
+        let float = l.floatingLevel(pointerY: 0).map { f in
+            " float=l" + String(format: "%g r%g h%g", Double(f.frame.minX), Double(l.rowsWidth - f.frame.maxX), Double(f.frame.height))
+        } ?? ""
         return "gap \(Int(gap.frame.height + CraMetrics.rowSpacing)) d\(gap.depth) after \(above) before \(below) "
-            + "moved=\(moved.isEmpty ? "none" : moved.joined(separator: ","))\(box) line=\(line)"
+            + "moved=\(moved.isEmpty ? "none" : moved.joined(separator: ","))\(box)\(float) line=\(line)"
     }
 
     private static func debugPlace(_ t: SidebarListDrop.Target) -> String {
@@ -1817,6 +1840,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     func beginDrag(_ id: UUID, from row: SidebarRowView, event: NSEvent) {
         // On cards, Dia's floating row, taken while the row still shows its hover's ✕.
+        self.floating = nil
         let floating = store.settings.folderCards ? floatingImage(of: row, press: row.convert(event.locationInWindow, from: nil)) : nil
         hoverAt(nil)
         ui.draggingID = id
@@ -1831,7 +1855,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         } else {
             item.setDraggingFrame(row.bounds, unscaled: dragImage(of: row))
         }
-        row.beginDraggingSession(with: [item], event: event, source: self)
+        dragSession = row.beginDraggingSession(with: [item], event: event, source: self)
         edgePager.start()
     }
 
@@ -1871,26 +1895,41 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
     }
 
-    /// Dia's floating row on cards (SidebarDragGap), in the row's coordinates: a tab's or split's fill in the open tab's
-    /// look, a folder's or group's box (its whole card with its rows when it is open), 83 % opaque and with no shadow,
-    /// the row's middle `lift` above the pointer.
+    /// Dia's floating row on cards (SidebarDragGap), in the row's coordinates: a tab's or split's fill in the open
+    /// tab's look, a folder's or group's box in its color (its whole card with its rows when it is open), 83 % opaque
+    /// and with no shadow, the row's middle `lift` above the pointer. A row is Dia's 38 pt high and is drawn at each
+    /// width the gap can give it, so it takes the level where it will land as the gap moves (moveFloating); an open
+    /// folder's card keeps its own size.
     private func floatingImage(of row: SidebarRowView, press: NSPoint) -> (image: NSImage, frame: NSRect) {
         let index = rows.firstIndex { $0.key == row.key }
+        let depth = index.map { rows[$0].depth } ?? 0
         let header = index.map { rows[$0].kind == .folder || rows[$0].kind == .groupHeader } ?? false
-        var box = SidebarDragGap.floatingFrame(gap: row.bounds, depth: index.map { rows[$0].depth } ?? 0, indent: CraMetrics.indent,
+        let color = index.map { rows[$0].color } ?? .neutral
+        if cardLayers[row.key] == nil || !header {
+            let box = SidebarDragGap.floatingFrame(gap: row.bounds, depth: depth, indent: CraMetrics.indent,
+                                                   height: SidebarDragGap.floatingHeight(row: row.bounds.height), pointerY: press.y)
+            let maxDepth = rows.lazy.filter { $0.itemID != nil }.map(\.depth).max() ?? 0
+            var widths = SidebarDragGap.fillWidths(width: max(0, rowsWidth - 2 * CraMetrics.rowInset), maxDepth: maxDepth,
+                                                   indent: CraMetrics.indent)
+            if !widths.contains(where: { abs($0 - box.width) < 0.5 }) { widths.append(box.width) }
+            let float = FloatingRow(header: header, color: color, fillLeading: row.fillLeading, rowHeight: row.bounds.height,
+                                    shots: widths.compactMap { w in row.floatingShot(fillWidth: w).map { (w, $0) } },
+                                    level: CGRect(x: row.frame.minX + box.minX, y: 0, width: box.width, height: box.height))
+            if let image = floatingRowImage(float, width: box.width, depth: depth) {
+                floating = float
+                return (image, box)
+            }
+        }
+        var box = SidebarDragGap.floatingFrame(gap: row.bounds, depth: depth, indent: CraMetrics.indent,
                                                height: row.fillRect.height, pointerY: press.y)
         let lift = box.minY - row.fillRect.minY
         box.origin.y = row.fillRect.minY
         var parts: [SidebarRowView] = [row]
-        var corner = CraMetrics.rowCorner
-        if header, let i = index {
-            corner = SidebarFolderCards.cornerRadius(level: rows[i].depth)
-            if let card = cardLayers[row.key] {
-                box = row.convert(card.frame, from: document)
-                corner = card.cornerRadius
-                let depth = rows[i].depth
-                parts += rows[(i + 1)...].prefix { r in r.itemID == nil ? r.kind == .liveStatus : r.depth > depth }.compactMap { views[$0.key] }
-            }
+        var corner = header ? SidebarFolderCards.cornerRadius(level: depth) : CraMetrics.rowCorner
+        if header, let i = index, let card = cardLayers[row.key] {
+            box = row.convert(card.frame, from: document)
+            corner = card.cornerRadius
+            parts += rows[(i + 1)...].prefix { r in r.itemID == nil ? r.kind == .liveStatus : r.depth > depth }.compactMap { views[$0.key] }
         }
         // Each row as it looks at rest, where it sits in the box, y up as the image draws.
         let shots = parts.map { v -> (NSBitmapImageRep?, NSRect) in
@@ -1904,22 +1943,71 @@ final class SpaceListView: NSView, NSDraggingSource {
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.setAlpha(SidebarDragGap.opacity)
             ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-            let shape = NSBezierPath(roundedRect: r, xRadius: corner, yRadius: corner)
-            if header {
-                // The card's own fill and hairline (paintCard).
-                (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)).setFill()
-                shape.fill()
-                (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.1).setStroke()
-                NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: corner - 0.5, yRadius: corner - 0.5).stroke()
-            } else {
-                selected.setFill()
-                shape.fill()
-            }
+            Self.paintFloatingBox(r, corner: corner, header: header, color: color, dark: dark, selected: selected)
             for (rep, frame) in shots { rep?.draw(in: frame) }
             ctx.endTransparencyLayer()
             return true
         }
         return (image, box.offsetBy(dx: 0, dy: lift))
+    }
+
+    /// Dia's floating row `width` wide, from the row drawn at that width when the drag began, Dia's 38 pt high with the
+    /// row in its middle; a folder's or group's box has the corners of a box `depth` cards deep. nil when the row was
+    /// not drawn at that width.
+    private func floatingRowImage(_ f: FloatingRow, width: CGFloat, depth: Int) -> NSImage? {
+        guard let shot = f.shots.first(where: { abs($0.width - width) < 0.5 }) else { return nil }
+        let height = SidebarDragGap.floatingHeight(row: f.rowHeight)
+        let corner = f.header ? SidebarFolderCards.cornerRadius(level: depth) : CraMetrics.rowCorner
+        let content = NSRect(x: -f.fillLeading, y: (height - f.rowHeight) / 2, width: f.fillLeading + shot.width, height: f.rowHeight)
+        let dark = colors.isDark, selected = colors.selectedFill, header = f.header, color = f.color
+        return NSImage(size: NSSize(width: shot.width, height: height), flipped: false) { r in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.setAlpha(SidebarDragGap.opacity)
+            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+            Self.paintFloatingBox(r, corner: corner, header: header, color: color, dark: dark, selected: selected)
+            shot.rep.draw(in: content)
+            ctx.endTransparencyLayer()
+            return true
+        }
+    }
+
+    /// The floating row's box: a tab's fill in the open tab's look, or a folder's or group's card in its color with its
+    /// hairline, as paintCard paints one.
+    private static func paintFloatingBox(_ r: NSRect, corner: CGFloat, header: Bool, color: GroupColor, dark: Bool, selected: NSColor) {
+        let shape = NSBezierPath(roundedRect: r, xRadius: corner, yRadius: corner)
+        guard header else {
+            selected.setFill()
+            shape.fill()
+            return
+        }
+        color.boxFill(dark: dark).setFill()
+        shape.fill()
+        (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.1).setStroke()
+        NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: corner - 0.5, yRadius: corner - 0.5).stroke()
+    }
+
+    /// Where Dia's floating row is in the list for the gap as drawn: the width and indent of the gap's level, its
+    /// middle `lift` above `pointerY`, and that level's depth. nil with no gap.
+    private func floatingLevel(pointerY: CGFloat) -> (frame: CGRect, depth: Int)? {
+        guard let gap = rows.first(where: { $0.key == .gap }) else { return nil }
+        let frame = SidebarDragGap.floatingFrame(gap: gap.frame, depth: gap.depth, indent: CraMetrics.indent,
+                                                 height: SidebarDragGap.floatingHeight(row: CraMetrics.rowHeight), pointerY: pointerY)
+        return (frame, gap.depth)
+    }
+
+    /// The gap opened at another level: the drag's floating row takes that level's width and indent at the pointer, as
+    /// Dia's does, drawn from the row drawn at that width when the drag began.
+    private func moveFloating() {
+        guard var f = floating, let session = dragSession, let window else { return }
+        let pointer = document.convert(window.convertPoint(fromScreen: session.draggingLocation), from: nil)
+        guard let level = floatingLevel(pointerY: pointer.y),
+              abs(level.frame.minX - f.level.minX) >= 0.5 || abs(level.frame.width - f.level.width) >= 0.5,
+              let image = floatingRowImage(f, width: level.frame.width, depth: level.depth) else { return }
+        session.enumerateDraggingItems(options: [], for: document, classes: [NSPasteboardItem.self], searchOptions: [:]) { item, _, _ in
+            item.setDraggingFrame(level.frame, contents: image)
+        }
+        f.level = level.frame
+        floating = f
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
@@ -1946,6 +2034,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     func dragEnded(_ dragged: UUID?, at screenPoint: NSPoint, operation: NSDragOperation) {
         autoscroller.stop()
         edgePager.stop()
+        floating = nil
+        dragSession = nil
         // Let go outside every Cra window where nothing took it: Arc opens the tab in a Blank Window there.
         if let id = dragged, TabTearOff.tearsOff(isTab: store.item(id)?.isTab == true, incognito: store.isIncognito(item: id),
                                                        dropAccepted: !operation.isEmpty, overAppWindow: Self.isOverAppWindow(screenPoint)) {

@@ -856,6 +856,32 @@ class SidebarRowView: NSView {
         if fillLayer.shadowOpacity > 0 { placeShadow() }
     }
 
+    /// Dia's floating row (SidebarDragGap): the row as it looks now, without its fill, which the floating row paints
+    /// in the open tab's look, laid out with a fill `fillWidth` wide, so its title and buttons sit as in a row of the
+    /// level where the drag will land. The row's frame is put back before the drawing shows.
+    func floatingShot(fillWidth: CGFloat) -> NSBitmapImageRep? {
+        let size = frame.size
+        let wide = NSSize(width: fillLeading + fillWidth, height: size.height)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fillLayer.isHidden = true
+        if wide != size {
+            setFrameSize(wide)
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        let rep = bitmapImageRepForCachingDisplay(in: bounds)
+        if let rep { cacheDisplay(in: bounds, to: rep) }
+        if wide != size {
+            setFrameSize(size)
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        fillLayer.isHidden = false
+        CATransaction.commit()
+        return rep
+    }
+
     func applyDecor(_ d: DropDecor, animated: Bool) {
         guard d != decor else { return }
         let old = decor
