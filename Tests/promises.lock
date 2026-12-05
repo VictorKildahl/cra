@@ -2750,6 +2750,7 @@ crash-readdir-name-overread Packages/CraCore/Tests/CraCoreTests/DirectoryEntryTe
 crash-readdir-name-overread Packages/CraCore/Tests/CraCoreTests/DirectoryEntryTests.swift::aShortEntryAtTheEndOfTheBufferIsReadOnlyAsFarAsItsName  86b75bf5608b
 crash-sign-in-dialog-tab-closed Tests/Scenarios/page-dialog-sign-in-tab-closed.scenario  d3ee757e488c
 crash-sw-postmessage-bfcache Tests/Scenarios/sw-postmessage-bfcache.scenario  fa628b4399d5
+crash-system-profile-downloads Tests/Scenarios/system-profile-downloads.scenario  a8ec794b1a21
 crash-tab-close-animation Tests/Scenarios/tabs-close-together.scenario  82e6d5bc01b4
 crash-tab-group-closed-window Tests/Scenarios/engine-tab-group-closed-window.scenario  14b438f2b3b0
 crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aCardLeavesTheRowByItsIDWhateverLandedBeforeIt  a0adfcb94778

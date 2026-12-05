@@ -126,6 +126,12 @@ class Downloads : public ProfileManagerObserver,
   }
 
   void WatchManager(Profile* profile) {
+    // The System profile (Chrome's profile picker loads it) has no download service, and its manager can't be made:
+    // BrowserContext::GetDownloadManager asks the missing service for its delegate and crashed Cra (0.1.64,
+    // crash-system-profile-downloads). Nothing downloads there, as in Chrome, whose download code never asks it.
+    if (profile->IsSystemProfile()) {
+      return;
+    }
     content::DownloadManager* manager = profile->GetDownloadManager();
     if (!manager || managers_.count(manager)) {
       return;

@@ -5120,6 +5120,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // systemProfile=load: Chrome's System profile loads, as its profile picker loads it (crash-system-profile-downloads).
+            if dict["systemProfile"] == "load" {
+                CraCEFRuntime.loadSystemProfile { CraLog.note("Cra system profile loaded: \($0)") }
+                return
+            }
             // linkHandlers=<label>: the sites each profile let open a kind of link, as Settings ▸ Links ▸ Websites… lists
             // them (#1103): "link handlers <label>: <profile> <host> <scheme> <detail> | …", or "none".
             // removeLinkHandler=<scheme>: Default's first site for that scheme removed, as that sheet's minus button.
