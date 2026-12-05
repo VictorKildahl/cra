@@ -153,6 +153,14 @@ Arc. Cra keeps what it needs until it quits; the Library brings a tab back alone
 Cancel during the ✕ drops the group's record (`ReopenClosedGroup`, StoreTests `reopenAndUndoBringBackAClosedGroup`,
 scenario link-group-reopen).
 
+Cra's own, not in Arc (after Dia, pending Victor): Settings ▸ Links ▸ "⌥⇧-click opens tab in group", off by default. A
+link ⌥⇧-clicked in a tab of a group opens as a tab at the end of that group, behind the page, as a ⌘-clicked one opens,
+and no Peek opens. Every kind of group counts, pinned ones too and at any depth; a split's pane opens it at the end of
+the split's group. From a tab in no group, a favorite or a live folder's tab, a ⌥⇧-click stays a Shift-click (a Peek, as
+in Arc), and ⇧ alone is always one. Chromium reports a ⌥⇧-click as a Shift-click with no keys, so the keys are the
+click's own (`GroupLinkClick`, scenario tab-group-option-shift-click). The rule works with "Open folders on cards" on or
+off.
+
 Cra's own, not in Arc (GitHub #1015, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Switch tabs from behind other apps", off by
 default, lets the click on a sidebar row that brings Cra forward from behind another app open that row too, every time
 (the row takes the first mouse, `PageFirstClick.sidebarRowTakesClick`). Off, Cra does what Arc 1.174.3 does: that click

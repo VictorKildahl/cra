@@ -192,6 +192,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return false }
             return self.app.store.settings.peekOnShiftClick
         }
+        // ⌥⇧ says "in a new tab" where "⌥⇧-click opens tab in group" takes the click (BrowserManager, GroupLinkClick).
+        statusBubble.optionShiftOpensTab = { [weak self] in
+            guard let self, self.app.store.settings.optionShiftClickOpensTabInGroup, let id = self.browsers.visibleTabID else { return false }
+            return GroupLinkClick.groupEnd(of: id, item: { self.app.store.item($0) }) != nil
+        }
         shell.sidebarWidth = CGFloat(store.prefs.sidebarWidth)
         shell.sidebarVisible = sidebarVisible
         shell.showToolbar = store.settings.showsBar(above: selectedTabID.flatMap { store.item($0)?.tab?.url })
