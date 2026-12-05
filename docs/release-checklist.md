@@ -611,11 +611,11 @@ built release app with a test profile. Note anything that fails in the release's
   held upright, a swipe up and a little to the side scrolls a Wikipedia page without sliding it sideways, and the
   scroll indicator runs down the screen's edge. XCUIDevice can't turn the closed Duo's simulator, and the Duo layout
   readout `DuoLayoutTests` needs isn't on main (Discussion #1233).
-- **#1242, the widget's mic button:** on a TestFlight build on a real iPhone with Cra's small widget on the home screen,
-  tap its mic: Cra opens listening. Then open `cra://voice` from a note or Safari: Cra opens on the search sheet, not
-  listening. In the iOS 26 simulator the widget's mic (an `OpenURLIntent` button) does nothing at all, before #1242's
-  change as after it, so what iOS names as its source there couldn't be seen; if the real widget opens the search sheet,
-  it arrives with no source and needs an intent of its own.
+- **#1242, the widget's mic button:** on a TestFlight build on a real iPhone with Cra's small and medium widgets on the
+  home screen, tap the mic, with Cra running in the background and again after quitting it: Cra opens listening. The
+  mic runs the app's Voice Search intent (`openAppWhenRun`, performed in the app), not a `cra://voice` link, which iOS
+  hands over with no source app; `scripts/lint.py` (`widget-voice-intent`) keeps it so. Widget buttons do nothing in
+  the iOS 26 simulator. Then open `cra://voice` from a note or Safari: Cra opens on the search sheet, not listening.
 - **#1241, a page's location:** on a TestFlight build on a real iPhone, open a store finder or weather site that asks
   for the location: iOS asks for Cra, then the page gets the position. `LocationTests` checks it on the simulator's
   simulated location.

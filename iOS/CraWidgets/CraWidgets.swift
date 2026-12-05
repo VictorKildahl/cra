@@ -5,7 +5,7 @@ import WidgetKit
 /// Cra's widgets, after Arc Search's: a small one that opens the app ready to search, a medium
 /// one with a search field and Voice and Spaces buttons, and one for the Lock Screen. They show
 /// nothing that changes, so one timeline entry is all there is; each part is a link into the app
-/// (`cra://search`, `cra://voice`, `cra://spaces`).
+/// (`cra://search`, `cra://spaces`), and the mic runs the app's Voice Search intent.
 @main
 struct CraWidgetBundle: WidgetBundle {
     var body: some Widget {
@@ -40,8 +40,20 @@ struct StillProvider: TimelineProvider {
 
 enum WidgetLink {
     static let search = URL(string: "cra://search")!
-    static let voice = URL(string: "cra://voice")!
     static let spaces = URL(string: "cra://spaces")!
+}
+
+/// The app's own Voice Search (iOS/Cra/Intents/AppShortcuts.swift), declared again here under the
+/// same name so the widget's mic can run it. With `openAppWhenRun` iOS performs it in the app, as
+/// Siri and Shortcuts do, and the app starts listening. A `cra://voice` link can't: iOS names no
+/// source for it, and since #1242 a link from no named app only opens the search sheet. This
+/// copy's `perform` runs only if iOS keeps it in the widget, where there is nothing to do.
+struct VoiceSearchIntent: AppIntent {
+    static let title: LocalizedStringResource = "Voice Search"
+    static let description = IntentDescription("Opens Cra listening for what to search for.")
+    static let openAppWhenRun = true
+
+    func perform() async throws -> some IntentResult { .result() }
 }
 
 struct SearchWidgetView: View {
@@ -117,7 +129,7 @@ struct SearchWidgetView: View {
                     .frame(width: side * 0.75)
                     .position(x: side * 0.36 + side * 0.375, y: side * 0.27)
                 HStack(spacing: side * 0.07) {
-                    linked(WidgetLink.voice) { roundButton("mic.fill", size: CGSize(width: side * 0.35, height: side * 0.22)) }
+                    Button(intent: VoiceSearchIntent()) { roundButton("mic.fill", size: CGSize(width: side * 0.35, height: side * 0.22)) }.buttonStyle(.plain)
                     linked(WidgetLink.spaces) { roundButton("desktopcomputer", size: CGSize(width: side * 0.35, height: side * 0.22)) }
                 }
                 .position(x: side * 0.5, y: side * 0.77)
@@ -142,7 +154,7 @@ struct SearchWidgetView: View {
                 .frame(width: width - height * 0.36 + height * 0.2)
                 .position(x: height * 0.36 + (width - height * 0.36 + height * 0.2) / 2, y: height * 0.27)
                 HStack(spacing: height * 0.07) {
-                    Link(destination: WidgetLink.voice) { roundButton("mic.fill", label: "Voice", size: CGSize(width: (width - height * 0.5) / 2, height: height * 0.22)) }
+                    Button(intent: VoiceSearchIntent()) { roundButton("mic.fill", label: "Voice", size: CGSize(width: (width - height * 0.5) / 2, height: height * 0.22)) }.buttonStyle(.plain)
                     Link(destination: WidgetLink.spaces) { roundButton("desktopcomputer", label: "Spaces", size: CGSize(width: (width - height * 0.5) / 2, height: height * 0.22)) }
                 }
                 .position(x: width / 2, y: height * 0.77)
