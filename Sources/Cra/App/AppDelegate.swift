@@ -2458,6 +2458,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             if let label = dict["shareTicket"] { CraLog.note(ShareCraSheet.readout(label)); return }
+            // memberCardHover=<x>,<y>|off: the pointer on the first tab's member card at that point (its flat 240 × 360
+            // points) or gone; memberCard=<label>: what the card turned to, and the share pictures drawn since the last
+            // readout, "member card <label>: yaw=… pitch=… … pictures=<n>". memberCardPoint=<x>,<y>: "member card point:
+            // <x> <y>", that card point in top-left screen points, where scenario.sh's `click member-card` puts the pointer.
+            if let v = dict["memberCardHover"] { MemberCardHover.move(v); return }
+            if let label = dict["memberCard"] { CraLog.note(MemberCardHover.readout(label)); return }
+            if let v = dict["memberCardPoint"] {
+                CraLog.note(MemberCardHover.screenPoint(v, in: debugSettingsPane == SettingsTab.sync.rawValue ? settingsWindow : nil))
+                return
+            }
             // settingsSearch=<query>[&pick=<n>]: Settings search (Discussion #1089) with that query, and the nth
             // result picked.
             if let q = dict["settingsSearch"] {

@@ -1,0 +1,45 @@
+# Settings' member card (the first tab) turns toward the pointer, grows 5 % and lights its art where the pointer is,
+# as Arc 1.176.0's membership card does, and eases back flat when the pointer leaves, its light fading where it was.
+# MemberCardTilt (CraCore) holds the numbers; this checks that the card on screen takes them from the pointer.
+# cra://debug?memberCardHover= puts the pointer on the card without a mouse. With Reduce Motion on, the card stays flat.
+# A pointer move draws no share picture: it redraws the card alone, not the column under it, whose body draws the
+# 480 × 720 picture. pictures= counts the ones drawn since the last readout.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=card
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?settingsPane=sync
+wait 1
+cra://debug?windowState=card
+expect-log window state card: settings visible=1 .*tab=sync
+cra://debug?memberCard=start
+expect-log member card start: .* pictures=[0-9]+$
+cra://debug?memberCardHover=240,0
+wait 0.5
+cra://debug?memberCard=top-right
+expect-log member card top-right: yaw=2\.00 pitch=2\.00 scale=1\.05 light=1\.00,0\.00 strength=1\.00 pictures=0$
+cra://debug?memberCardHover=60,270
+wait 0.5
+cra://debug?memberCard=bottom-left
+expect-log member card bottom-left: yaw=-1\.00 pitch=-1\.00 scale=1\.05 light=0\.25,0\.75 strength=1\.00 pictures=0$
+cra://debug?memberCardHover=off
+wait 1
+cra://debug?memberCard=gone
+expect-log member card gone: yaw=0\.00 pitch=0\.00 scale=1\.00 light=0\.25,0\.75 strength=0\.00 pictures=0$
+# Near an edge the pointer is still on the grown card, so the card stays up, turned as at that edge (Arc drops its card
+# there). Past the grown card it goes flat, and coming back onto it starts on the flat card again.
+cra://debug?memberCardHover=180,90
+wait 0.5
+cra://debug?memberCardHover=244,180
+wait 0.5
+cra://debug?memberCard=band
+expect-log member card band: yaw=2\.00 pitch=0\.00 scale=1\.05 light=1\.00,0\.50 strength=1\.00 pictures=0$
+cra://debug?memberCardHover=252,180
+wait 1
+cra://debug?memberCard=past
+expect-log member card past: yaw=0\.00 pitch=0\.00 scale=1\.00 light=1\.00,0\.50 strength=0\.00 pictures=0$
+cra://debug?memberCardHover=244,180
+wait 0.5
+cra://debug?memberCard=band-flat
+expect-log member card band-flat: yaw=0\.00 pitch=0\.00 scale=1\.00 light=1\.00,0\.50 strength=0\.00 pictures=0$
