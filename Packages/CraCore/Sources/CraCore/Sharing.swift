@@ -171,7 +171,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
         "boostsEnabled", "calendarHoverPreview", "commandBarCurrentSpaceOnly", "calendarMeetingLink", "calendarTimeToNextMeeting", "chatGPTInCommandBar", "chromeEngine",
         "crashReports", "defaultLinkDestination", "edgeToEdgeContent", "editAddressInPlace", "favoriteLogoOutline", "favoritePreviews", "fingerprintingProtection", "fiveSecondPreviews",
         "folderPreviews", "hapticFeedbackOnReorder", "httpsOnly", "instantLinks", "keepInMenuBar", "littleWindowArchiveAfter",
-        "littleWindowOnOptionCommandClick", "notionCalendarPreviews", "outlookCalendarPreviews", "outlookMailPreviews", "littleWindowShortcutEverywhere", "liveCalendar", "mediaLibraryEnabled", "newTabButtonAtTop", "newTabsAtTop",
+        "littleWindowOnOptionCommandClick", "notifyMe", "notionCalendarPreviews", "outlookCalendarPreviews", "outlookMailPreviews", "littleWindowShortcutEverywhere", "liveCalendar", "mediaLibraryEnabled", "newTabButtonAtTop", "newTabsAtTop",
         "openLinksInForeground", "pageTopWindowDrag", "peekExpandInSourceTab", "peekInEveryTab", "peekLinksToOtherSites", "peekOnShiftClick",
         "perfRecording", "powerSavingMode", "powerSavingOnBatteryOnly", "pullRequestPreviews", "recentPagesPreviews", "reopenClosedTabCurrentSpaceOnly", "reopenClosedTabKeepsSelection", "restoreWindows", "searchEngine", "searchSuggestions", "shareThemeWithWebsites",
         "sharedFavorites", "showSpaceHeaderOnSingleSpace", "showStatusBar", "showToolbar", "soundEffects", "splitMiddleClickAddsPane", "splitMorePanes", "splitGrid",
@@ -180,7 +180,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
         "allowAppleEventsJavaScript", "perfHidesSiteNames",
         "autoHideToolbar", "autoHideLittleWindowToolbar", "autoHidePeekToolbar", "commandBarSiteColor", "sidebarSide", "edgeToEdgeRoundedCorners", "pageMargin", "translucentSidebar", "nowPlayingTint", "nowPlayingStyle",
         "sidebarDensity", "tabHeight", "tabTextSize", "showSpaceHeader", "folderCards", "groupCommandClickedLinks", "switchTabsFromBehind", "fadeUnloadedPinnedTabs", "showLoadedTabsInClosedFolders", "swipeBetweenSpaces", "autoPictureInPictureOnSpaceSwitch", "narrowSidebar",
-        "sidePanelHeaderAbove", "appLinks", "libraryClickBesideCloses",
+        "sidePanelHeaderAbove", "appLinks", "libraryClickBesideCloses", "optionShiftClickOpensTabInGroup",
         "readerFont", "readerTextSize", "readerWidth", "readerTheme",
     ]
 

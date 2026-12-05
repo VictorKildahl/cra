@@ -53,6 +53,13 @@ extension BrowserManager {
         runTranslation(id, "Cra.translatePage", params: params)
     }
 
+    /// The page menu's "Translate to <language>" (#1201): the engine hands it over, so it translates as the
+    /// popover's Translate does, on the Mac when Apple can.
+    func browserRequestsPageTranslation(_ browser: CraBrowser) {
+        guard let id = tabID(of: browser) else { return }
+        translatePage(id)
+    }
+
     /// Arc's Show Original.
     func revertTranslation(_ id: UUID) {
         guard let rt = runtimes[id], let source = rt.translation, source.translated || source.pending else { return }

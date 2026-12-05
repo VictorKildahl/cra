@@ -122,11 +122,49 @@ enum BrowserManagerLifecycleTests {
         handedOff?.browser.close()
     }
 
+    /// A page's full screen ends when its tab goes out of sight, as in Arc and Chrome: ⌘T and Return from a video in
+    /// full screen opens the new page out of full screen, and the video goes to Picture in Picture. The window stayed
+    /// full screen with the new page in it and the sidebar hidden, because nothing told the page or the window.
+    /// A space switch, which opens no Picture in Picture (#703), takes the page out of full screen too.
+    /// The scenario half is page-fullscreen-new-tab.
+    @MainActor
+    private static func fullscreenTabLeftCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        store.settings.autoPictureInPicture = true
+        let video = store.createTab(url: "https://example.test/video").id
+        manager.show(video, focus: false)
+        let page = manager.runtime(for: video)!.browser
+        manager.browser(page, didChangeFullscreen: true)
+        let typed = store.createTab(url: "https://example.test/typed").id
+        manager.show(typed, focus: false)
+        expect(page.exitFullscreenRequests == 1, "the video's page leaves its full screen as a new tab comes to the front")
+        expect(observer.fullscreenChanges.map(\.fullscreen) == [true, false] && observer.fullscreenChanges.last?.tab == video,
+               "and the window hears it at once, so a window the video took full screen comes back")
+        expect(page.hasPending("Runtime.evaluate") && page.lastParams.contains("})(true, false)"),
+               "the video is still asked for Picture in Picture as its tab is left")
+
+        manager.show(video, focus: false)
+        manager.show(typed, focus: false)
+        expect(page.exitFullscreenRequests == 1 && observer.fullscreenChanges.count == 2,
+               "a tab no longer in full screen is not asked to leave it again")
+
+        manager.show(video, focus: false)
+        manager.browser(page, didChangeFullscreen: true)
+        manager.show([typed], focused: typed, focus: false, autoPictureInPicture: false)
+        expect(page.exitFullscreenRequests == 2 && observer.fullscreenChanges.last.map { !$0.fullscreen && $0.tab == video } == true,
+               "a space switch takes the page out of full screen too")
+        manager.closeAll()
+    }
+
     @MainActor
     static func main() async {
         mainDocumentLoadingCase()
         downloadSourceAdoptionCase()
         fullscreenTabClosedCase()
+        fullscreenTabLeftCase()
         await sparePagesCase()
         await tabFaviconsCase()
         let store = SidebarStore()
@@ -289,6 +327,7 @@ enum BrowserManagerLifecycleTests {
         await backgroundTabToastCase()
         backgroundTabsBelowCurrentCase()
         tidyGroupLinkCase()
+        optionShiftClickInGroupCase()
         linkRouteCase()
         backgroundPageStartsHiddenCase()
         pageHistoryCase()
@@ -808,6 +847,47 @@ enum BrowserManagerLifecycleTests {
                "with the setting on, the slot below the source wins")
         store.settings.backgroundTabsBelowCurrent = false
         store.linkSlot = nil
+        manager.closeAll()
+    }
+
+    /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (after Dia): a Shift-click the store places at the end of the page's
+    /// group (SidebarStore.groupLinkClickSlot, decided by CraCore's GroupLinkClick) opens the link as a tab in that slot,
+    /// behind the page, and no Peek. One it doesn't place, and a click that isn't a Shift-click, go to the Peek as before.
+    @MainActor
+    private static func optionShiftClickInGroupCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let source = store.createTab(url: "https://example.test/grouped").id
+        manager.show(source, focus: false)
+        let page = manager.runtime(for: source)!.browser
+        func opened(_ url: String) -> [UUID] { store.items.values.filter { $0.tab?.url == url }.map(\.id) }
+
+        expect(manager.browser(page, opensPeekForURL: "https://example.test/peek", shiftClick: true, newTab: false),
+               "a Shift-click the store places in no group is the Peek's")
+        expect(store.groupLinkClickRequests.count == 1 && store.groupLinkClickRequests[0].url == "https://example.test/peek"
+               && store.groupLinkClickRequests[0].source == source && store.groupLinkClickRequests[0].clickAge == -1,
+               "the store is asked about the page's tab, with the page's own last click: none here")
+        expect(observer.peekLinks.map(\.url) == ["https://example.test/peek"] && observer.peekLinks.last?.tab == source
+               && opened("https://example.test/peek").isEmpty, "and the Peek opens it, with no tab")
+
+        let end = SidebarStore.LinkSlot(parent: UUID(), index: 4)
+        store.groupLinkClick = end
+        store.groupLinkClickRequests = []
+        expect(manager.browser(page, opensPeekForURL: "https://example.test/new-tab", shiftClick: false, newTab: true)
+               && store.groupLinkClickRequests.isEmpty && observer.peekLinks.last?.url == "https://example.test/new-tab",
+               "a click that isn't a Shift-click never asks the store, and stays the Peek's")
+
+        let peeks = observer.peekLinks.count
+        expect(manager.browser(page, opensPeekForURL: "https://example.test/in-group", shiftClick: true, newTab: false),
+               "a Shift-click the store places at its group's end is taken")
+        let tab = opened("https://example.test/in-group")
+        expect(tab.count == 1 && store.createdAt[tab[0]].map { $0.parent == end.parent && $0.index == end.index } == true,
+               "its tab is created once, at the end of the group")
+        expect(store.unreadItems.contains(tab[0]) && observer.backgroundTabs == tab && manager.visibleTabID == source,
+               "behind the page, which stays shown")
+        expect(observer.peekLinks.count == peeks, "and no Peek opens")
         manager.closeAll()
     }
 
@@ -4066,7 +4146,12 @@ private final class Observer: BrowserManagerDelegate {
         activatedTabs.append(tabID)
         activatedByPage.append(byPage)
     }
-    func browserManagerOpensPeek(url: String, fromTab tabID: UUID, pageURL: String, shiftClick: Bool, newTab: Bool) -> Bool { false }
+    /// The links that reached the Peek, in order; the window opens each.
+    var peekLinks: [(url: String, tab: UUID)] = []
+    func browserManagerOpensPeek(url: String, fromTab tabID: UUID, pageURL: String, shiftClick: Bool, newTab: Bool) -> Bool {
+        peekLinks.append((url, tabID))
+        return true
+    }
     var littleWindowLinks: [(url: String, tab: UUID)] = []
     func browserManagerOpensLittleWindow(url: String, fromTab tabID: UUID) -> Bool {
         littleWindowLinks.append((url, tabID))

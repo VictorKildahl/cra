@@ -2290,6 +2290,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // Find on this window's page, in its own bar (#577).
         case let id where FindCommand(action: id) != nil:
             if hasPage, let command = FindCommand(action: id) { finder.perform(command) }
+        // Notify Me watches pages of the sidebar's tabs; a Little Window's page isn't one.
+        case "notifyMe": break
         // No sidebar or split in little windows; keep them off the main window.
         case "pinTab", "favoriteTab", "renameTab",
              "duplicateTab", "resetTab", "muteTab", "clearToday", "nextTab", "previousTab", "recentTab", "recentTabBackward",

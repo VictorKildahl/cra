@@ -230,6 +230,8 @@ one of those builds. Once a version is released, Apple takes no more builds with
 the next submission starts by raising `MARKETING_VERSION` in `iOS/Cra.xcodeproj` (all eight
 build settings, the app and its extensions alike) before archiving. App Store versions keep the
 listing, screenshots and age rating of the last one; only the release notes are new.
+Within half an hour of a version going live, the Cra bot posts it in the Discord server's
+#announcements with its release notes (docs/release.md, "Discord"), so write them for people.
 
 ## Share extension
 

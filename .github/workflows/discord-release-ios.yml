@@ -1,0 +1,51 @@
+name: Discord iPhone release post
+
+# The Cra bot announces each Cra for iPhone App Store release in the Discord server's
+# #announcements (scripts/discord-release.py ios). The App Store has no release event, so this
+# asks Apple's public lookup every 30 minutes; a version the channel already announced, or an
+# older one, posts nothing. TestFlight builds aren't in the lookup.
+#
+# Secret DISCORD_BOT_TOKEN: the Cra bot's token. Variable DISCORD_ANNOUNCE_CHANNEL_ID: optional,
+# the channel (default #announcements). Without the secret this does nothing.
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the post instead of posting it
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord-release-ios
+
+jobs:
+  post:
+    name: Announce the App Store version on Discord
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+      DISCORD_ANNOUNCE_CHANNEL_ID: ${{ vars.DISCORD_ANNOUNCE_CHANNEL_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+          fetch-depth: 1
+
+      - name: Post the App Store version
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python3 -I scripts/discord-release.py ios --dry-run
+            exit 0
+          fi
+          if [ -z "$DISCORD_BOT_TOKEN" ]; then
+            echo "::notice::DISCORD_BOT_TOKEN isn't set, so the App Store version isn't announced on Discord"
+            exit 0
+          fi
+          python3 -I scripts/discord-release.py ios

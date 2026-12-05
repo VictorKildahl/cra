@@ -4597,6 +4597,9 @@ Apple Intelligence is on, so it's free and nothing leaves the Mac).
   that group where new tabs go, its top, while "Open background tabs below the current tab" is off; it went to the top
   of Today before, out of the group. Arc opens a link's tab right below its source (#532), so it stays in the group
   there too. `LinkTabPlacement.inTabGroup`, scenario `tidy-group-links`.
+  With Settings ▸ Tabs ▸ "Open folders on cards" on (Cra's own, after Dia, 2 Dec 2026) a link behind the page goes into
+  any group in Today it came from, a group a person made or a ⌘-click group too, at any depth, as Dia opens it: its top
+  or its end, as "New tabs at the top" says; `LinkTabPlacement.inGroup`, scenario `tab-group-link-end`.
 - [?] Not seen: Arc's real grouping (the server is gone), what Arc does with a model answer naming an existing
   group, whether a header can be dragged, and the arrow Arc sometimes draws before "Clear" (offline copy).
 - [O static, Arc 1.173.1, 16 Nov 2026, `strings` on the arm64 binary] Next to `createUnpinnedTabGroups()` sit the
@@ -5007,9 +5010,19 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
   hoverStyleEnabled }` (paging arrows, `EditColorButtonsView` − / +, `LightDarkToggleView`, each with
   `shouldEnableButtonHover`), `PadWheel { _isDraggingKnob, _isKnobHovered, _knobPositionAtDragBegin }`,
   `SpaceStyleColorPadView { _isPadButtonsHovered, _isDraggingKnob, _isKnobHovered }`.
-  [?] Not measured: the hover/press scales and the hover colour. Cra (#189): swatches and knobs scale 1.08 hovered,
+  [O live] Measured on Arc 1.175 (5 Dec 2026, #1220; theme editor opened with Spaces ▸ Edit Theme…, the pointer moved
+  with cliclick, `screencapture -V` of the 382 × 534 pt editor at 2x, ≈ 37 fps): the pointer on ANY pad knob grows
+  every knob, main 45 → 49 pt and small 27 → 30 pt (× 1.1), in ≈ 0.1 s, back in ≈ 0.12 s once it leaves; the pad
+  outside the knobs grows nothing. The sun or moon under the pointer gets the chosen one's tile in the same fill
+  (#696552 over the pad's #545037, as Auto's) in ≈ 0.1 s, and its glyph grows ≈ × 1.06 (sun 16.7 → 17.8 pt across,
+  moon 16 → 16.8); the glyph's ink stays at ≈ 0.5 over either background. The chosen Auto's sparkles twinkle with
+  or without the pointer: its two small stars shrink almost away and come back, one cycle every 1.5 s.
+  [?] Whether a chosen sun or moon moves the same way (choosing one changes Arc's one appearance setting).
+  Before that, not measured: the hover/press scales and the hover colour. Cra (#189): swatches and knobs scale 1.08 hovered,
   0.92 pressed (ease-out 0.12 / 0.10 s, the reporter's estimates); arrows, − / +, Auto / Light / Dark get +0.3 white
-  on hover; pointing hand on the arrows, open hand over a knob, closed hand while dragging one; none with Reduce Motion.
+  on hover; pointing hand on the arrows, open hand over a knob, closed hand while dragging one; none with Reduce Motion. Cra (#1220): every knob 1.1 while the pointer is on any of them (a held one 0.92); Auto / Light /
+  Dark get the chosen one's tile and a 1.06 glyph instead of the brighter ink (`SpaceStyleControls`). The sparkles'
+  twinkle isn't copied yet.
 - [O metadata] Sidebar drops: `SidebarDropTarget = tabList(…) | appTray`, `SidebarDropTargetRegion = left | right`,
   `SidebarDropOperation = move | copy`, the window action `draggedToCombineSplitCompatibleItems(…)`. No drop makes a
   folder: `createFolderFromItems` / `createFolderFromSelection` are the menus' "New Folder with N Items". Cra (#191):
