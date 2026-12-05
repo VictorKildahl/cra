@@ -132,7 +132,9 @@ private struct TiltingMemberCard: View {
     /// What the pointer did. It is drawn through Reduce Motion as the setting is now, so a change of the setting shows
     /// with the pointer at rest (MemberCardTilt.drawn).
     @State private var tilt = MemberCardTilt.flat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    /// The setting, or what a scenario set with `cra://debug?memberCardReduceMotion=`: SwiftUI's value is read-only.
+    private var reduceMotion: Bool { MemberCardHover.shared.reduceMotion ?? systemReduceMotion }
 
     var body: some View {
         let reach = MemberCardTilt.reach(in: MemberCardFace.size)
@@ -162,6 +164,8 @@ private struct TiltingMemberCard: View {
             .onChange(of: MemberCardHover.shared.point) { _, point in
                 if let point { hover(at: point) } else { leave() }
             }
+            // A change of the setting redraws the card with the pointer at rest, so the readout follows it too.
+            .onChange(of: reduceMotion) { _, now in MemberCardHover.shared.shown = tilt.drawn(reduceMotion: now) }
     }
 
     private func hover(at point: CGPoint) {
@@ -388,6 +392,8 @@ private struct ArtLight: View {
 final class MemberCardHover {
     static let shared = MemberCardHover()
     var point: CGPoint?
+    /// Reduce Motion as a scenario sets it (nil: the system's setting).
+    var reduceMotion: Bool?
     @ObservationIgnored var shown = MemberCardTilt.flat
     /// The share pictures MemberCardColumn.render drew since the last readout: none for a pointer move.
     @ObservationIgnored var pictures = 0

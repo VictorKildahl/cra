@@ -27,6 +27,16 @@ click member-card 120,180 move
 wait 0.5
 cra://debug?memberCard=middle
 expect-log member card middle: yaw=-?0\.0[0-9] pitch=-?0\.0[0-9] scale=1\.05 light=0\.(49|50|51),0\.(49|50|51) strength=1\.00 pictures=0$
+# Reduce Motion turned on and off with the pointer resting on the card: the readout follows the card as drawn.
+cra://debug?memberCardReduceMotion=1
+wait 0.5
+cra://debug?memberCard=reduce-on
+expect-log member card reduce-on: yaw=0\.00 pitch=0\.00 scale=1\.00 light=0\.50,0\.50 strength=1\.00 pictures=0$
+cra://debug?memberCardReduceMotion=0
+wait 0.5
+cra://debug?memberCard=reduce-off
+expect-log member card reduce-off: yaw=-?0\.0[0-9] pitch=-?0\.0[0-9] scale=1\.05 light=0\.(49|50|51),0\.(49|50|51) strength=1\.00 pictures=0$
+cra://debug?memberCardReduceMotion=off
 # 4 pt past the flat card's right edge, inside the grown card (to about 247 pt turned 2°).
 click member-card 244,180 move
 wait 0.5
