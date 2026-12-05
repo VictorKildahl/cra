@@ -322,10 +322,10 @@ enum SidebarMenus {
     }
 
     /// Arc's folder menu. On Open folders on cards, Dia's color swatches above it (colorRow), and Dia's New Group in
-    /// place of New Folder Inside: an empty group named Group N at the group's top, its name ready to type
-    /// (SidebarStore.newGroup(inside:)), in Today too. A group in Today on cards shows a site's logo or an icon picked
-    /// for it (GroupIcon): its Change Icon… opens a tab's Emoji | Icon picker, not the folder symbols, and Icon Color ▸,
-    /// which tints the folder glyph, goes.
+    /// place of New Folder Inside, in Pinned and Today alike: an empty group named Group N at the group's top, its name
+    /// ready to type (SidebarStore.newGroup(inside:)). On cards a group shows a site's logo or an icon picked for it
+    /// (GroupIcon): its Change Icon… opens a tab's Emoji | Icon picker, not the folder symbols, and Icon Color ▸, which
+    /// tints the folder glyph, goes.
     static func folder(_ item: SidebarItem, list: SpaceListView) -> NSMenu {
         let store = list.store, ui = list.ui
         let id = item.id

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Change Icon… on a favorite or a tab's row (GitHub #640): Arc's Emoji | Icon picker, the one a space's
 /// icon uses, with Cra's picture choice kept in it. What is picked becomes the tab's custom icon
-/// (TabCustomIcon); Remove goes back to the site's icon. On Open folders on cards a group in Today's Change Icon…
+/// (TabCustomIcon); Remove goes back to the site's icon. On Open folders on cards a group's Change Icon…
 /// opens it too, in place of the folder symbols: what is picked becomes the group's icon (GroupIcon), and Remove goes
 /// back to its first tab's logo.
 @MainActor

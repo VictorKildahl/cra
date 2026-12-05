@@ -219,7 +219,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     /// a custom color as its Display P3 hex. Saved only when set, so a Cra that predates it reads the folder as a plain
     /// one; none inherits the nearest group around it that has one, or is neutral (`GroupColor.drawn`).
     public var groupColor: GroupColor? = nil
-    /// The icon picked in the Change Icon… of a group in Today on Open folders on cards (`GroupIcon`): a favicon cache
+    /// The icon picked in a group's Change Icon… on Open folders on cards (`GroupIcon`): a favicon cache
     /// key, as a tab's `customIconKey` is. Saved only when set, so a Cra that predates it reads the folder as a plain one.
     public var groupIconKey: String? = nil
 

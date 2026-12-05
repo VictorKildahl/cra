@@ -219,16 +219,15 @@ menu has Dia's New Group in place of New Folder Inside: an empty group named Gro
 at the group's top, open, its name ready to type, with each closed group around it opened, at any depth
 (`GroupNesting`, scenario tab-group-nesting). A Tidy Tabs group holds only tabs and splits and goes into no group, so a
 drag offers no such place. A ⌘-click group that gets a group inside it, by New Group or a drag, is the person's from
-then on and stays, as a renamed one does (`LinkGroupFolder.taking`). On cards a group in Today shows a site's logo, not
-a folder, open or closed: the icon picked in its Change Icon…, which opens a tab's Emoji | Icon picker in place of the
+then on and stays, as a renamed one does (`LinkGroupFolder.taking`). On cards a group in Today or in Pinned shows a
+site's logo, not a folder, open or closed: the icon picked in its Change Icon…, which opens a tab's Emoji | Icon picker in place of the
 folder symbols, else its first tab's icon as that tab's row draws it, an easel's glyph too, and for a ⌘-click group the
 tab clicked from, the pinned tab or favorite whose links it holds; a group with nothing in it shows a dashed square
 (`GroupIcon`, scenario tab-group-icon), and the command bar's Show in Sidebar row shows the same icon. The icon picked is
 saved as sidebar.json's `groupIconKey` only when set, so a Cra without it reads a plain folder, and Remove in the picker
-goes back to the logo. A group in Today's menu has no Icon
-Color ▸, which tints the folder glyph. A pinned folder keeps Arc's glyph and the folder symbols, a live folder its
-glyph with its service's mark, and a Tidy Tabs header the glyph #1093 gives it. Off, every folder is Arc's again, and
-the icon picked stays for when cards are back.
+goes back to the logo. Such a group's menu has no Icon Color ▸, which tints the folder glyph; the color saved stays for
+when cards are off. A live folder keeps its glyph with its service's mark, and a Tidy Tabs header the glyph #1093 gives
+it, with no logo and no emoji. Off, every folder is Arc's again, and the icon picked stays for when cards are back.
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab

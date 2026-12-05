@@ -2,8 +2,8 @@ import CraCore
 import Foundation
 import Testing
 
-/// Open folders on cards: the icon a group in Today shows, a site's logo or one the person picked, never a folder; a
-/// pinned folder and a live folder keep Arc's glyph, and with cards off every group keeps Arc's look.
+/// Open folders on cards: the icon a group in Today or in Pinned shows, a site's logo or one the person picked, never a
+/// folder; a live folder and a Tidy Tabs group keep their glyph, and with cards off every group keeps Arc's look.
 struct GroupIconTests {
     func lookup(_ all: [SidebarItem]) -> (UUID) -> SidebarItem? {
         let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
@@ -98,11 +98,39 @@ struct GroupIconTests {
         }
     }
 
-    /// On cards a pinned folder keeps Arc's glyph and its folder symbols, an icon saved on it aside; a live folder keeps
-    /// its glyph with its service's mark, whatever is saved on it; and a Tidy Tabs header keeps the glyph #1093 gives it.
-    @Test func onCardsAPinnedFolderALiveFolderAndATidyTabsGroupKeepTheirGlyph() {
+    /// On cards a folder or group in Pinned shows its icon by the rule a group in Today follows: the icon picked for it,
+    /// else its first tab as that tab's row shows it, through a group inside it too, and an empty slot with no tab and
+    /// nothing picked. A folder in Favorites, which only a damaged file holds, keeps Arc's glyph.
+    @Test func onCardsAFolderInPinnedShowsItsIconAsAGroupInTodayDoes() {
         let s = sidebar(), all = lookup(s.items)
-        #expect(GroupIcon.shown(s.work, item: all, cards: true) == .folder)
+        #expect(GroupIcon.shown(s.work, item: all, cards: true) == .picked("custom-emoji-work"))
+        var plain = s.work
+        plain.groupIconKey = nil
+        #expect(GroupIcon.shown(plain, item: all, cards: true) == .tab(s.workTab.id, key: "mail.example"))
+        guard let pinned = s.work.parentID else { return #expect(Bool(false), "Work is in Pinned") }
+        var reading = SidebarItem.folder("Reading", parent: pinned)
+        var papers = SidebarItem.folder("Papers", parent: reading.id)
+        let paper = tab("arxiv.example", parent: papers.id)
+        papers.children = [paper.id]
+        reading.children = [papers.id]
+        let fresh = SidebarItem.folder("New Folder", parent: pinned)
+        var favorites = SidebarItem.container(.favorites(spaceID: UUID()))
+        var odd = SidebarItem.folder("Odd", parent: favorites.id)
+        let oddTab = tab("odd.example", parent: odd.id)
+        odd.children = [oddTab.id]
+        favorites.children = [odd.id]
+        let more = lookup(s.items + [reading, papers, paper, fresh, favorites, odd, oddTab])
+        #expect(GroupIcon.shown(reading, item: more, cards: true) == .tab(paper.id, key: "arxiv.example"))
+        #expect(GroupIcon.shown(papers, item: more, cards: true) == .tab(paper.id, key: "arxiv.example"))
+        #expect(GroupIcon.shown(fresh, item: more, cards: true) == .empty)
+        #expect(GroupIcon.shown(odd, item: more, cards: true) == .folder)
+        #expect(GroupIcon.shown(reading, item: more, cards: false) == .folder, "cards off: Arc's glyph")
+    }
+
+    /// On cards a live folder keeps its glyph with its service's mark, whatever is saved on it, and a Tidy Tabs header
+    /// keeps the glyph #1093 gives it, with no logo and no emoji.
+    @Test func onCardsALiveFolderAndATidyTabsGroupKeepTheirGlyph() {
+        let s = sidebar(), all = lookup(s.items)
         #expect(GroupIcon.shown(s.live, item: all, cards: true) == .folder)
         #expect(GroupIcon.shown(s.reading, item: all, cards: true) == .folder)
         var moved = s.live
@@ -133,8 +161,8 @@ struct GroupIconTests {
     }
 
     /// The command bar's Show in Sidebar row of a group draws the icon its sidebar row does: a picked icon's or a tab's
-    /// picture, the globe while that is not on hand, and an empty group's dashed square; a folder for a pinned folder, a
-    /// live folder, a Tidy Tabs group and with cards off.
+    /// picture, the globe while that is not on hand, and an empty group's dashed square, in Pinned too; a folder for a live
+    /// folder, a Tidy Tabs group and with cards off.
     @Test func theCommandBarShowsAGroupAsTheSidebarDoes() {
         let s = sidebar(), all = lookup(s.items)
         func bar(_ g: SidebarItem, cards: Bool = true) -> String {
@@ -145,7 +173,8 @@ struct GroupIconTests {
         #expect(bar(s.design) == "figma.example globe")
         #expect(bar(s.group2) == "news.example globe")
         #expect(bar(s.empty) == "- square.dashed")
-        for g in [s.work, s.live, s.reading] { #expect(bar(g) == "- folder", "\(g.title ?? "")") }
+        #expect(bar(s.work) == "custom-emoji-work globe")
+        for g in [s.live, s.reading] { #expect(bar(g) == "- folder", "\(g.title ?? "")") }
         #expect(bar(s.trip, cards: false) == "- folder")
         #expect(GroupIcon.easel(UUID()).commandBar.symbol == "pencil.and.scribble")
     }

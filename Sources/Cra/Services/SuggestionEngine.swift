@@ -257,7 +257,7 @@ final class SuggestionEngine {
     }
 
     /// A space's Show in Sidebar rows, made once per opening, and again when Open folders on cards is turned on or off
-    /// while the bar is open, as it changes the icon of every group in Today (`cards`).
+    /// while the bar is open, as it changes the icon of every group (`cards`).
     private var folderRows: (space: UUID, cards: Bool, rows: [Suggestion])?
 
     private func searchableFolders(in space: Space) -> [Suggestion] {
@@ -266,7 +266,7 @@ final class SuggestionEngine {
         var rows: [Suggestion] = []
         func collect(in parent: UUID) {
             for folder in store.children(of: parent) where folder.isFolder && !folder.isTabGroup {
-                // The icon its sidebar row draws (GroupIcon): on cards a group in Today's logo or picked icon.
+                // The icon its sidebar row draws (GroupIcon): on cards a group's logo or picked icon.
                 let icon = GroupIcon.shown(folder, item: store.item, cards: cards).commandBar
                 rows.append(Suggestion(id: "reveal:\(folder.id)", kind: .revealFolder(folder.id),
                                        title: folder.displayTitle, subtitle: "Folder", url: nil, faviconKey: icon.key,

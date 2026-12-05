@@ -2120,7 +2120,7 @@ final class SidebarStore {
         return folder
     }
 
-    /// The icon picked in the Change Icon… of a group in Today on Open folders on cards (GroupIcon): a favicon cache
+    /// The icon picked in a group's Change Icon… on Open folders on cards, in Today or Pinned (GroupIcon): a favicon cache
     /// key saved only when set, nil for its first tab's logo again. A live folder keeps its own glyph and takes none,
     /// and so does a Tidy Tabs group, whose menu has no Change Icon….
     func setGroupIcon(_ key: String?, for id: UUID) {

@@ -1,11 +1,11 @@
-# Settings ▸ Tabs ▸ "Open folders on cards" and a group's icon, after Dia 1.58 (GroupIcon): on cards a group in Today shows
-# a site's logo or an icon picked for it, not a folder. Off, every folder has Arc's glyph. On, a group in Today shows its
-# first tab's icon as that tab's row draws it, open or closed: Trip Alpha's, Design inside it Mock's, the closed Archive
-# Old's. The ⌘-click group Group 1 shows the tab clicked from, Search, its first tab; Group 2, a ⌘-click group of the
-# pinned tab Front page's links, shows Front page. Empty, with no tab, shows an empty slot. Project, a pinned folder,
-# keeps Arc's glyph and its Change Icon… the folder symbols. A group in Today's Change Icon… opens a tab's Emoji | Icon
-# picker, and its menu has no Icon Color ▸; an emoji or a symbol picked there replaces the logo and stays after a
-# relaunch, and none picked shows the logo again. Off again, Arc's glyphs and menus, and the picked icon kept for when
+# Settings ▸ Tabs ▸ "Open folders on cards" and a group's icon, after Dia 1.58 (GroupIcon): on cards a group in Today or
+# in Pinned shows a site's logo or an icon picked for it, not a folder. Off, every folder has Arc's glyph. On, a group
+# shows its first tab's icon as that tab's row draws it, open or closed: Trip Alpha's, Design inside it Mock's, the closed
+# Archive Old's, and Project, a pinned folder, Overview's. The ⌘-click group Group 1 shows the tab clicked from, Search,
+# its first tab; Group 2, a ⌘-click group of the pinned tab Front page's links, shows Front page. Empty, with no tab,
+# shows an empty slot. A group's Change Icon…, in Pinned too, opens a tab's Emoji | Icon picker, and its menu has no Icon
+# Color ▸; an emoji or a symbol picked there replaces the logo and stays after a relaunch, and none picked shows the logo
+# again. Off again, Arc's glyphs and menus, and the picked icon kept for when
 # cards are back. The fixture's tabs never load, so Alpha, Search and Front page get an emoji each, as a tab's Change
 # Icon… gives one, from the tab's row and not selected: a selected tab opens its page, a page that fails gives the tab
 # the host as its name, and the three would read alike. The readout names the picture each row draws, and a group whose
@@ -32,12 +32,12 @@ cra://debug?tabIcon=emoji:%F0%9F%93%B0&tab=n=pinned
 expect-log tab icon emoji:📰: key=custom-emoji- dark=\S+ image=1$
 cra://debug?selectTab=n=loose
 
-# Cards on: logos and an empty slot in Today, and Project's glyph in Pinned. Trip draws Alpha's picture, Group 1
-# Search's, Group 2 Front page's, the tab its links came from; Design and Archive the globe.
+# Cards on: logos and an empty slot, in Today and in Pinned. Trip draws Alpha's picture, Group 1 Search's, Group 2 Front
+# page's, the tab its links came from; Design, Archive and the pinned Project the globe, as their tabs have no picture.
 cra://debug?folderCardsOn=1
 wait 1
 cra://debug?groupIcons=on
-expect-log group icons on: Project=folder, Trip=tab:Alpha, Design=globe, Archive=globe, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
+expect-log group icons on: Project=globe, Trip=tab:Alpha, Design=globe, Archive=globe, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
 cra://debug?groupHeaders=on
 expect-log group headers on: .*Trip\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=none\]
 expect-log group headers on: .*Empty\[dia icon=1 semibold 12 h32 chevron=closed\+4 count=0 hover=box\]
@@ -56,10 +56,10 @@ cra://debug?groupIcon=Archive&pick=symbol:star.fill
 expect-log group icon Archive symbol:star.fill: key=custom-symbol- image=1$
 wait 1
 cra://debug?groupIcons=picked
-expect-log group icons picked: Project=folder, Trip=picked:emoji, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
+expect-log group icons picked: Project=globe, Trip=picked:emoji, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
 
 # The command bar's Show in Sidebar rows show the icon each sidebar row shows: Empty's dashed square, Archive's star,
-# and Project's folder. Turned off with the bar open, cards give Archive Arc's folder again at the next letter typed.
+# and the pinned Project's globe. Turned off with the bar open, cards give Archive Arc's folder again at the next letter typed.
 cra://commandbar?query=empty
 wait 1
 cra://debug?commandBarRows=empty&icons=1
@@ -71,7 +71,7 @@ expect-log Cra command bar rows archive: open=1 .*other:Archive\{picture\}
 cra://commandbar?query=projec
 wait 1
 cra://debug?commandBarRows=project&icons=1
-expect-log Cra command bar rows project: open=1 .*other:Project\{folder\}
+expect-log Cra command bar rows project: open=1 .*other:Project\{globe\}
 cra://debug?folderCardsOn=0
 wait 1
 cra://commandbar?query=archive
@@ -82,24 +82,27 @@ cra://dismiss
 cra://debug?folderCardsOn=1
 wait 1
 
-# Saved: the same after a relaunch. Project's Change Icon… opens the folder symbols, not a tab's picker, and its menu
-# keeps Icon Color ▸. None picked on Trip shows Alpha's logo again.
+# Saved: the same after a relaunch. The pinned Project's Change Icon… opens a tab's picker too, not the folder symbols,
+# and its menu has no Icon Color ▸; 📁 picked there replaces its logo. None picked on Trip shows Alpha's logo again.
 relaunch
 wait 3
 cra://debug?windowSize=1280x800
 wait 1
 cra://debug?groupIcons=relaunched
-expect-log group icons relaunched: Project=folder, Trip=picked:emoji, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
+expect-log group icons relaunched: Project=globe, Trip=picked:emoji, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
 cra://debug?folderMenu=1&label=project&run=Change Icon…
-expect-log folder menu project: Colors 8\+custom ring=neutral\|──\|Change Icon…\|Rename…\|New Group\|Icon Color ▸\|
+expect-log folder menu project: Colors 8\+custom ring=neutral\|──\|Change Icon…\|Rename…\|New Group\|──\|Share Folder…
+reject-log folder menu project: .*Icon Color
 wait 1
 cra://debug?groupIcon=Project&pick=picker
-expect-log group icon Project picker: not shown$
+expect-log group icon Project picker: shown$
+cra://debug?groupIcon=Project&pick=emoji:%F0%9F%93%81
+expect-log group icon Project emoji:📁: key=custom-emoji- image=1$
 cra://debug?groupIcon=Trip&pick=none
 expect-log group icon Trip none: key=none image=0$
 wait 1
 cra://debug?groupIcons=removed
-expect-log group icons removed: Project=folder, Trip=tab:Alpha, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
+expect-log group icons removed: Project=picked:emoji, Trip=tab:Alpha, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
 
 # Cards off again: Arc's glyphs and Arc's menu. On again, Archive's star is back.
 cra://debug?folderCardsOn=0

@@ -1884,8 +1884,7 @@ struct FolderRowModel: Equatable {
     var cards = false
     /// On cards: the color of its card, name and chevron (GroupColor.drawn). Neutral with cards off.
     var color = GroupColor.neutral
-    /// What shows before the name (GroupIcon): Arc's glyph for `.folder`, in Pinned, for a live folder and with cards
-    /// off; else `iconImage`, the picked icon or a tab's, flipped to suit the fill as a tab's is (`iconFlip`), or an
+    /// What shows before the name (GroupIcon): Arc's glyph for `.folder`, for a live folder and with cards off; else `iconImage`, the picked icon or a tab's, flipped to suit the fill as a tab's is (`iconFlip`), or an
     /// empty slot.
     var icon = GroupIcon.folder
     var iconImage: NSImage? = nil
@@ -1899,7 +1898,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     private var renameField: NSTextField?
     private var accessory: NSView?
     private var header = TabGroupCards.header(.folder, expanded: false, cards: false)
-    /// On cards, a group in Today's icon in the glyph's place (GroupIcon), made when a group first shows one.
+    /// On cards, a group's icon in the glyph's place (GroupIcon), made when a group first shows one.
     private var favicon: SidebarFaviconView?
     /// The name's weight as drawn: Arc's medium, or Dia's semibold on cards.
     private var semibold = false
@@ -1961,8 +1960,8 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         if let m = model { model = nil; apply(m) }
     }
 
-    /// On cards a group in Today shows a site's logo or the icon picked for it, not the folder glyph; a pinned folder
-    /// and a live folder keep the glyph (GroupIcon).
+    /// On cards a group in Today or Pinned shows a site's logo or the icon picked for it, not the folder glyph; a live
+    /// folder keeps the glyph (GroupIcon).
     private func showIcon(_ m: FolderRowModel) {
         glyph.isHidden = m.icon != .folder
         guard m.icon != .folder else {

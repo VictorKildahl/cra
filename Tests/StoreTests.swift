@@ -4789,8 +4789,8 @@ enum StoreTests {
 
     /// Open folders on cards: the icon picked in the Change Icon… of a group in Today is saved on the group and reads back
     /// after a relaunch, and the group shows it in place of its first tab's logo; none picked again shows that logo. A
-    /// tab, a Tidy Tabs group and a live folder take none. Moved to Pinned the group keeps the icon saved and shows a
-    /// folder's glyph, and back in Today the icon again; with cards off a folder's glyph, the icon kept.
+    /// tab, a Tidy Tabs group and a live folder take none. Moved to Pinned the group keeps the icon saved and shows it
+    /// there too, as a group in Today does, and back in Today as well; with cards off a folder's glyph, the icon kept.
     @MainActor
     private static func aGroupKeepsTheIconPicked() {
         let store = AppComposition(clock: ManualScheduler()).store
@@ -4826,8 +4826,8 @@ enum StoreTests {
         expect(AppComposition(clock: ManualScheduler()).store.item(group)?.groupIconKey == "custom-emoji-trip", "and reads back after a relaunch")
 
         store.moveItem(group, to: space.pinnedContainerID, index: 0)
-        expect(store.item(group)?.groupIconKey == "custom-emoji-trip" && shown(group) == .folder,
-               "moved to Pinned it keeps the icon saved and shows a folder's glyph")
+        expect(store.item(group)?.groupIconKey == "custom-emoji-trip" && shown(group) == .picked("custom-emoji-trip"),
+               "moved to Pinned it keeps the icon saved and shows it there too")
         store.moveItem(group, to: space.todayContainerID, index: 0)
         expect(store.item(group)?.parentID == space.todayContainerID && shown(group) == .picked("custom-emoji-trip"),
                "and back in Today, the icon")

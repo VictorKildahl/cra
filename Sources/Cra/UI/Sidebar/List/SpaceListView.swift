@@ -606,7 +606,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// group it heads, so cra://debug?groupIcons= can tell the picture the group draws.
     static let easelGlyph = NSImage(systemSymbolName: "pencil.and.scribble", accessibilityDescription: "Easel")
 
-    /// On cards, a group in Today's icon as a tab's row draws the same key (GroupIcon). A tab's icon not on hand is
+    /// On cards, a group's icon as a tab's row draws the same key (GroupIcon). A tab's icon not on hand is
     /// asked for as that tab's row asks, `visible` the group's row on screen: a closed group lists no row for its first
     /// tab.
     private func groupIcon(_ item: SidebarItem, cards: Bool, palette: SpacePalette, incognito: Bool,
@@ -1437,7 +1437,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         TabIconPicker.show(for: id, store: store, favicons: favicons, anchor: row, rect: rect)
     }
 
-    /// Change Icon… on a group in Today on Open folders on cards: a tab's Emoji | Icon picker under the group's icon, its
+    /// Change Icon… on a group on Open folders on cards: a tab's Emoji | Icon picker under the group's icon, its
     /// pick the group's icon (GroupIcon).
     func showGroupIconPicker(_ id: UUID) {
         guard let row = views[.item(id)] as? FolderRowView else { return }

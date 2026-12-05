@@ -1,10 +1,9 @@
 import Foundation
 
-/// The icon a group in Today shows on Open folders on cards (`TabGroupCards`), after Dia 1.58: a site's logo or an icon
-/// the person picked, not Arc's folder glyph, as Dia's groups live in Today. A pinned folder keeps Arc's glyph and its
-/// folder symbols, and so does a live folder, with its service's mark, full or empty, so its icon still shows where it
-/// fills from. A Tidy Tabs header keeps the folder glyph #1093 gives it on cards, and its menu has no Change Icon….
-/// With cards off every group keeps Arc's look.
+/// The icon a group shows on Open folders on cards (`TabGroupCards`), after Dia 1.58: a site's logo or an icon the person
+/// picked, not Arc's folder glyph, in Today as in Pinned. A live folder keeps its glyph with its service's mark, full or
+/// empty, so its icon still shows where it fills from. A Tidy Tabs header keeps the folder glyph #1093 gives it on
+/// cards, and its menu has no Change Icon…. With cards off every group keeps Arc's look.
 public enum GroupIcon: Equatable, Sendable {
     /// Arc's folder glyph, with the symbol picked for it or a live folder's mark, or no icon where Arc's row has none:
     /// the row draws what it draws without this rule.
@@ -26,10 +25,14 @@ public enum GroupIcon: Equatable, Sendable {
     ///    (`linkGroupSource`), or else its first tab, which is the tab clicked from when a Today tab started it.
     /// 3. Its first tab, in sidebar order, the first in a split or in a group inside it too.
     /// A tab shows as its own row does: an easel with no icon picked shows Easel's glyph. Only a folder or a ⌘-click
-    /// group in Today, at any depth, and only on cards; anything else is `.folder`. Change Icon… on a group that shows
-    /// one of these opens a tab's Emoji | Icon picker, whose pick is the group's icon.
+    /// group in Today or in Pinned, at any depth, and only on cards; anything else is `.folder`. Change Icon… on a group
+    /// that shows one of these opens a tab's Emoji | Icon picker, whose pick is the group's icon.
     public static func shown(_ group: SidebarItem, item: (UUID) -> SidebarItem?, cards: Bool) -> GroupIcon {
-        guard cards, group.isFolder, !group.isLiveFolder, !group.isTabGroup, isInToday(group, item: item) else { return .folder }
+        guard cards, group.isFolder, !group.isLiveFolder, !group.isTabGroup else { return .folder }
+        switch section(of: group, item: item) {
+        case .today?, .pinned?: break
+        case .favorites?, nil: return .folder
+        }
         if let key = group.groupIconKey { return .picked(key) }
         if group.isLinkGroup, let source = group.linkGroupSource.flatMap(item), let t = source.tab { return row(source.id, t) }
         guard let first = firstTab(in: group, item: item), let t = first.tab else { return .empty }
@@ -54,19 +57,16 @@ public enum GroupIcon: Equatable, Sendable {
         Easel.id(fromURL: t.url) != nil && t.customIconKey == nil ? .easel(id) : .tab(id, key: t.iconKey)
     }
 
-    /// Whether `group` sits in its space's Today, loose or in a group there. The walk up stops after 64 steps, the bound
-    /// each walk of the sidebar has against a parent cycle in a damaged file.
-    static func isInToday(_ group: SidebarItem, item: (UUID) -> SidebarItem?) -> Bool {
+    /// The list `group` sits in, loose or in a group there: its space's Today, Pinned or Favorites, nil for none. The walk
+    /// up stops after 64 steps, the bound each walk of the sidebar has against a parent cycle in a damaged file.
+    static func section(of group: SidebarItem, item: (UUID) -> SidebarItem?) -> ContainerKind? {
         var around: SidebarItem? = group.parentID.flatMap(item)
         for _ in 0..<64 {
-            guard let a = around else { return false }
-            if let section = a.container {
-                if case .today = section { return true }
-                return false
-            }
+            guard let a = around else { return nil }
+            if let section = a.container { return section }
             around = a.parentID.flatMap(item)
         }
-        return false
+        return nil
     }
 
     /// The first tab under `group`, depth first through its splits and the groups inside it, as the store lists a
