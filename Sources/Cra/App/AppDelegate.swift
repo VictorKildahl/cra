@@ -4953,6 +4953,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("floating sidebar \(f): waits=\(main.floatingSidebar?.stillPointer == nil ? 0 : 1)")
                 return
             }
+            // floatingSidebar=corners<label> (#1219): "floating sidebar corners<label>: panel=<pt> sidebar=<pt> edge=<w@alpha|none>",
+            // the corner radius the panel's window is cut to, the sidebar's own and the outline the sidebar draws.
+            if let f = dict["floatingSidebar"], f.hasPrefix("corners") {
+                CraLog.note("floating sidebar \(f): \(main.floatingSidebar?.cornersReadout ?? "no controller")")
+                return
+            }
             // floatingSidebar=pressZoom: its green button pressed, as a click does (#1175).
             if dict["floatingSidebar"] == "pressZoom" { main.floatingSidebar?.trafficLights?.debugPressZoom(); return }
             if dict["floatingSidebar"] == "release" { main.floatingSidebar?.heldOut = false; return }

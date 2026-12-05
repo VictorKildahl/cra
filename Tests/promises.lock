@@ -2645,7 +2645,7 @@
 #1218  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aThrownCardLeavesAtTheSwipesSpeed  a8a1da4864f4
 #1218  iOS/CraUITests/BrowserTests.swift::testAThrownCardLeavesAtTheSwipesSpeed  002e8b8f1997
 #1219  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::darkFloatingSidebarDrawsArcsOutline  e5af563bbcbf
-#1219  Tests/Scenarios/floating-sidebar-dark-edge.scenario  f0fdc59ac7ad
+#1219  Tests/Scenarios/floating-sidebar-dark-edge.scenario  f05ac05062bc
 #1220  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::thePointerOnOneDotGrowsEveryDot  746fd5a51247
 #1220  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::theSunAndMoonGetATileAndGrowUnderThePointer  e3a824e0d4d5
 #1220  Tests/Scenarios/theme-editor-hover.scenario  d081161d9a63
