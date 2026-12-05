@@ -136,10 +136,10 @@ struct LinksPane: View {
                                           detail: "⌘-clicking or middle-clicking a link in a Today tab puts that tab and the new one in a folder, and more links from it join the folder. From a pinned tab or a favorite, which stays where it is, the second link puts the first and itself in a folder in Today. Once only one tab is left, the folder goes away. Rename the folder to keep it.",
                                           isOn: $store.settings.groupCommandClickedLinks) { SettingsArt.groupCommandClickedLinks }
                         SettingsCardDivider()
-                        // Not in Arc, off by default, after Dia: a link ⌥⇧-clicked in a tab of a group opens at the group's
-                        // end, with no Peek (GroupLinkClick).
+                        // Not in Arc, off by default, after Dia: a link ⌥⇧-clicked in a tab of a group opens in the group,
+                        // where new tabs go, with no Peek (GroupLinkClick).
                         SettingsSwitchRow("⌥⇧-click opens tab in group",
-                                          detail: "⌥⇧-clicking a link in a tab of a group, pinned groups too, opens it as a tab at the end of that group, behind the page, instead of a Peek. Outside a group, ⌥⇧-click does what ⇧-click does.",
+                                          detail: "⌥⇧-clicking a link in a tab of a group, pinned groups too, opens it as a tab in that group, behind the page, instead of a Peek. It goes at the group’s top or bottom, as “New tabs at the top” says. Outside a group, ⌥⇧-click does what ⇧-click does.",
                                           isOn: $store.settings.optionShiftClickOpensTabInGroup) { SettingsArt.optionShiftClickOpensTabInGroup }
                     }
 

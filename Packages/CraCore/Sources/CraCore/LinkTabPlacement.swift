@@ -63,21 +63,22 @@ public enum LinkTabPlacement {
     }
 
     /// The slot in the group `source` (or the split it's a pane of) is in for a tab a link in it opened. With "Open
-    /// folders on cards" on (`cards`) it is that group's end, for every group in Today at any depth: one a person made, a
-    /// ⌘-click group or a Tidy Tabs group, as Dia opens a link from a tab in a group at the group's end (2 Dec 2026).
-    /// Without it a link from a group that isn't a Tidy Tabs one went to the top of Today, so two groups that look alike
-    /// on cards placed it apart. A pinned group's links keep their own rule (#999), so it has no slot. With cards off, a
-    /// Tidy Tabs group's slot (`inTabGroup`), as before.
+    /// folders on cards" on (`cards`) it is where new tabs go in that group, its top or its end as Settings ▸ Tabs ▸ "New
+    /// tabs at the top" says (`atTop`), for every group in Today at any depth: one a person made, a ⌘-click group or a
+    /// Tidy Tabs group, as Dia opens a link from a tab in a group in that group (2 Dec 2026). Without it a link from a
+    /// group that isn't a Tidy Tabs one went to the top of Today, so two groups that look alike on cards placed it apart.
+    /// A pinned group's links keep their own rule (#999), so it has no slot. With cards off, a Tidy Tabs group's slot
+    /// (`inTabGroup`), as before.
     public static func inGroup(of source: UUID, atTop: Bool, cards: Bool, item: (UUID) -> SidebarItem?) -> Slot? {
         guard cards else { return inTabGroup(of: source, atTop: atTop, item: item) }
-        guard let end = groupEnd(of: source, item: item), case .today = end.section else { return nil }
-        return end.slot
+        guard let found = groupSlot(of: source, atTop: atTop, item: item), case .today = found.section else { return nil }
+        return found.slot
     }
 
-    /// The end of the group `source` (or the split it's a pane of) is in, at any depth, and the section that group is
-    /// in. Nil when `source` is no tab, is loose in a section, or is in a live folder or a folder inside one, which fills
-    /// itself.
-    static func groupEnd(of source: UUID, item: (UUID) -> SidebarItem?) -> (slot: Slot, section: ContainerKind)? {
+    /// Where new tabs go in the group `source` (or the split it's a pane of) is in, at any depth: its top (`atTop`) or its
+    /// end, and the section that group is in. Nil when `source` is no tab, is loose in a section, or is in a live folder
+    /// or a folder inside one, which fills itself.
+    static func groupSlot(of source: UUID, atTop: Bool, item: (UUID) -> SidebarItem?) -> (slot: Slot, section: ContainerKind)? {
         guard let tab = item(source), tab.isTab, var group = tab.parentID.flatMap(item) else { return nil }
         if group.isSplit, let holder = group.parentID.flatMap(item) { group = holder }
         guard group.isFolder else { return nil }
@@ -85,7 +86,7 @@ public enum LinkTabPlacement {
         var cur: SidebarItem? = group, hops = 0
         while let c = cur, hops < 64 {
             if c.isLiveFolder { return nil }
-            if let section = c.container { return (Slot(parent: group.id, index: group.children.count), section) }
+            if let section = c.container { return (Slot(parent: group.id, index: atTop ? 0 : group.children.count), section) }
             cur = c.parentID.flatMap(item)
             hops += 1
         }

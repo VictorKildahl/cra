@@ -1,6 +1,7 @@
 # Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (Cra's own, after Dia, off by default), with real ⌥⇧-clicks on the
-# engine. From a tab in a group, a ⌥⇧-clicked link opens as a tab at the end of that group, behind the page, and no Peek
-# opens, with "Open folders on cards" off and on, and from a folder in Pinned too (its own path in the app: no redirect
+# engine. From a tab in a group, a ⌥⇧-clicked link opens as a tab in that group, behind the page, and no Peek opens:
+# at its end with Settings ▸ Tabs ▸ "New tabs at the top" off, at its top with it on (Victor, 5 Dec 2026, PR #1223),
+# with "Open folders on cards" off and on, and from a folder in Pinned too (its own path in the app: no redirect
 # routing, a tab made in a pinned folder). From a loose Today tab the same click opens a Peek, as before; a ⇧-click
 # opens a Peek from the grouped tab too; and with the switch off, a ⌥⇧-click in the grouped tab opens a Peek. The link
 # preview says the same: ⌥⇧ "in a new tab" over the grouped page, "in Peek" over the loose one. The decisions are
@@ -46,8 +47,9 @@ expect-log Cra link preview groupedShift: shown=yes text=Open https://example\.c
 cra://debug?linkPreviewKeys=0
 cra://debug?status=
 
-# Cards on: the same.
+# Cards on and new tabs at the top: the link's tab goes to the top of Reading, before the page.
 cra://debug?folderCardsOn=1
+cra://debug?newTabsAtTopOn=1
 wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=g2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed g2'))(document.createElement('a'))"}
 expect-log Cra cdp Runtime.evaluate .*"value":"placed g2"
@@ -55,12 +57,13 @@ cra://debug?clickAt=760,400&mods=655360
 expect-log n=g2 HTTP
 wait 1
 cra://debug?todayOrder=two
-expect-log today order two: Reading\{\S+n=page , \S+n=second , \S+n=g1 , \S+n=g2\} \| \S+n=loose$
+expect-log today order two: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$
 cra://debug?selectedTab=two
 expect-log selected tab two: \S+n=page$
 cra://debug?peeks=two
 expect-log Cra peeks two: none$
 cra://debug?folderCardsOn=0
+cra://debug?newTabsAtTopOn=0
 wait 1
 
 # From a tab of a folder in Pinned: the link's tab goes to the end of that folder, behind the page, with no Peek, and
@@ -76,7 +79,7 @@ wait 1
 cra://debug?todayOrder=pinned&section=pinned
 expect-log today order pinned: Work\{\S+n=pinned , \S+n=pg1\}$
 cra://debug?todayOrder=pinnedToday
-expect-log today order pinnedToday: Reading\{\S+n=page , \S+n=second , \S+n=g1 , \S+n=g2\} \| \S+n=loose$
+expect-log today order pinnedToday: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$
 cra://debug?selectedTab=pinned
 expect-log selected tab pinned: \S+n=pinned$
 cra://debug?peeks=pinned
@@ -102,7 +105,7 @@ wait 1
 cra://debug?peeks=loose
 expect-log Cra peeks loose: .*shown \S+n=p1
 cra://debug?todayOrder=loose
-expect-log today order loose: Reading\{\S+n=page , \S+n=second , \S+n=g1 , \S+n=g2\} \| \S+n=loose$
+expect-log today order loose: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$
 cra://debug?peekClose=loose&attempt=escape
 wait 1
 
@@ -117,7 +120,7 @@ wait 1
 cra://debug?peeks=shift
 expect-log Cra peeks shift: .*shown \S+n=s1
 cra://debug?todayOrder=shift
-expect-log today order shift: Reading\{\S+n=page , \S+n=second , \S+n=g1 , \S+n=g2\} \| \S+n=loose$
+expect-log today order shift: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$
 cra://debug?peekClose=shift&attempt=escape
 wait 1
 
@@ -132,4 +135,4 @@ wait 1
 cra://debug?peeks=off
 expect-log Cra peeks off: .*shown \S+n=off1
 cra://debug?todayOrder=off
-expect-log today order off: Reading\{\S+n=page , \S+n=second , \S+n=g1 , \S+n=g2\} \| \S+n=loose$
+expect-log today order off: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$

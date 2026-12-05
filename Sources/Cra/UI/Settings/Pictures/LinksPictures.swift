@@ -259,7 +259,7 @@ extension SettingsArt {
         }
     }
 
-    /// A link ⌥⇧-clicked in a group's tab opens at the end of that group, behind the page.
+    /// A link ⌥⇧-clicked in a group's tab opens in that group, behind the page.
     static var optionShiftClickOpensTabInGroup: some View {
         let t = ArtTint.mint
         return ArtCanvas(tint: t) {

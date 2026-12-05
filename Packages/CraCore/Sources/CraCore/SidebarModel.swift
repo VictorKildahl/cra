@@ -692,7 +692,8 @@ public struct AppSettings: Codable, Equatable {
     /// Today tab puts that tab and the link's in a folder that goes away when one tab is left (`LinkGroupFolder`).
     public var groupCommandClickedLinks: Bool = false
     /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group", Cra's own, not in Arc (after Dia), off by default: a link
-    /// ⌥⇧-clicked in a tab of a group opens as a tab at that group's end, behind the page, instead of a Peek
+    /// ⌥⇧-clicked in a tab of a group opens as a tab in that group, where new tabs go (its top or its end, as
+    /// `newTabsAtTop` says), behind the page, instead of a Peek
     /// (`GroupLinkClick`). From a tab in no group the click stays a Shift-click.
     public var optionShiftClickOpensTabInGroup: Bool = false
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded

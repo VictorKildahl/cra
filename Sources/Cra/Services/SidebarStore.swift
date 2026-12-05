@@ -809,18 +809,20 @@ final class SidebarStore {
     }
 
     /// Where a tab a link in `source` opens goes when `source` is in a Tidy Tabs group: where new tabs go, inside
-    /// the group (`LinkTabPlacement.inTabGroup`); nil outside one. With "Open folders on cards" on, the end of any
-    /// group in Today that `source` is in, at any depth, as in Dia (`LinkTabPlacement.inGroup`).
+    /// the group (`LinkTabPlacement.inTabGroup`); nil outside one. With "Open folders on cards" on, where new tabs go
+    /// (its top or its end, as "New tabs at the top" says) in any group in Today that `source` is in, at any depth, as in
+    /// Dia (`LinkTabPlacement.inGroup`).
     func linkTabGroupSlot(for source: UUID) -> LinkTabPlacement.Slot? {
         LinkTabPlacement.inGroup(of: source, atTop: settings.newTabsAtTop, cards: settings.folderCards) { self.items[$0] }
     }
 
-    /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (`GroupLinkClick`): the end of `source`'s group for a link to `url`
+    /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (`GroupLinkClick`): where new tabs go in `source`'s group (its top
+    /// or its end, as "New tabs at the top" says) for a link to `url`
     /// ⌥⇧-clicked in it, the click's keys `clickModifiers` `clickAge` seconds ago; nil when the switch is off, the click
     /// wasn't one it takes or `source` is in no group, and the click stays a Shift-click.
     func groupLinkClickSlot(_ url: String, from source: UUID, clickModifiers: UInt, clickAge: TimeInterval) -> LinkTabPlacement.Slot? {
         GroupLinkClick.slot(url, from: source, clickModifiers: clickModifiers, clickAge: clickAge,
-                            enabled: settings.optionShiftClickOpensTabInGroup) { self.items[$0] }
+                            enabled: settings.optionShiftClickOpensTabInGroup, atTop: settings.newTabsAtTop) { self.items[$0] }
     }
 
     /// What Back does on tab `id`, whose page `canGoBack` or not: a tab a link opened, with no

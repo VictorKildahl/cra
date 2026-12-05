@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (Cra's own, after Dia): which ⌥⇧-clicked links open as a tab
-/// at the end of the source tab's group instead of a Peek, and where. The keys are the click's own.
+/// in the source tab's group instead of a Peek, and where: its top or its end, as "New tabs at the top" says. The keys are the click's own.
 struct GroupLinkClickTests {
     static let option = KeyChord.Modifiers.option.rawValue
     static let command = KeyChord.Modifiers.command.rawValue
@@ -39,17 +39,28 @@ struct GroupLinkClickTests {
     }
 
     func slot(_ g: TodayGroup, from source: UUID? = nil, url: String = link, keys: UInt = option | shift,
-              age: TimeInterval = 0.05, enabled: Bool = true) -> LinkTabPlacement.Slot? {
-        GroupLinkClick.slot(url, from: source ?? g.page.id, clickModifiers: keys, clickAge: age, enabled: enabled, item: lookup(g.items))
+              age: TimeInterval = 0.05, enabled: Bool = true, atTop: Bool = false) -> LinkTabPlacement.Slot? {
+        GroupLinkClick.slot(url, from: source ?? g.page.id, clickModifiers: keys, clickAge: age, enabled: enabled, atTop: atTop,
+                            item: lookup(g.items))
     }
 
-    /// The switch on and the page in a group: the link's tab goes to the group's end, after the tabs already in it.
+    /// The switch on, the page in a group and new tabs at the bottom: the link's tab goes to the group's end, after the
+    /// tabs already in it.
     @Test func aLinkOptionShiftClickedInAGroupOpensAtItsEnd() {
         let g = todayGroup()
         #expect(slot(g) == LinkTabPlacement.Slot(parent: g.reading.id, index: 2))
         #expect(slot(g, from: g.other.id) == LinkTabPlacement.Slot(parent: g.reading.id, index: 2))
         // Caps Lock or Fn held as well still is a ⌥⇧-click.
         #expect(slot(g, keys: Self.option | Self.shift | Self.capsLock | Self.function) == LinkTabPlacement.Slot(parent: g.reading.id, index: 2))
+    }
+
+    /// With Settings ▸ Tabs ▸ "New tabs at the top" on, the link's tab goes to the group's top, before the tab it came
+    /// from, as new tabs go (Victor, 5 Dec 2026, on PR #1223). The PR placed it at the end either way.
+    @Test func withNewTabsAtTheTopItOpensAtTheGroupsTop() {
+        let g = todayGroup()
+        #expect(slot(g, atTop: true) == LinkTabPlacement.Slot(parent: g.reading.id, index: 0))
+        #expect(slot(g, from: g.other.id, atTop: true) == LinkTabPlacement.Slot(parent: g.reading.id, index: 0))
+        #expect(slot(g, from: g.loose.id, atTop: true) == nil, "still no group for a loose tab")
     }
 
     /// The switch off: a ⌥⇧-click stays a Shift-click, a Peek, as before.
@@ -72,7 +83,7 @@ struct GroupLinkClickTests {
         let item = lookup([pinned, pinnedTab, favorites, favorite])
         for id in [pinnedTab.id, favorite.id] {
             #expect(GroupLinkClick.slot(Self.link, from: id, clickModifiers: Self.option | Self.shift, clickAge: 0.05, enabled: true,
-                                        item: item) == nil)
+                                        atTop: false, item: item) == nil)
         }
     }
 
@@ -134,7 +145,7 @@ struct GroupLinkClickTests {
         ]
         for (source, end) in cases {
             #expect(GroupLinkClick.slot(Self.link, from: source, clickModifiers: Self.option | Self.shift, clickAge: 0.05, enabled: true,
-                                        item: item) == end)
+                                        atTop: false, item: item) == end)
         }
     }
 
@@ -162,7 +173,7 @@ struct GroupLinkClickTests {
         let item = lookup([pinned, live, inLive, livePage, innerPage, favorites, favoriteFolder, favoritePage, today, split, pane])
         for id in [livePage.id, innerPage.id, favoritePage.id, pane.id] {
             #expect(GroupLinkClick.slot(Self.link, from: id, clickModifiers: Self.option | Self.shift, clickAge: 0.05, enabled: true,
-                                        item: item) == nil)
+                                        atTop: false, item: item) == nil)
         }
     }
 

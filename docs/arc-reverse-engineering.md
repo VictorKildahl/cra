@@ -4597,9 +4597,9 @@ Apple Intelligence is on, so it's free and nothing leaves the Mac).
   that group where new tabs go, its top, while "Open background tabs below the current tab" is off; it went to the top
   of Today before, out of the group. Arc opens a link's tab right below its source (#532), so it stays in the group
   there too. `LinkTabPlacement.inTabGroup`, scenario `tidy-group-links`.
-  With Settings ▸ Tabs ▸ "Open folders on cards" on (Cra's own, after Dia, 2 Dec 2026) a link behind the page goes to
-  the end of any group in Today it came from, a group a person made or a ⌘-click group too, at any depth, as Dia opens
-  it; `LinkTabPlacement.inGroup`, scenario `tab-group-link-end`.
+  With Settings ▸ Tabs ▸ "Open folders on cards" on (Cra's own, after Dia, 2 Dec 2026) a link behind the page goes into
+  any group in Today it came from, a group a person made or a ⌘-click group too, at any depth, as Dia opens it: its top
+  or its end, as "New tabs at the top" says; `LinkTabPlacement.inGroup`, scenario `tab-group-link-end`.
 - [?] Not seen: Arc's real grouping (the server is gone), what Arc does with a model answer naming an existing
   group, whether a header can be dragged, and the arrow Arc sometimes draws before "Clear" (offline copy).
 - [O static, Arc 1.173.1, 16 Nov 2026, `strings` on the arm64 binary] Next to `createUnpinnedTabGroups()` sit the

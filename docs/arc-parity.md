@@ -156,9 +156,9 @@ drops the group's record (`ReopenClosedGroup`, StoreTests `reopenAndUndoBringBac
 `reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab`, scenario link-group-reopen).
 
 Cra's own, not in Arc (after Dia, pending Victor): Settings ▸ Links ▸ "⌥⇧-click opens tab in group", off by default. A
-link ⌥⇧-clicked in a tab of a group opens as a tab at the end of that group, behind the page, as a ⌘-clicked one opens,
-and no Peek opens. Every kind of group counts, pinned ones too and at any depth; a split's pane opens it at the end of
-the split's group. From a tab in no group, a favorite or a live folder's tab, a ⌥⇧-click stays a Shift-click (a Peek, as
+link ⌥⇧-clicked in a tab of a group opens as a tab in that group, behind the page, as a ⌘-clicked one opens, and no
+Peek opens. It goes where new tabs go: the group's top with Settings ▸ Tabs ▸ "New tabs at the top" on, its end with it
+off. Every kind of group counts, pinned ones too and at any depth; a split's pane opens it in the split's group. From a tab in no group, a favorite or a live folder's tab, a ⌥⇧-click stays a Shift-click (a Peek, as
 in Arc), and ⇧ alone is always one. Chromium reports a ⌥⇧-click as a Shift-click with no keys, so the keys are the
 click's own (`GroupLinkClick`, scenario tab-group-option-shift-click). The rule works with "Open folders on cards" on or
 off.
@@ -217,9 +217,9 @@ panel, and under Recent the last 3 custom colors picked, newest first, the group
 group's and a Tidy Tabs group's too, and its tones are derived from it by the rules Dia's 8 follow: its box is the color
 at full brightness at the median share of Dia's boxes, its name 88 % of it on a light space and 11.6 % of the way to
 white on a dark one (`GroupColor.derived`). The ring never removes a color; a second click on the group's own color
-under Recent does. A link that a tab in a group in Today opens behind the page (⌘-click, middle click) goes to that
-group's end, as Dia opens it (2 Dec 2026), from a group a person made, a group in it, a ⌘-click group and a Tidy Tabs
-group alike, with new tabs at the top too. A link opened in front still goes right below its source (#1106), and with
+under Recent does. A link that a tab in a group in Today opens behind the page (⌘-click, middle click) goes into that
+group, as Dia opens it (2 Dec 2026), from a group a person made, a group in it, a ⌘-click group and a Tidy Tabs group
+alike: to its top with "New tabs at the top" on, to its end with it off. A link opened in front still goes right below its source (#1106), and with
 "Open background tabs below the current tab" on so does one behind the page; a pinned group's links keep #999's rule
 (`LinkTabPlacement.inGroup`, scenario tab-group-link-end). Off, folders stay Arc's flat rows and a Tidy Tabs group
 Arc's name over its tabs, always open, with no preview and in no color; a color saved stays for when cards are back,

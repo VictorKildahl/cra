@@ -168,7 +168,7 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         linkSlotRequests.append((source, afterEarlierLinks))
         return linkSlot
     }
-    /// The Tidy Tabs group slot (LinkTabPlacement.inTabGroup), or on cards any group's end (inGroup): the sources
+    /// The Tidy Tabs group slot (LinkTabPlacement.inTabGroup), or on cards where new tabs go in any group (inGroup): the sources
     /// asked for, in order, each answered with `tabGroupSlot` (nil: the source isn't in a group).
     var tabGroupSlotRequests: [UUID] = []
     var tabGroupSlot: LinkSlot?

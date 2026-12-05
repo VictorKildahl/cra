@@ -172,26 +172,39 @@ struct LinkTabPlacementTests {
         }
     }
 
-    /// With "Open folders on cards" on, a link from a tab in a group in Today opens as that group's last tab, as in Dia
-    /// (2 Dec 2026): a person's group, one in it, a ⌘-click group and a Tidy Tabs group alike, where new tabs go at the
-    /// top too. Off, only a Tidy Tabs group kept the link; from the others it went to the top of Today, so on cards two
-    /// groups that look alike placed it apart. A split in a group counts as its pane's place.
-    @Test func onCardsALinkFromAGroupGoesToTheGroupsEnd() {
+    /// With "Open folders on cards" on, a link from a tab in a group in Today opens in that group, as in Dia (2 Dec
+    /// 2026): a person's group, one in it, a ⌘-click group and a Tidy Tabs group alike. Off, only a Tidy Tabs group kept
+    /// the link; from the others it went to the top of Today, so on cards two groups that look alike placed it apart. A
+    /// split in a group counts as its pane's place.
+    @Test func onCardsALinkFromAGroupGoesIntoTheGroup() {
         let g = Groups()
-        #expect(g.slot(g.louvre, cards: true) == .init(parent: g.museums, index: 3), "a group in a group: its own end")
-        #expect(g.slot(g.museumsPane, cards: true) == .init(parent: g.museums, index: 3))
-        #expect(g.slot(g.alpha, cards: true) == .init(parent: g.trip, index: 3), "a person's group: after Museums")
-        #expect(g.slot(g.linked, cards: true) == .init(parent: g.links, index: 2))
-        for atTop in [true, false] {
-            #expect(g.slot(g.venus, atTop: atTop, cards: true) == .init(parent: g.tidy, index: 2))
-        }
+        #expect(g.slot(g.louvre, atTop: false, cards: true) == .init(parent: g.museums, index: 3), "a group in a group: its own end")
+        #expect(g.slot(g.museumsPane, atTop: false, cards: true) == .init(parent: g.museums, index: 3))
+        #expect(g.slot(g.alpha, atTop: false, cards: true) == .init(parent: g.trip, index: 3), "a person's group: after Museums")
+        #expect(g.slot(g.linked, atTop: false, cards: true) == .init(parent: g.links, index: 2))
+        #expect(g.slot(g.venus, atTop: false, cards: true) == .init(parent: g.tidy, index: 2))
         // "Group links you ⌘-click" makes no group in a group: a tab in a person's group or a Tidy Tabs group gets no
-        // plan, and one in a ⌘-click group joins its end, the same slot.
+        // plan, and one in a ⌘-click group joins its end.
         func plan(_ tab: UUID) -> LinkGroupFolder.Plan {
             LinkGroupFolder.plan(source: tab, item: { g.s.items[$0] }, folderTitles: [], today: g.s.today, pending: nil)
         }
         #expect(plan(g.louvre) == .none && plan(g.alpha) == .none && plan(g.venus) == .none)
         #expect(plan(g.linked) == .append(folder: g.links, index: 2))
+    }
+
+    /// On cards the link goes where new tabs go in its group, as Settings ▸ Tabs ▸ "New tabs at the top" says (Victor, 5
+    /// Dec 2026, on PR #1223): the group's top with it on, before the tab it came from, its end with it off, as a Tidy
+    /// Tabs group already placed it (`inTabGroup`). The PR placed it at the end either way.
+    @Test func onCardsALinkFollowsNewTabsAtTheTop() {
+        let g = Groups()
+        for (tab, group) in [(g.louvre, g.museums), (g.museumsPane, g.museums), (g.alpha, g.trip), (g.linked, g.links), (g.venus, g.tidy)] {
+            #expect(g.slot(tab, atTop: true, cards: true) == .init(parent: group, index: 0))
+        }
+        #expect(g.slot(g.louvre, atTop: false, cards: true) == .init(parent: g.museums, index: 3))
+        // Cards on or off, a Tidy Tabs group places it the same.
+        for atTop in [true, false] {
+            #expect(g.slot(g.venus, atTop: atTop, cards: true) == g.slot(g.venus, atTop: atTop, cards: false))
+        }
     }
 
     /// On cards a loose tab, a loose split's pane, a pinned group's tab (#999 keeps its rule), a live folder's, a folder

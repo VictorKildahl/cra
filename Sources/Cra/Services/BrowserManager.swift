@@ -2610,7 +2610,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// the blocked pop-ups opened together (BlockedPopups.openings); nil does that for a tab behind
     /// the page with "Open background tabs below the current tab" on (#532). `sourceSpace` is the space
     /// `source` is in, read before tabs opened together with this one moved the window: a favorite shared
-    /// by every space (#154) is in the window's space. Nil reads it now. `inGroup`: the end of `source`'s group, for a link
+    /// by every space (#154) is in the window's space. Nil reads it now. `inGroup`: where new tabs go in `source`'s group, for a link
     /// ⌥⇧-clicked there (GroupLinkClick); it takes the place of the ⌘-click group and the slot below `source`.
     func openLinkTab(_ url: String, from source: UUID?, inBackground background: Bool, afterEarlierLinks: Bool? = nil,
                      sourceSpace: UUID? = nil, inGroup: LinkTabPlacement.Slot? = nil) {
@@ -2696,7 +2696,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // after the tabs it opened before (#532), grouped with the tab it came from first with Settings ▸ Links ▸
         // "Group links you ⌘-click" on (LinkGroupFolder). From a tab in a Tidy Tabs group, where new tabs go is inside
         // that group (LinkTabPlacement.inTabGroup); with "Open folders on cards" on, from a tab in any group in Today,
-        // that group's end (LinkTabPlacement.inGroup). The order is CraCore's (LinkTabPlacement.popupSlots).
+        // where new tabs go in that group, its top or its end (LinkTabPlacement.inGroup). The order is CraCore's (LinkTabPlacement.popupSlots).
         // Each kind is asked once, in order, until one gives a slot (asking can note a link for its ⌘-click group).
         var grouped: LinkTabPlacement.Slot?
         var slot: LinkTabPlacement.Slot?
@@ -2973,14 +2973,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (GroupLinkClick, after Dia): a link ⌥⇧-clicked in a tab of a group,
-    /// which every engine reports as a Shift-click, opens as a tab at that group's end, behind the page, as a ⌘-clicked
+    /// which every engine reports as a Shift-click, opens as a tab where new tabs go in that group (its top or its end, as
+    /// "New tabs at the top" says), behind the page, as a ⌘-clicked
     /// link opens one. No Peek opens, and the page stays where it is, as for a Peek. The keys are the click's own
     /// (PageLastClick); the store decides (SidebarStore.groupLinkClickSlot).
     private func opensTabInGroup(_ url: String, in browser: CraBrowser, tab id: UUID) -> Bool {
         let click = PageLastClick.last(in: browser.containerView)
         guard let slot = store.groupLinkClickSlot(url, from: id, clickModifiers: click.modifiers, clickAge: click.age) else { return false }
         PageLastClick.taken()
-        log(id, "link ⌥⇧-clicked: a tab at the end of its group")
+        log(id, "link ⌥⇧-clicked: a tab in its group")
         openLinkTab(url, from: id, inBackground: true, inGroup: slot)
         return true
     }

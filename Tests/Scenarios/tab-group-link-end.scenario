@@ -1,11 +1,13 @@
 # Settings ▸ Tabs ▸ "Open folders on cards" (#971, Cra's own, after Dia): with it on, a link ⌘-clicked in a tab of a
-# group in Today opens as that group's last tab, as Dia opens it (2 Dec 2026), for a person's group inside a group
-# (Museums in Trip), a Tidy Tabs group (Reading, where new tabs go at the top) and a ⌘-click group (Group 1, with "Group
-# links you ⌘-click" off). With cards off, only a Tidy Tabs group kept such a link, at its top (tidy-group-links); from
+# group in Today opens in that group, as Dia opens it (2 Dec 2026), where new tabs go: its top with Settings ▸ Tabs ▸
+# "New tabs at the top" on (the default), its end with it off (Victor, 5 Dec 2026, PR #1223). That holds for a person's
+# group inside a group (Museums in Trip), a Tidy Tabs group (Reading) and a ⌘-click group (Group 1, with "Group links you
+# ⌘-click" off). With cards off, only a Tidy Tabs group kept such a link, where new tabs go in it (tidy-group-links); from
 # the others it went to the top of Today, so on cards two groups that look alike placed it apart. The same click with
-# cards off opens the link at the top of Today again. Prado is not Museums' last tab, so a slot right below it would not
-# be the end. The slot is CraCore's (LinkTabPlacementTests); the clicks go through the app's event queue, as the mouse's
-# do (popupHostForURL on the engine). The pages are on a fixed port, so the seeded tabs can be among them.
+# cards off opens the link at the top of Today again. Prado is neither Museums' first nor its last tab, so a slot right
+# below it would be neither the top nor the end. The slot is CraCore's (LinkTabPlacementTests); the clicks go through
+# the app's event queue, as the mouse's do (popupHostForURL on the engine). The pages are on a fixed port, so the seeded
+# tabs can be among them.
 budget rss=1200 stalls50=40
 pace 0.5
 port 47153
@@ -17,7 +19,8 @@ cra://debug?windowSize=1200x800
 cra://debug?folderCardsOn=1
 wait 1
 
-# Prado, in Museums inside Trip: the link's tab is Museums' last tab, after Orsay, and Prado stays the one shown.
+# Prado, in Museums inside Trip, new tabs at the top: the link's tab is Museums' first, before Louvre, and Prado stays
+# the one shown.
 cra://debug?selectTab=n=prado
 expect-log n=prado HTTP
 wait 1
@@ -27,11 +30,11 @@ cra://debug?clickAt=760,400&mods=1048576
 expect-log n=linked1 HTTP
 wait 1
 cra://debug?todayOrder=museums
-expect-log today order museums: Trip\{\S+n=alpha , Museums\{\S+n=louvre , \S+n=prado , \S+n=orsay , \S+n=linked1\}\} \| Group 1\{\S+n=source , \S+n=link\} \| Reading\{\S+n=wiki , \S+n=news\} \| \S+n=loose$
+expect-log today order museums: Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay\}\} \| Group 1\{\S+n=source , \S+n=link\} \| Reading\{\S+n=wiki , \S+n=news\} \| \S+n=loose$
 cra://debug?selectedTab=museums
 expect-log selected tab museums: \S+n=prado$
 
-# News, in the Tidy Tabs group Reading: its end, not its top, where new tabs go.
+# News, in the Tidy Tabs group Reading: its top.
 cra://debug?selectTab=n=news
 expect-log n=news HTTP
 wait 1
@@ -41,11 +44,11 @@ cra://debug?clickAt=760,400&mods=1048576
 expect-log n=linked2 HTTP
 wait 1
 cra://debug?todayOrder=reading
-expect-log today order reading: Trip\{\S+n=alpha , Museums\{\S+n=louvre , \S+n=prado , \S+n=orsay , \S+n=linked1\}\} \| Group 1\{\S+n=source , \S+n=link\} \| Reading\{\S+n=wiki , \S+n=news , \S+n=linked2\} \| \S+n=loose$
+expect-log today order reading: Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay\}\} \| Group 1\{\S+n=source , \S+n=link\} \| Reading\{\S+n=linked2 , \S+n=wiki , \S+n=news\} \| \S+n=loose$
 cra://debug?selectedTab=reading
 expect-log selected tab reading: \S+n=news$
 
-# Source, in the ⌘-click group Group 1: its end.
+# Source, in the ⌘-click group Group 1: its top.
 cra://debug?selectTab=n=source
 expect-log n=source HTTP
 wait 1
@@ -55,22 +58,39 @@ cra://debug?clickAt=760,400&mods=1048576
 expect-log n=linked3 HTTP
 wait 1
 cra://debug?todayOrder=group
-expect-log today order group: Trip\{\S+n=alpha , Museums\{\S+n=louvre , \S+n=prado , \S+n=orsay , \S+n=linked1\}\} \| Group 1\{\S+n=source , \S+n=link , \S+n=linked3\} \| Reading\{\S+n=wiki , \S+n=news , \S+n=linked2\} \| \S+n=loose$
+expect-log today order group: Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay\}\} \| Group 1\{\S+n=linked3 , \S+n=source , \S+n=link\} \| Reading\{\S+n=linked2 , \S+n=wiki , \S+n=news\} \| \S+n=loose$
 cra://debug?selectedTab=group
 expect-log selected tab group: \S+n=source$
+
+# New tabs at the bottom: a link from Prado goes to Museums' end, after Orsay.
+cra://debug?newTabsAtTopOn=0
+wait 1
+cra://debug?selectTab=n=prado
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=linked4',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed linked4'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed linked4"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=linked4 HTTP
+wait 1
+cra://debug?todayOrder=bottom
+expect-log today order bottom: Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay , \S+n=linked4\}\} \| Group 1\{\S+n=linked3 , \S+n=source , \S+n=link\} \| Reading\{\S+n=linked2 , \S+n=wiki , \S+n=news\} \| \S+n=loose$
+cra://debug?selectedTab=bottom
+expect-log selected tab bottom: \S+n=prado$
+cra://debug?newTabsAtTopOn=1
+wait 1
 
 # Cards off: a link from Prado opens at the top of Today, as before.
 cra://debug?folderCardsOn=0
 wait 1
 cra://debug?selectTab=n=prado
 wait 1
-cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=off1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed off1'))(document.createElement('a'))"}
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=off1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:11;background:pink',document.body.append(a),'placed off1'))(document.createElement('a'))"}
 expect-log Cra cdp Runtime.evaluate .*"value":"placed off1"
 cra://debug?clickAt=760,400&mods=1048576
 expect-log n=off1 HTTP
 wait 1
 cra://debug?todayOrder=off
-expect-log today order off: \S+n=off1 \| Trip\{\S+n=alpha , Museums\{\S+n=louvre , \S+n=prado , \S+n=orsay , \S+n=linked1\}\} \| Group 1\{\S+n=source , \S+n=link , \S+n=linked3\} \| Reading\{\S+n=wiki , \S+n=news , \S+n=linked2\} \| \S+n=loose$
+expect-log today order off: \S+n=off1 \| Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay , \S+n=linked4\}\} \| Group 1\{\S+n=linked3 , \S+n=source , \S+n=link\} \| Reading\{\S+n=linked2 , \S+n=wiki , \S+n=news\} \| \S+n=loose$
 cra://debug?selectedTab=off
 expect-log selected tab off: \S+n=prado$
 reject-log fault:

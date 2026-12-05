@@ -2017,6 +2017,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let v = dict["folderCardsOn"] { store.settings.folderCards = v == "1"; return }
             // optionShiftClickInGroupOn=1|0: Settings ▸ Links ▸ "⌥⇧-click opens tab in group" switched.
             if let v = dict["optionShiftClickInGroupOn"] { store.settings.optionShiftClickOpensTabInGroup = v == "1"; return }
+            // newTabsAtTopOn=1|0: Settings ▸ Tabs ▸ "New tabs at the top" switched.
+            if let v = dict["newTabsAtTopOn"] { store.settings.newTabsAtTop = v == "1"; return }
             if let label = dict["folderCards"] {
                 CraLog.note("folder cards \(label): \(SpaceListView.debugFolderCards(ui: main.sidebarUI) ?? "no list")")
                 return
