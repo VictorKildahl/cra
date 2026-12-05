@@ -1,0 +1,30 @@
+# Back to a page brings its title back to the sidebar, as in Arc. Chrome sends no new title for a page
+# whose history entry already has one (the page comes back from the back/forward cache, or loads its old
+# title again), so the row kept the title of the page the tab went back from.
+budget rss=900 stalls50=40
+pace 0.5
+
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?tabTitle=first
+expect-log tab title first: Fixture first$
+
+# From a click: Chromium's Back skips pages a script moved on from without one.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=second'","userGesture":true}
+wait 1.5
+cra://debug?tabTitle=second
+expect-log tab title second: Fixture second$
+
+cra://action/goBack
+wait 1.5
+cra://debug?tabTitle=back
+expect-log tab title back: Fixture first$
+# The title it gets back stays with its own page in history, not the one the tab left.
+cra://debug?historyTitle=n=second
+expect-log history title n=second: Fixture second$
+
+cra://action/goForward
+wait 1.5
+cra://debug?tabTitle=forward
+expect-log tab title forward: Fixture second$

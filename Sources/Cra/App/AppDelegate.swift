@@ -4150,6 +4150,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("back \(label): selected=\(main.selectedTab?.tab?.url ?? "-") back=\(main.sidebarUI.canGoBack ? 1 : 0) today=\(today)")
                 return
             }
+            // tabTitle=<label>: the front tab's title as its sidebar row shows it.
+            if let label = dict["tabTitle"] {
+                CraLog.note("tab title \(label): \(main.selectedTab?.displayTitle ?? "-")")
+                return
+            }
             // todayOrder=<label>[&section=pinned]: the front space's Today (or Pinned) top to bottom, each tab by
             // address, a split's panes in brackets (where a link's tab lands, #532).
             if let label = dict["todayOrder"] {
