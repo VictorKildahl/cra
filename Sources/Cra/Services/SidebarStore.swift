@@ -812,9 +812,20 @@ final class SidebarStore {
     }
 
     /// Where a tab a link in `source` opens goes when `source` is in a Tidy Tabs group: where new tabs go, inside
-    /// the group (`LinkTabPlacement.inTabGroup`); nil outside one.
+    /// the group (`LinkTabPlacement.inTabGroup`); nil outside one. With "Open folders on cards" on, where new tabs go
+    /// (its top or its end, as "New tabs at the top" says) in any group in Today that `source` is in, at any depth, as in
+    /// Dia (`LinkTabPlacement.inGroup`).
     func linkTabGroupSlot(for source: UUID) -> LinkTabPlacement.Slot? {
-        LinkTabPlacement.inTabGroup(of: source, atTop: settings.newTabsAtTop) { self.items[$0] }
+        LinkTabPlacement.inGroup(of: source, atTop: settings.newTabsAtTop, cards: settings.folderCards) { self.items[$0] }
+    }
+
+    /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (`GroupLinkClick`): where new tabs go in `source`'s group (its top
+    /// or its end, as "New tabs at the top" says) for a link to `url`
+    /// ⌥⇧-clicked in it, the click's keys `clickModifiers` `clickAge` seconds ago; nil when the switch is off, the click
+    /// wasn't one it takes or `source` is in no group, and the click stays a Shift-click.
+    func groupLinkClickSlot(_ url: String, from source: UUID, clickModifiers: UInt, clickAge: TimeInterval) -> LinkTabPlacement.Slot? {
+        GroupLinkClick.slot(url, from: source, clickModifiers: clickModifiers, clickAge: clickAge,
+                            enabled: settings.optionShiftClickOpensTabInGroup, atTop: settings.newTabsAtTop) { self.items[$0] }
     }
 
     /// What Back does on tab `id`, whose page `canGoBack` or not: a tab a link opened, with no
@@ -2615,7 +2626,15 @@ final class SidebarStore {
     /// after a relaunch every tab comes back selected, as in Arc.
     @ObservationIgnored private(set) var closedWhileUnselected: Set<UUID> = []
 
-    func archiveTab(_ id: UUID, reason: ArchiveReason) { archiveTabs([id], reason: reason) }
+    /// One tab to the Archive: its row's ✕, ⌘W, its menu. A ⌘-click group it leaves at one tab goes as before, and ⇧⌘T and
+    /// ⌘Z then build it again in its place with both tabs (ReopenClosedGroup.goingWith). An empty or incognito tab leaves
+    /// nothing in the Archive for them to take, so no record.
+    func archiveTab(_ id: UUID, reason: ArchiveReason) {
+        let going = ReopenClosedGroup.goingWith(id, item: { self.items[$0] },
+                                                isOpen: { self.prefs.isRecordedExpanded($0, tabGroup: false) })
+        archiveTabs([id], reason: reason)
+        if let going, archive.first?.id == id { closedGroups.keep(going) }
+    }
 
     /// Archives `ids` in order, as archiveTab one by one would, with one save and one change for the
     /// lot. Clear Today, auto-archive, deleting a space and Archive Tabs Above/Below archive thousands
@@ -2765,9 +2784,10 @@ final class SidebarStore {
         return it
     }
 
-    /// The groups a header's ✕ or Delete Folder closed, newest first (ReopenClosedGroup.Records), for ⇧⌘T and ⌘Z to build
-    /// again with their tabs. In memory only, so the Archive's entries keep the shape they are saved in; after a relaunch
-    /// ⇧⌘T brings the tabs back one at a time, as before.
+    /// The groups a header's ✕ or Delete Folder closed, and the ⌘-click groups that went with a closed tab (archiveTab),
+    /// newest first (ReopenClosedGroup.Records), for ⇧⌘T and ⌘Z to build again with their tabs. In memory only, so the
+    /// Archive's entries keep the shape they are saved in; after a relaunch ⇧⌘T brings the tabs back one at a time, as
+    /// before.
     @ObservationIgnored private var closedGroups = ReopenClosedGroup.Records()
 
     /// A group's header ✕ (SpaceListView.closeTabGroup) or Delete Folder (`deleting`) is about to archive the tabs of `id`:
@@ -2786,14 +2806,19 @@ final class SidebarStore {
     func closeCanceled(_ id: UUID) { closedGroups.canceled(id) }
 
     /// Puts back what ReopenClosedGroup.next gives for a closed group: its folders and splits, open or closed as they were
-    /// (`open`), each tab in `back.rows` from the Archive, and the group in its place. The tabs that come back unselected
-    /// count from now for auto-archive, as restoreArchived's does (#1129); the one `selected` is stamped by noteShown.
+    /// (`open`), each tab in `back.rows` from the Archive or from where the group left it loose, and the group in its
+    /// place. The tabs that come back unselected count from now for auto-archive, as restoreArchived's does (#1129); the
+    /// one `selected` is stamped by noteShown.
     private func putBack(_ back: ReopenClosedGroup.Reopened, open: Set<UUID>, selected: UUID?) {
         var archived: [UUID: SidebarItem] = [:]
         for e in archive where back.rows[e.id] != nil { archived[e.id] = e.item }
         if !archived.isEmpty { archive.removeAll { back.rows[$0.id] != nil } }
         for (id, parent) in back.rows {
-            guard var it = archived[id] else { continue }
+            guard var it = archived[id] else {
+                // The row a ⌘-click group left loose in its place when it went with its tab (ReopenClosedGroup.goingWith).
+                if items[id] != nil { detach(id); items[id]?.parentID = parent }
+                continue
+            }
             if id != selected, var t = it.tab { t.timeLastActiveAt = clock.now; it.data = .tab(t) }
             it.parentID = parent
             it.children = []

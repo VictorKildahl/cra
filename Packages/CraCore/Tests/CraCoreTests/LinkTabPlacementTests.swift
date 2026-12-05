@@ -130,6 +130,103 @@ struct LinkTabPlacementTests {
         }
     }
 
+    /// Today with Trip, a person's group, holding Museums, a group in it; a ⌘-click group; a Tidy Tabs group; Pinned
+    /// with a group in a group; a live folder; a loose tab and a loose split.
+    struct Groups {
+        var s = Sidebar()
+        let loose: UUID, loosePane: UUID, alpha: UUID, trip: UUID, museums: UUID, louvre: UUID, museumsPane: UUID
+        let links: UUID, linked: UUID, tidy: UUID, venus: UUID, pinnedTab: UUID, pinnedInner: UUID, fed: UUID
+
+        init() {
+            loose = s.tab("https://loose.com", in: s.today)
+            let looseSplit = s.add(.split(parent: s.today))
+            loosePane = s.tab("https://left.com", in: looseSplit)
+            trip = s.add(.folder("Trip", parent: s.today))
+            alpha = s.tab("https://alpha.com", in: trip)
+            museums = s.add(.folder("Museums", parent: trip))
+            louvre = s.tab("https://louvre.com", in: museums)
+            let split = s.add(.split(parent: museums))
+            museumsPane = s.tab("https://prado.com", in: split)
+            s.tab("https://orsay.com", in: museums)
+            s.tab("https://beta.com", in: trip)
+            var group = SidebarItem.folder("Group 1", parent: s.today)
+            group.linkGroup = true
+            links = s.add(group)
+            linked = s.tab("https://news.com", in: links)
+            s.tab("https://news.com/story", in: links)
+            tidy = s.add(.tabGroup("Planets", parent: s.today))
+            s.tab("https://mars.com", in: tidy)
+            venus = s.tab("https://venus.com", in: tidy)
+            let pinnedGroup = s.add(.folder("Work", parent: s.pinned))
+            pinnedTab = s.tab("https://work.com", in: pinnedGroup)
+            let pinnedInnerGroup = s.add(.folder("Docs", parent: pinnedGroup))
+            pinnedInner = s.tab("https://docs.com", in: pinnedInnerGroup)
+            var live = SidebarItem.folder("PRs", parent: s.today)
+            live.liveFolder = LiveFolderData()
+            let liveID = s.add(live)
+            fed = s.tab("https://github.com/pr/1", in: liveID)
+        }
+
+        func slot(_ tab: UUID, atTop: Bool = true, cards: Bool) -> LinkTabPlacement.Slot? {
+            LinkTabPlacement.inGroup(of: tab, atTop: atTop, cards: cards) { s.items[$0] }
+        }
+    }
+
+    /// With "Open folders on cards" on, a link from a tab in a group in Today opens in that group, as in Dia (2 Dec
+    /// 2026): a person's group, one in it, a ⌘-click group and a Tidy Tabs group alike. Off, only a Tidy Tabs group kept
+    /// the link; from the others it went to the top of Today, so on cards two groups that look alike placed it apart. A
+    /// split in a group counts as its pane's place.
+    @Test func onCardsALinkFromAGroupGoesIntoTheGroup() {
+        let g = Groups()
+        #expect(g.slot(g.louvre, atTop: false, cards: true) == .init(parent: g.museums, index: 3), "a group in a group: its own end")
+        #expect(g.slot(g.museumsPane, atTop: false, cards: true) == .init(parent: g.museums, index: 3))
+        #expect(g.slot(g.alpha, atTop: false, cards: true) == .init(parent: g.trip, index: 3), "a person's group: after Museums")
+        #expect(g.slot(g.linked, atTop: false, cards: true) == .init(parent: g.links, index: 2))
+        #expect(g.slot(g.venus, atTop: false, cards: true) == .init(parent: g.tidy, index: 2))
+        // "Group links you ⌘-click" makes no group in a group: a tab in a person's group or a Tidy Tabs group gets no
+        // plan, and one in a ⌘-click group joins its end.
+        func plan(_ tab: UUID) -> LinkGroupFolder.Plan {
+            LinkGroupFolder.plan(source: tab, item: { g.s.items[$0] }, folderTitles: [], today: g.s.today, pending: nil)
+        }
+        #expect(plan(g.louvre) == .none && plan(g.alpha) == .none && plan(g.venus) == .none)
+        #expect(plan(g.linked) == .append(folder: g.links, index: 2))
+    }
+
+    /// On cards the link goes where new tabs go in its group, as Settings ▸ Tabs ▸ "New tabs at the top" says (Victor, 5
+    /// Dec 2026, on PR #1223): the group's top with it on, before the tab it came from, its end with it off, as a Tidy
+    /// Tabs group already placed it (`inTabGroup`). The PR placed it at the end either way.
+    @Test func onCardsALinkFollowsNewTabsAtTheTop() {
+        let g = Groups()
+        for (tab, group) in [(g.louvre, g.museums), (g.museumsPane, g.museums), (g.alpha, g.trip), (g.linked, g.links), (g.venus, g.tidy)] {
+            #expect(g.slot(tab, atTop: true, cards: true) == .init(parent: group, index: 0))
+        }
+        #expect(g.slot(g.louvre, atTop: false, cards: true) == .init(parent: g.museums, index: 3))
+        // Cards on or off, a Tidy Tabs group places it the same.
+        for atTop in [true, false] {
+            #expect(g.slot(g.venus, atTop: atTop, cards: true) == g.slot(g.venus, atTop: atTop, cards: false))
+        }
+    }
+
+    /// On cards a loose tab, a loose split's pane, a pinned group's tab (#999 keeps its rule), a live folder's, a folder
+    /// and a gone tab have no group slot: their links go where they went.
+    @Test func onCardsOnlyAGroupInTodayHasASlot() {
+        let g = Groups()
+        for tab in [g.loose, g.loosePane, g.pinnedTab, g.pinnedInner, g.fed, g.trip, UUID()] {
+            #expect(g.slot(tab, cards: true) == nil)
+        }
+    }
+
+    /// With cards off, as before: a Tidy Tabs group keeps a link where new tabs go in it (`inTabGroup`), and every other
+    /// group has no slot.
+    @Test func withCardsOffOnlyATidyGroupHasASlot() {
+        let g = Groups()
+        #expect(g.slot(g.venus, atTop: true, cards: false) == .init(parent: g.tidy, index: 0))
+        #expect(g.slot(g.venus, atTop: false, cards: false) == .init(parent: g.tidy, index: 2))
+        for tab in [g.louvre, g.museumsPane, g.alpha, g.linked, g.loose, g.pinnedTab, g.fed] {
+            #expect(g.slot(tab, cards: false) == nil)
+        }
+    }
+
     /// Pinned tabs, favorites and live folders keep no slot: their links open where new tabs go.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
     func outsideTodayThereIsNoSlot() {

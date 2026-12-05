@@ -149,9 +149,19 @@ Tidy Tabs group. After Delete Folder, ⇧⌘T does what Arc 1.176.1 does (measur
 press brings the folder back alone in its place, with the folders inside it and no tab, and takes no tab out of the
 Archive; each later press puts one tab back into its folder. A split inside comes back on the press that reaches one of
 its panes, with its panes, since a split stands only with two. ⌘Z brings the folder back with its tabs at once, as in
-Arc. Cra keeps what it needs until it quits; the Library brings a tab back alone, as before, and a page's "Leave site?"
-Cancel during the ✕ drops the group's record (`ReopenClosedGroup`, StoreTests `reopenAndUndoBringBackAClosedGroup`,
-scenario link-group-reopen).
+Arc. A ⌘-click group of two that goes at one tab when the other closes (its row's ✕, ⌘W, its menu) comes back the same
+way: one ⇧⌘T or ⌘Z builds it again in its place with both tabs, the one it left loose back in it. Cra keeps what it
+needs until it quits; the Library brings a tab back alone, as before, and a page's "Leave site?" Cancel during the ✕
+drops the group's record (`ReopenClosedGroup`, StoreTests `reopenAndUndoBringBackAClosedGroup` and
+`reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab`, scenario link-group-reopen).
+
+Cra's own, not in Arc (after Dia, pending Victor): Settings ▸ Links ▸ "⌥⇧-click opens tab in group", off by default. A
+link ⌥⇧-clicked in a tab of a group opens as a tab in that group, behind the page, as a ⌘-clicked one opens, and no
+Peek opens. It goes where new tabs go: the group's top with Settings ▸ Tabs ▸ "New tabs at the top" on, its end with it
+off. Every kind of group counts, pinned ones too and at any depth; a split's pane opens it in the split's group. From a tab in no group, a favorite or a live folder's tab, a ⌥⇧-click stays a Shift-click (a Peek, as
+in Arc), and ⇧ alone is always one. Chromium reports a ⌥⇧-click as a Shift-click with no keys, so the keys are the
+click's own (`GroupLinkClick`, scenario tab-group-option-shift-click). The rule works with "Open folders on cards" on or
+off.
 
 Max ▸ Notify Me (Cra's own, not in Arc; Safari has one), off by default: "Notify Me When This Page Changes..." in the
 command bar and a tab's context menu asks what to look for and how often (every hour,
@@ -224,8 +234,13 @@ panel, and under Recent the last 3 custom colors picked, newest first, the group
 group's and a Tidy Tabs group's too, and its tones are derived from it by the rules Dia's 8 follow: its box is the color
 at full brightness at the median share of Dia's boxes, its name 88 % of it on a light space and 11.6 % of the way to
 white on a dark one (`GroupColor.derived`). The ring never removes a color; a second click on the group's own color
-under Recent does. Off, folders stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open, with
-no preview and in no color; a color saved stays for when cards are back.
+under Recent does. A link that a tab in a group in Today opens behind the page (⌘-click, middle click) goes into that
+group, as Dia opens it (2 Dec 2026), from a group a person made, a group in it, a ⌘-click group and a Tidy Tabs group
+alike: to its top with "New tabs at the top" on, to its end with it off. A link opened in front still goes right below its source (#1106), and with
+"Open background tabs below the current tab" on so does one behind the page; a pinned group's links keep #999's rule
+(`LinkTabPlacement.inGroup`, scenario tab-group-link-end). Off, folders stay Arc's flat rows and a Tidy Tabs group
+Arc's name over its tabs, always open, with no preview and in no color; a color saved stays for when cards are back,
+and only a Tidy Tabs group keeps a link from its tab, where new tabs go in it.
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab

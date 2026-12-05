@@ -8,7 +8,8 @@ extension LinkTabPlacement {
         case linkGroup
         /// Right below the source tab (`belowSource`).
         case belowSource(afterEarlierLinks: Bool)
-        /// Where new tabs go in the source's Tidy Tabs group (`inTabGroup`).
+        /// Where new tabs go in the source's Tidy Tabs group (`inTabGroup`), or with "Open folders on cards" on where
+        /// new tabs go in the source's group in Today (`inGroup`).
         case sourcesTabGroup
     }
 
