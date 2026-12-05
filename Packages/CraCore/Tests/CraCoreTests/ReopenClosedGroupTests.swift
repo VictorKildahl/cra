@@ -328,6 +328,47 @@ struct ReopenClosedGroupTests {
         #expect(next(p1.id, [today, pinned, docs, later]) == nil, "Project deleted again meanwhile: p1 goes back alone")
     }
 
+    /// A ⌘-click group dragged into a folder, then Delete Folder on that folder (Greptile on #1207): the first ⇧⌘T brings
+    /// back the folder without the group, which cannot stand empty, and the next press brings the group back into the
+    /// folder as one row with its links, not its links loose in Pinned.
+    @Test func deleteFolderBringsBackANestedCommandClickGroupAsOneRow() {
+        let today = SidebarItem.container(.today(spaceID: space))
+        var pinned = SidebarItem.container(.pinned(spaceID: space))
+        var project = SidebarItem.folder("Project", parent: pinned.id)
+        var group = SidebarItem.folder("Group 1", parent: project.id)
+        group.linkGroup = true
+        let p1 = tab(project.id), l1 = tab(group.id), l2 = tab(group.id)
+        group.children = [l1.id, l2.id]
+        project.children = [p1.id, group.id]
+        pinned.children = [project.id]
+        let all = [today, pinned, project, group, p1, l1, l2]
+        guard let closed = ReopenClosedGroup.closing(project.id, deleting: true, item: lookup(all), isOpen: { $0 == group.id }) else {
+            Issue.record("Delete Folder on Project keeps no record")
+            return
+        }
+        // Delete Folder archives p1, l1 and l2 in that order: ⇧⌘T takes l2, then l1, then p1.
+        pinned.children = []
+        var archive = Set(closed.archived)
+        func next(_ tab: UUID, _ sidebar: [SidebarItem]) -> ReopenClosedGroup.Reopened? {
+            ReopenClosedGroup.next(closed, tab: tab, undo: false, today: today.id, pinned: pinned.id, item: lookup(sidebar),
+                                   inSpace: anywhere, inArchive: { archive.contains($0) })
+        }
+        project.children = []
+        #expect(next(l2.id, [today, pinned])
+                == ReopenClosedGroup.Reopened(frames: [project], rows: [:], top: [project.id], parent: pinned.id, index: 0),
+                "the first ⇧⌘T: Project alone, empty")
+        pinned.children = [project.id]
+        #expect(next(l2.id, [today, pinned, project])
+                == ReopenClosedGroup.Reopened(frames: [group], rows: [l1.id: group.id, l2.id: group.id], top: [group.id],
+                                              parent: project.id, index: 0),
+                "l2's press: Group 1 with l1 and l2, as one row, back in Project")
+        archive.subtract([l1.id, l2.id])
+        project.children = [group.id]
+        #expect(next(p1.id, [today, pinned, project, group, l1, l2])
+                == ReopenClosedGroup.Reopened(frames: [], rows: [p1.id: project.id], top: [p1.id], parent: project.id, index: 0),
+                "p1 back first in Project, before Group 1, as it was")
+    }
+
     /// The ✕ stays as it was: one ⇧⌘T brings back a Tidy Tabs group or a ⌘-click group with all its tabs. Delete Folder on
     /// either does the same, since neither stands empty.
     @Test func aGroupThatCannotStandEmptyComesBackWholeOnOnePress() {

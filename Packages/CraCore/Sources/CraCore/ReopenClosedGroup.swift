@@ -144,21 +144,26 @@ public enum ReopenClosedGroup {
     }
 
     /// Delete Folder's later presses: the row `tab` was in comes back into its folder, right after the nearest row before
-    /// it there that is back, else first. The row is the tab, or the split it was in with every pane of it still in the
-    /// Archive: a split stands only with two panes, so the first press brought it back with none, and it comes back as one
-    /// row, as the sidebar shows it, or as `tab` alone when no other pane is left. None when that folder is not in the
+    /// it there that is back, else first. The row is the tab, or the split or ⌘-click group it was in with every row of it
+    /// still in the Archive: either stands only with two, so the first press brought it back with none, and it comes back
+    /// as one row, as the sidebar shows it, or as `tab` alone when no other row of it is left. None when that folder is not in the
     /// sidebar, or not in the space the tab goes back to: the tab then goes back alone.
     private static func row(of tab: UUID, in closed: Record, today: UUID, pinned: UUID, item: (UUID) -> SidebarItem?,
                             inSpace: (UUID) -> Bool, inArchive: (UUID) -> Bool) -> Reopened? {
         guard let holder = closed.frames.first(where: { $0.children.contains(tab) }) else { return nil }
-        let row = holder.isSplit ? holder.id : tab
-        guard let folder = holder.isSplit ? holder.parentID : holder.id,
+        // A split or a ⌘-click group stands only with two rows (LinkGroupFolder.dissolves), so the first press brought
+        // neither back: it comes back as one row, with every row of it still in the Archive (Greptile on #1207).
+        let whole = holder.isSplit || holder.isLinkGroup
+        let row = whole ? holder.id : tab
+        guard let folder = whole ? holder.parentID : holder.id,
               let rows = closed.frames.first(where: { $0.id == folder })?.children, let at = rows.firstIndex(of: row),
               let now = item(folder), inSpace(folder) else { return nil }
         let index = rows[..<at].reversed().lazy.compactMap { now.children.firstIndex(of: $0) }.first.map { $0 + 1 } ?? 0
-        guard holder.isSplit else { return Reopened(frames: [], rows: [tab: folder], top: [tab], parent: folder, index: index) }
-        let split = Record(frames: [holder], archived: closed.archived, open: [], parent: folder, index: index, pinned: closed.pinned)
-        return reopened(split, today: today, pinned: pinned, item: item, inSpace: inSpace, inArchive: inArchive)
+        guard whole else { return Reopened(frames: [], rows: [tab: folder], top: [tab], parent: folder, index: index) }
+        let inside = closed.frames.filter { $0.id == holder.id || $0.parentID == holder.id }
+        let one = Record(frames: inside, archived: closed.archived, open: closed.open, parent: folder, index: index,
+                         pinned: closed.pinned)
+        return reopened(one, today: today, pinned: pinned, item: item, inSpace: inSpace, inArchive: inArchive)
     }
 
     /// The records SidebarStore keeps, newest first: the newest 50, as closedPinnedTabs keeps.
