@@ -179,7 +179,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
         "tidyGroupNames", "tidyTabTitles", "tidyTabs", "toolbarShowsFullURL", "warnBeforeQuitting", "websiteAppearance",
         "allowAppleEventsJavaScript", "perfHidesSiteNames",
         "autoHideToolbar", "autoHideLittleWindowToolbar", "autoHidePeekToolbar", "commandBarSiteColor", "sidebarSide", "edgeToEdgeRoundedCorners", "pageMargin", "translucentSidebar", "nowPlayingTint", "nowPlayingStyle",
-        "sidebarDensity", "tabHeight", "tabTextSize", "showSpaceHeader", "folderCards", "groupCommandClickedLinks", "switchTabsFromBehind", "fadeUnloadedPinnedTabs", "showLoadedTabsInClosedFolders", "swipeBetweenSpaces", "autoPictureInPictureOnSpaceSwitch", "narrowSidebar",
+        "sidebarDensity", "tabHeight", "tabTextSize", "showSpaceHeader", "folderCards", "groupCommandClickedLinks", "switchTabsFromBehind", "fadeUnloadedPinnedTabs", "fadeUnloadedTodayTabs", "resetPinnedTabsOnLaunch", "suggestionsUnderToolbarAddress", "showLoadedTabsInClosedFolders", "swipeBetweenSpaces", "autoPictureInPictureOnSpaceSwitch", "narrowSidebar",
         "sidePanelHeaderAbove", "appLinks", "libraryClickBesideCloses", "optionShiftClickOpensTabInGroup",
         "readerFont", "readerTextSize", "readerWidth", "readerTheme",
     ]

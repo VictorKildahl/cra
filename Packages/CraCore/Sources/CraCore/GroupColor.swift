@@ -32,7 +32,7 @@ public enum GroupColor: Hashable, Sendable {
         /// The box's tone, laid over the space at `boxAlpha`: an open group's card, and the box a closed one gets.
         public var box: RGB
         public var boxAlpha: Double
-        /// The name and the chevron, opaque; nil for neutral, which keeps the row's own tones.
+        /// The name and the chevron, opaque; nil for neutral and a grey custom color, which keep the row's own tones.
         public var title: RGB?
 
         init(box: RGB, boxAlpha: Double, title: RGB?) {
@@ -80,7 +80,9 @@ public enum GroupColor: Hashable, Sendable {
     ///
     /// The names are opaque, the same over all 8 spaces within 0.4 units. Neutral's are the row's own.
     ///
-    /// A custom color is its own swatch in both menus, and its tones are derived from it (`derived`).
+    /// A custom color is its own swatch in both menus. Its box is derived from it, no more colorful than Dia's most
+    /// colorful card, and its name takes the OKLCH lightness and chroma of Dia's name nearest it in hue, at its own hue,
+    /// so a pure pick draws a name as calm as Dia's (`derived`).
     public var look: Look {
         switch self {
         case .neutral:
@@ -124,19 +126,108 @@ public enum GroupColor: Hashable, Sendable {
     /// A custom color's tones over a dark or a light space, derived from it by the rules Dia's 7 colors follow, in
     /// Display P3 numbers. The box is the color at full brightness, its largest channel at 1 with its hue and saturation
     /// kept, as Dia's boxes are bright tones of their swatches, at the median share of Dia's 7 colored boxes
-    /// (`customBoxAlpha`). On a light space the name is 88 % of the color, as Dia's light names are 88 % of their
-    /// swatches within 1 unit of 255 (green's red is 12 units off). On a dark space it is the color 11.6 % of the way to
-    /// white in linear light, which puts Dia's 7 dark names within 7 units of their swatches so moved (amber's and
-    /// orange's blue are 14 and 18 off).
+    /// (`customBoxAlpha`), less where that card would be more colorful than Dia's most colorful one (`cappedShare`). The
+    /// name and the chevron are `customName`. A name made from the color itself, lightened, drew a pure pick such as
+    /// #4AC925 at OKLCH lightness 0.77 and chroma 0.20, where Dia's 7 dark names stay within 0.63-0.74 and 0.087-0.153.
     static func derived(_ c: RGB, dark: Bool) -> Tones {
         let top = max(c.r, c.g, c.b)
         let box = top > 0 ? RGB(c.r / top, c.g / top, c.b / top) : .white
-        func lighter(_ x: Double) -> Double {
-            let l = SpaceTheme.linear(x)
-            return SpaceTheme.encoded(l + 0.116 * (1 - l))
+        let share = dark ? customBoxAlpha.dark : customBoxAlpha.light
+        return Tones(box: box, boxAlpha: cappedShare(box, share, dark: dark), title: customName(c, dark: dark))
+    }
+
+    /// A custom color's name and chevron over a dark or a light space: the OKLCH lightness and chroma of Dia's name
+    /// nearest it in hue there (`diaNames`), at its own hue, in Display P3. Through Dia's 7 swatches this gives Dia's own
+    /// 7 names within 7 units of 255. Nil, the row's own tones as neutral keeps, for a color of chroma under
+    /// `nameChromaFloor`, a grey, whose hue means nothing.
+    static func customName(_ c: RGB, dark: Bool) -> RGB? {
+        let own = oklch(c)
+        guard own.c >= nameChromaFloor else { return nil }
+        func apart(_ h: Double) -> Double {
+            let d = abs(h - own.h).truncatingRemainder(dividingBy: 360)
+            return min(d, 360 - d)
         }
-        let title = dark ? RGB(lighter(c.r), lighter(c.g), lighter(c.b)) : RGB(c.r * 0.88, c.g * 0.88, c.b * 0.88)
-        return Tones(box: box, boxAlpha: dark ? customBoxAlpha.dark : customBoxAlpha.light, title: title)
+        guard let near = (dark ? diaNames.dark : diaNames.light).min(by: { apart($0.h) < apart($1.h) }) else { return nil }
+        return p3(oklch: (near.l, near.c, own.h))
+    }
+
+    /// The chroma under which a custom color keeps the row's own name.
+    static let nameChromaFloor = 0.04
+
+    /// Dia's 7 names over a dark and a light space, in OKLCH.
+    static let diaNames: (dark: [(l: Double, c: Double, h: Double)], light: [(l: Double, c: Double, h: Double)]) = {
+        func names(dark: Bool) -> [(l: Double, c: Double, h: Double)] { dias.compactMap { $0.tones(dark: dark).title.map(oklch) } }
+        return (names(dark: true), names(dark: false))
+    }()
+
+    /// The spaces Dia's boxes were measured over, beside a group at the top level of a space with no tint: Display P3
+    /// grey, dark and light.
+    static let measuredSpace: (dark: Double, light: Double) = (22.19 / 255, 244.73 / 255)
+
+    /// The OKLCH chroma of a card: `box` laid over the measured dark or light space at `share`.
+    static func cardChroma(_ box: RGB, _ share: Double, dark: Bool) -> Double {
+        let s = dark ? measuredSpace.dark : measuredSpace.light
+        return oklch(RGB(s + share * (box.r - s), s + share * (box.g - s), s + share * (box.b - s))).c
+    }
+
+    /// The chroma of Dia's most colorful card over the measured space: red's 0.074 dark and amber's 0.036 light.
+    static let cardChromaCap: (dark: Double, light: Double) = {
+        func most(dark: Bool) -> Double {
+            dias.filter { $0 != .neutral }.map { color -> Double in
+                let t = color.tones(dark: dark)
+                return cardChroma(t.box, t.boxAlpha, dark: dark)
+            }.max() ?? 0
+        }
+        return (most(dark: true), most(dark: false))
+    }()
+
+    /// `share`, or less where `box` laid over the measured space at it would draw a card more colorful than Dia's most
+    /// colorful one (`cardChromaCap`), as a pure pick such as #FF00FF did, at chroma 0.104: then the share at which the
+    /// card is as colorful as Dia's, found by halving.
+    static func cappedShare(_ box: RGB, _ share: Double, dark: Bool) -> Double {
+        let cap = dark ? cardChromaCap.dark : cardChromaCap.light
+        guard cardChroma(box, share, dark: dark) > cap else { return share }
+        var (low, high) = (0.0, share)
+        for _ in 0..<30 {
+            let mid = (low + high) / 2
+            if cardChroma(box, mid, dark: dark) > cap { high = mid } else { low = mid }
+        }
+        return low
+    }
+
+    /// A color's OKLCH from its Display P3 numbers: lightness 0...1, chroma, and hue in degrees, through linear sRGB,
+    /// where a color outside sRGB has a channel under 0 or over 1, which Oklab takes as it is.
+    public static func oklch(_ c: RGB) -> (l: Double, c: Double, h: Double) {
+        let lms = times(sRGBToLMS, times(p3ToSRGB, [c.r, c.g, c.b].map(SpaceTheme.linear))).map(cbrt)
+        let lab = times(lmsToLab, lms)
+        let h = atan2(lab[2], lab[1]) * 180 / .pi
+        return (lab[0], hypot(lab[1], lab[2]), h < 0 ? h + 360 : h)
+    }
+
+    /// Display P3 numbers from OKLCH, each channel kept to 0...1.
+    static func p3(oklch o: (l: Double, c: Double, h: Double)) -> RGB {
+        let lab = [o.l, o.c * cos(o.h * .pi / 180), o.c * sin(o.h * .pi / 180)]
+        let lms = times(labToLMS, lab).map { $0 * $0 * $0 }
+        let p = times(sRGBToP3, times(lmsToSRGB, lms)).map { min(1, max(0, SpaceTheme.encoded($0))) }
+        return RGB(p[0], p[1], p[2])
+    }
+
+    /// Linear Display P3 to linear sRGB and back, and Oklab's matrices (Björn Ottosson's).
+    private static let p3ToSRGB: [[Double]] = [[1.2247452726, -0.2249043923, 0], [-0.0420579676, 1.0420809496, 0],
+                                               [-0.0196422696, -0.0786548574, 1.0985371988]]
+    private static let sRGBToP3: [[Double]] = [[0.8225928603, 0.1775339496, 0], [0.0331995173, 0.9667835499, 0],
+                                               [0.0170853514, 0.0723957205, 0.9103014476]]
+    private static let sRGBToLMS: [[Double]] = [[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566],
+                                                [0.0883024619, 0.2817188376, 0.6299787005]]
+    private static let lmsToLab: [[Double]] = [[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099],
+                                               [0.0259040371, 0.7827717662, -0.8086757660]]
+    private static let labToLMS: [[Double]] = [[1, 0.3963377774, 0.2158037573], [1, -0.1055613458, -0.0638541728],
+                                               [1, -0.0894841775, -1.2914855480]]
+    private static let lmsToSRGB: [[Double]] = [[4.0767416621, -3.3077115913, 0.2309699292], [-1.2684380046, 2.6097574011, -0.3413193965],
+                                                [-0.0041960863, -0.7034186147, 1.7076147010]]
+
+    private static func times(_ m: [[Double]], _ v: [Double]) -> [Double] {
+        m.map { row in zip(row, v).reduce(0) { $0 + $1.0 * $1.1 } }
     }
 
     /// The share a custom color's box takes over a dark and a light space: the median of Dia's 7 colored boxes, 15.2 %
@@ -183,6 +274,12 @@ public enum GroupColor: Hashable, Sendable {
     public static func clicked(_ color: GroupColor, own: GroupColor?) -> GroupColor? {
         removes(color, own: own) ? nil : color
     }
+
+    /// Whether a click on the ring after Dia's 8 removes `own`, the group's own color, instead of opening the picker:
+    /// when it is a custom color, which the ring holds and marks as the swatch of the group's own color does, so the ring
+    /// shows the × under the pointer as that swatch does, and the click leaves `clicked(own, own: own)`, none. A group
+    /// with no color, one of Dia's 8 or a custom color it inherits (`drawn`) opens the picker.
+    public static func ringRemoves(own: GroupColor?) -> Bool { own?.isCustom == true }
 
     /// How many custom colors the ring's picker keeps under Recent.
     public static let recentLimit = 3

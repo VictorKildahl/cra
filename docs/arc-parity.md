@@ -200,7 +200,8 @@ height's tile; pinned extensions take cells at least 18 pt wide, 3 pt apart, wit
 Cra's own, not in Arc, pending Victor: Settings ▸ Tabs ▸ "Click beside the Library closes it", off by default. With the
 Library open, a left click on the page beside it leaves the Library the way its back arrow does, and goes no further:
 the page gets the keys, and a link under the pointer doesn't open. A right click or ⌃-click, a click in the Library, a
-click that closes a sheet or a popover, and the click that brings Cra forward from behind another app stay as they were
+click that closes a sheet, a popover or the command bar, and the click that brings Cra forward from behind another app
+stay as they were
 (`LibraryClickBeside`, scenario library-click-beside). Off, Cra does what Arc 1.176.0 does: that click leaves the Library
 open, and only its back arrow or Esc closes it.
 
@@ -232,9 +233,11 @@ brightness square over a hue strip, the color's Display P3 hex, which takes one 
 panel, and under Recent the last 3 custom colors picked, newest first, the group's own first and ringed
 (`GroupColorPicker`, `GroupColor.recents`, scenario tab-group-custom-color). A custom color does what the 8 do, a ⌘-click
 group's and a Tidy Tabs group's too, and its tones are derived from it by the rules Dia's 8 follow: its box is the color
-at full brightness at the median share of Dia's boxes, its name 88 % of it on a light space and 11.6 % of the way to
-white on a dark one (`GroupColor.derived`). The ring never removes a color; a second click on the group's own color
-under Recent does. A link that a tab in a group in Today opens behind the page (⌘-click, middle click) goes into that
+at full brightness at the median share of Dia's boxes, less where the card would be more colorful than Dia's most
+colorful one, and its name takes the OKLCH lightness and chroma of Dia's name nearest it in hue, at its own hue, so a
+pure pick draws a name as calm as Dia's; a grey keeps the row's own name (`GroupColor.derived`). When the group's own
+color is a custom one, the ring is that color's swatch: it shows the × under the pointer and a click removes the color,
+as on the 8 (`GroupColor.ringRemoves`); a second click on it under Recent removes it too. A link that a tab in a group in Today opens behind the page (⌘-click, middle click) goes into that
 group, as Dia opens it (2 Dec 2026), from a group a person made, a group in it, a ⌘-click group and a Tidy Tabs group
 alike: to its top with "New tabs at the top" on, to its end with it off. A link opened in front still goes right below its source (#1106), and with
 "Open background tabs below the current tab" on so does one behind the page; a pinned group's links keep #999's rule

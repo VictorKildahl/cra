@@ -42,6 +42,7 @@ class FakeWorld:
         self.lookup = lookup
         self.channel = list(channel)
         self.posts = []
+        self.published = []
 
     def request(self, method, url, body=None, headers=None):
         if url.startswith(dr.API):
@@ -49,9 +50,12 @@ class FakeWorld:
             assert url.split("/channels/")[1].startswith(dr.ANNOUNCEMENTS), url
             if method == "GET":
                 return 200, [{"content": c} for c in self.channel]
+            if url.endswith("/crosspost"):
+                self.published.append(url.split("/messages/")[1].split("/")[0])
+                return 200, {}
             self.posts.append(body)
             self.channel.append(body["content"])
-            return 200, {}
+            return 200, {"id": f"m{len(self.posts)}"}
         assert url == dr.IOS_LOOKUP, url
         return self.lookup
 
@@ -117,6 +121,11 @@ class PostTests(unittest.TestCase):
         world = FakeWorld()
         world.run("ios")
         self.assertEqual(world.posts, [{"content": EXPECTED, "allowed_mentions": {"parse": []}}])
+
+    def test_publishes_the_post_to_servers_that_follow_announcements(self):
+        world = FakeWorld()
+        world.run("ios")
+        self.assertEqual(world.published, ["m1"])
 
     def test_posts_once(self):
         world = FakeWorld()

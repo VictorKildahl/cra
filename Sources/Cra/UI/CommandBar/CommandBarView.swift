@@ -34,20 +34,28 @@ final class CommandBarView: NSView {
     private var rows: [CommandBarRowView] = []
     /// The rows' clip: five in view (four over the banner), the rest scroll behind them (#805).
     private let list = CommandBarList()
-    /// The first row in view (CraCore CommandBarRowWindow), and the one the rows were last laid out for.
+    /// The first row in view (CraCore CommandBarRowWindow).
     private var firstRow = 0
-    private var laidOutFirstRow = 0
     private var shownRows = 0
     /// cra://debug?commandBarIcon (#755): the n-th row's favicon as it is drawn.
     func debugRowIcon(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugIcon : "none" }
     /// cra://debug?commandBarPill: the n-th row's space pill as it is drawn (CommandBarSpaceRow).
     func debugRowPill(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugPill : "none" }
     /// cra://debug?commandBarShown (#805): the rows in view, as drawn: listed, first in view, and each row
-    /// showing inside the clip, top down.
+    /// showing inside the clip, top down. `sliding` counts the rows still on their way (#1236): showing but not
+    /// wholly inside the clip, or with a move running on their layer.
     var debugShown: String {
         let inView = rows.indices.filter { !rows[$0].isHidden && rows[$0].frame.intersects(list.bounds) }
             .sorted { rows[$0].frame.minY < rows[$1].frame.minY }
-        return "listed=\(controller.result.items.count) first=\(firstRow) inView=\(inView.map(String.init).joined(separator: ",")) selected=\(controller.selectedIndex) height=\(Int(list.frame.height))"
+        let sliding = rows.filter { !$0.isHidden && (!list.bounds.contains($0.frame) || $0.layer?.animationKeys()?.isEmpty == false) }.count
+        return "listed=\(controller.result.items.count) first=\(firstRow) inView=\(inView.map(String.init).joined(separator: ",")) selected=\(controller.selectedIndex) height=\(Int(list.frame.height)) sliding=\(sliding)"
+    }
+    /// cra://debug?commandBarMove=<n>&commandBarShown (#1236): the rows as the step leaves them, on the turn it
+    /// was taken: the controller's change applied and laid out now, not on the next pass of the run loop.
+    var debugShownNow: String {
+        sync()
+        layoutSubtreeIfNeeded()
+        return debugShown
     }
     /// ⌥⌘⌫ in the bar's panel (#779): the selected row, when it is a visited page's.
     func deleteSelectedSuggestion() { controller.delete() }
@@ -201,7 +209,7 @@ final class CommandBarView: NSView {
         compact = c.compact && card == nil
         developer = card == nil && !compact ? c.developer : nil
         defer { syncShadow() }
-        text.setCompact(compact, developer: developer != nil)
+        text.setCompact(compact, barFont: developer?.font)
         // Arc's dark bar shows the page through it: 26 over black, ≈ 47 over white (CraCore CommandBarTones.panel, #502).
         material.material = dark ? .hudWindow : .popover
         let panel = CommandBarTones.panel(dark: dark)
@@ -319,9 +327,8 @@ final class CommandBarView: NSView {
         if first != firstRow { c.listScrolled() }
         firstRow = first
         for (i, r) in rows.enumerated() {
-            // Out of view: hidden, so its hover area can't sit over the field. One sliding out stays until its slide ends.
-            let sliding = laidOutFirstRow != firstRow && (laidOutFirstRow..<laidOutFirstRow + shownRows).contains(i)
-            guard i < items.count, (firstRow..<firstRow + shownRows).contains(i) || sliding else { r.isHidden = true; continue }
+            // Out of view: hidden, so its hover area can't sit over the field.
+            guard i < items.count, (firstRow..<firstRow + shownRows).contains(i) else { r.isHidden = true; continue }
             r.isHidden = false
             let s = items[i]
             let icon = s.faviconKey.flatMap { favicons.image(forKey: $0) }
@@ -354,7 +361,7 @@ final class CommandBarView: NSView {
         border.frame = b
         border.path = path
         // The magnifier and row favicons share a centre; input and result titles align.
-        let fh = developer != nil ? CGFloat(DeveloperBarPanel.inputHeight) : compact ? CGFloat(SidebarAddressPanel.inputHeight) : Self.fieldHeight
+        let fh = developer?.inputHeight ?? (compact ? CGFloat(SidebarAddressPanel.inputHeight) : Self.fieldHeight)
         // Arc's panel centres its glyph, address and ⓘ 24 pt down its 45 pt row (#663).
         let mid = compact ? 24 : fh / 2
         let icon = leadingIcon.frame.size
@@ -413,29 +420,12 @@ final class CommandBarView: NSView {
             divider.frame = NSRect(x: 16, y: fh, width: max(0, b.width - 32), height: 1)
         }
         // The rows' clip spans the rows in view; each row sits at its place in the whole list, offset by the
-        // first one in view. A step that scrolls slides them a row (Arc animates it), then hides the one that left.
+        // first one in view. A step that scrolls moves them a whole row at once, as Arc's list does (#1236): a
+        // slide left the selected row below the clip while it ran, and ↓ held kept it there.
         let pitch = Self.rowHeight + 4
         list.frame = NSRect(x: 0, y: fh + 6, width: b.width, height: CGFloat(shownRows) * pitch)
-        let scrolled = laidOutFirstRow != firstRow
-        laidOutFirstRow = firstRow
-        let frames = rows.indices.map { i in NSRect(x: 10, y: CGFloat(i - firstRow) * pitch, width: b.width - 20, height: Self.rowHeight) }
-        if scrolled && window?.isVisible == true && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.12
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                for (r, f) in zip(rows, frames) where !r.isHidden { r.animator().frame = f }
-            }, completionHandler: { [weak self] in
-                guard let self else { return }
-                MainActor.assumeIsolated {
-                    for (i, r) in self.rows.enumerated() where !(self.firstRow..<self.firstRow + self.shownRows).contains(i) { r.isHidden = true }
-                }
-            })
-            for (r, f) in zip(rows, frames) where r.isHidden { r.frame = f }
-        } else {
-            for (i, (r, f)) in zip(rows, frames).enumerated() {
-                r.frame = f
-                if !(firstRow..<firstRow + shownRows).contains(i) { r.isHidden = true }
-            }
+        for (i, r) in rows.enumerated() {
+            r.frame = NSRect(x: 10, y: CGFloat(i - firstRow) * pitch, width: b.width - 20, height: Self.rowHeight)
         }
         // Arc: 60 pt at the bottom, edge to edge under the outline, in the last row's place.
         let nh = CGFloat(SearchSuggestionsNotice.bannerHeight)

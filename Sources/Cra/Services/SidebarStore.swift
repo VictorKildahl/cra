@@ -149,6 +149,9 @@ final class SidebarStore {
         var loaded = settingsStore.load(or: { AppSettings() })
         loaded.migrateToolbarDefault(arcShowsToolbar: ArcImporter.showsToolbar)
         settings = loaded
+        // Settings ▸ General ▸ "Reset pinned tabs when Cra opens" (PinnedLaunchReset): back on their pinned pages before
+        // any page loads, so the selected one opens there too.
+        if settings.resetPinnedTabsOnLaunch { for it in PinnedLaunchReset.reset(doc.items) { items[it.id] = it } }
         for h in historyFile.load(or: { [] }) { history[h.url] = h }
         ranking = rankingFile.load(or: { RankingData() })
         // A Blank Window's space without its window goes; repair drops what was in it.
@@ -2719,6 +2722,15 @@ final class SidebarStore {
         guard let sid = spaceID(ofItem: id, window: w) else { return nil }
         return CloseSuccessor.afterDeselectedFavorite(closing: id, isSplit: splitContaining(id) != nil,
                                                       shownBefore: shownTabs[w]?.newestFirst ?? []) {
+            items[$0]?.isTab == true && isInSpace($0, sid) && isOpenToGoBackTo($0)
+        }
+    }
+
+    /// The open tab unloaded with Unload Tab (TabUnload): the tab to show instead, walking back through the tabs the window
+    /// showed before to the newest one in the same space that is still loaded, if any.
+    func unloadSuccessor(of id: UUID, window w: UUID) -> UUID? {
+        guard let sid = spaceID(ofItem: id, window: w) else { return nil }
+        return TabUnload.successor(unloading: paneTabIDs(for: id), shownBefore: shownTabs[w]?.newestFirst ?? []) {
             items[$0]?.isTab == true && isInSpace($0, sid) && isOpenToGoBackTo($0)
         }
     }

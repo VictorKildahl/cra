@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         mainWindows.first { $0.windowID == store.activeWindowID } ?? mainWindows.first
     }
     private var bootstrapped = false
+    /// The full-screen Spaces counted at cra://debug?fullScreenSpaces=…&baseline=1 (#1238).
+    private var fullScreenSpacesBaseline = 0
     private var extensionCommandMonitor: Any?
     /// The front window's page offered to the user's iPhone through Handoff (#745).
     private lazy var handoff = HandoffPublisher { [weak self] in self?.handoffPage() }
@@ -1926,6 +1928,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let v = dict["instantLinksSetting"] { store.settings.instantLinks = v == "on"; return }
             // fadeUnloadedPinnedTabs=on|off: Settings ▸ General ▸ "Fade pinned tabs that aren’t loaded" switched.
             if let v = dict["fadeUnloadedPinnedTabs"] { store.settings.fadeUnloadedPinnedTabs = v == "on"; return }
+            // fadeUnloadedTodayTabs=on|off: Settings ▸ General ▸ "Fade Today tabs that aren’t loaded" switched.
+            if let v = dict["fadeUnloadedTodayTabs"] { store.settings.fadeUnloadedTodayTabs = v == "on"; return }
+            // resetPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Reset pinned tabs when Cra opens" switched.
+            if let v = dict["resetPinnedTabsOnLaunch"] { store.settings.resetPinnedTabsOnLaunch = v == "on"; return }
+            // suggestionsUnderToolbarAddress=on|off: Settings ▸ General ▸ "Show suggestions under the toolbar’s address" switched.
+            if let v = dict["suggestionsUnderToolbarAddress"] { store.settings.suggestionsUnderToolbarAddress = v == "on"; return }
             // showLoadedTabsInClosedFolders=on|off: Settings ▸ General ▸ "Show loaded tabs in closed folders" switched (Discussion #1031).
             if let v = dict["showLoadedTabsInClosedFolders"] { store.settings.showLoadedTabsInClosedFolders = v == "on"; return }
             // editAddressInPlace=on|off: Settings ▸ Tabs ▸ "Edit the address in place" switched (#344).
@@ -2073,10 +2081,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // groupColorPicker=<label>[&enter=<hex>][&type=<hex>][&recent=<n>][&back=1]: "group color picker <label>:
-            // Project color=#12A5A8 recent=#12A5A8,#A0B020 ring=#12A5A8 x=#12A5A8", the ring's picker open beside a group,
-            // after a hex entered in it, one typed without Return, or the n-th color under Recent clicked; back=1 presses
-            // Back and reads the menu it opens again, "back to <menu>"; "none" with no picker open (Open folders on cards,
-            // GroupColorPicker).
+            // Project color=#12A5A8 recent=#12A5A8,#A0B020 ring=#12A5A8 x=#12A5A8 focus=none", the ring's picker open
+            // beside a group, after a hex entered in it, one typed without Return, or the n-th color under Recent clicked;
+            // back=1 presses Back and reads the menu it opens again and where, "back to <menu> at the right-click"; "none"
+            // with no picker open (Open folders on cards, GroupColorPicker).
             if let label = dict["groupColorPicker"] {
                 let picker = SpaceListView.debugGroupColorPicker(ui: main.sidebarUI, enter: dict["enter"], type: dict["type"],
                                                                  recent: dict["recent"].flatMap(Int.init), back: dict["back"] == "1")
@@ -2508,6 +2516,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // readout, "member card <label>: yaw=… pitch=… … pictures=<n>". memberCardPoint=<x>,<y>: "member card point:
             // <x> <y>", that card point in top-left screen points, where scenario.sh's `click member-card` puts the pointer.
             if let v = dict["memberCardHover"] { MemberCardHover.move(v); return }
+            // memberCardReduceMotion=1|0|off: Reduce Motion on, off, or the system's, for that card only.
+            if let v = dict["memberCardReduceMotion"] { MemberCardHover.shared.reduceMotion = v == "off" ? nil : v == "1"; return }
             if let label = dict["memberCard"] { CraLog.note(MemberCardHover.readout(label)); return }
             if let v = dict["memberCardPoint"] {
                 CraLog.note(MemberCardHover.screenPoint(v, in: debugSettingsPane == SettingsTab.sync.rawValue ? settingsWindow : nil))
@@ -2532,7 +2542,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
-            if let js = dict["pageJS"] { main.currentBrowser?.executeJavaScript(js); return }
+            // The page's own script, no click, in either engine (WebKit's evaluateJavaScript would count as one, #1228).
+            if let js = dict["pageJS"] {
+                if let page = main.currentBrowser as? WebKitBrowser { page.executeJavaScriptWithoutClick(js) } else { main.currentBrowser?.executeJavaScript(js) }
+                return
+            }
             // reader=<label>: the selected tab's Reader (#1202), "reader <label>: offered=… open=…".
             if let label = dict["reader"] { CraLog.note("reader \(label): \(main.readerReadout())"); return }
             // readerEval=<label>&js=<expression>: the expression's value in the selected tab's Reader page.
@@ -2762,6 +2776,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // fullScreenExitShowsLights=1 (#1177): leaving full screen shows the window's lights again before Cra
             // hears of it, as AppKit does on macOS 27.
             if let v = dict["fullScreenExitShowsLights"] { CraWindow.exitShowsLightsForTests = v == "1"; return }
+            // closeLeavesFullScreenFirst=1 (#1238): a window closed in full screen leaves it first and closes once out, as on
+            // macOS 27, where closing it on its Space left the Space behind ("full screen close: …" lines).
+            if let v = dict["closeLeavesFullScreenFirst"] { MainWindowController.closeLeavesFullScreenFirstForTests = v == "1"; return }
             if let spec = dict["snapshot"], let out = dict["out"] { ViewSnapshot.write(spec, in: main.window, to: out); return }
             // newTabRow=<label> (#788): "new tab row <label>: fill=… ink=… lifted=… hovered=…", how the sidebar's New Tab
             // row draws now (NewTabRowView.debugLook).
@@ -2867,6 +2884,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
                 let rims = tiles.enumerated().compactMap { i, t in t.rimReadout.map { "tile\(i + 1) \($0)" } }
                 NSLog("Cra favorite rims %@: %@", label, rims.isEmpty ? "none" : rims.joined(separator: ", "))
+                return
+            }
+            // favoriteShadows=<label>: the shadow each favorite tile casts, in grid order (#1237).
+            if let label = dict["favoriteShadows"] {
+                var tiles: [FavoriteTileView] = []
+                func collect(_ v: NSView) {
+                    if let t = v as? FavoriteTileView, !t.isHiddenOrHasHiddenAncestor { tiles.append(t) }
+                    v.subviews.forEach(collect)
+                }
+                main.window?.contentView.map(collect)
+                tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+                NSLog("Cra favorite shadows %@: %@", label, tiles.enumerated().map { "tile\($0 + 1) \($1.shadowReadout)" }.joined(separator: ", "))
                 return
             }
             // favoriteBadges=<label>: the favorite tiles wearing a Peek's favicon badge, in grid order,
@@ -3016,6 +3045,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 let hit = frame.hitTest(frame.convert(inWindow, from: nil))
                 CraLog.note("sidebar empty hit: \(hit.map { String(describing: type(of: $0)) } ?? "nil")")
                 CraLog.note("sidebar empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
+                return
+            }
+            // paneMiddle=<n> (#1226): where scenario.sh's `click pane <n>` presses, the middle of the n-th pane's page (from 1, left
+            // to right): "pane middle point: <x> <y>", top-left screen points.
+            if let n = dict["paneMiddle"].flatMap(Int.init) {
+                let cards = main.shell.paneCards
+                guard cards.indices.contains(n - 1), let w = main.window, let top = NSScreen.screens.first?.frame.maxY else {
+                    CraLog.note("pane middle point: none"); return
+                }
+                let area = cards[n - 1].webArea.convert(cards[n - 1].webArea.bounds, to: nil)
+                let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
+                CraLog.note("pane middle point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
                 return
             }
             if dict["pageTop"] == "point" {
@@ -3398,6 +3439,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                         + "material=\(m.shell.activeAppearance.isActive.map { $0 ? "active" : "inactive" } ?? "-")")
                 }
             }
+            // fullScreenSpaces=<label>: the full-screen Spaces the displays have beyond those at `&baseline=1` (other apps'
+            // count too, so a scenario takes the baseline first), Cra's windows in full screen and its browser windows open
+            // (`full screen spaces <label>: extra=<n> windows=<k> browser=<b>`). A window closed in full screen left its Space behind,
+            // black and empty in Mission Control (#1238).
+            if let label = dict["fullScreenSpaces"] {
+                let spaces = WindowSpaces.fullScreenSpaceCount()
+                if dict["baseline"] == "1" { fullScreenSpacesBaseline = spaces ?? 0 }
+                let windows = NSApp.windows.filter { $0.isVisible && $0.styleMask.contains(.fullScreen) }.count
+                CraLog.note("full screen spaces \(label): extra=\(spaces.map { String($0 - fullScreenSpacesBaseline) } ?? "-") windows=\(windows) "
+                    + "browser=\(mainWindows.filter { $0.window?.isVisible == true }.count)")
+                return
+            }
             if let label = dict["windowState"] {
                 func lights(_ w: NSWindow) -> String {
                     [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { type in
@@ -3569,10 +3622,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // commandBarMove=<n> (#805): the open bar's selection moved n rows, as n presses of ↓ (↑ for a negative n) do.
-            // commandBarShown=<label>: "command bar shown <label>: listed=… first=… inView=… selected=… height=…", the rows in view.
+            // commandBarShown=<label>: "command bar shown <label>: listed=… first=… inView=… selected=… height=… sliding=…",
+            // the rows in view. Given with commandBarMove (#1236), it reads them on the step's own turn, laid out right then.
             if let n = dict["commandBarMove"].flatMap(Int.init) {
                 let bar = main.commandBar
                 for _ in 0..<abs(n) { bar.moveSelection(by: n < 0 ? -1 : 1) }
+                if let label = dict["commandBarShown"] { CraLog.note("command bar shown \(label): \(main.debugCommandBarShownNow)") }
                 return
             }
             // commandBarHold=1: the command bar's requests for search suggestions wait for commandBarAnswer; nothing goes
@@ -4957,6 +5012,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("floating sidebar \(f): waits=\(main.floatingSidebar?.stillPointer == nil ? 0 : 1)")
                 return
             }
+            // floatingSidebar=corners<label> (#1219): "floating sidebar corners<label>: panel=<pt> sidebar=<pt> edge=<w@alpha|none>",
+            // the corner radius the panel's window is cut to, the sidebar's own and the outline the sidebar draws.
+            if let f = dict["floatingSidebar"], f.hasPrefix("corners") {
+                CraLog.note("floating sidebar \(f): \(main.floatingSidebar?.cornersReadout ?? "no controller")")
+                return
+            }
             // floatingSidebar=pressZoom: its green button pressed, as a click does (#1175).
             if dict["floatingSidebar"] == "pressZoom" { main.floatingSidebar?.trafficLights?.debugPressZoom(); return }
             if dict["floatingSidebar"] == "release" { main.floatingSidebar?.heldOut = false; return }
@@ -5670,6 +5731,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let little = keyLittleWindow { return little.hasPage }
             return store.selectedTabID != nil
         case "revealTab": return store.selectedTabID != nil
+        case "unloadTab": return keyLittleWindow == nil && store.selectedTabID != nil
         // Reader reads the window's selected tab; a Little Window in front has none of its own (#1202).
         case "readerMode": return keyLittleWindow == nil && store.selectedTabID != nil
         case "closeTab":
@@ -6380,6 +6442,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Arc's Duplicate Current Tab (command bar) leaves the copy in the background too (#600).
         case "duplicateTab": if let c = current { store.duplicateTab(c, window: main.windowID) }
         case "resetTab": if let c = current { main.resetPinnedTab(c) }
+        case "unloadTab": if let c = current { main.unloadTab(c) }
         case "muteTab":
             if let c = current, let t = store.item(c)?.tab {
                 store.setMuted(c, !t.muted)

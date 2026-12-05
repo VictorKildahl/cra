@@ -30,6 +30,12 @@ struct TabsPane: View {
                 SettingsToggleRow("Edit the address in place",
                                   detail: "Clicking the address, at the top of the sidebar or in the toolbar, lets you edit it right there instead of opening the command bar. \(KeyBindingRegistry.shared.action("editURL")?.primary?.display ?? "⌘L") still opens the command bar.",
                                   isOn: $store.settings.editAddressInPlace)
+                SettingsCardDivider()
+                // Not in Arc (Zen's and Chrome's address bar; asked on X, Victor 5 Dec 2026): Arc opens the centred bar
+                // from the toolbar's address on ordinary sites (ToolbarAddressPanel).
+                SettingsToggleRow("Show suggestions under the toolbar’s address",
+                                  detail: "With the toolbar on, clicking its address or pressing \(KeyBindingRegistry.shared.action("editURL")?.primary?.display ?? "⌘L") edits the address right where it is, with suggestions dropping down under it. Off, as in Arc, the command bar opens in the middle of the window.",
+                                  isOn: $store.settings.suggestionsUnderToolbarAddress)
             }
             .padding(.top, 12)
 
@@ -168,6 +174,16 @@ struct TabsPane: View {
                 SettingsToggleRow("Fade pinned tabs that aren’t loaded",
                                   detail: "A pinned tab whose page isn’t open, because it hasn’t loaded since you opened Cra or was put to sleep to free memory, shows its icon and name faded. It loads when you open it. Off, as in Arc, every pinned tab looks the same.",
                                   isOn: $store.settings.fadeUnloadedPinnedTabs)
+                SettingsCardDivider()
+                // Not in Arc (asked on X, Victor 5 Dec 2026): the same fade for Today's tabs (UnloadedTabFade).
+                SettingsToggleRow("Fade Today tabs that aren’t loaded",
+                                  detail: "A tab in Today whose page isn’t open, because it hasn’t loaded since you opened Cra or was put to sleep to free memory, shows its icon and name faded. It loads when you open it. Off, as in Arc, every tab in Today looks the same.",
+                                  isOn: $store.settings.fadeUnloadedTodayTabs)
+                SettingsCardDivider()
+                // Not in Arc (Zen's; asked on X, Victor 5 Dec 2026): Arc keeps each pinned tab where it was (PinnedLaunchReset).
+                SettingsToggleRow("Reset pinned tabs when Cra opens",
+                                  detail: "Every pinned tab and Favorite starts on its pinned page each time you open Cra, wherever you had browsed to in it. Off, as in Arc, each opens on the page you left it on.",
+                                  isOn: $store.settings.resetPinnedTabsOnLaunch)
             }
 
             SettingsHeader("Memory").padding(.top, 20)
