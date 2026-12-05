@@ -1,0 +1,46 @@
+# A page without a video doesn't have Cra's isolated world watch every change to its DOM: Speedometer's frames build
+# and tear down thousands of nodes, and the walk of each inserted branch cost its score ~9 %. Watching starts when a
+# video plays. A player added later, in the page or in a shadow root (attachShadow's or the parser's), is still seen,
+# and its removal still says the page stopped playing (#1007's little-window scenarios lock the windows' side).
+# No & in a script: it ends the cra:// query.
+budget rss=900 stalls50=30
+pace 0.5
+
+cra://open?url=${ORIGIN}/blue-mark.html
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?isolatedJS=__craVideo.debug()
+expect-log Cra isolatedJS → .*"value":"waiting idle"
+
+# A shadow root attached to a host already in the page: the light DOM never changes.
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"const host = document.createElement('div'); document.body.append(host); const shadowed = document.createElement('video'); shadowed.src = 'clip.mp4'; shadowed.muted = true; shadowed.loop = true; host.attachShadow({mode:'open'}).append(shadowed); shadowed.play().then(() => 'shadow playing=' + !shadowed.paused)"}
+expect-log "value":"shadow playing=true"
+wait 1
+cra://debug?isolatedJS=__craVideo.debug()
+expect-log Cra isolatedJS → .*"value":"waiting playing"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"host.remove(); 'host removed'"}
+expect-log "value":"host removed"
+wait 1
+cra://debug?isolatedJS=__craVideo.debug()
+expect-log Cra isolatedJS → .*"value":"waiting idle"
+
+# A video added to the page itself and played: from then on the document is watched.
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"const added = document.createElement('video'); added.src = 'clip.mp4'; added.muted = true; added.loop = true; document.body.append(added); added.play().then(() => 'added playing=' + !added.paused)"}
+expect-log "value":"added playing=true"
+wait 1
+cra://debug?isolatedJS=__craVideo.debug()
+expect-log Cra isolatedJS → .*"value":"watching playing"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"added.remove(); 'added removed'"}
+expect-log "value":"added removed"
+wait 1
+cra://debug?isolatedJS=__craVideo.debug()
+expect-log Cra isolatedJS → .*"value":"watching idle"
+
+# A shadow root the parser attaches (<template shadowrootmode>) never goes through attachShadow.
+cra://open?url=${ORIGIN}/declarative-shadow-video.html
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'declarative paused=' + host.shadowRoot.getElementById('inner').paused"}
+expect-log "value":"declarative paused=false"
+cra://debug?isolatedJS=__craVideo.debug()
+expect-log Cra isolatedJS → .*"value":"waiting playing"
