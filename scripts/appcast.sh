@@ -26,10 +26,37 @@ MIN_OS="$(plist LSMinimumSystemVersion)"
 URL="${CRA_UPDATE_URL:-https://github.com/VictorKildahl/cra/releases/download/v$VERSION/$(basename "$ZIP")}"
 
 SIGN=vendor/sparkle/bin/sign_update
-if [ -n "${SPARKLE_PRIVATE_KEY:-}" ]; then
-  ENCLOSURE="$(printf '%s' "$SPARKLE_PRIVATE_KEY" | "$SIGN" --ed-key-file - "$ZIP")"
-else
-  ENCLOSURE="$("$SIGN" --account cra "$ZIP")"
+sign_file() {
+  if [ -n "${SPARKLE_PRIVATE_KEY:-}" ]; then
+    printf '%s' "$SPARKLE_PRIVATE_KEY" | "$SIGN" --ed-key-file - "$1"
+  else
+    "$SIGN" --account cra "$1"
+  fi
+}
+ENCLOSURE="$(sign_file "$ZIP")"
+
+# Optional Sparkle binary deltas (CRA_DELTA_PREV_APPS="path/to/old.app ..."): cuts update downloads ~85-95%
+# when Cra Framework.framework is unchanged.
+DELTAS=""
+if [ -n "${CRA_DELTA_PREV_APPS:-}" ] && [ -x vendor/sparkle/bin/BinaryDelta ]; then
+  BASE_URL="$(dirname "$URL")"
+  DELTA_ENTRIES=""
+  for PREV_APP in $CRA_DELTA_PREV_APPS; do
+    [ -d "$PREV_APP" ] || continue
+    PREV_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PREV_APP/Contents/Info.plist" 2>/dev/null || true)"
+    [ -n "$PREV_BUILD" ] && [ "$PREV_BUILD" != "$BUILD" ] || continue
+    DELTA_NAME="Cra$SUFFIX-from-$PREV_BUILD.delta"
+    DELTA_PATH="$OUT_DIR/$DELTA_NAME"
+    vendor/sparkle/bin/BinaryDelta create "$PREV_APP" "$APP" "$DELTA_PATH" >/dev/null
+    DELTA_SIG="$(sign_file "$DELTA_PATH")"
+    DELTA_ENTRIES="$DELTA_ENTRIES
+        <enclosure url=\"$BASE_URL/$DELTA_NAME\" sparkle:deltaFrom=\"$PREV_BUILD\" type=\"application/octet-stream\" $DELTA_SIG/>"
+  done
+  if [ -n "$DELTA_ENTRIES" ]; then
+    DELTAS="
+      <sparkle:deltas>$DELTA_ENTRIES
+      </sparkle:deltas>"
+  fi
 fi
 
 DESCRIPTION=""
@@ -51,7 +78,7 @@ cat > "$OUT" <<XML
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>$MIN_OS</sparkle:minimumSystemVersion>
       <sparkle:fullReleaseNotesLink>https://crabrowser.app/release-notes</sparkle:fullReleaseNotesLink>$DESCRIPTION
-      <enclosure url="$URL" type="application/octet-stream" $ENCLOSURE/>
+      <enclosure url="$URL" type="application/octet-stream" $ENCLOSURE/>$DELTAS
     </item>
   </channel>
 </rss>
