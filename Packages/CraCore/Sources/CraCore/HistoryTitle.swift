@@ -46,6 +46,23 @@ public struct HistoryTitle: Equatable, Sendable {
         changes = 0
     }
 
+    /// The page moved to `url` at `now` without a new document. A page of its own (pushState: a Reddit post opened
+    /// from the home page) takes the titles set in the five seconds after, as Chromium's history gives them to the
+    /// entry they were set on: the home page's row in the command bar had the post's title. A page changing its own
+    /// address (replaceState, Linear) keeps its visit, and so does a link to a part of the page (#section). Returns
+    /// whether `url` is a visit of its own.
+    public mutating func movedWithinPage(to url: String, replaced: Bool, at now: Date) -> Bool {
+        guard !replaced, visit.map({ Self.withoutFragment($0) != Self.withoutFragment(url) }) ?? true else { return false }
+        visit = url
+        changes = 0
+        loadEnded = now
+        return true
+    }
+
+    private static func withoutFragment(_ url: String) -> Substring {
+        url.prefix { $0 != "#" }
+    }
+
     /// Its main frame's load ended at `now`, its visit saved under `visit`.
     public mutating func finished(at now: Date, visit: String) {
         loading = false
