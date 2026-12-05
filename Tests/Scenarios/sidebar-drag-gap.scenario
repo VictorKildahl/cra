@@ -6,7 +6,8 @@
 # in 0.125 s, in Archive's orange, and the tab lands inside, the folder still closed. The floating tab is Dia's 38 pt
 # high and takes the width and indent of the level where it will land: 8 pt in from each side of the list at the top
 # level, 28 pt and 12 pt on Reading's card, and 24 pt and 8 pt in Archive. At each level it shows the open tab's fill
-# (fill=selected), which its row's title, drawn over it, once cleared. The drop lands where the gap was. Off, the drag
+# (fill=selected), which its row's title, drawn over it, once cleared. At another level than where it began it keeps
+# its size (key=row), where AppKit's icon component shrank it to 200 pt. The drop lands where the gap was. Off, the drag
 # is Arc's: the line, no gap.
 budget rss=900 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": true}
@@ -32,7 +33,7 @@ cra://debug?reorder=inside&drag=E0000000-0000-0000-0000-000000000002&path=E00000
 expect-log reorder inside: ticks=1 places=insert 0$
 wait 0.5
 cra://debug?dragGap=inside
-expect-log drag gap inside: gap 41 d1 after Reading before Wiki moved=Gamma-41,Reading-41 float=l28 r12 h38 fill=selected line=none$
+expect-log drag gap inside: gap 41 d1 after Reading before Wiki moved=Gamma-41,Reading-41 float=l28 r12 h38 fill=selected key=row line=none$
 cra://debug?folderCards=inside
 expect-log folder cards inside: Reading L0 8,[0-9]+ [0-9]+x171 rows: Reading\+4, Wiki\+4, Docs\+4$
 # Below Reading's last tab, still inside: the gap after Docs, one level in, the card grown.
@@ -40,7 +41,7 @@ cra://debug?reorder=end&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-
 expect-log reorder end: ticks=1 places=insert 2$
 wait 0.5
 cra://debug?dragGap=end
-expect-log drag gap end: gap 41 d1 after Docs before Archive moved=Gamma-41,Reading-41,Wiki-41,Docs-41 float=l28 r12 h38 fill=selected line=none$
+expect-log drag gap end: gap 41 d1 after Docs before Archive moved=Gamma-41,Reading-41,Wiki-41,Docs-41 float=l28 r12 h38 fill=selected key=row line=none$
 cra://debug?folderCards=end
 expect-log folder cards end: Reading L0 8,[0-9]+ [0-9]+x171 rows:
 # Past Reading, at the top of Archive's row: the card is back to its size and the gap below it, at the top level, and
@@ -59,7 +60,7 @@ cra://debug?reorder=closed&drag=E0000000-0000-0000-0000-000000000002&path=F00000
 expect-log reorder closed: ticks=1 places=into$
 wait 0.5
 cra://debug?dragGap=closed
-expect-log drag gap closed: gap 41 d1 after Archive before Delta moved=Gamma-41,Reading-41,Wiki-41,Docs-41,Archive-41 box=Archive 77 orange slide=0.125 float=l24 r8 h38 fill=selected line=none$
+expect-log drag gap closed: gap 41 d1 after Archive before Delta moved=Gamma-41,Reading-41,Wiki-41,Docs-41,Archive-41 box=Archive 77 orange slide=0.125 float=l24 r8 h38 fill=selected key=row line=none$
 cra://debug?folderCards=closed
 expect-log folder cards closed: Reading L0 8,[0-9]+ [0-9]+x130 rows:
 # Let go: Beta goes into Archive, which stays closed; the gap and Archive's box are gone.
@@ -77,7 +78,7 @@ cra://debug?reorder=last&drag=E0000000-0000-0000-0000-000000000003&path=E0000000
 expect-log reorder last: ticks=1 places=insert 2$
 wait 0.5
 cra://debug?dragGap=last
-expect-log drag gap last: gap 41 d1 after Docs before Archive moved=Reading-41,Wiki-41,Docs-41 float=l28 r12 h38 fill=selected line=none$
+expect-log drag gap last: gap 41 d1 after Docs before Archive moved=Reading-41,Wiki-41,Docs-41 float=l28 r12 h38 fill=selected key=row line=none$
 cra://debug?dragDrop=last
 expect-log drag drop last: insert 2$
 wait 0.5

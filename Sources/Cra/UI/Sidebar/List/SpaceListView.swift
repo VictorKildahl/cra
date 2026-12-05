@@ -1494,11 +1494,12 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// Scenarios (cra://debug?dragGap=): Dia's gap in the shown list as drawn, "gap <pitch> d<depth> after <row> before
     /// <row> moved=<row><dy>,… [box=<folder> <height> <color> slide=<s>] float=l<left> r<right> h<height>
-    /// [fill=<fill>] line=none", where pitch is the gap with the space above it and moved lists the rows drawn away from
-    /// their place at rest; box is a closed folder's box grown over the gap, the GroupColor its fill is drawn in ("other"
-    /// for none of its own) and how long its last change of height slid; float is where Dia's floating row floats at the
-    /// gap's level, its edges from the list's left and right and its height, and the fill its image shows there
-    /// (debugFloatingFill) while the drag has one. "none line=shown|none" with no gap.
+    /// [fill=<fill> [key=<key>]] line=none", where pitch is the gap with the space above it and moved lists the rows drawn
+    /// away from their place at rest; box is a closed folder's box grown over the gap, the GroupColor its fill is drawn in
+    /// ("other" for none of its own) and how long its last change of height slid; float is where Dia's floating row floats
+    /// at the gap's level, its edges from the list's left and right and its height, and the fill its image shows there
+    /// (debugFloatingFill) while the drag has one, with the image component the drag shows it in once it took another
+    /// level (debugFloatingKey). "none line=shown|none" with no gap.
     static func debugDragGap(ui: SidebarUIState) -> String? {
         guard let l = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
         else { return nil }
@@ -1529,7 +1530,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         } ?? ""
         let float = l.floatingLevel(pointerY: 0).map { f in
             " float=l" + String(format: "%g r%g h%g", Double(f.frame.minX), Double(l.rowsWidth - f.frame.maxX), Double(f.frame.height))
-                + (l.floating.map { " fill=" + l.debugFloatingFill($0, level: f) } ?? "")
+                + (l.floating.map { " fill=" + l.debugFloatingFill($0, level: f) + l.debugFloatingKey($0) } ?? "")
         } ?? ""
         return "gap \(Int(gap.frame.height + CraMetrics.rowSpacing)) d\(gap.depth) after \(above) before \(below) "
             + "moved=\(moved.isEmpty ? "none" : moved.joined(separator: ","))\(box)\(float) line=\(line)"
@@ -1560,6 +1561,15 @@ final class SpaceListView: NSView, NSDraggingSource {
         let a = c[3] * SidebarDragGap.opacity
         let want = [c[0] * a, c[1] * a, c[2] * a, a].map { Int(($0 * 255).rounded()) }
         return zip(seen, want).allSatisfy { abs($0 - $1) <= 2 } ? (f.header ? f.color.rawValue : "selected") : "other"
+    }
+
+    /// cra://debug?dragGap=: " key=<key>" once the gap took the floating row to another level, the image component a
+    /// drag's item shows it in after refloat: Cra's own "row", which keeps its size, or AppKit's "icon", which AppKit
+    /// shrinks to 200 pt. Empty while the row floats at the level it began at.
+    private func debugFloatingKey(_ f: FloatingRow) -> String {
+        let item = NSDraggingItem(pasteboardWriter: NSPasteboardItem())
+        guard refloat(item, f, pointerY: 0) != nil else { return "" }
+        return " key=" + (item.imageComponents ?? []).map(\.key.rawValue).joined(separator: "+")
     }
 
     private static func debugPlace(_ t: SidebarListDrop.Target) -> String {
@@ -2048,18 +2058,27 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// The gap opened at another level: the drag's floating row takes that level's width and indent at the pointer, as
-    /// Dia's does, drawn from the row drawn at that width when the drag began.
+    /// Dia's does (refloat).
     private func moveFloating() {
-        guard var f = floating, let session = dragSession, let window else { return }
+        guard let f = floating, let session = dragSession, let window else { return }
         let pointer = document.convert(window.convertPoint(fromScreen: session.draggingLocation), from: nil)
-        guard let level = floatingLevel(pointerY: pointer.y),
-              abs(level.frame.minX - f.level.minX) >= 0.5 || abs(level.frame.width - f.level.width) >= 0.5,
-              let image = floatingRowImage(f, width: level.frame.width, depth: level.depth) else { return }
         session.enumerateDraggingItems(options: [], for: document, classes: [NSPasteboardItem.self], searchOptions: [:]) { item, _, _ in
-            item.setDraggingFrame(level.frame, contents: image)
+            if let moved = self.refloat(item, f, pointerY: pointer.y) { self.floating = moved }
         }
-        f.level = level.frame
-        floating = f
+    }
+
+    /// The drag's `item` with floating row `f` at the level of the gap as drawn, the pointer at `pointerY`: drawn from
+    /// the row drawn at that level's width when the drag began, and at its own size the whole drag, as beginDrag put it.
+    /// setDraggingFrame(_:contents:) made it AppKit's `.icon` component, which AppKit shrinks to 200 pt once the pointer
+    /// leaves the row's view. Returns the row at its new level, nil while the level is the one it has.
+    private func refloat(_ item: NSDraggingItem, _ f: FloatingRow, pointerY: CGFloat) -> FloatingRow? {
+        guard let level = floatingLevel(pointerY: pointerY),
+              abs(level.frame.minX - f.level.minX) >= 0.5 || abs(level.frame.width - f.level.width) >= 0.5,
+              let image = floatingRowImage(f, width: level.frame.width, depth: level.depth) else { return nil }
+        item.setDraggingFrame(level.frame, unscaled: image)
+        var moved = f
+        moved.level = level.frame
+        return moved
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
