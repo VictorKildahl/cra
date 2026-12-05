@@ -1997,12 +1997,11 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     }
 
     /// Tidy's ✕ (GroupHeaderRowView): the group's tabs close as the ✕ on each would close it, so they go to the archive
-    /// and the group goes with its last link (LinkGroupFolder). A pinned tab or a favorite its links came from isn't in
-    /// the group and stays.
+    /// and the group goes with its last link (LinkGroupFolder); ⇧⌘T and ⌘Z bring it back with them
+    /// (SpaceListView.closeTabGroup). A pinned tab or a favorite its links came from isn't in the group and stays.
     private func closeButton(_ id: UUID, list: SpaceListView) -> SidebarGlyphButton {
         let close = SidebarGlyphButton(symbol: "xmark", size: 26, iconSize: 13, help: "", colors: colors) { [weak list] in
-            guard let list else { return }
-            list.closeTabs(list.store.tabs(under: id).map(\.id))
+            list?.closeTabGroup(id)
         }
         close.setCloseMark(minus: false, help: "Close tab group")
         return close
@@ -3723,8 +3722,7 @@ final class GroupHeaderRowView: SidebarRowView {
                 list.store.setExpanded(f.id, true)
             }
             let close = SidebarGlyphButton(symbol: "xmark", size: 26, iconSize: 13, help: "", colors: colors) { [weak list] in
-                guard let list else { return }
-                list.closeTabs(list.store.tabs(under: id).map(\.id))
+                list?.closeTabGroup(id)
             }
             close.setCloseMark(minus: false, help: "Close tab group")
             buttons = (header.createFolder ? [folder] : []) + (header.close ? [close] : [])

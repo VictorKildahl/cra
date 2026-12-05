@@ -24,11 +24,29 @@ struct PinnedPeekTests {
         #expect(PinnedPeek.closing(mail, rowOfClosed: nil, peek: nil) == nil)
     }
 
-    @Test func listsTheOpenAndPeekedRowsInSidebarOrderWhileStillPinned() {
-        let rows = [mail, split, reddit]
-        #expect(PinnedPeek.listed(open: reddit, peek: mail, pinnedRows: rows) == [mail, reddit])
-        #expect(PinnedPeek.listed(open: reddit, peek: reddit, pinnedRows: rows) == [reddit])
-        #expect(PinnedPeek.listed(open: nil, peek: "unpinned", pinnedRows: rows) == [])
-        #expect(PinnedPeek.listed(open: String?.none, peek: nil, pinnedRows: rows) == [])
+    @Test func listsOnlyDistinctVisibleRows() {
+        func listed(_ open: [String]?, _ peek: [String]?) -> [String] {
+            PinnedPeek.listed(open: open, peek: peek, root: "root") { _ in
+                Issue.record("A single visible row needs no sibling lookup")
+                return []
+            }
+        }
+        #expect(listed(nil, nil) == [])
+        #expect(listed([mail], nil) == [mail])
+        #expect(listed(nil, [reddit]) == [reddit])
+        #expect(listed([mail], [mail]) == [mail])
+    }
+
+    @Test func ordersRowsAtTheirFirstDifferentSiblings() {
+        func listed(_ open: [String], _ peek: [String], under parent: String, siblings: [String]) -> [String] {
+            PinnedPeek.listed(open: open, peek: peek, root: "root") {
+                #expect($0 == parent)
+                return siblings
+            }
+        }
+        #expect(listed([reddit], [mail], under: "root", siblings: [mail, split, reddit]) == [mail, reddit])
+        #expect(listed([mail], [reddit], under: "root", siblings: [mail, split, reddit]) == [mail, reddit])
+        #expect(listed(["work", mail], ["work", reddit], under: "work", siblings: [reddit, mail]) == [reddit, mail])
+        #expect(listed(["work", "left", reddit], ["work", "right", mail], under: "work", siblings: ["left", "right"]) == [reddit, mail])
     }
 }

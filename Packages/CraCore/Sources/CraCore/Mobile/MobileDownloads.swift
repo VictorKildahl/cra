@@ -110,6 +110,19 @@ public struct MobileCertificateExceptions: Equatable {
         hosts.contains(host.lowercased())
     }
 
+    /// Whose list a tab's Continue Anyway goes in and its next load reads (#1210).
+    public enum Keeper: Equatable, Sendable {
+        /// The app's, for every normal tab until the app quits.
+        case app
+        /// The tab's own, gone with the tab.
+        case tab
+    }
+
+    /// A private tab keeps its own, as it keeps its own cookies (each has a data store of its own): going on past a
+    /// warning there trusted the host in every normal tab until the app quit. Chrome keeps an incognito window's
+    /// certificate decisions apart from normal tabs' too.
+    public static func keeper(incognito: Bool) -> Keeper { incognito ? .tab : .app }
+
     public static func warningTitle(host: String) -> String { "This connection is not private" }
 
     public static func warningMessage(host: String) -> String {

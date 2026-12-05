@@ -47,4 +47,22 @@ struct SpaceStyleControlsTests {
         let rest = SpaceStyleControls.thumbSize(value: 0.8, held: false)
         #expect(abs(rest.width - 22) < 0.8 && abs(rest.height - 50.5) < 0.3)
     }
+
+    /// With no colour on the pad, Arc's colourless theme (#300), Arc disables the slider and the dial under Light,
+    /// Dark and Auto, and the window keeps one fixed tint: Cra let both move and so gave the colourless theme a
+    /// see-through or grainy look Arc's never has (#1214).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1214"), arguments: ["auto", "light", "dark"])
+    func noColourDisablesTheSliderAndTheDial(appearance: String) {
+        #expect(!SpaceStyleControls.enabled(key: []))
+        #expect(SpaceStyleControls.enabled(key: ["#E63333"]))
+        #expect(SpaceStyleControls.enabled(key: ["#E63333", "#2861B3"]))
+        let fixed = SpaceThemeVariants.theme(key: [], intensity: SpaceThemeVariants.colourlessIntensity,
+                                             noise: SpaceThemeVariants.colourlessNoise, appearance: appearance)
+        for (intensity, noise) in [(0.0, 0.0), (1.0, 1.0), (0.2, 0.7), (0.93, 0.0)] {
+            #expect(SpaceThemeVariants.theme(key: [], intensity: intensity, noise: noise, appearance: appearance) == fixed)
+        }
+        // A colour back on the pad uses them again.
+        #expect(SpaceThemeVariants.theme(key: ["#E63333"], intensity: 0.2, noise: 0.7, appearance: appearance)
+            != SpaceThemeVariants.theme(key: ["#E63333"], intensity: 0.9, noise: 0, appearance: appearance))
+    }
 }

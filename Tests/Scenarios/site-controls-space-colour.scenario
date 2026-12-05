@@ -1,0 +1,27 @@
+# promise: #1215
+# On a light popover the Site Control Center's switch circles and pinned badge take the space's colour, as Arc's do
+# (the reporter's screenshot: #2D4AFC on, the same faint when off, glyphs cut out), and its action buttons carry
+# Arc's hairline. Cra drew the circles near-black and grey and the hairline at 0.14. The dark popover keeps Arc
+# 1.170's measured colours.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=colours
+wait 3
+cra://action/appearanceLight
+wait 1
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=light
+expect-log site controls colours light: theme=#[0-9A-Fa-f]{6} follows=yes on=#[0-9A-F]{6} off=#[0-9A-F]{6}@0\.30 outline=0\.31
+reject-log site controls colours light: .*on=#232325
+# The sliders button again closes it.
+cra://debug?siteControls=1
+wait 1
+cra://action/appearanceDark
+wait 2
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=dark
+expect-log site controls colours dark: theme=#[0-9A-Fa-f]{6} follows=no on=#F0F1FE off=#6A6A6F@1\.00
+cra://debug?siteControls=1
+cra://action/appearanceAutomatic

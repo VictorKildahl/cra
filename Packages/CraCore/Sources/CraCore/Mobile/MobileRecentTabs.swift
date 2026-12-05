@@ -17,7 +17,7 @@ public enum MobileRecentTabs {
     /// (`MobileSpaces.tabsWithPlace(in:)`): not its Today tabs, and not its favorites, which Arc Sync never
     /// brought over (ATH3 in docs/arc-search-reference.md). The most recently used come first, then the
     /// ones never used, in the sidebar's order. Closed phone tabs follow, newest first (the archive keeps no
-    /// incognito tab), leaving out a page that is open on the phone. A page listed twice, whatever its scheme,
+    /// incognito tab), leaving out a page that is open in a normal tab on the phone. A page listed twice, whatever its scheme,
     /// "www.", trailing slash or fragment (`MobileSuggestions.pageKey`), shows once.
     public static func rows(open: [MobileTab], archived: [MobileTab], mac: SidebarDocument?,
                             limit: Int = MobileSearchSheet.visibleRows) -> [Row] {
@@ -30,7 +30,9 @@ public enum MobileRecentTabs {
             default: return a.offset < b.offset
             }
         }.map(\.element)
-        let openKeys = Set(open.filter { !$0.url.isEmpty }.map { MobileSuggestions.pageKey($0.url) })
+        // Only normal tabs: a private tab is a world apart, as the archive, which keeps none, has it. A page open in
+        // private hid its closed normal tab, which then came back from nowhere, and the gap hinted at it (#1213).
+        let openKeys = Set(open.filter { !$0.isIncognito && !$0.url.isEmpty }.map { MobileSuggestions.pageKey($0.url) })
         let closed = archived.filter { !$0.isIncognito && !$0.url.isEmpty && !openKeys.contains(MobileSuggestions.pageKey($0.url)) }
             .sorted { $0.lastActive > $1.lastActive }
         let candidates = ordered.map { Row(title: MobileSpaces.tabTitle(item: $0.item, tab: $0.tab), url: $0.tab.url, source: .mac) }
