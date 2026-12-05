@@ -1484,10 +1484,11 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// Scenarios (cra://debug?dragGap=): Dia's gap in the shown list as drawn, "gap <pitch> d<depth> after <row> before
-    /// <row> moved=<row><dy>,… [box=<folder> <height>] float=l<left> r<right> h<height> line=none", where pitch is the
-    /// gap with the space above it and moved lists the rows drawn away from their place at rest; float is where Dia's
-    /// floating row floats at the gap's level, its edges from the list's left and right and its height. "none
-    /// line=shown|none" with no gap.
+    /// <row> moved=<row><dy>,… [box=<folder> <height> <color> slide=<s>] float=l<left> r<right> h<height> line=none",
+    /// where pitch is the gap with the space above it and moved lists the rows drawn away from their place at rest; box
+    /// is a closed folder's box grown over the gap, the GroupColor its fill is drawn in ("other" for none of its own)
+    /// and how long its last change of height slid; float is where Dia's floating row floats at the gap's level, its
+    /// edges from the list's left and right and its height. "none line=shown|none" with no gap.
     static func debugDragGap(ui: SidebarUIState) -> String? {
         guard let l = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
         else { return nil }
@@ -1502,8 +1503,19 @@ final class SpaceListView: NSView, NSDraggingSource {
             guard r.itemID != nil, let y = at[r.key], r.frame.minY != y else { return nil }
             return title(r) + String(format: "%+g", Double(r.frame.minY - y))
         }
+        let dark = l.colors.isDark
+        func same(_ a: NSColor?, _ b: NSColor) -> Bool {
+            guard let a = a?.usingColorSpace(.displayP3), let b = b.usingColorSpace(.displayP3) else { return false }
+            return [a.redComponent - b.redComponent, a.greenComponent - b.greenComponent, a.blueComponent - b.blueComponent,
+                    a.alphaComponent - b.alphaComponent].allSatisfy { abs($0) < 0.5 / 255 }
+        }
         let box = l.rows.first { $0.decor.growBox > 0 }.flatMap { r in
-            l.views[r.key]?.debugBoxHeight.map { " box=\(title(r)) \(Int($0))" }
+            l.views[r.key].flatMap { v in
+                v.debugBoxHeight.map { h in
+                    let color = same(v.debugBoxFill, v.boxColor.boxFill(dark: dark)) ? v.boxColor.rawValue : "other"
+                    return " box=\(title(r)) \(Int(h)) \(color) slide=" + String(format: "%g", v.debugBoxSlide)
+                }
+            }
         } ?? ""
         let float = l.floatingLevel(pointerY: 0).map { f in
             " float=l" + String(format: "%g r%g h%g", Double(f.frame.minX), Double(l.rowsWidth - f.frame.maxX), Double(f.frame.height))

@@ -754,6 +754,8 @@ class SidebarRowView: NSView {
     var debugBoxFill: NSColor? { drawsBox ? fillLayer.backgroundColor.flatMap(NSColor.init(cgColor:)) : nil }
     /// cra://debug?dragGap=: how tall the box is drawn, nil when the row draws its fill.
     var debugBoxHeight: CGFloat? { boxed ? fillLayer.frame.height : nil }
+    /// cra://debug?dragGap=: how long the box's last change of height over Dia's gap slid, 0 when it did not.
+    private(set) var debugBoxSlide: TimeInterval = 0
     /// The closed group whose preview (FolderPreview) the pointer resting on this row opens; nil for every other row.
     var previewFolderID: UUID? { nil }
     /// Pointer moved within a hovered row (split rows track which pane it is over).
@@ -856,6 +858,25 @@ class SidebarRowView: NSView {
         if fillLayer.shadowOpacity > 0 { placeShadow() }
     }
 
+    /// The box grown over Dia's gap, or back: it slides as the rows around it do, as Dia's closed group's box does
+    /// (41 pt in 0.125 s, easing out). The fill layer's own actions are off, so it would jump.
+    private func growBox(sliding: Bool) {
+        let from = fillLayer.presentation() ?? fillLayer
+        let wasBounds = from.bounds, wasPosition = from.position
+        fillLayer.frame = fillFrame
+        guard sliding, wasBounds != fillLayer.bounds else { debugBoxSlide = 0; return }
+        let size = CABasicAnimation(keyPath: "bounds")
+        size.fromValue = NSValue(rect: wasBounds)
+        let place = CABasicAnimation(keyPath: "position")
+        place.fromValue = NSValue(point: wasPosition)
+        let slide = CAAnimationGroup()
+        slide.animations = [size, place]
+        slide.duration = SidebarListMetrics.gapSlide
+        slide.timingFunction = SidebarListMetrics.gapTiming
+        fillLayer.add(slide, forKey: "growBox")
+        debugBoxSlide = slide.duration
+    }
+
     /// Dia's floating row (SidebarDragGap): the row as it looks now, without its fill, which the floating row paints
     /// in the open tab's look, laid out with a fill `fillWidth` wide, so its title and buttons sit as in a row of the
     /// level where the drag will land. The row's frame is put back before the drawing shows.
@@ -886,7 +907,7 @@ class SidebarRowView: NSView {
         guard d != decor else { return }
         let old = decor
         decor = d
-        if d.growBox != old.growBox { fillLayer.frame = fillFrame }
+        if d.growBox != old.growBox { growBox(sliding: animated) }
         let alpha: CGFloat = d.combine != nil ? 0 : (d.dimmed ? 0.4 : 1)
         for v in subviews where v !== combineView { animated ? (v.animator().alphaValue = alpha) : (v.alphaValue = alpha) }
         if let badge = d.badge {

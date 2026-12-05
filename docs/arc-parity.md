@@ -212,10 +212,10 @@ no preview and in no color; a color saved stays for when cards are back.
 On cards a drag in the sidebar is Dia 1.60.1's (measured 5 Dec 2026): the dragged row leaves the list, the rows behind
 it close up, and a gap one row pitch tall opens where it will land, with no insertion line; the rows slide in 0.125 s,
 easing out. Over an open folder or group the gap opens on its card, one level in, and the card grows by it; past its
-last row the card is back to its size and the gap below it. Over a closed one its row's box grows down over the gap
-and the drop goes in at the top. An open folder or group leaves with its rows, and its gap is as tall as its card. The
-drop is found on the rows where they were, with the same places as before, and a dropped row shows at once where its
-gap was (`SidebarDragGap`, scenario sidebar-drag-gap). The floating row is Dia's:
+last row the card is back to its size and the gap below it. Over a closed one its row's box slides down over the gap
+with the rows, in the group's color, and the drop goes in at the top. An open folder or group leaves with its rows, and
+its gap is as tall as its card. The drop is found on the rows where they were, with the same places as before, and a
+dropped row shows at once where its gap was (`SidebarDragGap`, scenario sidebar-drag-gap). The floating row is Dia's:
 the row in the open tab's look, or a folder's box in its color, 83 % opaque, its middle 9 pt above the pointer, 38 pt
 high, 2 pt more than the row's own fill, and in the width and indent of the level where it will land, so it narrows
 over an open folder's card and widens again past it. An open folder floats as its whole card with its rows, at its own
