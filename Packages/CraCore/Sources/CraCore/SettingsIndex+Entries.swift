@@ -79,6 +79,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .max, section: "", title: "Tidy Tab Titles", detail: "Have your tabs automatically renamed with tidier, shorter titles when you Pin them.", marked: true),
         SettingsEntry(tab: .max, section: "", title: "Tidy Downloads", detail: "Keep your many files more organized with smartly renamed downloads — and make them a little easier to find later.", marked: true),
         SettingsEntry(tab: .max, section: "", title: "Tidy Group Names", detail: "Have the folders your ⌘-clicked links make named after their tabs, instead of Group 1, Group 2.", marked: true),
+        SettingsEntry(tab: .max, section: "", title: "Add color to new tab groups", detail: "When a tab group first holds tabs from two or more sites, it gets the group color that best fits its pages’ own colors and titles. Works with Open folders on cards.", marked: true),
         SettingsEntry(tab: .max, section: "", title: "5-Second Previews", detail: "Instant summaries appear when you hover over links on certain websites (Google results, X and Hacker News). Or hold Shift while hovering to preview any link.", marked: true),
         SettingsEntry(tab: .agents, section: "", title: "Connect an agent", detail: "", marked: true),
         SettingsEntry(tab: .agents, section: "", title: "What agents may do", detail: "", marked: true),

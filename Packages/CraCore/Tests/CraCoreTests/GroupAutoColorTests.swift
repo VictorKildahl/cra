@@ -241,4 +241,17 @@ struct GroupAutoColorTests {
         for i in 2..<named.count { named[i].data = .tab(TabData(url: "https://s\(i).com", title: "Page \(i)")) }
         #expect(GroupAutoColor.titles(of: named[1], item: lookup(named)).count == GroupAutoColor.maximumTitles)
     }
+
+    /// settings.json from before the switch loads with it off; it is in the usage stats, as every switch is.
+    @Test func theSwitchIsOffUntilTurnedOn() throws {
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"tidyGroupNames": true}"#.utf8))
+        #expect(!old.groupAutoColor)
+        #expect(!AppSettings().groupAutoColor)
+        var on = AppSettings()
+        on.groupAutoColor = true
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on))
+        #expect(back.groupAutoColor)
+        #expect(UsageStats.reportedSettings.contains("groupAutoColor"))
+        #expect(SettingsIndex.entries.contains { $0.tab == .max && $0.title == "Add color to new tab groups" })
+    }
 }
