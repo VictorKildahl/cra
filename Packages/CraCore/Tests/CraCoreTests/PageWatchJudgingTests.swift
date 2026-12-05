@@ -59,6 +59,33 @@ struct PageWatchJudgingTests {
         }
     }
 
+    /// amazon.de's product page on 5 Dec 2026 (a Belkin AirTag holder): the discount is a line of its own, "-40 %",
+    /// above the price. A watch for a discount takes it as 40, and the notification shows it as the page writes it.
+    @Test func aDiscountBadgeWithAMinusIsTheDiscount() async {
+        let discount = PageWatchCondition(kind: .above, limit: 30, quantity: "discount", question: "Is the discount more than 30%?", isReduction: true)
+        let page = { (badge: String, price: String) in
+            ["Belkin AirTag Hülle mit Karabinerhaken", "Befristetes Angebot", "\(price) € mit \(badge) Prozent Einsparungen", "-\(badge) %",
+             "\(price)€", "UVP: 19,99 €", "KOSTENFREIE Retouren"]
+        }
+        let script = Script()
+        script.amounts = .answer(PageWatchAmountsReply(before: "-25 %", after: "-40 %"))
+        let sentence = "the discount is more than 30%"
+        var result = await PageWatchJudging.judge(watch(sentence, discount), diff: PageWatchDiff(old: page("25", "14,99"), new: page("40", "11,99")),
+                                                  language: "English", calls: script.calls)
+        #expect(result.judgement == .answer(PageWatchAnswer(matches: true, summary: "-40 %, was -25 %")))
+        #expect(result.reading == "-40 %")
+        #expect(script.stages == [.amounts] && script.asked[0].fitted.instructions.contains("how much is taken off a price"),
+                "asked for the discount, not the price")
+        // The watch's first look at a page that already shows it.
+        result = await PageWatchJudging.judgeBaseline(discount, lines: page("40", "11,99"), calls: script.calls)
+        #expect(result.judgement == .answer(PageWatchAnswer(matches: true, summary: "-40 %")))
+        // A bigger discount that stays under the limit.
+        script.amounts = .answer(PageWatchAmountsReply(before: "-15 %", after: "-25 %"))
+        result = await PageWatchJudging.judge(watch(sentence, discount), diff: PageWatchDiff(old: page("15", "16,99"), new: page("25", "14,99")),
+                                              language: "English", calls: script.calls)
+        #expect(result.judgement == .answer(PageWatchAnswer(matches: false, summary: "14,99 € mit 25 Prozent Einsparungen")))
+    }
+
     /// The amount stands at the end of a long line: the notification still shows it, not the line's first words.
     @Test func aCorrectedSignKeepsTheAmountOfALongLine() async {
         let below = PageWatchCondition(kind: .below, limit: -5, quantity: "temperature", question: "Is the temperature below -5?")

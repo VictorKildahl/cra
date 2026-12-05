@@ -284,7 +284,8 @@ public enum PageWatchJudging {
     private static func amounts(_ condition: PageWatchCondition, in diff: PageWatchDiff, _ asker: Asker) async throws -> PageWatchAnswer? {
         let shown = diff.focused(on: condition.quantity, amountsFirst: true)
         guard let fitted = try await asker.fitted({
-            try await PageWatchPrompt.fitAmounts(quantity: condition.quantity, diff: shown, countTokens: asker.calls.countTokens,
+            try await PageWatchPrompt.fitAmounts(quantity: condition.quantity, reduction: condition.isReduction, diff: shown,
+                                                 countTokens: asker.calls.countTokens,
                                                  estimatedTokenCount: asker.calls.estimatedTokenCount)
         }) else { return nil }
         let reply = try await asker.ask(asker.calls.amounts, PageWatchModelRequest(

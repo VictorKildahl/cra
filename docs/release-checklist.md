@@ -580,6 +580,10 @@ built release app with a test profile. Note anything that fails in the release's
 - **A shop's stated price:** watch a real product page whose source has a schema.org offer for "the price drops below" an
   amount above its price: the notification comes at once and reads "Price: <amount> <currency>". The harness checks the
   lines and `PageWatchStructuredTests` the reading; only a real shop shows what its markup really holds.
+- **A shop's discount:** watch a real product page on sale (amazon.de shows the discount as a badge, "-40 %") for "the
+  discount is more than" an amount under its badge: the notification comes at once and reads the badge as the page writes
+  it. `PageWatchConditionTests` and the harness check the comparison and --real the model's reading on amazon.de's lines
+  of 5 Dec 2026; only a real shop shows how it writes a discount today.
 - **A watch that keeps failing:** sign out of a watched site and press Check Now six times in Settings ▸ Max ▸ Watched Pages
   (or wait out the backoff): one banner says the page asks to sign in, clicking it opens the page, and the row says the same.
 - **Real model:** a real page judged by the real model: a price drop, a restock or "registration opens" sentence matches its
