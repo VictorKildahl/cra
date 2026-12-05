@@ -110,10 +110,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         TidyTabsService.shared.titlesUnavailable = {
             TidyTitlesService.shared.cancelAll()
             TidyGroupNamesService.shared.cancelAll()
+            GroupAutoColorService.shared.cancelAll()
         }
         // Max ▸ Tidy Group Names: a ⌘-click link group named from its tabs (LinkGroupNames).
         store.linkGroupChanged = { [unowned self] in TidyGroupNamesService.shared.groupChanged($0, store: self.store) }
         store.tidyGroupNamesChanged = { enabled in if !enabled { TidyGroupNamesService.shared.cancelAll() } }
+        // Max ▸ Add color to new tab groups looks at the groups after every change to the sidebar or the settings, and
+        // when a tab goes to another site; this first look only takes note of the groups there are (GroupAutoColor).
+        let groupAutoColor = { [unowned self] in GroupAutoColorService.shared.sidebarChanged(store: self.store, favicons: self.favicons) }
+        store.onChange.append(groupAutoColor)
+        store.tabChangedSite = { _ in groupAutoColor() }
+        groupAutoColor()
         // A tip takes the tones of the space its browser window is in (the sidebar may be a
         // floating panel, a child of that window).
         ArcTooltipController.shared.tones = { [unowned self] window in
@@ -2061,6 +2068,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // box under the pointer, and a grouped tab's title tone (Open folders on cards, GroupColor).
             if let label = dict["groupColors"] {
                 CraLog.note("group colors \(label): \(SpaceListView.debugGroupColors(ui: main.sidebarUI) ?? "no list")")
+                return
+            }
+            // groupAutoColor=<label>: "group auto color <label>: Group 1 candidates=blue,red pick=model color=red, …", each
+            // group Max ▸ Add color to new tab groups looked at in this run, oldest first: the colors its pages gave, how one
+            // was picked (none, one, pending, model, fallback) and the color written; "none" before any (GroupAutoColor).
+            if let label = dict["groupAutoColor"] {
+                CraLog.note("group auto color \(label): \(GroupAutoColorService.shared.readout(store: store))")
                 return
             }
             // groupColorPicker=<label>[&enter=<hex>][&type=<hex>][&recent=<n>][&back=1]: "group color picker <label>:

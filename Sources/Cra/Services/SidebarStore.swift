@@ -91,6 +91,9 @@ final class SidebarStore {
     /// A link group got a tab, or a tab in one its title: Max ▸ Tidy Group Names may name it (LinkGroupNames).
     @ObservationIgnored var linkGroupChanged: (UUID) -> Void = { _ in }
     @ObservationIgnored var tidyGroupNamesChanged: (Bool) -> Void = { _ in }
+    /// A tab's page went to another host, with no change to the sidebar's tree: the group the tab is in may now hold tabs
+    /// from two sites (GroupAutoColorService).
+    @ObservationIgnored var tabChangedSite: (UUID) -> Void = { _ in }
     /// A page Chrome keeps out of incognito was opened from an incognito window and went to this
     /// normal window instead (#412): AppDelegate brings that window to the front.
     @ObservationIgnored var pageLeftIncognito: (UUID) -> Void = { _ in }
@@ -926,6 +929,7 @@ final class SidebarStore {
         guard t != it.tab else { return }
         let wasEmpty = it.isEmptyTab
         let retitled = title != nil && t.savedTitle != it.tab?.savedTitle
+        let otherSite = t.url != it.tab?.url && URL(string: t.url)?.host != it.tab.flatMap { URL(string: $0.url)?.host }
         it.data = .tab(t)
         items[id] = it
         if retitled, let p = it.parentID, items[p]?.isLinkGroup == true { linkGroupChanged(p) }
@@ -934,6 +938,7 @@ final class SidebarStore {
         if it.isEmptyTab != wasEmpty { revision &+= 1 }
         // The document leaves incognito windows' tabs out.
         sidebarFile.save(document, delay: 2)
+        if otherSite { tabChangedSite(id) }
     }
 
     /// The tab's page loaded its own icon, cached under `key` (#211).
