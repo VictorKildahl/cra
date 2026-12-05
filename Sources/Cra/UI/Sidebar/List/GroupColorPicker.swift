@@ -250,11 +250,34 @@ final class GroupColorPicker: NSView, NSTextFieldDelegate {
         controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification, object: hex))
     }
 
-    /// Tests without the pointer: the n-th color under Recent clicked; false for none there.
-    func debugRecent(_ n: Int) -> Bool {
-        guard recentSwatches.indices.contains(n - 1) else { return false }
-        let s = recentSwatches[n - 1]
+    /// A click on a color under Recent. Its swatch takes no click of its own (GroupColorSwatches handles the menu's), so
+    /// the mouse down and up come here through the responder chain; elsewhere they go on as before.
+    override func mouseDown(with event: NSEvent) {
+        if recentSwatch(at: event) == nil { super.mouseDown(with: event) }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let s = recentSwatch(at: event) else { return super.mouseUp(with: event) }
         s.pick?(s.color)
+    }
+
+    private func recentSwatch(at event: NSEvent) -> GroupColorSwatch? {
+        let point = convert(event.locationInWindow, from: nil)
+        return recentSwatches.first { $0.frame.contains(point) }
+    }
+
+    /// Tests without the pointer: the n-th color under Recent clicked, as a mouse down and up at its middle that the
+    /// window sends on to the view under them, as a real click goes; false for none there.
+    func debugRecent(_ n: Int) -> Bool {
+        guard recentSwatches.indices.contains(n - 1), let window else { return false }
+        let s = recentSwatches[n - 1]
+        let at = convert(NSPoint(x: s.frame.midX, y: s.frame.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                             pressure: type == .leftMouseDown ? 1 : 0) else { return false }
+            window.sendEvent(e)
+        }
         return true
     }
 }

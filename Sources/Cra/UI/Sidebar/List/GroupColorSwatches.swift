@@ -116,6 +116,9 @@ final class GroupColorSwatch: NSView {
         paint()
     }
 
+    /// A click in the ring's picker counts while its window is not key yet, as on the picker's square and strip.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     override func accessibilityPerformPress() -> Bool {
         guard let pick else { return false }
         pick(color)
