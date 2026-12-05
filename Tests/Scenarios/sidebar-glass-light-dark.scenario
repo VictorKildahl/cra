@@ -14,7 +14,13 @@ expect-log Cra theme shown pad-dark: space=Pad .* shell=dark sidebar=dark .*mate
 cra://action/toggleSidebar
 wait 1
 cra://debug?floatingSidebar=1
-expect-log floating sidebar backdrop: dark material, lift [0-9.]+, text light
+expect-log floating sidebar backdrop: dark material, lift [0-9.]+, text light, edge [^,]+, cover 0\.[0-9]+, page blur on$
+cra://debug?translucentSidebar=off
+expect-log floating sidebar backdrop: .*cover 1\.00, page blur off$
+cra://debug?translucentSidebar=on
+cra://debug?reduceTransparency=on
+expect-log floating sidebar backdrop: dark material, lift 0\.15, text light, edge [^,]+, cover 1\.00, page blur off$
+cra://debug?reduceTransparency=system
 cra://debug?floatingSidebar=0
 wait 1
 cra://action/toggleSidebar

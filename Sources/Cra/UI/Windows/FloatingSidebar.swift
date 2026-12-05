@@ -765,24 +765,38 @@ final class FloatingSidebarController {
         let t = CraTuning.shared
         for v in [blur, lift, gradientHost as NSView?].compactMap({ $0 }) { v.frame = slider.bounds }
         gradientHost?.palette = pal
-        blur.isHidden = !pal.vibrant
-        lift.isHidden = !pal.vibrant
-        // Translucent sidebar (#366): the HUD material, which lets the page under the panel through;
-        // underWindowBackground is close to opaque.
-        // A theme over the material takes the light or dark one its Light or Dark picks, as the docked sidebar does
-        // (#1144); it went by the colour alone, so the editor's sun and moon left the floating sidebar as it was.
-        let dark = SidebarBackdrop.floatingMaterialDark(paletteDark: pal.isDark, overMaterial: pal.solid, lightMaterial: pal.lightMaterial)
-        if pal.glass {
-            Self.useGlassMaterial(blur, dark: dark)
-        } else {
-            blur.material = dark ? .underWindowBackground : t.material
-            blur.appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
-        }
         let reduce = ReduceTransparency.shared.isOn
-        // Translucent sidebar (#366): the page under the panel shows through, darkened rather than greyed.
+        let glassOverPage = pal.glass && !reduce
+        blur.isHidden = !glassOverPage
+        // The space’s Light or Dark setting determines the ground under its colors (#1144).
+        let dark = SidebarBackdrop.floatingMaterialDark(paletteDark: pal.isDark, overMaterial: pal.solid, lightMaterial: pal.lightMaterial)
+        if glassOverPage {
+            let appearance: NSAppearance.Name = dark ? .darkAqua : .aqua
+            // Reinstalling the same material can invalidate the capture as a Space lands.
+            if blur.material != .hudWindow { blur.material = .hudWindow }
+            if blur.appearance?.name != appearance { blur.appearance = NSAppearance(named: appearance) }
+        }
         let amount = pal.glass ? Self.glassLift(dark: dark)
             : SidebarBackdrop.floatingLift(dark: dark, reduceTransparency: reduce, lift: t.liftActive)
-        lift.layer?.backgroundColor = NSColor(white: 1, alpha: amount).cgColor
+        let cover = SidebarBackdrop.floatingCover(dark: dark, glass: pal.glass, reduced: reduce, lift: amount)
+        let color = NSColor(white: cover.white, alpha: cover.alpha).cgColor
+        if let layer = lift.layer, layer.backgroundColor != color {
+            let from = layer.presentation()?.backgroundColor ?? layer.backgroundColor
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.backgroundColor = color
+            if isShown, !reduce, let from, (from.alpha == 1) == (color.alpha == 1) {
+                let fade = CABasicAnimation(keyPath: "backgroundColor")
+                fade.fromValue = from
+                fade.toValue = color
+                fade.duration = 0.2
+                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                layer.add(fade, forKey: "materialCover")
+            } else {
+                layer.removeAnimation(forKey: "materialCover")
+            }
+            CATransaction.commit()
+        }
         // Arc's outline just inside the dark panel's edge (#1219). A layer's border draws over its sublayers, so it
         // stays on top of the material, the lift and the theme, and follows the rounded corners.
         let edge = SidebarBackdrop.floatingEdgeAlpha(dark: dark)
@@ -790,9 +804,11 @@ final class FloatingSidebarController {
         slider.layer?.borderColor = NSColor(white: 1, alpha: edge).cgColor
         let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), "
             + "text \(pal.isDark ? "light" : "dark"), edge \(outlineReadout)"
-        if line != loggedBackdrop {
-            loggedBackdrop = line
-            CraLog.note("floating sidebar backdrop: " + line)
+        let opacity = String(format: "%.2f", cover.alpha)
+        let state = line + ", cover \(opacity), page blur \(glassOverPage ? "on" : "off")"
+        if state != loggedBackdrop {
+            loggedBackdrop = state
+            CraLog.note("floating sidebar backdrop: " + state)
         }
     }
     /// The line the panel's layer draws at its edge, read back from the layer (#1219): "none", or its width and
