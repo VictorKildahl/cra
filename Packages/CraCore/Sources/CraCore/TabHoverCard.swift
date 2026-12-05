@@ -3,7 +3,7 @@ import Foundation
 
 /// Dia's card beside a sidebar tab (Settings ▸ Tabs ▸ "Tab card on hover", `AppSettings.tabHoverCard`): Cra's own, not
 /// in Arc, off by default. The pointer rests on a tab row, and a card right of the sidebar, centred on the row, shows the
-/// tab's full name over a row of buttons for what its menu does most. Off, the row is Arc's: its ✕, and its name in a tip
+/// tab's full name and its site over a row of buttons for what its menu does most. Off, the row is Arc's: its ✕, and its name in a tip
 /// after `TabTooltip.delay`.
 public enum TabHoverCard {
     /// What the list is doing around the tab row under the pointer. The list reads it on every change of the hovered row,
@@ -100,6 +100,15 @@ public enum TabHoverCard {
         return slots
     }
 
+    /// The line under the name: the page's site, as Dia 1.60's card shows it ("en.wikipedia.org" under "Arc (web browser)",
+    /// a 2x capture of 5 Dec 2026), the host as Cra's URL pill shows it (LittleAddress: no `www.`, no port). The card has
+    /// room for two lines of text, so the site shows only under a name of one line: a name of two lines keeps both, as
+    /// Dia's card did for a long name on 30 Nov 2026. A page with no host (a new tab, a file, an internal page) gets no
+    /// line: no capture of Dia shows that case yet.
+    public static func site(url: String, titleLines: Int) -> String? {
+        titleLines < 2 ? LittleAddress.host(of: url) : nil
+    }
+
     /// The buttons' centres from the card's left edge: each in the middle of an equal share of the width, as Dia's four are.
     public static func slotCenters(count: Int, width: CGFloat) -> [CGFloat] {
         (0..<max(count, 0)).map { CGFloat(2 * $0 + 1) * width / CGFloat(2 * count) }
@@ -123,6 +132,9 @@ public enum TabHoverCardMetrics {
     public static let titleTop: CGFloat = 15
     public static let titleSize: CGFloat = 13
     public static let titleLines = 2
+    /// The site under a name of one line (Dia 1.60, 5 Dec 2026): 13 pt regular, its baseline 17 pt under the name's.
+    public static let siteSize: CGFloat = 13
+    public static let siteBaselineGap: CGFloat = 17
     public static let buttonSize: CGFloat = 28
     /// A button's centre above the card's bottom.
     public static let buttonCenterY: CGFloat = 18.5
@@ -142,14 +154,16 @@ public enum TabHoverCardMotion {
 }
 
 /// The card's colours for the Mac's appearance. Dark: Toni's screenshot of Dia (30 Nov 2026), a #262626 card in a
-/// #3C3C3C ring, the name #DEDEDE and the glyphs #9D9D9D, with no shadow to see on a dark page. Light, a dimmed glyph and
-/// a button's hover fill: Cra's, until Dia's are measured.
+/// #3C3C3C ring, the name #DEDEDE and the glyphs #9D9D9D, with no shadow to see on a dark page; Dia 1.60's site line is
+/// the glyphs' grey (5 Dec 2026). Light, a dimmed glyph and a button's hover fill: Cra's, until Dia's are measured.
 public struct TabHoverCardTones: Equatable, Sendable {
     public typealias Ink = CaptureMenuTones.Ink
 
     public var fill: Ink
     public var ring: Ink
     public var title: Ink
+    /// The site under the name.
+    public var site: Ink
     public var glyph: Ink
     /// A button that can't act now (Open in Split View with nothing to split with), and a button under the pointer.
     public var glyphOff: Ink
@@ -163,6 +177,7 @@ public struct TabHoverCardTones: Equatable, Sendable {
             fill = Ink(RGB(0x26 / 255, 0x26 / 255, 0x26 / 255))
             ring = Ink(RGB(0x3C / 255, 0x3C / 255, 0x3C / 255))
             title = Ink(RGB(0xDE / 255, 0xDE / 255, 0xDE / 255))
+            site = Ink(RGB(0x9D / 255, 0x9D / 255, 0x9D / 255))
             glyph = Ink(RGB(0x9D / 255, 0x9D / 255, 0x9D / 255))
             glyphOff = Ink(RGB(0x9D / 255, 0x9D / 255, 0x9D / 255), 0.4)
             buttonHover = Ink(RGB(1, 1, 1), 0.08)
@@ -171,6 +186,7 @@ public struct TabHoverCardTones: Equatable, Sendable {
             fill = Ink(RGB(0xFA / 255, 0xFA / 255, 0xFA / 255))
             ring = Ink(RGB(0, 0, 0), 0.1)
             title = Ink(RGB(0, 0, 0), 0.85)
+            site = Ink(RGB(0, 0, 0), 0.5)
             glyph = Ink(RGB(0, 0, 0), 0.5)
             glyphOff = Ink(RGB(0, 0, 0), 0.2)
             buttonHover = Ink(RGB(0, 0, 0), 0.06)

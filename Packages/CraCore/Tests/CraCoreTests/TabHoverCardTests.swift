@@ -86,6 +86,24 @@ struct TabHoverCardTests {
                 "a pinned tab can still become a favorite")
     }
 
+    /// Dia 1.60's card puts the page's site under the name ("en.wikipedia.org" under "Arc (web browser)"), 13 pt in the
+    /// glyphs' grey, its baseline 17 pt under the name's. Cra's card left that line empty. A name of two lines keeps both,
+    /// as Dia's card did for a long name, and a page with no host gets no line.
+    @Test func siteLineIsTheHostUnderAOneLineName() {
+        #expect(TabHoverCard.site(url: "https://en.wikipedia.org/wiki/Arc_(web_browser)", titleLines: 1) == "en.wikipedia.org")
+        #expect(TabHoverCard.site(url: "http://127.0.0.1:52011/page.html?n=one", titleLines: 1) == "127.0.0.1", "the host, without its port")
+        #expect(TabHoverCard.site(url: "https://www.github.com/VictorKildahl/cra", titleLines: 1) == "github.com",
+                "as the URL pill shows it, without www.")
+        #expect(TabHoverCard.site(url: "https://en.wikipedia.org/wiki/Arc_(web_browser)", titleLines: 2) == nil,
+                "a name of two lines fills the card's two lines")
+        for url in ["", "about:blank", "file:///Users/someone/page.html", "chrome://settings"] {
+            #expect(TabHoverCard.site(url: url, titleLines: 1) == nil, "no host, no line: \(url)")
+        }
+        #expect(TabHoverCardMetrics.siteSize == 13)
+        #expect(TabHoverCardMetrics.siteBaselineGap == 17, "under the name's baseline")
+        #expect(TabHoverCardTones(dark: true).site == TabHoverCardTones.Ink(RGB(0x9D / 255, 0x9D / 255, 0x9D / 255)), "Dia's Dark card")
+    }
+
     @Test func slotsSplitTheCardEvenly() {
         #expect(TabHoverCard.slotCenters(count: 4, width: 198) == [24.75, 74.25, 123.75, 173.25])
         #expect(TabHoverCard.slotCenters(count: 3, width: 198) == [33, 99, 165])

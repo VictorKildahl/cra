@@ -2166,7 +2166,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // tabHoverCardOn=1|0: Settings ▸ Tabs ▸ "Tab card on hover" switched. tabHoverCardRow=<url part>[&label=<l>]: that
             // tab row hovered as the pointer resting on it hovers it, and with a label the card read at once, then tip=1|0:
             // whether the list asked Arc's tip controller for the row's name. tabHoverCard=<label>: "tab hover card <label>:
-            // none", or "<w>x<h> dy=<the card's middle less the row's> buttons=<kind:enabled,…> help=<tip|…>".
+            // none", or "<w>x<h> dy=<the card's middle less the row's> site=<the line under the name|none>
+            // buttons=<kind:enabled,…> help=<tip|…>".
             // tabHoverCardRowPress=<url part>&label=<l>: a left press on that row's middle, handed to the row as AppKit hands
             // it, with the card read between the press and the release.
             // tabHoverCardPress=pin|favorite|split|ask: that button on the shown card clicked; logs "tab hover card press <kind>: 1|0".

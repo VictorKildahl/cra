@@ -250,11 +250,13 @@ Cra's own, not in Arc (after Dia, from Toni's screenshot of 30 Nov 2026): Settin
 (`tabHoverCard`), off by default. A pointer resting on a tab row, the open one too, opens a card right of the sidebar,
 centred on the row, with the tab's full name over Dia's four buttons in Cra's words: Pin Tab (Unpin Tab on a pinned
 tab, which moves it to Today as ⌘D does), Add to Favorites for Dia's bookmark, Open in Split View (Add Split View on
-the open tab) and, for Dia's cloud chat, Ask on Page, shown only while it is on and the Mac's model is there. The card
-is 198 × 91 pt, as in the screenshot; it comes 0.25 s after the pointer rests and goes 0.15 s after it leaves the row
-and the card, the timing of Arc's Previews card, since Dia's isn't measured. A pinned tab with a Previews card keeps
-that card, and the row keeps Arc's close button and shows no name tip while the card is up (`TabHoverCard`, scenario
-tab-hover-card).
+the open tab) and, for Dia's cloud chat, Ask on Page, shown only while it is on and the Mac's model is there. Under a
+name of one line the card shows the page's host in the glyphs' grey, as Dia 1.60 does (a 2x capture of 5 Dec 2026:
+"en.wikipedia.org" under "Arc (web browser)"); a name of two lines keeps both lines, as Dia's did on 30 Nov, and a page
+with no host gets no line. The card is 198 × 91 pt, as in the 30 Nov screenshot; it comes 0.25 s after the pointer
+rests and goes 0.15 s after it leaves the row and the card, the timing of Arc's Previews card, since Dia's isn't
+measured. A pinned tab with a Previews card keeps that card, and the row keeps Arc's close button and shows no name tip
+while the card is up (`TabHoverCard`, scenario tab-hover-card).
 
 ## 5. Animations and styling
 

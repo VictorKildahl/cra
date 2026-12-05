@@ -2,10 +2,10 @@ import AppKit
 
 /// Dia's card beside a resting sidebar tab (Settings ▸ Tabs ▸ "Tab card on hover", Cra's own, off by default; CraCore
 /// TabHoverCard). It shows a moment after the pointer rests on a tab row, right of the sidebar and centred on the row,
-/// with the tab's full name over Pin, Add to Favorites, Split View and (with Ask on Page on) Ask on Page. It takes the
-/// pointer, and goes once the pointer has left both the row and the card; a click on a button, a press on the row, its
-/// menu, a scroll, the row leaving the list, Cra going to the back or the row's window closing take it away at once. The
-/// timing is Arc's Previews card's (TabHoverCardMotion) until Dia's is measured.
+/// with the tab's full name, its site under a name of one line, over Pin, Add to Favorites, Split View and (with Ask on
+/// Page on) Ask on Page. It takes the pointer, and goes once the pointer has left both the row and the card; a click on
+/// a button, a press on the row, its menu, a scroll, the row leaving the list, Cra going to the back or the row's window
+/// closing take it away at once. The timing is Arc's Previews card's (TabHoverCardMotion) until Dia's is measured.
 @MainActor
 final class TabHoverCardController {
     static let shared = TabHoverCardController()
@@ -145,8 +145,9 @@ final class TabHoverCardController {
         guard let list = row.list, let window = row.window, window.isVisible, let m = row.model,
               let tab = list.tabHoverCardTab(row) else { return dismiss() }
         let side = window.sidebarSide
-        let id = m.id, slots = TabHoverCard.buttons(for: tab)
-        let p = TabHoverCardPanel(title: m.title, slots: slots, dark: SystemAppearance.shared.isDark, growsFromRight: side == .right) {
+        let id = m.id, slots = TabHoverCard.buttons(for: tab), url = list.store.item(id)?.tab?.url ?? ""
+        let p = TabHoverCardPanel(title: m.title, url: url, slots: slots, dark: SystemAppearance.shared.isDark,
+                                  growsFromRight: side == .right) {
             [weak self] kind in self?.press(kind, on: id, tab)
         }
         // Right of the sidebar (left of one on the right, #464), centred on the row, kept inside the window, as a folder's
@@ -189,15 +190,15 @@ final class TabHoverCardController {
     }
 
     /// cra://debug?tabHoverCard=<label>: "none", or the card as shown, "<w>x<h> dy=<its middle less its row's>
-    /// buttons=<kind:enabled,…> help=<tip|…>". dy is cut to whole points toward 0: on whole pixels at 1x, the 91 pt card
-    /// centres within half a point.
+    /// site=<the line under the name|none> buttons=<kind:enabled,…> help=<tip|…>". dy is cut to whole points toward 0: on
+    /// whole pixels at 1x, the 91 pt card centres within half a point.
     var readout: String {
         guard let panel else { return "none" }
         let card = panel.cardFrame
         let dy = anchor.flatMap { r in r.window.map { card.midY - $0.convertToScreen(r.convert(r.bounds, to: nil)).midY } } ?? 0
         let buttons = slots.map { "\($0.kind.rawValue):\($0.enabled ? 1 : 0)" }.joined(separator: ",")
         let help = slots.map(\.help).joined(separator: "|")
-        return "\(Int(card.width))x\(Int(card.height)) dy=\(Int(dy.rounded(.towardZero))) buttons=\(buttons) help=\(help)"
+        return "\(Int(card.width))x\(Int(card.height)) dy=\(Int(dy.rounded(.towardZero))) site=\(panel.site ?? "none") buttons=\(buttons) help=\(help)"
     }
 }
 
@@ -210,8 +211,10 @@ private final class TabHoverCardPanel: NSPanel {
     private var buttons: [TabHoverCard.Slot.Kind: SidebarGlyphButton] = [:]
     /// Each button with its centre's distance from the card's left edge, placed on whole pixels by `place`.
     private var buttonCenters: [(SidebarGlyphButton, CGFloat)] = []
+    /// The site line under the name, nil where the card shows none (TabHoverCard.site).
+    private(set) var site: String?
 
-    init(title text: String, slots: [TabHoverCard.Slot], dark: Bool, growsFromRight: Bool,
+    init(title text: String, url: String, slots: [TabHoverCard.Slot], dark: Bool, growsFromRight: Bool,
          press: @escaping (TabHoverCard.Slot.Kind) -> Void) {
         self.growsFromRight = growsFromRight
         let tones = TabHoverCardTones(dark: dark)
@@ -254,9 +257,26 @@ private final class TabHoverCardPanel: NSPanel {
         title.cell?.truncatesLastVisibleLine = true
         title.isSelectable = false
         let inset = TabHoverCardMetrics.titleInset - 2
-        let lines = ceil(NSLayoutManager().defaultLineHeight(for: font) * CGFloat(TabHoverCardMetrics.titleLines))
+        let lineHeight = NSLayoutManager().defaultLineHeight(for: font)
+        let lines = ceil(lineHeight * CGFloat(TabHoverCardMetrics.titleLines))
         title.frame = NSRect(x: inset, y: h - TabHoverCardMetrics.titleTop - lines, width: w - 2 * inset, height: lines)
         card.addSubview(title)
+        // The site under a name of one line, in the glyphs' grey. The name and the site are both 13 pt and both labels
+        // draw their first line as far down from their top, so the site's frame starts siteBaselineGap under the name's.
+        let fit = NSRect(x: 0, y: 0, width: title.frame.width, height: .greatestFiniteMagnitude)
+        let wrapped = title.cell?.cellSize(forBounds: fit).height ?? 0
+        site = TabHoverCard.site(url: url, titleLines: wrapped > lineHeight * 1.5 ? 2 : 1)
+        if let site {
+            let siteFont = NSFont.systemFont(ofSize: TabHoverCardMetrics.siteSize)
+            let label = NSTextField(labelWithString: site)
+            label.font = siteFont
+            label.textColor = Self.color(tones.site)
+            label.lineBreakMode = .byTruncatingTail
+            let height = ceil(NSLayoutManager().defaultLineHeight(for: siteFont))
+            label.frame = NSRect(x: inset, y: h - TabHoverCardMetrics.titleTop - TabHoverCardMetrics.siteBaselineGap - height,
+                                 width: w - 2 * inset, height: height)
+            card.addSubview(label)
+        }
         // The buttons, each in the middle of an equal share of the width, placed once the panel knows its screen. The card
         // never becomes key, so each takes the first click.
         var colors = SidebarColors()
