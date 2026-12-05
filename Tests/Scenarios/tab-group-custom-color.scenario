@@ -4,7 +4,8 @@
 # with no color of its own inherits it, and it goes first under Recent, which keeps the last 3, newest first, each once.
 # The group's own is ringed under Recent and shows the × (x=), and a second click on it removes the color. Back closes
 # the picker and opens the group's menu again. A ⌘-click group and a Tidy Tabs group take a custom color too. The colors
-# and the Recent row are saved and read back after a relaunch, in a light and a dark space.
+# and the Recent row are saved and read back after a relaunch, in a light and a dark space. In the menu of a group whose
+# own color is a custom one, the ring shows the × as that color's swatch, and a click on it removes the color.
 budget rss=700 stalls50=15
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12, "folderCards": true}
 seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002","F0000000-0000-0000-0000-000000000003"]}
@@ -51,7 +52,7 @@ expect-log group color picker typed: Project color=#A0B020 recent=#A0B020,#2050E
 
 # Back: the picker closes and Project's menu opens again, its ring marking the custom color.
 cra://debug?groupColorPicker=back&back=1
-expect-log group color picker back: back to Colors 8\+custom ring=#A0B020\|──\|Change Icon…
+expect-log group color picker back: back to Colors 8\+custom ring=#A0B020 x=#A0B020\|──\|Change Icon…
 wait 1
 cra://debug?groupColorPicker=closed
 expect-log group color picker closed: none$
@@ -87,7 +88,7 @@ wait 1
 cra://debug?groupColors=all
 expect-log group colors all: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
 cra://debug?groupMenu=1&label=reading-menu
-expect-log group menu reading-menu: Colors 8\+custom ring=#A0B020\|──\|Remove header$
+expect-log group menu reading-menu: Colors 8\+custom ring=#A0B020 x=#A0B020\|──\|Remove header$
 
 # Dark: the same colors in their dark tones.
 cra://debug?systemAppearance=dark
@@ -95,8 +96,9 @@ wait 1
 cra://debug?groupColors=dark
 expect-log group colors dark: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
 
-# Saved: the colors and the Recent row after a relaunch. Then the second click on Project's own under Recent removes
-# it, and Project and Design are neutral again.
+# Saved: the colors and the Recent row after a relaunch. Then a click on the ring in Project's menu, a left press and
+# release through the row, removes Project's own custom color: no picker opens, Project and Design are neutral again,
+# and Recent still holds the color. Without a color of its own, Project's ring opens the picker.
 relaunch
 wait 3
 cra://debug?systemAppearance=dark
@@ -104,11 +106,16 @@ wait 1
 cra://debug?groupColors=relaunched
 expect-log group colors relaunched: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
 cra://debug?folderMenu=1&label=relaunched-ring&run=Color custom
+expect-log folder menu relaunched-ring: Colors 8\+custom ring=#A0B020 x=#A0B020\|──\|Change Icon…
 wait 1
-cra://debug?groupColorPicker=relaunched&recent=1
-expect-log group color picker relaunched: Project color=#A0B020 recent=#A0B020,#E07020,#2050E0 ring=none x=none$
-wait 1
+cra://debug?groupColorPicker=relaunched-ring
+expect-log group color picker relaunched-ring: none$
 cra://debug?groupColors=removed
 expect-log group colors removed: Project card=neutral name=neutral chevron=neutral, Design card=neutral name=neutral chevron=neutral, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
+cra://debug?folderMenu=1&label=relaunched-picker&run=Color custom
+expect-log folder menu relaunched-picker: Colors 8\+custom ring=neutral\|──\|Change Icon…
+wait 1
+cra://debug?groupColorPicker=relaunched
+expect-log group color picker relaunched: Project color=#1B1B1C recent=#A0B020,#E07020,#2050E0 ring=none x=none$
 cra://debug?systemAppearance=system
 cra://debug?checkStore=1

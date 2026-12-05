@@ -176,6 +176,18 @@ struct GroupColorTests {
         }
     }
 
+    /// The ring after Dia's 8 removes the group's own color when it is a custom color, as the swatch of the group's own
+    /// color does: it shows the × and a click leaves the group none. On a group with no color, one of Dia's 8, or a custom
+    /// color it inherits, the ring opens the picker.
+    @Test func theRingRemovesTheGroupsOwnCustomColorAndElseOpensThePicker() {
+        for own in [GroupColor.custom(0x12A5A8), .custom(0xA0B020)] {
+            #expect(GroupColor.ringRemoves(own: own), "\(own)")
+            #expect(GroupColor.clicked(own, own: own) == nil, "\(own): the click removes it")
+        }
+        #expect(!GroupColor.ringRemoves(own: nil), "none of its own, a custom color inherited too")
+        for dia in GroupColor.dias { #expect(!GroupColor.ringRemoves(own: dia), "\(dia)") }
+    }
+
     /// A custom color is saved under the group's key as its Display P3 value in hex, and read back as the same color;
     /// Dia's 8 by name. Anything else is no color. A color from the picker, in P3 numbers, is kept to 8 bits a channel.
     @Test func aCustomColorIsSavedAsItsDisplayP3Hex() {

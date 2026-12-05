@@ -275,6 +275,12 @@ public enum GroupColor: Hashable, Sendable {
         removes(color, own: own) ? nil : color
     }
 
+    /// Whether a click on the ring after Dia's 8 removes `own`, the group's own color, instead of opening the picker:
+    /// when it is a custom color, which the ring holds and marks as the swatch of the group's own color does, so the ring
+    /// shows the × under the pointer as that swatch does, and the click leaves `clicked(own, own: own)`, none. A group
+    /// with no color, one of Dia's 8 or a custom color it inherits (`drawn`) opens the picker.
+    public static func ringRemoves(own: GroupColor?) -> Bool { own?.isCustom == true }
+
     /// How many custom colors the ring's picker keeps under Recent.
     public static let recentLimit = 3
 
