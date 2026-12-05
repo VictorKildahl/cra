@@ -129,7 +129,20 @@ struct HistoryTitleTests {
         let first = watch.takes(at: opened.addingTimeInterval(1)), second = watch.takes(at: opened.addingTimeInterval(1))
         #expect(first && second)
         let replaced = watch.movedWithinPage(to: post + "?sort=new", replaced: true, at: opened)
-        let part = watch.movedWithinPage(to: post + "#comments", replaced: false, at: opened)
+        let part = watch.movedWithinPage(to: post + "?sort=new#comments", replaced: false, at: opened)
         #expect(!replaced && !part && watch.visit == post)
+    }
+
+    /// A link to a part of the page after replaceState moved its address is no page of its own: it was measured
+    /// against the load's visit, and `/b#comments` became a visit of its own (Greptile on #1247).
+    @Test func aPartOfAReplacedAddressKeepsTheVisit() {
+        let issue = "https://linear.app/cra/issue/CRA-1", named = issue + "/a-named-issue"
+        var watch = HistoryTitle()
+        watch.started()
+        watch.finished(at: Self.loaded, visit: issue)
+        watch.stopped()
+        let replaced = watch.movedWithinPage(to: named, replaced: true, at: Self.loaded)
+        let part = watch.movedWithinPage(to: named + "#comments", replaced: false, at: Self.loaded)
+        #expect(!replaced && !part && watch.visit == issue)
     }
 }
