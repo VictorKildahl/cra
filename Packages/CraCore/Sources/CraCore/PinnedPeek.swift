@@ -21,10 +21,19 @@ public enum PinnedPeek {
         peek == closed || (rowOfClosed != nil && peek == rowOfClosed) ? nil : peek
     }
 
-    /// The rows a collapsed section lists, in sidebar order (`pinnedRows`): the open tab's and the
-    /// peeked one, while they are still pinned.
-    public static func listed<ID: Hashable>(open: ID?, peek: ID?, pinnedRows: [ID]) -> [ID] {
-        let wanted = Set([open, peek].compactMap { $0 })
-        return wanted.isEmpty ? [] : pinnedRows.filter(wanted.contains)
+    /// Paths contain the folders below the pinned root followed by the row itself.
+    /// Only the first pair of different siblings decides the order of two visible rows.
+    public static func listed<ID: Equatable>(open: [ID]?, peek: [ID]?, root: ID, children: (ID) -> [ID]) -> [ID] {
+        guard let open, let openRow = open.last else { return peek?.last.map { [$0] } ?? [] }
+        guard let peek, let peekRow = peek.last, peekRow != openRow else { return [openRow] }
+        var parent = root
+        for (openChild, peekChild) in zip(open, peek) {
+            if openChild != peekChild {
+                let first = children(parent).first { $0 == openChild || $0 == peekChild }
+                return first == peekChild ? [peekRow, openRow] : [openRow, peekRow]
+            }
+            parent = openChild
+        }
+        return [openRow, peekRow]
     }
 }
