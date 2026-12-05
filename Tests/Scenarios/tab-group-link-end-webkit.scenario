@@ -4,10 +4,15 @@
 # such a link went right below its tab on Safari's engine, as the page menu's Open Link in New Tab puts one: Prado is
 # neither Museums' first nor its last tab, so a slot right below it is neither the top nor the end. From a loose tab the
 # link goes where new tabs go, the top of Today, and with cards off a link from Prado does too, as on Chromium. ${WEBKIT}
-# pages run in WebKit (a Chromium page answers 'userAgentData' in navigator with true). The clicks are the page's own, a
-# click event with ⌘ held, which WebKit hands to Cra with the link: a posted click never reaches a WebKit page behind
-# other windows (link-option-click-split). The order is CraCore's (LinkTabPlacementTests
-# aLinkOnSafarisEngineGoesWhereAChromiumPagePutsIt). The pages are on a fixed port, so the seeded tabs can be among them.
+# pages run in WebKit (a Chromium page answers 'userAgentData' in navigator with true). WebKit hands Cra no keys for a
+# page script's click (a click event with ⌘ held comes as a plain click, and the page goes to the link), and a posted
+# click never reaches a WebKit page behind other windows (link-option-click-split), so Cra comes to the front and the
+# ⌘-clicks go through the app's event queue, as the pointer's do, on a link over the whole page. The order is CraCore's
+# (LinkTabPlacementTests aLinkOnSafarisEngineGoesWhereAChromiumPagePutsIt). The pages are on a fixed port, so the seeded
+# tabs can be among them.
+requires screen
+# Cra has to come to the front to have a key window; a WebKit page only takes a click in one.
+env CRA_TEST_BACKGROUND=0
 budget rss=1200 stalls50=40
 pace 0.5
 port 47155
@@ -18,6 +23,8 @@ wait 3
 cra://debug?windowSize=1200x800
 cra://debug?folderCardsOn=1
 wait 1
+cra://debug?activate=1
+wait 1
 
 # Prado, in Museums inside Trip, on Safari's engine, new tabs at the top: the link's tab is Museums' first, before Louvre,
 # and Prado stays the one shown.
@@ -26,10 +33,13 @@ expect-log n=prado HTTP
 wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine prado '.concat('userAgentData' in navigator ? 'chromium' : 'webkit')"}
 expect-log Cra cdp Runtime.evaluate .*"value":"engine prado webkit"
-cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=linked1',document.body.append(a),a.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,metaKey:true})),'clicked linked1'))(document.createElement('a'))"}
-expect-log Cra cdp Runtime.evaluate .*"value":"clicked linked1"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=linked1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',a.onclick=e=>{window.k=(e.isTrusted?'trusted':'script')+(e.metaKey?' meta':'')},document.body.append(a),'placed linked1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed linked1"
+cra://debug?clickAt=760,400&mods=1048576
 expect-log n=linked1 HTTP
 wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'click linked1 '+window.k"}
+expect-log Cra cdp Runtime.evaluate .*"value":"click linked1 trusted meta"
 cra://debug?todayOrder=museums
 expect-log today order museums: Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay\}\} \| Reading\{\S+n=wiki , \S+n=news\} \| \S+n=loose$
 cra://debug?selectedTab=museums
@@ -39,8 +49,9 @@ expect-log selected tab museums: \S+n=prado$
 cra://debug?selectTab=n=news
 expect-log n=news HTTP
 wait 1
-cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=linked2',document.body.append(a),a.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,metaKey:true})),'clicked linked2'))(document.createElement('a'))"}
-expect-log Cra cdp Runtime.evaluate .*"value":"clicked linked2"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=linked2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed linked2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed linked2"
+cra://debug?clickAt=760,400&mods=1048576
 expect-log n=linked2 HTTP
 wait 1
 cra://debug?todayOrder=reading
@@ -53,8 +64,9 @@ cra://debug?newTabsAtTopOn=0
 wait 1
 cra://debug?selectTab=n=prado
 wait 1
-cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=linked3',document.body.append(a),a.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,metaKey:true})),'clicked linked3'))(document.createElement('a'))"}
-expect-log Cra cdp Runtime.evaluate .*"value":"clicked linked3"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=linked3',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed linked3'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed linked3"
+cra://debug?clickAt=760,400&mods=1048576
 expect-log n=linked3 HTTP
 wait 1
 cra://debug?todayOrder=bottom
@@ -68,8 +80,9 @@ wait 1
 cra://debug?selectTab=n=loose
 expect-log n=loose HTTP
 wait 1
-cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=linked4',document.body.append(a),a.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,metaKey:true})),'clicked linked4'))(document.createElement('a'))"}
-expect-log Cra cdp Runtime.evaluate .*"value":"clicked linked4"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=linked4',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed linked4'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed linked4"
+cra://debug?clickAt=760,400&mods=1048576
 expect-log n=linked4 HTTP
 wait 1
 cra://debug?todayOrder=loose
@@ -82,8 +95,9 @@ cra://debug?folderCardsOn=0
 wait 1
 cra://debug?selectTab=n=prado
 wait 1
-cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=off1',document.body.append(a),a.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,metaKey:true})),'clicked off1'))(document.createElement('a'))"}
-expect-log Cra cdp Runtime.evaluate .*"value":"clicked off1"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=off1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:11;background:pink',document.body.append(a),'placed off1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed off1"
+cra://debug?clickAt=760,400&mods=1048576
 expect-log n=off1 HTTP
 wait 1
 cra://debug?todayOrder=off
