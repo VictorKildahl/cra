@@ -130,22 +130,29 @@ final class SuggestionEngine {
         // then what you typed, then everything else.
         var completion = incognito ? inlineCompletion(q, candidates: items)
             : typedCompletion(q, items: &items) ?? inlineCompletion(q, candidates: items)
-        if let completion, let idx = items.firstIndex(where: { $0.id == completion.candidateID }) {
-            let c = items.remove(at: idx)
-            items.insert(c, at: 0)
-            items.insert(typed, at: 1)
-        } else if let top = items.first, case .command = top.kind, top.score >= 68 {
-            // Arc 1.171 lists a command the text names above it too: "sett" → Settings,
-            // "clear" → Clear Cache and Refresh, "clear cook" → Clear Cookies and Refresh.
-            items.insert(typed, at: 1)
-        } else if let lead = CommandBarRanking.leadingSpace(q, in: items, spaceTitle: { row in
+        // Arc 1.171 lists a command the text names above it too: "sett" → Settings,
+        // "clear" → Clear Cache and Refresh, "clear cook" → Clear Cookies and Refresh.
+        let namedCommand: Bool
+        if let top = items.first, case .command = top.kind, top.score >= 68 { namedCommand = true } else { namedCommand = false }
+        // A space the text names, from wherever it ranked: "finan" → Focus on FINANCE (CraCore CommandBarRanking.firstRow).
+        let spaceRow = CommandBarRanking.leadingSpace(q, in: items, spaceTitle: { row in
             if case .switchSpace(let id) = row.kind { return store.space(id)?.title }
             return nil
-        }) {
-            // And a space whose name starts with the text, from wherever it ranked: "finan" → Focus on FINANCE.
-            items.insert(items.remove(at: lead), at: 0)
+        })
+        switch CommandBarRanking.firstRow(space: spaceRow, completion: completion.flatMap { c in items.firstIndex { $0.id == c.candidateID } },
+                                          command: namedCommand, trailingSpace: rawQuery.hasSuffix(" ")) {
+        case .space(let lead):
+            // The row that completed the text goes one row down, and the field completes nothing: Return goes to the space.
+            let focus = items.remove(at: lead)
+            let completing = completion.flatMap { c in items.firstIndex { $0.id == c.candidateID } }.map { items.remove(at: $0) }
+            items.insert(contentsOf: [focus, completing, typed].compactMap { $0 }, at: 0)
+            completion = nil
+        case .completion(let idx):
+            items.insert(items.remove(at: idx), at: 0)
             items.insert(typed, at: 1)
-        } else {
+        case .command:
+            items.insert(typed, at: 1)
+        case .typed:
             items.insert(typed, at: 0)
         }
         if case .newTab = mode, let folderSpace, let space = store.space(folderSpace) {

@@ -37,17 +37,56 @@ struct CommandBarRankingTests {
     /// Arc lists the space whose name starts with the typed text first and selects it: "finan" with a space called
     /// FINANCE. Cra's rows are ranked first, and an archived "… Financial …" page outscored "Switch to FINANCE", so
     /// the space never led. Rows are given in rank order, nil for a row that switches to no space.
-    @Test func aSpaceTheTextStartsLeads() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    func aSpaceTheTextStartsLeads() {
         let rows: [String?] = [nil, nil, "FINANCE", nil]
         #expect(CommandBarRanking.leadingSpace("finan", in: rows, spaceTitle: { $0 }) == 2)
         #expect(CommandBarRanking.leadingSpace("finance", in: rows, spaceTitle: { $0 }) == 2)
-        // The first in rank order leads when two names start with the text.
-        #expect(CommandBarRanking.leadingSpace("fin", in: [nil, "Fine Art", "Finance"], spaceTitle: { $0 }) == 1)
+    }
+
+    /// With spaces RNDM and RNDM EU and a tab on rndm-ad…, "rndm" listed the tab first, completed the text to its
+    /// address, and showed no "Focus on" row: the completing row took the first place before the space was tried, and
+    /// the space's row ranked below the five shown. The space goes first and is selected, the tab one row down. One
+    /// typed letter names no space, so a completion from one letter (#1244 asks for it, as in Arc) still leads.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    func aSpaceTheTextNamesGoesBeforeATabWhoseAddressItCompletes() {
+        #expect(CommandBarRanking.firstRow(space: 4, completion: 0, command: false, trailingSpace: false) == .space(4))
+        // A command the text names doesn't take it back while an address completes the text.
+        #expect(CommandBarRanking.firstRow(space: 4, completion: 0, command: true, trailingSpace: false) == .space(4))
+        let rows: [String?] = [nil, nil, nil, "RNDM EU", "RNDM"]
+        #expect(CommandBarRanking.leadingSpace("r", in: rows, spaceTitle: { $0 }) == nil)
+        #expect(CommandBarRanking.firstRow(space: nil, completion: 0, command: false, trailingSpace: false) == .completion(0))
+        // The rest of the order stays: the completion, then a command the text names, then the typed row.
+        #expect(CommandBarRanking.firstRow(space: nil, completion: 2, command: true, trailingSpace: false) == .completion(2))
+        #expect(CommandBarRanking.firstRow(space: nil, completion: nil, command: true, trailingSpace: false) == .command)
+        #expect(CommandBarRanking.firstRow(space: 1, completion: nil, command: true, trailingSpace: false) == .command)
+        #expect(CommandBarRanking.firstRow(space: 1, completion: nil, command: false, trailingSpace: false) == .space(1))
+        #expect(CommandBarRanking.firstRow(space: nil, completion: nil, command: false, trailingSpace: false) == .typed)
+    }
+
+    /// A space typed after the name, as in Arc ("rt " lists Focus on RT first): the space goes first over a command the
+    /// text names too ("library " with a space called Library and Open Library…). The bar trims the text, so "rndm "
+    /// found what "rndm" found, the tab first.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    func aSpaceTypedAfterTheNamePutsTheSpaceFirst() {
+        #expect(CommandBarRanking.firstRow(space: 2, completion: nil, command: true, trailingSpace: true) == .space(2))
+        #expect(CommandBarRanking.firstRow(space: 4, completion: 0, command: false, trailingSpace: true) == .space(4))
+        #expect(CommandBarRanking.firstRow(space: nil, completion: nil, command: true, trailingSpace: true) == .command)
+    }
+
+    /// Several spaces match: the exact name wins ("rndm", RNDM before RNDM EU), then the shortest name ("fin", Finance
+    /// before Fine Art), then the rank order.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    func theExactNameThenTheShortestLeads() {
+        #expect(CommandBarRanking.leadingSpace("rndm", in: [nil, "RNDM EU", "RNDM"], spaceTitle: { $0 }) == 2)
+        #expect(CommandBarRanking.leadingSpace("fin", in: [nil, "Fine Art", "Finance"], spaceTitle: { $0 }) == 2)
+        #expect(CommandBarRanking.leadingSpace("ab", in: [nil, "Abd", "Abc"], spaceTitle: { $0 }) == 1)
     }
 
     /// The whole name only: a word inside it would take Return from a search that shares the word. Nor an address,
     /// a single letter, or text longer than the name.
-    @Test func otherwiseNoSpaceLeads() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    func otherwiseNoSpaceLeads() {
         #expect(CommandBarRanking.leadingSpace("proj", in: ["Side Projects"], spaceTitle: { $0 }) == nil)
         #expect(CommandBarRanking.leadingSpace("localhost", in: ["Localhost"], spaceTitle: { $0 }) == nil)
         #expect(CommandBarRanking.leadingSpace("cra.app", in: ["cra.app notes"], spaceTitle: { $0 }) == nil)
