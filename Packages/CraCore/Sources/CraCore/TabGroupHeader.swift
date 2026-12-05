@@ -59,12 +59,13 @@ extension TabGroupCards {
     /// group with a color draws at rest too (`Header.showsBox`).
     /// A ⌘-click group is a folder whose header has the ✕ too, on cards and off, as Dia's group header has (Discussion
     /// #1104): one click closes the links it gathered, where a folder's menu would take Delete Folder. The ✕ takes the
-    /// place of a closed folder's tab count.
-    public static func header(_ group: Group, expanded: Bool, cards: Bool) -> Header {
+    /// place of a closed folder's tab count. On cards a group a person made below the line (`belowLine`, in Today) shows
+    /// the ✕ too, as every group of Dia's there does; a pinned one shows none, as in Dia, and goes by Delete in its menu.
+    public static func header(_ group: Group, expanded: Bool, cards: Bool, belowLine: Bool = false) -> Header {
         if cards {
+            let close = group == .tidyTabs || group == .linkGroup || (group == .folder && belowLine)
             return Header(icon: true, semibold: true, chevron: expanded ? .open : .closed, countOnHover: false,
-                          createFolder: group == .tidyTabs, close: group == .tidyTabs || group == .linkGroup, peekDots: false,
-                          boxOnHover: !expanded)
+                          createFolder: group == .tidyTabs, close: close, peekDots: false, boxOnHover: !expanded)
         }
         switch group {
         case .folder:

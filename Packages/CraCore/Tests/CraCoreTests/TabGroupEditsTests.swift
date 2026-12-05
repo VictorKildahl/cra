@@ -151,11 +151,14 @@ struct TabGroupEditsTests {
         #expect(groups == [blandet.id, release.id, deep.id, trip.id, inner.id, tidy.id])
     }
 
-    /// A folder's menu ends in Delete Group (archives tabs) on cards, as New Group and Share Group… in it say Group, and in
-    /// Arc's Delete Folder (archives tabs) with cards off. The row does the same with either word.
-    @Test func theDeleteRowSaysGroupOnCards() {
-        #expect(TabGroupEdits.removeRow(cards: true) == "Delete Group (archives tabs)")
-        #expect(TabGroupEdits.removeRow(cards: false) == "Delete Folder (archives tabs)")
+    /// On cards a group's menu ends in Close below the line, as its ✕ does, and in Delete on a pinned group, which shows
+    /// no ✕ (Dia). With cards off it is Arc's Delete Folder, which says what it does to the tabs.
+    @Test func theLastRowIsCloseOrDeleteOnCards() {
+        #expect(TabGroupEdits.removeRow(belowLine: true, cards: true) == "Close")
+        #expect(TabGroupEdits.removeRow(belowLine: false, cards: true) == "Delete")
+        for belowLine in [true, false] {
+            #expect(TabGroupEdits.removeRow(belowLine: belowLine, cards: false) == "Delete Folder (archives tabs)")
+        }
     }
 
     /// The button on a Tidy Tabs group's header that makes a folder in Pinned from it says Create Group on cards, where

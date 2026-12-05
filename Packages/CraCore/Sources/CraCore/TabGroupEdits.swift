@@ -78,10 +78,11 @@ public enum TabGroupEdits {
         return out
     }
 
-    /// The last row of a folder's menu, which archives its tabs and removes it: Arc's Delete Folder (archives tabs), and on
-    /// cards Delete Group (archives tabs), as New Group and Share Group… in the same menu say Group (`containerName`).
-    public static func removeRow(cards: Bool) -> String {
-        "Delete \(containerName(cards: cards)) (archives tabs)"
+    /// The last row of a group's menu, which archives its tabs and removes it. On cards a group below the line has Close,
+    /// as its ✕ does, and a pinned group, which shows no ✕, has Delete (Dia). Arc's folder menu says what the row does to
+    /// the tabs.
+    public static func removeRow(belowLine: Bool, cards: Bool) -> String {
+        cards ? (belowLine ? "Close" : "Delete") : "Delete Folder (archives tabs)"
     }
 
     /// The submenu of a tab's menu that lists the folders of its space (discussion #987; Arc's tab menu has none): Move to

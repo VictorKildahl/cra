@@ -361,8 +361,8 @@ enum SidebarMenus {
     /// place of New Folder Inside, in Pinned and Today alike: an empty group named Group N at the group's top, its name
     /// ready to type (SidebarStore.newGroup(inside:)). On cards a group shows a site's logo or an icon picked for it
     /// (GroupIcon): its Change Icon… opens a tab's Emoji | Icon picker, not the folder symbols, and Icon Color ▸, which
-    /// tints the folder glyph, goes. Share Folder… is Share Group… on cards (TabGroupEdits.shareRow), and Delete Folder
-    /// (archives tabs) is Delete Group (archives tabs) (TabGroupEdits.removeRow).
+    /// tints the folder glyph, goes. Share Folder… is Share Group… on cards (TabGroupEdits.shareRow), and the last row is
+    /// Close below the line and Delete on a pinned group (TabGroupEdits.removeRow).
     static func folder(_ item: SidebarItem, list: SpaceListView) -> NSMenu {
         let store = list.store, ui = list.ui
         let id = item.id, cards = store.settings.folderCards
@@ -399,7 +399,8 @@ enum SidebarMenus {
         }
         moveToItems(menu, [id], list: list)
         menu.addItem(.separator())
-        add(menu, TabGroupEdits.removeRow(cards: cards)) { store.deleteFolder(id) }
+        // On cards: Close below the line, as the group's ✕ does, and Delete on a pinned group (TabGroupEdits.removeRow).
+        add(menu, TabGroupEdits.removeRow(belowLine: !store.isPinned(id), cards: store.settings.folderCards)) { store.deleteFolder(id) }
         return menu
     }
 

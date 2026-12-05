@@ -149,6 +149,7 @@ enum StoreTests {
         aGroupKeepsTheIconPicked()
         newGroupWithTabStaysWithOneTab()
         moveToGroupGoesToTheEnd()
+        closeAndDeleteArchiveAGroupsTabs()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -4936,6 +4937,33 @@ enum StoreTests {
         store.moveTabToGroup(open.id, group: group)
         expect(store.item(group)?.children == [a.id, open.id] && !store.isExpanded(group), "into a closed group, which stays closed")
         expect(store.peekedTabs(in: group).map(\.id) == [open.id], "and keeps the open tab it took in sight")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: Close on a group below the line, as its ✕, and Delete on a pinned group archive every tab of
+    /// the group and remove it (deleteFolder), a group inside it too.
+    @MainActor
+    private static func closeAndDeleteArchiveAGroupsTabs() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Close groups", emoji: "🧹").id
+        func archived(_ ids: [UUID]) -> Bool { ids.allSatisfy { id in store.item(id) == nil && store.archive.contains { $0.id == id } } }
+        let loose = store.createTab(url: "https://loose.example/close", in: sid, select: false)
+        let extra = store.createTab(url: "https://extra.example/close", in: sid, select: false)
+        guard let group = store.newGroup(with: loose.id), let innerGroup = store.newGroup(with: extra.id) else {
+            return expect(false, "set up: two groups below the line")
+        }
+        store.moveItem(innerGroup, to: group, index: nil)
+        expect(store.item(innerGroup)?.parentID == group, "set up: a group inside the group below the line")
+        store.deleteFolder(group)
+        expect(store.item(group) == nil && store.item(innerGroup) == nil, "Close removes the group and the group inside it")
+        expect(archived([loose.id, extra.id]), "and archives every tab in them")
+
+        let pinnedTab = store.createTab(url: "https://pinned.example/close", in: sid, pinned: true, select: false)
+        guard let pinnedGroup = store.newGroup(with: pinnedTab.id) else { return expect(false, "set up: a pinned group") }
+        store.deleteFolder(pinnedGroup)
+        expect(store.item(pinnedGroup) == nil && archived([pinnedTab.id]), "Delete on a pinned group archives its tab and removes it")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

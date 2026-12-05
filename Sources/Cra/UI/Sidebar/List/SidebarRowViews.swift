@@ -1932,6 +1932,8 @@ struct FolderRowModel: Equatable {
     var live: Bool
     /// A ⌘-click group (LinkGroupFolder): Dia's ✕ under the pointer closes its tabs (Discussion #1104).
     var linkGroup = false
+    /// In Today, where on cards the pointer shows a group's ✕, as Dia's groups there show it.
+    var belowLine = false
     var tint: NSColor
     var fill: NSColor
     var back: NSColor
@@ -1995,7 +1997,8 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         let toggled = model.map { $0.id == m.id && $0.expanded != m.expanded } ?? false
         model = m
         if toggled, m.expanded { FolderPreviewController.shared.folderDidExpand(m.id) }
-        header = TabGroupCards.header(m.live ? .liveFolder : m.linkGroup ? .linkGroup : .folder, expanded: m.expanded, cards: m.cards)
+        header = TabGroupCards.header(m.live ? .liveFolder : m.linkGroup ? .linkGroup : .folder, expanded: m.expanded, cards: m.cards,
+                                      belowLine: m.belowLine)
         let emblem: FolderEmblem? = m.live
             ? m.liveIcon.map { FolderEmblem(image: $0, coloring: .template) }
             : m.symbol?.image.map { FolderEmblem(image: $0, coloring: .template) }
@@ -2096,7 +2099,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
                 }
             }
         } else if hover && header.close {
-            accessory = closeButton(id, list: list)
+            accessory = closeButton(id, removes: m.cards && !m.linkGroup, list: list)
         } else if hover && !m.expanded && header.countOnHover {
             let l = NSTextField.sidebarLabel(size: 11, weight: .medium)
             l.stringValue = "\(m.tabCount)"
@@ -2111,10 +2114,13 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
 
     /// Tidy's ✕ (GroupHeaderRowView): the group's tabs close as the ✕ on each would close it, so they go to the archive
     /// and the group goes with its last link (LinkGroupFolder); ⇧⌘T and ⌘Z bring it back with them
-    /// (SpaceListView.closeTabGroup). A pinned tab or a favorite its links came from isn't in the group and stays.
-    private func closeButton(_ id: UUID, list: SpaceListView) -> SidebarGlyphButton {
+    /// (SpaceListView.closeTabGroup). A pinned tab or a favorite its links came from isn't in the group and stays. On
+    /// cards a group a person made stays when its tabs go, so its ✕ (`removes`) archives every tab of the group and
+    /// removes it, as Close in its menu does (deleteFolder).
+    private func closeButton(_ id: UUID, removes: Bool, list: SpaceListView) -> SidebarGlyphButton {
         let close = SidebarGlyphButton(symbol: "xmark", size: 26, iconSize: 13, help: "", colors: colors) { [weak list] in
-            list?.closeTabGroup(id)
+            guard let list else { return }
+            if removes { list.store.deleteFolder(id) } else { list.closeTabGroup(id) }
         }
         close.setCloseMark(minus: false, help: "Close tab group")
         return close
