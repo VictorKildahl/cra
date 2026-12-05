@@ -11,11 +11,12 @@
 # library is kept next to the test binaries, for coverage.py's llvm-cov.
 
 cracore_build() {
-  local root jobs flags tag key cache dir tmp
+  local root jobs build_jobs flags tag key cache dir tmp
   root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   jobs="${CRA_SWIFTC_JOBS:-$(sysctl -n hw.ncpu)}"
+  build_jobs="${CRA_CRACORE_BUILD_JOBS:-$jobs}"
   flags="${CRA_TEST_SWIFTC_FLAGS:-}"
-  local sources=("$root"/Packages/CraCore/Sources/CraCore/*.swift "$root"/Packages/CraCore/Sources/CraCore/Perf/*.swift)
+  local sources=("$root"/Packages/CraCore/Sources/CraCore/*.swift "$root"/Packages/CraCore/Sources/CraCore/Perf/*.swift "$root"/Packages/CraCore/Sources/CraCore/Mobile/*.swift)
   tag="$(printf '%s\n' "$flags" "$(xcrun swiftc --version 2>&1)" | shasum | cut -c1-12)"
   key="$({ printf '%s\n' "${sources[@]#"$root"/}"; cat "${sources[@]}"; } | shasum | cut -c1-12)"
   cache="$root/build/harness-cracore"
@@ -26,7 +27,7 @@ cracore_build() {
     echo "Building CraCore for the harnesses (again only when it changes)" >&2
     # $flags unquoted on purpose: it is a list of swiftc flags, as on every harness's line.
     # shellcheck disable=SC2086
-    if ! xcrun swiftc -swift-version 5 -parse-as-library $flags -j "$jobs" \
+    if ! xcrun swiftc -swift-version 5 -parse-as-library $flags -j "$build_jobs" \
         -emit-library -emit-module -module-name CraCore -emit-module-path "$tmp/CraCore.swiftmodule" \
         -Xlinker -install_name -Xlinker @rpath/libCraCore.dylib \
         "${sources[@]}" -o "$tmp/libCraCore.dylib"; then

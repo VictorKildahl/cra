@@ -15,8 +15,12 @@ LINK="$(mktemp -d)/macho"
 trap 'rm -rf "$(dirname "$LINK")"' EXIT
 # Every LC_RPATH and loaded library path of a Mach-O file, whole (spaces too: "path /Applications/Xcode 26.app/…").
 paths() {
-  ln -sf "$1" "$LINK"
-  otool -l "$LINK" | awk -v want="$2" '
+  local target="$1"
+  if [[ "$target" == *'('* || "$target" == *')'* ]]; then
+    ln -sf "$target" "$LINK"
+    target="$LINK"
+  fi
+  otool -l "$target" | awk -v want="$2" '
     /cmd LC_RPATH/ || (want == "all" && /cmd LC_(LOAD|LOAD_WEAK|REEXPORT|LAZY_LOAD)_DYLIB/) {
       getline; getline; sub(/^ *(path|name) /, ""); sub(/ \(offset [0-9]+\)$/, ""); print }'
 }
@@ -34,13 +38,13 @@ fi
 
 APP="$(cd "${1:?usage: check-load-paths.sh <App.app> | --strip <file>…}" && pwd)"
 bad=0
-while IFS= read -r -d '' f; do
-  file -b "$f" | grep -q 'Mach-O' || continue
+while IFS=$'\t' read -r f desc; do
+  case "$desc" in *Mach-O*) ;; *) continue ;; esac
   while IFS= read -r p; do
     case "$p" in
       ''|@*|/usr/lib/*|/System/*) ;;
       *) echo "${f#"$APP"/} points outside the app: $p" >&2; bad=1 ;;
     esac
   done < <(paths "$f" all)
-done < <(find "$APP" -type f \( -perm -u+x -o -name '*.dylib' \) -print0)
+done < <(find "$APP" -type f \( -perm -u+x -o -name '*.dylib' \) -print0 | xargs -0 file --separator $'\t' 2>/dev/null)
 [ "$bad" = 0 ] || { echo "Load paths outside $APP (GitHub #720)" >&2; exit 1; }

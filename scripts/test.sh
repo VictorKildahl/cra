@@ -8,10 +8,66 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
 failed=()
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/cra-test-sh.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+JOBS="${CRA_TEST_JOBS:-$(sysctl -n hw.ncpu)}"
+[ "$JOBS" -gt 4 ] && [ -z "${CRA_TEST_JOBS:-}" ] && JOBS=4
+RUNNING_PIDS=()
+RUNNING_META=()
+SERIAL_CMDS=()
+SUITE_IDX=0
+
+# Pre-build CraCore once for the harnesses when running the full suite so parallel harnesses reuse it immediately.
+if [ "${1:-}" != core ]; then
+  echo "==> CraCore library for the harnesses"
+  CRA_CRACORE_BUILD_JOBS="$JOBS" bash -c "source scripts/harness-cracore.sh" || failed+=("CraCore library for the harnesses")
+fi
+
+is_serial() {
+  case "${1:-}" in
+    scripts/test-dialogs.sh|scripts/test-pager-mask.sh|scripts/test-pip-overlay.sh|scripts/test-chromium-window-corners.sh|scripts/test-feed-counts.sh) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+reap_one() {
+  local pid="${RUNNING_PIDS[0]}" meta="${RUNNING_META[0]}"
+  RUNNING_PIDS=("${RUNNING_PIDS[@]:1}")
+  RUNNING_META=("${RUNNING_META[@]:1}")
+  local log="${meta%%|*}" name="${meta#*|}"
+  if wait "$pid"; then
+    echo "==> $name"
+  else
+    echo "==> $name"
+    cat "$log"
+    failed+=("$name")
+  fi
+}
+
 suite() {
   local name="$1"; shift
-  echo "==> $name"
-  if ! "$@"; then failed+=("$name"); fi
+  if [ "$JOBS" -le 1 ] || [ "${1:-}" = swift ]; then
+    echo "==> $name"
+    if [ "${1:-}" = swift ] && [ "${2:-}" = test ]; then
+      local rest=("${@:3}")
+      if ! swift test -j "$JOBS" --disable-index-store "${rest[@]}"; then failed+=("$name"); fi
+    elif ! "$@"; then
+      failed+=("$name")
+    fi
+    return
+  fi
+  if is_serial "$1"; then
+    local q=""
+    for arg in "$name" "$@"; do q+="$(printf '%q ' "$arg")"; done
+    SERIAL_CMDS+=("$q")
+    return
+  fi
+  while [ "${#RUNNING_PIDS[@]}" -ge "$JOBS" ]; do reap_one; done
+  SUITE_IDX=$((SUITE_IDX + 1))
+  local log="$WORK/$SUITE_IDX.log"
+  CRA_SWIFTC_JOBS=1 "$@" >"$log" 2>&1 &
+  RUNNING_PIDS+=($!)
+  RUNNING_META+=("$log|$name")
 }
 
 suite "CraCore" swift test --package-path Packages/CraCore
@@ -107,6 +163,14 @@ if [ "${1:-}" != core ]; then
   suite "Sponsors" python3 Tests/test_sponsors.py
   suite "Lint" scripts/lint.py
 fi
+
+while [ "${#RUNNING_PIDS[@]}" -gt 0 ]; do reap_one; done
+for cmd in "${SERIAL_CMDS[@]+"${SERIAL_CMDS[@]}"}"; do
+  eval "set -- $cmd"
+  name="$1"; shift
+  echo "==> $name"
+  if ! CRA_SWIFTC_JOBS="$JOBS" "$@"; then failed+=("$name"); fi
+done
 
 if [ ${#failed[@]} -gt 0 ]; then
   printf 'Failed: %s\n' "${failed[@]}"

@@ -8,7 +8,8 @@ trap 'rm -rf "$TEST_DIR"' EXIT
 xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraCEF \
   Tests/BrowserManagerSupport/CraCEF.swift -o "$TEST_DIR/libCraCEF.dylib" \
   -emit-module-path "$TEST_DIR/CraCEF.swiftmodule"
-xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -I "$TEST_DIR" -L "$TEST_DIR" -lCraCEF \
+jobs="${CRA_SWIFTC_JOBS:-$(sysctl -n hw.ncpu)}"
+xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -j "$jobs" -I "$TEST_DIR" -L "$TEST_DIR" -lCraCEF \
   -Xlinker -rpath -Xlinker "$TEST_DIR" \
   Sources/Cra/Services/PageLoading.swift \
   Packages/CraCore/Sources/CraCore/FaviconKey.swift Packages/CraCore/Sources/CraCore/FavoriteSelectionTint.swift Sources/Cra/Services/FaviconCache.swift Packages/CraCore/Sources/CraCore/TabCustomIcon.swift Packages/CraCore/Sources/CraCore/LinkRouting.swift Packages/CraCore/Sources/CraCore/LinkTabPlacement+Popups.swift \

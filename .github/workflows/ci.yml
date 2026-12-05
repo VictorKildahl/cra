@@ -46,7 +46,7 @@ jobs:
           path: |
             build/harness-cracore
             !build/harness-cracore/.building.*
-          key: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ hashFiles('Packages/CraCore/Sources/CraCore/*.swift', 'Packages/CraCore/Sources/CraCore/Perf/*.swift', 'scripts/harness-cracore.sh') }}
+          key: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ hashFiles('Packages/CraCore/Sources/CraCore/*.swift', 'Packages/CraCore/Sources/CraCore/Perf/*.swift', 'Packages/CraCore/Sources/CraCore/Mobile/*.swift', 'scripts/harness-cracore.sh') }}
 
       # Every test once, compiled with coverage; a failing test fails this step with its output.
       # Gates: changed lines under test >= 70 %, CraCore >= 85 % (docs/testing.md).
@@ -91,12 +91,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build for the iOS simulator
+      - name: Build for the iOS simulator and device (weak-imports check)
+        # Simulator Debug checks the app icon catalog (GitHub #952); Device Release checks for Xcode 27.2's
+        # back-deployed Date <= / >= weak imports (crash-date-compare-27-2-beta), which only appear on device builds.
+        # A Date >= in PrivateDiskTrace (#1079) got to main and was caught only by scripts/ios-testflight.sh.
+        # The two build at once; DEBUG_INFORMATION_FORMAT=dwarf skips dsymutil here (ios-testflight.sh archives keep dSYMs).
         run: |
-          set -o pipefail
+          mkdir -p build
           xcodebuild -project iOS/Cra.xcodeproj -scheme Cra -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios \
-            CODE_SIGNING_ALLOWED=NO build | tail -20
+            CODE_SIGNING_ALLOWED=NO build > build/ios-sim.log 2>&1 &
+          SIM_PID=$!
+          xcodebuild -project iOS/Cra.xcodeproj -scheme Cra -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/ios-device \
+            DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO build > build/ios-dev.log 2>&1 &
+          DEV_PID=$!
+          sim_rc=0; dev_rc=0
+          wait "$SIM_PID" || sim_rc=$?
+          wait "$DEV_PID" || dev_rc=$?
+          echo "=== iOS Simulator Debug ==="; tail -20 build/ios-sim.log
+          echo "=== iOS Device Release ==="; tail -20 build/ios-dev.log
+          [ "$sim_rc" = 0 ] && [ "$dev_rc" = 0 ]
 
       - name: The app icon follows the Home Screen's Light, Dark and Tinted styles
         # From iOS/Cra/Resources/AppIcon.icon (GitHub #952): actool compiles one icon stack per style.
@@ -108,14 +123,7 @@ jobs:
           done
 
       - name: No call to a Date operator an iOS 27.2 beta lacks (crash-date-compare-27-2-beta)
-        # Only a device build weakly imports Xcode 27.2's back-deployed Date <= / >=; the simulator build above doesn't.
-        # A Date >= in PrivateDiskTrace (#1079) got to main and was caught only by scripts/ios-testflight.sh.
-        run: |
-          set -o pipefail
-          xcodebuild -project iOS/Cra.xcodeproj -scheme Cra -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build/ios-device \
-            CODE_SIGNING_ALLOWED=NO build | tail -20
-          scripts/ios-weak-imports.sh build/ios-device/Build/Products/Release-iphoneos/Cra.app
+        run: scripts/ios-weak-imports.sh build/ios-device/Build/Products/Release-iphoneos/Cra.app
 
   build:
     name: Build Cra.app
@@ -129,6 +137,12 @@ jobs:
         with:
           path: vendor/engine
           key: engine-${{ runner.arch }}-${{ hashFiles('scripts/fetch-engine.sh') }}
+
+      - name: Cache Sparkle
+        uses: actions/cache@v6
+        with:
+          path: vendor/sparkle
+          key: sparkle-${{ hashFiles('scripts/fetch-sparkle.sh') }}
 
       - name: Build (debug, ad-hoc signed)
         run: scripts/build.sh debug
@@ -180,6 +194,12 @@ jobs:
         with:
           path: vendor/engine-x86_64
           key: engine-x86_64-${{ hashFiles('scripts/fetch-engine.sh') }}
+
+      - name: Cache Sparkle
+        uses: actions/cache@v6
+        with:
+          path: vendor/sparkle
+          key: sparkle-${{ hashFiles('scripts/fetch-sparkle.sh') }}
 
       - name: Build (debug, ad-hoc signed)
         run: CRA_ARCH=x86_64 scripts/build.sh debug
