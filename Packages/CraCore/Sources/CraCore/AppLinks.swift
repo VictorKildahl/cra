@@ -72,6 +72,18 @@ public enum AppLinks {
         !canGoBack && (isBlank(currentURL) || kind(of: currentURL) != .page)
     }
 
+    /// The same, knowing whether the tab ever showed a page (#1221): a new tab whose first navigation went to a web
+    /// address that was sent on to an app before it showed anything (an extension's redirect, a site's own) never
+    /// showed a page either, though its address is the web one it was opened on. Chrome closes it too: what it
+    /// asks is the tab's IsInitialNavigation, not its address. `committedLoad` is whether the navigation under way
+    /// committed (a page, an error page), `navigationStarts` how many main-frame navigations it started; only
+    /// its very first, still uncommitted, is one that never showed a page. An engine that counts none (0) keeps
+    /// the address rule.
+    public static func closesRequester(currentURL: String, canGoBack: Bool, committedLoad: Bool, navigationStarts: Int) -> Bool {
+        closesRequester(currentURL: currentURL, canGoBack: canGoBack)
+            || (!canGoBack && !committedLoad && navigationStarts == 1)
+    }
+
     /// Whether `url` is no page at all: empty, or about:blank with or without a fragment or query.
     static func isBlank(_ url: String) -> Bool {
         url.isEmpty || url == "about:blank" || url.hasPrefix("about:blank#") || url.hasPrefix("about:blank?")

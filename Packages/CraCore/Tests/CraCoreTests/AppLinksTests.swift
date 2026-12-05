@@ -150,6 +150,28 @@ struct AppLinksHandedBackTests {
         #expect(!AppLinks.closesRequester(currentURL: "https://example.com/contact", canGoBack: false))
     }
 
+    /// A new tab opened on https://todoist.com/ that an extension (Requestly) sent on to todoist: before it showed
+    /// anything stayed behind empty once Todoist opened: its address was the web one, so it counted as a page. It
+    /// never showed one, and closes as Chrome closes it (IsInitialNavigation). A tab that showed a page stays.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1221"))
+    func aNewTabWhoseFirstLoadWentToAnAppCloses() {
+        let todoist = "https://todoist.com/"
+        #expect(AppLinks.closesRequester(currentURL: todoist, canGoBack: false, committedLoad: false, navigationStarts: 1),
+                "its first navigation, sent to the app before it committed")
+        #expect(!AppLinks.closesRequester(currentURL: todoist, canGoBack: false, committedLoad: true, navigationStarts: 1),
+                "it showed the page (or an error page), then a link on it went to the app")
+        #expect(!AppLinks.closesRequester(currentURL: todoist, canGoBack: false, committedLoad: false, navigationStarts: 2),
+                "a later navigation of a tab that showed a page, sent to the app")
+        #expect(!AppLinks.closesRequester(currentURL: todoist, canGoBack: true, committedLoad: false, navigationStarts: 1),
+                "back to a page it showed")
+        #expect(!AppLinks.closesRequester(currentURL: todoist, canGoBack: false, committedLoad: false, navigationStarts: 0),
+                "an engine that counts no navigations keeps the address rule")
+        // What closed before still closes, whatever the counts.
+        #expect(AppLinks.closesRequester(currentURL: "about:blank", canGoBack: false, committedLoad: true, navigationStarts: 3))
+        #expect(AppLinks.closesRequester(currentURL: "mailto:a@example.com", canGoBack: false, committedLoad: false, navigationStarts: 0))
+        #expect(!AppLinks.closesRequester(currentURL: "about:blank", canGoBack: true, committedLoad: false, navigationStarts: 1))
+    }
+
     /// Typed in the command bar, such an address has no other app to open it: searched, as Chrome does (#604).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/821"))
     func aTypedAddressWhoseAppIsCraIsSearched() {
