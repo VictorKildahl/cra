@@ -325,16 +325,16 @@ enum SidebarMenus {
     /// place of New Folder Inside, in Pinned and Today alike: an empty group named Group N at the group's top, its name
     /// ready to type (SidebarStore.newGroup(inside:)). On cards a group shows a site's logo or an icon picked for it
     /// (GroupIcon): its Change Icon… opens a tab's Emoji | Icon picker, not the folder symbols, and Icon Color ▸, which
-    /// tints the folder glyph, goes.
+    /// tints the folder glyph, goes. Share Folder… is Share Group… on cards (TabGroupEdits.shareRow).
     static func folder(_ item: SidebarItem, list: SpaceListView) -> NSMenu {
         let store = list.store, ui = list.ui
-        let id = item.id
+        let id = item.id, cards = store.settings.folderCards
         let menu = menu()
         colorRow(menu, item, list: list)
-        let showsIcon = GroupIcon.shown(item, item: { store.item($0) }, cards: store.settings.folderCards) != .folder
+        let showsIcon = GroupIcon.shown(item, item: { store.item($0) }, cards: cards) != .folder
         add(menu, "Change Icon…") { if showsIcon { list.showGroupIconPicker(id) } else { list.showFolderIconPicker(id) } }
         add(menu, "Rename…") { ui.renamingID = id }
-        if store.settings.folderCards {
+        if cards {
             add(menu, "New Group", enabled: store.newGroupPlace(inside: id) != nil) {
                 if let made = store.newGroup(inside: id) { ui.renamingID = made }
             }
@@ -348,14 +348,16 @@ enum SidebarMenus {
         if !showsIcon { iconColor(menu, item, list: list) }
         menu.addItem(.separator())
         // Arc's Share Folder… copied an arc.net link ("Copied Folder URL"); Cra's link carries the
-        // folder after its #, so nothing is stored anywhere (FolderShareLink, #357).
+        // folder after its #, so nothing is stored anywhere (FolderShareLink, #357). On cards the row, its question and its
+        // toast say Group (TabGroupEdits.shareRow).
         let link = FolderShareLink.url(for: FolderShareLink.folder(item) { store.children(of: $0) })
         let toast = list.actions.showToast
-        add(menu, "Share Folder…", enabled: link != nil) {
+        let kind = TabGroupEdits.containerName(cards: cards)
+        add(menu, TabGroupEdits.shareRow(cards: cards), enabled: link != nil) {
             guard let link else { return }
-            confirmShare(over: list.window) {
+            confirmShare(over: list.window, kind: kind) {
                 copy(link)
-                toast("Copied Folder URL")
+                toast("Copied \(kind) URL")
             }
         }
         moveToItems(menu, [id], list: list)

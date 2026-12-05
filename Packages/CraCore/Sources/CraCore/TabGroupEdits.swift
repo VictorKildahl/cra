@@ -9,4 +9,15 @@ public enum TabGroupEdits {
     public static func unpacksIntoToday(_ folder: SidebarItem, cards: Bool) -> Bool {
         !cards && folder.isFolder && !folder.isTabGroup && !folder.isLinkGroup
     }
+
+    /// What a menu row calls the container it makes or names: Arc's Folder, and on cards Group, as cards draw every folder
+    /// as Dia draws a group (New Group, Share Group…).
+    public static func containerName(cards: Bool) -> String { cards ? "Group" : "Folder" }
+
+    /// The Share row of a folder's menu, which copies its crabrowser.app link (FolderShareLink, #357): Arc's Share
+    /// Folder…, and on cards Share Group…, as New Group in the same menu says Group. Its question and its toast say the
+    /// same word (`containerName`).
+    public static func shareRow(cards: Bool) -> String {
+        "Share \(containerName(cards: cards))…"
+    }
 }

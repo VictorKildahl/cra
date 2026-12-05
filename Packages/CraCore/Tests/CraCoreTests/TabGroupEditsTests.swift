@@ -17,4 +17,13 @@ struct TabGroupEditsTests {
         let tab = SidebarItem.tab("https://t.example", parent: nil)
         #expect(!TabGroupEdits.unpacksIntoToday(tab, cards: false) && !TabGroupEdits.unpacksIntoToday(tab, cards: true))
     }
+
+    /// The Share row says Group on cards, as New Group in the same menu does, and Arc's Share Folder… with cards off; its
+    /// question and its toast say the same word.
+    @Test func theShareRowSaysGroupOnCards() {
+        #expect(TabGroupEdits.shareRow(cards: true) == "Share Group…")
+        #expect(TabGroupEdits.shareRow(cards: false) == "Share Folder…")
+        #expect(TabGroupEdits.containerName(cards: true) == "Group")
+        #expect(TabGroupEdits.containerName(cards: false) == "Folder")
+    }
 }

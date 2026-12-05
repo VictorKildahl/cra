@@ -227,7 +227,9 @@ tab clicked from, the pinned tab or favorite whose links it holds; a group with 
 saved as sidebar.json's `groupIconKey` only when set, so a Cra without it reads a plain folder, and Remove in the picker
 goes back to the logo. Such a group's menu has no Icon Color ▸, which tints the folder glyph; the color saved stays for
 when cards are off. A live folder keeps its glyph with its service's mark, and a Tidy Tabs header the glyph #1093 gives
-it, with no logo and no emoji. Off, every folder is Arc's again, and the icon picked stays for when cards are back.
+it, with no logo and no emoji. On cards a folder's Share Folder… is Share Group…, and its question and its toast say
+Group (`TabGroupEdits.shareRow`); the badge of a drag over a group still says Move to Folder. Off, every folder is Arc's
+again, and the icon picked stays for when cards are back.
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab
