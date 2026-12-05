@@ -643,7 +643,8 @@ final class SuggestionEngine {
         for space in incognito ? [] : store.orderedSpaces {
             // Arc's "Focus on <space>", the space in a pill (CommandBarSpaceRow).
             let title = CommandBarSpaceRow.title(space: space.title)
-            let s = nameScore(title, triggers: [space.title.lowercased()])
+            // Typed words that start the name's words ("lo s", LONG SPACE NEME) find the row as a word of its title does.
+            let s = max(nameScore(title, triggers: [space.title.lowercased()]), CommandBarRanking.namesSpace(q, name: space.title) ? 68 : 0)
             if s > 0 && space.id != (spaceShown ?? store.focusedSpaceID) {
                 var row = Suggestion(id: "space:\(space.id)", kind: .switchSpace(space.id), title: title,
                                      subtitle: "Space", url: nil, faviconKey: nil, symbol: nil, trailing: space.emoji, score: s)

@@ -60,10 +60,15 @@ public enum CommandBarRanking {
     }
 
     /// Whether the typed text `q` names the space called `name`, in any case: the whole name starts with it ("finan",
-    /// FINANCE), as in Arc. A word from inside the name ("proj", Side Projects) would take Return from a search that
-    /// shares a word with the space.
+    /// FINANCE), as in Arc, or each typed word starts a word of the name, in order, from its first word ("lo s" and
+    /// "lo spac ne", LONG SPACE NEME), past Arc. The match starts at the name's first word: a word from inside the name
+    /// ("proj", Side Projects; "space", LONG SPACE NEME) would take Return from a search that shares a word with the space.
     public static func namesSpace(_ q: String, name: String) -> Bool {
-        name.lowercased().hasPrefix(q.lowercased())
+        let q = q.lowercased(), name = name.lowercased()
+        if name.hasPrefix(q) { return true }
+        let typed = CommandBarScore.Query(q).tokens.map(\.text)
+        let words = CommandBarScore.Key(title: name, url: "", host: "").words
+        return typed.count <= words.count && zip(typed, words).allSatisfy { $1.hasPrefix($0) }
     }
 
     /// The row the command bar lists first and selects.

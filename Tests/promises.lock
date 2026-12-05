@@ -2065,7 +2065,8 @@
 #911   Packages/CraCore/Tests/CraCoreTests/CommandBarRankingTests.swift::aSpaceTypedAfterTheNamePutsTheSpaceFirst  0dd1c2a2a2b4
 #911   Packages/CraCore/Tests/CraCoreTests/CommandBarRankingTests.swift::otherwiseNoSpaceLeads  e02057a3aba6
 #911   Packages/CraCore/Tests/CraCoreTests/CommandBarRankingTests.swift::theExactNameThenTheShortestLeads  d4cd60c731a2
-#911   Tests/Scenarios/command-bar-space-first.scenario  88e393d941c7
+#911   Packages/CraCore/Tests/CraCoreTests/CommandBarRankingTests.swift::typedWordsThatStartTheWordsOfTheNameFindTheSpace  ab234c9517f4
+#911   Tests/Scenarios/command-bar-space-first.scenario  19d89e86b52d
 #918   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::bitwardenInstalledGetsItsManifestWithoutAnImport  cbe1dd4ce306
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::aLinkedManifestStaysWithLocalAgentsOnOrOff  1399e177c7de
 #920   Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::bitwardenInstalledGetsItsManifestWithoutAnImport  cbe1dd4ce306

@@ -74,6 +74,26 @@ struct CommandBarRankingTests {
         #expect(CommandBarRanking.firstRow(space: nil, completion: nil, command: true, trailingSpace: true) == .command)
     }
 
+    /// Cra goes past Arc, which matches the start of the whole name only: each typed word starts a word of the name, in
+    /// order, from its first word. "lo s" and "lo spac ne" find LONG SPACE NEME, in any case. A word from inside the name
+    /// ("space") still finds nothing, so a search that shares a word with a space keeps Return; nor does one letter.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    func typedWordsThatStartTheWordsOfTheNameFindTheSpace() {
+        let rows: [String?] = [nil, "Finance", "LONG SPACE NEME", nil]
+        #expect(CommandBarRanking.leadingSpace("lo s", in: rows, spaceTitle: { $0 }) == 2)
+        #expect(CommandBarRanking.leadingSpace("lo spac ne", in: rows, spaceTitle: { $0 }) == 2)
+        #expect(CommandBarRanking.leadingSpace("LO SPAC NE", in: rows, spaceTitle: { $0 }) == 2)
+        #expect(CommandBarRanking.leadingSpace("long space neme", in: rows, spaceTitle: { $0 }) == 2)
+        #expect(CommandBarRanking.namesSpace("lo s", name: "LONG SPACE NEME"))
+        #expect(CommandBarRanking.namesSpace("work st", name: "Work-Stuff"))
+        #expect(!CommandBarRanking.namesSpace("space", name: "LONG SPACE NEME"))
+        #expect(!CommandBarRanking.namesSpace("spac ne", name: "LONG SPACE NEME"))
+        #expect(!CommandBarRanking.namesSpace("lo ne", name: "LONG SPACE NEME"))
+        #expect(!CommandBarRanking.namesSpace("lo s n x", name: "LONG SPACE NEME"))
+        #expect(CommandBarRanking.leadingSpace("space", in: rows, spaceTitle: { $0 }) == nil)
+        #expect(CommandBarRanking.leadingSpace("l", in: rows, spaceTitle: { $0 }) == nil)
+    }
+
     /// Several spaces match: the exact name wins ("rndm", RNDM before RNDM EU), then the shortest name ("fin", Finance
     /// before Fine Art), then the rank order.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
