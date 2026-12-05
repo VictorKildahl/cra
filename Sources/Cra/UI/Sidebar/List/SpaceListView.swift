@@ -127,8 +127,9 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var cardLayers: [RowKey: CALayer] = [:]
     /// The color each card is painted in, so a card whose group takes another color is painted again (GroupColor).
     private var cardColors: [RowKey: GroupColor] = [:]
-    /// The picker the ring after Dia's 8 swatches opened beside a group (showGroupColorPicker), and that group.
-    private var colorPicker: (popover: NSPopover, picker: GroupColorPicker, id: UUID)?
+    /// The picker the ring after Dia's 8 swatches opened beside a group (showGroupColorPicker), that group, and where the
+    /// right-click opened the group's menu that held the ring (SidebarRowView.menuPoint), for Back.
+    private var colorPicker: (popover: NSPopover, picker: GroupColorPicker, id: UUID, menuAt: NSPoint?)?
     private let jumpPill = SidebarJumpPill()
     private var syncQueued = false
     private var synced = false
@@ -368,6 +369,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let audible = ui.audibleTabIDs
         let awake = ui.awakeTabIDs
         let fadeUnloaded = store.settings.fadeUnloadedPinnedTabs
+        let fadeUnloadedToday = store.settings.fadeUnloadedTodayTabs
         let showLoaded = store.settings.showLoadedTabsInClosedFolders
         let refreshing = LiveFolderManager.shared.refreshing
         let tidyEffects = TidyTitlesService.shared.effects
@@ -538,7 +540,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                     homeIcon: homeImg, homeFlipIcon: homeFlip,
                     peekIcon: peekBadges[item.id].flatMap { icon($0.iconKey).0 },
                     tidyRename: tidyRename,
-                    fade: UnloadedTabFade.opacity(enabled: fadeUnloaded, pinned: pinned, awake: awake.contains(item.id), selected: selected)))
+                    fade: UnloadedTabFade.opacity(fadePinned: fadeUnloaded, fadeToday: fadeUnloadedToday, pinned: pinned,
+                                                  awake: awake.contains(item.id), selected: selected)))
             case .split:
                 let children = store.children(of: item.id).filter(\.isTab)
                 let cells = children.map { c -> SplitRowModel.Cell in
@@ -1022,13 +1025,18 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// cra://debug?groupColorPicker=: the ring's picker open in the shown list, as "<group title> color=… recent=… ring=…
     /// x=…" (GroupColorPicker.debugReadout), or "none". `enter` types a hex in it and presses Return, `type` types one and
     /// ends the editing without Return, as the picker closing does, `recent` clicks the n-th color under Recent, each
-    /// before the readout; `back` presses Back, and reads the menu it opens again as "back to <menu>"
-    /// (MainWindowController.menuReadout) instead of opening it.
+    /// before the readout; `back` presses Back, and reads the menu it opens again as "back to <menu> at <where>"
+    /// (MainWindowController.menuReadout) instead of opening it: "the right-click" when it opens where the right-click on
+    /// the group's row opened its menu (SidebarRowView.menuPoint), else "<x>,<y>, the right-click at <x>,<y>|none".
     static func debugGroupColorPicker(ui: SidebarUIState, enter: String?, type: String?, recent: Int?, back: Bool) -> String {
         guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor }),
               let open = list.colorPicker else { return "none" }
         if back {
-            return "back to " + (list.groupMenuAgain(open.id, popUp: false).map(MainWindowController.menuReadout) ?? "no menu")
+            let rightClick = list.views[.item(open.id)]?.menuPoint
+            guard let again = list.groupMenuAgain(open.id, popUp: false) else { return "back to no menu" }
+            func xy(_ p: NSPoint) -> String { String(format: "%.0f,%.0f", p.x, p.y) }
+            let at = again.at == rightClick ? "the right-click" : "\(xy(again.at)), the right-click at \(rightClick.map(xy) ?? "none")"
+            return "back to \(MainWindowController.menuReadout(again.menu)) at \(at)"
         }
         if let enter { open.picker.debugEnter(enter) }
         if let type { open.picker.debugType(type) }
@@ -1420,21 +1428,26 @@ final class SpaceListView: NSView, NSDraggingSource {
         popover.contentViewController = host
         popover.contentSize = picker.frame.size
         popover.show(relativeTo: row.bounds, of: row, preferredEdge: .maxX)
-        colorPicker = (popover, picker, id)
+        // The popover gives its first field, the hex, the focus with its text selected, which reads as a selection.
+        // Nothing has the focus until the hex field is clicked.
+        picker.window?.makeFirstResponder(nil)
+        colorPicker = (popover, picker, id, row.menuPoint)
     }
 
-    /// The picker's Back: it closes, and the group's menu opens again at the row's start, as a right-click there opens
-    /// it. Returns that menu; `popUp` false only builds it, for cra://debug?groupColorPicker=.
+    /// The picker's Back: it closes, and the group's menu opens again where the right-click opened it, so it comes back
+    /// in its place; at the row's start when that point is not known. Returns that menu and its point; `popUp` false only
+    /// builds it, for cra://debug?groupColorPicker=.
     @discardableResult
-    private func groupMenuAgain(_ id: UUID, popUp: Bool = true) -> NSMenu? {
+    private func groupMenuAgain(_ id: UUID, popUp: Bool = true) -> (menu: NSMenu, at: NSPoint)? {
+        let menuAt = colorPicker?.menuAt
         colorPicker?.popover.close()
         colorPicker = nil
         guard let row = views[.item(id)] else { return nil }
-        let point = NSPoint(x: row.bounds.minX + CraMetrics.rowLeading, y: row.bounds.midY)
+        let point = menuAt ?? NSPoint(x: row.bounds.minX + CraMetrics.rowLeading, y: row.bounds.midY)
         guard let menu = row.contextMenu(at: point) else { return nil }
         // Once the popover has closed, so the menu does not open under it.
         if popUp { DispatchQueue.main.async { menu.popUp(positioning: nil, at: point, in: row) } }
-        return menu
+        return (menu, point)
     }
 
     /// Scrolls the selected tab to the middle of the list (as far as the list allows).

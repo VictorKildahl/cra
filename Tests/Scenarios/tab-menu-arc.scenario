@@ -5,7 +5,8 @@
 # (spaces, ✓ on its own, New Space…) | Remove Pin on a pinned tab; on Today Archive Tab with Archive Other Tabs
 # under ⌥, and Archive Tabs Below with Archive Tabs Above under ⌥, dimmed when there is nothing to archive.
 # Rows Arc doesn't have: Cast… after Mute on a web page (Victor, 22 Nov 2026; tab-menu-cast), and Move to Folder ▸
-# after Move to (discussion #987, Victor, 1 Dec 2026; tab-menu-move-to-folder).
+# after Move to (discussion #987, Victor, 1 Dec 2026; tab-menu-move-to-folder), and Unload Tab first in the last section
+# (Zen's, asked on X, Victor 5 Dec 2026; unload-tab).
 budget rss=700 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
 
@@ -19,10 +20,10 @@ wait 1
 
 # Listed: the pinned tab, then Today's c (open), b, a.
 cra://debug?tabMenu=1&label=pinned
-expect-log tab menu pinned: Copy Link\|Share ▸\|──\|Change Icon…\|Rename…\|Edit Pinned URL…\|Replace Pinned URL with Current \(off\)\|Mute \(off\)\|Cast…\|──\|Open in Split View\|Duplicate\|Move to ▸\|Move to Folder ▸\|──\|Remove Pin$
+expect-log tab menu pinned: Copy Link\|Share ▸\|──\|Change Icon…\|Rename…\|Edit Pinned URL…\|Replace Pinned URL with Current \(off\)\|Mute \(off\)\|Cast…\|──\|Open in Split View\|Duplicate\|Move to ▸\|Move to Folder ▸\|──\|Unload Tab\|Remove Pin$
 expect-log tab menu pinned Move to: .*Personal\|──\|New Space…$
 cra://debug?tabMenu=2&label=open
-expect-log tab menu open: Copy Link\|Share ▸\|──\|Change Icon…\|Rename…\|Mute \(off\)\|Cast…\|Customize Page…\|──\|Add Split View\|Duplicate\|Move to ▸\|Move to Folder ▸\|──\|Archive Tab\|Archive Other Tabs ⌥\|Archive Tabs Below\|Archive Tabs Above \(off\) ⌥$
+expect-log tab menu open: Copy Link\|Share ▸\|──\|Change Icon…\|Rename…\|Mute \(off\)\|Cast…\|Customize Page…\|──\|Add Split View\|Duplicate\|Move to ▸\|Move to Folder ▸\|──\|Unload Tab\|Archive Tab\|Archive Other Tabs ⌥\|Archive Tabs Below\|Archive Tabs Above \(off\) ⌥$
 cra://debug?tabMenu=4&label=last
 expect-log tab menu last: .*\|Archive Tab\|Archive Other Tabs ⌥\|Archive Tabs Below \(off\)\|Archive Tabs Above ⌥$
 

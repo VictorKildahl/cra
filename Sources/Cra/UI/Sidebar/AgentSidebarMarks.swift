@@ -137,7 +137,9 @@ final class AgentCardView: NSView, NowPlayingCard {
     private let face = AgentFaceLayer()
     private let label = NSTextField(wrappingLabelWithString: "")
     private let spinner = AgentRingLayer()
-    private let open: () -> Void
+    private let open: (AgentCardView) -> Void
+    /// A windowless page's card (Discussion #1123): a click offers Take Over, as there is no page to open.
+    let windowless: Bool
     private(set) var text = ""
     var colors: NowPlayingColors
     var drawerOpen = false
@@ -151,8 +153,9 @@ final class AgentCardView: NSView, NowPlayingCard {
     static let faceSide: CGFloat = 18
     static let ringSide: CGFloat = 12
 
-    init(tab: UUID, colors: NowPlayingColors, open: @escaping () -> Void) {
+    init(tab: UUID, colors: NowPlayingColors, windowless: Bool = false, open: @escaping (AgentCardView) -> Void) {
         self.tab = tab
+        self.windowless = windowless
         self.colors = colors
         self.open = open
         super.init(frame: .zero)
@@ -188,7 +191,7 @@ final class AgentCardView: NSView, NowPlayingCard {
         text = card.text
         label.stringValue = card.text
         setAccessibilityLabel(card.text)
-        setAccessibilityHelp("Opens the page the agent works in")
+        setAccessibilityHelp(windowless ? "Offers Take Over: the agent works in a page with no window" : "Opens the page the agent works in")
         needsLayout = true
     }
 
@@ -199,6 +202,11 @@ final class AgentCardView: NSView, NowPlayingCard {
 
     /// The stack's rest height, which a card with one line keeps when the stack opens (set by the tray's style).
     var restHeight: CGFloat = NowPlayingMetrics.collapsedHeight
+    /// The player's corners, so the card matches the cards it stacks with (set by the tray's style): the island's are a
+    /// tab row's 10 pt, not Arc's 6 (Victor, 5 Dec: the agent card's corners were tighter than the player's above it).
+    var corner: () -> CGFloat = { NowPlayingMetrics.corner } {
+        didSet { needsLayout = true }
+    }
     private static let lead: CGFloat = 12, gap: CGFloat = 9
     /// Measures words as the label lays them out (its cell's padding included), so the lines the card counts are the
     /// lines the label draws.
@@ -236,14 +244,15 @@ final class AgentCardView: NSView, NowPlayingCard {
         MCPAgentPresence.agentCardLayout(neededLines: neededLines(width: width), opened: true, lineHeight: lineHeight, rest: restHeight).height
     }
 
-    /// "agent h=48 lines=2 drawn=2 mid=1 '…'": the card's height, the lines it gives its words, the lines the label
-    /// draws in its frame, and whether the words sit in the card's middle as the face and ring do.
+    /// "agent h=48 lines=2 drawn=2 mid=1 r=6 '…'": the card's height, the lines it gives its words, the lines the label
+    /// draws in its frame, and whether the words sit in the card's middle as the face and ring do, and its corner radius.
     var debugReadout: String {
         let fits = label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: CGFloat.greatestFiniteMagnitude)).height ?? 0
         let oneLine = label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)).height ?? 1
         let drawn = min(label.maximumNumberOfLines, Int((fits / max(oneLine, 1)).rounded()))
         let mid = abs(label.frame.midY - bounds.midY) < 1.5 ? 1 : 0
-        return "agent h=\(Int(frame.height.rounded())) lines=\(label.maximumNumberOfLines) drawn=\(drawn) mid=\(mid) '\(text)'"
+        let r = layer?.cornerRadius ?? 0
+        return "agent h=\(Int(frame.height.rounded())) lines=\(label.maximumNumberOfLines) drawn=\(drawn) mid=\(mid) r=\(Int(r.rounded())) '\(text)'"
     }
 
     override func viewDidChangeBackingProperties() {
@@ -253,6 +262,8 @@ final class AgentCardView: NSView, NowPlayingCard {
 
     override func layout() {
         super.layout()
+        // Tab height (Discussions #637) changes the island's corner while the card shows.
+        if layer?.cornerRadius != corner() { layer?.cornerRadius = corner() }
         content.frame = bounds
         let scale = window?.backingScaleFactor ?? 2
         let lead = Self.lead, gap = Self.gap
@@ -274,10 +285,22 @@ final class AgentCardView: NSView, NowPlayingCard {
         label.frame = CGRect(x: textX, y: (bounds.height - h) / 2, width: textW, height: h)
     }
 
+    // The card takes every click itself: its words are a label, which took a click on them and its mouse-up for itself,
+    // so a click there opened nothing, and an untaken press could drag the window instead (Victor, 5 Dec).
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
         guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
-        open()
+        open(self)
     }
 
-    override func accessibilityPerformPress() -> Bool { open(); return true }
+    override func accessibilityPerformPress() -> Bool { open(self); return true }
+
+    /// For cra://debug?agentCardHits: the face's, the words' and the ring's middles, in the card's coordinates.
+    var debugSpots: [(String, NSPoint)] {
+        [("face", NSPoint(x: face.frame.midX, y: face.frame.midY)), ("words", NSPoint(x: label.frame.minX + 6, y: label.frame.midY)),
+         ("ring", NSPoint(x: spinner.frame.midX, y: spinner.frame.midY)), ("mid", NSPoint(x: content.bounds.midX, y: content.bounds.midY))]
+            .map { ($0.0, content.convert($0.1, to: self)) }
+    }
 }

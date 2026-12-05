@@ -42,6 +42,8 @@ final class StatusBubbleView: NSView {
     private let label = NSTextField.sidebarLabel(size: 12, weight: .medium)
     /// Settings ▸ Links' Shift-click Peek for this window's pages; false in incognito (no Peek).
     var peekOnShiftClick: () -> Bool = { true }
+    /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" takes a ⌥⇧-click in the page shown.
+    var optionShiftOpensTab: () -> Bool = { false }
     private var modifiers: NSEvent.ModifierFlags = []
     private var flagsMonitor: Any?
     private(set) var text = LinkPreview.Text(lead: "", emphasis: "", trail: "")
@@ -90,7 +92,8 @@ final class StatusBubbleView: NSView {
 
     private func render() {
         let status = overlay.status
-        text = LinkPreview.text(status, modifiers: modifiers.rawValue, peekOnShiftClick: peekOnShiftClick())
+        text = LinkPreview.text(status, modifiers: modifiers.rawValue, peekOnShiftClick: peekOnShiftClick(),
+                                optionShiftOpensTab: optionShiftOpensTab())
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingMiddle
         let shown = NSMutableAttributedString()

@@ -176,6 +176,18 @@ struct GroupColorTests {
         }
     }
 
+    /// The ring after Dia's 8 removes the group's own color when it is a custom color, as the swatch of the group's own
+    /// color does: it shows the × and a click leaves the group none. On a group with no color, one of Dia's 8, or a custom
+    /// color it inherits, the ring opens the picker.
+    @Test func theRingRemovesTheGroupsOwnCustomColorAndElseOpensThePicker() {
+        for own in [GroupColor.custom(0x12A5A8), .custom(0xA0B020)] {
+            #expect(GroupColor.ringRemoves(own: own), "\(own)")
+            #expect(GroupColor.clicked(own, own: own) == nil, "\(own): the click removes it")
+        }
+        #expect(!GroupColor.ringRemoves(own: nil), "none of its own, a custom color inherited too")
+        for dia in GroupColor.dias { #expect(!GroupColor.ringRemoves(own: dia), "\(dia)") }
+    }
+
     /// A custom color is saved under the group's key as its Display P3 value in hex, and read back as the same color;
     /// Dia's 8 by name. Anything else is no color. A color from the picker, in P3 numbers, is kept to 8 bits a channel.
     @Test func aCustomColorIsSavedAsItsDisplayP3Hex() {
@@ -192,37 +204,109 @@ struct GroupColorTests {
         #expect(json.flatMap { String(data: $0, encoding: .utf8) } == ##"["#12A5A8","blue"]"##)
     }
 
+    func median(_ dark: Bool) -> Double {
+        let a = GroupColor.dias.filter { $0 != .neutral }.map { $0.tones(dark: dark).boxAlpha }.sorted()
+        return a[a.count / 2]
+    }
+
     /// A custom color is its own swatch in both menus. Its box is the color at full brightness, the same hue and
-    /// saturation, at the median share of Dia's 7 colored boxes, dark and light. Its name on a light space is 88 % of
-    /// the color; on a dark space the color 11.6 % of the way to white in linear light, so lighter there than on a light
-    /// space.
+    /// saturation, at the median share of Dia's 7 colored boxes, dark and light, or less where that card would be more
+    /// colorful than Dia's (aCustomCardIsNoMoreColorfulThanDiasMostColorfulCard). Its name is lighter on a dark space
+    /// than on a light one, as Dia's are.
     @Test func aCustomColorTakesTonesDerivedAsDiasFollowTheirSwatches() {
         let teal = GroupColor.custom(0x12A5A8), c = RGB(18 / 255, 165 / 255, 168 / 255)
         #expect(teal.swatch(dark: true) == c && teal.swatch(dark: false) == c)
-        func median(_ dark: Bool) -> Double {
-            let a = GroupColor.dias.filter { $0 != .neutral }.map { $0.tones(dark: dark).boxAlpha }.sorted()
-            return a[a.count / 2]
-        }
         #expect(median(true) == 0.1522 && median(false) == 0.1293)
+        #expect(teal.tones(dark: true).boxAlpha == median(true), "teal's dark card is no more colorful than Dia's")
         for dark in [true, false] {
             let t = teal.tones(dark: dark)
-            #expect(t.boxAlpha == median(dark), "dark \(dark)")
+            #expect(t.boxAlpha <= median(dark), "dark \(dark)")
             #expect(abs(t.box.b - 1) < 1e-9 && abs(t.box.r - 18.0 / 168) < 1e-9 && abs(t.box.g - 165.0 / 168) < 1e-9, "dark \(dark)")
             let hsb = (SpaceTheme.hsb(c.r, c.g, c.b), SpaceTheme.hsb(t.box.r, t.box.g, t.box.b))
             #expect(abs(hsb.0.h - hsb.1.h) < 1e-9 && abs(hsb.0.s - hsb.1.s) < 1e-9 && hsb.1.v == 1, "dark \(dark)")
         }
-        #expect(teal.tones(dark: false).title.map(bytes) == [16, 145, 148])
-        #expect(teal.tones(dark: true).title.map(bytes) == [98, 179, 181])
         #expect(GroupColor.custom(0x000000).tones(dark: true).box == .white, "black has no hue: its box is white")
         if let dark = teal.tones(dark: true).title, let light = teal.tones(dark: false).title {
-            #expect(luminance(dark) > luminance(c) && luminance(c) > luminance(light))
+            #expect(luminance(dark) > luminance(light))
         }
     }
 
-    /// The rules a custom color's names follow come from Dia's own: through them, Dia's 7 light swatches land within
-    /// 1 unit of 255 of their names but for green's red, and its 7 dark swatches within 7 but for amber's and orange's
-    /// blue, all within 18. Measured on a running Dia 1.59, Display P3.
-    @Test func theNameRulesFitDiasSevenNames() {
+    /// GroupColor.oklch agrees with an OKLCH worked out apart from it, through CIE XYZ: #4AC925 in Display P3 is
+    /// lightness 0.724, chroma 0.274, hue 143.1.
+    @Test func oklchOfADisplayP3Color() {
+        let o = GroupColor.oklch(RGB(0x4A / 255.0, 0xC9 / 255.0, 0x25 / 255.0))
+        #expect(abs(o.l - 0.724) < 0.0005 && abs(o.c - 0.274) < 0.0005 && abs(o.h - 143.1) < 0.05, "\(o)")
+        #expect(GroupColor.oklch(.white).c < 1e-4 && abs(GroupColor.oklch(.white).l - 1) < 1e-4)
+    }
+
+    /// A custom color's name and chevron take the OKLCH lightness and chroma of Dia's name nearest it in hue, at the
+    /// color's own hue. #4AC925, a pure green, drew its name at lightness 0.767 and chroma 0.204 on a dark space, made
+    /// from the color itself; now it takes green's dark name's 0.652 and 0.113, which is #72A067.
+    @Test func aCustomColorsNameTakesTheLightnessAndChromaOfDiasNearestName() {
+        let pick = GroupColor.custom(0x4AC925)
+        guard let name = pick.tones(dark: true).title, let green = GroupColor.green.tones(dark: true).title else {
+            Issue.record("no name")
+            return
+        }
+        let o = GroupColor.oklch(name), g = GroupColor.oklch(green), own = GroupColor.oklch(pick.swatch(dark: true))
+        #expect(abs(o.l - g.l) < 0.002 && abs(o.c - g.c) < 0.002 && abs(o.h - own.h) < 0.5, "\(o) for \(g) at \(own.h)")
+        #expect(bytes(name) == hex(0x72A067))
+        let light = pick.tones(dark: false).title.map(GroupColor.oklch), gl = GroupColor.oklch(GroupColor.green.tones(dark: false).title ?? .black)
+        #expect(light.map { abs($0.l - gl.l) < 0.002 && abs($0.c - gl.c) < 0.002 } == true, "light: green's light name")
+    }
+
+    /// The names of all 360 hues at full saturation and brightness, in Display P3, stay inside the lightness and chroma
+    /// of Dia's 7 names, dark and light.
+    @Test func theNamesOfEveryHueStayInsideDiasRange() {
+        for dark in [true, false] {
+            let dia = GroupColor.dias.compactMap { $0.tones(dark: dark).title.map(GroupColor.oklch) }
+            let l = (dia.map(\.l).min() ?? 0, dia.map(\.l).max() ?? 0), c = (dia.map(\.c).min() ?? 0, dia.map(\.c).max() ?? 0)
+            var outside = [String]()
+            for h in 0..<360 {
+                let p = SpaceTheme.rgb(h: Double(h) / 360, s: 1, v: 1)
+                guard let name = GroupColor(p3: RGB(p.0, p.1, p.2)).tones(dark: dark).title else { outside.append("\(h) none"); continue }
+                let o = GroupColor.oklch(name)
+                if o.l < l.0 - 0.001 || o.l > l.1 + 0.001 || o.c < c.0 - 0.001 || o.c > c.1 + 0.001 { outside.append("\(h): \(o)") }
+            }
+            #expect(outside.isEmpty, "dark \(dark), Dia's L \(l) C \(c): \(outside.prefix(5))")
+        }
+    }
+
+    /// A grey custom color, chroma under 0.04, has no hue to give a name: it keeps the row's own name and chevron, as
+    /// neutral does, dark and light. #172212, a very dark green at chroma 0.039, is one.
+    @Test func aGreyCustomColorKeepsTheRowsName() {
+        for grey in [0x808080, 0x000000, 0xFFFFFF, 0x172212] as [UInt32] {
+            #expect(GroupColor.custom(grey).tones(dark: true).title == nil && GroupColor.custom(grey).tones(dark: false).title == nil,
+                    "\(String(format: "#%06X", grey))")
+        }
+        #expect(GroupColor.custom(0x4AC925).tones(dark: true).title != nil)
+    }
+
+    /// A custom color's card, laid over the space Dia's boxes were measured over, is no more colorful in OKLCH than Dia's
+    /// most colorful card there, dark and light: its share drops to where it is as colorful. #FF00FF drew a dark card of
+    /// chroma 0.104 at the median share; now it takes a lower share, at the cap.
+    @Test func aCustomCardIsNoMoreColorfulThanDiasMostColorfulCard() {
+        for (dark, space) in [(true, 22.19 / 255), (false, 244.73 / 255)] {
+            func chroma(_ t: GroupColor.Tones) -> Double {
+                GroupColor.oklch(RGB(space + t.boxAlpha * (t.box.r - space), space + t.boxAlpha * (t.box.g - space),
+                                     space + t.boxAlpha * (t.box.b - space))).c
+            }
+            let cap = GroupColor.dias.filter { $0 != .neutral }.map { chroma($0.tones(dark: dark)) }.max() ?? 0
+            var over = [String]()
+            for h in 0..<360 {
+                let p = SpaceTheme.rgb(h: Double(h) / 360, s: 1, v: 1), t = GroupColor(p3: RGB(p.0, p.1, p.2)).tones(dark: dark)
+                if chroma(t) > cap + 1e-6 { over.append("\(h): \(chroma(t))") }
+            }
+            #expect(over.isEmpty, "dark \(dark), cap \(cap): \(over.prefix(5))")
+            let magenta = GroupColor.custom(0xFF00FF).tones(dark: dark)
+            #expect(magenta.boxAlpha < median(dark) && abs(chroma(magenta) - cap) < 0.001, "dark \(dark): \(magenta.boxAlpha)")
+        }
+    }
+
+    /// Through the name rule, Dia's 7 swatches, taken as custom colors, get Dia's own 7 names back: within 2 units of
+    /// 255 in light, and in dark within 2 but for rose's and red's blue, whose swatches lie a few degrees of hue from
+    /// their names. Measured on a running Dia 1.59, Display P3.
+    @Test func theNameRuleGivesDiasSevenNamesBack() {
         var over = [String]()
         for color in GroupColor.dias where color != .neutral {
             for dark in [true, false] {
@@ -230,12 +314,12 @@ struct GroupColorTests {
                 let measured = color.tones(dark: dark).title
                 guard let derived, let measured else { Issue.record("\(color) has no name"); continue }
                 for (channel, (a, b)) in zip(["r", "g", "b"], zip(bytes(derived), bytes(measured))) {
-                    #expect(abs(a - b) <= 18, "\(color) dark \(dark) \(channel)")
-                    if abs(a - b) > (dark ? 7 : 1) { over.append("\(color)\(dark ? "D" : "L").\(channel)") }
+                    #expect(abs(a - b) <= 7, "\(color) dark \(dark) \(channel)")
+                    if abs(a - b) > 2 { over.append("\(color)\(dark ? "D" : "L").\(channel)") }
                 }
             }
         }
-        #expect(over.sorted() == ["amberD.b", "greenL.r", "orangeD.b"])
+        #expect(over.sorted() == ["redD.b", "roseD.b"])
     }
 
     /// The ring's picker keeps the last 3 custom colors picked, newest first, each once: one picked again moves to the

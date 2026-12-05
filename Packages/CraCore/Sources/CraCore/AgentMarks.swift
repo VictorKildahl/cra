@@ -65,6 +65,28 @@ extension MCPAgentPresence {
         return media.map(CardItem.media) + shown.map { .agent($0.tab) }
     }
 
+    /// The agent cards a window's sidebar holds, oldest first: a tab's card in each window that has the tab (`windowHas`),
+    /// and the card of a windowless page (MCP tab_open windowless=true) in every normal window, as it is in none. Before,
+    /// an agent working only in a windowless page (a download) showed nothing with "Show the pill only on pages the agent
+    /// works in" on: no pill, no card, no Take Over (Toni, Discussion #1123). A private window gets no windowless card.
+    public static func windowCards(_ cards: [AgentCard], windowHas: (UUID) -> Bool, windowless: Set<UUID>,
+                                   privateWindow: Bool) -> [AgentCard] {
+        cards.filter { windowless.contains($0.tab) ? !privateWindow : windowHas($0.tab) }.sorted { $0.at < $1.at }
+    }
+
+    /// What a click on an agent card does.
+    public enum CardClick: Equatable, Sendable {
+        /// Opens the tab the agent works in.
+        case openPage
+        /// A windowless page has nothing to open: a menu with the agent's words and Take Over (⌘.).
+        case offerTakeOver
+    }
+
+    public static func cardClick(windowless: Bool) -> CardClick { windowless ? .offerTakeOver : .openPage }
+
+    /// The tabs whose row wears the agent's face: those it works in, but not its windowless pages, which have no row.
+    public static func faceTabs(working: Set<UUID>, windowless: Set<UUID>) -> Set<UUID> { working.subtracting(windowless) }
+
     /// An agent card's lines and height (Agent card in the sidebar): as tall as its words, not the player's open card.
     /// Folded, one line at the stack's rest height (`rest`); open, the words take up to two lines (`neededLines` is how
     /// many they would wrap to) and each line past the first adds `lineHeight`, so the words keep the rest card's margins.

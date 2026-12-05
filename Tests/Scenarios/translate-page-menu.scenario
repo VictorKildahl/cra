@@ -1,0 +1,22 @@
+# promise: #1201
+# GitHub #1201: the page menu's "Translate to English" translates on the Mac too (macOS 15 and later), as Arc's
+# popover does (translate-on-device.scenario), instead of Chromium sending the page to Google. The engine hands the
+# row to Cra (bridge.mm's PageMenuCommand), which picks the translator as the popover does. CRA_TEST_FAKE_TRANSLATE
+# stands in for Apple's models (capitals for another language); GOOGLE_API_KEY makes Chromium offer translation and
+# add the row, as in translate.scenario.
+env GOOGLE_API_KEY=cra-scenario
+env CRA_TEST_FAKE_TRANSLATE=1
+cra://open?url=${PAGE}/../translate.html
+expect-log loaded 127.0.0.1
+expect-log translate: offer ru→en
+wait 1
+cra://debug?nextPageMenuCommand=IDC_CONTENT_CONTEXT_TRANSLATE
+expect-log Cra next page menu command IDC_CONTENT_CONTEXT_TRANSLATE: set
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":300,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":300,"button":"right","buttons":0,"clickCount":1}
+expect-log translate: on the Mac ru→en
+expect-log translate: translated ru→en on the Mac
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.querySelector('h1').textContent","returnByValue":true}
+expect-log Cra cdp Runtime.evaluate .*ПЕРЕВОД СТРАНИЦЫ
+cra://debug?translate=line
+expect-log translate line: Translated

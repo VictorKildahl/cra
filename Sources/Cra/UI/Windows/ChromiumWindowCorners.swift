@@ -6,7 +6,8 @@ import ObjectiveC
 /// are borderless. Docked inside Cra's card they must be square; the card's own rounded
 /// bottom corners come from the content layer's mask. This overrides the frame view's
 /// corner queries for windows registered here only; every other window keeps the system
-/// behaviour.
+/// behaviour. The floating sidebar's panel registers too: the browser window's outline clips it, and its own
+/// corners cut off the sidebar's where the panel ends at the sidebar's edge (#1219).
 ///
 /// macOS 27 rounds them as well (#400: about 10 pt on all four corners on 27.2.1, so the
 /// white toolbar and card showed around a dark DevTools panel), through its corner

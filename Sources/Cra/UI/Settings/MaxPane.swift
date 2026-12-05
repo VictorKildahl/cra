@@ -9,13 +9,14 @@ import SwiftUI
 struct MaxPane: View {
     @Environment(SidebarStore.self) private var store
     private var service: TidyTabsService { TidyTabsService.shared }
+    private var notifier: PageWatchNotifier { PageWatchNotifier.shared }
     /// Max's mark in Arc's tile: Apple's, or sparkles before macOS 15.1.
     static var glyph: String { SettingsTab.max.symbol }
 
     var body: some View {
         @Bindable var store = store
         let available = service.status == .available
-        let features = [store.settings.tidyTabs, store.settings.tidyTabTitles, store.settings.tidyDownloads, store.settings.tidyGroupNames, store.settings.groupAutoColor, store.settings.fiveSecondPreviews, store.settings.askOnPage, store.settings.instantLinks, store.settings.chatGPTInCommandBar]
+        let features = [store.settings.tidyTabs, store.settings.tidyTabTitles, store.settings.tidyDownloads, store.settings.tidyGroupNames, store.settings.groupAutoColor, store.settings.fiveSecondPreviews, store.settings.askOnPage, store.settings.instantLinks, store.settings.chatGPTInCommandBar, store.settings.notifyMe]
         SettingsScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 MaxBanner()
@@ -43,6 +44,7 @@ struct MaxPane: View {
                                 store.settings.askOnPage = on
                                 store.settings.instantLinks = on
                                 store.settings.chatGPTInCommandBar = on
+                                store.settings.notifyMe = on
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(MaxMasterSwitch.isEmphasised(features) ? Color(.sRGB, red: 0.2, green: 0.22, blue: 0.98) : .gray)
@@ -97,6 +99,19 @@ struct MaxPane: View {
                     GroupAutoColorPicture()
                 }
                 SettingsCardDivider()
+                // Cra's own, after Safari's: pages checked in the background for what you described.
+                SettingsSwitchRow("Notify Me",
+                                  detail: "Tell Cra what to look for on a page and it checks in the background and notifies you. Pages load unseen, with your sign-ins. Checks run while Cra is open.",
+                                  isOn: $store.settings.notifyMe, enabled: available) {
+                    NotifyMePicture()
+                } below: {
+                    if store.settings.notifyMe, notifier.permission == .denied {
+                        Text("Notifications for Cra are turned off in System Settings, so matches will show in Cra only.")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                SettingsCardDivider()
                 SettingsSwitchRow("5-Second Previews",
                                   detail: "Instant summaries appear when you hover over links on certain websites (Google results, X and Hacker News). Or hold Shift while hovering to preview any link.",
                                   isOn: $store.settings.fiveSecondPreviews, enabled: available) {
@@ -112,6 +127,9 @@ struct MaxPane: View {
                 }
                     }
                     .padding(.top, 9)
+                    if store.settings.notifyMe, available {
+                        NotifyMeWatchList().padding(.top, 14)
+                    }
             MaxFooter(status: service.status, instantLinks: store.settings.instantLinks, chatGPT: store.settings.chatGPTInCommandBar) { service.openSystemSettings() }
                 .padding(.top, 14)
                 }
@@ -286,6 +304,26 @@ private struct GroupAutoColorPicture: View {
             }
             .padding(.horizontal, 5).padding(.vertical, 3)
             .background(RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(Color.white))
+        }
+    }
+}
+
+/// Notify Me's picture: a notification banner with a bell, on amber.
+private struct NotifyMePicture: View {
+    private let ink = Color(red: 0.55, green: 0.36, blue: 0.10)
+    var body: some View {
+        ZStack {
+            Color(red: 0.99, green: 0.80, blue: 0.45)
+            HStack(spacing: 4) {
+                Image(systemName: "bell.badge.fill").font(.system(size: 8)).foregroundStyle(ink)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Price dropped").font(.system(size: 5.5, weight: .semibold)).foregroundStyle(.black).lineLimit(1).fixedSize()
+                    RoundedRectangle(cornerRadius: 1).fill(Color(white: 0.8)).frame(width: 30, height: 2)
+                }
+            }
+            .padding(.horizontal, 5).padding(.vertical, 4)
+            .frame(width: 70)
+            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white))
         }
     }
 }

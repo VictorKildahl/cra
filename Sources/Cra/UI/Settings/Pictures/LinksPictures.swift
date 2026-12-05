@@ -259,6 +259,27 @@ extension SettingsArt {
         }
     }
 
+    /// A link ⌥⇧-clicked in a group's tab opens in that group, behind the page.
+    static var optionShiftClickOpensTabInGroup: some View {
+        let t = ArtTint.mint
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(favicon: red, title: 0.55, height: 7)
+                VStack(alignment: .leading, spacing: 1) {
+                    ArtTabRow(width: 42, title: 0.35, symbol: "folder", height: 7)
+                    ArtTabRow(favicon: blue, width: 42, title: 0.6, selected: true, height: 7)
+                    ArtTabRow(favicon: yellow, width: 42, title: 0.45, height: 7)
+                    ArtTabRow(favicon: green, width: 42, title: 0.5, height: 7)
+                        .overlay(alignment: .trailing) { ArtSymbol(name: "arrow.left", size: 5, color: t.ink, weight: .heavy).padding(.trailing, 3) }
+                }
+                .padding(2)
+                .background(RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(Color.black.opacity(0.07)))
+            }
+            .at(12, 3)
+            ArtKeys(text: "⌥⇧").at(67, 6)
+        }
+    }
+
     /// A middle click in a split adds the link as a pane.
     static var splitMiddleClickAddsPane: some View {
         let t = ArtTint.lemon

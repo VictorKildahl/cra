@@ -493,6 +493,8 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         let shown = MobileSearchSheet.accessories(hasText: !empty, incognito: isIncognito)
         let previous = accessories
         accessories = shown
+        // The text area's end follows the mic (#1243).
+        if previous?.contains(.mic) != shown.contains(.mic) { setNeedsLayout() }
         switch MobileSearchSheet.accessoryChange(from: previous, to: shown,
                                                  canAnimate: window != nil && !isHidden && fieldOpenness > 0) {
         case .keep:
@@ -822,7 +824,10 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         // In incognito the word stays beside the clear button, so the text stops short of it.
         let labelSize = incognitoLabel.sizeThatFits(CGSize(width: 1000, height: 44))
         let word = isIncognito ? labelSize.width : nil
-        let reserve = MobileSearchSheet.textTrailingReserve(incognitoWordWidth: word, maskWidth: IncognitoEyesView.size.width)
+        // While empty, the text area also stops short of the mic: a right-to-left keyboard puts
+        // "Search..." and the caret at the field's right end (#1243).
+        let reserve = MobileSearchSheet.textTrailingReserve(incognitoWordWidth: word, maskWidth: IncognitoEyesView.size.width,
+                                                            micShown: MobileSearchSheet.accessories(hasText: !text.isEmpty, incognito: isIncognito).contains(.mic))
         field.frame = CGRect(x: frame.minX + textInset, y: frame.minY,
                              width: max(0, frame.width - textInset - reserve), height: frame.height)
         field.alpha = morph

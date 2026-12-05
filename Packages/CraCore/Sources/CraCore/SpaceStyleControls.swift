@@ -36,6 +36,25 @@ public enum SpaceStyleControls {
     /// How much of the track, the wave and the dial's dots a disabled control keeps.
     public static let disabledOpacity: Double = 0.4
 
+    // MARK: Hover on the pad (#1220)
+
+    /// Arc's pad knobs grow together: with the pointer on any one of them every knob is a tenth larger (a 2x recording
+    /// of Arc 1.175's editor, 5 Dec 2026: the main knob 45 → 49 pt, a small one 27 → 30 pt, in about 0.1 s, back in about
+    /// 0.12 s). Cra grew only the knob under the pointer. A dragged knob shrinks while it is held, as before.
+    public static let knobHoverScale: CGFloat = 1.1
+    public static let knobPressedScale: CGFloat = 0.92
+    public static func knobScale(_ knob: Int, hovered: Int?, dragging: Int?) -> CGFloat {
+        if dragging == knob { return knobPressedScale }
+        return hovered != nil || dragging != nil ? knobHoverScale : 1
+    }
+
+    /// Arc's Auto, Light and Dark under the pointer (same recording): the chosen one's tile comes up behind the one
+    /// under the pointer, in the same fill, and its glyph grows (the sun 16.7 → 17.8 pt across, the moon 16 → 16.8)
+    /// while its ink stays as it was. Cra brightened the ink instead.
+    public static let toggleHoverGlyphScale: CGFloat = 1.06
+    public static func toggleTileShown(chosen: Bool, hovered: Bool) -> Bool { chosen || hovered }
+    public static func toggleGlyphScale(chosen: Bool, hovered: Bool) -> CGFloat { hovered && !chosen ? toggleHoverGlyphScale : 1 }
+
     // MARK: The slider
 
     /// The wave's height is its most times the value (Arc: strength = maxAmplitude × value), so it

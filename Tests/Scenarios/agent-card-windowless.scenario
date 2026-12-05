@@ -1,0 +1,36 @@
+# An agent working only in a windowless page (tab_open windowless=true, e.g. to download a file) showed nothing with
+# "Show the pill only on pages the agent works in" on: no pill (its page is never on screen), no card (cards went only
+# to windows holding the tab) and no Take Over (Toni Biočić). Its card now shows at the bottom of the sidebar; there is
+# no page to open, so a click offers Take Over under the agent's words, and Take Over stops it.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed mcp.json {"lingerSeconds": 60}
+cra://open?url=${PAGE}?n=bank
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?mcpWatched=on
+cra://debug?mcpPillPerPage=on
+cra://debug?mcpAgentCard=on
+expect-log mcp agent card: on
+# The agent acts in its windowless page; its pill is kept away (that page is never on screen), so the bank's page shows none.
+cra://debug?mcpStep=page_click&windowless=${PAGE}?n=download
+expect-log mcp pill: Test agent is clicking on 127\.0\.0\.1
+wait 0.5
+cra://debug?mcpPills=windowless
+expect-log mcp pills windowless: \S+ away$
+# Its card is in the sidebar, with the agent's words.
+cra://debug?agentCards=windowless
+expect-log agent cards windowless: 'Test agent is clicking on 127\.0\.0\.1'$
+# The card takes a click anywhere on it, its words included, and a press on it doesn't drag the window: the words' label
+# took clicks on them (and their mouse-up) for itself, so a click there opened nothing (Victor, 5 Dec).
+cra://debug?agentCardHits=windowless
+expect-log agent card hits windowless: face=card words=card ring=card mid=card moves=0$
+# A click offers Take Over under the words.
+cra://debug?agentCardClick=1
+expect-log agent card menu: 'Test agent is clicking on 127\.0\.0\.1' \| Take Over$
+# Take Over stops the agent, and its card goes.
+cra://debug?agentCardTakeOver=1
+expect-log agent card: took over
+wait 0.5
+cra://debug?agentCards=after-take-over
+expect-log agent cards after-take-over: none$

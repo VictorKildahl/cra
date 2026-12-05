@@ -17,4 +17,12 @@ struct MobileUsageDescriptionsTests {
             #expect(!text.isEmpty, "Info.plist needs \(key), for \(why)")
         }
     }
+
+    /// A page's `navigator.geolocation` needs NSLocationWhenInUseUsageDescription: without it iOS
+    /// never let WebKit ask, so the page got no prompt and no answer and waited for good.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1241"))
+    func aPageCanAskForTheLocation() throws {
+        #expect(MobileUsageDescriptions.required["NSLocationWhenInUseUsageDescription"] != nil)
+        try theInfoPlistDescribesEverythingAPageCanAskFor()
+    }
 }
