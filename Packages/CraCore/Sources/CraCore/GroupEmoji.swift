@@ -43,11 +43,14 @@ public enum GroupEmoji {
         (["Tab titles:"] + titles.map { "- " + $0 }).joined(separator: "\n")
     }
 
-    /// Whether `group` can take an emoji at all: a group that shows an icon of its own on cards (`GroupIcon`), a group in
-    /// Today, and not a ⌘-click group, which shows the tab clicked from. A pinned folder, a live folder and a Tidy Tabs
-    /// group keep their glyph, and a Tidy Tabs group's menu has no Change Icon… for a person to replace it.
+    /// Whether `group` can take an emoji at all: a group in Today that shows an icon of its own on cards (`GroupIcon`), and
+    /// not a ⌘-click group, which shows the tab clicked from. A live folder and a Tidy Tabs group keep their glyph, and a
+    /// Tidy Tabs group's menu has no Change Icon… for a person to replace it. A folder in Pinned shows its first tab's logo
+    /// on cards but is no new tab group, so it takes one only once it is let go in Today.
     public static func takes(_ group: SidebarItem, item: (UUID) -> SidebarItem?, cards: Bool) -> Bool {
-        !group.isLinkGroup && GroupIcon.shown(group, item: item, cards: cards) != .folder
+        guard !group.isLinkGroup, GroupIcon.shown(group, item: item, cards: cards) != .folder,
+              case .today? = GroupIcon.section(of: group, item: item) else { return false }
+        return true
     }
 
     /// Whether Cra asks for the group's emoji: on cards, with the switch on and Apple Intelligence available, for a group

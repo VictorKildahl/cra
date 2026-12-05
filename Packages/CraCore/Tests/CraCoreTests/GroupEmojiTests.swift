@@ -73,7 +73,7 @@ struct GroupEmojiTests {
 
     /// Cra asks only on cards, with the switch on and Apple Intelligence available, for a group in Today that is not a
     /// ⌘-click group, a Tidy Tabs group or a live folder, has no icon, holds tabs from two or more sites and was not asked
-    /// about before. A pinned folder keeps its glyph, so it gets none.
+    /// about before. A pinned folder is no new tab group, so it gets none, though it shows its first tab's logo on cards.
     @Test func asksOnlyWhenEveryConditionHolds() {
         var s = Sidebar()
         let trip = s.group("Trip", [])
@@ -102,7 +102,7 @@ struct GroupEmojiTests {
         live.liveFolder = LiveFolderData()
         #expect(!asks(live), "a live folder keeps its glyph")
         #expect(!asks(SidebarItem.tabGroup("Reading", parent: s.today.id)), "a Tidy Tabs group has no Change Icon…")
-        #expect(!asks(s.item(work)!), "a pinned folder keeps its glyph")
+        #expect(!asks(s.item(work)!), "a pinned folder is no new tab group")
         #expect(!asks(SidebarItem.tab("https://a.example/", parent: s.today.id)))
     }
 
