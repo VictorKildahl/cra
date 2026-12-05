@@ -20,7 +20,7 @@ you can send. Code is welcome too, within the few rules below.
 - **No cloud AI.** Arc Max-style cloud features (anything that needs an
   API key or sends pages away) are out of scope. The exception is features powered by the device's
   own on-device Apple Intelligence model, which never send anything off it. On the Mac: Ask on
-  Page, Tidy Tabs, Tidy Tab Titles, Tidy Downloads, 5-Second Previews and Instant Links (whose
+  Page, Tidy Tabs, Tidy Tab Titles, Tidy Downloads, Notify Me, 5-Second Previews and Instant Links (whose
   search queries go to the search engine as a normal search would), shown only when Apple
   Intelligence is turned on. On the iPhone: Browse for Me and Summarize, shown on every iPhone
   that can run Apple Intelligence and asking to turn it on when it's off.

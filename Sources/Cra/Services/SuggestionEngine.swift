@@ -609,7 +609,9 @@ final class SuggestionEngine {
             if n.contains(q) { return 50 }
             return 0
         }
+        let pageURL = currentTabID.flatMap { store.item($0)?.tab?.url }
         for a in bindings.actions where a.inCommandBar {
+            if a.id == PageWatchCommand.id, !PageWatchCommand.offered(url: pageURL, incognito: incognito) { continue }
             let s = nameScore(a.name, triggers: a.triggers)
             guard s > 0 else { continue }
             out.append((Suggestion(id: "cmd:\(a.id)", kind: .command(a.id), title: a.name, subtitle: "Command",

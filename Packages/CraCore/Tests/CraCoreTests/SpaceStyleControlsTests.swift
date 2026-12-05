@@ -66,3 +66,30 @@ struct SpaceStyleControlsTests {
             != SpaceThemeVariants.theme(key: ["#E63333"], intensity: 0.9, noise: 0, appearance: appearance))
     }
 }
+
+/// The theme editor's hover, as Arc 1.175 has it (a 2x recording of Arc's editor, 5 Dec 2026, GitHub #1220).
+struct SpaceStyleHoverTests {
+    /// The report: in Arc the pointer on one colour dot grows all of them; Cra grew only the dot under it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1220"))
+    func thePointerOnOneDotGrowsEveryDot() {
+        for knob in 0..<3 {
+            #expect(SpaceStyleControls.knobScale(knob, hovered: 1, dragging: nil) == 1.1)
+            #expect(SpaceStyleControls.knobScale(knob, hovered: nil, dragging: nil) == 1)
+        }
+        // A dragged dot still shrinks while it's held; the others stay grown.
+        #expect(SpaceStyleControls.knobScale(0, hovered: 0, dragging: 0) == 0.92)
+        #expect(SpaceStyleControls.knobScale(2, hovered: 0, dragging: 0) == 1.1)
+    }
+
+    /// The report: Arc's sun and moon move under the pointer. The chosen one's tile comes up behind the one under the
+    /// pointer and its glyph grows a little; its ink stays as it was (Cra brightened it instead).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1220"))
+    func theSunAndMoonGetATileAndGrowUnderThePointer() {
+        #expect(SpaceStyleControls.toggleTileShown(chosen: false, hovered: true))
+        #expect(!SpaceStyleControls.toggleTileShown(chosen: false, hovered: false))
+        #expect(SpaceStyleControls.toggleTileShown(chosen: true, hovered: false))
+        #expect(SpaceStyleControls.toggleGlyphScale(chosen: false, hovered: true) == 1.06)
+        #expect(SpaceStyleControls.toggleGlyphScale(chosen: false, hovered: false) == 1)
+        #expect(SpaceStyleControls.toggleGlyphScale(chosen: true, hovered: true) == 1)
+    }
+}

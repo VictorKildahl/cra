@@ -2,6 +2,30 @@ import XCTest
 
 /// The search field's own controls.
 final class SearchFieldTests: BrowserTestCase {
+    // promise: #1243
+    /// With a right-to-left keyboard, the empty field's "Search..." and caret sit at its right end. Its
+    /// text area ran under the microphone and the incognito mask, so there they covered the mic: it
+    /// now stops short of the mic's glyph while the field is empty.
+    func testTheEmptyFieldsTextKeepsClearOfTheMic() {
+        launch(["-AppleLanguages", "(ar)", "-AppleLocale", "ar_SA"])
+        let field = app.textFields["search-field"]
+        let mic = app.buttons["search-voice"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(mic.waitForExistence(timeout: 5))
+        sleep(1)
+        keep("empty field, Arabic")
+        let micFrame = mic.frame
+        // The mic's glyph is about 16 pt wide in the middle of its 44 pt button.
+        XCTAssertLessThanOrEqual(field.frame.maxX, micFrame.midX - 8,
+                                 "the text area \(field.frame) runs under the mic \(micFrame)")
+        XCTAssertLessThanOrEqual(field.frame.maxX, app.buttons["search-incognito"].frame.minX)
+        // Typed, the clear button takes the end, and the text area reaches it again.
+        field.typeText("abc")
+        XCTAssertTrue(app.buttons["search-clear"].waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertGreaterThan(field.frame.maxX, micFrame.midX, "typed text gets the room back")
+    }
+
     // promise: #654
     /// The incognito glyph has the same room to the field's right end off as on: off, it sat
     /// against the rim.

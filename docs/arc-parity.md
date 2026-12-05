@@ -36,7 +36,7 @@ or Arc-only service), per CONTRIBUTING.md.
 | Cast | View ▸ Cast | done | Chrome's Cast bubble (IDC_ROUTE_MEDIA). A sidebar tab's menu has Cast… after Mute on web pages, which Arc's doesn't: it shows the tab and opens the dialog for it (X DM 22 Nov 2026, Victor's call; scenario tab-menu-cast). |
 | Shared tab marks | A call sharing a tab (Meet's Present a tab) | done | X DM 19 Nov 2026, from a recording of Arc 1.173: 2 pt systemYellow ring on the shared tab's row and its page card; hovering another tab shows "Share this tab instead" (rectangle.inset.filled.and.person.filled, 24 pt, against ✕), which switches the call and shows that tab (TabSharing, engine -33, page-shared-tab-marks). Arc's tab menu has no Cast row (Cast is View ▸ Cast); Cra's has one (see Cast). |
 | Recording dot | A tab using the camera or microphone | done | ARCUI.RecordingDotIndicator, leading the row (TabCellView.hasLeadingRecordingIndicator): a 7 pt systemRed dot where the favicon would start, the favicon 14 pt in, pulsing toward white and back (0.75 s each way, still under Reduce Motion). Measured from the same Arc 1.173 recording (RecordingDot, recording-dot). Cra had a still dot at the row's end. |
-| Page translation | Toolbar `character.bubble`, URL field "Translation Available", popover | done | GitHub #310: Arc's button (left of the sliders), the URL field's line with the toolbar hidden, the popover (Options: Choose Another Language ▸, Never Translate This Site, Language Settings; Translate / Show Original) and its toasts, on Chromium's translate state instead of Chrome's bubble (scripts/cef-patches/translate-ui.patch). Never Translate This Site uses Chromium's per-profile list, not Arc's `translateNeverHosts`; Settings ▸ Advanced ▸ "Reset Translated-site Prompts" (GitHub #373) forgets the sites and the languages always or never to translate (Arc's `translateNeverHosts` and `translateSourceLanguagesAlwaysOrNever`) in every profile, each put back to Chromium's default as `TranslatePrefs::ResetToDefaults` does (`TranslateReset`); a profile not loaded that session has its Preferences file reset. On macOS 15 and later Cra translates on the Mac with Apple's Translation framework instead of Google (GitHub #1201, a deliberate deviation: the page never leaves the Mac), with Arc's UI and Chromium's language detection kept; Chromium (Google) still translates on macOS 14 and for a pair Apple can't (`OnDeviceTranslation`). Arc's page menu row "Translate to English" is still Chromium's. |
+| Page translation | Toolbar `character.bubble`, URL field "Translation Available", popover | done | GitHub #310: Arc's button (left of the sliders), the URL field's line with the toolbar hidden, the popover (Options: Choose Another Language ▸, Never Translate This Site, Language Settings; Translate / Show Original) and its toasts, on Chromium's translate state instead of Chrome's bubble (scripts/cef-patches/translate-ui.patch). Never Translate This Site uses Chromium's per-profile list, not Arc's `translateNeverHosts`; Settings ▸ Advanced ▸ "Reset Translated-site Prompts" (GitHub #373) forgets the sites and the languages always or never to translate (Arc's `translateNeverHosts` and `translateSourceLanguagesAlwaysOrNever`) in every profile, each put back to Chromium's default as `TranslatePrefs::ResetToDefaults` does (`TranslateReset`); a profile not loaded that session has its Preferences file reset. On macOS 15 and later Cra translates on the Mac with Apple's Translation framework instead of Google (GitHub #1201, a deliberate deviation: the page never leaves the Mac), with Arc's UI and Chromium's language detection kept; Chromium (Google) still translates on macOS 14 and for a pair Apple can't (`OnDeviceTranslation`). The page menu's "Translate to English" row goes the same way (engine -12 hands it to Cra). |
 | Find and Replace, Use Selection to Find, Jump to Selection | Edit ▸ Find | done | Use Selection to Find and Jump to Selection (⌘J) done. *skip*: Find and Replace (⌥⌘F). Checked live in Arc 1.172.2 on 11 Nov: it does nothing anywhere Cra has a counterpart. In an Easel text box with the caret in it, the whole Find submenu is off and ⌥⌘F does nothing; on a web page Find… is on but Find and Replace stays off. It was for Notes, which Arc 1.172 no longer has. |
 | Link preview | Hovering a link, bottom left over the page | done | GitHub #689, from the reporter's Arc screenshots and recording (2x): a black capsule 24 pt tall and fully round, a 1 pt border at white 20 %, 12 pt medium text in grey 175 with 10 pt each side, the address without its scheme or the slash ending its path. Holding ⇧, ⌥ or ⌘ says what a click will do: "Open <the whole address, white> in Peek / in Split View / in a new tab", following what Cra does with that click (`LinkPreview`; no Peek line with Shift-click Peek off or in incognito). Scenario `link-preview-arc` with snapshots. Arc's find bar (⌘F) is left as Cra's: the reporter preferred it, and it is Ask on Page's card (#393). |
 | Sound effects | Settings ▸ Advanced "Play Arc sound effects" | done | Settings ▸ Advanced ▸ Play Cra sound effects gates the capture shutter. |
@@ -149,9 +149,36 @@ Tidy Tabs group. After Delete Folder, ⇧⌘T does what Arc 1.176.1 does (measur
 press brings the folder back alone in its place, with the folders inside it and no tab, and takes no tab out of the
 Archive; each later press puts one tab back into its folder. A split inside comes back on the press that reaches one of
 its panes, with its panes, since a split stands only with two. ⌘Z brings the folder back with its tabs at once, as in
-Arc. Cra keeps what it needs until it quits; the Library brings a tab back alone, as before, and a page's "Leave site?"
-Cancel during the ✕ drops the group's record (`ReopenClosedGroup`, StoreTests `reopenAndUndoBringBackAClosedGroup`,
-scenario link-group-reopen).
+Arc. A ⌘-click group of two that goes at one tab when the other closes (its row's ✕, ⌘W, its menu) comes back the same
+way: one ⇧⌘T or ⌘Z builds it again in its place with both tabs, the one it left loose back in it. Cra keeps what it
+needs until it quits; the Library brings a tab back alone, as before, and a page's "Leave site?" Cancel during the ✕
+drops the group's record (`ReopenClosedGroup`, StoreTests `reopenAndUndoBringBackAClosedGroup` and
+`reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab`, scenario link-group-reopen).
+
+Cra's own, not in Arc (after Dia, pending Victor): Settings ▸ Links ▸ "⌥⇧-click opens tab in group", off by default. A
+link ⌥⇧-clicked in a tab of a group opens as a tab in that group, behind the page, as a ⌘-clicked one opens, and no
+Peek opens. It goes where new tabs go: the group's top with Settings ▸ Tabs ▸ "New tabs at the top" on, its end with it
+off. Every kind of group counts, pinned ones too and at any depth; a split's pane opens it in the split's group. From a tab in no group, a favorite or a live folder's tab, a ⌥⇧-click stays a Shift-click (a Peek, as
+in Arc), and ⇧ alone is always one. Chromium reports a ⌥⇧-click as a Shift-click with no keys, so the keys are the
+click's own (`GroupLinkClick`, scenario tab-group-option-shift-click). The rule works with "Open folders on cards" on or
+off.
+
+Max ▸ Notify Me (Cra's own, not in Arc; Safari has one), off by default: "Notify Me When This Page Changes..." in the
+command bar and a tab's context menu asks what to look for and how often (every hour,
+day or week). Cra loads the page unseen in the tab's profile (so a page behind a sign-in works), compares its text with the
+last snapshot in plain code, and only a changed page goes to the Mac's Apple Intelligence model. A sentence about a price or
+another number crossing an amount or moving one way is decided by comparing the number the model copies from the change; for
+any other sentence the model picks the changed line that shows it and is asked about that line alone; with nothing in particular
+to look for it tells new content from noise. A limit the page already meets when the watch begins ("below $300" at $280) is said
+at once, and so is one the sentence is edited to. The price and availability a shop states for machines (schema.org offers in JSON-LD or microdata, OpenGraph product
+tags) are watched as lines above the text, and an amount that appears beside the price's own unchanged line (an instalment) is not
+taken for the price. Of a change too long to show the model whole, it sees the lines that have most to do with the sentence. A
+change judged not to be it is remembered, so a page flipping between two states is asked about once per state. A match is a system notification (the page's own line or the amounts compared, or
+for any change the model's sentence; a click opens the page), the unread dot on the page's sidebar row
+and, with Cra in front, a toast; a change that isn't a match is kept in the watch's history, shown with the others in
+Settings ▸ Max ▸ Watched Pages. A watch that fails six checks in a row (over two hours on its backoff) says so once, the same way,
+with why: the page asks to sign in, answers with an error, no longer loads; its row says the same. It runs only while Cra does, and never for pages in Incognito or on this Mac or the local
+network (`PageWatch`, `PageWatchPolicy`, `PageWatchJudging`, `PageWatchStructured`, `PageWatchService`, scripts/test-page-watch.sh, scenario page-watch).
 
 Cra's own, not in Arc (GitHub #1015, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Switch tabs from behind other apps", off by
 default, lets the click on a sidebar row that brings Cra forward from behind another app open that row too, every time
@@ -209,9 +236,13 @@ at full brightness at the median share of Dia's boxes, less where the card would
 colorful one, and its name takes the OKLCH lightness and chroma of Dia's name nearest it in hue, at its own hue, so a
 pure pick draws a name as calm as Dia's; a grey keeps the row's own name (`GroupColor.derived`). When the group's own
 color is a custom one, the ring is that color's swatch: it shows the × under the pointer and a click removes the color,
-as on the 8 (`GroupColor.ringRemoves`); a second click on it under Recent removes it too. Off, folders stay Arc's flat
-rows and a Tidy Tabs group Arc's name over its tabs, always open, with no preview and in no color; a color saved stays
-for when cards are back.
+as on the 8 (`GroupColor.ringRemoves`); a second click on it under Recent removes it too. A link that a tab in a group in Today opens behind the page (⌘-click, middle click) goes into that
+group, as Dia opens it (2 Dec 2026), from a group a person made, a group in it, a ⌘-click group and a Tidy Tabs group
+alike: to its top with "New tabs at the top" on, to its end with it off. A link opened in front still goes right below its source (#1106), and with
+"Open background tabs below the current tab" on so does one behind the page; a pinned group's links keep #999's rule
+(`LinkTabPlacement.inGroup`, scenario tab-group-link-end). Off, folders stay Arc's flat rows and a Tidy Tabs group
+Arc's name over its tabs, always open, with no preview and in no color; a color saved stays for when cards are back,
+and only a Tidy Tabs group keeps a link from its tab, where new tabs go in it.
 
 On cards a group holds a group, a box in a box, in Today as in Pinned, as Dia's do. A folder let go in Today stays a
 group there, also one let go on a group in Today, where Arc unpacks it (`TabGroupEdits.unpacksIntoToday`). A folder's

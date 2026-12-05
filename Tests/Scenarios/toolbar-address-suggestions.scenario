@@ -1,0 +1,41 @@
+# Settings ▸ General ▸ Address bar ▸ "Show suggestions under the toolbar's address" (Cra's own, not in Arc: Zen's and
+# Chrome's address bar, asked on X by @NandiyaLive, Victor 5 Dec 2026). Off, as in Arc, a click on the toolbar's address
+# and ⌘L open the centred command bar. On, both open it over the toolbar: the card's width with its top on the bar's, so
+# the address is edited where it is and the suggestions drop across the page under it. Return loads in the same tab.
+# ⌘T still opens the centred bar. The rules are ToolbarAddressSuggestionsTests (CraCore).
+budget rss=600 stalls50=8
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+wait 2
+cra://open?url=${PAGE}?n=before
+wait 3
+
+# Off: Arc's centred bar, from a click and from ⌘L.
+cra://debug?toolbarAddressEdit=click
+wait 1
+cra://debug?toolbarAddressEdit=state
+expect-log toolbar address state: not editing, command bar open, panel centred w=
+cra://dismiss
+wait 1
+
+# On: over the toolbar, from a click and from ⌘L.
+cra://debug?suggestionsUnderToolbarAddress=on
+wait 1
+cra://debug?toolbarAddressEdit=click
+wait 1
+cra://debug?toolbarAddressEdit=state
+expect-log toolbar address state: not editing, command bar open, panel toolbar w=[0-9]+ h=[0-9]+ at bar
+cra://dismiss
+wait 1
+cra://debug?key=l,37,1048576
+wait 1
+cra://debug?toolbarAddressEdit=state
+expect-log toolbar address state: not editing, command bar open, panel toolbar w=[0-9]+ h=[0-9]+ at bar
+cra://dismiss
+wait 1
+
+# ⌘T makes a new tab: the centred bar.
+cra://action/newTab
+wait 1
+cra://debug?toolbarAddressEdit=state
+expect-log toolbar address state: .*command bar open, panel centred w=
+cra://dismiss

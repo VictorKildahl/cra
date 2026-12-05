@@ -5,8 +5,11 @@
 # the Tidy Tabs group Reading, then ⇧⌘T: Reading back as one. On cards, the ✕ on Group 2, then ⌘Z: Group 2 back with
 # its tab and its link. Cards off again, Delete Folder on the pinned folder Launch, as Arc 1.176.1 does (review of
 # #1207): the first ⇧⌘T brings Launch back alone, empty, and each later ⇧⌘T one of its tabs into it; Delete Folder
-# again, then ⌘Z: Launch with both tabs at once. The record and what comes back are CraCore's (ReopenClosedGroupTests);
-# the store's half, with the Library and a canceled ✕ ending the record, is StoreTests.reopenAndUndoBringBackAClosedGroup.
+# again, then ⌘Z: Launch with both tabs at once. Last, a ⌘-click group gone with its tab: the row's ✕ on link leaves
+# Group 2 at one tab, and it goes, source loose in its place; ⇧⌘T builds Group 2 again with source and link. ⌘W on
+# source, then ⌘Z: the same. The record and what comes back are CraCore's (ReopenClosedGroupTests); the store's half,
+# with the Library and a canceled ✕ ending the record, is StoreTests.reopenAndUndoBringBackAClosedGroup and
+# StoreTests.reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab.
 # The tabs' pages answer, and each tab is seeded with the title its page gives, so a row reads the same before and
 # after its tab loads: l2 loads again after ⇧⌘T, and the tab shown after the ✕ loads too.
 budget rss=700 stalls50=15
@@ -99,3 +102,24 @@ cra://debug?key=z,6,1048576
 wait 1
 cra://debug?todayOrder=undone6&section=pinned
 expect-log today order undone6: \S+n=pin \| Launch\{\S+n=k1 , \S+n=k2\}$
+
+# Cards off, a ⌘-click group gone with its tab: the row's ✕ on link, and Group 2 goes at one tab, source loose in its
+# place. ⇧⌘T: Group 2 back in its place with source and link. ⌘W on source, link loose in its place, then ⌘Z: the same.
+cra://debug?closeRow=n=link
+wait 1
+cra://debug?todayOrder=gone7
+expect-log today order gone7: Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| \S+n=source \| Reading\{\S+n=r1 , \S+n=r2\} \| \S+n=loose$
+cra://action/reopenClosedTab
+wait 1
+cra://debug?todayOrder=reopened7
+expect-log today order reopened7: Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| Group 2\{\S+n=source , \S+n=link\} \| Reading\{\S+n=r1 , \S+n=r2\} \| \S+n=loose$
+cra://debug?selectTab=n=source
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?todayOrder=gone8
+expect-log today order gone8: Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| \S+n=link \| Reading\{\S+n=r1 , \S+n=r2\} \| \S+n=loose$
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?todayOrder=undone8
+expect-log today order undone8: Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| Group 2\{\S+n=source , \S+n=link\} \| Reading\{\S+n=r1 , \S+n=r2\} \| \S+n=loose$

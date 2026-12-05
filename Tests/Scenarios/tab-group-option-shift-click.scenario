@@ -1,0 +1,138 @@
+# Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (Cra's own, after Dia, off by default), with real ⌥⇧-clicks on the
+# engine. From a tab in a group, a ⌥⇧-clicked link opens as a tab in that group, behind the page, and no Peek opens:
+# at its end with Settings ▸ Tabs ▸ "New tabs at the top" off, at its top with it on (Victor, 5 Dec 2026, PR #1223),
+# with "Open folders on cards" off and on, and from a folder in Pinned too (its own path in the app: no redirect
+# routing, a tab made in a pinned folder). From a loose Today tab the same click opens a Peek, as before; a ⇧-click
+# opens a Peek from the grouped tab too; and with the switch off, a ⌥⇧-click in the grouped tab opens a Peek. The link
+# preview says the same: ⌥⇧ "in a new tab" over the grouped page, "in Peek" over the loose one. The decisions are
+# CraCore's (GroupLinkClickTests, LinkPreviewTests). The pages are on a fixed port, so the seeded tabs can be among
+# them.
+budget rss=1200 stalls50=40
+pace 0.5
+home
+port 47154
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": false, "optionShiftClickOpensTabInGroup": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-01T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47154/page.html?n=page","savedURL":"http://127.0.0.1:47154/page.html?n=page","savedTitle":"page"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47154/page.html?n=second","savedURL":"http://127.0.0.1:47154/page.html?n=second","savedTitle":"second"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47154/page.html?n=loose","savedURL":"http://127.0.0.1:47154/page.html?n=loose","savedTitle":"loose"}}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000012","title":"Work","children":["E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47154/page.html?n=pinned","savedURL":"http://127.0.0.1:47154/page.html?n=pinned","savedTitle":"pinned"}}}}]}
+
+cra://debug?windowSize=1200x800
+cra://debug?selectTab=n=page
+expect-log n=page HTTP
+wait 1
+cra://debug?selectedTab=page
+expect-log selected tab page: \S+n=page$
+
+# The switch on, cards off: the link's tab goes to the end of Reading, behind the page, and no Peek opens.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=g1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed g1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed g1"
+cra://debug?clickAt=760,400&mods=655360
+expect-log n=g1 HTTP
+wait 1
+cra://debug?todayOrder=one
+expect-log today order one: Reading\{\S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$
+cra://debug?selectedTab=one
+expect-log selected tab one: \S+n=page$
+cra://debug?peeks=one
+expect-log Cra peeks one: none$
+# The link preview over the grouped page says what the click does: ⌥⇧ a new tab, ⇧ alone a Peek.
+cra://debug?status=https://example.com/hovered
+wait 0.5
+cra://debug?linkPreviewKeys=655360
+wait 0.5
+cra://debug?linkPreview=grouped
+expect-log Cra link preview grouped: shown=yes text=Open https://example\.com/hovered in a new tab bright=
+cra://debug?linkPreviewKeys=131072
+wait 0.5
+cra://debug?linkPreview=groupedShift
+expect-log Cra link preview groupedShift: shown=yes text=Open https://example\.com/hovered in Peek bright=
+cra://debug?linkPreviewKeys=0
+cra://debug?status=
+
+# Cards on and new tabs at the top: the link's tab goes to the top of Reading, before the page.
+cra://debug?folderCardsOn=1
+cra://debug?newTabsAtTopOn=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=g2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed g2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed g2"
+cra://debug?clickAt=760,400&mods=655360
+expect-log n=g2 HTTP
+wait 1
+cra://debug?todayOrder=two
+expect-log today order two: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$
+cra://debug?selectedTab=two
+expect-log selected tab two: \S+n=page$
+cra://debug?peeks=two
+expect-log Cra peeks two: none$
+cra://debug?folderCardsOn=0
+cra://debug?newTabsAtTopOn=0
+wait 1
+
+# From a tab of a folder in Pinned: the link's tab goes to the end of that folder, behind the page, with no Peek, and
+# Today keeps what it had.
+cra://debug?selectTab=n=pinned
+expect-log n=pinned HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=pg1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed pg1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed pg1"
+cra://debug?clickAt=760,400&mods=655360
+expect-log n=pg1 HTTP
+wait 1
+cra://debug?todayOrder=pinned&section=pinned
+expect-log today order pinned: Work\{\S+n=pinned , \S+n=pg1\}$
+cra://debug?todayOrder=pinnedToday
+expect-log today order pinnedToday: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$
+cra://debug?selectedTab=pinned
+expect-log selected tab pinned: \S+n=pinned$
+cra://debug?peeks=pinned
+expect-log Cra peeks pinned: none$
+
+# From a loose Today tab: a Peek, as before, and no new tab.
+cra://debug?selectTab=n=loose
+expect-log n=loose HTTP
+wait 1
+cra://debug?status=https://example.com/hovered
+wait 0.5
+cra://debug?linkPreviewKeys=655360
+wait 0.5
+cra://debug?linkPreview=loose
+expect-log Cra link preview loose: shown=yes text=Open https://example\.com/hovered in Peek bright=
+cra://debug?linkPreviewKeys=0
+cra://debug?status=
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=p1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed p1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed p1"
+cra://debug?clickAt=760,400&mods=655360
+expect-log n=p1 HTTP
+wait 1
+cra://debug?peeks=loose
+expect-log Cra peeks loose: .*shown \S+n=p1
+cra://debug?todayOrder=loose
+expect-log today order loose: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$
+cra://debug?peekClose=loose&attempt=escape
+wait 1
+
+# A ⇧-click alone opens a Peek from the grouped tab too, and no new tab.
+cra://debug?selectTab=n=page
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=s1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:11;background:pink',document.body.append(a),'placed s1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed s1"
+cra://debug?clickAt=760,400&mods=131072
+expect-log n=s1 HTTP
+wait 1
+cra://debug?peeks=shift
+expect-log Cra peeks shift: .*shown \S+n=s1
+cra://debug?todayOrder=shift
+expect-log today order shift: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$
+cra://debug?peekClose=shift&attempt=escape
+wait 1
+
+# The switch off: a ⌥⇧-click in the grouped tab opens a Peek, as before, and no new tab.
+cra://debug?optionShiftClickInGroupOn=0
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=off1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:12;background:pink',document.body.append(a),'placed off1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed off1"
+cra://debug?clickAt=760,400&mods=655360
+expect-log n=off1 HTTP
+wait 1
+cra://debug?peeks=off
+expect-log Cra peeks off: .*shown \S+n=off1
+cra://debug?todayOrder=off
+expect-log today order off: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$

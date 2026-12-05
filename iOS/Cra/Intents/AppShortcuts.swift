@@ -1,4 +1,5 @@
 import AppIntents
+import CraCore
 import Foundation
 
 /// What a shortcut, Siri, Spotlight, the Action button or a home-screen quick action asks the
@@ -30,6 +31,14 @@ enum LaunchAction: Equatable {
         case "spaces": self = .spaces
         default: return nil
         }
+    }
+
+    /// This link's action as an app named `sourceApplication` may ask for it: another app, a web
+    /// page or a message brings the search sheet up but doesn't start the microphone; only Cra's
+    /// own widget does (`MobileLaunchLink`, #1242).
+    func fromLink(sourceApplication: String?) -> LaunchAction {
+        guard self == .voiceSearch, !MobileLaunchLink.mayStartMicrophone(sourceApplication: sourceApplication) else { return self }
+        return .search(nil)
     }
 
     /// A home-screen quick action's type, as Info.plist names it.

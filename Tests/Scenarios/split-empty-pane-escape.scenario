@@ -1,0 +1,33 @@
+# promise: #1226
+# Add Split View (⌃⇧=), then Esc: the command bar and the empty pane close together, as in Arc (1.175, 5 Dec 2026).
+# Cra closed only the bar and left the empty pane open (GitHub #1226, 0.1.64). A pick still fills the pane. The
+# decision is CraCore's (EmptyPaneBarTests); split-empty-pane-click.scenario clicks the other pane instead.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=left
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://action/addSplitView
+wait 1
+cra://debug?commandBarRows=opened
+expect-log Cra command bar rows opened: open=1 mode=newTab
+cra://debug?split=opened
+expect-log split opened: panes=\S*n=left \| +selected= downloads
+cra://debug?key=%1B,53,0
+wait 1.5
+cra://debug?commandBarRows=escaped
+expect-log Cra command bar rows escaped: open=0
+cra://debug?split=escaped
+expect-log split escaped: panes=none selected=\S*n=left downloads
+
+# A page picked for the pane fills it; the pane stays.
+cra://action/addSplitView
+wait 1
+cra://commandbar?query=${PAGE}?n=right
+wait 1
+cra://debug?commandBarReturn=address
+wait 2
+cra://debug?split=filled
+expect-log split filled: panes=\S*n=left \| \S*n=right selected=\S*n=right
+reject-log fault:

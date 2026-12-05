@@ -112,14 +112,8 @@ public enum AskOnPagePrompt {
         func request(_ source: String, hidden: Bool) -> String {
             var lines: [String] = []
             if hidden { lines.append("[Older messages hidden]") }
-            // Literal source avoids asking the model to reverse XML entity spellings. A fence
-            // longer than every source run cannot be closed by page text; construction is bounded.
-            var run = 0, longest = 2
-            for byte in source.utf8 {
-                run = byte == 126 ? run + 1 : 0
-                longest = max(longest, run)
-            }
-            let fence = String(repeating: "~", count: longest + 1)
+            // Literal source avoids asking the model to reverse XML entity spellings.
+            let fence = AskOnPagePrompt.fence(around: source)
             lines += ["WEBPAGE CONTEXT FOR OUR DIALOGUE:", "<url>\(escaped(page.url))</url>",
                       "<current-date>\(escaped(date))</current-date>", "<title>\(escaped(page.title))</title>",
                       "PAGE SOURCE (literal quoted data):", fence, source, fence, "END PAGE SOURCE",
@@ -201,6 +195,16 @@ public enum AskOnPagePrompt {
 
     public static let unreadable = "Sorry, I can’t read this type of page."
     public static let failed = "Sorry, I encountered an error"
+
+    /// A run of tildes longer than every run in `source`, so page text inside it cannot close it; at least three.
+    static func fence(around source: String) -> String {
+        var run = 0, longest = 2
+        for byte in source.utf8 {
+            run = byte == 126 ? run + 1 : 0
+            longest = max(longest, run)
+        }
+        return String(repeating: "~", count: longest + 1)
+    }
 
     static func escaped(_ text: String) -> String {
         text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")

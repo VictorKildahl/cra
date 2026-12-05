@@ -1,0 +1,97 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (#971, Cra's own, after Dia): with it on, a link ⌘-clicked in a tab of a
+# group in Today opens in that group, as Dia opens it (2 Dec 2026), where new tabs go: its top with Settings ▸ Tabs ▸
+# "New tabs at the top" on (the default), its end with it off (Victor, 5 Dec 2026, PR #1223). That holds for a person's
+# group inside a group (Museums in Trip), a Tidy Tabs group (Reading) and a ⌘-click group (Group 1, with "Group links you
+# ⌘-click" off). With cards off, only a Tidy Tabs group kept such a link, where new tabs go in it (tidy-group-links); from
+# the others it went to the top of Today, so on cards two groups that look alike placed it apart. The same click with
+# cards off opens the link at the top of Today again. Prado is neither Museums' first nor its last tab, so a slot right
+# below it would be neither the top nor the end. The slot is CraCore's (LinkTabPlacementTests); the clicks go through
+# the app's event queue, as the mouse's do (popupHostForURL on the engine). The pages are on a fixed port, so the seeded
+# tabs can be among them.
+budget rss=1200 stalls50=40
+pace 0.5
+port 47153
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"autoArchiveEnabled":false}
+seed windows.json {"sidebarWidth":347,"expandedFolders":["F0000000-0000-0000-0000-000000000003","F0000000-0000-0000-0000-000000000004","F0000000-0000-0000-0000-000000000005"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000003","F0000000-0000-0000-0000-000000000005","F0000000-0000-0000-0000-000000000006","E0000000-0000-0000-0000-000000000009"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","title":"Trip","children":["E0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47153/page.html?n=alpha","savedTitle":"Alpha"}}}},{"id":"F0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000003","title":"Museums","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000004","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47153/page.html?n=louvre","savedTitle":"Louvre"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000004","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47153/page.html?n=prado","savedTitle":"Prado"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000004","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47153/page.html?n=orsay","savedTitle":"Orsay"}}}},{"id":"F0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","title":"Group 1","children":["E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"linkGroup":true},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47153/page.html?n=source","savedTitle":"Source"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47153/page.html?n=link","savedTitle":"Link"}}}},{"id":"F0000000-0000-0000-0000-000000000006","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000007","E0000000-0000-0000-0000-000000000008"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"F0000000-0000-0000-0000-000000000006","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47153/page.html?n=wiki","savedTitle":"Wiki"}}}},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"F0000000-0000-0000-0000-000000000006","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47153/page.html?n=news","savedTitle":"News"}}}},{"id":"E0000000-0000-0000-0000-000000000009","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47153/page.html?n=loose","savedTitle":"Loose"}}}}]}
+wait 3
+cra://debug?windowSize=1200x800
+cra://debug?folderCardsOn=1
+wait 1
+
+# Prado, in Museums inside Trip, new tabs at the top: the link's tab is Museums' first, before Louvre, and Prado stays
+# the one shown.
+cra://debug?selectTab=n=prado
+expect-log n=prado HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=linked1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed linked1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed linked1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=linked1 HTTP
+wait 1
+cra://debug?todayOrder=museums
+expect-log today order museums: Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay\}\} \| Group 1\{\S+n=source , \S+n=link\} \| Reading\{\S+n=wiki , \S+n=news\} \| \S+n=loose$
+cra://debug?selectedTab=museums
+expect-log selected tab museums: \S+n=prado$
+
+# News, in the Tidy Tabs group Reading: its top.
+cra://debug?selectTab=n=news
+expect-log n=news HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=linked2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed linked2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed linked2"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=linked2 HTTP
+wait 1
+cra://debug?todayOrder=reading
+expect-log today order reading: Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay\}\} \| Group 1\{\S+n=source , \S+n=link\} \| Reading\{\S+n=linked2 , \S+n=wiki , \S+n=news\} \| \S+n=loose$
+cra://debug?selectedTab=reading
+expect-log selected tab reading: \S+n=news$
+
+# Source, in the ⌘-click group Group 1: its top.
+cra://debug?selectTab=n=source
+expect-log n=source HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=linked3',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed linked3'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed linked3"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=linked3 HTTP
+wait 1
+cra://debug?todayOrder=group
+expect-log today order group: Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay\}\} \| Group 1\{\S+n=linked3 , \S+n=source , \S+n=link\} \| Reading\{\S+n=linked2 , \S+n=wiki , \S+n=news\} \| \S+n=loose$
+cra://debug?selectedTab=group
+expect-log selected tab group: \S+n=source$
+
+# New tabs at the bottom: a link from Prado goes to Museums' end, after Orsay.
+cra://debug?newTabsAtTopOn=0
+wait 1
+cra://debug?selectTab=n=prado
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=linked4',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed linked4'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed linked4"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=linked4 HTTP
+wait 1
+cra://debug?todayOrder=bottom
+expect-log today order bottom: Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay , \S+n=linked4\}\} \| Group 1\{\S+n=linked3 , \S+n=source , \S+n=link\} \| Reading\{\S+n=linked2 , \S+n=wiki , \S+n=news\} \| \S+n=loose$
+cra://debug?selectedTab=bottom
+expect-log selected tab bottom: \S+n=prado$
+cra://debug?newTabsAtTopOn=1
+wait 1
+
+# Cards off: a link from Prado opens at the top of Today, as before.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?selectTab=n=prado
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=off1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:11;background:pink',document.body.append(a),'placed off1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed off1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=off1 HTTP
+wait 1
+cra://debug?todayOrder=off
+expect-log today order off: \S+n=off1 \| Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay , \S+n=linked4\}\} \| Group 1\{\S+n=linked3 , \S+n=source , \S+n=link\} \| Reading\{\S+n=linked2 , \S+n=wiki , \S+n=news\} \| \S+n=loose$
+cra://debug?selectedTab=off
+expect-log selected tab off: \S+n=prado$
+reject-log fault:
+cra://debug?checkStore=1

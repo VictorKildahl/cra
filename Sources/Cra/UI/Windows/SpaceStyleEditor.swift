@@ -245,10 +245,9 @@ private struct ColorPad: View {
                         .overlay(Circle().strokeBorder(.white, lineWidth: main ? 4.5 : 2.5))
                         .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
                         .frame(width: main ? 44 : 27, height: main ? 44 : 27)
-                        // Arc's PadWheel knob: grows under the pointer, shrinks while held (the
-                        // swatches' scales); an open hand over it, a closed one while dragging.
-                        .scaleEffect(draggingKnob == i ? ColorPillButtonStyle.pressed : hoveredKnob == i ? ColorPillButtonStyle.hovered : 1)
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hoveredKnob == i)
+                        // Arc's PadWheel knobs: the pointer on any one grows them all, a held one shrinks (#1220).
+                        .scaleEffect(SpaceStyleControls.knobScale(i, hovered: hoveredKnob, dragging: draggingKnob))
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hoveredKnob != nil)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: draggingKnob == i)
                         .onHover { inside in
                             if inside { hoveredKnob = i } else if hoveredKnob == i { hoveredKnob = nil }
@@ -257,6 +256,16 @@ private struct ColorPad: View {
                         .editorPointer(draggingKnob == i ? .grabbing : .grab)
                         .position(knobs[min(i, knobs.count - 1)])
                 }
+                // A scenario puts the pointer on a knob or takes it off (cra://debug?themeEditor=hoverKnob:<n>, -1 for none).
+                Color.clear.allowsHitTesting(false)
+                    .onReceive(NotificationCenter.default.publisher(for: SpaceStyleTick.debugSet)) { note in
+                        guard let k = note.userInfo?["hoverKnob"] as? Double else { return }
+                        hoveredKnob = k < 0 ? nil : Int(k)
+                        let scales = pad.key.prefix(3).indices.map {
+                            String(format: "%.2f", Double(SpaceStyleControls.knobScale($0, hovered: hoveredKnob, dragging: draggingKnob)))
+                        }
+                        CraLog.note("theme editor hover knob \(hoveredKnob.map(String.init) ?? "none"): scales=\(scales.joined(separator: ","))")
+                    }
                 VStack {
                     AppearanceToggles(appearance: $pad.appearance).padding(.top, 24)
                     Spacer()
@@ -339,27 +348,49 @@ private struct ColorPad: View {
 }
 
 /// Auto (sparkles), Light (sun) and Dark (moon) over the pad; the chosen one on a 32 pt tile.
+/// Under the pointer, as in Arc (#1220), a toggle gets the chosen one's tile and its glyph grows; its ink stays.
 private struct AppearanceToggles: View {
     @Environment(\.editorInk) private var ink
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var appearance: String
+    @State private var hovered: String?
+
+    private static let toggles = [("auto", "sparkles"), ("light", "sun.max.fill"), ("dark", "moon.stars.fill")]
 
     var body: some View {
         HStack(spacing: 7.5) {
-            toggle("auto", symbol: "sparkles")
-            toggle("light", symbol: "sun.max.fill")
-            toggle("dark", symbol: "moon.stars.fill")
+            ForEach(Self.toggles, id: \.0) { toggle($0.0, symbol: $0.1) }
+        }
+        // A scenario puts the pointer on one (cra://debug?themeEditor=hoverToggle:light, none to take it off).
+        .onReceive(NotificationCenter.default.publisher(for: SpaceStyleTick.debugSet)) { note in
+            guard let v = note.userInfo?["hoverToggle"] as? String else { return }
+            hovered = v == "none" ? nil : v
+            let shown = Self.toggles.map { value, _ in
+                let chosen = appearance == value, hot = hovered == value
+                return "\(value)=\(SpaceStyleControls.toggleTileShown(chosen: chosen, hovered: hot) ? "tile" : "-")/"
+                    + String(format: "%.2f", Double(SpaceStyleControls.toggleGlyphScale(chosen: chosen, hovered: hot)))
+            }
+            CraLog.note("theme editor hover \(v): \(shown.joined(separator: " "))")
         }
     }
 
     private func toggle(_ value: String, symbol: String) -> some View {
-        Button { appearance = value } label: {
+        let chosen = appearance == value, hot = hovered == value
+        return Button { appearance = value } label: {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .medium))
+                .scaleEffect(SpaceStyleControls.toggleGlyphScale(chosen: chosen, hovered: hot))
                 .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.opacity(appearance == value ? 0.12 : 0)))
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(ink.opacity(SpaceStyleControls.toggleTileShown(chosen: chosen, hovered: hot) ? 0.12 : 0)))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(SpaceStyleButtonStyle(opacity: appearance == value ? 0.8 : 0.55, enabled: appearance != value))
+        // The ink doesn't brighten under the pointer here (Arc keeps it); the tile and the glyph's size say it.
+        .buttonStyle(SpaceStyleButtonStyle(opacity: chosen ? 0.8 : 0.55, enabled: false))
+        .onHover { inside in
+            if inside { hovered = value } else if hovered == value { hovered = nil }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hot)
     }
 }
 

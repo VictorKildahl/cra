@@ -274,10 +274,18 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let keyboardTop = page === shownPage && !isSearching && keyboardHeight > safe.bottom
             ? view.bounds.height - keyboardHeight : nil
         let bottom = MobileKeyboard.pageBottomInset(barCovers: covered, pageBottom: page.webView.frame.maxY, keyboardTop: keyboardTop)
-        let content = UIEdgeInsets(top: 0, left: safe.left, bottom: bottom, right: safe.right)
+        // No sideways room on the closed Duo, whose status column is a side safe area (`pageScroll`).
+        let sides = MobileSideInsets.pageScroll(size: view.bounds.size, safeLeft: safe.left, safeRight: safe.right)
+        let content = UIEdgeInsets(top: 0, left: sides.left, bottom: bottom, right: sides.right)
         if scroll.contentInset != content {
             scroll.contentInset = content
         }
+        // The scroll indicators keep to the same sides: UIKit's own adjustment would add the scroll
+        // view's safe area, and on the closed Duo run them down the status column's inner side.
+        let indicators = UIEdgeInsets(top: scroll.safeAreaInsets.top, left: sides.left,
+                                      bottom: scroll.safeAreaInsets.bottom, right: sides.right)
+        if scroll.automaticallyAdjustsScrollIndicatorInsets { scroll.automaticallyAdjustsScrollIndicatorInsets = false }
+        if scroll.verticalScrollIndicatorInsets != indicators { scroll.scrollIndicatorInsets = indicators }
     }
 
     /// Whether `page` has more to scroll than the tallest its screen lets it be, with the bar
@@ -560,7 +568,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // The new tab drawer over the pushed-back page takes white status bar text while it is up;
         // over the home screen there is no page to push back, so the text stays the app's own (#1189).
         switch MobileStatusBand.lightText(drawerFromBar: isSearching && drawer.growsFromBar,
-                                          pageBehind: shownPage != nil, fill: statusBarFill) {
+                                          pageBehind: shownPage != nil, fill: shownFill(\.shownUnderStatus)) {
         case true?: return .lightContent
         case false?: return .darkContent
         case nil: return .default
@@ -581,6 +589,16 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// until that page's own band is known, so the bar does not flash on landing.
     private var statusBarFill: String? {
         flick.statusFill ?? growingFill ?? shownBandFill ?? (statusBand.isHidden ? nil : statusBandFill)
+    }
+
+    /// The colour that decides light or dark for the bar (`\.shownUnderBar`) or the status bar's
+    /// text (`\.shownUnderStatus`): the band's where one shows, else what the page shows there
+    /// (`MobilePageColor`). A tab flying in or growing keeps the band it brings until it lands.
+    private func shownFill(_ shown: KeyPath<WebPage, String?>) -> String? {
+        if flick.statusFill != nil || growingFill != nil || statusBand.isHidden { return statusBarFill }
+        return MobilePageColor.fill(safeTop: view.safeAreaInsets.top, declared: statusBarFill,
+                                    shown: shownPage?[keyPath: shown],
+                                    over: readerView.flatMap { Palette.hex($0.backgroundColor, traits: traitCollection) })
     }
 
     /// The band a card picked in the tab row brings with it while it grows: the status band is
@@ -634,9 +652,12 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             statusBand.isHidden = !shown
             statusBandFill = fill
             setNeedsStatusBarAppearanceUpdate()
+        } else if MobilePageColor.readsShownColours(safeTop: view.safeAreaInsets.top) {
+            // With no band, the time's ink follows what the page shows under it, which scrolling changes.
+            setNeedsStatusBarAppearanceUpdate()
         }
         // The bar's white overlay follows the status bar's own text: dark ink means a light page.
-        bar.pageIsLight = MobileBottomBar.pageIsLight(statusBarFill: statusBarFill,
+        bar.pageIsLight = MobileBottomBar.pageIsLight(statusBarFill: shownFill(\.shownUnderBar),
                                                       darkMode: traitCollection.userInterfaceStyle == .dark)
         applyDrawerChrome()
     }
@@ -792,7 +813,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         sheet.sideInsets = sides
         let safeBottom = view.safeAreaInsets.bottom
         let safeTop = view.safeAreaInsets.top
-        let frames = MobileBottomBar.frames(in: bounds.size, safeBottom: safeBottom)
+        bar.sides = MobileBottomBar.sideInsets(size: bounds.size, safeLeft: view.safeAreaInsets.left,
+                                               safeRight: view.safeAreaInsets.right)
+        let frames = MobileBottomBar.frames(in: bounds.size, safeBottom: safeBottom, sides: bar.sides)
         // The drawer's progress from closed to fully open: the page is pushed back exactly that
         // far, so opening and closing follow the sheet's position. The last keyboard height lets
         // the first frame aim for where the drawer opens with the keyboard.
