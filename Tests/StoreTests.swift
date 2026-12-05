@@ -116,6 +116,7 @@ enum StoreTests {
         folderPeekAfterClosing()
         collapsedPinnedPeek()
         closeSuccessor()
+        closedFolderLoadedTabsOnClose()
         favoritesEmptyState()
         sharedFavorites()
         selectSharedFavoriteInSpace()
@@ -3934,6 +3935,61 @@ enum StoreTests {
         store.selectTab(before.id, window: main)
         store.selectTab(pl.id, window: main)
         expect(store.closeSuccessor(ofPinned: pl.id, window: main) == nil, "a pinned split hands over to nothing (Arc)")
+    }
+
+    /// Settings ▸ General ▸ "Show loaded tabs in closed folders" (Discussion #1031): ⌘W hands over among the rows in
+    /// sight, so a loaded tab a closed folder keeps in sight is the row above, and a tab that never loaded stays skipped
+    /// with the folder. Off, as in Arc, the closed folder hands over to nothing.
+    @MainActor
+    private static func closedFolderLoadedTabsOnClose() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        var loaded: Set<UUID> = []
+        store.hasPage = { loaded.contains($0) }
+        defer { store.settings.showLoadedTabsInClosedFolders = false }
+        // Earlier tests left tabs in the data folder.
+        for tab in store.tabs(under: store.focusedSpace.todayContainerID) { store.archiveTab(tab.id, reason: .manual) }
+        // Today: the closed Folder (x loaded, y never loaded), then f, the open tab, shown after a tab with no page.
+        let today = store.focusedSpace.todayContainerID
+        let folder = store.createFolder(named: "Folder", in: today, index: 0)
+        let x = store.createTab(url: "https://example.com/x", select: false, parent: folder.id)
+        let y = store.createTab(url: "https://example.com/y", select: false, parent: folder.id, index: 1)
+        let f = store.createTab(url: "https://example.com/f", select: false, index: 1)
+        let g = store.createTab(url: "https://example.com/g", select: false, index: 2)
+        store.setExpanded(folder.id, false)
+        loaded = [x.id, f.id]
+
+        store.settings.showLoadedTabsInClosedFolders = false
+        store.selectTab(g.id)
+        store.selectTab(f.id)
+        expect(store.shownTabs(under: today) == [f.id, g.id], "off: the closed folder shows none of its tabs")
+        store.settings.showLoadedTabsInClosedFolders = true
+        expect(store.shownTabs(under: today) == [x.id, f.id, g.id],
+               "on: its loaded tab is a row, as in the sidebar, and the one that never loaded is not")
+        // ⌘1…⌘9 and Next/Previous Tab walk the rows the window draws (#1209): on, the loaded tab in sight under the
+        // closed folder is one of them, and the one that never loaded is not; off, neither, as the sidebar hides both.
+        let keys: Set = [x.id, y.id, f.id, g.id]
+        expect(store.numberedTabs(in: store.focusedSpaceID).filter(keys.contains) == [x.id, f.id, g.id],
+               "on: ⌘1…⌘9 reach the loaded tab the closed folder keeps in sight, in its place")
+        expect(store.shortcutTabs(in: store.focusedSpaceID).filter(keys.contains) == [x.id, f.id, g.id],
+               "on: and so does Next/Previous Tab")
+        store.settings.showLoadedTabsInClosedFolders = false
+        expect(store.numberedTabs(in: store.focusedSpaceID).filter(keys.contains) == [f.id, g.id],
+               "off: ⌘1…⌘9 skip the closed folder's tabs, which the sidebar hides")
+        store.settings.showLoadedTabsInClosedFolders = true
+        store.archiveTab(f.id, reason: .manual)
+        expect(store.selectedTabID == x.id, "so ⌘W hands over to the loaded row above, not past it to the one below")
+        expect(store.peekedTabs(in: folder.id).map(\.id) == [x.id] && !store.isExpanded(folder.id),
+               "which stays in sight under the closed folder")
+        expect(store.item(y.id) != nil && !store.shownTabs(under: today).contains(y.id), "and the one that never loaded stays inside")
+
+        // ⇧-click ranges and picked tabs move in the listed order: on, the loaded tab in sight under the closed folder is in
+        // it, so a pick of it moves with the others; off, a closed folder adds none, as before.
+        let mine: Set = [x.id, y.id, g.id]
+        let listed = { store.listedTabIDs(in: store.focusedSpaceID).filter(mine.contains) }
+        expect(listed() == [x.id, g.id],
+               "on: the loaded tab under the closed folder is a listed row, so a pick of it moves with the others")
+        store.settings.showLoadedTabsInClosedFolders = false
+        expect(listed() == [g.id], "off: a closed folder adds none of its tabs")
     }
 
     /// Change Icon…'s search on a folder (PR #1185): any SF Symbol, saved beside Arc's glyph, one replacing the other.

@@ -193,6 +193,11 @@ group is one plain row: its glyph has no peek dots, and the pointer gives it a b
 it opens ⌘T's bar, and the address typed there opens at the group's end; a live folder's preview has none. Off, folders
 stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open, with no preview.
 
+Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
+and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab
+inside it whose page is loaded in sight as well, one level in and in sidebar order; a tab that never loaded, or was put
+to sleep, stays inside (`FolderPeek.shown`, scenario closed-folder-loaded-tabs). Off, Cra does what Arc does.
+
 Cra's own, not in Arc (Discussions #637, Victor 29 Nov 2026; sliders 30 Nov): Settings ▸ Tabs ▸ "Tab height", 28 to
 Arc's 40 pt in whole points, sets tab, folder and pinned rows on a 1 pt step with a corner a quarter of the row (Arc's
 40, 41 and 10; 0.1.60's Compact tabs switch loads as 32, 33 and 8) and favorite tiles on the line through Arc's 47 and

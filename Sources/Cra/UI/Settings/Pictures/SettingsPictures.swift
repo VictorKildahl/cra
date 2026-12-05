@@ -66,6 +66,22 @@ extension SettingsArt {
         }
     }
 
+    /// Discussion #1031: a closed folder, a plain row, keeps its loaded tabs in sight under it, the open tab among them
+    /// (FolderPeek.shown). They sit one level in, a favicon's width, as the sidebar indents by CraMetrics.indent.
+    static var loadedTabsInClosedFolders: some View {
+        let t = ArtTint.lavender
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(favicon: red, title: 0.55, height: 7)
+                ArtTabRow(title: 0.5, symbol: "folder", height: 7)
+                ArtTabRow(favicon: green, width: 41, title: 0.6, selected: true, height: 7).padding(.leading, 5)
+                ArtTabRow(favicon: yellow, width: 41, title: 0.45, height: 7).padding(.leading, 5)
+                ArtTabRow(favicon: blue, title: 0.65, height: 7)
+            }
+            .at(18, 3)
+        }
+    }
+
     /// The sidebar's rows drawn at the Tab height and Text size the sliders set (Discussions #637, TabSize): Arc's
     /// 40 pt row is 9 of the picture's points, its 14 pt title a 2.2 pt line, so lower rows fit more of them.
     static func tabSize(_ size: TabSize) -> some View {

@@ -1921,6 +1921,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let v = dict["instantLinksSetting"] { store.settings.instantLinks = v == "on"; return }
             // fadeUnloadedPinnedTabs=on|off: Settings ▸ General ▸ "Fade pinned tabs that aren’t loaded" switched.
             if let v = dict["fadeUnloadedPinnedTabs"] { store.settings.fadeUnloadedPinnedTabs = v == "on"; return }
+            // showLoadedTabsInClosedFolders=on|off: Settings ▸ General ▸ "Show loaded tabs in closed folders" switched (Discussion #1031).
+            if let v = dict["showLoadedTabsInClosedFolders"] { store.settings.showLoadedTabsInClosedFolders = v == "on"; return }
             // editAddressInPlace=on|off: Settings ▸ Tabs ▸ "Edit the address in place" switched (#344).
             if let v = dict["editAddressInPlace"] { store.settings.editAddressInPlace = v == "on"; return }
             // pageMarginSetting=<points>: Settings ▸ Pages ▸ Margin moved to that value, as the slider does (Ideas #366).
@@ -2021,6 +2023,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // Tidy Tabs header with " glyph=open|closed|none" (#1093).
             if let label = dict["groupRows"] {
                 CraLog.note("group rows \(label): \(SpaceListView.debugGroupRows(ui: main.sidebarUI) ?? "no list")")
+                return
+            }
+            // closedFolderTabs=<label>: "closed folder tabs <label>: <folder>: <tab> shown|hidden[ loaded], … | …", every tab
+            // inside each closed folder and group of the shown list, whether it has a row and whether its page is loaded (#1031).
+            if let label = dict["closedFolderTabs"] {
+                CraLog.note("closed folder tabs \(label): \(SpaceListView.debugClosedFolderTabs(ui: main.sidebarUI) ?? "no list")")
                 return
             }
             // todayClear=<label>: "today clear <label>: sidebar=shown|hidden|no line cards=<shown>/<lines>", whether the line

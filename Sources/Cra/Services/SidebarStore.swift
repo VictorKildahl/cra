@@ -594,13 +594,25 @@ final class SidebarStore {
     }
 
     /// Tab rows of a space's pinned and today lists in sidebar order, open
-    /// folders included (what a ⇧-click range spans).
+    /// folders included (what a ⇧-click range spans, and the order picked tabs move in).
+    /// With "Show loaded tabs in closed folders" on, the tabs a closed folder keeps in
+    /// sight are rows too, the same FolderPeek.shown as the sidebar (#1031); off, a closed
+    /// folder adds none, as before.
     func listedTabIDs(in spaceID: UUID) -> [UUID] {
         guard let space = spaces[spaceID] else { return [] }
         var out: [UUID] = []
+        let showsLoaded = settings.showLoadedTabsInClosedFolders
         func walk(_ id: UUID) {
             for c in children(of: id) {
-                if c.isTab { out.append(c.id) } else if c.isFolder, isExpanded(c.id) { walk(c.id) }
+                if c.isTab {
+                    out.append(c.id)
+                } else if c.isFolder, isExpanded(c.id) {
+                    walk(c.id)
+                } else if c.isFolder, showsLoaded {
+                    out += FolderPeek.shown(peeked: peekedTabs(in: c.id).map(\.id), showsLoaded: true, isLoaded: hasPage) {
+                        tabs(under: c.id).map(\.id)
+                    }
+                }
             }
         }
         walk(space.pinnedContainerID)
@@ -645,7 +657,12 @@ final class SidebarStore {
                     } else { walk(row.children) }
                 } else if row.isFolder {
                     if isExpanded(id) { walk(row.children) }
-                    else { walk(peekedTabs(in: id).map(\.id)) }
+                    // A closed folder's rows as the sidebar draws them: its peek, and with "Show loaded tabs in closed
+                    // folders" on its loaded tabs too (#1031), so ⌘1…⌘9 and Next Tab reach every row in sight.
+                    else {
+                        walk(FolderPeek.shown(peeked: peekedTabs(in: id).map(\.id), showsLoaded: settings.showLoadedTabsInClosedFolders,
+                                              isLoaded: hasPage) { self.tabs(under: id).map(\.id) })
+                    }
                 }
             }
         }
@@ -2190,13 +2207,17 @@ final class SidebarStore {
 
     /// The tabs a container shows as rows, top to bottom: an open folder's, a closed folder's
     /// peeked ones, one pane per split (its focused one). Arc hands a close over to the row
-    /// above or below among these, never to a tab hidden in a closed folder (#105).
+    /// above or below among these, never to a tab hidden in a closed folder (#105). With "Show
+    /// loaded tabs in closed folders" on, a closed folder's loaded tabs are rows too (#1031):
+    /// the same FolderPeek.shown as the sidebar, `hasPage` being its awake tabs.
     func shownTabs(under id: UUID) -> [UUID] {
         children(of: id).flatMap { c -> [UUID] in
             if c.isTab { return [c.id] }
             if c.isSplit { return [focusedPane(of: c)].compactMap { $0 } }
             guard c.isFolder else { return [] }
-            return isExpanded(c.id) ? shownTabs(under: c.id) : peekedTabs(in: c.id).map(\.id)
+            if isExpanded(c.id) { return shownTabs(under: c.id) }
+            return FolderPeek.shown(peeked: peekedTabs(in: c.id).map(\.id), showsLoaded: settings.showLoadedTabsInClosedFolders,
+                                    isLoaded: hasPage) { tabs(under: c.id).map(\.id) }
         }
     }
 
