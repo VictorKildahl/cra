@@ -360,6 +360,7 @@ enum ShortcutDescriptions {
         "renameTab": "Give the tab a name of your own.",
         "duplicateTab": "Open a copy of the tab.",
         "resetTab": "Return a pinned tab to its original URL.",
+        "unloadTab": "Close the open tab’s page to free memory. The tab stays, and loads again when you open it.",
         "muteTab": "Mute or unmute the tab.",
         "pauseAllMedia": "Pause the audio and video playing in every window, space and profile. Sleeping tabs stay asleep, and nothing starts playing again by itself.",
         "goBack": "Go back a page.",

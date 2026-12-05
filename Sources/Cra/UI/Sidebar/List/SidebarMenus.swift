@@ -125,6 +125,10 @@ enum SidebarMenus {
         moveToItems(menu, [id], list: list)
         moveToFolderItems(menu, id, list: list)
         menu.addItem(.separator())
+        // Not in Arc (Zen's Unload Tab; asked on X, Victor 5 Dec 2026): dimmed while the tab has no live page (TabUnload).
+        add(menu, action: "unloadTab", "Unload Tab", enabled: TabUnload.isEnabled(awake: ui.awakeTabIDs.contains(id))) {
+            actions.performAction("unloadTab:\(id.uuidString)")
+        }
         if m.pinned {
             // Arc's Remove Pin archives the tab (StorableArchiveItems, reason manual).
             add(menu, "Remove Pin") { store.archiveTab(id, reason: .manual) }

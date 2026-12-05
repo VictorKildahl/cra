@@ -1,0 +1,32 @@
+# Settings ▸ General ▸ "Reset pinned tabs when Cra opens" (Cra's own, not in Arc: Zen's, asked on X by @NandiyaLive,
+# Victor 5 Dec 2026). Off, as in Arc, a pinned tab browsed away from its pinned page opens there again after a relaunch.
+# On, it opens on its pinned page; Today's tabs stay where they were either way. The decision is PinnedLaunchReset
+# (CraCore, PinnedLaunchResetTests); this is the wiring: the setting read as the sidebar loads, before any page.
+budget rss=800 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=pin
+expect-log n=pin HTTP
+cra://action/pinTab
+wait 1
+cra://navigate?url=${PAGE}?n=moved
+expect-log n=moved HTTP
+cra://open?url=${PAGE}?n=today
+expect-log n=today HTTP
+cra://navigate?url=${PAGE}?n=later
+expect-log n=later HTTP
+wait 2
+
+# Off: both open where they were left.
+relaunch
+wait 2
+cra://debug?fadedRows=off
+expect-log faded rows off: \S+n=later 0 \| \S+n=moved 0$
+
+# On: the pinned tab is back on its pinned page; the Today tab isn't.
+cra://debug?resetPinnedTabsOnLaunch=on
+wait 1
+relaunch
+wait 2
+cra://debug?fadedRows=on
+expect-log faded rows on: \S+n=later 0 \| \S+n=pin 0$

@@ -201,7 +201,7 @@ final class CommandBarView: NSView {
         compact = c.compact && card == nil
         developer = card == nil && !compact ? c.developer : nil
         defer { syncShadow() }
-        text.setCompact(compact, developer: developer != nil)
+        text.setCompact(compact, barFont: developer?.font)
         // Arc's dark bar shows the page through it: 26 over black, ≈ 47 over white (CraCore CommandBarTones.panel, #502).
         material.material = dark ? .hudWindow : .popover
         let panel = CommandBarTones.panel(dark: dark)
@@ -354,7 +354,7 @@ final class CommandBarView: NSView {
         border.frame = b
         border.path = path
         // The magnifier and row favicons share a centre; input and result titles align.
-        let fh = developer != nil ? CGFloat(DeveloperBarPanel.inputHeight) : compact ? CGFloat(SidebarAddressPanel.inputHeight) : Self.fieldHeight
+        let fh = developer?.inputHeight ?? (compact ? CGFloat(SidebarAddressPanel.inputHeight) : Self.fieldHeight)
         // Arc's panel centres its glyph, address and ⓘ 24 pt down its 45 pt row (#663).
         let mid = compact ? 24 : fh / 2
         let icon = leadingIcon.frame.size
