@@ -148,6 +148,7 @@ enum StoreTests {
         aCommandClickGroupThatGetsAGroupStays()
         aGroupKeepsTheIconPicked()
         newGroupWithTabStaysWithOneTab()
+        moveToGroupGoesToTheEnd()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -4907,6 +4908,34 @@ enum StoreTests {
         store.rename(second.group, to: "Research")
         store.archiveTab(second.tab, reason: .manual)
         expect(store.item(second.group)?.children == [source.id], "renamed, it stays with one tab")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: Move to Group ▸ lists the space's groups, Pinned's then Today's, and moves the tab to the end
+    /// of the group picked. A closed group keeps the open tab it took in sight.
+    @MainActor
+    private static func moveToGroupGoesToTheEnd() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Move to group", emoji: "📦").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Move to group") }
+        let work = store.createFolder(named: "Work", in: space.pinnedContainerID)
+        let w = store.createTab(url: "https://w.example/move", in: sid, select: false, parent: work.id, index: 0)
+        let a = store.createTab(url: "https://a.example/move", in: sid, select: false)
+        let b = store.createTab(url: "https://b.example/move", in: sid, select: false)
+        guard let group = store.newGroup(with: a.id) else { return expect(false, "set up: a group in Today") }
+        expect(store.groupsToMoveTo(b.id) == [work.id, group], "Move to Group lists Pinned's groups, then Today's")
+        store.moveTabToGroup(b.id, group: group)
+        expect(store.item(group)?.children == [a.id, b.id], "the tab goes to the group's end")
+        store.moveTabToGroup(b.id, group: work.id)
+        expect(store.item(work.id)?.children == [w.id, b.id] && store.item(group)?.children == [a.id], "also into a pinned group")
+
+        let open = store.createTab(url: "https://open.example/move", in: sid, select: true)
+        store.setExpanded(group, false)
+        store.moveTabToGroup(open.id, group: group)
+        expect(store.item(group)?.children == [a.id, open.id] && !store.isExpanded(group), "into a closed group, which stays closed")
+        expect(store.peekedTabs(in: group).map(\.id) == [open.id], "and keeps the open tab it took in sight")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

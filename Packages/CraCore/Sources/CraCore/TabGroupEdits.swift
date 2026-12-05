@@ -60,6 +60,24 @@ public enum TabGroupEdits {
         return nil
     }
 
+    /// The groups Move to Group ▸ lists for a tab of the space whose sections are `sections` (its Pinned, then its Today):
+    /// every folder, in sidebar order with a nested one after the group around it, Tidy Tabs and ⌘-click groups too. A
+    /// live folder fills itself from its service, so it and what it holds are left out. The walk stops 64 levels down, as
+    /// each walk of the sidebar does.
+    public static func moveTargets(in sections: [UUID], item: (UUID) -> SidebarItem?) -> [UUID] {
+        var out: [UUID] = []
+        func walk(_ id: UUID, depth: Int) {
+            guard depth < 64, let it = item(id) else { return }
+            for c in it.children {
+                guard let child = item(c), child.isFolder, !child.isLiveFolder else { continue }
+                out.append(c)
+                walk(c, depth: depth + 1)
+            }
+        }
+        for s in sections { walk(s, depth: 0) }
+        return out
+    }
+
     /// The last row of a folder's menu, which archives its tabs and removes it: Arc's Delete Folder (archives tabs), and on
     /// cards Delete Group (archives tabs), as New Group and Share Group… in the same menu say Group (`containerName`).
     public static func removeRow(cards: Bool) -> String {

@@ -124,7 +124,9 @@ enum SidebarMenus {
         add(menu, action: "duplicateTab", "Duplicate") { store.duplicateTab(id, window: ui.windowID) }
         if store.settings.folderCards { groupItems(menu, id, list: list) }
         moveToItems(menu, [id], list: list)
-        moveToFolderItems(menu, id, list: list)
+        // On cards every folder is a group, and Move to Group ▸ lists each folder Move to Folder ▸ does, Today's groups
+        // too, so the menu has only Dia's Move to Group ▸.
+        if !store.settings.folderCards { moveToFolderItems(menu, id, list: list) }
         menu.addItem(.separator())
         // Not in Arc (Zen's Unload Tab; asked on X, Victor 5 Dec 2026): dimmed while the tab has no live page (TabUnload).
         add(menu, action: "unloadTab", "Unload Tab", enabled: TabUnload.isEnabled(awake: ui.awakeTabIDs.contains(id))) {
@@ -174,12 +176,25 @@ enum SidebarMenus {
     }
 
     /// On Open folders on cards, after Duplicate as in Dia's tab menu: New Group with Tab, a group in the tab's place
-    /// holding it, with its name ready to type (TabGroupEdits). It has no key unless a person gives it one in Settings ▸
-    /// Shortcuts.
+    /// holding it, with its name ready to type, and Move to Group ▸, the space's groups with ✓ on the tab's own
+    /// (TabGroupEdits). New Group with Tab has no key unless a person gives it one in Settings ▸ Shortcuts.
     private static func groupItems(_ menu: NSMenu, _ id: UUID, list: SpaceListView) {
         let store = list.store, ui = list.ui
         add(menu, action: "newGroupWithTab", "New Group with Tab", enabled: store.newGroupPlace(with: id) != nil) {
             if let group = store.newGroup(with: id) { ui.renamingID = group }
+        }
+        let groups = store.groupsToMoveTo(id)
+        let sub = submenu(menu, "Move to Group")
+        menu.items.last?.isEnabled = !groups.isEmpty
+        let own = store.item(id)?.parentID
+        for group in groups {
+            // A group with no name is named as the sidebar draws it (SpaceListView): Untitled for a Tidy Tabs group,
+            // Folder for a folder.
+            let title = store.item(group).map { $0.title ?? ($0.isTabGroup ? "Untitled" : "Folder") } ?? "Folder"
+            add(sub, title, on: group == own) {
+                guard group != own else { return }
+                store.moveTabToGroup(id, group: group)
+            }
         }
     }
 
@@ -200,8 +215,8 @@ enum SidebarMenus {
 
     /// Move to Folder ▸ on a tab (discussion #987, Victor's call, 1 Dec 2026; Arc's tab menu only had Move to for
     /// spaces, Zen's has this): the folders of the tab's space, each nested one indented under its parent
-    /// (FolderMoveTarget.menu), the one it's in ticked, then New Folder with the tab in it, named in place. On cards the
-    /// submenu is Move to Group ▸ and its last row New Group, with the same folders and actions (TabGroupEdits.moveToRow).
+    /// (FolderMoveTarget.menu), the one it's in ticked, then New Folder with the tab in it, named in place
+    /// (TabGroupEdits.moveToRow). On cards Move to Group ▸ (groupItems) takes its place.
     private static func moveToFolderItems(_ menu: NSMenu, _ id: UUID, list: SpaceListView) {
         let store = list.store, ui = list.ui, cards = store.settings.folderCards
         guard let space = store.spaceID(ofItem: id).flatMap(store.space) else { return }

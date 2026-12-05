@@ -101,6 +101,56 @@ struct TabGroupEditsTests {
         }
     }
 
+    /// Move to Group ▸: Pinned's groups, then Today's, each nested one after the group around it; Tidy Tabs and ⌘-click
+    /// groups too; a live folder and its tabs not.
+    @Test func moveToGroupListsTheSpacesGroups() {
+        var pinned = SidebarItem.container(.pinned(spaceID: space)), today = SidebarItem.container(.today(spaceID: space))
+        var work = SidebarItem.folder("Work", parent: pinned.id)
+        let design = SidebarItem.folder("Design", parent: work.id)
+        var live = SidebarItem.folder("Pull Requests", parent: pinned.id)
+        live.liveFolder = LiveFolderData()
+        let inLive = SidebarItem.folder("Hidden", parent: live.id)
+        let tidy = SidebarItem.tabGroup("Reading", parent: today.id)
+        var link = SidebarItem.folder("Group 1", parent: today.id)
+        link.linkGroup = true
+        let tab = SidebarItem.tab("https://t.example", parent: today.id)
+        work.children = [design.id]
+        live.children = [inLive.id]
+        pinned.children = [work.id, live.id]
+        today.children = [tab.id, tidy.id, link.id]
+        let all = lookup([pinned, today, work, design, live, inLive, tidy, link, tab])
+        #expect(TabGroupEdits.moveTargets(in: [pinned.id, today.id], item: all) == [work.id, design.id, tidy.id, link.id])
+        #expect(TabGroupEdits.moveTargets(in: [today.id], item: all) == [tidy.id, link.id])
+    }
+
+    /// On cards a tab's menu has Move to Group ▸ and no Move to Folder ▸ (discussion #987), as Dia's has. Move to Group ▸
+    /// lists every folder Move to Folder ▸ does, a nested one too, in the same order, so cards lose none.
+    @Test func moveToGroupListsEveryFolderMoveToFolderDoes() {
+        let favorites = SidebarItem.container(.favorites(spaceID: space))
+        var pinned = SidebarItem.container(.pinned(spaceID: space)), today = SidebarItem.container(.today(spaceID: space))
+        let home = Space(id: space, title: "Home", emoji: "", theme: SpaceTheme.presets[0], favoritesContainerID: favorites.id,
+                         pinnedContainerID: pinned.id, todayContainerID: today.id, createdAt: Date())
+        var blandet = SidebarItem.folder("Blandet", parent: pinned.id), release = SidebarItem.folder("Release", parent: blandet.id)
+        let deep = SidebarItem.folder("Deep", parent: release.id)
+        var live = SidebarItem.folder("Pull Requests", parent: pinned.id)
+        live.liveFolder = LiveFolderData()
+        let inLive = SidebarItem.folder("Hidden", parent: live.id)
+        var trip = SidebarItem.folder("Trip", parent: today.id)
+        let inner = SidebarItem.folder("Hotels", parent: trip.id), tidy = SidebarItem.tabGroup("Reading", parent: today.id)
+        release.children = [deep.id]
+        blandet.children = [release.id]
+        live.children = [inLive.id]
+        trip.children = [inner.id]
+        pinned.children = [blandet.id, live.id]
+        today.children = [trip.id, tidy.id]
+        let all = lookup([favorites, pinned, today, blandet, release, deep, live, inLive, trip, inner, tidy])
+        let folders = FolderMoveTarget.menu(in: home) { (all($0)?.children ?? []).compactMap(all) }.map(\.folderID)
+        #expect(folders == [blandet.id, release.id, deep.id])
+        let groups = TabGroupEdits.moveTargets(in: [pinned.id, today.id], item: all)
+        #expect(groups.filter(folders.contains) == folders)
+        #expect(groups == [blandet.id, release.id, deep.id, trip.id, inner.id, tidy.id])
+    }
+
     /// A folder's menu ends in Delete Group (archives tabs) on cards, as New Group and Share Group… in it say Group, and in
     /// Arc's Delete Folder (archives tabs) with cards off. The row does the same with either word.
     @Test func theDeleteRowSaysGroupOnCards() {

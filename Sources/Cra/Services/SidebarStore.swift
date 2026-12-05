@@ -2298,6 +2298,19 @@ final class SidebarStore {
         return group.id
     }
 
+    /// The groups Dia's Move to Group ▸ lists for `tab`: its space's, in sidebar order (TabGroupEdits.moveTargets).
+    func groupsToMoveTo(_ tab: UUID) -> [UUID] {
+        guard let space = spaceID(ofItem: tab).flatMap({ spaces[$0] }) else { return [] }
+        return TabGroupEdits.moveTargets(in: [space.pinnedContainerID, space.todayContainerID], item: { self.items[$0] })
+    }
+
+    /// Move to Group ▸: the tab goes to the group's end, and a closed group keeps it in sight while it is the open tab, as
+    /// a closed folder keeps an open tab dropped on it.
+    func moveTabToGroup(_ tab: UUID, group: UUID) {
+        moveItem(tab, to: group, index: nil)
+        peekOpenTabs(in: [tab])
+    }
+
     // Rows read their own expansion, collapse and selection through these. They depend on
     // the item's signal, not on `prefs`, which changes on every tab switch and window move;
     // `notifyItemReaders` signals the items whose state actually changed.
