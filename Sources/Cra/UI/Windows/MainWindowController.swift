@@ -38,6 +38,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Points travelled since the space swipe locked, and recent deltas for its release speed.
     private var swipeTravel: CGFloat = 0
     private var swipeSamples: [(time: TimeInterval, dx: CGFloat)] = []
+    private static let spaceSwipeTravelScale: CGFloat = 0.88
+    private static let minimumSpaceFlickProgress: CGFloat = 0.18
     /// The trackpad ticks of the swipe: Arc's page detent, and one on release (issue #260).
     private var swipeHaptics = PageDetentHaptics()
     /// Shift + wheel over the sidebar adding up toward a space change.
@@ -189,6 +191,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                                                 self.find(q, forward: fwd)
                                             },
                                             onClose: { [weak self] in self?.hideFindBar() }))
+        sidebarUI.observeSpaceSwipe { [weak self] in self?.updateSpaceSwipeBackdrop() }
         // ⇧ over a link says "in Peek" only where a Shift-click peeks (browserManagerOpensPeek, #689).
         statusBubble.peekOnShiftClick = { [weak self] in
             guard let self else { return false }
@@ -388,7 +391,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Only an embedded page is cut off by the window; one in its own window would show past it.
         shell.pageBesideLibrary = { [weak self] in
             guard let self, EmbeddedPages.isEnabled, sidebarUI.libraryPage != nil || sidebarUI.libraryReveal != nil else { return nil }
-            return .init(tabSidebar: sidebarUI.libraryOpenedFromHidden ? nil : CGFloat(store.prefs.sidebarWidth))
+            let width = CGFloat(store.prefs.sidebarWidth)
+            if let pin = libraryPinStart {
+                let progress = 1 - pin.remaining(at: sidebarUI.libraryReveal ?? pin.reveal)
+                let inset = shell.cardInset
+                return .init(tabSidebar: inset + (width - inset) * progress)
+            }
+            return .init(tabSidebar: sidebarUI.libraryOpenedFromHidden ? nil : width)
         }
         shell.onAnimatePaneFrames = { [weak self] frames, d, timing in self?.animatePageWindows(to: frames, duration: d, timing: timing) }
         // A Peek keeps to the page area while the sidebar slides in or out under it (#402).
@@ -764,11 +773,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             // Vibrant themes see through to the desktop like Arc; others are opaque.
             shell.vibrancy.isHidden = !palette.vibrant
             shell.vibrancyLift.isHidden = !palette.vibrant
-            shell.setTheme(vibrantDark: palette.isDark, vibrantLight: palette.vibrant && !palette.isDark, solid: palette.solid,
+            shell.setTheme(vibrantDark: palette.vibrant && palette.isDark, vibrantLight: palette.vibrant && !palette.isDark, solid: palette.solid,
                            lightMaterial: palette.lightMaterial, darkGradient: palette.darkGradient, glass: palette.glass,
                            oneColour: palette.oneColour, macOSDark: palette.macOSDark)
-            window?.isOpaque = !palette.vibrant
-            window?.backgroundColor = palette.vibrant ? .clear : NSColor(palette.gradientColors.first ?? .gray)
+            shell.setSpaceWindowBackground(palette.vibrant ? nil : NSColor(palette.gradientColors.first ?? .gray))
         }
 
         // Advanced ▸ Power saving mode: a see-through window without the system shadow, always or on battery (#1068).
@@ -3853,11 +3861,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if let page = sidebarUI.libraryPage {
             if sidebarUI.libraryOpenedFromHidden {
                 // Pinning the sidebar from the Library brings back the tab list in place.
+                let reveal = sidebarUI.libraryReveal ?? 1
+                let drawnWidth = shell.sidebarWidth
                 sidebarUI.libraryOpenedFromHidden = false
                 store.chooseSidebar(visible: true, window: windowID)
                 prepareLibraryReveal(page)
-                (window as? CraWindow)?.libraryLights = nil
-                slideLibrary(to: 0)
+                let base = sidebarUI.libraryRevealBase
+                let width = sidebarUI.libraryRevealWidth
+                libraryPinStart = .init(reveal: reveal, width: drawnWidth - LibrarySwipe.sidebarWidth(reveal: reveal, base: base, library: width))
+                stopLibrarySettle()
+                librarySwipeFrom = nil
+                swipeTracking = false
+                setLibraryReveal(reveal)
+                CraLog.note("library pin width: \(Int(drawnWidth.rounded())) to \(Int(shell.sidebarWidth.rounded()))")
+                settleLibrary(from: reveal, velocity: 0, to: 0)
                 return
             }
             closeLibrary()
@@ -4435,6 +4452,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     // MARK: Swiping into the Library (LibrarySwipe)
 
+    /// Rebase a closing Library on the docked width without moving its currently drawn edge.
+    private struct LibraryPinStart {
+        var reveal: CGFloat
+        var width: CGFloat
+
+        func remaining(at current: CGFloat) -> CGFloat {
+            if current > reveal {
+                return max(0, (1 - current) / max(0.001, 1 - reveal))
+            }
+            return min(1, max(0, current / max(0.001, reveal)))
+        }
+    }
+
+    private var libraryPinStart: LibraryPinStart?
+
     private func prepareLibraryReveal(_ page: LibraryPage) {
         let page = offeredLibraryPage(page)
         sidebarUI.libraryRevealPage = page
@@ -4571,7 +4603,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if sidebarUI.libraryReveal == nil, EmbeddedPages.isEnabled { shell.freezePages() }
         sidebarUI.libraryReveal = r
         let base = sidebarUI.libraryRevealBase, library = sidebarUI.libraryRevealWidth
-        shell.sidebarWidth = LibrarySwipe.sidebarWidth(reveal: r, base: base, library: library)
+        let correction = libraryPinStart.map { $0.width * $0.remaining(at: r) } ?? 0
+        shell.sidebarWidth = LibrarySwipe.sidebarWidth(reveal: r, base: base, library: library) + correction
         if base == 0 {
             let frame = NSRect(x: LibrarySwipe.libraryX(reveal: r, base: base, library: library), y: 0, width: library, height: 0)
             (window as? CraWindow)?.libraryLights = .init(offset: shell.sidebarSide.place(frame, in: shell.bounds).minX, opacity: 1)
@@ -4734,6 +4767,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
             width = CGFloat(store.prefs.sidebarWidth)
         }
+        libraryPinStart = nil
         sidebarUI.libraryReveal = nil
         shell.sidebarWidth = width
         if target < 1, sidebarUI.libraryOpenedFromHidden {
@@ -4853,11 +4887,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.008 * Double(steps + 1)) { [weak self] in
             self?.endSpaceSwipe()
+            if let settle = self?.shell.debugMaterialSettle { CraLog.note("space material settle: \(settle)") }
             if stall > 0 {
                 self?.shell.layoutSubtreeIfNeeded()
                 Thread.sleep(forTimeInterval: Double(min(stall, 2000)) / 1000)
             }
         }
+    }
+
+    private func updateSpaceSwipeBackdrop() {
+        let spaces = store.pagedSpaces(window: windowID)
+        guard let index = spaces.firstIndex(where: { $0.id == focusedSpaceID }) else { return }
+        let swipe = sidebarUI.spaceSwipe
+        let other = min(spaces.count - 1, max(0, index + (swipe < 0 ? -1 : 1)))
+        let progress = other == index ? 0 : min(1, abs(Double(swipe)))
+        let palette = spaces[index].theme.palette
+        shell.followSpaceBackdrop(from: palette, to: progress == 0 ? palette : spaces[other].theme.palette,
+                                  progress: progress, settling: swipe == 0 && !sidebarUI.spaceSwipeTracking,
+                                  velocity: sidebarUI.spaceSettleVelocity)
     }
 
     private func trackSpaceSwipe(by dx: CGFloat, at time: TimeInterval) {
@@ -4868,8 +4915,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if swipeSpent || trackLibrarySwipe() { return }
         let index = CGFloat(swipeSpaces.index)
         let first = -index, last = CGFloat(swipeSpaces.count - 1) - index
-        // Content follows the fingers (natural scrolling: fingers left = next space).
-        var pages = max(-1, min(1, -swipeTravel / width))
+        // Give each Space a little resistance under the fingers. The rubber band and
+        // New Space pull at the ends still use the full travel.
+        let travel = -swipeTravel / width
+        let hasNeighbour = travel < 0 ? first < 0 : last > 0
+        let position = hasNeighbour ? travel * Self.spaceSwipeTravelScale : travel
+        var pages = max(-1, min(1, position))
         // Rubber band past either end, with the resistance curve AppKit scroll views use.
         func band(_ x: CGFloat) -> CGFloat { 1 - 1 / (x * 0.55 + 1) }
         if pages < first { pages = first - band(first - pages) * 0.5 }
@@ -5139,12 +5190,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let velocity = span > 0.004 ? -moved / CGFloat(span) / width : 0
         let index = swipeSpaces.index
         var step = 0
-        if abs(velocity) > 0.8 { step = velocity > 0 ? 1 : -1 } else if abs(pages) > 0.5 { step = pages > 0 ? 1 : -1 }
+        let flick = abs(pages) >= Self.minimumSpaceFlickProgress && abs(velocity) > 0.8 && pages * velocity > 0
+        if flick || abs(pages) > 0.5 { step = pages > 0 ? 1 : -1 }
         if !(0..<swipeSpaces.count).contains(index + step) { step = 0 }
-        // A flick lands on a page it never dragged past half of: the tick comes now (#260).
+        // A deliberate flick can land before the halfway detent: the tick comes now (#260).
         if swipeHaptics.land(on: step) { performSwipeHaptic() }
         let remaining = CGFloat(step) - pages
-        sidebarUI.spaceSettleVelocity = abs(remaining) > 0.001 ? Double(max(-4, min(12, velocity / remaining))) : 0
+        let visualVelocity = step != 0 ? velocity * Self.spaceSwipeTravelScale : velocity
+        sidebarUI.spaceSettleVelocity = abs(remaining) > 0.001 ? Double(max(-4, min(12, visualVelocity / remaining))) : 0
         // The new space becomes the strip's page at once and the swipe returns to rest; the space
         // pager and the window tint spring from where they show to the page in Core Animation
         // (SpacePagerView, PagedGradientView), so a busy main thread doesn't stop the settle.
@@ -7625,6 +7678,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         case "minimise":
             window.miniaturize(nil)
+        case "perform-minimise":
+            window.performMiniaturize(nil)
+            CraLog.note("library native minimize: \(window.isMiniaturized ? "minimized" : "not minimized")")
         case "hide":
             CraLog.note("cover window: hiding Cra, \(NSApp.isActive ? "active" : "not active"), this window \(window.isKeyWindow ? "key" : "not key")")
             NSApp.hide(nil)
@@ -8090,7 +8146,11 @@ final class CraWindow: NSWindow {
             positionTrafficLights()
             if !trafficLightsParked, !styleMask.contains(.fullScreen) {
                 for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-                    standardWindowButton(type)?.alphaValue = libraryLights?.opacity ?? 1
+                    guard let button = standardWindowButton(type) else { continue }
+                    let opacity = libraryLights?.opacity ?? 1
+                    // AppKit still needs an opaque native minimize button when it is hidden.
+                    button.alphaValue = opacity > 0 ? opacity : 1
+                    button.isHidden = opacity == 0
                 }
             }
         }

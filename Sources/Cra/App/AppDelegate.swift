@@ -2663,6 +2663,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // spaceGradient=<label>: the window's space gradient axis and colour count (#669).
             if let label = dict["spaceGradient"] {
+                if let progress = dict["backdropProgress"].flatMap(Double.init) {
+                    let swipe = main.sidebarUI.spaceSwipe
+                    let wasTracking = main.sidebarUI.spaceSwipeTracking
+                    main.sidebarUI.spaceSwipeTracking = true
+                    main.sidebarUI.spaceSwipe = CGFloat(progress)
+                    if let backdrop = main.shell.drawnBackdrop {
+                        CraLog.note("space backdrop \(label): dim \(String(format: "%.3f", backdrop.dim))"
+                                    + " lift \(String(format: "%.3f", backdrop.liftTop))")
+                    }
+                    CraLog.note("space backdrop window \(label): material=\(main.shell.drawnBackdrop == nil ? 0 : 1)"
+                                + " opaque=\(main.window?.isOpaque == true ? 1 : 0)")
+                    main.sidebarUI.spaceSwipe = swipe
+                    main.sidebarUI.spaceSwipeTracking = wasTracking
+                    return
+                }
                 func find(_ v: NSView) -> PagedGradientView? {
                     if let g = v as? PagedGradientView { return g }
                     for c in v.subviews { if let g = find(c) { return g } }

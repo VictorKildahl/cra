@@ -487,10 +487,14 @@ final class PagedGradientView: NSView {
         let palettes = spaces.map(\.theme.palette)
         let swipe = ui.spaceSwipe
         let target = Self.colors(palettes, at: Double(index) + Double(swipe))
+        let releasedSwipe = placed.map { $0.swipe != 0 } ?? false
         let moved = placed.map { $0.index != index || $0.swipe != 0 } ?? false
         let sameSpaces = placed?.ids == ids
         placed = (index, ids, swipe)
-        if swipe == 0, !ui.spaceSwipeTracking, moved, sameSpaces, let from = gradient.presentation()?.colors ?? gradient.colors {
+        // A gesture writes its latest colours straight to the model. The presentation
+        // layer may still show an older frame when the same event releases the gesture.
+        let from = releasedSwipe ? gradient.colors : gradient.presentation()?.colors ?? gradient.colors
+        if swipe == 0, !ui.spaceSwipeTracking, moved, sameSpaces, let from {
             // The strip's spring, Arc's (LibrarySwipe.response, #613): on Dia's 0.4 s the tint trailed the sidebar.
             let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
             spring.keyPath = "colors"

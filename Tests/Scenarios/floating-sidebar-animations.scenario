@@ -9,7 +9,7 @@ wait 1
 # As Search and Filter slide over the tab column, the window buttons give way.
 cra://debug?libraryReveal=0.32
 cra://debug?windowState=covered-controls
-expect-log window state covered-controls: main0 .* lights=0\.0,0\.0,0\.0
+expect-log window state covered-controls: main0 .* lights=hidden,hidden,hidden
 cra://debug?libraryReveal=0.9
 cra://debug?windowState=incoming-controls
 expect-log window state incoming-controls: main0 .* lights=1\.0,1\.0,1\.0 .* lightsIn=-[1-9][0-9],
@@ -50,8 +50,18 @@ expect-log window state cancelled-right: main0 .* lightsHidden=1 lights=hidden,h
 cra://debug?sidebarSide=left
 cra://action/openLibrary
 wait 1
+cra://debug?libraryReveal=0.5
 cra://debug?toolbarSidebarToggle=1
 expect-log toolbar sidebar toggle: pressed$
+expect-log library pin width: 209 to 209$
 wait 1
 cra://debug?windowState=pinned
 expect-log window state pinned: main0 .* lightsHidden=0 .* sidebar=left edge=left w=328 lights=.* floating=none
+# AppKit can re-lay out the title bar on restore, so the minimize check runs last.
+cra://debug?libraryReveal=0.32
+cra://debug?windowState=before-minimize
+expect-log window state before-minimize: main0 .* lights=hidden,hidden,hidden
+cra://debug?coverWindow=perform-minimise
+expect-log library native minimize: minimized$
+cra://debug?coverWindow=restore
+cra://debug?libraryReveal=lift

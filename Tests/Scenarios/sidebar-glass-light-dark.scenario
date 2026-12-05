@@ -36,4 +36,32 @@ cra://debug?systemAppearance=light
 wait 1
 cra://debug?themeShown=auto-on-light-mac
 expect-log Cra theme shown auto-on-light-mac: space=Linen .* shell=light sidebar=light .*material=glass-light seeThrough=1
+# From Linen back to Pad, the glass darkens under the fingers and follows the swipe to its endpoint.
+cra://debug?spaceGradient=light&backdropProgress=0
+expect-log space backdrop light: dim 0\.040 lift 0\.600$
+cra://debug?spaceGradient=midway&backdropProgress=-0.5
+expect-log space backdrop midway: dim 0\.360 lift 0\.310$
+cra://debug?spaceGradient=cancelled&backdropProgress=0
+expect-log space backdrop cancelled: dim 0\.040 lift 0\.600$
+cra://debug?swipe=22,10
+wait 1
+cra://debug?themeShown=swipe-landed
+expect-log Cra theme shown swipe-landed: space=Pad .*material=glass-dark
+cra://debug?spaceGradient=dark&backdropProgress=0
+expect-log space backdrop dark: dim 0\.680 lift 0\.020$
+# With glass off, an opaque Space and one over a material still crossfade.
+cra://debug?translucentSidebar=off
+wait 1
+cra://debug?spaceGradient=from-material&backdropProgress=0.5
+expect-log space backdrop window from-material: material=1 opaque=0$
+cra://debug?swipe=-22,10
+wait 1
+cra://debug?currentSpace=opaque-landed
+expect-log current space opaque-landed: Linen profile=
+cra://debug?spaceGradient=opaque&backdropProgress=0
+expect-log space backdrop window opaque: material=0 opaque=1$
+cra://debug?spaceGradient=from-opaque&backdropProgress=-0.5
+expect-log space backdrop window from-opaque: material=1 opaque=0$
+cra://debug?spaceGradient=opaque-cancel&backdropProgress=0
+expect-log space backdrop window opaque-cancel: material=0 opaque=1$
 cra://debug?systemAppearance=system

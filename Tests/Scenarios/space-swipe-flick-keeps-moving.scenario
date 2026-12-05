@@ -10,6 +10,16 @@ cra://debug?windowSize=1280x800
 cra://open?url=${PAGE}?n=flick
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
+# A quick nudge with little travel snaps back to the current Space.
+cra://debug?swipe=-20,2
+wait 1
+cra://debug?currentSpace=after-nudge
+expect-log current space after-nudge: Home profile=
+# A slow release around half the sidebar's width also stays on Home.
+cra://debug?swipe=-170,1
+wait 1
+cra://debug?currentSpace=after-short-drag
+expect-log current space after-short-drag: Home profile=
 # A release that holds the main thread 80 ms.
 cra://debug?swipe=-30,6&releaseStall=80
 wait 1
