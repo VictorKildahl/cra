@@ -26,4 +26,18 @@ struct TabGroupEditsTests {
         #expect(TabGroupEdits.containerName(cards: true) == "Group")
         #expect(TabGroupEdits.containerName(cards: false) == "Folder")
     }
+
+    /// A folder's menu ends in Delete Group (archives tabs) on cards, as New Group and Share Group… in it say Group, and in
+    /// Arc's Delete Folder (archives tabs) with cards off. The row does the same with either word.
+    @Test func theDeleteRowSaysGroupOnCards() {
+        #expect(TabGroupEdits.removeRow(cards: true) == "Delete Group (archives tabs)")
+        #expect(TabGroupEdits.removeRow(cards: false) == "Delete Folder (archives tabs)")
+    }
+
+    /// The button on a Tidy Tabs group's header that makes a folder in Pinned from it says Create Group on cards, where
+    /// that folder is drawn as a group, and Arc's Create Folder with cards off.
+    @Test func theCreateFolderButtonSaysGroupOnCards() {
+        #expect(TabGroupEdits.createFolderHelp(cards: true) == "Create Group")
+        #expect(TabGroupEdits.createFolderHelp(cards: false) == "Create Folder")
+    }
 }

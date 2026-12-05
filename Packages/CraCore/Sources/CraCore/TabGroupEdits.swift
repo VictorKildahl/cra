@@ -20,4 +20,16 @@ public enum TabGroupEdits {
     public static func shareRow(cards: Bool) -> String {
         "Share \(containerName(cards: cards))…"
     }
+
+    /// The last row of a folder's menu, which archives its tabs and removes it: Arc's Delete Folder (archives tabs), and on
+    /// cards Delete Group (archives tabs), as New Group and Share Group… in the same menu say Group (`containerName`).
+    public static func removeRow(cards: Bool) -> String {
+        "Delete \(containerName(cards: cards)) (archives tabs)"
+    }
+
+    /// The tooltip of the button on a Tidy Tabs group's header that makes a folder in Pinned from the group: Arc's Create
+    /// Folder, and on cards Create Group, as cards draw that folder as a group (`containerName`).
+    public static func createFolderHelp(cards: Bool) -> String {
+        "Create \(containerName(cards: cards))"
+    }
 }
