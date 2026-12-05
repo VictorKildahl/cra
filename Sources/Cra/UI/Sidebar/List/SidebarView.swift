@@ -229,6 +229,7 @@ final class SidebarView: NSView {
     /// cra://debug?agentCards=<label>: the agent cards in the player's stack, front first (Discussion #1123).
     var debugAgentCards: [String] { player.debugAgentCards }
     func debugClickAgentCard() { player.debugClickAgentCard() }
+    func debugTakeOverAgentCard() { player.debugTakeOverAgentCard() }
     func debugSetPlayerOpen(_ open: Bool) { player.debugSetOpen(open) }
 
     required init?(coder: NSCoder) { fatalError() }

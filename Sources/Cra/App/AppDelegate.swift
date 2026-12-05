@@ -2420,8 +2420,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
-            // agentCardClick=1: a click on the front agent card (it opens its page).
+            // agentCardClick=1: a click on the front agent card (it opens its page; a windowless page's card logs its menu,
+            // "agent card menu: 'words' | Take Over", without opening it). agentCardTakeOver=1: that menu's Take Over.
             if dict["agentCardClick"] != nil { (main.shell.sidebarHost as? SidebarView)?.debugClickAgentCard(); return }
+            if dict["agentCardTakeOver"] != nil { (main.shell.sidebarHost as? SidebarView)?.debugTakeOverAgentCard(); return }
             // mcpPillPerPage=on|off, mcpAgentCard=on|off, mcpSidebarMark=none|ring|tint|spaceFace: Settings ▸ Agents' marks of
             // Discussion #1123 ("Show the pill only on pages the agent works in", "Agent card in the sidebar", "Mark in the
             // sidebar").
@@ -2442,8 +2444,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // mcpStep=<tool>&tab=<id, or text in its address>[&agent=<name>]: a step of a test agent in that tab, noted as
             // an MCP call is (the pill, the face on its row), with no agent connected; each agent name is its own session.
             // Without tab=, a step that names no tab (tab_open).
+            // With windowless=<url>: in the test agent's windowless page at that address, opened at its first step.
             if let tool = dict["mcpStep"] {
                 let agent = dict["agent"] ?? "Test agent"
+                if let url = dict["windowless"] { MCPServer.shared.debugWindowlessStep(tool: tool, url: url, agent: agent); return }
                 guard let v = dict["tab"] else { MCPServer.shared.debugStep(tool: tool, tab: nil, agent: agent); return }
                 guard let t = UUID(uuidString: v) ?? store.allTabs().first(where: { $0.tab?.url.contains(v) == true })?.id else {
                     CraLog.note("mcpStep: no tab \(v)"); return
