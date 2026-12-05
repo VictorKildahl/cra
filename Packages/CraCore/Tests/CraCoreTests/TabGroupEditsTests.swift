@@ -185,6 +185,87 @@ struct TabGroupEditsTests {
         #expect(TabGroupEdits.goneWithArchive([], today: today.id, item: all).isEmpty)
     }
 
+    /// ⌘W on a group's last tab takes the group, and the group around it that then holds nothing, inner one first; a
+    /// group with another tab stays, also one whose split keeps a pane. A ⌘-click group goes at one tab of its own, and a
+    /// live folder fills itself, so ⌘W takes neither; a loose tab takes nothing.
+    @Test func commandWTakesTheGroupsWhoseLastTabItIs() {
+        var today = SidebarItem.container(.today(spaceID: space))
+        var outer = SidebarItem.folder("Outer", parent: today.id), inner = SidebarItem.folder("Inner", parent: outer.id)
+        var kept = SidebarItem.folder("Kept", parent: today.id), split = SidebarItem.split(parent: kept.id)
+        var holder = SidebarItem.folder("Holder", parent: today.id)
+        let empty = SidebarItem.folder("Empty", parent: holder.id)
+        var links = SidebarItem.folder("Group 1", parent: today.id)
+        links.linkGroup = true
+        var live = SidebarItem.folder("Pull Requests", parent: today.id)
+        live.liveFolder = LiveFolderData()
+        let i0 = SidebarItem.tab("https://i0.example", parent: inner.id)
+        let p0 = SidebarItem.tab("https://p0.example", parent: split.id), p1 = SidebarItem.tab("https://p1.example", parent: split.id)
+        let h0 = SidebarItem.tab("https://h0.example", parent: holder.id), l0 = SidebarItem.tab("https://l0.example", parent: links.id)
+        let pr = SidebarItem.tab("https://github.com/a/b/pull/1", parent: live.id)
+        let loose = SidebarItem.tab("https://loose.example", parent: today.id)
+        inner.children = [i0.id]
+        outer.children = [inner.id]
+        split.children = [p0.id, p1.id]
+        kept.children = [split.id]
+        holder.children = [empty.id, h0.id]
+        links.children = [l0.id]
+        live.children = [pr.id]
+        today.children = [outer.id, kept.id, holder.id, links.id, live.id, loose.id]
+        var items = [today, outer, inner, kept, split, holder, empty, links, live, i0, p0, p1, h0, l0, pr, loose]
+        #expect(TabGroupEdits.goneWithCommandW(i0.id, item: lookup(items)) == [inner.id, outer.id])
+        #expect(TabGroupEdits.goneWithCommandW(p0.id, item: lookup(items)).isEmpty, "a pane left keeps Kept")
+        #expect(TabGroupEdits.goneWithCommandW(h0.id, item: lookup(items)).isEmpty, "Empty, beside the tab, keeps Holder")
+        #expect(TabGroupEdits.goneWithCommandW(l0.id, item: lookup(items)).isEmpty)
+        #expect(TabGroupEdits.goneWithCommandW(pr.id, item: lookup(items)).isEmpty)
+        #expect(TabGroupEdits.goneWithCommandW(loose.id, item: lookup(items)).isEmpty)
+        #expect(TabGroupEdits.goneWithCommandW(outer.id, item: lookup(items)).isEmpty, "a group is no tab")
+
+        let o0 = SidebarItem.tab("https://o0.example", parent: outer.id)
+        outer.children = [inner.id, o0.id]
+        items = items.filter { $0.id != outer.id } + [outer, o0]
+        #expect(TabGroupEdits.goneWithCommandW(i0.id, item: lookup(items)) == [inner.id], "Outer keeps its other tab")
+
+        let sibling = SidebarItem.folder("Sibling", parent: outer.id)
+        outer.children = [inner.id, sibling.id]
+        items = items.filter { $0.id != outer.id && $0.id != o0.id } + [outer, sibling]
+        #expect(TabGroupEdits.goneWithCommandW(i0.id, item: lookup(items)) == [inner.id], "an empty group beside Inner keeps Outer")
+    }
+
+    /// A live folder is content, empty too: ⌘W on the one tab of a group that also holds an empty live folder takes no
+    /// group, so the live folder keeps its source, filters and hidden items, which removing it would lose unarchived.
+    @Test func commandWLeavesAGroupThatHoldsALiveFolder() {
+        var today = SidebarItem.container(.today(spaceID: space))
+        var outer = SidebarItem.folder("Outer", parent: today.id), work = SidebarItem.folder("Work", parent: outer.id)
+        var live = SidebarItem.folder("Pull Requests", parent: work.id)
+        live.liveFolder = LiveFolderData()
+        let w0 = SidebarItem.tab("https://w0.example", parent: work.id)
+        work.children = [w0.id, live.id]
+        outer.children = [work.id]
+        today.children = [outer.id]
+        #expect(TabGroupEdits.goneWithCommandW(w0.id, item: lookup([today, outer, work, live, w0])).isEmpty)
+    }
+
+    /// ⌘W takes only Today's groups. A pinned tab that ⌘W archives, picked with a Today tab, leaves its pinned group, a
+    /// group inside one too, because a pinned group goes only by Delete; a folder in favorites stays as well.
+    @Test func commandWTakesNoPinnedGroup() {
+        var favorites = SidebarItem.container(.favorites(spaceID: space)), pinned = SidebarItem.container(.pinned(spaceID: space))
+        var project = SidebarItem.folder("Project", parent: pinned.id), inner = SidebarItem.folder("Group 1", parent: project.id)
+        var saved = SidebarItem.folder("Saved", parent: favorites.id)
+        let p0 = SidebarItem.tab("https://p0.example", parent: project.id), i0 = SidebarItem.tab("https://i0.example", parent: inner.id)
+        let f0 = SidebarItem.tab("https://f0.example", parent: saved.id)
+        inner.children = [i0.id]
+        saved.children = [f0.id]
+        favorites.children = [saved.id]
+        project.children = [p0.id]
+        pinned.children = [project.id]
+        var all = [favorites, pinned, project, inner, saved, p0, i0, f0]
+        #expect(TabGroupEdits.goneWithCommandW(p0.id, item: lookup(all)).isEmpty, "a pinned group goes only by Delete")
+        #expect(TabGroupEdits.goneWithCommandW(f0.id, item: lookup(all)).isEmpty, "a folder in favorites stays")
+        project.children = [inner.id]
+        all = all.filter { $0.id != project.id } + [project]
+        #expect(TabGroupEdits.goneWithCommandW(i0.id, item: lookup(all)).isEmpty, "and a group inside a pinned group")
+    }
+
     /// The button on a Tidy Tabs group's header that makes a folder in Pinned from it says Create Group on cards, where
     /// that folder is drawn as a group, and Arc's Create Folder with cards off.
     @Test func theCreateFolderButtonSaysGroupOnCards() {

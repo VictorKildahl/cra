@@ -454,6 +454,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if mode == .editURL, let peek = self?.sidebarPeek { peek.openCommandBar() } else { self?.openCommandBar(mode, fromSidebarAddress: true) }
         }
         sidebarActions.closeTab = { [weak self] id in self?.closeTab(id, asking: true) }
+        sidebarActions.closeTabAsCommandW = { [weak self] id in self?.closeTab(id, asking: true, commandW: true) }
         sidebarActions.closeTabFromItsMenu = { [weak self] id in self?.closeTab(id, fromItsMenu: true, asking: true) }
         sidebarActions.archiveTab = { [weak self] id in self?.archiveTabAsking(id) }
         sidebarActions.moveBlankWindow = { [weak self] space in
@@ -3382,7 +3383,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let open = selectedTabID
         for id in ids.filter({ $0 != open }) + ids.filter({ $0 == open }) {
             if action == .keep || !store.isPinned(id) {
-                closeTab(id, asking: true)
+                closeTab(id, asking: true, commandW: true)
             } else {
                 // A pinned split goes as one, as it closes as one.
                 for p in store.paneTabIDs(for: id) { store.archiveTab(p, reason: .manual) }
@@ -3564,10 +3565,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Cancel keeps it and shows it (#944). Its beforeunload, pagehide and unload run either way, so a site that
     /// writes its sign-in back as it goes stays signed in (#705). A page with nothing to ask closes at once.
     /// Archiving, auto-archive, a space or window closing, quitting, agents and AppleScript never ask.
-    func closeTab(_ id: UUID, fromItsMenu: Bool = false, asking: Bool = false) {
+    ///
+    /// `commandW` (the user's ⌘W, or on cards Archive Tab in a Today tab's menu, which shows ⌘W's key): on Open folders on
+    /// cards a Today tab takes the groups whose last tab it was, as in Dia (SidebarStore.archiveTabClosedWithCommandW).
+    func closeTab(_ id: UUID, fromItsMenu: Bool = false, asking: Bool = false, commandW: Bool = false) {
         guard let item = store.item(id), item.isTab else { return }
         if asking, askPagesBeforeClosing(pagesClosing(id, fromItsMenu: fromItsMenu), then: { [weak self] in
-            self?.closeTab(id, fromItsMenu: fromItsMenu)
+            self?.closeTab(id, fromItsMenu: fromItsMenu, commandW: commandW)
         }) { return }
         if store.isPinned(id) {
             let panes = store.paneTabIDs(for: id)
@@ -3602,6 +3606,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             // otherwise shows nothing (CloseSuccessor). The panes were just unloaded, so they
             // don't count.
             if wasSelected { store.selectTab(store.closeSuccessor(ofPinned: id, window: windowID), window: windowID) }
+        } else if commandW {
+            store.archiveTabClosedWithCommandW(id)
         } else {
             store.archiveTab(id, reason: .manual)
         }

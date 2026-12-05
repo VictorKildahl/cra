@@ -152,6 +152,7 @@ enum StoreTests {
         closeAndDeleteArchiveAGroupsTabs()
         todaysArchiveTakesTheGroupsItEmpties()
         clearAndArchiveTabsBelowOrAboveTakeTheGroupsTheyEmpty()
+        commandWOnAGroupsLastTabTakesTheGroup()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -5075,6 +5076,47 @@ enum StoreTests {
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
+
+    /// Open folders on cards: ⌘W on the last tab of a group in Today takes the group too, and the group around it that then
+    /// holds nothing, as in Dia. A group with another tab stays, a tab closed by its ✕ leaves its group, a pinned group
+    /// goes only by Delete, and with cards off ⌘W leaves the emptied group, as Cra does today.
+    @MainActor
+    private static func commandWOnAGroupsLastTabTakesTheGroup() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Command W groups", emoji: "⌘").id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Command W groups") }
+        let t0 = store.createTab(url: "https://t0.example/cmdw", in: sid, select: false)
+        let t1 = store.createTab(url: "https://t1.example/cmdw", in: sid, select: false)
+        guard let inner = store.newGroup(with: t0.id), let outer = store.newGroup(with: t1.id) else {
+            return expect(false, "set up: two groups in Today")
+        }
+        store.moveItem(inner, to: outer, index: 0)
+        expect(store.item(outer)?.children == [inner, t1.id], "set up: Inner inside Outer, beside a tab")
+        store.archiveTabClosedWithCommandW(t1.id)
+        expect(store.item(outer)?.children == [inner], "⌘W on a tab beside a group leaves the group around it")
+        store.archiveTabClosedWithCommandW(t0.id)
+        expect(store.item(inner) == nil && store.item(outer) == nil, "⌘W on the last tab takes its group and the one around it")
+        expect(store.archive.contains { $0.id == t0.id }, "and archives the tab")
+
+        let x0 = store.createTab(url: "https://x0.example/cmdw", in: sid, select: false)
+        guard let byX = store.newGroup(with: x0.id) else { return expect(false, "set up: a group for the ✕") }
+        store.archiveTab(x0.id, reason: .manual)
+        expect(store.item(byX)?.children == [], "a tab closed by its ✕ leaves its group")
+
+        let p0 = store.createTab(url: "https://p0.example/cmdw", in: sid, pinned: true, select: false)
+        guard let pinnedGroup = store.newGroup(with: p0.id) else { return expect(false, "set up: a pinned group") }
+        store.archiveTabClosedWithCommandW(p0.id)
+        expect(store.item(pinnedGroup)?.children == [], "a pinned group goes only by Delete")
+
+        let o0 = store.createTab(url: "https://o0.example/cmdw", in: sid, select: false)
+        guard let off = store.newGroup(with: o0.id) else { return expect(false, "set up: a group made on cards") }
+        store.settings.folderCards = false
+        store.archiveTabClosedWithCommandW(o0.id)
+        expect(store.item(off)?.parentID == today && store.item(off)?.children == [], "with cards off ⌘W leaves the emptied group")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
 
     /// Tidy Tab Titles hears of a tab pinned from elsewhere, once, and only while it has no name.
     @MainActor

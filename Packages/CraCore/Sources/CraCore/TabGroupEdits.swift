@@ -111,6 +111,38 @@ public enum TabGroupEdits {
         return out
     }
 
+    /// The groups that go when ⌘W archives `tab` on cards, inner ones first: the group whose only row it is, and each
+    /// group around that one that then holds nothing, removed as Close removes a group. In Dia ⌘W on a group's only tab
+    /// removes the group too. Any other row keeps a group, an empty group beside the tab or a live folder too: ⌘W takes no
+    /// group the person still has something in, and removing a live folder would lose its source, filters and hidden items
+    /// with no archive entry. A ⌘-click group goes at one tab of its own (`LinkGroupFolder.dissolves`), and a live folder
+    /// fills itself from its service, so neither is taken. Only Today's groups go: a pinned group goes only by Delete, and
+    /// a folder in favorites stays, so a pinned tab that ⌘W archives, picked with a Today tab, takes none. Archive Tab in a
+    /// tab's menu shows ⌘W's key and does what ⌘W does; a tab closed by its ✕ leaves its group. The walk up stops after 64
+    /// steps, as each walk of the sidebar does.
+    public static func goneWithCommandW(_ tab: UUID, item: (UUID) -> SidebarItem?) -> [UUID] {
+        guard item(tab)?.isTab == true else { return [] }
+        var out: [UUID] = [], from: UUID? = tab
+        var around = item(tab)?.parentID.flatMap(item)
+        // Up from the tab to its section. A level goes while it holds nothing but the level below, so a split's other
+        // pane keeps the group around it; a level that stays keeps every level around it.
+        for _ in 0..<64 {
+            guard let a = around else { return [] }
+            if let section = a.container {
+                if case .today = section { return out }
+                return []
+            }
+            if let f = from, a.isFolder || a.isSplit, !a.isLiveFolder, !a.isLinkGroup, a.children == [f] {
+                if a.isFolder { out.append(a.id) }
+                from = a.id
+            } else {
+                from = nil
+            }
+            around = a.parentID.flatMap(item)
+        }
+        return []
+    }
+
     /// The submenu of a tab's menu that lists the folders of its space (discussion #987; Arc's tab menu has none): Move to
     /// Folder, and on cards Move to Group, as cards draw each folder it lists as a group (`containerName`).
     public static func moveToRow(cards: Bool) -> String {

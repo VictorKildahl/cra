@@ -2727,6 +2727,15 @@ final class SidebarStore {
         if let going, archive.first?.id == id { closedGroups.keep(going) }
     }
 
+    /// ⌘W on a Today tab, or Archive Tab in its menu on cards, which shows ⌘W's key (MainWindowController.closeTab): the
+    /// tab goes as archiveTab sends it. On Open folders on cards the groups whose last tab it was go too, as Close removes
+    /// a group, as in Dia (TabGroupEdits.goneWithCommandW).
+    func archiveTabClosedWithCommandW(_ id: UUID) {
+        let emptied = settings.folderCards ? TabGroupEdits.goneWithCommandW(id, item: { self.items[$0] }) : []
+        archiveTab(id, reason: .manual)
+        for group in emptied where items[group] != nil { deleteFolder(group) }
+    }
+
     /// Archives `ids` in order, as archiveTab one by one would, with one save and one change for the
     /// lot. Clear Today, auto-archive, deleting a space and Archive Tabs Above/Below archive thousands
     /// at 5,000 tabs; a full touch() per tab (the document copied, empty groups pruned, a save) made

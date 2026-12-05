@@ -136,7 +136,9 @@ enum SidebarMenus {
             // Arc's Remove Pin archives the tab (StorableArchiveItems, reason manual).
             add(menu, "Remove Pin") { store.archiveTab(id, reason: .manual) }
         } else {
-            let archive = add(menu, action: "closeTab", "Archive Tab") { actions.closeTab(id) }
+            // On cards the row shows ⌘W's key and does what ⌘W does, so a group whose last tab it is goes too.
+            let cards = store.settings.folderCards
+            let archive = add(menu, action: "closeTab", "Archive Tab") { cards ? actions.closeTabAsCommandW(id) : actions.closeTab(id) }
             alternate(add(menu, "Archive Other Tabs", enabled: store.hasTodayTabs(above: id) || store.hasTodayTabs(below: id)) {
                 store.archiveOtherTabs(id)
             }, of: archive)
@@ -304,11 +306,19 @@ enum SidebarMenus {
                         }
                     }
                 case "archive":
-                    // Arc archives every pick, pinned ones too, without asking; a Today tab goes as ⌘W does.
+                    // Arc archives every pick, pinned ones too, without asking; a Today tab goes as ⌘W does, and on cards
+                    // takes a group whose last tab it is, as ⌘W over the picks does.
                     add(menu, title) {
                         let open = store.selectedTabID(window: ui.windowID)
+                        let cards = store.settings.folderCards
                         for id in ids.filter({ $0 != open }) + ids.filter({ $0 == open }) {
-                            if store.isPinned(id) { store.archiveTab(id, reason: .manual) } else { actions.closeTab(id) }
+                            if store.isPinned(id) {
+                                store.archiveTab(id, reason: .manual)
+                            } else if cards {
+                                actions.closeTabAsCommandW(id)
+                            } else {
+                                actions.closeTab(id)
+                            }
                         }
                         ui.clearPicks()
                     }
