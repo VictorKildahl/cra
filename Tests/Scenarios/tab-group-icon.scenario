@@ -7,7 +7,9 @@
 # picker, and its menu has no Icon Color ▸; an emoji or a symbol picked there replaces the logo and stays after a
 # relaunch, and none picked shows the logo again. Off again, Arc's glyphs and menus, and the picked icon kept for when
 # cards are back. The fixture's tabs never load, so Alpha, Search and Front page get an emoji each, as a tab's Change
-# Icon… gives one. The readout names the picture each row draws, and a group whose tab has no picture draws the globe.
+# Icon… gives one, from the tab's row and not selected: a selected tab opens its page, a page that fails gives the tab
+# the host as its name, and the three would read alike. The readout names the picture each row draws, and a group whose
+# tab has no picture draws the globe.
 budget rss=700 stalls50=15
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
 seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000003","F0000000-0000-0000-0000-000000000004","F0000000-0000-0000-0000-000000000005","F0000000-0000-0000-0000-000000000009"]}
@@ -20,15 +22,13 @@ wait 1
 cra://debug?groupIcons=off
 expect-log group icons off: Project=folder, Trip=folder, Design=folder, Archive=folder, Empty=folder, Group 1=folder, Group 2=folder$
 
-# Alpha, Search and Front page get an emoji each, so their rows draw a picture.
-cra://debug?selectTab=n=alpha
-cra://debug?tabIcon=emoji:%F0%9F%93%98
+# Alpha, Search and Front page get an emoji each, so their rows draw a picture. Each is picked from its row, so its page
+# does not open and it keeps its name.
+cra://debug?tabIcon=emoji:%F0%9F%93%98&tab=n=alpha
 expect-log tab icon emoji:📘: key=custom-emoji- dark=\S+ image=1$
-cra://debug?selectTab=n=source
-cra://debug?tabIcon=emoji:%F0%9F%94%8E
+cra://debug?tabIcon=emoji:%F0%9F%94%8E&tab=n=source
 expect-log tab icon emoji:🔎: key=custom-emoji- dark=\S+ image=1$
-cra://debug?selectTab=n=pinned
-cra://debug?tabIcon=emoji:%F0%9F%93%B0
+cra://debug?tabIcon=emoji:%F0%9F%93%B0&tab=n=pinned
 expect-log tab icon emoji:📰: key=custom-emoji- dark=\S+ image=1$
 cra://debug?selectTab=n=loose
 

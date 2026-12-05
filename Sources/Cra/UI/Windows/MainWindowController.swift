@@ -882,9 +882,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// `cra://debug?tabIcon=` (#640): "picker" opens Change Icon…'s picker over the selected tab's row, as the
     /// menu row does; "emoji:<e>", "symbol:<name>" or "none" picks that, as the picker does. Then logs the tab's
-    /// custom icon ("tab icon <step>: key=custom-emoji- dark=-" or "key=none").
-    func testTabIcon(_ step: String) {
-        guard let id = selectedTabID else { return CraLog.note("tab icon \(step): no tab") }
+    /// custom icon ("tab icon <step>: key=custom-emoji- dark=-" or "key=none"). `tab`, a tab's id or text in its
+    /// address, does it on that tab and leaves the selection, as that row's menu does, so its page is not opened.
+    func testTabIcon(_ step: String, tab: String? = nil) {
+        let named = tab.flatMap { v in
+            UUID(uuidString: v) ?? store.allTabs().first { $0.tab?.url.contains(v) == true }?.id
+        }
+        guard let id = tab == nil ? selectedTabID : named else { return CraLog.note("tab icon \(step): no tab") }
         if step == "picker" {
             func list(in v: NSView) -> SpaceListView? {
                 if let l = v as? SpaceListView, l.spaceID == focusedSpaceID { return l }
