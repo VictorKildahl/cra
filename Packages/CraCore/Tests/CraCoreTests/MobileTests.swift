@@ -106,6 +106,20 @@ struct MobileChromeTests {
         #expect(incognito >= MobileSearchSheet.incognitoTrailingInset + 28 + MobileSearchSheet.incognitoLabelGap + 52)
     }
 
+    /// While the field is empty its text area stops short of the mic, so a right-to-left keyboard's
+    /// "Search..." and caret, at the right end, sit left of the mic and the incognito mask rather
+    /// than on them. Once typed, the clear button's 49 pt again.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1243"))
+    func theEmptyFieldsTextStopsShortOfTheMic() {
+        let field = CGRect(x: 0, y: 0, width: 360, height: 48)
+        let mic = MobileSearchSheet.micFrame(field: field)
+        let reserve = MobileSearchSheet.textTrailingReserve(incognitoWordWidth: nil, maskWidth: 28, micShown: true)
+        let textEnd = field.maxX - reserve
+        #expect(textEnd <= mic.midX - MobileSearchSheet.micGlyphHalfWidth - MobileSearchSheet.micTextGap)
+        #expect(textEnd < MobileSearchSheet.incognitoToggleFrame(field: field).minX)
+        #expect(MobileSearchSheet.textTrailingReserve(incognitoWordWidth: nil, maskWidth: 28, micShown: false) == 49)
+    }
+
     /// A drawer pulled up and let go heads for its open place at once instead of waiting where the
     /// finger left it for the keyboard, which froze it for a moment after a flick.
     @Test func aDrawerLetGoHeadsForItsPlaceBeforeTheKeyboardComes() {

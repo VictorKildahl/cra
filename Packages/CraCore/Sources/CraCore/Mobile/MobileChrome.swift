@@ -168,10 +168,21 @@ public enum MobileSearchSheet {
     /// How much of the field's right end the typed text keeps clear of: the accessory's, or in
     /// incognito the "Incognito" word's too (`wordWidth` wide, left of the `maskWidth` mask), as
     /// the word stays beside the clear button while there is text.
-    public static func textTrailingReserve(incognitoWordWidth wordWidth: CGFloat?, maskWidth: CGFloat) -> CGFloat {
-        guard let wordWidth else { return 49 }
-        return max(49, incognitoTrailingInset + maskWidth + incognitoLabelGap + wordWidth + 6)
+    /// `micShown`: the empty field's microphone and incognito mask stand at its right end, and the
+    /// text area stops `micTextGap` short of the mic's glyph. Left to right, "Search..." and the
+    /// caret start at the left and never reached them, but a right-to-left keyboard (Arabic,
+    /// Hebrew, Persian) puts them at the right end, on the mic (#1243).
+    public static func textTrailingReserve(incognitoWordWidth wordWidth: CGFloat?, maskWidth: CGFloat,
+                                           micShown: Bool = false) -> CGFloat {
+        let base = wordWidth.map { max(49, incognitoTrailingInset + maskWidth + incognitoLabelGap + $0 + 6) } ?? 49
+        guard micShown else { return base }
+        return max(base, 26.5 + 40 + micGlyphHalfWidth + micTextGap)
     }
+
+    /// Half the mic glyph's width (14 pt symbol, about 16 pt wide), and the gap the empty field's
+    /// text keeps from it.
+    public static let micGlyphHalfWidth: CGFloat = 8
+    public static let micTextGap: CGFloat = 10
 
     /// The microphone, 40 pt left of the accessory: left of the incognito mask while the field is
     /// empty.
