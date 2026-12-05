@@ -60,6 +60,7 @@ expect-log group icons picked: Project=globe, Trip=picked:emoji, Design=globe, A
 
 # The command bar's Show in Sidebar rows show the icon each sidebar row shows: Empty's dashed square, Archive's star,
 # and the pinned Project's globe. Turned off with the bar open, cards give Archive Arc's folder again at the next letter typed.
+# A group's rows, Show in Sidebar and the pinned Project's Pin to, say Group on cards and Folder off (commandBarDetail).
 cra://commandbar?query=empty
 wait 1
 cra://debug?commandBarRows=empty&icons=1
@@ -72,12 +73,19 @@ cra://commandbar?query=projec
 wait 1
 cra://debug?commandBarRows=project&icons=1
 expect-log Cra command bar rows project: open=1 .*other:Project\{globe\}
+expect-log Cra command bar rows project: open=1 .*other:Pin to [^|]*Project\{folder\}
+cra://debug?commandBarDetail=project
+expect-log command bar detail project: .*other:Group \|.*other:Group( |$)
+reject-log command bar detail project: .*other:Folder
 cra://debug?folderCardsOn=0
 wait 1
 cra://commandbar?query=archive
 wait 1
 cra://debug?commandBarRows=archive-off&icons=1
 expect-log Cra command bar rows archive-off: open=1 .*other:Archive\{folder\}
+cra://debug?commandBarDetail=archive-off
+expect-log command bar detail archive-off: .*other:Folder( |$)
+reject-log command bar detail archive-off: .*other:Group
 cra://dismiss
 cra://debug?folderCardsOn=1
 wait 1

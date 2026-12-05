@@ -11,7 +11,8 @@ public enum TabGroupEdits {
     }
 
     /// What a menu row calls the container it makes or names: Arc's Folder, and on cards Group, as cards draw every folder
-    /// as Dia draws a group (New Group, Move to Group ▸, Export into Group, Share Group…).
+    /// as Dia draws a group (New Group, Move to Group ▸, Export into Group, Share Group…, and the command bar's Show in
+    /// Sidebar and Pin to rows of a group).
     public static func containerName(cards: Bool) -> String { cards ? "Group" : "Folder" }
 
     /// The Share row of a folder's menu, which copies its crabrowser.app link (FolderShareLink, #357): Arc's Share
