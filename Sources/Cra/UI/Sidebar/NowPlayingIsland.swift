@@ -35,7 +35,8 @@ enum NowPlayingIslandMetrics {
                                            gap: 6, peek: 6, peekInset: 5, inset: 8, ghostRow: false,
                                            openDuration: 0.2, openCurve: (0.15, 0.85, 0.3, 1), closeDuration: 0.2,
                                            closeCurve: (0.15, 0.85, 0.3, 1), hoverDelay: 0,
-                                           openHeight: { CGFloat(NowPlayingIsland.openLayout(width: Double($0)).height) })
+                                           openHeight: { CGFloat(NowPlayingIsland.openLayout(width: Double($0)).height) },
+                                           corner: { corner })
 }
 
 @MainActor

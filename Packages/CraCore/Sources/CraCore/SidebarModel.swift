@@ -691,6 +691,11 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's own, not in Arc (after Dia's "⌘-clicking links creates tab groups"), off by default: ⌘-clicking a link in a
     /// Today tab puts that tab and the link's in a folder that goes away when one tab is left (`LinkGroupFolder`).
     public var groupCommandClickedLinks: Bool = false
+    /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group", Cra's own, not in Arc (after Dia), off by default: a link
+    /// ⌥⇧-clicked in a tab of a group opens as a tab in that group, where new tabs go (its top or its end, as
+    /// `newTabsAtTop` says), behind the page, instead of a Peek
+    /// (`GroupLinkClick`). From a tab in no group the click stays a Shift-click.
+    public var optionShiftClickOpensTabInGroup: Bool = false
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
@@ -965,6 +970,10 @@ public struct AppSettings: Codable, Equatable {
     /// Arc Max's ChatGPT in the Command Bar (gptSiteSearchEnabled, #828): "ChatGPT" and Tab in ⌘T, or ⌥⌘G, asks
     /// ChatGPT on chatgpt.com, as in Arc. Off by default, like Arc Max.
     public var chatGPTInCommandBar: Bool = false
+    /// Max ▸ Notify Me (Cra's own, after Safari's): Cra checks a watched page on a schedule and asks the Mac's Apple
+    /// Intelligence model whether it changed the way the person described (PageWatch). Off by default, as Max's
+    /// other features are.
+    public var notifyMe: Bool = false
     /// Arc's per-profile Download location (#190), by DownloadLocation.key(profileID:). A profile
     /// that isn't here saves to the Downloads folder without asking.
     public var downloadLocations: [String: DownloadLocation] = [:]
@@ -1255,6 +1264,7 @@ extension AppSettings {
         splitGrid = try c.decodeIfPresent(Bool.self, forKey: .splitGrid) ?? false
         splitMiddleClickAddsPane = try c.decodeIfPresent(Bool.self, forKey: .splitMiddleClickAddsPane) ?? false
         groupCommandClickedLinks = try c.decodeIfPresent(Bool.self, forKey: .groupCommandClickedLinks) ?? false
+        optionShiftClickOpensTabInGroup = try c.decodeIfPresent(Bool.self, forKey: .optionShiftClickOpensTabInGroup) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
         // A color this Cra can't read, such as one a newer Cra adds, is left out, not a settings.json that can't be read.
         recentGroupColors = (try? c.decodeIfPresent([String].self, forKey: .recentGroupColors))?
@@ -1339,6 +1349,7 @@ extension AppSettings {
         askOnPage = try c.decodeIfPresent(Bool.self, forKey: .askOnPage) ?? false
         instantLinks = try c.decodeIfPresent(Bool.self, forKey: .instantLinks) ?? false
         chatGPTInCommandBar = try c.decodeIfPresent(Bool.self, forKey: .chatGPTInCommandBar) ?? false
+        notifyMe = try c.decodeIfPresent(Bool.self, forKey: .notifyMe) ?? false
         downloadLocations = (try? c.decodeIfPresent([String: DownloadLocation].self, forKey: .downloadLocations)) ?? [:]
         newDocumentApps = NewDocumentApp.decodeMap(try? c.decodeIfPresent([String: String].self, forKey: .newDocumentApps))
         profileAutoArchive = (try? c.decodeIfPresent([String: String].self, forKey: .profileAutoArchive)) ?? [:]

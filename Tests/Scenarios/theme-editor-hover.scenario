@@ -1,0 +1,26 @@
+# promise: #1220
+# Arc's theme editor under the pointer: on any colour dot of the pad every dot grows a tenth, and the sun or moon
+# gets the chosen one's tile and a slightly larger glyph. Cra grew only the dot under the pointer and brightened the
+# sun or moon. The hooks put the pointer on a knob or a toggle as SwiftUI's hover does, and log what is drawn.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x900
+wait 1
+cra://debug?themeEditor=1
+wait 1
+cra://debug?themeEditor=appearance:light
+wait 0.5
+cra://debug?themeEditor=swatch:0
+wait 0.5
+cra://debug?themeEditor=add:1
+wait 0.5
+cra://debug?themeEditor=hoverKnob:1
+expect-log theme editor hover knob 1: scales=1\.10,1\.10
+cra://debug?themeEditor=hoverKnob:-1
+expect-log theme editor hover knob none: scales=1\.00,1\.00
+cra://debug?themeEditor=hoverToggle:dark
+expect-log theme editor hover dark: auto=-/1\.00 light=tile/1\.00 dark=tile/1\.06
+cra://debug?themeEditor=hoverToggle:light
+expect-log theme editor hover light: auto=-/1\.00 light=tile/1\.00 dark=-/1\.00
+cra://debug?themeEditor=hoverToggle:none
+expect-log theme editor hover none: auto=-/1\.00 light=tile/1\.00 dark=-/1\.00
+cra://dismiss

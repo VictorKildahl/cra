@@ -158,6 +158,10 @@ jobs:
     name: Publish
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # Dispatches discord-release.yml, the one event a GITHUB_TOKEN release can still start.
+      actions: write
     env:
       CRA_VERSION: ${{ github.event.inputs.version || github.ref_name }}
     steps:
@@ -207,3 +211,16 @@ jobs:
           fi
           gh release create "${{ github.ref_name }}" dist/* \
             --title "Cra ${CRA_VERSION}" --notes-file "$NOTES" --verify-tag
+
+      # The Cra bot announces it in Discord's #announcements once the release notes page is up.
+      - name: Announce on Discord
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_DISCORD: ${{ secrets.DISCORD_BOT_TOKEN != '' }}
+        run: |
+          if [ "$HAS_DISCORD" != "true" ]; then
+            echo "::notice::DISCORD_BOT_TOKEN isn't set, so ${CRA_VERSION} isn't announced on Discord"
+            exit 0
+          fi
+          gh workflow run discord-release.yml --ref main -f version="${CRA_VERSION}"

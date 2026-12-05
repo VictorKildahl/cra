@@ -111,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             TidyTitlesService.shared.cancelAll()
             TidyGroupNamesService.shared.cancelAll()
         }
+        TidyTabsService.shared.notifyMeUnavailable = { PageWatchService.shared.cancelAll() }
         // Max ▸ Tidy Group Names: a ⌘-click link group named from its tabs (LinkGroupNames).
         store.linkGroupChanged = { [unowned self] in TidyGroupNamesService.shared.groupChanged($0, store: self.store) }
         store.tidyGroupNamesChanged = { enabled in if !enabled { TidyGroupNamesService.shared.cancelAll() } }
@@ -200,6 +201,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         observeSystemWake()
         logSidebarProblems()
         LiveFolderManager.shared.start(store: store)
+        // Max ▸ Notify Me: watched pages checked in the background, whether or not Cra is in front.
+        startNotifyMe()
         store.attributeHistoryProfiles()
         // A restart into an update while the user was away leaves the front app alone.
         if HitchMonitor.background {
@@ -757,6 +760,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         for w in littleWindows { w.archivePage() }
         for w in mainWindows { w.saveFrameNow() }
         store.saveAll()
+        PageWatchService.shared.flush()
         // Each page's back and forward list, scroll positions included, as it is now (PageHistory,
         // #273). A page that doesn't answer in time keeps what was saved after its last load.
         let group = DispatchGroup()
@@ -787,13 +791,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                       warnBeforeQuitting: store.settings.warnBeforeQuitting)
     }
 
-    func applicationWillShutdown() { MCPServer.shared.stop(); MCPServer.shared.flushSaves(); store.saveAll() }
+    func applicationWillShutdown() { MCPServer.shared.stop(); MCPServer.shared.flushSaves(); store.saveAll(); PageWatchService.shared.flush() }
 
     /// Sparkle quits Cra to install an update and starts it again: no quit confirmation.
     func prepareForUpdateRelaunch() {
         isRelaunching = true
         for w in mainWindows { w.saveFrameNow() }
         store.saveAll()
+        PageWatchService.shared.flush()
     }
 
     /// Why an automatic update restart should wait (Arc: downloads in progress,
@@ -2015,6 +2020,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // folderCardsOn=1|0: Settings ▸ Tabs ▸ "Open folders on cards" switched (#971). folderCards=<label>: "folder
             // cards <label>: <folder> L<level> x,y wxh | … rows: <row>+<inset>, …", the cards as drawn in the shown list.
             if let v = dict["folderCardsOn"] { store.settings.folderCards = v == "1"; return }
+            // optionShiftClickInGroupOn=1|0: Settings ▸ Links ▸ "⌥⇧-click opens tab in group" switched.
+            if let v = dict["optionShiftClickInGroupOn"] { store.settings.optionShiftClickOpensTabInGroup = v == "1"; return }
+            // newTabsAtTopOn=1|0: Settings ▸ Tabs ▸ "New tabs at the top" switched.
+            if let v = dict["newTabsAtTopOn"] { store.settings.newTabsAtTop = v == "1"; return }
             if let label = dict["folderCards"] {
                 CraLog.note("folder cards \(label): \(SpaceListView.debugFolderCards(ui: main.sidebarUI) ?? "no list")")
                 return
@@ -2420,8 +2429,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
-            // agentCardClick=1: a click on the front agent card (it opens its page).
+            // agentCardClick=1: a click on the front agent card (it opens its page; a windowless page's card logs its menu,
+            // "agent card menu: 'words' | Take Over", without opening it). agentCardTakeOver=1: that menu's Take Over.
             if dict["agentCardClick"] != nil { (main.shell.sidebarHost as? SidebarView)?.debugClickAgentCard(); return }
+            if dict["agentCardTakeOver"] != nil { (main.shell.sidebarHost as? SidebarView)?.debugTakeOverAgentCard(); return }
+            // agentCardHits=<label>: what a click on the front agent card's face, words, ring and middle lands on, "agent card
+            // hits <label>: face=card words=card ring=card mid=card moves=0" when the card takes every click itself.
+            if let label = dict["agentCardHits"] {
+                CraLog.note("agent card hits \(label): \((main.shell.sidebarHost as? SidebarView)?.debugAgentCardHits ?? "none")")
+                return
+            }
             // mcpPillPerPage=on|off, mcpAgentCard=on|off, mcpSidebarMark=none|ring|tint|spaceFace: Settings ▸ Agents' marks of
             // Discussion #1123 ("Show the pill only on pages the agent works in", "Agent card in the sidebar", "Mark in the
             // sidebar").
@@ -2442,8 +2459,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // mcpStep=<tool>&tab=<id, or text in its address>[&agent=<name>]: a step of a test agent in that tab, noted as
             // an MCP call is (the pill, the face on its row), with no agent connected; each agent name is its own session.
             // Without tab=, a step that names no tab (tab_open).
+            // With windowless=<url>: in the test agent's windowless page at that address, opened at its first step.
             if let tool = dict["mcpStep"] {
                 let agent = dict["agent"] ?? "Test agent"
+                if let url = dict["windowless"] { MCPServer.shared.debugWindowlessStep(tool: tool, url: url, agent: agent); return }
                 guard let v = dict["tab"] else { MCPServer.shared.debugStep(tool: tool, tab: nil, agent: agent); return }
                 guard let t = UUID(uuidString: v) ?? store.allTabs().first(where: { $0.tab?.url.contains(v) == true })?.id else {
                     CraLog.note("mcpStep: no tab \(v)"); return
@@ -4508,6 +4527,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["appearance": parts[1]])
                     return
                 }
+                // themeEditor=hoverToggle:light|dark|auto|none: the pointer on the sun, the moon or Auto, or off them (#1220).
+                if parts.count == 2, parts[0] == "hoverToggle" {
+                    NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["hoverToggle": parts[1]])
+                    return
+                }
+                // themeEditor=hoverKnob:<n>: the pointer on the pad's nth knob, -1 off them (#1220).
+                if parts.count == 2, parts[0] == "hoverKnob", let n = Double(parts[1]) {
+                    NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["hoverKnob": n])
+                    return
+                }
                 guard parts.count == 2, let v = Double(parts[1]) else { main.showSpaceStyleEditor(space: store.focusedSpace, click: nil); return }
                 let before = SpaceStyleTick.count
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: [parts[0]: v])
@@ -4737,6 +4766,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // Arc's translate UI (#310): what shows, and a press on its parts.
             if let step = dict["translate"] { main.debugTranslate(step); return }
+            // Notify Me's popover, checks and what they found (Tests/Scenarios/page-watch.scenario; NotifyMeDebug.swift).
+            if let step = dict["pageWatch"] { main.debugPageWatch(step, label: dict["label"] ?? "now"); return }
             // The n-th space icon's tip, without a pointer.
             if let n = dict["spaceTip"].flatMap({ Int($0) }), let content = main.window?.contentView {
                 ArcTooltipController.shared.debugShowSpaceTip(n, in: content)
@@ -6212,6 +6243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             pasteAndGo(clipboard: Self.pasteboard.string(forType: .string), in: main)
         case "savePageAs": main.savePageAs()
         case "installApp": main.installPageAsApp()
+        case PageWatchCommand.id: main.showNotifyMe()
         case "captureFullPage": main.captureFullPage()
         case "capturePortrait": main.capturePortrait()
         case "collapsePinned": if !main.isStandalone { store.togglePinnedCollapsed(main.focusedSpaceID) }
@@ -6663,14 +6695,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         help.addItem(withTitle: EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion(), cef: CraCEFRuntime.cefVersion()), action: nil, keyEquivalent: "")
         help.addItem(.separator())
         help.addItem(item("essentialShortcuts"))
-        for (title, url) in [("Cra Help", "https://crabrowser.app/help"), ("Release Notes", nil),
-                             ("Report an Issue…", "https://github.com/VictorKildahl/cra/issues"),
-                             ("Star Cra on GitHub", UpdatedCardRow.starLink), ("Support Cra…", "https://crabrowser.app/support")] {
+        for entry in HelpMenuLinks.all {
             // Release Notes is a command, so the ⌘T bar finds it too (#1025).
-            guard let url else { help.addItem(item("releaseNotes")); continue }
-            let link = NSMenuItem(title: title, action: #selector(openHelpLink(_:)), keyEquivalent: "")
+            guard let url = entry.url else { help.addItem(item("releaseNotes")); continue }
+            let link = NSMenuItem(title: entry.title, action: #selector(openHelpLink(_:)), keyEquivalent: "")
             link.target = self
-            link.representedObject = SiteLinks.tagged(url, from: .helpMenu)
+            link.representedObject = url
             help.addItem(link)
         }
         help.addItem(.separator())

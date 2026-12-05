@@ -26,6 +26,37 @@ struct AgentMarksTests {
         #expect(MCPAgentPresence.cardStack(media: [song], agents: cards, onScreen: [], enabled: false) == [.media(song)])
     }
 
+    /// An agent working only in a windowless page (tab_open windowless=true, e.g. a download) showed nothing with "Show
+    /// the pill only on pages the agent works in" on: its card was kept only in a window holding the tab, and a windowless
+    /// page is in none (Toni, Discussion #1123). Its card goes to every normal window; a tab's card stays with the windows
+    /// that have the tab, and a private window gets no windowless card.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1123"))
+    func aWindowlessPagesCardShowsInEveryNormalWindow() {
+        let pulls = UUID(), download = UUID()
+        let cards = [MCPAgentPresence.AgentCard(tab: download, agent: "Claude Code", text: "Claude Code is downloading", at: t0.addingTimeInterval(20)),
+                     MCPAgentPresence.AgentCard(tab: pulls, agent: "Claude Code", text: "Claude Code is clicking", at: t0.addingTimeInterval(10))]
+        // A window with the pull request: both cards, oldest first.
+        #expect(MCPAgentPresence.windowCards(cards, windowHas: { $0 == pulls }, windowless: [download], privateWindow: false).map { $0.tab }
+            == [pulls, download])
+        // A window without it: the windowless page's card all the same.
+        #expect(MCPAgentPresence.windowCards(cards, windowHas: { _ in false }, windowless: [download], privateWindow: false).map { $0.tab }
+            == [download])
+        // A private window: only what it holds.
+        #expect(MCPAgentPresence.windowCards(cards, windowHas: { _ in false }, windowless: [download], privateWindow: true).isEmpty)
+        // Before: a card for a tab no window holds went nowhere.
+        #expect(MCPAgentPresence.windowCards(cards, windowHas: { _ in false }, windowless: [], privateWindow: false).isEmpty)
+    }
+
+    /// A windowless page has no row in the sidebar for the face, and nothing to open: a click on its card offers Take Over
+    /// instead of opening its page.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1123"))
+    func aWindowlessPagesCardOffersTakeOver() {
+        let pulls = UUID(), download = UUID()
+        #expect(MCPAgentPresence.cardClick(windowless: true) == .offerTakeOver)
+        #expect(MCPAgentPresence.cardClick(windowless: false) == .openPage)
+        #expect(MCPAgentPresence.faceTabs(working: [pulls, download], windowless: [download]) == [pulls])
+    }
+
     /// An agent card is as tall as its words, not the player's open card: at rest and in the open stack one line fills
     /// the rest height (33 pt in Arc's player), with the words centred; open, words that wrap take a second line and the
     /// card grows by one line only. Victor, 4 Dec: the open cards were 65.5 pt with one line at the top.
