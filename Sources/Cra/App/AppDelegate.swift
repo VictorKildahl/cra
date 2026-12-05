@@ -6564,6 +6564,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "renameTab": main.sidebarUI.renamingID = current.map { store.splitContaining($0)?.id ?? $0 }
         // Arc's Duplicate Current Tab (command bar) leaves the copy in the background too (#600).
         case "duplicateTab": if let c = current { store.duplicateTab(c, window: main.windowID) }
+        // Dia's New Group with Tab on the open tab, with its name ready to type, as the tab's menu does (Open folders on cards).
+        case "newGroupWithTab":
+            if let group = current.flatMap({ store.newGroup(with: $0) }) { main.sidebarUI.renamingID = group } else { NSSound.beep() }
         case "resetTab": if let c = current { main.resetPinnedTab(c) }
         case "unloadTab": if let c = current { main.unloadTab(c) }
         case "muteTab":

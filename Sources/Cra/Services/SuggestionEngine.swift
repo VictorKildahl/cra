@@ -618,8 +618,10 @@ final class SuggestionEngine {
             if n.contains(q) { return 50 }
             return 0
         }
+        // The commands of cards only while Open folders on cards is on (TabGroupEdits.offers).
+        let cards = store.settings.folderCards
         let pageURL = currentTabID.flatMap { store.item($0)?.tab?.url }
-        for a in bindings.actions where a.inCommandBar {
+        for a in bindings.actions where a.inCommandBar && TabGroupEdits.offers(action: a.id, cards: cards) {
             if a.id == PageWatchCommand.id, !PageWatchCommand.offered(url: pageURL, incognito: incognito) { continue }
             let s = nameScore(a.name, triggers: a.triggers)
             guard s > 0 else { continue }

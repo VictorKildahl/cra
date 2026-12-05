@@ -2,8 +2,15 @@ import CraCore
 import Foundation
 import Testing
 
-/// Open folders on cards: what a move does to a group.
+/// Open folders on cards: what a move does to a group, and the groups a person makes from a tab's menu.
 struct TabGroupEditsTests {
+    let space = UUID()
+
+    func lookup(_ all: [SidebarItem]) -> (UUID) -> SidebarItem? {
+        let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        return { byID[$0] }
+    }
+
     /// Arc unpacks a folder moved into Today, but not a Tidy Tabs group or a ⌘-click group; on cards none unpacks, as
     /// Dia's groups live in Today. A tab is no folder, so it never unpacks.
     @Test func aGroupInTodayStaysOnCards() {
@@ -25,6 +32,73 @@ struct TabGroupEditsTests {
         #expect(TabGroupEdits.shareRow(cards: false) == "Share Folder…")
         #expect(TabGroupEdits.containerName(cards: true) == "Group")
         #expect(TabGroupEdits.containerName(cards: false) == "Folder")
+    }
+
+    /// New Group with Tab: on cards Settings ▸ Shortcuts and the command bar list it, and its key runs it; with cards off
+    /// neither lists it. Every other command is offered either way.
+    @Test func newGroupWithTabIsOfferedOnlyOnCards() {
+        #expect(TabGroupEdits.offers(action: "newGroupWithTab", cards: true))
+        #expect(!TabGroupEdits.offers(action: "newGroupWithTab", cards: false))
+        for id in ["newBlankWindow", "newFolder", "renameTab", "newTab"] {
+            #expect(TabGroupEdits.offers(action: id, cards: false) && TabGroupEdits.offers(action: id, cards: true), "\(id)")
+        }
+    }
+
+    /// A loose Today tab or a pinned one: a group in its place, named the lowest free "Group N".
+    @Test func aNewGroupTakesTheTabsPlace() {
+        var today = SidebarItem.container(.today(spaceID: space)), pinned = SidebarItem.container(.pinned(spaceID: space))
+        let a = SidebarItem.tab("https://a.example", parent: today.id), b = SidebarItem.tab("https://b.example", parent: today.id)
+        let p = SidebarItem.tab("https://p.example", parent: pinned.id)
+        today.children = [a.id, b.id]
+        pinned.children = [p.id]
+        let all = lookup([today, pinned, a, b, p])
+        #expect(TabGroupEdits.newGroup(with: b.id, item: all, folderTitles: []) == .init(parent: today.id, index: 1, name: "Group 1"))
+        #expect(TabGroupEdits.newGroup(with: a.id, item: all, folderTitles: ["Group 1", "Work"])
+            == .init(parent: today.id, index: 0, name: "Group 2"))
+        #expect(TabGroupEdits.newGroup(with: p.id, item: all, folderTitles: []) == .init(parent: pinned.id, index: 0, name: "Group 1"))
+    }
+
+    /// A tab in a group, a ⌘-click group too: the new group goes inside that group, in the tab's place.
+    @Test func aTabInAGroupGetsAGroupInside() {
+        var pinned = SidebarItem.container(.pinned(spaceID: space)), today = SidebarItem.container(.today(spaceID: space))
+        var folder = SidebarItem.folder("Work", parent: pinned.id)
+        var link = SidebarItem.folder("Group 1", parent: today.id)
+        link.linkGroup = true
+        let w0 = SidebarItem.tab("https://w0.example", parent: folder.id), w1 = SidebarItem.tab("https://w1.example", parent: folder.id)
+        let l0 = SidebarItem.tab("https://l0.example", parent: link.id), l1 = SidebarItem.tab("https://l1.example", parent: link.id)
+        folder.children = [w0.id, w1.id]
+        link.children = [l0.id, l1.id]
+        pinned.children = [folder.id]
+        today.children = [link.id]
+        let all = lookup([pinned, today, folder, link, w0, w1, l0, l1])
+        #expect(TabGroupEdits.newGroup(with: w1.id, item: all, folderTitles: ["Work", "Group 1"])
+            == .init(parent: folder.id, index: 1, name: "Group 2"))
+        #expect(TabGroupEdits.newGroup(with: l0.id, item: all, folderTitles: ["Work", "Group 1"])
+            == .init(parent: link.id, index: 0, name: "Group 2"))
+    }
+
+    /// A favorite, a pane of a split, a tab in a live folder or in a Tidy Tabs group, and anything but a tab: no group.
+    @Test func noGroupWhereNoneCanGo() {
+        var favorites = SidebarItem.container(.favorites(spaceID: space)), pinned = SidebarItem.container(.pinned(spaceID: space))
+        var today = SidebarItem.container(.today(spaceID: space))
+        let favorite = SidebarItem.tab("https://f.example", parent: favorites.id)
+        var split = SidebarItem.split(parent: today.id)
+        let pane = SidebarItem.tab("https://pane.example", parent: split.id)
+        var live = SidebarItem.folder("Pull Requests", parent: pinned.id)
+        live.liveFolder = LiveFolderData()
+        let pr = SidebarItem.tab("https://github.com/a/b/pull/1", parent: live.id)
+        var tidy = SidebarItem.tabGroup("Reading", parent: today.id)
+        let read = SidebarItem.tab("https://read.example", parent: tidy.id)
+        favorites.children = [favorite.id]
+        split.children = [pane.id]
+        live.children = [pr.id]
+        tidy.children = [read.id]
+        pinned.children = [live.id]
+        today.children = [split.id, tidy.id]
+        let all = lookup([favorites, pinned, today, favorite, split, pane, live, pr, tidy, read])
+        for id in [favorite.id, pane.id, pr.id, read.id, live.id, tidy.id, split.id, UUID()] {
+            #expect(TabGroupEdits.newGroup(with: id, item: all, folderTitles: []) == nil)
+        }
     }
 
     /// A folder's menu ends in Delete Group (archives tabs) on cards, as New Group and Share Group… in it say Group, and in

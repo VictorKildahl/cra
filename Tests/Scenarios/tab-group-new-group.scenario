@@ -1,0 +1,36 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (after Dia 1.58): a person makes a group from a tab. Off, the tab menu is Arc's,
+# from Duplicate to Move to Folder. On, it has Dia's New Group with Tab after Duplicate: on Beta it puts Group 1 in Beta's
+# place, holding it, its name open for typing; Escape keeps the name, and the group stays with one tab through a later
+# change, which would take a ⌘-click group away.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=overview","savedTitle":"Overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}}]}
+wait 3
+
+# Cards off: Arc's menus, as before. Listed: Overview, then Today's Alpha, Beta and Gamma.
+cra://debug?tabMenu=2&label=off
+expect-log tab menu off: .*\|Duplicate\|Move to ▸\|Move to Folder ▸\|──\|Archive Tab
+
+cra://debug?folderCardsOn=1
+wait 1
+
+# New Group with Tab on Beta: Group 1 in its place in Today, its name in the field, which has the keys.
+cra://debug?tabMenu=3&label=new&run=New Group with Tab
+expect-log tab menu new: .*\|Duplicate\|New Group with Tab\|Move to ▸\|Move to Folder ▸\|──\|Archive Tab
+expect-log tab menu new ran New Group with Tab: pinned: - today: n=alpha - n=gamma open: \S+$
+expect-log tab menu new renaming: Group 1$
+wait 1
+cra://debug?renameSelection=new
+expect-log rename selection new: ink at [0-9]+ %
+
+# Escape keeps Group 1. Duplicate on Alpha is a later change: the group stays with Beta alone, open.
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?tabMenu=2&label=dup&run=Duplicate
+expect-log tab menu dup ran Duplicate: pinned: - today: n=alpha n=alpha - n=gamma open: \S+$
+wait 1
+cra://debug?groupRows=kept
+expect-log group rows kept: Project d0, Overview d1, Alpha d0, Alpha d0, Group 1 d0, Beta d1, Gamma d0$
+
+cra://debug?checkStore=1

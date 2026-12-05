@@ -1145,6 +1145,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         let open = store.selectedTabID(window: windowID).map(query) ?? "-"
         CraLog.note("\(kind) \(label) ran \(run): pinned: \(list(space.pinnedContainerID)) today: \(list(space.todayContainerID)) open: \(open)")
+        // New Group with Tab opens its group's name for typing (Open folders on cards).
+        if let editing = sidebarUI.renamingID, let item = store.item(editing), item.isFolder {
+            CraLog.note("\(kind) \(label) renaming: \(item.title ?? "Folder")")
+        }
     }
 
     /// `cra://debug?spaceMenu=<label>`: logs the menu a right-click on the open space's header

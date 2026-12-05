@@ -2276,6 +2276,28 @@ final class SidebarStore {
         touch()
     }
 
+    // MARK: Groups a person makes (Open folders on cards)
+
+    /// Where New Group with Tab on `tab` puts its group (TabGroupEdits.newGroup): nil with cards off, in an incognito or
+    /// Blank Window space, as a ⌘-click group is, and wherever a group can't go.
+    func newGroupPlace(with tab: UUID) -> TabGroupEdits.NewGroup? {
+        guard settings.folderCards, let sid = spaceID(ofItem: tab), !isIncognito(space: sid), !isBlank(space: sid) else { return nil }
+        let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
+        return TabGroupEdits.newGroup(with: tab, item: { self.items[$0] }, folderTitles: titles)
+    }
+
+    /// Dia's New Group with Tab: a group named Group N in the tab's place, open, holding the tab. It is a plain folder,
+    /// not a ⌘-click group, so it stays with one tab. A closed group around it opens, so its row is there for the name to
+    /// be typed. Returns the new group.
+    @discardableResult
+    func newGroup(with tab: UUID) -> UUID? {
+        guard let place = newGroupPlace(with: tab) else { return nil }
+        let group = createFolder(named: place.name, in: place.parent, index: place.index)
+        moveItem(tab, to: group.id, index: nil)
+        for f in folderChain(of: group.id) where !isExpanded(f) { setExpanded(f, true) }
+        return group.id
+    }
+
     // Rows read their own expansion, collapse and selection through these. They depend on
     // the item's signal, not on `prefs`, which changes on every tab switch and window move;
     // `notifyItemReaders` signals the items whose state actually changed.

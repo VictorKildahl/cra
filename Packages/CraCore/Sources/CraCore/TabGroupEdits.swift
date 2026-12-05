@@ -21,6 +21,45 @@ public enum TabGroupEdits {
         "Share \(containerName(cards: cards))…"
     }
 
+    /// The commands only cards offer: Settings ▸ Shortcuts and the command bar list them, and their keys run them, while
+    /// cards are on. New Group with Tab has no key of its own: Dia's ⌃⌘N is Arc's Blank Window in Cra, so a person gives it
+    /// one in Settings.
+    public static let cardsActions: Set<String> = ["newGroupWithTab"]
+
+    /// Whether the command `id` is offered: every command but those of cards, and those while cards are on.
+    public static func offers(action id: String, cards: Bool) -> Bool { cards || !cardsActions.contains(id) }
+
+    /// Where New Group with Tab puts its group: named `name`, at `index` among `parent`'s children, the tab's place.
+    public struct NewGroup: Equatable, Sendable {
+        public var parent: UUID
+        public var index: Int
+        public var name: String
+
+        public init(parent: UUID, index: Int, name: String) {
+            self.parent = parent; self.index = index; self.name = name
+        }
+    }
+
+    /// New Group with Tab on `tab`: a group in its place named "Group N", the lowest N no folder of the space has
+    /// (`folderTitles`), as Dia names a new group. In Today or Pinned, loose or in a folder, which then holds the new group.
+    /// None for a favorite, a pane of a split, or a tab in a live folder or a Tidy Tabs group: a live folder fills itself,
+    /// and a Tidy Tabs group holds only tabs and splits. The walk up to the tab's section stops after 64 steps, as each
+    /// walk of the sidebar does.
+    public static func newGroup(with tab: UUID, item: (UUID) -> SidebarItem?, folderTitles: Set<String>) -> NewGroup? {
+        guard let t = item(tab), t.isTab, let parentID = t.parentID, let parent = item(parentID), !parent.isSplit,
+              !parent.isTabGroup, let index = parent.children.firstIndex(of: tab) else { return nil }
+        var around: SidebarItem? = parent
+        for _ in 0..<64 {
+            guard let a = around, !a.isLiveFolder else { return nil }
+            if let section = a.container {
+                if case .favorites = section { return nil }
+                return NewGroup(parent: parentID, index: index, name: LinkGroupFolder.name(taken: folderTitles))
+            }
+            around = a.parentID.flatMap(item)
+        }
+        return nil
+    }
+
     /// The last row of a folder's menu, which archives its tabs and removes it: Arc's Delete Folder (archives tabs), and on
     /// cards Delete Group (archives tabs), as New Group and Share Group… in the same menu say Group (`containerName`).
     public static func removeRow(cards: Bool) -> String {

@@ -49,6 +49,7 @@ enum KeyBindingsTests {
         priorities(registry, file: file)
         openPasswordsKey(registry)
         siteDataKey(registry)
+        newGroupWithTabKey(registry)
         notifyMeCommand(registry)
 
         print("Key bindings: \(checks) checks, \(failures) failed")
@@ -74,6 +75,22 @@ enum KeyBindingsTests {
         expect(registry.action("openPasswords")?.shortcuts == [chord], "Open Passwords is ⌥⌘P")
         let others = registry.actions.filter { $0.id != "openPasswords" && $0.shortcuts.contains(chord) }.map(\.id)
         expect(others.isEmpty, "no other command is ⌥⌘P: \(others)")
+    }
+
+    /// Open folders on cards: New Group with Tab has no key of its own, as Dia's ⌃⌘N is Arc's Blank Window in Cra, and ⌃⌘N
+    /// stays Blank Window's alone. A person gives New Group with Tab a key in Settings ▸ Shortcuts.
+    @MainActor
+    static func newGroupWithTabKey(_ registry: KeyBindingRegistry) {
+        let blankWindow = Shortcut("n", [.command, .control])
+        expect(registry.action("newGroupWithTab")?.shortcuts == [], "New Group with Tab is a command with no default shortcut")
+        expect(registry.action("newBlankWindow")?.shortcuts == [blankWindow], "Blank Window is ⌃⌘N")
+        let others = registry.actions.filter { $0.id != "newBlankWindow" && $0.shortcuts.contains(blankWindow) }.map(\.id)
+        expect(others.isEmpty, "no other command is ⌃⌘N: \(others)")
+        let chord = Shortcut("g", [.command, .control])
+        registry.setShortcuts([chord], for: "newGroupWithTab")
+        expect(registry.action("newGroupWithTab")?.shortcuts == [chord], "New Group with Tab takes a shortcut when one is set")
+        registry.resetShortcuts(for: "newGroupWithTab")
+        expect(registry.action("newGroupWithTab")?.shortcuts == [], "and goes back to none on reset")
     }
 
     /// Clear Site Data and Refresh has no key of its own, so it can't clash with a hyper-key setup, and takes

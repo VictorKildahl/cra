@@ -147,6 +147,7 @@ enum StoreTests {
         aGroupSitsInsideAGroupInToday()
         aCommandClickGroupThatGetsAGroupStays()
         aGroupKeepsTheIconPicked()
+        newGroupWithTabStaysWithOneTab()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -4837,6 +4838,75 @@ enum StoreTests {
         store.settings.folderCards = true
         store.setGroupIcon(nil, for: group)
         expect(store.item(group).map { $0.groupIconKey == nil } == true && shown(group) == logo, "none picked shows the logo again")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: New Group with Tab puts a group named Group N in the tab's place, open, holding the tab, a
+    /// plain group that stays with one tab through changes that take a ⌘-click group away. A pinned tab gets a pinned group,
+    /// and a tab in a closed folder a group inside it, the folder opened so the name can be typed. With cards off, and on a
+    /// favorite or a tab in a Tidy Tabs group, nothing is made. A ⌘-click group still goes at one tab on cards, unless it
+    /// was renamed.
+    @MainActor
+    private static func newGroupWithTabStaysWithOneTab() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = false
+        defer { store.settings.folderCards = false; store.settings.groupCommandClickedLinks = false }
+        let sid = store.createSpace(title: "New groups", emoji: "🗂️").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space New groups") }
+        let a = store.createTab(url: "https://a.example/new-group", in: sid, select: false)
+        let b = store.createTab(url: "https://b.example/new-group", in: sid, select: false)
+        let c = store.createTab(url: "https://c.example/new-group", in: sid, select: true)
+        let before = store.children(of: space.todayContainerID).map(\.id)
+        expect(store.newGroupPlace(with: b.id) == nil && store.newGroup(with: b.id) == nil, "with cards off New Group with Tab makes nothing")
+        expect(store.children(of: space.todayContainerID).map(\.id) == before, "and Today is as it was")
+
+        store.settings.folderCards = true
+        guard let at = before.firstIndex(of: b.id), let group = store.newGroup(with: b.id), let made = store.item(group) else {
+            return expect(false, "on cards New Group with Tab makes a group")
+        }
+        expect(store.children(of: space.todayContainerID).map(\.id)[at] == group, "the group is in the tab's place in Today")
+        expect(made.title == "Group 1" && made.children == [b.id] && !made.isLinkGroup && !made.isTabGroup,
+               "named Group 1, holding the tab, a plain group")
+        expect(store.isExpanded(group), "and open")
+        store.archiveTab(a.id, reason: .manual)
+        store.moveItem(c.id, to: space.todayContainerID, index: 0)
+        expect(store.item(group)?.children == [b.id], "it stays with one tab through later changes")
+        expect(store.newGroup(with: c.id).flatMap { store.item($0)?.title } == "Group 2", "the next group is Group 2")
+
+        let pinnedTab = store.createTab(url: "https://p.example/new-group", in: sid, pinned: true, select: false)
+        guard let pinnedGroup = store.newGroup(with: pinnedTab.id) else { return expect(false, "a pinned tab gets a group") }
+        expect(store.item(pinnedGroup)?.parentID == space.pinnedContainerID && store.item(pinnedTab.id)?.parentID == pinnedGroup,
+               "a pinned tab's group is a pinned group, holding it")
+
+        let folder = store.createFolder(named: "Work", in: space.pinnedContainerID)
+        let inFolder = store.createTab(url: "https://w.example/new-group", in: sid, select: false, parent: folder.id, index: 0)
+        store.setExpanded(folder.id, false)
+        guard let nested = store.newGroup(with: inFolder.id) else { return expect(false, "a tab in a folder gets a group") }
+        expect(store.item(folder.id)?.children == [nested] && store.item(nested)?.children == [inFolder.id],
+               "inside the folder, in the tab's place")
+        expect(store.isExpanded(folder.id) && store.isExpanded(nested), "the closed folder opens, so the new group's name can be typed")
+
+        let favorite = store.createTab(url: "https://f.example/new-group", in: sid, select: false)
+        store.addToFavorites(favorite.id)
+        expect(store.isFavorite(favorite.id) && store.newGroupPlace(with: favorite.id) == nil, "a favorite gets no group")
+        if let tidy = tidyGroup(in: store, space: "New groups, Tidy") {
+            expect(store.newGroupPlace(with: tidy.inside[0]) == nil, "nor does a tab in a Tidy Tabs group, which holds only tabs")
+        } else { expect(false, "set up: Tidy makes the group Reading of two tabs") }
+
+        // A ⌘-click group goes at one tab on cards, as with cards off, unless it was renamed.
+        store.settings.groupCommandClickedLinks = true
+        let source = store.createTab(url: "https://source.example/new-group", in: sid, select: false)
+        func click(_ url: String) -> (group: UUID, tab: UUID)? {
+            guard let slot = store.linkGroupSlot(for: source.id) else { return nil }
+            return (slot.parent, store.createTab(url: url, in: sid, select: false, parent: slot.parent, index: slot.index, referrer: source.id).id)
+        }
+        guard let first = click("https://one.example/new-group") else { return expect(false, "a ⌘-click group forms on cards") }
+        store.archiveTab(first.tab, reason: .manual)
+        expect(store.item(first.group) == nil, "a ⌘-click group goes at one tab on cards")
+        guard let second = click("https://two.example/new-group") else { return expect(false, "a second ⌘-click group forms") }
+        store.rename(second.group, to: "Research")
+        store.archiveTab(second.tab, reason: .manual)
+        expect(store.item(second.group)?.children == [source.id], "renamed, it stays with one tab")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

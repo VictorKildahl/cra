@@ -122,6 +122,7 @@ enum SidebarMenus {
             add(menu, "Open in Split View") { actions.performAction("openInSplit:\(id.uuidString)") }
         }
         add(menu, action: "duplicateTab", "Duplicate") { store.duplicateTab(id, window: ui.windowID) }
+        if store.settings.folderCards { groupItems(menu, id, list: list) }
         moveToItems(menu, [id], list: list)
         moveToFolderItems(menu, id, list: list)
         menu.addItem(.separator())
@@ -170,6 +171,16 @@ enum SidebarMenus {
         item.keyEquivalent = primary.keyEquivalent
         item.keyEquivalentModifierMask = primary.keyEquivalentModifierMask.union(.option)
         item.isAlternate = true
+    }
+
+    /// On Open folders on cards, after Duplicate as in Dia's tab menu: New Group with Tab, a group in the tab's place
+    /// holding it, with its name ready to type (TabGroupEdits). It has no key unless a person gives it one in Settings ▸
+    /// Shortcuts.
+    private static func groupItems(_ menu: NSMenu, _ id: UUID, list: SpaceListView) {
+        let store = list.store, ui = list.ui
+        add(menu, action: "newGroupWithTab", "New Group with Tab", enabled: store.newGroupPlace(with: id) != nil) {
+            if let group = store.newGroup(with: id) { ui.renamingID = group }
+        }
     }
 
     /// Arc's Move to ▸: every space, ✓ on the tab's own, ──, New Space… (which takes the tabs along).
