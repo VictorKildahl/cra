@@ -35,14 +35,14 @@ sign_file() {
 }
 ENCLOSURE="$(sign_file "$ZIP")"
 
-# Optional Sparkle binary deltas (CRA_DELTA_PREV_APPS="path/to/old.app ..."): cuts update downloads ~85-95%
-# when Cra Framework.framework is unchanged.
+# Optional Sparkle binary deltas (CRA_DELTA_PREV_APPS: newline-separated paths to old .app bundles):
+# cuts update downloads ~85-95% when Cra Framework.framework is unchanged.
 DELTAS=""
 if [ -n "${CRA_DELTA_PREV_APPS:-}" ] && [ -x vendor/sparkle/bin/BinaryDelta ]; then
   BASE_URL="$(dirname "$URL")"
   DELTA_ENTRIES=""
-  for PREV_APP in $CRA_DELTA_PREV_APPS; do
-    [ -d "$PREV_APP" ] || continue
+  while IFS= read -r PREV_APP; do
+    [ -n "$PREV_APP" ] && [ -d "$PREV_APP" ] || continue
     PREV_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PREV_APP/Contents/Info.plist" 2>/dev/null || true)"
     [ -n "$PREV_BUILD" ] && [ "$PREV_BUILD" != "$BUILD" ] || continue
     DELTA_NAME="Cra$SUFFIX-from-$PREV_BUILD.delta"
@@ -51,7 +51,7 @@ if [ -n "${CRA_DELTA_PREV_APPS:-}" ] && [ -x vendor/sparkle/bin/BinaryDelta ]; t
     DELTA_SIG="$(sign_file "$DELTA_PATH")"
     DELTA_ENTRIES="$DELTA_ENTRIES
         <enclosure url=\"$BASE_URL/$DELTA_NAME\" sparkle:deltaFrom=\"$PREV_BUILD\" type=\"application/octet-stream\" $DELTA_SIG/>"
-  done
+  done <<< "$CRA_DELTA_PREV_APPS"
   if [ -n "$DELTA_ENTRIES" ]; then
     DELTAS="
       <sparkle:deltas>$DELTA_ENTRIES

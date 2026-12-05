@@ -70,11 +70,10 @@ ffmpeg_branding = "Chrome"
 enable_widevine = true
 disable_fieldtrial_testing_config = true
 # Trim unused Chrome-only subsystems without touching PGO/ThinLTO or V8/Blink optimization (-O2/PGO stays on),
-# and keeping PDF, print preview, extensions, Widevine, Safe Browsing, Cast, and on-device speech intact.
+# and keeping PDF, print preview, extensions, Widevine, Safe Browsing, Cast, Kerberos SSO, and on-device speech intact.
 enable_reporting = false
 enable_vr = false
 enable_remoting = false
-use_kerberos = false
 enable_supervised_users = false
 enable_glic = false
 enable_compose = false
