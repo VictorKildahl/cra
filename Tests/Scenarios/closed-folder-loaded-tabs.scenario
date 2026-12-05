@@ -55,10 +55,16 @@ wait 2
 cra://debug?closedFolderTabs=slept
 expect-log closed folder tabs slept: Project: Fixture overview hidden, Fixture mock hidden \| Reading: Fixture wiki hidden, Fixture news hidden$
 
-# Two windows. Fixture overview loads again in this window and goes behind Fixture loose: the closed Project keeps it in sight.
+# Two windows. Fixture overview loads again in this window, with Project open, and goes behind Fixture loose; Project
+# closes again: it keeps the page in sight. Opened while Project is closed, Fixture overview would be peeked (Arc's
+# FolderPeek), and a peeked tab stays in sight asleep or awake.
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001
+wait 1
 cra://debug?selectTab=n=overview
 wait 2
 cra://debug?selectTab=n=loose
+wait 1
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001
 wait 1
 cra://debug?closedFolderTabs=woken
 expect-log closed folder tabs woken: Project: Fixture overview shown loaded, Fixture mock hidden \| Reading: Fixture wiki hidden, Fixture news hidden$
