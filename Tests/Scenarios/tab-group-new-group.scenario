@@ -7,21 +7,23 @@
 # Gamma and removes Group 1, and one ⇧⌘T brings Group 1 back in its place with both, as after a ⌘-click group's ✕
 # (#1207).
 budget rss=700 stalls50=15
+port 47144
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
 seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
-seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=overview","savedTitle":"Overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}}]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47144/page.html?n=overview","savedTitle":"Fixture overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47144/page.html?n=alpha","savedTitle":"Fixture alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47144/page.html?n=beta","savedTitle":"Fixture beta"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47144/page.html?n=gamma","savedTitle":"Fixture gamma"}}}}]}
 wait 3
 
-# Cards off: Arc's menus, as before. Listed: Overview, then Today's Alpha, Beta and Gamma.
+# Cards off: Arc's menus, as before. Listed: Overview, then Today's Alpha, Beta and Gamma. The tabs are fixture pages
+# that load, so the tab that ⇧⌘T opens keeps its name.
 cra://debug?tabMenu=2&label=off
-expect-log tab menu off: .*\|Duplicate\|Move to ▸\|Move to Folder ▸\|──\|Archive Tab
+expect-log tab menu off: .*\|Duplicate\|Move to ▸\|Move to Folder ▸\|──\|Unload Tab( \(off\))?\|Archive Tab
 
 cra://debug?folderCardsOn=1
 wait 1
 
 # New Group with Tab on Beta: Group 1 in its place in Today, its name in the field, which has the keys.
 cra://debug?tabMenu=3&label=new&run=New Group with Tab
-expect-log tab menu new: .*\|Duplicate\|New Group with Tab\|Move to Group ▸\|Move to ▸\|──\|Archive Tab
+expect-log tab menu new: .*\|Duplicate\|New Group with Tab\|Move to Group ▸\|Move to ▸\|──\|Unload Tab( \(off\))?\|Archive Tab
 expect-log tab menu new ran New Group with Tab: pinned: - today: n=alpha - n=gamma open: \S+$
 expect-log tab menu new renaming: Group 1$
 wait 1
@@ -35,7 +37,7 @@ cra://debug?tabMenu=2&label=dup&run=Duplicate
 expect-log tab menu dup ran Duplicate: pinned: - today: n=alpha n=alpha - n=gamma open: \S+$
 wait 1
 cra://debug?groupRows=kept
-expect-log group rows kept: Project d0, Overview d1, Alpha d0, Alpha d0, Group 1 d0, Beta d1, Gamma d0$
+expect-log group rows kept: Project d0, Fixture overview d1, Fixture alpha d0, Fixture alpha d0, Group 1 d0, Fixture beta d1, Fixture gamma d0$
 
 # Move to Group ▸ on Gamma: Project, then Group 1; Gamma goes to Group 1's end.
 cra://debug?tabMenu=5&label=move&run=Group 1
@@ -43,7 +45,7 @@ expect-log tab menu move Move to Group: Project\|Group 1$
 expect-log tab menu move ran Group 1: pinned: - today: n=alpha n=alpha - open: \S+$
 wait 1
 cra://debug?groupRows=moved
-expect-log group rows moved: Project d0, Overview d1, Alpha d0, Alpha d0, Group 1 d0, Beta d1, Gamma d1$
+expect-log group rows moved: Project d0, Fixture overview d1, Fixture alpha d0, Fixture alpha d0, Group 1 d0, Fixture beta d1, Fixture gamma d1$
 
 # Group 1 is below the line: its menu ends in Close; the pinned Project's ends in Delete.
 cra://debug?folderMenu=2&label=group
@@ -56,10 +58,10 @@ cra://debug?pressGroupClose=Group 1
 expect-log group close Group 1: pressed$
 wait 1
 cra://debug?groupRows=closed
-expect-log group rows closed: Project d0, Overview d1, Alpha d0, Alpha d0$
+expect-log group rows closed: Project d0, Fixture overview d1, Fixture alpha d0, Fixture alpha d0$
 cra://action/reopenClosedTab
 wait 1
 cra://debug?groupRows=reopened
-expect-log group rows reopened: Project d0, Overview d1, Alpha d0, Alpha d0, Group 1 d0, Beta d1, Gamma d1$
+expect-log group rows reopened: Project d0, Fixture overview d1, Fixture alpha d0, Fixture alpha d0, Group 1 d0, Fixture beta d1, Fixture gamma d1$
 
 cra://debug?checkStore=1
