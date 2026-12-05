@@ -250,8 +250,9 @@ its gap is as tall as its card. The drop is found on the rows where they were, w
 dropped row shows at once where its gap was (`SidebarDragGap`, scenario sidebar-drag-gap). The floating row is Dia's:
 the row in the open tab's look, or a folder's box in its color, 83 % opaque, its middle 9 pt above the pointer, 38 pt
 high, 2 pt more than the row's own fill, and in the width and indent of the level where it will land, so it narrows
-over an open folder's card and widens again past it. An open folder floats as its whole card with its rows, at its own
-size. The gap moves past a tab at the tab's middle, where Arc's line moves; Dia's moves 0 to 12 pt below the tab's top.
+over an open folder's card and widens again past it. It does so in the list under the pointer, also when the drag goes
+on into another Space's list at the sidebar's edge or into another window's sidebar (scenario
+sidebar-drag-gap-other-list). An open folder floats as its whole card with its rows, at its own size. The gap moves past a tab at the tab's middle, where Arc's line moves; Dia's moves 0 to 12 pt below the tab's top.
 A link dragged in from a page keeps Arc's line.
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc

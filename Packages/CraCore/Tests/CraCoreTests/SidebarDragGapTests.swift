@@ -259,4 +259,21 @@ struct SidebarDragGapTests {
         #expect(drawnWidths == [312, 288, 296])
         #expect(Gap.fillWidths(width: 312, maxDepth: 0, indent: 16) == [312, 296, 288])
     }
+
+    /// A drag goes on into another list: another Space's at the sidebar's edge (#499), or another window's. That list
+    /// floats the row at the level of its own gap, so the row is drawn at the widths of every list when the drag starts:
+    /// the list it began in, loose tabs only; another Space's, with a folder in a folder; another window's narrower
+    /// sidebar. With the widths of the list it began in alone, the row had no picture two cards in or at the other
+    /// window's top level, and kept the width it had.
+    @Test func theFloatingRowIsDrawnAtTheWidthsOfEveryListTheDragCanGoOnInto() {
+        let widths = Gap.fillWidths(lists: [(width: 312, maxDepth: 0), (width: 312, maxDepth: 2), (width: 280, maxDepth: 0)],
+                                    indent: 16)
+        #expect(widths == [312, 296, 288, 280, 272, 264, 256, 248, 240])
+        // Two levels in, on two cards in the other Space: a pad on each side per card, and two indents in.
+        #expect(widths.contains(312 - 2 * 2 * pad - 2 * 16))
+        // The other window's top level.
+        #expect(widths.contains(280))
+        // One list alone gives its own widths.
+        #expect(Gap.fillWidths(lists: [(width: 312, maxDepth: 1)], indent: 16) == Gap.fillWidths(width: 312, maxDepth: 1, indent: 16))
+    }
 }

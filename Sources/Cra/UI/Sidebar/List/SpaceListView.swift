@@ -140,26 +140,37 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var restTodayFrame = CGRect.zero
     /// The rows the drag lifted out of the list. Their views stay, hidden, and show at once where the gap was.
     private var liftedKeys = Set<RowKey>()
-    /// While a row's drag that began here is up, on cards: Dia's floating row, which takes the level where the gap
-    /// is (moveFloating). nil off cards and for an open folder, which floats as its whole card.
-    private var floating: FloatingRow?
+    /// While a row's drag is up on cards, one for the app, whichever list it began in: Dia's floating row, which takes
+    /// the level where the gap is in the list under the pointer (moveFloating). Each Space and each window has a list of
+    /// its own, and the drag goes on into another at the sidebar's edge (#499) or over another window's sidebar. nil off
+    /// cards and for an open folder, which floats as its whole card.
+    private static var floating: FloatingDrag?
     /// Scenarios: the whole card an open folder floats as in debugReorder's drag, which `floating` does not hold, and
     /// where dragGap= reads its fill (floatingImage), the rows it drew of the card's, and the views its drawing left
     /// in the list.
     private var debugCard: (image: NSImage, probe: CGPoint, color: GroupColor, drawn: Int, rows: Int, kept: Int)?
-    /// The drag that began on a row here, while it is up.
-    private var dragSession: NSDraggingSession?
 
     /// Dia's floating row: a tab's, a split's, or a closed folder's or group's box, drawn once for each fill width the
-    /// gap can give it when the drag began, with the hover's ✕ (SidebarDragGap.fillWidths).
+    /// gap can give it in any list when the drag began, with the hover's ✕ (SidebarDragGap.fillWidths).
     private struct FloatingRow {
         var header: Bool
         var color: GroupColor
         var fillLeading: CGFloat
         var rowHeight: CGFloat
         var shots: [(width: CGFloat, rep: NSBitmapImageRep)]
-        /// Where it floats now, in the list: the x and width of its level.
+        /// Where it floats now, in the list `over`: the x and width of its level.
         var level: CGRect
+        /// Where it began, in its own list (dragGap='s key=).
+        var began: CGRect
+    }
+
+    /// A row's drag with Dia's floating row: the drag AppKit runs, or for a scenario's kept drag (debugReorder) an item
+    /// that takes the frames the drag's item would (dragItem=), and the list the pointer is over, which floats the row.
+    private struct FloatingDrag {
+        var row: FloatingRow
+        var session: NSDraggingSession?
+        var item: NSDraggingItem?
+        weak var over: SpaceListView?
     }
     private let jumpPill = SidebarJumpPill()
     private var syncQueued = false
@@ -1444,13 +1455,19 @@ final class SpaceListView: NSView, NSDraggingSource {
             let before = SidebarReorderTick.count
             // On cards, Dia's floating row as beginDrag draws it, or an open folder's whole card, so dragGap= reads the
             // fill it shows.
-            l.floating = nil
+            floating = nil
             l.debugCard = nil
             if l.store.settings.folderCards {
                 let subviews = l.document.subviews.count
                 let shot = l.floatingImage(of: dragged, press: NSPoint(x: dragged.bounds.midX, y: dragged.bounds.midY))
                 let kept = l.document.subviews.count - subviews
                 l.debugCard = shot.card.map { (shot.image, $0.probe, $0.color, $0.drawn, $0.rows, kept) }
+                // The item the drag would show it in, with the frame beginDrag gives it, in the list (dragItem=).
+                if floating != nil {
+                    let item = NSDraggingItem(pasteboardWriter: NSPasteboardItem())
+                    item.setDraggingFrame(l.document.convert(shot.frame, from: dragged), unscaled: shot.image)
+                    floating?.item = item
+                }
             }
             ui.draggingID = itemID
             l.reorderHaptics = .init()
@@ -1458,14 +1475,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             var places: [String] = []
             var clock = ProcessInfo.processInfo.systemUptime
             for step in path {
-                let point: NSPoint
-                if let rest = l.restRows?.first(where: { $0.itemID == step.row })?.frame {
-                    point = NSPoint(x: rest.midX, y: rest.minY + rest.height * step.f)
-                } else {
-                    guard let row = l.views[.item(step.row)] else { places.append("no row"); continue }
-                    let y = row.isFlipped ? row.bounds.height * step.f : row.bounds.height * (1 - step.f)
-                    point = l.document.convert(NSPoint(x: row.bounds.midX, y: y), from: row)
-                }
+                guard let point = l.debugDragPoint(step.row, f: step.f) else { places.append("no row"); continue }
                 var drop = l.resolve(dragged: itemID, at: point, now: clock)
                 l.offer(drop)
                 if hold > 0 {
@@ -1480,7 +1490,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             if apply, let drop = ui.listDrop { l.applyDrop(drop, copying: option && l.copies(drop, operations: .copy)) }
             ui.listDrop = nil
             ui.draggingID = nil
-            l.floating = nil
+            floating = nil
             l.debugCard = nil
             l.reorderHaptics = .init()
             l.splitHold = .init()
@@ -1489,16 +1499,55 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
+    /// Scenarios: where a drag over the row of `id` is, `f` of the way down it, in the list: on the row at rest while
+    /// Dia's gap moves the rows apart. nil when the list does not show it.
+    private func debugDragPoint(_ id: UUID, f: CGFloat) -> NSPoint? {
+        if let rest = restRows?.first(where: { $0.itemID == id })?.frame {
+            return NSPoint(x: rest.midX, y: rest.minY + rest.height * f)
+        }
+        guard let row = views[.item(id)] else { return nil }
+        let y = row.isFlipped ? row.bounds.height * f : row.bounds.height * (1 - f)
+        return document.convert(NSPoint(x: row.bounds.midX, y: y), from: row)
+    }
+
+    /// Scenarios (cra://debug?dragOver=<label>&drag=<id>&path=<row id>:<f>): the drag `debugReorder` kept goes on over
+    /// the shown list of `ui`'s window, onto that row `f` of the way down, as AppKit brings a drag there: another
+    /// window's list it leaves gets dragExited, and this window takes the dragged item from the drag, as dragUpdated
+    /// does. The place it is offered ("none" over its own place), or nil when the shown list has no such row.
+    static func debugDragOver(_ itemID: UUID, row: UUID, f: CGFloat, ui: SidebarUIState) -> String? {
+        guard let l = shownList(ui: ui), let point = l.debugDragPoint(row, f: f) else { return nil }
+        for other in all.allObjects where other.ui !== ui && other.ui.listDrop != nil { other.dragExited() }
+        if ui.draggingID != itemID { ui.draggingID = itemID }
+        l.takeFloating()
+        let drop = l.resolve(dragged: itemID, at: point)
+        l.offer(drop)
+        return drop.target.map(debugPlace) ?? "none"
+    }
+
+    /// Scenarios (cra://debug?dragItem=<label>): the frame the kept drag's item was last given, "l<left> r<right>
+    /// h<height> key=<component> space=<title> window=this|other": its edges from the left and right of the list that
+    /// gave it, the image component it shows it in, and that list's space and window, `ui`'s or another. "none" with no
+    /// floating row: off cards, or an open folder's whole card.
+    static func debugDragItem(ui: SidebarUIState) -> String {
+        guard let drag = floating, let item = drag.item, let l = drag.over else { return "none" }
+        let f = item.draggingFrame
+        let key = (item.imageComponents ?? []).map(\.key.rawValue).joined(separator: "+")
+        return String(format: "l%g r%g h%g", Double(f.minX), Double(l.rowsWidth - f.maxX), Double(f.height))
+            + " key=\(key) space=\(l.store.space(l.spaceID)?.title ?? "?") window=\(l.ui === ui ? "this" : "other")"
+    }
+
     /// Scenarios (cra://debug?dragDrop=): the drag `debugReorder` kept over the list let go there, as `performDrop` does;
     /// the place it landed on, "none" where it stayed, or "nothing kept".
     static func debugDropKept(ui: SidebarUIState) -> String {
         guard let drop = ui.listDrop, ui.draggingID != nil,
-              let l = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+              let l = shownList(ui: ui)
+                ?? all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
         else { return "nothing kept" }
         ui.listDrop = nil
         l.applyDrop(drop)
-        ui.draggingID = nil
-        l.floating = nil
+        // The drag ends in the window it began in too (dragOver= took it to another one), as dragEnded ends it there.
+        for other in all.allObjects where other.ui.draggingID != nil { other.ui.draggingID = nil }
+        floating = nil
         l.debugCard = nil
         l.reorderHaptics = .init()
         l.splitHold = .init()
@@ -1516,7 +1565,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// card's rows, its folder's row too, it drew of all of them, and how many views drawing them left in the list (0:
     /// a row with no view near the screen got one for the picture alone). "none line=shown|none" with no gap.
     static func debugDragGap(ui: SidebarUIState) -> String? {
-        guard let l = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        guard let l = shownList(ui: ui)
+                ?? all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
         else { return nil }
         let line = l.dropLineSpec != nil && l.dropLine.opacity > 0 ? "shown" : "none"
         guard let rest = l.restRows, let g = l.rows.firstIndex(where: { $0.key == .gap }) else { return "none line=\(line)" }
@@ -1545,7 +1595,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         } ?? ""
         let float = l.floatingLevel(pointerY: 0).map { f -> String in
             let fill: String
-            if let row = l.floating {
+            if let row = floating?.row {
                 fill = " fill=" + l.debugFloatingFill(row, level: f) + l.debugFloatingKey(row)
             } else if let card = l.debugCard {
                 fill = " fill=" + l.debugFill(card.image, at: card.probe, header: true, color: card.color)
@@ -1596,10 +1646,12 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// cra://debug?dragGap=: " key=<key>" once the gap took the floating row to another level, the image component a
     /// drag's item shows it in after refloat: Cra's own "row", which keeps its size, or AppKit's "icon", which AppKit
-    /// shrinks to 200 pt. Empty while the row floats at the level it began at.
+    /// shrinks to 200 pt. Empty while the gap's level is the one the row began at.
     private func debugFloatingKey(_ f: FloatingRow) -> String {
         let item = NSDraggingItem(pasteboardWriter: NSPasteboardItem())
-        guard refloat(item, f, pointerY: 0) != nil else { return "" }
+        var start = f
+        start.level = f.began
+        guard refloat(item, start, pointerY: 0) != nil else { return "" }
         return " key=" + (item.imageComponents ?? []).map(\.key.rawValue).joined(separator: "+")
     }
 
@@ -1931,7 +1983,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     func beginDrag(_ id: UUID, from row: SidebarRowView, event: NSEvent) {
         // On cards, Dia's floating row, taken while the row still shows its hover's ✕.
-        self.floating = nil
+        Self.floating = nil
         let floating = store.settings.folderCards ? floatingImage(of: row, press: row.convert(event.locationInWindow, from: nil)) : nil
         hoverAt(nil)
         ui.draggingID = id
@@ -1946,7 +1998,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         } else {
             item.setDraggingFrame(row.bounds, unscaled: dragImage(of: row))
         }
-        dragSession = row.beginDraggingSession(with: [item], event: event, source: self)
+        let session = row.beginDraggingSession(with: [item], event: event, source: self)
+        Self.floating?.session = session
         edgePager.start()
     }
 
@@ -2002,15 +2055,18 @@ final class SpaceListView: NSView, NSDraggingSource {
         if cardLayers[row.key] == nil || !header {
             let box = SidebarDragGap.floatingFrame(gap: row.bounds, depth: depth, indent: CraMetrics.indent,
                                                    height: SidebarDragGap.floatingHeight(row: row.bounds.height), pointerY: press.y)
-            let maxDepth = rows.lazy.filter { $0.itemID != nil }.map(\.depth).max() ?? 0
-            var widths = SidebarDragGap.fillWidths(width: max(0, rowsWidth - 2 * CraMetrics.rowInset), maxDepth: maxDepth,
-                                                   indent: CraMetrics.indent)
+            // Each list the drag can go on into, each Space's and each window's, floats it at its own gap's level.
+            let lists = Self.all.allObjects.filter { $0 === self || $0.window != nil }.map { l in
+                (width: max(0, l.rowsWidth - 2 * CraMetrics.rowInset), maxDepth: l.rows.lazy.filter { $0.itemID != nil }.map(\.depth).max() ?? 0)
+            }
+            var widths = SidebarDragGap.fillWidths(lists: lists, indent: CraMetrics.indent)
             if !widths.contains(where: { abs($0 - box.width) < 0.5 }) { widths.append(box.width) }
+            let level = CGRect(x: row.frame.minX + box.minX, y: 0, width: box.width, height: box.height)
             let float = FloatingRow(header: header, color: color, fillLeading: row.fillLeading, rowHeight: row.bounds.height,
                                     shots: widths.compactMap { w in row.floatingShot(fillWidth: w).map { (w, $0) } },
-                                    level: CGRect(x: row.frame.minX + box.minX, y: 0, width: box.width, height: box.height))
+                                    level: level, began: level)
             if let image = floatingRowImage(float, width: box.width, depth: depth) {
-                floating = float
+                Self.floating = FloatingDrag(row: float, over: self)
                 return (image, box, nil)
             }
         }
@@ -2120,14 +2176,29 @@ final class SpaceListView: NSView, NSDraggingSource {
         return (frame, gap.depth)
     }
 
-    /// The gap opened at another level: the drag's floating row takes that level's width and indent at the pointer, as
-    /// Dia's does (refloat).
+    /// The gap opened at another level in the list the drag is over: the drag's floating row takes that level's width
+    /// and indent at the pointer, as Dia's does (refloat), whichever list the drag began in. A scenario's kept drag has
+    /// no pointer; its item takes the level alone.
     private func moveFloating() {
-        guard let f = floating, let session = dragSession, let window else { return }
+        guard let drag = Self.floating, drag.over === self, let window else { return }
+        if let item = drag.item {
+            if let moved = refloat(item, drag.row, pointerY: 0) { Self.floating?.row = moved }
+            return
+        }
+        guard let session = drag.session else { return }
         let pointer = document.convert(window.convertPoint(fromScreen: session.draggingLocation), from: nil)
         session.enumerateDraggingItems(options: [], for: document, classes: [NSPasteboardItem.self], searchOptions: [:]) { item, _, _ in
-            if let moved = self.refloat(item, f, pointerY: pointer.y) { self.floating = moved }
+            if let moved = self.refloat(item, drag.row, pointerY: pointer.y) { Self.floating?.row = moved }
         }
+    }
+
+    /// The drag's pointer is over this list: from now on its gap's level is the one the floating row takes, at once and
+    /// at each gap after, even at the width it has, since the level it had was in another list.
+    private func takeFloating() {
+        guard let drag = Self.floating, drag.over !== self else { return }
+        Self.floating?.over = self
+        Self.floating?.row.level = .null
+        moveFloating()
     }
 
     /// The drag's `item` with floating row `f` at the level of the gap as drawn, the pointer at `pointerY`: drawn from
@@ -2168,8 +2239,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     func dragEnded(_ dragged: UUID?, at screenPoint: NSPoint, operation: NSDragOperation) {
         autoscroller.stop()
         edgePager.stop()
-        floating = nil
-        dragSession = nil
+        Self.floating = nil
         // Let go outside every Cra window where nothing took it: Arc opens the tab in a Blank Window there.
         if let id = dragged, TabTearOff.tearsOff(isTab: store.item(id)?.isTab == true, incognito: store.isIncognito(item: id),
                                                        dropAccepted: !operation.isEmpty, overAppWindow: Self.isOverAppWindow(screenPoint)) {
@@ -2241,6 +2311,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         autoscroller.update()
         if entered { reorderHaptics = .init(); splitHold = .init() }
         guard let id = ui.draggingID, store.item(id) != nil else { return [] }
+        takeFloating()
         let drop = resolve(dragged: id, at: document.convert(info.draggingLocation, from: nil))
         offer(drop)
         // A closed folder stays closed under a drag: Arc 1.172 only highlights its row, however

@@ -167,4 +167,18 @@ public enum SidebarDragGap {
         }
         return out.sorted(by: >)
     }
+
+    /// The widths the floating row's fill can take in every list the drag can go on into, widest first, each once (half
+    /// a point apart at least): each Space's list and each window's, `width` its top-level row's and `maxDepth` how far
+    /// its rows go in (fillWidths(width:maxDepth:indent:)). The list under the pointer floats the row at its own gap's
+    /// level, so the row is drawn at all of them when the drag starts.
+    public static func fillWidths(lists: [(width: CGFloat, maxDepth: Int)], indent: CGFloat) -> [CGFloat] {
+        var out: [CGFloat] = []
+        for list in lists {
+            for w in fillWidths(width: list.width, maxDepth: list.maxDepth, indent: indent) where !out.contains(where: { abs($0 - w) < 0.5 }) {
+                out.append(w)
+            }
+        }
+        return out.sorted(by: >)
+    }
 }

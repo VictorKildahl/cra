@@ -4696,6 +4696,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("drag gap \(label): \(SpaceListView.debugDragGap(ui: main.sidebarUI) ?? "no list")")
                 return
             }
+            // dragOver=<label>&drag=<id>&path=<row id>:<f>: the kept drag goes on over the shown list of the window in use,
+            // another Space's or another window's, onto that row f of the way down: "drag over <label>: <place>|none|no row".
+            // dragItem=<label>: "drag item <label>: l<left> r<right> h<height> key=<key> space=<title> window=this|other",
+            // the frame the kept drag's item was last given, from the left and right of the list that gave it, or "none".
+            if let label = dict["dragOver"] {
+                let step = (dict["path"] ?? "").split(separator: ":")
+                guard let id = dict["drag"].flatMap(UUID.init(uuidString:)), step.count == 2,
+                      let row = UUID(uuidString: String(step[0])), let f = Double(step[1]),
+                      let place = SpaceListView.debugDragOver(id, row: row, f: CGFloat(f), ui: main.sidebarUI) else {
+                    CraLog.note("drag over \(label): no row"); return
+                }
+                CraLog.note("drag over \(label): \(place)")
+                return
+            }
+            if let label = dict["dragItem"] {
+                CraLog.note("drag item \(label): \(SpaceListView.debugDragItem(ui: main.sidebarUI))")
+                return
+            }
             if let label = dict["reorder"] {
                 let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID, f: CGFloat)? in
                     let parts = step.split(separator: ":")
