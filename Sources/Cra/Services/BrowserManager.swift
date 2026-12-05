@@ -109,8 +109,14 @@ final class TabRuntime {
     var movingToWebKit = false
     /// The next of those loads (LiveScheduler runs work only while its handle is kept).
     var extensionPageRetry: ScheduledWork?
-    /// Chromium's translate state for the page (#310), for Arc's translate button and popover.
-    var translation: PageTranslation?
+    /// Chromium's translate state for the page (#310).
+    var chromiumTranslation: PageTranslation?
+    /// A translation Cra made on the Mac (#1201), while the page shows it.
+    var onDeviceTranslation: OnDeviceTranslation.Page?
+    /// What Arc's translate button and popover draw: Chromium's state, with Cra's own translation on top.
+    var translation: PageTranslation? {
+        chromiumTranslation.map { OnDeviceTranslation.state($0, page: onDeviceTranslation) }
+    }
     /// Pop-ups Chromium's blocker held back on the page (#357), for the blocked pop-ups button.
     var blockedPopups = BlockedPopups()
     /// Chrome-style hosting: the page's own window (nil until created, or for Alloy).
@@ -2098,6 +2104,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if !committed {
             browser.mainDocumentStarted()
             runtimes[id]?.historyTitle.leaves()
+            // A new document has the page's own words (#1201).
+            runtimes[id]?.onDeviceTranslation = nil
         }
         // Start-up phases: firstPageShown, then the page's navigation committed, then loaded.
         if committed, id == visibleTabID { Perf.phase("firstPageCommitted") }

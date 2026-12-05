@@ -74,6 +74,9 @@ final class SuggestionEngine {
     /// tabs, history and commands don't fill, so the bar keeps its height while you type.
     /// More rows than that scroll behind them (CraCore CommandBarRowWindow, #805).
     static let maxRows = CommandBarRowWindow.visibleRows
+    /// "Open in Safari's Engine" or "Open in Chromium" for the page in front, nil for no such command
+    /// (#1203; MainWindowController.safariEngineCommandTitle).
+    var safariEngineCommand: () -> String? = { nil }
 
     init(store: SidebarStore, bindings: KeyBindingRegistry) {
         self.store = store
@@ -615,6 +618,16 @@ final class SuggestionEngine {
                 let id = NewDocumentApp.commandID
                 out.append((Suggestion(id: "cmd:\(id)", kind: .command(id), title: doc.commandName, subtitle: "Command",
                                        url: nil, faviconKey: nil, symbol: "doc.badge.plus", trailing: nil, score: s),
+                            store.ranking.commandUsage[id] ?? 0))
+            }
+        }
+        // Either engine for the page in front (#1203): the Site Control Center's Safari's Engine switch.
+        if let title = safariEngineCommand() {
+            let s = nameScore(title, triggers: SafariEngineCommand.triggers)
+            if s > 0 {
+                let id = SafariEngineCommand.id
+                out.append((Suggestion(id: "cmd:\(id)", kind: .command(id), title: title, subtitle: "Command",
+                                       url: nil, faviconKey: nil, symbol: "safari", trailing: nil, score: s),
                             store.ranking.commandUsage[id] ?? 0))
             }
         }

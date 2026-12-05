@@ -4,6 +4,7 @@ import Foundation
 /// Cra translates on the phone with Apple's Translation framework, so the page never leaves it.
 /// The page's visible text is collected node by node, translated in batches, and written back;
 /// the originals are kept on the page so "Show Original" puts them back without a reload.
+/// The Mac's Translate uses the same scripts on macOS 15 and later (OnDeviceTranslation, #1201).
 public enum MobileTranslate {
     /// Most characters in one batch handed to the translator.
     public static let batchCharacters = 4000

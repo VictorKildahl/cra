@@ -267,8 +267,14 @@ final class SiteControlCenterView: NSView {
             let press = actions.pressSafariEngine
             rowsSpec.append(("safari", "Safari’s Engine", row.state, row.isOn, { press(row) }))
         }
+        // The switch's help says what doesn't carry over to Safari's engine (#1203), as its tooltip.
+        let siteName = URL(string: url)?.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? "This site"
         for (i, r) in rowsSpec.enumerated() {
             let row = SiteSettingRow(symbol: r.0, title: r.1, subtitle: r.2, active: r.3, colors: colors, action: r.4)
+            if r.0 == "safari", let engineRow = safariEngine {
+                row.toolTip = engineRow.help(site: siteName)
+                row.setAccessibilityHelp(row.toolTip)
+            }
             row.frame = NSRect(x: 0, y: 27 + CGFloat(i) * 43, width: 208, height: 33)
             settings.addSubview(row)
         }
@@ -1126,6 +1132,14 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         }
         rowsOf(root)
         CraLog.note("site controls settings: \(settings.joined(separator: "|"))")
+        // The Safari's Engine switch's help, its tooltip (#1203).
+        var help = "none"
+        func helpOf(_ v: NSView) {
+            if v is SiteSettingRow, v.accessibilityLabel()?.hasPrefix("Safari’s Engine") == true { help = v.toolTip ?? "none" }
+            v.subviews.forEach(helpOf)
+        }
+        helpOf(root)
+        CraLog.note("site controls engine help: \(help)")
         // The arrow's fill (#723): the colour behind the popover's frame, which draws the arrow, against the body's.
         let view = root as? SiteControlCenterView
         let hex = { (c: CGColor?) -> String in
