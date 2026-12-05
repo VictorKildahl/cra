@@ -1457,7 +1457,8 @@ final class SidebarStore {
         if fromParent == newParent, let old = oldIndex, old < at { at -= 1 }
         at = min(max(0, at), parent.children.count)
         parent.children.insert(id, at: at)
-        items[newParent] = parent
+        // On cards a ⌘-click group that a group is dropped into is the person's, and stays (LinkGroupFolder.taking).
+        items[newParent] = LinkGroupFolder.taking(it, into: parent, cards: settings.folderCards)
         it.parentID = newParent
         if var t = it.tab {
             // Moving into a pinned section makes the current page the home.
@@ -2110,7 +2111,8 @@ final class SidebarStore {
         items[folder.id] = folder
         var p = items[parent]!
         p.children.insert(folder.id, at: min(index ?? p.children.count, p.children.count))
-        items[parent] = p
+        // On cards a ⌘-click group that gets a group inside it is the person's, and stays (LinkGroupFolder.taking).
+        items[parent] = LinkGroupFolder.taking(folder, into: p, cards: settings.folderCards)
         prefs.expandedFolders.insert(folder.id)
         // A collapsed pinned list would hide the new folder (and its rename field).
         if case .pinned(let sid)? = rootContainer(of: parent) { prefs.collapsedPinnedSpaces.remove(sid) }

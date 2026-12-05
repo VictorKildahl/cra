@@ -145,6 +145,7 @@ enum StoreTests {
         aCustomGroupColorIsKeptAndJoinsTheRecentColors()
         groupsStayInTodayOnCards()
         aGroupSitsInsideAGroupInToday()
+        aCommandClickGroupThatGetsAGroupStays()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -4730,6 +4731,58 @@ enum StoreTests {
             expect(store.item(tidy.group)?.parentID == tidyToday && store.item(loose)?.children == [tidy.loose],
                    "nor does it go into a group: it stays at the top of Today")
         } else { expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: a ⌘-click group that gets a group inside it, by New Group or by a drag, is the person's
+    /// from then on, as a renamed one is (LinkGroupFolder.taking). It stays when its tabs go, holding the group inside
+    /// it, where a ⌘-click group would go at one row and leave that group in its place. With cards off the rule does not
+    /// act: New Folder Inside leaves a ⌘-click group as it is, as on main.
+    @MainActor
+    private static func aCommandClickGroupThatGetsAGroupStays() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        store.settings.groupCommandClickedLinks = true
+        defer { store.settings.folderCards = false; store.settings.groupCommandClickedLinks = false }
+        let sid = store.createSpace(title: "Links with a group", emoji: "🔗").id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Links with a group") }
+        func click(from source: UUID, _ url: String) -> (group: UUID, tab: UUID)? {
+            guard let slot = store.linkGroupSlot(for: source) else { return nil }
+            return (slot.parent, store.createTab(url: url, in: sid, select: false, parent: slot.parent, index: slot.index, referrer: source).id)
+        }
+
+        let first = store.createTab(url: "https://first.example/links-group", in: sid, select: false)
+        guard let made = click(from: first.id, "https://one.example/links-group") else { return expect(false, "set up: a ⌘-click group of two tabs") }
+        guard let inner = store.newGroup(inside: made.group) else { return expect(false, "New Group makes a group inside a ⌘-click group") }
+        expect(store.item(made.group)?.isLinkGroup == false && store.item(made.group)?.linkGroupSource == nil,
+               "which is then the person's group")
+        store.archiveTab(made.tab, reason: .manual)
+        store.moveItem(first.id, to: today, index: 0)
+        expect(store.item(made.group)?.children == [inner] && store.item(inner)?.parentID == made.group,
+               "it stays when its tabs go, holding the group made inside it")
+
+        let second = store.createTab(url: "https://second.example/links-group", in: sid, select: false)
+        let loose = store.createTab(url: "https://loose.example/links-group", in: sid, select: false)
+        guard let dragged = click(from: second.id, "https://two.example/links-group") else {
+            return expect(false, "set up: a second ⌘-click group")
+        }
+        let other = store.createFolder(named: "Other", in: today, index: 0).id
+        store.moveItem(loose.id, to: other, index: nil)
+        store.dropIntoFolder([other], folder: dragged.group)
+        expect(store.item(dragged.group)?.isLinkGroup == false, "a group let go on a ⌘-click group makes it the person's too")
+        store.archiveTab(dragged.tab, reason: .manual)
+        store.archiveTab(second.id, reason: .manual)
+        expect(store.item(dragged.group)?.children == [other] && store.item(other)?.children == [loose.id],
+               "and it stays when its tabs go, holding the group let go on it")
+
+        store.settings.folderCards = false
+        let third = store.createTab(url: "https://third.example/links-group", in: sid, select: false)
+        guard let off = click(from: third.id, "https://three.example/links-group") else {
+            return expect(false, "set up: a ⌘-click group with cards off")
+        }
+        _ = store.createFolder(named: "New Folder", in: off.group, index: 0)
+        expect(store.item(off.group)?.isLinkGroup == true,
+               "with cards off New Folder Inside leaves it a ⌘-click group, as on main")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
