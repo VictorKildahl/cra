@@ -872,6 +872,7 @@ final class SidebarTopBarView: NSView {
             pill.show(text: text, url: url, hasTab: tab != nil, colors: colors, active: active,
                       pinned: pinned, protectedMedia: tab.flatMap { ui.navState(for: $0.id).protectedMedia },
                       translate: line,
+                      reader: tab.map { ui.navState(for: $0.id).reader } ?? .none,
                       tabID: tab?.id,
                       // An empty split pane has no address: the bar's "Search or Enter URL…" fills it.
                       editInPlace: store.settings.editAddressInPlace && tab?.isEmptyTab != true)
@@ -1156,6 +1157,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
 
     func show(text: String, url: String, hasTab: Bool, colors: SidebarColors, active: Bool,
               pinned: [(String, String, NSImage?)], protectedMedia: String? = nil, translate: String? = nil,
+              reader: ToolbarComposition.ReaderButton = .none,
               tabID: UUID? = nil, editInPlace: Bool = false, peek: Bool = false) {
         // Another tab, or the option turned off, ends the edit; the same tab loading keeps it. A Peek
         // passes its own id, so the field going over to it, or back to the tab, ends an edit too (#648).
@@ -1166,6 +1168,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         self.tabID = tabID
         field?.textColor = colors.textPrimary
         self.protectedMedia = protectedMedia
+        self.reader = reader
         translateLine.isHidden = translate == nil
         translateLine.title = translate ?? ""
         translateLine.ink = colors.textPrimary.withAlphaComponent(CGFloat(TranslateURLLine.lineInk))
@@ -1190,6 +1193,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private var pinsInField = true
     /// A WebKit page's service: the pins dim and say why (docs/protected-media.md).
     private var protectedMedia: String?
+    /// Reader's button (#1202): the page has an article, or Reader shows.
+    private var reader = ToolbarComposition.ReaderButton.none
 
     /// Arc's URL-bar accessories (ToolbarComposition.urlFieldAccessories): pinned extensions
     /// (while they leave the address room), Copy Link, then the Site Control Center's sliders,
@@ -1201,7 +1206,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         guard showAccessories, hasTab, field == nil, let m = model, let actions else { needsLayout = true; return }
         pinsInField = PinnedExtensionGrid.fitsInURLField(count: m.pinned.count, fieldWidth: bounds.width)
         let icons = Dictionary(m.pinned.map { ($0.0, $0.2) }, uniquingKeysWith: { a, _ in a })
-        let items = ToolbarComposition.urlFieldAccessories(pinnedExtensions: m.pinned.map(\.0), fieldWidth: bounds.width)
+        let items = ToolbarComposition.urlFieldAccessories(pinnedExtensions: m.pinned.map(\.0), fieldWidth: bounds.width, reader: reader)
         for item in showsPeek ? PeekAddress.fieldAccessories(items) : items {
             switch item {
             case .pinnedExtension(let id):
@@ -1227,6 +1232,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 }
                 copy.active = m.active
                 accessories.append(copy)
+            case .reader(let open):
+                let tab = tabID
+                let r = SidebarGlyphButton(symbol: open ? "doc.plaintext.fill" : "doc.plaintext", size: 28, height: 28, iconSize: 14, weight: .regular,
+                                           help: open ? "Hide Reader (⌥⌘R)" : "Show Reader (⌥⌘R)", colors: colors) { actions.toggleReader(tab) }
+                r.active = m.active
+                accessories.append(r)
             case .extensions:
                 let e = SidebarGlyphButton(symbol: "slider.horizontal.2.square", size: 28, height: 28, iconSize: 15, weight: .regular, help: "Extensions", colors: colors) { actions.showExtensionsMenu() }
                 e.active = m.active

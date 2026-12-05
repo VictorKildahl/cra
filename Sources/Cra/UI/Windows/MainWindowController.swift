@@ -569,6 +569,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self, self.selectedTabID != id else { return }
             self.store.selectTab(id, window: windowID)
         }
+        sidebarActions.toggleReader = { [weak self] id in self?.toggleReader(id) }
         sidebarActions.closePane = { [weak self] id in self?.closeSplitPane(id) }
         sidebarActions.separatePane = { [weak self] id in self?.separatePane(id) }
         sidebarActions.refreshIgnoresCache = { [weak self] in
@@ -792,6 +793,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // them a switch between loaded tabs drew one frame with Back greyed out, on a white bar when
         // the tab had no saved colour (incognito, or any tab before 0.1.26) (#84).
         syncNavStates(panes)
+        syncReaders()
         shell.splitGrid = store.settings.splitGrid
         shell.setPanes(panes, factors: factors, orientation: split?.split?.orientation ?? .horizontal, grid: split?.split?.grid,
                        focused: selected, empty: empty, animated: true)
@@ -1282,7 +1284,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let rt = browsers.runtime(for: id) else { continue }
             nav[id] = TabNavState(canGoBack: canNavigateBack(id, rt.browser), canGoForward: rt.browser.canGoForward, isLoading: rt.browser.showsPageLoading,
                                   themeColor: rt.themeColor, protectedMedia: PageEngines.protectedMediaService(of: rt.browser),
-                                  translation: rt.translation, blockedPopups: rt.blockedPopups.waiting.count)
+                                  translation: rt.translation, blockedPopups: rt.blockedPopups.waiting.count,
+                                  reader: rt.reader != nil ? .open : ReaderArticle.offersReader(score: rt.readerScore) ? .offered : .none)
         }
         if nav != sidebarUI.navStates { sidebarUI.navStates = nav }
         // A page switched for one video was just answered for: no "plays with Safari's engine" toast on top.
@@ -1517,6 +1520,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         syncSidebarUI()
         let colors = browsers.runtimes.compactMapValues { $0.backgroundColor.isEmpty ? nil : $0.backgroundColor }
         if colors != shell.pageColors { shell.pageColors = colors }
+        syncReaders()
         let bars = toolbarColors(panes: shell.paneIDs)
         if bars != shell.toolbarColors { shell.toolbarColors = bars }
         if tabID == browsers.visibleTabID { window?.title = store.item(tabID)?.displayTitle ?? "Cra" }
@@ -5686,7 +5690,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     func debugURLFieldPress(_ name: String) {
-        let item: ToolbarComposition.Item = name == "copyURL" ? .copyURL : .extensions
+        let reader = ToolbarComposition.Item.reader(open: selectedTabID.map { sidebarUI.navState(for: $0).reader } == .open)
+        let item: ToolbarComposition.Item = name == "copyURL" ? .copyURL : name == "reader" ? reader : .extensions
         let pressed = (shell.sidebarHost as? SidebarView)?.debugURLFieldPress(item) == true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             CraLog.note("url field press \(name): pressed \(pressed), site control center \(self?.siteControlCenter.isShown == true ? "shown" : "not shown")")
@@ -5737,6 +5742,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         case .pinnedExtension(let id): return "pin:" + id
         case .copyURL: return "copyURL"
         case .extensions: return "siteControls"
+        case .reader(let open): return open ? "reader:open" : "reader"
         default: return String(describing: item)
         }
     }

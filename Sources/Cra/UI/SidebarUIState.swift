@@ -218,6 +218,8 @@ struct TabNavState: Equatable {
     var translation: PageTranslation?
     /// Pop-ups Chromium blocked on the page and not opened yet (#357): the blocked pop-ups button.
     var blockedPopups = 0
+    /// Reader's button (#1202): the page has an article, or Reader is open over it.
+    var reader = ToolbarComposition.ReaderButton.none
 }
 
 /// Where a dragged tab or link would go in the split (Arc: SplitViewControllerLayout.DropTarget).
@@ -296,6 +298,8 @@ final class SidebarActions {
     var titleBarDoubleClick: () -> Void = {}
     /// Split view: make a pane the focused one (its toolbar acts on it).
     var focusPane: (UUID) -> Void = { _ in }
+    /// Reader's button (#1202): Reader over that tab's page, or off again (nil: the selected tab).
+    var toggleReader: (UUID?) -> Void = { _ in }
     /// Split view: close one pane (Arc: "Close this Split Pane").
     var closePane: (UUID) -> Void = { _ in }
     /// Split view: move a pane out into its own tab (Arc: "Separate Tab from Split").

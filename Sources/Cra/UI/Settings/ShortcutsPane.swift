@@ -316,6 +316,7 @@ enum ShortcutDescriptions {
         "findPrevious": "Jump to the previous match.",
         "toggleSidebar": "Show or hide the sidebar.",
         "toggleToolbar": "Show or hide the toolbar above the page.",
+        "readerMode": "Show the page’s article alone as clean text, or go back to the page.",
         "stop": "Stop loading the page.",
         "reload": "Reload the page.",
         "hardReload": "Reload the page, ignoring cached content.",

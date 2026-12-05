@@ -2496,6 +2496,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             if let js = dict["pageJS"] { main.currentBrowser?.executeJavaScript(js); return }
+            // reader=<label>: the selected tab's Reader (#1202), "reader <label>: offered=… open=…".
+            if let label = dict["reader"] { CraLog.note("reader \(label): \(main.readerReadout())"); return }
+            // readerEval=<label>&js=<expression>: the expression's value in the selected tab's Reader page.
+            if let label = dict["readerEval"], let js = dict["js"] {
+                main.readerEvaluate(js) { CraLog.note("reader eval \(label): \($0)") }
+                return
+            }
+            // readerSettings=font:sans,size:23,width:wide,theme:sepia: what the Aa menu does with those picks.
+            if let picks = dict["readerSettings"] {
+                var s = store.settings.reader
+                for pick in picks.split(separator: ",") {
+                    let kv = pick.split(separator: ":", maxSplits: 1).map(String.init)
+                    guard kv.count == 2 else { continue }
+                    switch kv[0] {
+                    case "font": s.font = ReaderSettings.Font(rawValue: kv[1]) ?? s.font
+                    case "size": s.size = Double(kv[1]) ?? s.size
+                    case "width": s.width = ReaderSettings.Width(rawValue: kv[1]) ?? s.width
+                    case "theme": s.theme = ReaderSettings.Theme(rawValue: kv[1]) ?? s.theme
+                    default: break
+                    }
+                }
+                main.changeReaderSettings(s)
+                return
+            }
             // agentPage=<url>: a windowless agent page on the front space's profile, as the MCP's tab_open
             // windowless=true makes (#982, #983); the one before it closes.
             if let url = dict["agentPage"] {
@@ -5516,6 +5540,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "toggleSidebar": return main.sidebarToggle.shows ? "Show Sidebar" : "Hide Sidebar"
         case "toggleToolbar": return store.settings.showToolbar ? "Hide Toolbar" : "Show Toolbar"
         case "collapsePinned": return store.isPinnedCollapsed(main.focusedSpaceID) ? "Expand Pinned Tabs" : "Collapse Pinned Tabs"
+        case "readerMode": return main.readerShown ? "Hide Reader" : "Show Reader"
         default: return nil
         }
     }
@@ -5561,6 +5586,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let little = keyLittleWindow { return little.hasPage }
             return store.selectedTabID != nil
         case "revealTab": return store.selectedTabID != nil
+        // Reader reads the window's selected tab; a Little Window in front has none of its own (#1202).
+        case "readerMode": return keyLittleWindow == nil && store.selectedTabID != nil
         case "closeTab":
             // Arc shows Close Tab only while a tab is selected; ⌘W still closes the window (#279).
             item.isHidden = !FileMenu.shows("closeTab", tabSelected: store.selectedTabID != nil)
@@ -6275,6 +6302,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         case "clearToday": store.clearToday(playing: main.sidebarUI.audibleTabIDs)
         case "pictureInPicture": main.currentBrowser?.requestPictureInPicture(automatic: false)
+        case "readerMode": main.toggleReader()
         case "nextTab": main.cycleTab(1)
         case "previousTab": main.cycleTab(-1)
         case "recentTab": main.cycleRecentTabs(1, event: NSApp.currentEvent)
@@ -6543,6 +6571,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         view.addItem(item("clearCookies")); view.addItem(item("clearCache")); view.addItem(item("clearSiteData"))
         view.addItem(.separator())
         view.addItem(item("resetZoom")); view.addItem(item("zoomIn")); view.addItem(item("zoomOut"))
+        view.addItem(.separator())
+        view.addItem(item("readerMode"))
         view.addItem(.separator())
         view.addItem(item("pictureInPicture")); view.addItem(item("cast"))
         view.addItem(.separator())

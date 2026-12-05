@@ -903,6 +903,22 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ Tabs ▸ "Click beside the Library closes it" (not in Arc), off by default: a left click on the page
     /// beside the open Library leaves it, as its back arrow does, and goes no further (LibraryClickBeside).
     public var libraryClickBesideCloses: Bool = false
+    /// Reader's look (#1202, not in Arc), changed from the reader's Aa button: one set for the whole app (ReaderSettings,
+    /// read and written together as `reader`).
+    public var readerFont: ReaderSettings.Font = .serif
+    public var readerTextSize: Double = ReaderSettings.defaultSize
+    public var readerWidth: ReaderSettings.Width = .medium
+    public var readerTheme: ReaderSettings.Theme = .automatic
+    /// The four together, as the reader reads and the Aa menu writes them.
+    public var reader: ReaderSettings {
+        get { ReaderSettings(font: readerFont, size: readerTextSize, width: readerWidth, theme: readerTheme) }
+        set {
+            readerFont = newValue.font
+            readerTextSize = newValue.size
+            readerWidth = newValue.width
+            readerTheme = newValue.theme
+        }
+    }
     /// GitHub #464, not in Arc: the sidebar docks on the window's right (SidebarSide). Left is Arc's.
     public var sidebarSide: SidebarSide = .left
     /// GitHub #91, Settings ▸ Performance: Cra records its own performance on this Mac (stalls,
@@ -1294,6 +1310,10 @@ extension AppSettings {
         tabTextSize = (try? c.decodeIfPresent(Double.self, forKey: .tabTextSize)) ?? TabSize.arcText
         narrowSidebar = try c.decodeIfPresent(Bool.self, forKey: .narrowSidebar) ?? false
         libraryClickBesideCloses = try c.decodeIfPresent(Bool.self, forKey: .libraryClickBesideCloses) ?? false
+        readerFont = (try? c.decodeIfPresent(ReaderSettings.Font.self, forKey: .readerFont)) ?? .serif
+        readerTextSize = (try? c.decodeIfPresent(Double.self, forKey: .readerTextSize)) ?? ReaderSettings.defaultSize
+        readerWidth = (try? c.decodeIfPresent(ReaderSettings.Width.self, forKey: .readerWidth)) ?? .medium
+        readerTheme = (try? c.decodeIfPresent(ReaderSettings.Theme.self, forKey: .readerTheme)) ?? .automatic
         sidebarSide = (try? c.decodeIfPresent(SidebarSide.self, forKey: .sidebarSide)) ?? .left
         perfRecording = try c.decodeIfPresent(Bool.self, forKey: .perfRecording) ?? Self.perfRecordingDefault
         perfHidesSiteNames = try c.decodeIfPresent(Bool.self, forKey: .perfHidesSiteNames) ?? false

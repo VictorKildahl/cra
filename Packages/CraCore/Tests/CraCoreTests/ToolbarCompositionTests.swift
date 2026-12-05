@@ -156,3 +156,41 @@ struct ToolbarBlockedPopupsTests {
         #expect(pane.right == [.closePane])
     }
 }
+
+/// Reader's button (#1202, not in Arc): while the page has an article, first of the page's buttons on the right and
+/// first among the sidebar URL field's accessories, filled while Reader is open; never on a page without one,
+/// an unfocused split pane's essentials, an empty pane or the no-tab bar.
+struct ToolbarReaderTests {
+    typealias T = ToolbarComposition
+
+    private func bar(_ kind: T.Kind = .normal, split: Bool = false, focused: Bool = true, reader: T.ReaderButton) -> T {
+        T(kind: kind, inSplit: split, sidebarVisible: true, focusedPane: focused, canGoBack: false, canGoForward: false,
+          isLoading: false, pinnedExtensions: ["ublock"], translatable: true, blockedPopups: true, reader: reader)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    func anArticleHasTheButtonFirst() {
+        #expect(bar(reader: .offered).right == [.reader(open: false), .blockedPopups, .translate, .pinnedExtension("ublock"), .extensions, .addSplit])
+        #expect(bar(reader: .open).right.first == .reader(open: true))
+        // The developer bar keeps its tools first; Reader leads the page's own buttons after them.
+        #expect(Array(bar(.developer, reader: .offered).right.prefix(7))
+                == [.copyURL, .divider, .console, .network, .inspect, .reader(open: false), .blockedPopups])
+        #expect(!bar(reader: .none).right.contains { if case .reader = $0 { true } else { false } })
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    func notWhereThereIsNoPage() {
+        #expect(bar(split: true, focused: false, reader: .offered).right == [.closePane])
+        #expect(!bar(.emptyPane, reader: .offered).right.contains(.reader(open: false)))
+        #expect(!bar(.noTab, reader: .offered).right.contains(.reader(open: false)))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    func theSidebarsURLFieldHasItToo() {
+        #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .offered) == [.reader(open: false), .copyURL, .extensions])
+        #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .open) == [.reader(open: true), .copyURL, .extensions])
+        #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224) == [.copyURL, .extensions])
+        // A Peek's field keeps Copy Link alone: Reader is for the tab's own page.
+        #expect(PeekAddress.fieldAccessories(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .offered)) == [.copyURL])
+    }
+}

@@ -146,6 +146,12 @@ final class ShellView: NSView {
             refreshLoadingInk()
         }
     }
+    /// Each tab's Reader (#1202), laid over its page in the card that shows the tab (PaneCardView.reader).
+    var readers: [UUID: NSView] = [:] {
+        didSet {
+            for c in paneCards where c.reader !== readers[c.tabID] { c.reader = readers[c.tabID] }
+        }
+    }
     /// Each tab's toolbar colour ("#RRGGBB"), painted behind its toolbar (PaneCardView.toolbarColor).
     var toolbarColors: [UUID: String] = [:] {
         didSet {
@@ -550,6 +556,7 @@ final class ShellView: NSView {
            (card.tabID == ShellView.noTabID) == (shownIDs[0] == ShellView.noTabID) {
             let id = shownIDs[0]
             card.retarget(to: id)
+            card.reader = readers[id]
             card.pageColor = pageColors[id]
             card.toolbarColor = toolbarColors[id]
             card.hasPage = id != ShellView.noTabID && !empty.contains(id)
@@ -568,6 +575,7 @@ final class ShellView: NSView {
                 card.ground = cardGround
                 card.pageColor = pageColors[id]
                 card.toolbarColor = toolbarColors[id]
+                card.reader = readers[id]
                 card.showToolbar = barsShown(panes: shownIDs.count, fullscreen: contentFullscreen)
                 card.onToolbarHeightChange = { [weak self] in self?.needsLayout = true }
                 contentContainer.addSubview(card, positioned: .below, relativeTo: sidePanel)

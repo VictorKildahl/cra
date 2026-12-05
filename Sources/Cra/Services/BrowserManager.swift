@@ -119,6 +119,10 @@ final class TabRuntime {
     }
     /// Pop-ups Chromium's blocker held back on the page (#357), for the blocked pop-ups button.
     var blockedPopups = BlockedPopups()
+    /// Reader over the page while it is open (#1202; the window's ReaderOverlayView), and how much article the page had
+    /// when it last loaded (ReaderArticle.probeScript, nil until it answers): the URL field offers Reader from there.
+    var reader: NSView?
+    var readerScore: Double?
     /// Chrome-style hosting: the page's own window (nil until created, or for Alloy).
     var hostWindow: NSWindow? { browser.hostWindow }
     /// The window the page shows in: its Chrome window over the card (CEF's Chrome-style hosting) or the Cra window
@@ -2106,6 +2110,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             runtimes[id]?.historyTitle.leaves()
             // A new document has the page's own words (#1201).
             runtimes[id]?.onDeviceTranslation = nil
+            // Another page: Reader showed the one before (#1202).
+            leaveReader(id)
         }
         // Start-up phases: firstPageShown, then the page's navigation committed, then loaded.
         if committed, id == visibleTabID { Perf.phase("firstPageCommitted") }
@@ -2312,6 +2318,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         browser.mainDocumentFinished()
         if wasShowingLoad != browser.showsPageLoading { delegate?.browserManagerDidUpdate(id) }
         log(id, "loaded \(site(url, id, browser)) (HTTP \(statusCode))")
+        probeReader(id, browser)
         runtimes[id]?.historyTitle.finished(at: clock.now, visit: url)
         if statusCode != 0 { runtimes[id]?.extensionPageRetries = 0 }
         if let rt = runtimes[id] {
