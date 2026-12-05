@@ -1677,6 +1677,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let label = dict["recordingDot"] {
                 CraLog.note("recording dot \(label): " + main.recordingDotReadout()); return
             }
+            // pageMarks=<label>: "page marks <label>: main0 capturing=<url>,… audible=<url>,… sound=<url>,… | main1 …", the
+            // tabs each browser window's sidebar (oldest first) holds as using the camera or microphone (the recording
+            // dot), audible (the speaker) and playing sound (a favorite's notes), by their page's address.
+            if let label = dict["pageMarks"] {
+                func urls(_ ids: Set<UUID>) -> String {
+                    ids.map { runtime(for: $0)?.browser.currentURL ?? $0.uuidString }.sorted().joined(separator: ",")
+                }
+                let windows = mainWindows.enumerated().map { i, w in
+                    "main\(i) capturing=\(urls(w.sidebarUI.capturingTabIDs)) audible=\(urls(w.sidebarUI.audibleTabIDs))"
+                        + " sound=\(urls(w.sidebarUI.soundPlayingTabIDs))"
+                }
+                CraLog.note("page marks \(label): " + windows.joined(separator: " | "))
+                return
+            }
             if let label = dict["fadedRows"] { CraLog.note(main.fadedRowsReadout(label)); return }
             // rowAgentMark=<label>&row=<text in its address>: the ring or tint on an agent tab's row (Mark in the sidebar).
             if let label = dict["rowAgentMark"], let part = dict["row"] { CraLog.note(main.rowAgentMarkReadout(label, row: part)); return }
@@ -5077,9 +5091,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             if let method = dict["cdp"] {
-                // target=little: the newest Little Window's (or Peek's) page; tab=<id>: that tab's page.
-                let tab = dict["tab"].flatMap(UUID.init(uuidString:)).flatMap { main.browsers.runtime(for: $0)?.browser }
-                let b = dict["target"] == "little" ? littleWindows.last?.browser : tab ?? main.currentBrowser
+                // target=little: the newest Little Window's (or Peek's) page; tab=<id>: that tab's page; window=<n>: that
+                // browser window (oldest first) instead of the one in use, as for a page in a window behind.
+                let target: MainWindowController = dict["window"].flatMap(Int.init).flatMap { mainWindows.indices.contains($0) ? mainWindows[$0] : nil } ?? main
+                let tab = dict["tab"].flatMap(UUID.init(uuidString:)).flatMap { target.browsers.runtime(for: $0)?.browser }
+                let b = dict["target"] == "little" ? littleWindows.last?.browser : tab ?? target.currentBrowser
                 b?.sendDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
                     CraLog.note("Cra cdp \(method) → \(result ?? "error: \(error ?? "?")")")
                 }

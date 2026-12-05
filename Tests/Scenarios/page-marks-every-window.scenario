@@ -1,0 +1,51 @@
+# A tab's recording dot, speaker and notes follow its page in every window. Each window's sidebar lists the pages of
+# every window, but each window wrote only its own sidebar's marks, on its own page events: a second window kept the dot
+# of a call that ended in the first window, and showed no speaker for a sound that started there, until a page event of
+# its own (the follow-up to #1208). The readout is the marks each window's sidebar holds (cra://debug?pageMarks).
+budget rss=1200 stalls50=40
+pace 0.5
+arg --use-fake-device-for-media-stream
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=file://${FIXTURES}/Pages/sounds.html
+expect-log loaded file:
+wait 2
+# A call in the first window: Chrome's fake devices answer getUserMedia once the card is allowed.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{window.__mic=s});'calling'","returnByValue":true,"userGesture":true}
+expect-log "value":"calling"
+wait 2
+cra://debug?permissionCard=Allow
+expect-log permission card: .*; pressed Allow
+expect-log tab \S+ uses the camera or microphone
+wait 1
+cra://debug?pageMarks=call
+expect-log page marks call: main0 capturing=\S*sounds\.html audible= sound=$
+
+# A second window, in front with no page of its own, shows the call's dot as the first window does.
+cra://action/newWindow
+wait 2
+cra://debug?pageMarks=second-window
+expect-log page marks second-window: main0 capturing=\S*sounds\.html audible= sound= \| main1 capturing=\S*sounds\.html audible= sound=$
+
+# The call ends in the first window: the dot goes in the second window too.
+cra://debug?cdp=Runtime.evaluate&window=0&params={"expression":"setTimeout(()=>window.__mic.getTracks().forEach(t=>t.stop()),0);'stopping'"}
+expect-log "value":"stopping"
+expect-log tab \S+ stopped using the camera and microphone
+wait 1
+cra://debug?pageMarks=call-ended
+expect-log page marks call-ended: main0 capturing= audible= sound= \| main1 capturing= audible= sound=$
+
+# A sound starts in the first window: the speaker and the notes show in the second window too.
+cra://debug?cdp=Runtime.evaluate&window=0&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"track(8)"}
+expect-log "value":"track:playing"
+wait 1
+cra://debug?pageMarks=sound
+expect-log page marks sound: main0 capturing= audible=\S*sounds\.html sound=\S*sounds\.html \| main1 capturing= audible=\S*sounds\.html sound=\S*sounds\.html$
+
+# The sound stops: the notes go at once and the speaker after its 2 s, in the second window too.
+cra://debug?cdp=Runtime.evaluate&window=0&params={"returnByValue":true,"expression":"pauseTrack()"}
+expect-log "value":"track:paused"
+wait 3
+cra://debug?pageMarks=quiet
+expect-log page marks quiet: main0 capturing= audible= sound= \| main1 capturing= audible= sound=$
+reject-log fault:
