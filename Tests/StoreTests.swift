@@ -143,6 +143,7 @@ enum StoreTests {
         aTabPickedWhileCardsAreOffIsInSightWhenTheyAreBack()
         aGroupKeepsTheColorPicked()
         aCustomGroupColorIsKeptAndJoinsTheRecentColors()
+        groupsStayInTodayOnCards()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -4618,6 +4619,49 @@ enum StoreTests {
         store.pickGroupColor(nil, for: folder)
         expect(store.item(folder).map { $0.groupColor == nil } == true && store.settings.recentGroupColors == [olive, indigo, plum],
                "none removes the folder's own, and Recent stays")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Arc unpacks a folder dropped into Today: its tabs take its place. On Open folders on cards a group stays a group
+    /// there, as Dia's groups live in Today, also one dropped into a group in Today; with cards off again, Arc's rule holds
+    /// in such a group too.
+    @MainActor
+    private static func groupsStayInTodayOnCards() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = false
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Groups in Today", emoji: "📥").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Groups in Today") }
+        let today = space.todayContainerID
+        let loose = store.createTab(url: "https://loose.example/today", in: sid, select: false)
+        func folder(_ name: String) -> (id: UUID, tabs: [UUID]) {
+            let f = store.createFolder(named: name, in: space.pinnedContainerID)
+            let tabs = (0..<2).map { (i: Int) -> UUID in
+                store.createTab(url: "https://\(name.lowercased()).example/\(i)", in: sid, select: false, parent: f.id, index: i).id
+            }
+            return (f.id, tabs)
+        }
+
+        let arc = folder("Arc")
+        store.moveItem(arc.id, to: today, index: 0)
+        expect(store.item(arc.id) == nil, "with cards off a folder dropped into Today unpacks")
+        expect(Array(store.children(of: today).map(\.id).prefix(3)) == arc.tabs + [loose.id], "and its tabs take its place")
+
+        store.settings.folderCards = true
+        let dia = folder("Dia")
+        store.moveItem(dia.id, to: today, index: 0)
+        expect(store.item(dia.id)?.parentID == today && store.item(dia.id)?.children == dia.tabs,
+               "on cards a group dropped into Today stays a group, with its tabs")
+        let inner = folder("Inner")
+        store.moveItem(inner.id, to: dia.id, index: nil)
+        expect(store.item(inner.id)?.parentID == dia.id && store.item(inner.id)?.children == inner.tabs,
+               "and a group dropped into a group in Today stays a group inside it")
+
+        store.settings.folderCards = false
+        let off = folder("Off")
+        store.moveItem(off.id, to: dia.id, index: nil)
+        expect(store.item(off.id) == nil && Array(store.item(dia.id)?.children.prefix(2) ?? []) == off.tabs,
+               "with cards off again a folder dropped into a group in Today unpacks there")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
