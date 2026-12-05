@@ -8,12 +8,16 @@ public enum TypedURL {
         t.hasPrefix("/") || t == "~" || t.hasPrefix("~/")
     }
 
+    private static func isLocalhost(_ t: String) -> Bool {
+        t.range(of: #"^localhost\.?(:\d*)?([/?#].*)?$"#, options: .regularExpression) != nil
+    }
+
     public static func looksLikeURL(_ s: String, filePaths: Bool = true) -> Bool {
         let t = s.trimmingCharacters(in: .whitespaces)
         if filePaths && isFilePath(t) { return true }
         if t.isEmpty || t.contains(" ") { return false }
         if t.range(of: #"^[a-zA-Z][a-zA-Z0-9+.\-]*://"#, options: .regularExpression) != nil { return true }
-        if t.hasPrefix("localhost") || t.hasPrefix("about:") || t.hasPrefix("view-source:") || t.hasPrefix("data:") || t.hasPrefix("file:") { return true }
+        if isLocalhost(t) || t.hasPrefix("about:") || t.hasPrefix("view-source:") || t.hasPrefix("data:") || t.hasPrefix("file:") { return true }
         if t.range(of: #"^(\d{1,3}\.){3}\d{1,3}(:\d+)?(/.*)?$"#, options: .regularExpression) != nil { return true }
         // host.tld[:port][/path|?query|#frag] (query and fragment require a port)
         guard t.range(of: #"^[\w\-]+(\.[\w\-]+)+(:\d+([/?#]\S*)?|/\S*)?$"#, options: .regularExpression) != nil else { return false }
@@ -33,7 +37,7 @@ public enum TypedURL {
         }
         if t.range(of: #"^[a-zA-Z][a-zA-Z0-9+.\-]*://"#, options: .regularExpression) != nil { return t }
         // Before the bare-scheme check: "localhost:3000" is a host and port, not a "localhost:" URL.
-        if t.hasPrefix("localhost") || t.range(of: #"^(\d{1,3}\.){3}\d{1,3}"#, options: .regularExpression) != nil {
+        if isLocalhost(t) || t.range(of: #"^(\d{1,3}\.){3}\d{1,3}"#, options: .regularExpression) != nil {
             return "http://" + t
         }
         // Before the bare-scheme check: a dotted host and port opens over HTTPS (#1191).

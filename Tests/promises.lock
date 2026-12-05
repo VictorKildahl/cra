@@ -2691,6 +2691,9 @@
 #1242  iOS/CraUITests/LaunchLinkTests.swift::testAVoiceLinkFromOutsideOnlyOpensSearch  1ef63a96f65b
 #1243  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theEmptyFieldsTextStopsShortOfTheMic  33a4732447eb
 #1243  iOS/CraUITests/SearchFieldTests.swift::testTheEmptyFieldsTextKeepsClearOfTheMic  42471ee86c64
+#1248  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::localhostPrefixesReachTypedDestinations  ead6e55f3264
+#1248  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::onlyLocalhostItselfOpensOverHTTP  b065fdd9d41a
+#1248  iOS/CraUITests/CertificateTests.swift::testTypedLocalhostPrefixedHostOpensOverHTTPS  71a09ccf2f8f
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
