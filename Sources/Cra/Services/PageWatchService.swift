@@ -227,6 +227,7 @@ final class PageWatchService {
         case .baseline, .unchanged:
             var outcome = Outcome(check: .loaded(lines: lines, answer: nil))
             var condition = watch.condition
+            var readNow = false
             // The sentence is read while there is nothing to judge (normally at the baseline), so a change later
             // doesn't wait for its two calls on top of judging's. A reading that fails is tried at the next check.
             if !watch.watchesAnyChange, condition == nil, isOn {
@@ -234,10 +235,13 @@ final class PageWatchService {
                 if Task.isCancelled { return nil }
                 outcome.condition = read.condition
                 condition = read.condition
+                readNow = read.condition != nil
                 CraLog.note("Notify Me: read what a watch looks for (\(read.condition.map { $0.isNumeric ? "a number" : "a question" } ?? "failed"))")
             }
-            // A limit the page already meets is said now: nothing later would say it until the number moved again.
-            if case .baseline = comparison, let condition, condition.judgedAtBaseline, isOn {
+            let isBaseline = if case .baseline = comparison { true } else { false }
+            // A limit the page already meets is said now: nothing later would say it until the number moved again. So
+            // at the baseline, and at the first check that reads the sentence after it (an edit, a reading that failed).
+            if isBaseline || readNow, let condition, condition.judgedAtBaseline, isOn {
                 let result = await PageWatchJudging.judgeBaseline(condition, lines: lines, calls: model)
                 if Task.isCancelled { return nil }
                 outcome.reading = result.reading
@@ -248,9 +252,11 @@ final class PageWatchService {
                 case .refused:
                     break
                 case .failed:
-                    // No baseline yet, so the retry asks again instead of the question being dropped.
+                    // No baseline yet, so the retry asks again instead of the question being dropped. After the
+                    // baseline, the reading isn't kept, so the retry reads it and asks again.
                     CraLog.note("Notify Me: model generation failed at a new watch's page, the baseline is taken later")
                     outcome.check = .failed(.model)
+                    if !isBaseline { outcome.condition = nil }
                 }
             }
             return outcome

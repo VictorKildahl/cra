@@ -303,7 +303,14 @@ public struct PageWatch: Codable, Equatable, Sendable, Identifiable {
                 if let a = answer?.cleaned(), a.matches {
                     w.append(PageWatchEvent(checkedAt: now, outcome: .matched, summary: a.summary))
                 }
-            case .unchanged: w.append(PageWatchEvent(checkedAt: now, outcome: .unchanged))
+            case .unchanged:
+                // A limit read since the baseline (an edited sentence, a reading that had failed) that the page
+                // already meets: said once, here, as at the baseline.
+                if let a = answer?.cleaned(), a.matches {
+                    w.append(PageWatchEvent(checkedAt: now, outcome: .matched, summary: a.summary))
+                } else {
+                    w.append(PageWatchEvent(checkedAt: now, outcome: .unchanged))
+                }
             case .changed(let diff):
                 let a = (answer ?? PageWatchAnswer(matches: false, summary: "")).cleaned()
                 w.append(PageWatchEvent(checkedAt: now, outcome: a.matches ? .matched : .changed, summary: a.summary))

@@ -160,7 +160,7 @@ last snapshot in plain code, and only a changed page goes to the Mac's Apple Int
 another number crossing an amount or moving one way is decided by comparing the number the model copies from the change; for
 any other sentence the model picks the changed line that shows it and is asked about that line alone; with nothing in particular
 to look for it tells new content from noise. A limit the page already meets when the watch begins ("below $300" at $280) is said
-at once. The price and availability a shop states for machines (schema.org offers in JSON-LD or microdata, OpenGraph product
+at once, and so is one the sentence is edited to. The price and availability a shop states for machines (schema.org offers in JSON-LD or microdata, OpenGraph product
 tags) are watched as lines above the text, and an amount that appears beside the price's own unchanged line (an instalment) is not
 taken for the price. Of a change too long to show the model whole, it sees the lines that have most to do with the sentence. A
 change judged not to be it is remembered, so a page flipping between two states is asked about once per state. A match is a system notification (the page's own line or the amounts compared, or

@@ -36,6 +36,7 @@ enum PageWatchServiceTests {
         await aLimitAlreadyMetIsSaidWhenTheWatchBegins()
         await onlyALimitIsAskedAboutAtTheBaseline()
         await aBaselineThatCouldNotBeJudgedIsTakenLater()
+        await aLimitReadAfterTheBaselineIsAskedOfThePageAsItStands()
         await aWatchThatKeepsFailingSaysSoOnceWithWhy()
         await aPageDownForAMomentSaysNothing()
         await aChangeJudgedBeforeIsNotAskedAboutAgain()
@@ -713,6 +714,65 @@ enum PageWatchServiceTests {
         let r = g.watch()
         await g.settle()
         expect(g.current(r.id)?.snapshot == after && g.current(r.id)?.history.isEmpty == true && g.center.posted.isEmpty, "a refusal takes the baseline quietly")
+    }
+
+    /// The sentence read after the baseline was taken: its first reading failed, it was edited later, or it was edited
+    /// while the baseline's page loaded. A limit the page already meets is said then, or it would wait for the price to
+    /// move again (Greptile's review of #1225).
+    @MainActor
+    private static func aLimitReadAfterTheBaselineIsAskedOfThePageAsItStands() async {
+        // The reading failed at the baseline.
+        var f = Fixture()
+        f.site.serve(after)
+        f.model.condition = .failed
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$95"))
+        var w = f.watch()
+        await f.settle()
+        expect(f.current(w.id)?.condition == nil && f.center.posted.isEmpty, "a reading that failed says nothing yet")
+        f.model.condition = .answer(PageWatchConditionReply(number: "price", direction: .fallsBelow, amount: "$100"))
+        await f.untilDue(w.id)
+        var now = f.current(w.id)
+        expect(f.center.posted.map(\.body) == ["Price: $95"], "read at the next check, the limit already met is said: \(f.center.posted.map(\.body))")
+        expect(now?.condition != nil && now?.lastEvent?.outcome == .matched && now?.snapshot == after, "and recorded as a match")
+        await f.untilDue(w.id)
+        expect(f.center.posted.count == 1, "once")
+        // Edited from any change to a limit the page already meets.
+        f = Fixture()
+        f.site.serve(after)
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$95"))
+        w = f.watch(lookFor: "")
+        await f.settle()
+        f.service.edit(id: w.id, lookFor: "the price drops below $100", interval: .hourly)
+        await f.untilDue(w.id)
+        expect(f.center.posted.map(\.body) == ["Price: $95"], "an edited sentence's limit is asked of the page: \(f.center.posted.map(\.body))")
+        // Edited while the baseline's page loaded.
+        f = Fixture()
+        f.site.serve(after)
+        f.site.hold = true
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$95"))
+        w = f.watch(lookFor: "")
+        await f.settle()
+        f.service.edit(id: w.id, lookFor: "the price drops below $100", interval: .hourly)
+        f.site.hold = false
+        f.site.release()
+        await f.settle()
+        await f.untilDue(w.id)
+        now = f.current(w.id)
+        expect(f.center.posted.map(\.body) == ["Price: $95"] && now?.lastEvent?.outcome == .matched,
+               "an edit during the baseline's load is asked about too: \(f.center.posted.map(\.body))")
+        // A reading made later that can't judge the page keeps nothing, so the next check reads and asks again.
+        f = Fixture()
+        f.site.serve(after)
+        w = f.watch(lookFor: "")
+        await f.settle()
+        f.service.edit(id: w.id, lookFor: "the price drops below $100", interval: .hourly)
+        f.model.amounts = .failed
+        await f.untilDue(w.id)
+        now = f.current(w.id)
+        expect(now?.condition == nil && now?.failures == 1 && now?.snapshot == after && f.center.posted.isEmpty, "a failed judgement is tried again")
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$95"))
+        await f.untilDue(w.id)
+        expect(f.center.posted.map(\.body) == ["Price: $95"] && f.current(w.id)?.failures == 0, "and said at the retry")
     }
 
     /// Signed out of the site: the watch would fail quietly for weeks while the person waits for its notification.

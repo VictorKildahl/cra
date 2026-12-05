@@ -112,6 +112,19 @@ struct PageWatchTests {
         #expect(w.history == [PageWatchEvent(checkedAt: t2, outcome: .unchanged)])
     }
 
+    /// A limit read after the baseline (the sentence edited, or its first reading failed) is asked about the page as it
+    /// stands; an unchanged page that already meets it is a match, said once.
+    @Test func anUnchangedPageThatMeetsANewlyReadLimitIsAMatch() {
+        let w = checked(watch(), at: t0)
+        let t1 = t0.addingTimeInterval(3600)
+        let lines = ["Kettle", "Price: $120"]
+        let met = w.recording(.loaded(lines: lines, answer: PageWatchAnswer(matches: true, summary: " Price: $120 ")), at: t1)
+        #expect(met.history == [PageWatchEvent(checkedAt: t1, outcome: .matched, summary: "Price: $120")])
+        #expect(met.snapshot == lines && met.failures == 0)
+        let notMet = w.recording(.loaded(lines: lines, answer: PageWatchAnswer(matches: false, summary: "")), at: t1)
+        #expect(notMet.history == [PageWatchEvent(checkedAt: t1, outcome: .unchanged)])
+    }
+
     @Test func aChangeIsRecordedAsMatchedOrNot() {
         let w = checked(watch(), at: t0)
         let t1 = t0.addingTimeInterval(3600)
