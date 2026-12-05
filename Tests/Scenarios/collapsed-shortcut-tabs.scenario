@@ -1,0 +1,26 @@
+# With Pinned collapsed on a Today tab, the two Today rows are the only shortcut targets.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=pin
+wait 1
+cra://action/pinTab
+cra://open?url=${PAGE}?n=older
+wait 1
+cra://open?url=${PAGE}?n=newer
+wait 1
+cra://debug?collapsePinned=1
+cra://action/recentTab
+cra://debug?browserWindows=recent
+expect-log Cra browser windows recent: .*open=\S*n=older .*pinnedCollapsed=1
+cra://action/item1
+cra://debug?browserWindows=first
+expect-log Cra browser windows first: .*open=\S*n=newer .*pinnedCollapsed=1
+cra://action/previousTab
+cra://debug?browserWindows=back
+expect-log Cra browser windows back: .*open=\S*n=older .*pinnedCollapsed=1
+cra://action/nextTab
+cra://debug?browserWindows=forward
+expect-log Cra browser windows forward: .*open=\S*n=newer .*pinnedCollapsed=1
+cra://debug?collapsePinned=0
+cra://action/item1
+cra://debug?browserWindows=expanded
+expect-log Cra browser windows expanded: .*open=\S*n=pin .*pinnedCollapsed=0
