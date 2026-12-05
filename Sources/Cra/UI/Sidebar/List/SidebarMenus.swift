@@ -237,8 +237,7 @@ enum SidebarMenus {
     }
 
     /// The menu on a tab that is one of several picked with ⌘/⇧-click (#356): Arc's rows for every
-    /// pick at once, from PickedTabsMenu. `ids` are the picks in sidebar order, `clicked` the row. On cards New Folder
-    /// with N Items is New Group with N Items (TabGroupEdits.pickedNewRow), and the group it makes is New Group.
+    /// pick at once, from PickedTabsMenu. `ids` are the picks in sidebar order, `clicked` the row.
     static func picked(_ ids: [UUID], clicked: UUID, list: SpaceListView) -> NSMenu {
         let store = list.store, ui = list.ui, actions = list.actions
         let menu = menu()
@@ -299,6 +298,12 @@ enum SidebarMenus {
                     }
                     sub.addItem(.separator())
                     add(sub, "New Space…") { actions.newSpaceWith(ids) }
+                case "newFolder" where picks.cards:
+                    // On cards Dia's group in the first pick's place, in Today unless every pick is pinned, its name ready
+                    // to type, as New Group with Tab makes one.
+                    add(menu, title, enabled: store.newGroupPlace(with: ids) != nil) {
+                        if let group = store.newGroup(with: ids) { ui.renamingID = group }
+                    }
                 case "newFolder":
                     add(menu, title) {
                         store.withPinningWindow(ui.windowID) {

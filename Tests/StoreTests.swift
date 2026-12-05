@@ -153,6 +153,7 @@ enum StoreTests {
         todaysArchiveTakesTheGroupsItEmpties()
         clearAndArchiveTabsBelowOrAboveTakeTheGroupsTheyEmpty()
         commandWOnAGroupsLastTabTakesTheGroup()
+        pickedTabsBecomeAGroupOnCards()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -5115,6 +5116,54 @@ enum StoreTests {
         store.settings.folderCards = false
         store.archiveTabClosedWithCommandW(o0.id)
         expect(store.item(off)?.parentID == today && store.item(off)?.children == [], "with cards off ⌘W leaves the emptied group")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: New Group with N Tabs on tabs picked with ⌘/⇧-click puts a group named Group N in the place of
+    /// the first pick in Today, open, holding the picks in sidebar order, a pinned pick too; with every pick pinned the
+    /// group stands in Pinned, in the first pick's place. With cards off it makes nothing, and the row is Arc's New
+    /// Folder, which puts a folder at the top of Pinned, as on main.
+    @MainActor
+    private static func pickedTabsBecomeAGroupOnCards() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Picked groups", emoji: "🧺").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Picked groups") }
+        let pinned = space.pinnedContainerID, today = space.todayContainerID
+        for n in 0..<2 { store.createTab(url: "https://p\(n).example/picked", in: sid, pinned: true, select: false) }
+        for n in 0..<4 { store.createTab(url: "https://t\(n).example/picked", in: sid, select: false) }
+        let p = store.children(of: pinned).map(\.id), t = store.children(of: today).map(\.id)
+        guard p.count == 2, t.count == 4 else { return expect(false, "set up: two pinned tabs and four Today tabs") }
+
+        guard let first = store.newGroup(with: [t[1], t[2]]), let made = store.item(first) else {
+            return expect(false, "on cards New Group with N Tabs makes a group")
+        }
+        expect(store.children(of: today).map(\.id) == [t[0], first, t[3]], "the group stands in Today in the first pick's place")
+        expect(made.title == "Group 1" && made.children == [t[1], t[2]] && !made.isLinkGroup && !made.isTabGroup,
+               "named Group 1, holding the picks in their order, a plain group")
+        expect(store.isExpanded(first), "and open")
+
+        guard let mixed = store.newGroup(with: [p[1], t[0]]) else { return expect(false, "a pinned pick and a Today pick make a group") }
+        expect(store.children(of: today).first?.id == mixed && store.item(mixed)?.children == [p[1], t[0]],
+               "with a Today pick among the picks the group stands in Today, in that pick's place, the pinned pick in it")
+        expect(store.children(of: pinned).map(\.id) == [p[0]] && store.item(mixed)?.title == "Group 2", "Pinned keeps the rest; Group 2")
+
+        store.createTab(url: "https://p2.example/picked", in: sid, pinned: true, select: false)
+        let pinnedPicks = store.children(of: pinned).map(\.id)
+        guard pinnedPicks.count == 2, let inPinned = store.newGroup(with: pinnedPicks) else {
+            return expect(false, "every pick pinned makes a group")
+        }
+        expect(store.children(of: pinned).map(\.id) == [inPinned] && store.item(inPinned)?.children == pinnedPicks,
+               "with every pick pinned the group stands in Pinned, in the first pick's place, holding the picks")
+
+        store.settings.folderCards = false
+        let x = store.createTab(url: "https://x.example/picked", in: sid, select: false).id
+        let y = store.createTab(url: "https://y.example/picked", in: sid, select: false).id
+        expect(store.newGroupPlace(with: [x, y]) == nil && store.newGroup(with: [x, y]) == nil, "with cards off it makes nothing")
+        let folder = store.createFolder(with: [x, y])
+        expect(store.children(of: pinned).first?.id == folder.id && store.item(folder.id)?.title == "New Folder"
+               && store.item(folder.id)?.children == [x, y], "and Arc's New Folder puts a folder at the top of Pinned, as on main")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

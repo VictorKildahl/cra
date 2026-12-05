@@ -2298,6 +2298,29 @@ final class SidebarStore {
         return group.id
     }
 
+    /// Where New Group with N Tabs puts its group for tabs picked with ⌘/⇧-click (TabGroupEdits.newGroup(with:)): nil
+    /// with cards off, and in an incognito or Blank Window space, as for New Group with Tab.
+    func newGroupPlace(with picks: [UUID]) -> TabGroupEdits.NewGroup? {
+        guard settings.folderCards, let sid = picks.first.flatMap({ spaceID(ofItem: $0) }), !isIncognito(space: sid),
+              !isBlank(space: sid) else { return nil }
+        let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
+        return TabGroupEdits.newGroup(with: picks, item: { self.items[$0] }, folderTitles: titles)
+    }
+
+    /// On Open folders on cards, New Group with N Tabs on tabs picked with ⌘/⇧-click, `picks` in sidebar order: a group
+    /// named Group N in the place of the first pick in Today, or in Pinned when every pick is pinned, open, holding the
+    /// picks in their order. With cards off New Folder puts a folder at the top of Pinned (createFolder(with:)). The group
+    /// is a plain folder, so it stays, and a closed group around it opens, so its row is there for the name to be typed.
+    /// Returns the new group.
+    @discardableResult
+    func newGroup(with picks: [UUID]) -> UUID? {
+        guard let place = newGroupPlace(with: picks) else { return nil }
+        let group = createFolder(named: place.name, in: place.parent, index: place.index)
+        moveItems(picks, to: group.id, index: nil)
+        for f in folderChain(of: group.id) where !isExpanded(f) { setExpanded(f, true) }
+        return group.id
+    }
+
     /// The groups Dia's Move to Group ▸ lists for `tab`: its space's, in sidebar order (TabGroupEdits.moveTargets).
     func groupsToMoveTo(_ tab: UUID) -> [UUID] {
         guard let space = spaceID(ofItem: tab).flatMap({ spaces[$0] }) else { return [] }

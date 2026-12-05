@@ -266,6 +266,62 @@ struct TabGroupEditsTests {
         #expect(TabGroupEdits.goneWithCommandW(i0.id, item: lookup(all)).isEmpty, "and a group inside a pinned group")
     }
 
+    /// New Group with N Tabs on picked tabs (#356), where Arc's New Folder puts a folder at the top of Pinned: the group
+    /// goes in the place of the first pick in Today, also with pinned picks before it, and inside a group there; with
+    /// every pick pinned, in the first pick's place in Pinned, in a folder there too. A pick in a Tidy Tabs group, a split
+    /// or a live folder, at any depth in it, gives the group the place of that row, as none of them holds a group.
+    @Test func pickedTabsGetAGroupInTheFirstTodayPicksPlace() {
+        var pinned = SidebarItem.container(.pinned(spaceID: space)), today = SidebarItem.container(.today(spaceID: space))
+        var work = SidebarItem.folder("Work", parent: pinned.id)
+        var live = SidebarItem.folder("Pull Requests", parent: pinned.id)
+        live.liveFolder = LiveFolderData()
+        var inLive = SidebarItem.folder("Hidden", parent: live.id)
+        var trip = SidebarItem.folder("Trip", parent: today.id)
+        var tidy = SidebarItem.tabGroup("Reading", parent: today.id)
+        var split = SidebarItem.split(parent: today.id)
+        let p0 = SidebarItem.tab("https://p0.example", parent: pinned.id), p1 = SidebarItem.tab("https://p1.example", parent: pinned.id)
+        let w = SidebarItem.tab("https://w.example", parent: work.id)
+        let pr = SidebarItem.tab("https://github.com/a/b/pull/1", parent: live.id), hidden = SidebarItem.tab("https://h.example", parent: inLive.id)
+        let a = SidebarItem.tab("https://a.example", parent: today.id), b = SidebarItem.tab("https://b.example", parent: today.id)
+        let t0 = SidebarItem.tab("https://t0.example", parent: trip.id), t1 = SidebarItem.tab("https://t1.example", parent: trip.id)
+        let read = SidebarItem.tab("https://read.example", parent: tidy.id), pane = SidebarItem.tab("https://pane.example", parent: split.id)
+        pinned.children = [p0.id, work.id, p1.id, live.id]
+        work.children = [w.id]
+        live.children = [pr.id, inLive.id]
+        inLive.children = [hidden.id]
+        today.children = [tidy.id, a.id, trip.id, split.id, b.id]
+        trip.children = [t0.id, t1.id]
+        tidy.children = [read.id]
+        split.children = [pane.id]
+        let all = lookup([pinned, today, work, live, inLive, trip, tidy, split, p0, p1, w, pr, hidden, a, b, t0, t1, read, pane])
+        func place(_ picks: [SidebarItem], taken: Set<String> = ["Work", "Trip"]) -> TabGroupEdits.NewGroup? {
+            TabGroupEdits.newGroup(with: picks.map(\.id), item: all, folderTitles: taken)
+        }
+        #expect(place([a, b]) == .init(parent: today.id, index: 1, name: "Group 1"), "Today picks: the first one's place")
+        #expect(place([p0, w, a, b]) == .init(parent: today.id, index: 1, name: "Group 1"), "pinned picks before them: in Today still")
+        #expect(place([p1, t1, b]) == .init(parent: trip.id, index: 1, name: "Group 1"), "the first Today pick in a group: inside it")
+        #expect(place([a], taken: ["Group 1", "Group 2"]) == .init(parent: today.id, index: 1, name: "Group 3"), "named as New Group with Tab names one")
+        #expect(place([p0, p1]) == .init(parent: pinned.id, index: 0, name: "Group 1"), "every pick pinned: in Pinned")
+        #expect(place([w, p1]) == .init(parent: work.id, index: 0, name: "Group 1"), "in a pinned folder too")
+        #expect(place([read, b]) == .init(parent: today.id, index: 0, name: "Group 1"), "a pick in a Tidy Tabs group: that group's place")
+        #expect(place([pane, b]) == .init(parent: today.id, index: 3, name: "Group 1"), "a pane: its split's place")
+        #expect(place([pr, hidden]) == .init(parent: pinned.id, index: 3, name: "Group 1"), "a pick in a live folder: the live folder's place")
+        #expect(place([hidden]) == .init(parent: pinned.id, index: 3, name: "Group 1"), "and from a folder in a live folder")
+    }
+
+    /// No pick, a favorite, a folder or an unknown id: no group, as a favorite gets none from New Group with Tab.
+    @Test func noGroupForPicksWhereNoneCanGo() {
+        var favorites = SidebarItem.container(.favorites(spaceID: space)), today = SidebarItem.container(.today(spaceID: space))
+        let favorite = SidebarItem.tab("https://f.example", parent: favorites.id)
+        let trip = SidebarItem.folder("Trip", parent: today.id)
+        favorites.children = [favorite.id]
+        today.children = [trip.id]
+        let all = lookup([favorites, today, favorite, trip])
+        for picks in [[], [favorite.id], [trip.id], [today.id], [UUID()]] {
+            #expect(TabGroupEdits.newGroup(with: picks, item: all, folderTitles: []) == nil)
+        }
+    }
+
     /// The button on a Tidy Tabs group's header that makes a folder in Pinned from it says Create Group on cards, where
     /// that folder is drawn as a group, and Arc's Create Folder with cards off.
     @Test func theCreateFolderButtonSaysGroupOnCards() {
@@ -282,11 +338,9 @@ struct TabGroupEditsTests {
         #expect(TabGroupEdits.moveToNewRow(cards: false) == "New Folder")
     }
 
-    /// The menu on several picked tabs (#356) says New Group with N Items on cards, and the folder it makes, as the one a
-    /// tab's New Group makes, is called New Group, its name ready to type. With cards off both are Arc's New Folder.
+    /// A folder made on cards with no name given is called New Group, its name ready to type, and Arc's New Folder with
+    /// cards off. The menu on picked tabs says New Group with N Tabs on cards (PickedTabsMenuTests).
     @Test func newGroupsAreCalledGroupOnCards() {
-        #expect(PickedTabsMenu.title("newFolder", for: .init(count: 2, cards: true)) == "New Group with 2 Items")
-        #expect(PickedTabsMenu.title("newFolder", for: .init(count: 3)) == "New Folder with 3 Items")
         #expect(TabGroupEdits.newName(cards: true) == "New Group")
         #expect(TabGroupEdits.newName(cards: false) == "New Folder")
     }

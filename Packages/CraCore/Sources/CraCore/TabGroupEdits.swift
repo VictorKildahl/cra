@@ -143,6 +143,41 @@ public enum TabGroupEdits {
         return []
     }
 
+    /// New Group with N Tabs on tabs picked with ⌘/⇧-click (#356), `picks` in sidebar order: a group named "Group N" as
+    /// New Group with Tab names one, in the place of the first pick in Today, or of the first pick when no pick is in
+    /// Today, so in Pinned when every pick is pinned. Arc's New Folder put a folder at the top of Pinned, because Arc had
+    /// no folders in Today. A pick in a Tidy Tabs group, a split or a live folder, which hold no group, gives the group
+    /// the place of that row. None for a favorite, and when no pick is a tab.
+    public static func newGroup(with picks: [UUID], item: (UUID) -> SidebarItem?, folderTitles: Set<String>) -> NewGroup? {
+        let places = picks.compactMap { groupPlace(of: $0, item: item) }
+        guard let place = places.first(where: { $0.inToday }) ?? places.first else { return nil }
+        return NewGroup(parent: place.parent, index: place.index, name: LinkGroupFolder.name(taken: folderTitles))
+    }
+
+    /// Where a group takes the place of the tab `tab`, and whether that is in Today: the tab's own place, or, while the
+    /// row around it holds no group (a split, a Tidy Tabs group, a live folder or a folder in one), that row's place. The
+    /// walk stops after 64 steps, as each walk of the sidebar does. None in favorites.
+    private static func groupPlace(of tab: UUID, item: (UUID) -> SidebarItem?) -> (parent: UUID, index: Int, inToday: Bool)? {
+        guard let t = item(tab), t.isTab else { return nil }
+        var chain = [t]
+        for _ in 0..<64 {
+            guard let around = chain[chain.count - 1].parentID.flatMap(item) else { return nil }
+            chain.append(around)
+            guard let section = around.container else { continue }
+            let inToday: Bool
+            switch section {
+            case .favorites: return nil
+            case .pinned: inToday = false
+            case .today: inToday = true
+            }
+            let outerLive = chain.lastIndex(where: \.isLiveFolder) ?? 0
+            guard let i = ((outerLive + 1)..<chain.count).first(where: { chain[$0].container != nil || (chain[$0].isFolder && !chain[$0].isTabGroup) }),
+                  let index = chain[i].children.firstIndex(of: chain[i - 1].id) else { return nil }
+            return (chain[i].id, index, inToday)
+        }
+        return nil
+    }
+
     /// The submenu of a tab's menu that lists the folders of its space (discussion #987; Arc's tab menu has none): Move to
     /// Folder, and on cards Move to Group, as cards draw each folder it lists as a group (`containerName`).
     public static func moveToRow(cards: Bool) -> String {
@@ -153,13 +188,6 @@ public enum TabGroupEdits {
     /// type: New Folder, and on cards New Group, as New Group in a folder's menu says (`containerName`).
     public static func moveToNewRow(cards: Bool) -> String {
         "New \(containerName(cards: cards))"
-    }
-
-    /// The row of the menu on several picked tabs (#356) that makes a folder around them at the top of Pinned, its name
-    /// ready to type: Arc's New Folder with N Items, and on cards New Group with N Items, as a tab's New Group says
-    /// (`containerName`).
-    public static func pickedNewRow(count: Int, cards: Bool) -> String {
-        "New \(containerName(cards: cards)) with \(count) Items"
     }
 
     /// The name a new folder gets before it is typed over, from those rows, New Folder in the sidebar's and the Tabs

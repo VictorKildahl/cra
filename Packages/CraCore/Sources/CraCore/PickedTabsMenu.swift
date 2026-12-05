@@ -50,7 +50,8 @@ public enum PickedTabsMenu {
         public var anyInSplit: Bool
         /// The most panes a split holds (`SplitPaneLimit`).
         public var paneLimit: Int
-        /// Settings ▸ Tabs ▸ "Open folders on cards": New Folder with N Items says Group (`TabGroupEdits.pickedNewRow`).
+        /// Settings ▸ Tabs ▸ "Open folders on cards": the row that makes Arc's folder makes Dia's group
+        /// (`TabGroupEdits.newGroup(with:)`) and says so.
         public var cards: Bool
 
         public init(count: Int, anyEasel: Bool = false, clickedInToday: Bool = true, allMuted: Bool = false,
@@ -97,7 +98,7 @@ public enum PickedTabsMenu {
         case "openInSplitView": "Open in Split View"
         case "duplicate": "Duplicate"
         case "moveTo": "Move to"
-        case "newFolder": TabGroupEdits.pickedNewRow(count: n, cards: picks.cards)
+        case "newFolder": picks.cards ? "New Group with \(n) \(picks.anyEasel ? "Items" : "Tabs")" : "New Folder with \(n) Items"
         case "archive": picks.anyEasel ? "Archive Items" : "Archive Tabs"
         case "archiveBelow": "Archive Tabs Below"
         default: id
