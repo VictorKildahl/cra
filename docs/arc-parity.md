@@ -149,9 +149,11 @@ Tidy Tabs group. After Delete Folder, ⇧⌘T does what Arc 1.176.1 does (measur
 press brings the folder back alone in its place, with the folders inside it and no tab, and takes no tab out of the
 Archive; each later press puts one tab back into its folder. A split inside comes back on the press that reaches one of
 its panes, with its panes, since a split stands only with two. ⌘Z brings the folder back with its tabs at once, as in
-Arc. Cra keeps what it needs until it quits; the Library brings a tab back alone, as before, and a page's "Leave site?"
-Cancel during the ✕ drops the group's record (`ReopenClosedGroup`, StoreTests `reopenAndUndoBringBackAClosedGroup`,
-scenario link-group-reopen).
+Arc. A ⌘-click group of two that goes at one tab when the other closes (its row's ✕, ⌘W, its menu) comes back the same
+way: one ⇧⌘T or ⌘Z builds it again in its place with both tabs, the one it left loose back in it. Cra keeps what it
+needs until it quits; the Library brings a tab back alone, as before, and a page's "Leave site?" Cancel during the ✕
+drops the group's record (`ReopenClosedGroup`, StoreTests `reopenAndUndoBringBackAClosedGroup` and
+`reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab`, scenario link-group-reopen).
 
 Cra's own, not in Arc (GitHub #1015, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Switch tabs from behind other apps", off by
 default, lets the click on a sidebar row that brings Cra forward from behind another app open that row too, every time

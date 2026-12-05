@@ -153,6 +153,7 @@ enum StoreTests {
         reopenClosedTabWhereItWas()
         reopenClosedTabAfterTheListChanged()
         reopenAndUndoBringBackAClosedGroup()
+        reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab()
         duplicateFavoritesAndSplits()
         optionDragCopiesTab()
         windowsShareTheSidebar()
@@ -5192,6 +5193,75 @@ enum StoreTests {
         expect(store.item(made.group) == nil, "set up: closing the kept tab later takes Reading away")
         expect(store.reopenLastClosed() == .archived(kept) && store.item(made.group) == nil && store.item(kept)?.parentID == tidyToday,
                "⇧⌘T after a canceled ✕: the kept tab back alone in Today, not Reading")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// A ⌘-click group of two goes at one tab when the other closes by its row's ✕, ⌘W or its menu (each archives a Today
+    /// tab through archiveTab), and the tab left takes its place. One ⇧⌘T, or ⌘Z, builds the group again as it was, in its
+    /// place, open, with both tabs in their order. The header's ✕ still brings both back on one press, and the Library
+    /// brings a tab back alone and ends the record.
+    @MainActor
+    private static func reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        store.clearArchive()
+        let links = store.settings.groupCommandClickedLinks
+        defer { store.settings.groupCommandClickedLinks = links }
+        store.settings.groupCommandClickedLinks = true
+        let sid = store.createSpace(title: "Reopen a group gone with its tab", emoji: "🔗", focus: true).id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space") }
+        func list() -> [UUID] { store.children(of: today).map(\.id) }
+        // AppDelegate.undoClosedTab, as in reopenAndUndoBringBackAClosedGroup.
+        func commandZ() {
+            if store.undoTidy() || store.undoRemoveFavorite() { return }
+            store.reopenLastClosed(undo: true)
+        }
+        func tab(_ name: String, at index: Int) -> UUID {
+            store.createTab(url: "https://\(name).example/gone-with-its-tab", in: sid, select: false, parent: today, index: index).id
+        }
+        let above = tab("above", at: 0), source = tab("source", at: 1), below = tab("below", at: 2)
+        guard let slot = store.linkGroupSlot(for: source) else { return expect(false, "set up: a ⌘-click in source groups") }
+        let link = store.createTab(url: "https://link.example/gone-with-its-tab", in: sid, select: false, parent: slot.parent,
+                                   index: slot.index, referrer: source).id
+        guard let group = store.item(source)?.parentID, let before = store.item(group), before.isLinkGroup,
+              before.children == [source, link], list() == [above, group, below], store.isExpanded(group) else {
+            return expect(false, "set up: Group 1, open, with source and link, between above and below")
+        }
+        func groupIsBack(_ label: String) {
+            expect(store.item(group) == before && list() == [above, group, below] && store.isExpanded(group),
+                   "\(label): Group 1 as it was, open, in its place between above and below, with source and link")
+            expect(!store.archive.contains { $0.id == source || $0.id == link }, "\(label): no tab of it left in the Archive")
+        }
+        store.selectTab(source)
+
+        store.archiveTab(link, reason: .manual)
+        expect(store.item(group) == nil && list() == [above, source, below],
+               "set up: link closes, and Group 1 goes at one tab, source left in its place")
+        clock.advance(by: 1)
+        expect(store.reopenLastClosed() == .archived(link), "⇧⌘T takes link, closed last")
+        groupIsBack("⇧⌘T")
+
+        store.archiveTab(source, reason: .manual)
+        expect(store.item(group) == nil && list() == [above, link, below],
+               "set up: source closes, and Group 1 goes at one tab, link left in its place")
+        clock.advance(by: 1)
+        commandZ()
+        groupIsBack("⌘Z")
+
+        // The header's ✕ (SpaceListView.closeTabGroup): its record first, then each tab. Group 1 goes at the first one.
+        store.keepClosedGroup(group)
+        for id in [source, link] { store.archiveTab(id, reason: .manual) }
+        clock.advance(by: 1)
+        expect(store.reopenLastClosed() == .archived(link), "⇧⌘T after the header's ✕ takes link, closed last")
+        groupIsBack("the header's ✕, then ⇧⌘T")
+
+        store.archiveTab(link, reason: .manual)
+        store.restoreArchived(link, select: false)
+        expect(store.item(group) == nil && list() == [link, above, source, below],
+               "the Library brings link back alone, at the top of Today, and source stays loose")
+        store.archiveTab(link, reason: .manual)
+        expect(store.reopenLastClosed() == .archived(link) && store.item(group) == nil && list() == [link, above, source, below],
+               "and the record ended: link, closed loose, comes back alone in its place")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
