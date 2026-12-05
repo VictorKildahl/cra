@@ -561,10 +561,11 @@ struct TabGroupEditsTests {
     }
 
     /// On cards a group's menu is Dia's, in Dia's order, a pinned group's too, and opens with the color swatches; Arc's Icon
-    /// Color ▸ is gone. A ⌘-click group's is a folder's. A Tidy Tabs group's leaves out the rows it can't take, and a live
+    /// Color ▸ is gone. New Group, which makes a group inside the group, follows New Tab in Group. A ⌘-click group's is a
+    /// folder's. A Tidy Tabs group's leaves out the rows it can't take, New Group too, as it holds no group, and a live
     /// folder keeps a menu of its own under the swatches.
     @Test func theGroupMenuIsDiasOnCards() {
-        let folder: [[TabGroupEdits.MenuRow]] = [[.color, .rename, .changeIcon], [.pin], [.newTabInGroup],
+        let folder: [[TabGroupEdits.MenuRow]] = [[.color, .rename, .changeIcon], [.pin], [.newTabInGroup, .newGroup],
                                                  [.separateTabs, .duplicate], [.copyAllLinks, .shareGroup, .moveTo], [.remove]]
         #expect(TabGroupEdits.menu(.folder) == folder)
         #expect(TabGroupEdits.menu(.linkGroup) == folder)

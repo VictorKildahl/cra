@@ -272,8 +272,8 @@ sidebar-drag-gap-other-list). An open folder floats as its whole card with its r
 A link dragged in from a page keeps Arc's line.
 
 On cards a group holds a group, a box in a box, in Today as in Pinned, as Dia's do. A folder let go in Today stays a
-group there, also one let go on a group in Today, where Arc unpacks it (`TabGroupEdits.unpacksIntoToday`). A folder's
-menu has Dia's New Group in place of New Folder Inside: an empty group named Group N, the lowest N the space has free,
+group there, also one let go on a group in Today, where Arc unpacks it (`TabGroupEdits.unpacksIntoToday`). A group's
+menu has Dia's New Group after New Tab in Group, in place of New Folder Inside: an empty group named Group N, the lowest N the space has free,
 at the group's top, open, its name ready to type, with each closed group around it opened, at any depth
 (`GroupNesting`, scenario tab-group-nesting). A Tidy Tabs group holds only tabs and splits and goes into no group, so a
 drag offers no such place. A ⌘-click group that gets a group inside it, by New Group or a drag, is the person's from

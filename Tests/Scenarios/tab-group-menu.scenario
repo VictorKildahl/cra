@@ -1,7 +1,8 @@
 # Settings ▸ Tabs ▸ "Open folders on cards" (after Dia 1.58): a group's menu has Dia's rows in Dia's order. Off, a folder's
 # menu and a Tidy Tabs header's are Arc's. On, a group's menu is the color swatches, Rename…, Change Icon… | Pin | New Tab
-# in Group | Separate Tabs, Duplicate | Copy All Links, Share Group…, Move to ▸ | Close, and a pinned group's has Unpin and
-# Delete; a Tidy Tabs group's has only the rows it can take. Copy All Links copies each address without trackers, one per
+# in Group, New Group | Separate Tabs, Duplicate | Copy All Links, Share Group…, Move to ▸ | Close, and a pinned group's
+# has Unpin and Delete, and a ⌘-click group's is a folder's; a Tidy Tabs group's has only the rows it can take, so no New
+# Group. Copy All Links copies each address without trackers, one per
 # line. New Tab in Group opens ⌘T's bar for the group, and the address typed there opens at its end, and so does ⌥⌘T
 # for the open tab's group, only on cards. Separate Tabs leaves a group's tabs loose in its place, a Tidy Tabs group's
 # too. Pin moves a group to the top of Pinned, where a
@@ -24,11 +25,14 @@ expect-log group menu off: Remove header$
 cra://debug?folderCardsOn=1
 wait 1
 
-# Cards on: Dia's rows, Pin and Close below the line, Unpin and Delete on the pinned group, and a Tidy Tabs group's rows.
+# Cards on: Dia's rows, Pin and Close below the line, Unpin and Delete on the pinned group, the same rows on the ⌘-click
+# group Group 1, and a Tidy Tabs group's rows, with no New Group.
 cra://debug?folderMenu=2&label=below
-expect-log folder menu below: Colors [^|]*\|──\|Rename…\|Change Icon…\|──\|Pin\|──\|New Tab in Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Close$
+expect-log folder menu below: Colors [^|]*\|──\|Rename…\|Change Icon…\|──\|Pin\|──\|New Tab in Group\|New Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Close$
 cra://debug?folderMenu=1&label=pinned
-expect-log folder menu pinned: Colors [^|]*\|──\|Rename…\|Change Icon…\|──\|Unpin\|──\|New Tab in Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Delete$
+expect-log folder menu pinned: Colors [^|]*\|──\|Rename…\|Change Icon…\|──\|Unpin\|──\|New Tab in Group\|New Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Delete$
+cra://debug?folderMenu=3&label=link
+expect-log folder menu link: Colors [^|]*\|──\|Rename…\|Change Icon…\|──\|Pin\|──\|New Tab in Group\|New Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Close$
 cra://debug?groupMenu=1&label=tidy
 expect-log group menu tidy: Colors [^|]*\|──\|Pin\|──\|New Tab in Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|──\|Close$
 

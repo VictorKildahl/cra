@@ -322,7 +322,7 @@ public enum TabGroupEdits {
 
     /// A row of a group's menu on cards (`menu`). `color` is Dia's row of 8 swatches (`GroupColor`).
     public enum MenuRow: Equatable, Sendable {
-        case color, rename, changeIcon, pin, newTabInGroup, separateTabs, duplicate, copyAllLinks, shareGroup, moveTo, remove
+        case color, rename, changeIcon, pin, newTabInGroup, newGroup, separateTabs, duplicate, copyAllLinks, shareGroup, moveTo, remove
     }
 
     /// A group's menu on cards, in sections a separator apart: Dia 1.58's group menu, read from screenshots (30 Nov 2026),
@@ -331,11 +331,12 @@ public enum TabGroupEdits {
     /// nothing to go to in Cra, so they are left out. Arc's Icon Color ▸ goes, as Dia's group takes a color instead. A
     /// ⌘-click group's menu is a folder's. A Tidy Tabs group has no name field, no icon of its own and stays in its space's
     /// Today, so it has no Rename…, Change Icon… or Move to ▸. A live folder keeps its own menu, under the swatches: these
-    /// are the rows cards put before it. Dia's New Group, after New Tab in Group, comes with groups inside groups.
+    /// are the rows cards put before it. Dia's New Group follows New Tab in Group and makes a group inside the group
+    /// (`GroupNesting`); a Tidy Tabs group holds no group, so it has none.
     public static func menu(_ group: TabGroupCards.Group) -> [[MenuRow]] {
         switch group {
         case .folder, .linkGroup:
-            return [[.color, .rename, .changeIcon], [.pin], [.newTabInGroup], [.separateTabs, .duplicate],
+            return [[.color, .rename, .changeIcon], [.pin], [.newTabInGroup, .newGroup], [.separateTabs, .duplicate],
                     [.copyAllLinks, .shareGroup, .moveTo], [.remove]]
         case .tidyTabs:
             return [[.color, .pin], [.newTabInGroup], [.separateTabs, .duplicate], [.copyAllLinks, .shareGroup], [.remove]]

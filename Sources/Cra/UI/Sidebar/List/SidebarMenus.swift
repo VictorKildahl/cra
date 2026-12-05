@@ -79,10 +79,13 @@ enum SidebarMenus {
     }
 
     /// A group's menu on Open folders on cards, a folder's, a ⌘-click group's and a Tidy Tabs group's alike: Dia's rows in
-    /// Dia's order (TabGroupEdits.menu), opening with Dia's color swatches (colorRow). Rename…, Change Icon…, Share Group…
-    /// and Move to ▸ do what a folder's rows do. New Tab in Group opens ⌘T's bar for the group, as the + row of its preview
-    /// does, and the address typed there opens at the group's end. Separate Tabs leaves what the group holds loose in its
-    /// place. Copy All Links copies what Copy Links does for tabs picked: each address without trackers, one per line.
+    /// Dia's order (TabGroupEdits.menu), opening with Dia's color swatches (colorRow). Rename…, Share Group… and Move to ▸
+    /// do what a folder's rows do. Change Icon… opens a tab's Emoji | Icon picker for a group that shows a site's logo or an
+    /// icon picked for it (GroupIcon), and the folder symbols for one that shows Arc's folder. New Tab in Group opens ⌘T's
+    /// bar for the group, as the + row of its preview does, and the address typed there opens at the group's end. New Group
+    /// puts an empty group named Group N at the group's top, its name ready to type (SidebarStore.newGroup(inside:)).
+    /// Separate Tabs leaves what the group holds loose in its place. Copy All Links copies what Copy Links does for tabs
+    /// picked: each address without trackers, one per line.
     /// Close or Delete archives the group's tabs and removes it.
     private static func cardsGroup(_ item: SidebarItem, list: SpaceListView) -> NSMenu {
         let menu = menu()
@@ -101,7 +104,9 @@ enum SidebarMenus {
                 switch row {
                 case .color: colorRow(menu, item, list: list)
                 case .rename: add(menu, "Rename…") { ui.renamingID = id }
-                case .changeIcon: add(menu, "Change Icon…") { list.showFolderIconPicker(id) }
+                case .changeIcon:
+                    let showsIcon = GroupIcon.shown(item, item: { store.item($0) }, cards: true) != .folder
+                    add(menu, "Change Icon…") { if showsIcon { list.showGroupIconPicker(id) } else { list.showFolderIconPicker(id) } }
                 case .pin:
                     // A Blank Window has no Pinned to go to, and a live folder in a group never moves into Today.
                     let enabled = pinned ? TabGroupEdits.canUnpin(id, item: { store.item($0) }) : !store.isBlank(space: store.spaceID(ofItem: id))
@@ -109,6 +114,10 @@ enum SidebarMenus {
                         if pinned { store.unpinGroup(id) } else { store.pinGroup(id) }
                     }
                 case .newTabInGroup: add(menu, action: "newTabInGroup", "New Tab in Group") { actions.newTabInGroup(id) }
+                case .newGroup:
+                    add(menu, "New Group", enabled: store.newGroupPlace(inside: id) != nil) {
+                        if let made = store.newGroup(inside: id) { ui.renamingID = made }
+                    }
                 case .separateTabs: add(menu, "Separate Tabs") { store.separateTabs(id) }
                 case .duplicate: add(menu, "Duplicate") { store.duplicateGroup(id, window: ui.windowID) }
                 case .copyAllLinks:
