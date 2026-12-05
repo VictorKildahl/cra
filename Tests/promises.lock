@@ -2597,6 +2597,7 @@
 #1201  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::namesChromiumsLanguagesAsAppleDoes  ae27df5034d6
 #1201  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::translatesOnTheMacFromMacOS15  725bcbaba62f
 #1201  Tests/Scenarios/translate-on-device.scenario  4f3c619dc347
+#1201  Tests/Scenarios/translate-page-menu.scenario  00776d572d75
 #1202  Packages/CraCore/Tests/CraCoreTests/ReaderTests.swift::aChangeRestylesInPlace  569b1778c3a5
 #1202  Packages/CraCore/Tests/CraCoreTests/ReaderTests.swift::aHomePageOffersNoReader  3085979161ce
 #1202  Packages/CraCore/Tests/CraCoreTests/ReaderTests.swift::aNewsArticleIsReadAlone  315a399108fd
