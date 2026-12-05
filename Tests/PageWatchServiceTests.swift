@@ -42,6 +42,7 @@ enum PageWatchServiceTests {
         await aChangeJudgedBeforeIsNotAskedAboutAgain()
         await thePriceThePageStatesIsWatchedWithItsText()
         await anAmountThatAppearsBesideThePriceIsNotThePrice()
+        await aDiscountBadgeWithAMinusIsTheDiscount()
         await aSentenceThatCouldNotBeReadTakesNoBaseline()
         await anEditWhileThePageLoadsIsCheckedAgain()
         await aSentenceEditedToALimitAsksThePageAsItStands()
@@ -649,6 +650,32 @@ enum PageWatchServiceTests {
         f.makeService()
         expect(f.service.watches == saved && saved.watches.first?.history.count == 1, "page-watches.json loads what was saved")
         expect(FileManager.default.fileExists(atPath: AppPaths.file(f.fileName).path), "in the data folder")
+    }
+
+    /// amazon.de writes a discount as a badge with a minus, "-40 %": a watch for a discount over 30% takes it as 40,
+    /// keeps that reading in page-watches.json, and says it in the page's words.
+    @MainActor
+    private static func aDiscountBadgeWithAMinusIsTheDiscount() async {
+        let page = { (badge: String, price: String) in ["Belkin AirTag Hülle", "-\(badge) %", "\(price)€", "UVP: 19,99 €"] }
+        let f = Fixture()
+        f.model.condition = .answer(PageWatchConditionReply(number: "discount", direction: .risesAbove, amount: "30%", isReduction: true))
+        f.model.question = .answer("Is the discount more than 30%?")
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "-25 %"))
+        f.site.serve(page("25", "14,99"))
+        let w = f.watch(lookFor: "the discount is more than 30%")
+        await f.settle()
+        expect(f.current(w.id)?.condition == PageWatchCondition(kind: .above, limit: 30, quantity: "discount", question: "Is the discount more than 30%?",
+                                                                isReduction: true), "read as an amount taken off")
+        expect(f.center.posted.isEmpty && f.current(w.id)?.reading == "-25 %", "25 is not over 30: \(f.center.posted.map(\.body))")
+        f.site.serve(page("40", "11,99"))
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "-25 %", after: "-40 %"))
+        await f.untilDue(w.id)
+        expect(f.center.posted.map(\.body) == ["-40 %, was -25 %"], "the badge's minus is not the discount's sign: \(f.center.posted.map(\.body))")
+        expect(f.current(w.id)?.lastEvent?.outcome == .matched, "and recorded as a match")
+        f.service.stop()
+        f.service.flush()
+        f.makeService()
+        expect(f.current(w.id)?.condition?.isReduction == true, "kept across a launch")
     }
 
     /// Watched when the price is already under the amount: nothing later would say so until it fell further.

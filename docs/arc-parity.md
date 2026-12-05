@@ -167,7 +167,8 @@ Max ▸ Notify Me (Cra's own, not in Arc; Safari has one), off by default: "Noti
 command bar and a tab's context menu asks what to look for and how often (every hour,
 day or week). Cra loads the page unseen in the tab's profile (so a page behind a sign-in works), compares its text with the
 last snapshot in plain code, and only a changed page goes to the Mac's Apple Intelligence model. A sentence about a price or
-another number crossing an amount or moving one way is decided by comparing the number the model copies from the change; for
+another number crossing an amount or moving one way is decided by comparing the number the model copies from the change (a
+discount by its size, since a shop writes "-40 %" as often as "Save 40%"; any other number with the page's sign); for
 any other sentence the model picks the changed line that shows it and is asked about that line alone; with nothing in particular
 to look for it tells new content from noise. A limit the page already meets when the watch begins ("below $300" at $280) is said
 at once, and so is one the sentence is edited to. The price and availability a shop states for machines (schema.org offers in JSON-LD or microdata, OpenGraph product
