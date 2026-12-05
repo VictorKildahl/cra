@@ -321,7 +321,9 @@ enum SidebarMenus {
         menu.addItem(.separator())
     }
 
-    /// Arc's folder menu. On Open folders on cards, Dia's color swatches above it (colorRow).
+    /// Arc's folder menu. On Open folders on cards, Dia's color swatches above it (colorRow), and Dia's New Group in
+    /// place of New Folder Inside: an empty group named Group N at the group's top, its name ready to type
+    /// (SidebarStore.newGroup(inside:)), in Today too.
     static func folder(_ item: SidebarItem, list: SpaceListView) -> NSMenu {
         let store = list.store, ui = list.ui
         let id = item.id
@@ -329,10 +331,16 @@ enum SidebarMenus {
         colorRow(menu, item, list: list)
         add(menu, "Change Icon…") { list.showFolderIconPicker(id) }
         add(menu, "Rename…") { ui.renamingID = id }
-        add(menu, "New Folder Inside") {
-            let f = store.createFolder(named: "New Folder", in: id, index: 0)
-            store.setExpanded(id, true)
-            ui.renamingID = f.id
+        if store.settings.folderCards {
+            add(menu, "New Group", enabled: store.newGroupPlace(inside: id) != nil) {
+                if let made = store.newGroup(inside: id) { ui.renamingID = made }
+            }
+        } else {
+            add(menu, "New Folder Inside") {
+                let f = store.createFolder(named: "New Folder", in: id, index: 0)
+                store.setExpanded(id, true)
+                ui.renamingID = f.id
+            }
         }
         iconColor(menu, item, list: list)
         menu.addItem(.separator())

@@ -1426,7 +1426,7 @@ final class SidebarStore {
         let previousProfiles = Dictionary(uniqueKeysWithValues: movingLiveFolders.map { ($0.id, profileDirectoryName(item: $0.id)) })
         // A tab group lives at the top of Today and holds tabs and splits only (Arc's tabGroup items).
         if it.isTabGroup, items[newParent]?.container != .today(spaceID: spaceID(ofItem: id) ?? UUID()) { return }
-        if items[newParent]?.isTabGroup == true, !(it.isTab || it.isSplit) { return }
+        if let group = items[newParent], group.isFolder, !GroupNesting.holds(it, in: group) { return }
         // A live folder fills itself: nothing is dropped into it, and it never unpacks into Today.
         if liveFolder(containing: newParent) != nil, fromParent != newParent { return }
         if it.isLiveFolder, case .today? = rootContainerKind(newParent) { return }
@@ -2116,6 +2116,25 @@ final class SidebarStore {
         if case .pinned(let sid)? = rootContainer(of: parent) { prefs.collapsedPinnedSpaces.remove(sid) }
         touch()
         return folder
+    }
+
+    /// Where New Group in `group`'s menu puts its group on Open folders on cards (GroupNesting.newGroup(inside:)): nil
+    /// with cards off, and in a Tidy Tabs group, a live folder or a group in favorites.
+    func newGroupPlace(inside group: UUID) -> GroupNesting.Place? {
+        guard settings.folderCards, let sid = spaceID(ofItem: group) else { return nil }
+        let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
+        return GroupNesting.newGroup(inside: group, item: { self.items[$0] }, folderTitles: titles)
+    }
+
+    /// Dia's New Group in a group's menu, on Open folders on cards: an empty group named Group N at the group's top,
+    /// open, where Arc's New Folder Inside puts a folder, in Today too. Each closed group around it opens, so its row is
+    /// there for the name to be typed. It is a plain folder, so it stays. Returns the new group.
+    @discardableResult
+    func newGroup(inside group: UUID) -> UUID? {
+        guard let place = newGroupPlace(inside: group) else { return nil }
+        let made = createFolder(named: place.name, in: place.parent, index: place.index)
+        for f in folderChain(of: made.id) where !isExpanded(f) { setExpanded(f, true) }
+        return made.id
     }
 
     /// Drop a tab onto another: both go into a new folder at the target's

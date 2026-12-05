@@ -1987,6 +1987,15 @@ final class SpaceListView: NSView, NSDraggingSource {
         case .split(let tab, _)? where store.liveFolder(containing: tab) != nil: target = nil
         default: break
         }
+        // On cards a Tidy Tabs group is drawn as every group, and a group goes into a group, but a Tidy Tabs group holds
+        // only tabs and splits and goes into no group (GroupNesting.holds): no place the store refuses.
+        if store.settings.folderCards, let dragged = store.item(id) {
+            switch target {
+            case .into(let g)?, .insert(let g, _)?:
+                if let group = store.item(g), group.isFolder, !GroupNesting.holds(dragged, in: group) { target = nil }
+            default: break
+            }
+        }
 
         var drop = SidebarListDrop(draggedID: id, target: target)
         guard case .insert(let parent, let index)? = target else { return drop }
