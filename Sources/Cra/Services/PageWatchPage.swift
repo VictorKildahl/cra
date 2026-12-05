@@ -8,6 +8,10 @@ import Foundation
 /// and it has no extensions (docs/mcp.md, Windowless pages). A JavaScript dialog would otherwise hold the page until
 /// someone answered it: this page dismisses each one as it opens.
 ///
+/// The page starts empty and is sent to the watched address only once DevTools pauses its document requests, so
+/// each one (a redirect, a frame) is put to `PageWatchPolicy.pausedRequest` before it leaves: a public page can't
+/// send the check to a host on the Mac or the local network.
+///
 /// Not `HiddenPage`: that is a normal page in a hidden Chrome window, with its prompts, downloads and popups going to
 /// a delegate that answers some of them.
 @MainActor
@@ -23,10 +27,14 @@ final class PageWatchPage {
     private var browser: CraBrowser?
     private var poll: ScheduledWork?
     private var done: ((String?) -> Void)?
+    private var target = ""
+    private var stoppedAt: String?
     private var cancelled = false
     private var started = Date.distantPast
     private var committedAt: Date?
-    private var dialogsWatched = false
+    private var prepared = false
+    private var navigated = false
+    private var mainFrame: String?
     private var inFlight = false
     private var retryAt = Date.distantPast
 
@@ -46,13 +54,17 @@ final class PageWatchPage {
         } onCancel: {
             Task { @MainActor in page.cancel() }
         }
+        // Stopped on its way to an address it may not load: a page there, which `PageWatchPolicy.loadRefusal`
+        // refuses by its address, so the watch says why instead of "didn't load".
+        if let stopped = page.stoppedAt { return PageWatchContent.Page(url: stopped, title: "", text: "") }
         return PageWatchContent.page(answer)
     }
 
     private func start(url: String, profilePath: String?, done: @escaping (String?) -> Void) {
         if cancelled { done(nil); return }
         self.done = done
-        let b = CraBrowser(agentURL: url, profilePath: profilePath)
+        target = url
+        let b = CraBrowser(agentURL: "about:blank", profilePath: profilePath)
         // The engine mutes agent pages already; CEF's bridge is told too.
         b.setAudioMuted(true)
         browser = b
@@ -65,17 +77,12 @@ final class PageWatchPage {
         let now = clock.now
         if now.timeIntervalSince(started) > Self.timeout || b.isClosed || b.closedByPage { finish(nil); return }
         guard b.isCreated else { return }
-        if !dialogsWatched {
-            dialogsWatched = true
-            b.devToolsEventHandler = { [weak b] method, _ in
-                guard method == "Page.javascriptDialogOpening" else { return }
-                MainActor.assumeIsolated {
-                    b?.sendDevToolsMethod("Page.handleJavaScriptDialog", params: #"{"accept":false}"#) { _, _ in }
-                }
-            }
-            b.sendDevToolsMethod("Page.enable", params: "{}") { _, _ in }
+        if !prepared {
+            prepared = true
+            prepare(b)
         }
-        guard b.hasCommittedLoad else { committedAt = nil; return }
+        // The empty page it started on has committed too.
+        guard navigated, b.hasCommittedLoad, b.currentURL != "about:blank" else { committedAt = nil; return }
         let committed = committedAt ?? now
         committedAt = committed
         guard !inFlight, now.isAtOrAfter(retryAt),
@@ -94,6 +101,54 @@ final class PageWatchPage {
                 self.retryAt = self.clock.now.addingTimeInterval(Self.retryAfter)
             }
         }
+    }
+
+    private func prepare(_ b: CraBrowser) {
+        b.devToolsEventHandler = { [weak self, weak b] method, params in
+            MainActor.assumeIsolated {
+                switch method {
+                case "Page.javascriptDialogOpening":
+                    b?.sendDevToolsMethod("Page.handleJavaScriptDialog", params: #"{"accept":false}"#) { _, _ in }
+                case "Fetch.requestPaused":
+                    self?.answer(paused: params)
+                default: break
+                }
+            }
+        }
+        b.sendDevToolsMethod("Page.enable", params: "{}") { _, _ in }
+        b.sendDevToolsMethod("Page.getFrameTree", params: "{}") { [weak self] result, _ in
+            let frame = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                .flatMap { ($0["frameTree"] as? [String: Any])?["frame"] as? [String: Any] }?["id"] as? String
+            DispatchQueue.main.async { self?.mainFrame = frame }
+        }
+        b.sendDevToolsMethod("Fetch.enable", params: #"{"patterns":[{"urlPattern":"*","resourceType":"Document"}]}"#) { [weak self] _, error in
+            DispatchQueue.main.async {
+                guard let self, let b = self.browser, self.done != nil else { return }
+                // Without the pause nothing would stop a redirect, so the page isn't loaded at all.
+                if error != nil {
+                    CraLog.note("Notify Me: a check's requests couldn't be watched, the page wasn't loaded")
+                    self.finish(nil)
+                    return
+                }
+                self.navigated = true
+                b.loadURL(self.target)
+            }
+        }
+    }
+
+    private func answer(paused params: String) {
+        guard let b = browser, let request = PageWatchPolicy.pausedRequest(params) else { return }
+        let id = (try? JSONSerialization.data(withJSONObject: ["requestId": request.id])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        if request.isAllowed {
+            b.sendDevToolsMethod("Fetch.continueRequest", params: id) { _, _ in }
+            return
+        }
+        b.sendDevToolsMethod("Fetch.failRequest", params: String(id.dropLast()) + #","errorReason":"BlockedByClient"}"#) { _, _ in }
+        CraLog.note("Notify Me: stopped a watched page's request to the local network")
+        // A frame's document is only left out. The page's own: the check ends here, saying where it was sent.
+        guard request.frameID == mainFrame || mainFrame == nil else { return }
+        stoppedAt = request.url
+        finish(nil)
     }
 
     private func cancel() {

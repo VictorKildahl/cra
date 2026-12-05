@@ -33,6 +33,29 @@ public enum PageWatchPolicy {
         return nil
     }
 
+    /// A document request a check's page is about to send, as DevTools reports it paused (`Fetch.requestPaused`):
+    /// the watched address, each redirect of it, and each frame's document.
+    public struct PausedRequest: Equatable, Sendable {
+        public let id: String
+        public let url: String
+        public let frameID: String
+        /// False for a web address on this Mac or the local network. The check runs unseen with the profile's
+        /// cookies, so a public page must not be able to send it there: by the time the page has loaded and
+        /// `loadRefusal` sees where it ended up, the request has been made.
+        public let isAllowed: Bool
+    }
+
+    /// `params` of a `Fetch.requestPaused` event, or nil when it names no request. What isn't http or https goes
+    /// nowhere on the network (about:blank, data:, blob: in a frame) and is allowed.
+    public static func pausedRequest(_ params: String) -> PausedRequest? {
+        guard let json = try? JSONSerialization.jsonObject(with: Data(params.utf8)) as? [String: Any],
+              let id = json["requestId"] as? String, !id.isEmpty else { return nil }
+        let url = (json["request"] as? [String: Any])?["url"] as? String ?? ""
+        let scheme = URL(string: url)?.scheme?.lowercased()
+        let allowed = !url.isEmpty && (scheme == "http" || scheme == "https" ? refusal(url: url, incognito: false) == nil : scheme != nil)
+        return PausedRequest(id: id, url: url, frameID: json["frameId"] as? String ?? "", isAllowed: allowed)
+    }
+
     public static func canWatch(url: String, incognito: Bool) -> Bool {
         refusal(url: url, incognito: incognito) == nil
     }

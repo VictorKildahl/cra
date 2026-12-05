@@ -58,17 +58,27 @@ extension AppDelegate {
 
     /// A Notify Me notification's click: the tab already showing the page in that profile comes to the front, else
     /// the page opens in a space of that profile (the one in front when it is one), as a link from another app opens
-    /// in the space Air Traffic Control names.
+    /// in the space Air Traffic Control names. With no such space left, one is made for the profile
+    /// (`PageWatchOpening`): the page never opens with another profile's cookies.
     func openWatchedPage(_ url: String, profileID: UUID?) {
         let watch = PageWatch(url: url, title: "", profileID: profileID, createdAt: store.clock.now)
         if let tab = sidebarTab(showing: watch), let space = store.spaceID(ofItem: tab) {
             let target = useNormalWindow(forSpace: space)
             store.selectTab(tab, in: space, window: target.windowID)
         } else {
-            let profile = store.profile(profileID)?.id
+            let profile = store.profile(profileID)
             let front = store.focusedSpaceID(window: useNormalWindow().windowID)
-            let space = store.profileID(space: front) == profile && !store.isIncognito(space: front)
-                ? front : store.spaces(usingProfile: profile).first(where: { !store.isIncognito(space: $0.id) })?.id ?? front
+            let spaces = store.orderedSpaces.map {
+                PageWatchOpening.Space(id: $0.id, profileID: store.profileID(space: $0.id), incognito: store.isIncognito(space: $0.id))
+            }
+            let space: UUID
+            if let fitting = PageWatchOpening.space(profileID: profile?.id, front: front, spaces: spaces) {
+                space = fitting
+            } else {
+                space = store.createSpace(title: profile?.name ?? "Default", emoji: "", focus: false).id
+                store.setProfile(profile?.id, forSpace: space)
+                CraLog.note("Notify Me: made a space for a watched page's profile")
+            }
             let target = useNormalWindow(forSpace: space)
             store.createTab(url: url, in: space, select: true, window: target.windowID)
         }

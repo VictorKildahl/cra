@@ -9,7 +9,7 @@ budget rss=1200 stalls50=40
 pace 0.5
 home
 env CRA_TIDY_FAKE_MODEL=1
-arg --host-resolver-rules=MAP watch.example 127.0.0.1
+arg --host-resolver-rules=MAP watch.example 127.0.0.1, MAP nas.local 127.0.0.1
 
 cra://debug?windowSize=1200x800
 cra://open?url=${PAGE}?n=other
@@ -79,6 +79,16 @@ cra://debug?pageWatch=checkNow
 cra://debug?pageWatch=settled&label=noise
 expect-log page watch noise #1: .* last=changed summary="Shipping takes a week" lines=5 failures=0 unread=0$
 expect-log page watch noise: .* delivered=1$
+
+# A watched page that redirects to the local network is stopped before that request goes out: the page loads unseen,
+# with the profile's cookies, long after anyone looked, and refusing what it read afterwards would not unsend it.
+cra://debug?pageWatch=watch:${WATCHED}/redirect?to=${LOCALNET}/page-watch.html?n=localnet
+cra://debug?pageWatch=settled&label=redirected
+expect-log GET /redirect\?to=
+expect-log Notify Me: a watched page wasn't read \(went to the local network\)
+expect-log page watch redirected #2: .* last=failed .* failures=1 unread=0$
+reject-log GET /page-watch.html\?n=localnet
+cra://debug?pageWatch=forget:${WATCHED}/redirect?to=${LOCALNET}/page-watch.html?n=localnet
 
 # The watch is in page-watches.json and survives a relaunch.
 wait 1

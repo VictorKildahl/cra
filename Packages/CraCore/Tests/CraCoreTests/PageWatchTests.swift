@@ -414,4 +414,31 @@ struct PageWatchTests {
                                  condition: PageWatchCondition(kind: .other, question: "Is it in stock?"), reading: "In stock")
         #expect(question.reading == nil, "a question has no number to stand anywhere")
     }
+
+    // MARK: A sentence read on a page already watched
+
+    /// The sentence was edited to a limit the unchanged page already meets: the check that read it says so.
+    @Test func anUnchangedPageThatAlreadyMatchesIsAnEvent() {
+        let w = checked(watch(), at: t0, lines: ["Kettle", "Price: $95"])
+        let t1 = t0.addingTimeInterval(3600)
+        let met = w.recording(.loaded(lines: ["Kettle", "Price: $95"], answer: PageWatchAnswer(matches: true, summary: "Price: $95")), at: t1)
+        #expect(met.history == [PageWatchEvent(checkedAt: t1, outcome: .matched, summary: "Price: $95")] && met.failures == 0)
+        let notMet = w.recording(.loaded(lines: ["Kettle", "Price: $95"], answer: PageWatchAnswer(matches: false, summary: "")), at: t1)
+        #expect(notMet.history == [PageWatchEvent(checkedAt: t1, outcome: .unchanged)])
+    }
+
+    // MARK: Where a notification's click opens the page
+
+    @Test func aClickOpensInASpaceOfTheWatchsProfile() {
+        let work = UUID(), a = UUID(), b = UUID(), c = UUID(), private1 = UUID()
+        let spaces = [PageWatchOpening.Space(id: a, profileID: nil), PageWatchOpening.Space(id: b, profileID: work),
+                      PageWatchOpening.Space(id: c, profileID: work), PageWatchOpening.Space(id: private1, profileID: work, incognito: true)]
+        #expect(PageWatchOpening.space(profileID: work, front: c, spaces: spaces) == c, "the one in front when it has the profile")
+        #expect(PageWatchOpening.space(profileID: work, front: a, spaces: spaces) == b, "else the first that has it")
+        #expect(PageWatchOpening.space(profileID: work, front: private1, spaces: spaces) == b, "never an incognito one")
+        #expect(PageWatchOpening.space(profileID: nil, front: b, spaces: spaces) == a)
+        // No space uses the profile any more: none of another account's, and the app makes one.
+        #expect(PageWatchOpening.space(profileID: work, front: a, spaces: [spaces[0], spaces[3]]) == nil)
+        #expect(PageWatchOpening.space(profileID: nil, front: b, spaces: [spaces[1]]) == nil)
+    }
 }

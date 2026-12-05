@@ -152,9 +152,13 @@ final class NotifyMePopoverView: NSView, NSTextFieldDelegate {
         super.viewDidChangeEffectiveAppearance()
         let ink = TranslatePopoverButton.ink(for: self)
         let dark = ink == .white
+        // Without this the two fills fade for a quarter of a second when the appearance flips.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         layer?.backgroundColor = (dark ? NSColor(srgbRed: 0.23, green: 0.23, blue: 0.24, alpha: 0.86)
                                        : NSColor(srgbRed: 0.96, green: 0.96, blue: 0.965, alpha: 0.86)).cgColor
         fieldBox.layer?.backgroundColor = ink.withAlphaComponent(0.06).cgColor
+        CATransaction.commit()
         title.textColor = ink.withAlphaComponent(0.88)
         page.textColor = ink.withAlphaComponent(0.55)
         field.textColor = ink.withAlphaComponent(0.88)
