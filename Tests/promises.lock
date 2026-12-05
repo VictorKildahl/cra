@@ -1922,7 +1922,7 @@
 #831   Packages/CraCore/Tests/CraCoreTests/SidebarRowShadowTests.swift::matchesArcBelowBesideAndAbove  1a582e67265d
 #831   Packages/CraCore/Tests/CraCoreTests/SidebarRowShadowTests.swift::theLayerOffsetPointsDownInFlippedAndUnflippedLayers  b0ee368b9f48
 #831   Tests/Scenarios/floating-sidebar-drag-highlight.scenario  d87b580e8500
-#831   Tests/Scenarios/sidebar-row-shadow.scenario  818538de7712
+#831   Tests/Scenarios/sidebar-row-shadow.scenario  566c0695c7f9
 #835   Packages/CraCore/Tests/CraCoreTests/ContentCaptureTests.swift::littleWindowCapturePicksNormalHostWindow  b39a23c6048a
 #835   Tests/CaptureOverlayTests.swift::checkLittleWindow  d0e59f05a0d9
 #839   iOS/CraUITests/BrowserTests.swift::testSpacesBackgroundsReachTheWindowEdges  f2c334cb5bd7
