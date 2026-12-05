@@ -292,9 +292,28 @@ final class SidebarStore {
     private func touch() {
         dissolveLinkGroups()
         pruneEmptyGroups()
+        // Inside asOneChange each step still tidies the tree; the change is counted, saved and told once, at its end.
+        if holdingChange { changeHeld = true; return }
         revision &+= 1
         save()
         changedHere()
+    }
+
+    /// Whether asOneChange is running, and whether a touch() came while it ran.
+    @ObservationIgnored private var holdingChange = false
+    @ObservationIgnored private var changeHeld = false
+
+    /// Runs `steps` as one change to the sidebar, as archiveTabs is one for its lot (#614): the revision, the save and the
+    /// change notice come once, at the end, when a step changed something. A nested call joins the outer one.
+    private func asOneChange(_ steps: () -> Void) {
+        guard !holdingChange else { return steps() }
+        holdingChange = true
+        steps()
+        holdingChange = false
+        if changeHeld {
+            changeHeld = false
+            touch()
+        }
     }
 
     /// Told, at once, of every change to the sidebar or the settings: sync writes its bundle a few
@@ -3575,11 +3594,14 @@ final class SidebarStore {
     /// (TabGroupEdits.goneWithArchive): these archives are there to clear Today, and an emptied group would stay until the
     /// person removed it, so a tab brought back comes back loose at the top of Today. A tab closed on its own leaves its
     /// group. A Tidy Tabs group or a ⌘-click group may have gone by itself already, and a group inside another with it.
+    /// The tabs and the groups go in one change (#614).
     private func archiveTodayTabs(_ ids: [UUID], today: UUID, reason: ArchiveReason) {
         let emptied = settings.folderCards && !ids.isEmpty
             ? TabGroupEdits.goneWithArchive(Set(ids), today: today, item: { self.items[$0] }) : []
-        archiveTabs(ids, reason: reason)
-        for group in emptied where items[group] != nil { deleteFolder(group) }
+        asOneChange {
+            archiveTabs(ids, reason: reason)
+            for group in emptied where items[group] != nil { deleteFolder(group) }
+        }
     }
 
     /// A tab's "Archive tabs after", by its space's profile: a tab in the sidebar, or one in the Archive by the space it

@@ -5059,8 +5059,10 @@ enum StoreTests {
         expect(store.children(of: today).map(\.id) == [shown.id, done.id, kept.id] && store.selectedTabID == shown.id,
                "set up: the tab on screen, then Done and Kept")
 
+        let before = store.revision
         store.clearToday(sid, playing: [kept.tabs[1]])
         expect(store.item(done.id) == nil && done.tabs.allSatisfy { store.item($0) == nil }, "Clear archives every tab of Done, and Done goes too")
+        expect(store.revision == before + 1, "and the tabs and Done go in one change to the sidebar (#614), was \(store.revision - before)")
         expect(store.item(kept.id)?.children == kept.tabs, "Kept, with a tab playing, stays whole")
         store.restoreArchived(done.tabs[0], select: false)
         expect(store.item(done.tabs[0])?.parentID == today && store.children(of: today).first?.id == done.tabs[0],
