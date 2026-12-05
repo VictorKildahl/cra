@@ -628,6 +628,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         for r in InstantLinksService.shared.pending(in: spaceID) {
             out.append(Row(key: .instantLinks(r.id), content: .instantLinks(InstantLinksRowModel(id: r.id, failed: r.failed, current: r.current))))
         }
+        // Where Today's first tab goes, and Pinned's at the top: an empty section opens Dia's gap there.
+        let starts = [space.pinnedContainerID: 0, space.todayContainerID: out.count]
         for (index, item) in SidebarChildOrder.listed(todayKids, lookup: store.item) {
             add(item, depth: 0, pinned: false, parent: space.todayContainerID, index: index)
         }
@@ -635,18 +637,20 @@ final class SpaceListView: NSView, NSDraggingSource {
         return Built(rows: out, pinnedCount: pinnedCount, palette: palette,
                      highlightPinned: section == .pinned && !pinnedItems.isEmpty, highlightToday: section == .today,
                      line: gapping ? nil : drop?.line, folderCards: store.settings.folderCards, model: model,
-                     gap: gapping ? drop.flatMap { gapPlan($0, rows: out) } : nil)
+                     gap: gapping ? drop.flatMap { gapPlan($0, rows: out, starts: starts) } : nil)
     }
 
     /// Where Dia's gap opens for `drop`: at the place the drop's target names, else where the lifted rows were. nil when
-    /// the drag neither lifts a row from this list nor lands in it.
-    private func gapPlan(_ drop: SidebarListDrop, rows: [Row]) -> GapPlan? {
+    /// the drag neither lifts a row from this list nor lands in it. `starts`: the row where each section's first child
+    /// goes, where an empty section opens the gap.
+    private func gapPlan(_ drop: SidebarListDrop, rows: [Row], starts: [UUID: Int]) -> GapPlan? {
         let list = rows.map { SidebarDragGap.Row(item: $0.itemID, depth: $0.itemID != nil || $0.kind == .liveStatus ? $0.depth : nil) }
         let lifted = SidebarDragGap.lifted(Set(ui.group(for: drop.draggedID, in: store)), rows: list)
         var place: SidebarDragGap.Place?
         switch drop.target {
         case .insert(let parent, let index)?:
-            place = SidebarDragGap.place(insertAt: index, children: store.item(parent)?.children ?? [], parent: parent, rows: list)
+            place = SidebarDragGap.place(insertAt: index, children: store.item(parent)?.children ?? [], parent: parent, rows: list,
+                                         start: starts[parent])
         case .into(let id)? where store.item(id)?.isFolder == true:
             place = SidebarDragGap.place(into: id, open: store.isExpanded(id), rows: list)
         default:

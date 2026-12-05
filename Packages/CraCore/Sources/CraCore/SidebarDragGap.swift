@@ -52,8 +52,10 @@ public enum SidebarDragGap {
 
     /// The gap for a drop before the child at `index` of `parent` (its `children`, in order), where Arc's insertion
     /// line goes: before that child's row; else after the rows of the child before it; else under the parent's own row,
-    /// one level in (an empty open folder). nil when none of them has a row, as in an empty section.
-    public static func place(insertAt index: Int, children: [UUID], parent: UUID, rows: [Row]) -> Place? {
+    /// one level in (an empty open folder); else at `start`, the row a section's first child takes, at the top level:
+    /// an empty Pinned or Today has no row of its own, so the gap opens where its first row will go. nil when none of
+    /// them is there.
+    public static func place(insertAt index: Int, children: [UUID], parent: UUID, rows: [Row], start: Int? = nil) -> Place? {
         func row(of id: UUID) -> Int? { rows.firstIndex { $0.item == id } }
         if index < children.count, let r = row(of: children[index]) {
             return Place(before: r, depth: rows[r].depth ?? 0)
@@ -64,7 +66,7 @@ public enum SidebarDragGap {
         if let r = row(of: parent) {
             return Place(before: r + 1, depth: (rows[r].depth ?? 0) + 1)
         }
-        return nil
+        return start.map { Place(before: $0, depth: 0) }
     }
 
     /// The gap for a drop into a folder: at its top, one level in, where SidebarStore.dropIntoFolder puts the item. A

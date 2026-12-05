@@ -1,0 +1,40 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (#971): a tab dragged into an empty section opens Dia's gap in that section,
+# where its first row will go (SidebarDragGap.place, start), not where the tab was. A pinned tab over an empty Today: the
+# gap opens under the divider and New Tab, the pinned tab after it slides up, and Today lights up. A Today tab over an
+# empty Pinned: the gap opens at the top, above Drop to Pin, and the rows under it slide down. The drop lands there.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=one","savedURL":"http://127.0.0.1:9/?n=one","savedTitle":"One"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=two","savedURL":"http://127.0.0.1:9/?n=two","savedTitle":"Two"}}}}]}
+wait 3
+cra://debug?groupRows=rest
+expect-log group rows rest: One d0, Two d0$
+# One, pinned, held below Two over the empty Today: the gap opens in Today, after the divider and New Tab, and Two
+# slides up into One's place. With no start the gap stayed in Pinned, where One was ("after top before Two").
+cra://debug?reorder=today&drag=E0000000-0000-0000-0000-000000000001&path=E0000000-0000-0000-0000-000000000002:2.5&hold=0&keep=1
+expect-log reorder today: ticks=[0-9]+ places=insert 0$
+wait 0.5
+cra://debug?dragGap=today
+expect-log drag gap today: gap 41 d0 after Two before end moved=Two-41 float=l8 r8 h38 fill=selected line=none$
+cra://debug?dragDrop=today
+expect-log drag drop today: insert 0$
+wait 0.5
+cra://debug?groupRows=today
+expect-log group rows today: Two d0, One d0$
+# Two goes after One in Today, which leaves Pinned empty.
+cra://debug?reorder=unpin&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000001:0.9&hold=0&apply=1
+expect-log reorder unpin: ticks=[0-9]+ places=insert 1$
+wait 0.5
+cra://debug?groupRows=unpinned
+expect-log group rows unpinned: One d0, Two d0$
+# Two held over the empty Pinned, above the divider: the gap opens at the top, above Drop to Pin, and One slides down by
+# it. With no start the gap stayed in Today, where Two was ("after One before end moved=none").
+cra://debug?reorder=pinned&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000001:-1.4&hold=0&keep=1
+expect-log reorder pinned: ticks=[0-9]+ places=insert 0$
+wait 0.5
+cra://debug?dragGap=pinned
+expect-log drag gap pinned: gap 41 d0 after top before One moved=One\+41 float=l8 r8 h38 fill=selected line=none$
+cra://debug?dragDrop=pinned
+expect-log drag drop pinned: insert 0$
+wait 0.5
+cra://debug?groupRows=pinned
+expect-log group rows pinned: Two d0, One d0$

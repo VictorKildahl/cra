@@ -167,6 +167,30 @@ struct SidebarDragGapTests {
         #expect(Gap.place(insertAt: 2, children: [a, b], parent: today, rows: withDivider) == Gap.Place(before: 3, depth: 0))
     }
 
+    /// A tab dragged into an empty section opens the gap in that section, where its first row will go: an empty Today
+    /// after the divider and the New Tab row that leads it, an empty Pinned at the top, above its Drop to Pin row.
+    /// Neither section has a row of its own, so with no start the gap stayed where the tab was, in the other section,
+    /// while the empty one lit up and took the drop.
+    @Test func anEmptySectionOpensTheGapWhereItsFirstRowWillGo() {
+        let pinned = UUID()
+        // Pinned: A, B; the divider; New Tab; Today empty. A goes to Today.
+        let list = rows([(a, 0), (b, 0), (nil, nil), (nil, nil)])
+        let place = Gap.place(insertAt: 0, children: [], parent: today, rows: list, start: 4)
+        #expect(place == Gap.Place(before: 4, depth: 0))
+        guard let place else { return }
+        #expect(Gap.order(count: list.count, lifted: Gap.lifted([a], rows: list), place: place) == [1, 2, 3, nil])
+
+        // Pinned empty, its Drop to Pin row at the top; the divider; New Tab; Today: C, D. D goes to Pinned.
+        let unpinned = rows([(nil, nil), (nil, nil), (nil, nil), (c, 0), (d, 0)])
+        let top = Gap.place(insertAt: 0, children: [], parent: pinned, rows: unpinned, start: 0)
+        #expect(top == Gap.Place(before: 0, depth: 0))
+        guard let top else { return }
+        #expect(Gap.order(count: unpinned.count, lifted: Gap.lifted([d], rows: unpinned), place: top) == [nil, 0, 1, 2, 3])
+
+        // A section with rows keeps the places its rows give; the start is for an empty one.
+        #expect(Gap.place(insertAt: 1, children: [c, d], parent: today, rows: unpinned, start: 3) == Gap.Place(before: 4, depth: 0))
+    }
+
     /// The gap is as tall as the room the lifted rows took: a tab's row (with the 1 pt above it, Dia's 41 pt pitch),
     /// an open group's whole box with its pads, two picked tabs apart two rows. The last tab of an open group leaves
     /// the group's pad with the group. A drag from another list lifts nothing here and opens one row.
