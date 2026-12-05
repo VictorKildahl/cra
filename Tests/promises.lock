@@ -2650,6 +2650,12 @@
 #1220  Tests/Scenarios/theme-editor-hover.scenario  d081161d9a63
 #1221  Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::aNewTabWhoseFirstLoadWentToAnAppCloses  4450a045d312
 #1221  Tests/Scenarios/app-link-first-load-redirect.scenario  359e29171c2f
+#1226  Packages/CraCore/Tests/CraCoreTests/EmptyPaneBarTests.swift::aBarNotOpenedForAnEmptyPaneClosesNothing  6b023e4a0b3b
+#1226  Packages/CraCore/Tests/CraCoreTests/EmptyPaneBarTests.swift::aPaneThatHasAPageStays  eca1e2c6b6b5
+#1226  Packages/CraCore/Tests/CraCoreTests/EmptyPaneBarTests.swift::aPickLeavesThePaneToBeFilled  7c697eafc693
+#1226  Packages/CraCore/Tests/CraCoreTests/EmptyPaneBarTests.swift::dismissingTheBarClosesTheEmptyPane  f6fdd228e865
+#1226  Tests/Scenarios/split-empty-pane-click.scenario  af37315e921b
+#1226  Tests/Scenarios/split-empty-pane-escape.scenario  926d96f615e5
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

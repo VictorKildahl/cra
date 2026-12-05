@@ -3018,6 +3018,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("sidebar empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
                 return
             }
+            // paneMiddle=<n> (#1226): where scenario.sh's `click pane <n>` presses, the middle of the n-th pane's page (from 1, left
+            // to right): "pane middle point: <x> <y>", top-left screen points.
+            if let n = dict["paneMiddle"].flatMap(Int.init) {
+                let cards = main.shell.paneCards
+                guard cards.indices.contains(n - 1), let w = main.window, let top = NSScreen.screens.first?.frame.maxY else {
+                    CraLog.note("pane middle point: none"); return
+                }
+                let area = cards[n - 1].webArea.convert(cards[n - 1].webArea.bounds, to: nil)
+                let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
+                CraLog.note("pane middle point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
+                return
+            }
             if dict["pageTop"] == "point" {
                 guard let card = main.shell.focusedCard, let w = main.window, let top = NSScreen.screens.first?.frame.maxY else {
                     CraLog.note("page top point: none"); return
