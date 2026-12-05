@@ -38,9 +38,10 @@ cra://debug?folderCardsOn=1
 wait 1
 cra://debug?groupIcons=on
 expect-log group icons on: Project=globe, Trip=tab:Alpha, Design=globe, Archive=globe, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
+# Trip and Empty are below the line, so the pointer shows their ✕ (TabGroupCards.header), and the box on the closed Empty.
 cra://debug?groupHeaders=on
-expect-log group headers on: .*Trip\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=none\]
-expect-log group headers on: .*Empty\[dia icon=1 semibold 12 h32 chevron=closed\+4 count=0 hover=box\]
+expect-log group headers on: .*Trip\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=xmark\]
+expect-log group headers on: .*Empty\[dia icon=1 semibold 12 h32 chevron=closed\+4 count=0 hover=box,xmark\]
 
 # Change Icon… in Trip's menu opens a tab's Emoji | Icon picker, and the menu has no Icon Color ▸. 🍝 picked for Trip,
 # a star for the closed Archive.
