@@ -46,12 +46,14 @@ public enum CommandBarRanking {
     /// that switches to no space) the typed text `q` names (`namesSpace`). Arc lists "Focus on FINANCE" first for
     /// "finan" and selects it, so Return goes to the space. With several, the exact name wins ("rndm": RNDM before
     /// RNDM EU), then the shortest name, then the rank order. Nil for a single letter or an address ("localhost").
-    public static func leadingSpace<T>(_ q: String, in rows: some Sequence<T>, spaceTitle: (T) -> String?) -> Int? {
+    /// When the text ended in a space (`endsInSpace`), only a space whose name has each typed word whole counts, so "new "
+    /// finds New York and not News, whatever the order of the two.
+    public static func leadingSpace<T>(_ q: String, endsInSpace: Bool = false, in rows: some Sequence<T>, spaceTitle: (T) -> String?) -> Int? {
         guard q.count >= 2, !TypedURL.looksLikeURL(q) else { return nil }
         let typed = q.lowercased()
         var best: (index: Int, exact: Bool, length: Int)?
         for (i, row) in rows.enumerated() {
-            guard let name = spaceTitle(row)?.lowercased(), namesSpace(typed, name: name) else { continue }
+            guard let name = spaceTitle(row)?.lowercased(), namesSpace(typed, name: name), !endsInSpace || namesWholeWords(typed, name: name) else { continue }
             let exact = name == typed
             if let b = best, b.exact || (!exact && b.length <= name.count) { continue }
             best = (i, exact, name.count)

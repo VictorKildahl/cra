@@ -85,6 +85,17 @@ struct CommandBarRankingTests {
         #expect(CommandBarRanking.firstRow("rndm e ", space: (2, "RNDM EU"), completion: nil, command: true) == .command)
     }
 
+    /// A text that ends in a space picks its space among the names that hold each typed word whole: "new " with News and
+    /// New York gives New York, though News is shorter. With News alone the command keeps the first row, and without the
+    /// space News is still the shortest match.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    func aSpaceAfterTheTextPicksTheSpaceThatHoldsTheWordWhole() {
+        let both: [String?] = [nil, "News", "New York"]
+        #expect(CommandBarRanking.leadingSpace("new", endsInSpace: true, in: both, spaceTitle: { $0 }) == 2)
+        #expect(CommandBarRanking.leadingSpace("new", endsInSpace: true, in: [nil, "News"], spaceTitle: { $0 }) == nil)
+        #expect(CommandBarRanking.leadingSpace("new", in: both, spaceTitle: { $0 }) == 1)
+    }
+
     /// Cra goes past Arc, which matches the start of the whole name only: each typed word starts a word of the name, in
     /// order, from its first word. "lo s" and "lo spac ne" find LONG SPACE NEME, in any case. A word from inside the name
     /// ("space") still finds nothing, so a search that shares a word with a space keeps Return; nor does one letter.

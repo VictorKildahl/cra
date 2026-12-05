@@ -139,7 +139,7 @@ final class SuggestionEngine {
             if case .switchSpace(let id) = row.kind { return store.space(id)?.title }
             return nil
         }
-        let space = CommandBarRanking.leadingSpace(q, in: items, spaceTitle: spaceTitle).flatMap { i in spaceTitle(items[i]).map { (index: i, name: $0) } }
+        let space = CommandBarRanking.leadingSpace(q, endsInSpace: rawQuery.hasSuffix(" "), in: items, spaceTitle: spaceTitle).flatMap { i in spaceTitle(items[i]).map { (index: i, name: $0) } }
         switch CommandBarRanking.firstRow(rawQuery, space: space, completion: completion.flatMap { c in items.firstIndex { $0.id == c.candidateID } },
                                           command: namedCommand) {
         case .space(let lead):
