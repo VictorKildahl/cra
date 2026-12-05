@@ -19,17 +19,18 @@ wait 1
 cra://debug?folderMenu=1&label=start
 expect-log folder menu start: Colors 8\+custom ring=neutral\|──\|Change Icon…
 
-# The ring closes the menu and opens the picker beside Project, on the neutral swatch of a light menu, with no Recent row.
+# The ring closes the menu and opens the picker beside Project, on the neutral swatch of a light menu, with no Recent row,
+# and with nothing focused: the hex field shows no selected text until it is clicked (focus=none).
 cra://debug?folderMenu=1&label=ring&run=Color custom
 reject-log no swatch
 wait 1
 cra://debug?groupColorPicker=opened
-expect-log group color picker opened: Project color=#EDECEE recent=none ring=none x=none$
+expect-log group color picker opened: Project color=#EDECEE recent=none ring=none x=none focus=none$
 
 # A teal entered: it is Project's own, first under Recent, ringed and with the ×. Project's card, name and chevron take
 # it, Design inside inherits it, and Overview keeps its title's own tone.
 cra://debug?groupColorPicker=teal&enter=12A5A8
-expect-log group color picker teal: Project color=#12A5A8 recent=#12A5A8 ring=#12A5A8 x=#12A5A8$
+expect-log group color picker teal: Project color=#12A5A8 recent=#12A5A8 ring=#12A5A8 x=#12A5A8 focus=none$
 wait 1
 cra://debug?groupColors=teal
 expect-log group colors teal: Project card=#12A5A8 name=#12A5A8 chevron=#12A5A8, Design card=#12A5A8 name=#12A5A8 chevron=#12A5A8, Reading card=neutral name=neutral chevron=neutral, Links card=neutral name=neutral chevron=neutral \| tab Overview name=own$
@@ -37,18 +38,18 @@ expect-log group colors teal: Project card=#12A5A8 name=#12A5A8 chevron=#12A5A8,
 # Three more: each goes first, at most 3 stay, and one picked again from Recent moves to the front, once.
 cra://debug?groupColorPicker=olive&enter=A0B020
 cra://debug?groupColorPicker=plum&enter=%23B040C0
-expect-log group color picker plum: Project color=#B040C0 recent=#B040C0,#A0B020,#12A5A8 ring=#B040C0 x=#B040C0$
+expect-log group color picker plum: Project color=#B040C0 recent=#B040C0,#A0B020,#12A5A8 ring=#B040C0 x=#B040C0 focus=none$
 cra://debug?groupColorPicker=indigo&enter=2050e0
-expect-log group color picker indigo: Project color=#2050E0 recent=#2050E0,#B040C0,#A0B020 ring=#2050E0 x=#2050E0$
+expect-log group color picker indigo: Project color=#2050E0 recent=#2050E0,#B040C0,#A0B020 ring=#2050E0 x=#2050E0 focus=none$
 cra://debug?groupColorPicker=again&recent=3
-expect-log group color picker again: Project color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=#A0B020 x=#A0B020$
+expect-log group color picker again: Project color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=#A0B020 x=#A0B020 focus=none$
 # Not a hex: nothing changes.
 cra://debug?groupColorPicker=word&enter=chartreuse
-expect-log group color picker word: Project color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=#A0B020 x=#A0B020$
+expect-log group color picker word: Project color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=#A0B020 x=#A0B020 focus=none$
 # A hex typed without Return, as when the picker closes or a click lands elsewhere while the field has the focus: no
 # pick, and the shown color's hex goes back.
 cra://debug?groupColorPicker=typed&type=FF0000
-expect-log group color picker typed: Project color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=#A0B020 x=#A0B020$
+expect-log group color picker typed: Project color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=#A0B020 x=#A0B020 focus=none$
 
 # Back: the picker closes and Project's menu opens again, its ring marking the custom color, where the right-click
 # (folderMenu=, at the row's middle) opened it, not at the row's start.
@@ -63,14 +64,14 @@ expect-log group color picker closed: none$
 cra://debug?folderMenu=2&label=design-ring&run=Color custom
 wait 1
 cra://debug?groupColorPicker=design
-expect-log group color picker design: Design color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=none x=none$
+expect-log group color picker design: Design color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=none x=none focus=none$
 cra://debug?groupColorPicker=design-pick&recent=2
-expect-log group color picker design-pick: Design color=#2050E0 recent=#2050E0,#A0B020,#B040C0 ring=#2050E0 x=#2050E0$
+expect-log group color picker design-pick: Design color=#2050E0 recent=#2050E0,#A0B020,#B040C0 ring=#2050E0 x=#2050E0 focus=none$
 wait 1
 cra://debug?groupColors=design-own
 expect-log group colors design-own: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#2050E0 name=#2050E0 chevron=#2050E0, Reading
 cra://debug?groupColorPicker=design-remove&recent=1
-expect-log group color picker design-remove: Design color=#2050E0 recent=#2050E0,#A0B020,#B040C0 ring=none x=none$
+expect-log group color picker design-remove: Design color=#2050E0 recent=#2050E0,#A0B020,#B040C0 ring=none x=none focus=none$
 wait 1
 cra://debug?groupColors=design-removed
 expect-log group colors design-removed: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading
@@ -80,11 +81,11 @@ expect-log group colors design-removed: Project card=#A0B020 name=#A0B020 chevro
 cra://debug?folderMenu=3&label=links-ring&run=Color custom
 wait 1
 cra://debug?groupColorPicker=links&enter=E07020
-expect-log group color picker links: Links color=#E07020 recent=#E07020,#2050E0,#A0B020 ring=#E07020 x=#E07020$
+expect-log group color picker links: Links color=#E07020 recent=#E07020,#2050E0,#A0B020 ring=#E07020 x=#E07020 focus=none$
 cra://debug?groupMenu=1&label=reading-ring&run=Color custom
 wait 1
 cra://debug?groupColorPicker=reading&recent=3
-expect-log group color picker reading: Reading color=#A0B020 recent=#A0B020,#E07020,#2050E0 ring=#A0B020 x=#A0B020$
+expect-log group color picker reading: Reading color=#A0B020 recent=#A0B020,#E07020,#2050E0 ring=#A0B020 x=#A0B020 focus=none$
 wait 1
 cra://debug?groupColors=all
 expect-log group colors all: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
@@ -117,6 +118,6 @@ cra://debug?folderMenu=1&label=relaunched-picker&run=Color custom
 expect-log folder menu relaunched-picker: Colors 8\+custom ring=neutral\|──\|Change Icon…
 wait 1
 cra://debug?groupColorPicker=relaunched
-expect-log group color picker relaunched: Project color=#1B1B1C recent=#A0B020,#E07020,#2050E0 ring=none x=none$
+expect-log group color picker relaunched: Project color=#1B1B1C recent=#A0B020,#E07020,#2050E0 ring=none x=none focus=none$
 cra://debug?systemAppearance=system
 cra://debug?checkStore=1

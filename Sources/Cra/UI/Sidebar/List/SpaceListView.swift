@@ -1426,6 +1426,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         popover.contentViewController = host
         popover.contentSize = picker.frame.size
         popover.show(relativeTo: row.bounds, of: row, preferredEdge: .maxX)
+        // The popover gives its first field, the hex, the focus with its text selected, which reads as a selection.
+        // Nothing has the focus until the hex field is clicked.
+        picker.window?.makeFirstResponder(nil)
         colorPicker = (popover, picker, id, row.menuPoint)
     }
 
