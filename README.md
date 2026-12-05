@@ -51,7 +51,7 @@ layer built in, so sites and Chrome extensions work as they do in Chrome.
 
 <p align="center">
   Or with Homebrew, on either kind of Mac:<br>
-  <code>brew install --cask victorkildahl/tap/cra</code>
+  <code>brew install --cask cra</code>
 </p>
 
 ## Coming from Arc

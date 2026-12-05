@@ -355,7 +355,7 @@ default `updateChannel`, CraCore `UpdateChannel`); a Mac starts on New. Stable i
 - **Promote** with `scripts/promote.sh <version>` (`--dry-run` first): it rewrites both feeds on the latest release
   from the two releases' own appcasts, sets `scripts/stable-version` and commits it with `scripts/feed-counts.tsv`
   (those two files only); push main before the next release, which reads it. The site's download links
-  and the Homebrew tap still follow the latest release.
+  and Homebrew (its cask and Cra's tap) still follow the latest release.
 - **Feed counts.** Each download of a feed is one update check, which is how daily users are estimated. Uploading over
   a feed starts its GitHub download count over, so `scripts/promote.sh` first appends the latest release's feed counts
   to `scripts/feed-counts.tsv` (`scripts/feed-counts.sh <tag>`), committed with `stable-version`. The promotions of
@@ -405,28 +405,25 @@ pin. `build-chromium.sh apply` and `publish-engine.sh` stop when the new Chrome 
 ## Homebrew
 
 ```sh
-brew install --cask victorkildahl/tap/cra
+brew install --cask cra
 ```
 
-The cask lives in [VictorKildahl/homebrew-tap](https://github.com/VictorKildahl/homebrew-tap)
-(`Casks/cra.rb`). It installs `Cra.dmg` or `Cra-Intel.dmg` from the tagged release, so it
-depends on the asset names in [Cutting a release](#cutting-a-release) and on
-`SHA256SUMS.txt` listing both DMGs. Naming the tap in full makes Homebrew trust it, so
-there's no `brew trust` step.
-
-A release needs nothing extra. The tap's `bump-cra.yml` runs every hour, and when
-`releases/latest` has a newer tag it reads that release's `SHA256SUMS.txt`, rewrites the
-version and both checksums and commits. Run it at once with
-`gh workflow run bump-cra.yml -R VictorKildahl/homebrew-tap`. The cask says
-`auto_updates true`, so `brew upgrade` leaves installed copies to Sparkle. Check a cask edit
-with `brew style` and `brew audit --cask --strict --online victorkildahl/tap/cra`.
+The cask is Homebrew's own, `Casks/c/cra.rb` in
+[Homebrew/homebrew-cask](https://github.com/Homebrew/homebrew-cask), merged 5 December 2026
+([#308358](https://github.com/Homebrew/homebrew-cask/pull/308358)). It installs `Cra.dmg` or
+`Cra-Intel.dmg` from the tagged release, so it depends on the asset names in
+[Cutting a release](#cutting-a-release). Its `livecheck` reads the repository's version tags
+(`v0.1.64`), and Homebrew's autobump moves the cask to a new tag: a release needs nothing extra.
+The cask says `auto_updates true`, so `brew upgrade` leaves installed copies to Sparkle. A change
+to the cask itself is a pull request to Homebrew/homebrew-cask, which a maintainer reviews.
 
 Someone who installed from the DMG first gets "there is already an App at
 '/Applications/Cra.app'"; `--adopt` takes that copy over when it's the same version.
 
-**Homebrew's own list.** `brew install --cask cra` needs the cask in
-[Homebrew/homebrew-cask](https://github.com/Homebrew/homebrew-cask). Its audit
-(`brew audit --cask --new --online`) wants the repository to be 30 days old, which
-VictorKildahl/cra is from 23 November 2026. It meets the star bar for a cask its own author
-sends (225). Once that's merged, Homebrew's autobump follows the `livecheck` block, the
-tap's workflow can go, and the docs switch to `brew install --cask cra`.
+**Cra's own tap.** Before the cask was merged, Cra came from
+[VictorKildahl/homebrew-tap](https://github.com/VictorKildahl/homebrew-tap)
+(`brew install --cask victorkildahl/tap/cra`), and that still works. Its `bump-cra.yml` runs
+every hour and, when `releases/latest` has a newer tag, rewrites the version and both checksums
+from that release's `SHA256SUMS.txt`; `gh workflow run bump-cra.yml -R VictorKildahl/homebrew-tap`
+runs it at once. Check a tap edit with `brew style` and
+`brew audit --cask --strict --online victorkildahl/tap/cra`.
