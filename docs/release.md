@@ -115,6 +115,13 @@ the variable `DISCORD_ANNOUNCE_CHANNEL_ID`); without it the workflow does nothin
 hand: `gh workflow run discord-release.yml -f version=0.1.65`, or try the words with
 `scripts/discord-release.py 0.1.65 --dry-run`.
 
+Cra for iPhone's App Store releases announce themselves too: `.github/workflows/discord-release-ios.yml`
+runs `scripts/discord-release.py ios` every 30 minutes, which asks Apple's public lookup for the
+live version and posts "Cra for iPhone <version> is out" with its What's New and the App Store
+link, once, for a version newer than every one the channel announced. TestFlight builds post
+nothing. Try the words with `scripts/discord-release.py ios --dry-run`, or
+`gh workflow run discord-release-ios.yml -f dry_run=true`.
+
 ### Sponsors in the release notes
 
 Before writing the notes, run `scripts/sponsors.py`. It reads the GitHub Sponsors tiers and

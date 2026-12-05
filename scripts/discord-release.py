@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
-"""Post a Cra for Mac release to the Discord server's #announcements, as the Cra bot.
+"""Post a Cra release to the Discord server's #announcements, as the Cra bot.
 
     scripts/discord-release.py 0.1.65              wait for the release notes page, then post
     scripts/discord-release.py v0.1.65 --dry-run   print what it would post, post nothing
+    scripts/discord-release.py ios [--dry-run]     post the App Store's live Cra for iPhone, if new
+
+iPhone (`ios`, run every 30 minutes by .github/workflows/discord-release-ios.yml): the App Store
+has no release event, so Apple's public lookup says which version is live. A version the channel
+hasn't announced ("Cra for iPhone <version> is out", newer than every one it has) is posted with
+its What's New and the App Store link, whose card is the picture. TestFlight builds aren't in the
+lookup and post nothing; a lookup that fails or comes back empty posts nothing either.
 
 Run by .github/workflows/discord-release.yml when a release is published (and dispatched by
 release.yml's publish job, whose GITHUB_TOKEN release fires no release event).
@@ -33,6 +40,10 @@ USER_AGENT = "DiscordBot (https://github.com/VictorKildahl/cra, 1.0)"
 WAIT_SECONDS = 3 * 60 * 60
 POLL_SECONDS = 60
 UPDATE_LINE = "Cra updates by itself, or Cra ▸ Check for Updates…"
+IOS_LOOKUP = "https://itunes.apple.com/lookup?id=6834101298&country=us"  # "Cra Browser" on the App Store
+IOS_UPDATE_LINE = "Your iPhone updates it by itself, or open the App Store ▸ Updates."
+IOS_LINES = 5  # What's New lines in the post
+IOS_LINE_CHARS = 280
 
 
 def tag_for(version):
@@ -102,7 +113,11 @@ def request(method, url, body=None, headers=None):
     try:
         with urllib.request.urlopen(req, timeout=30) as response:
             raw = response.read()
-            return response.status, (json.loads(raw) if raw and "json" in response.headers.get("Content-Type", "") else None)
+            # Apple's lookup sends its JSON as text/javascript, so try any body, not only "json" types.
+            try:
+                return response.status, (json.loads(raw) if raw else None)
+            except ValueError:
+                return response.status, None
     except urllib.error.HTTPError as error:
         return error.code, None
     except (urllib.error.URLError, TimeoutError, OSError):
@@ -129,12 +144,67 @@ def wait_for(url, sleep=time.sleep, clock=time.monotonic):
         sleep(POLL_SECONDS)
 
 
-def already_posted(version, channel, auth):
+def recent_posts(channel, auth):
+    """The text of the channel's last 50 messages."""
     status, messages = request("GET", f"{API}/channels/{channel}/messages?limit=50", headers=auth)
     if status != 200 or not isinstance(messages, list):
         sys.exit(f"discord-release: can't read the channel ({status})")
+    return [m.get("content") or "" for m in messages]
+
+
+def already_posted(version, channel, auth):
     needle = f"Cra {version} is out"
-    return any(needle in (m.get("content") or "") for m in messages)
+    return any(needle in text for text in recent_posts(channel, auth))
+
+
+def post(payload, channel, auth):
+    status, _ = request("POST", f"{API}/channels/{channel}/messages", payload, auth)
+    if status not in (200, 201):
+        sys.exit(f"discord-release: Discord refused the post ({status})")
+
+
+def discord():
+    """(channel, auth headers) from the environment."""
+    token = os.environ.get("DISCORD_BOT_TOKEN")
+    if not token:
+        sys.exit("discord-release: DISCORD_BOT_TOKEN is needed")
+    return os.environ.get("DISCORD_ANNOUNCE_CHANNEL_ID") or ANNOUNCEMENTS, {"Authorization": f"Bot {token}"}
+
+
+def version_key(version):
+    """(0, 1, 10) for "0.1.10", so versions compare as numbers; None for anything else."""
+    return tuple(int(n) for n in version.split(".")) if re.fullmatch(r"\d+(\.\d+)*", version or "") else None
+
+
+def ios_message(app):
+    """The iPhone post: the first lines of What's New and the App Store link, no mentions."""
+    head = f"**Cra for iPhone {app['version']} is out**"
+    notes = [line.strip() for line in (app.get("releaseNotes") or "").replace("\r\n", "\n").split("\n") if line.strip()]
+    notes = [line if len(line) <= IOS_LINE_CHARS else line[:IOS_LINE_CHARS - 1].rstrip() + "…" for line in notes[:IOS_LINES]]
+    link = (app.get("trackViewUrl") or "https://apps.apple.com/app/id6834101298").split("?")[0]
+    content = "\n".join([head, *notes, "", link, IOS_UPDATE_LINE])
+    return {"content": content, "allowed_mentions": {"parse": []}}
+
+
+def run_ios(dry):
+    status, data = request("GET", IOS_LOOKUP)
+    results = (data or {}).get("results") if status == 200 and isinstance(data, dict) else None
+    app = results[0] if results else None
+    if not app or version_key(app.get("version")) is None:
+        print(f"discord-release: the App Store lookup gave no version ({status}), nothing to post")
+        return None
+    payload = ios_message(app)
+    if dry:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return payload
+    channel, auth = discord()
+    announced = [version_key(v) for v in re.findall(r"Cra for iPhone (\d+(?:\.\d+)*) is out", "\n".join(recent_posts(channel, auth)))]
+    if announced and max(announced) >= version_key(app["version"]):
+        print(f"discord-release: Cra for iPhone {app['version']} is already announced")
+        return None
+    post(payload, channel, auth)
+    print(f"discord-release: announced Cra for iPhone {app['version']}")
+    return payload
 
 
 def run(argv, sleep=time.sleep, clock=time.monotonic):
@@ -142,6 +212,8 @@ def run(argv, sleep=time.sleep, clock=time.monotonic):
     args = [a for a in argv if a != "--dry-run"]
     if len(args) != 1:
         sys.exit(__doc__)
+    if args[0] == "ios":
+        return run_ios(dry)
     tag = tag_for(args[0])
     if tag is None:
         print(f"discord-release: {args[0]} isn't a Cra release tag, nothing to post")
@@ -157,11 +229,7 @@ def run(argv, sleep=time.sleep, clock=time.monotonic):
         payload = message(version, parts, notes_url)
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return payload
-    token = os.environ.get("DISCORD_BOT_TOKEN")
-    channel = os.environ.get("DISCORD_ANNOUNCE_CHANNEL_ID") or ANNOUNCEMENTS
-    if not token:
-        sys.exit("discord-release: DISCORD_BOT_TOKEN is needed")
-    auth = {"Authorization": f"Bot {token}"}
+    channel, auth = discord()
     if already_posted(version, channel, auth):
         print(f"discord-release: Cra {version} is already announced")
         return None
@@ -173,9 +241,7 @@ def run(argv, sleep=time.sleep, clock=time.monotonic):
         print(f"discord-release: Cra {version} is already announced")
         return None
     payload = message(version, parts, notes_url)
-    status, _ = request("POST", f"{API}/channels/{channel}/messages", payload, auth)
-    if status not in (200, 201):
-        sys.exit(f"discord-release: Discord refused the post ({status})")
+    post(payload, channel, auth)
     print(f"discord-release: announced Cra {version}")
     return payload
 

@@ -1,0 +1,15 @@
+{
+ "resultCount": 1,
+ "results": [
+  {
+   "trackId": 6834101298,
+   "trackName": "Cra Browser",
+   "bundleId": "dk.kildahl.cra",
+   "version": "0.1.5",
+   "currentVersionReleaseDate": "2026-12-04T22:07:06Z",
+   "releaseNotes": "• Sites no longer take Cra for an app's built-in browser: Sign in with Google and Apple work on pages that turned them off, and x.com stays in Cra.\n• The new tab drawer shows every pinned site, not only four, and a swipe left removes one.\n• A private tab's downloads are listed only while the app runs and are never saved to the downloads list.\n• The private browsing toggle holds still as it switches.",
+   "trackViewUrl": "https://apps.apple.com/us/app/cra-browser/id6834101298?uo=4",
+   "minimumOsVersion": "17.0"
+  }
+ ]
+}
