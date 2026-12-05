@@ -1650,6 +1650,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // toolbar=out|in|sample|state: the floating toolbar (Settings ▸ Tabs), and where it is.
+            if dict["toolbarSidebarToggle"] == "1" {
+                let bar = main.shell.paneCards.first?.toolbarHost as? PaneToolbarView
+                CraLog.note("toolbar sidebar toggle: \(bar?.debugPressSidebarToggle() == true ? "pressed" : "missing")")
+                return
+            }
             if let command = dict["toolbar"] { CraLog.note(main.shell.debugToolbar(command)); return }
             // toolbarColor=<label>: the colour the first pane's bar is painted in (#629).
             if let label = dict["toolbarColor"] { CraLog.note(main.shell.toolbarColorReadout(label)); return }
@@ -2663,8 +2668,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     for c in v.subviews { if let g = find(c) { return g } }
                     return nil
                 }
-                let g = main.window?.contentView.flatMap(find)
-                CraLog.note("space gradient \(label): " + (g?.debugReadout ?? "none"))
+                let gradient = main.window?.contentView.flatMap(find)
+                if let progress = dict["floatingProgress"].flatMap(Double.init) {
+                    guard let gradient, let panel = main.floatingSidebar?.panelWindow?.contentView,
+                          let floating = find(panel) else {
+                        CraLog.note("space gradient \(label): no floating gradient")
+                        return
+                    }
+                    panel.layoutSubtreeIfNeeded()
+                    let original = floating.debugColors
+                    let swipe = main.sidebarUI.spaceSwipe
+                    let wasTracking = main.sidebarUI.spaceSwipeTracking
+                    main.sidebarUI.spaceSwipeTracking = true
+                    main.sidebarUI.spaceSwipe = CGFloat(progress)
+                    let mixed = floating.debugColors != original
+                    let matched = floating.debugColors == gradient.debugColors
+                    main.sidebarUI.spaceSwipe = swipe
+                    let returnedDirectly = floating.debugColors == original && !floating.debugIsSettling
+                    main.sidebarUI.spaceSwipeTracking = wasTracking
+                    CraLog.note("space gradient \(label): mixed=\(mixed ? 1 : 0) matchesWindow=\(matched ? 1 : 0) directReturn=\(returnedDirectly ? 1 : 0)")
+                } else {
+                    CraLog.note("space gradient \(label): " + (gradient?.debugReadout ?? "none"))
+                }
                 return
             }
             // extensionList=<label>[&window=incognito]: the extensions the window's Extensions menu and

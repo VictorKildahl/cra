@@ -67,7 +67,8 @@ final class FloatingSidebarController {
     private let slider = NSView()
     private let blur = NSVisualEffectView()
     private let lift = NSView()
-    private var gradientHost: PaletteBackgroundView?
+    private let makeBackground: () -> NSView
+    private var gradientHost: NSView?
     private(set) var trafficLights: FloatingTrafficLights?
     /// The floating sidebar's right edge drags its width, like the anchored sidebar's handle.
     private let resizeHandle = ResizeHandleView()
@@ -90,10 +91,11 @@ final class FloatingSidebarController {
         static let resizeHandleWidth: CGFloat = 6
     }
 
-    init(shell: ShellView, window: NSWindow, palette: @escaping () -> SpacePalette) {
+    init(shell: ShellView, window: NSWindow, palette: @escaping () -> SpacePalette, makeBackground: @escaping () -> NSView) {
         self.shell = shell
         self.window = window
         self.palette = palette
+        self.makeBackground = makeBackground
     }
 
     deinit {
@@ -390,10 +392,12 @@ final class FloatingSidebarController {
     /// A swipe is bringing the Library in under the sidebar: it goes back toward the window's edge by
     /// `distance` as the Library comes (LibrarySwipe.floatingRetreat), and out again when the swipe
     /// turns back.
-    func retreat(_ distance: CGFloat) {
+    func retreat(_ distance: CGFloat, hideTrafficLights: Bool = false) {
         guard isShown, panel != nil, dock == nil else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        trafficLights?.adopt()
+        trafficLights?.isHidden = hideTrafficLights || windowFullScreen()
         for l in [slider.layer, shadowView.layer] { l?.removeAnimation(forKey: Self.slideKey) }
         var f = slideFrame(shown: true)
         f.origin.x += side == .right ? distance : -distance
@@ -717,7 +721,7 @@ final class FloatingSidebarController {
         lift.wantsLayer = true
         lift.autoresizingMask = [.width, .height]
         slider.addSubview(lift)
-        let g = PaletteBackgroundView(palette: palette())
+        let g = makeBackground()
         g.autoresizingMask = [.width, .height]
         slider.addSubview(g)
         gradientHost = g
@@ -764,7 +768,6 @@ final class FloatingSidebarController {
         let pal = palette()
         let t = CraTuning.shared
         for v in [blur, lift, gradientHost as NSView?].compactMap({ $0 }) { v.frame = slider.bounds }
-        gradientHost?.palette = pal
         let reduce = ReduceTransparency.shared.isOn
         let glassOverPage = pal.glass && !reduce
         blur.isHidden = !glassOverPage
@@ -1111,12 +1114,8 @@ final class FloatingTrafficLights: NSView {
             buttonFrame = group
             setFrameSize(NSSize(width: group.maxX, height: group.maxY))
         }
-        for (button, action) in buttons {
-            addSubview(button)
-            button.target = self
-            button.action = action
-            places.append((button, button.frame.origin, action))
-        }
+        places = buttons.map { ($0.button, $0.button.frame.origin, $0.action) }
+        adopt()
         autoresizingMask = [.maxXMargin, .minYMargin]
     }
 

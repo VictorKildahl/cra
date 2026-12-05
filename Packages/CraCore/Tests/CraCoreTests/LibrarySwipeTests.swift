@@ -91,6 +91,28 @@ struct LibrarySwipeTests {
         #expect(LibrarySwipe.isSettled(from: 0, velocity: 0, to: 1, at: 0.34, width: 347))
     }
 
+    @Test func dockedLightsGiveWayToTheLibraryRail() {
+        let start = LibrarySwipe.dockedLights(reveal: 0, base: 328, library: 417, side: .left, windowWidth: 1280)
+        let covered = LibrarySwipe.dockedLights(reveal: 0.3, base: 328, library: 417, side: .left, windowWidth: 1280)
+        let entering = LibrarySwipe.dockedLights(reveal: 0.9, base: 328, library: 417, side: .left, windowWidth: 1280)
+        let clippedRight = LibrarySwipe.dockedLights(reveal: 0.9, base: 328, library: 417, side: .right, windowWidth: 1280)
+        let landedRight = LibrarySwipe.dockedLights(reveal: 1, base: 328, library: 417, side: .right, windowWidth: 1280)
+        #expect(start.offset == 0 && start.opacity == 1)
+        #expect(covered.opacity == 0)
+        #expect(abs(entering.offset + 41.7) < 0.001 && entering.opacity == 1)
+        #expect(clippedRight.opacity == 0)
+        #expect(landedRight.offset == 863 && landedRight.opacity == 1)
+    }
+
+    @Test func openingSwipeFinishesWithAQuietLongerSettle() {
+        let response = LibrarySwipe.openingSwipeResponse
+        let ordinary = LibrarySwipe.settle(from: 0.55, velocity: 0, to: 1, at: 0.12)
+        let opening = LibrarySwipe.settle(from: 0.55, velocity: 0, to: 1, at: 0.12, response: response)
+        #expect(0.55 < opening && opening < ordinary)
+        #expect(!LibrarySwipe.isSettled(from: 0.55, velocity: 0, to: 1, at: 0.25, width: 417, response: response))
+        #expect(LibrarySwipe.isSettled(from: 0.55, velocity: 0, to: 1, at: 0.4, width: 417, response: response))
+    }
+
     /// The Library button turns a settle around at the speed it is moving.
     @Test func settleVelocityIsTheSlope() {
         #expect(LibrarySwipe.settleVelocity(from: 0, velocity: 2, to: 1, at: 0) == 2)

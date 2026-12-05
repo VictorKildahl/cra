@@ -210,7 +210,7 @@ final class PaneToolbarView: NSView {
         m.canGoBack = nav.canGoBack
         m.canGoForward = nav.canGoForward
         m.isLoading = nav.isLoading
-        m.sidebarVisible = store.window(ui.windowID).sidebarVisible
+        m.sidebarVisible = store.window(ui.windowID).sidebarVisible && !ui.libraryOpenedFromHidden
         m.sidebarSide = store.settings.sidebarSide
         if let item, item.isEmptyTab {
             m.kind = .emptyPane
@@ -355,6 +355,12 @@ final class PaneToolbarView: NSView {
     func debugPressExtensions() -> Bool {
         guard let b = buttons["extensions"] else { return false }
         b.action()
+        return true
+    }
+
+    func debugPressSidebarToggle() -> Bool {
+        guard let button = buttons["toggle"], !button.isHidden else { return false }
+        button.action()
         return true
     }
 

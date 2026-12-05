@@ -32,7 +32,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     private enum SwipeAxis { case undecided, horizontal, vertical }
     private var swipeAxis = SwipeAxis.vertical
     /// A space or Library swipe is under the fingers: begun, its release not yet seen.
-    private var swipeTracking = false
+    private var swipeTracking = false { didSet { sidebarUI.spaceSwipeTracking = swipeTracking } }
     private var swipeX: CGFloat = 0
     private var swipeY: CGFloat = 0
     /// Points travelled since the space swipe locked, and recent deltas for its release speed.
@@ -47,7 +47,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     private var librarySwipeFrom: CGFloat?
     /// Where the Library was sliding when the swipe caught it (LibrarySwipe.reveal's `toward`).
     private var librarySwipeToward: CGFloat?
-    private var librarySettleSpring: (clock: SettleClock, from: CGFloat, velocity: CGFloat, target: CGFloat)?
+    private var librarySettleSpring: (clock: SettleClock, from: CGFloat, velocity: CGFloat, target: CGFloat, response: TimeInterval)?
     /// The frames a Library settle has drawn so far.
     private var librarySettleFrames = 0
     private var librarySettleLink: CADisplayLink?
@@ -388,7 +388,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Only an embedded page is cut off by the window; one in its own window would show past it.
         shell.pageBesideLibrary = { [weak self] in
             guard let self, EmbeddedPages.isEnabled, sidebarUI.libraryPage != nil || sidebarUI.libraryReveal != nil else { return nil }
-            return .init(tabSidebar: libraryShowedSidebar ? nil : CGFloat(store.prefs.sidebarWidth))
+            return .init(tabSidebar: sidebarUI.libraryOpenedFromHidden ? nil : CGFloat(store.prefs.sidebarWidth))
         }
         shell.onAnimatePaneFrames = { [weak self] frames, d, timing in self?.animatePageWindows(to: frames, duration: d, timing: timing) }
         // A Peek keeps to the page area while the sidebar slides in or out under it (#402).
@@ -3850,11 +3850,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     // MARK: Sidebar
 
     func toggleSidebar() {
-        if sidebarUI.libraryPage != nil {
-            // The Library brought the sidebar out: leaving it hides the sidebar again.
-            let showed = libraryShowedSidebar
+        if let page = sidebarUI.libraryPage {
+            if sidebarUI.libraryOpenedFromHidden {
+                // Pinning the sidebar from the Library brings back the tab list in place.
+                sidebarUI.libraryOpenedFromHidden = false
+                store.chooseSidebar(visible: true, window: windowID)
+                prepareLibraryReveal(page)
+                (window as? CraWindow)?.libraryLights = nil
+                slideLibrary(to: 0)
+                return
+            }
             closeLibrary()
-            if showed { return }
         }
         switch sidebarToggle {
         case .slideOver(let out):
@@ -3871,13 +3877,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// What Toggle Sidebar does now (CraCore SidebarToggle): dock or hide, or over a full-screen page slide out or back.
     var sidebarToggle: SidebarToggle {
-        SidebarToggle(sidebarVisible: sidebarVisible, pageFullscreen: shell.contentFullscreen, floatingOut: floatingSidebar?.isShown == true)
+        SidebarToggle(sidebarVisible: sidebarVisible && !sidebarUI.libraryOpenedFromHidden, pageFullscreen: shell.contentFullscreen, floatingOut: floatingSidebar?.isShown == true)
     }
 
     // MARK: Library
 
-    /// Set when the Library brought a hidden sidebar out; leaving it hides the sidebar again.
-    private var libraryShowedSidebar = false
     /// The drag of the sidebar's edge in progress (#287), and whether it has hidden the sidebar.
     private var sidebarResize: SidebarResize?
     private var hiddenByResize = false
@@ -3893,7 +3897,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let sidebar: LibrarySwipe.ButtonSidebar = shell.contentFullscreen ? .none
             : shell.floatingSidebar || !shell.sidebarVisible ? .hidden : .docked
         let motion = LibrarySwipe.buttonMotion(opening: opening, sidebar: sidebar, swiping: librarySwipeFrom != nil)
-        CraLog.note("library button: \(opening ? "opens" : "leaves") it \(motion)\(libraryShowedSidebar ? " to the hidden sidebar" : "")"
+        CraLog.note("library button: \(opening ? "opens" : "leaves") it \(motion)\(sidebarUI.libraryOpenedFromHidden ? " to the hidden sidebar" : "")"
                     + (sidebar == .hidden ? ", the floating sidebar \(floatingSidebar?.isShown == true ? "out" : "away")" : ""))
         switch motion {
         case .slide(let target): slideLibrary(to: target)
@@ -3958,7 +3962,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             shell.animateSidebar(visible: true, floating: false, fullscreen: shell.contentFullscreen, width: width)
         } else {
             floatingSidebar?.hide(animated: true)
-            libraryShowedSidebar = true
+            sidebarUI.libraryOpenedFromHidden = true
             shell.sidebarWidth = width
             sidebarVisible = true
         }
@@ -3981,8 +3985,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.sidebarResizable = true
         let width = CGFloat(store.prefs.sidebarWidth)
         shell.sidebarWidth = width
-        if libraryShowedSidebar {
-            libraryShowedSidebar = false
+        if sidebarUI.libraryOpenedFromHidden {
+            sidebarUI.libraryOpenedFromHidden = false
             sidebarVisible = false
             // ⇧⌘L and Esc move no pointer either (#635).
             floatingSidebar?.waitForPointerToMove()
@@ -4116,6 +4120,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         guard let window, floatingSidebar == nil else { return }
         let f = FloatingSidebarController(shell: shell, window: window, palette: { [weak self] in
             self?.focusedSpace.theme.palette ?? SpaceTheme.presets[0].palette
+        }, makeBackground: { [store, sidebarUI] in
+            SpaceBackgroundView(store: store, ui: sidebarUI)
         })
         // Also over a page in full screen, where the sidebar is out of sight (#315).
         f.sidebarHidden = { [weak self] in
@@ -4434,7 +4440,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarUI.libraryRevealPage = page
         sidebarUI.libraryRevealWidth = libraryWidth(page)
         // A Library that brought out a hidden sidebar has no tab list beside it to slide back to.
-        sidebarUI.libraryRevealBase = libraryShowedSidebar ? 0 : CGFloat(store.prefs.sidebarWidth)
+        sidebarUI.libraryRevealBase = sidebarUI.libraryOpenedFromHidden ? 0 : CGFloat(store.prefs.sidebarWidth)
     }
 
     // MARK: Into the Library from a hidden sidebar (LibrarySwipe, "From a hidden sidebar")
@@ -4467,7 +4473,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         var instant = Transaction()
         instant.disablesAnimations = true
         floatingSidebar?.hide(animated: false)
-        libraryShowedSidebar = true
+        sidebarUI.libraryOpenedFromHidden = true
         sidebarUI.lastLibraryPage = page
         sidebarUI.downloadsListOpen = false
         commandBar.close()
@@ -4550,14 +4556,30 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             hiddenLibrary = h
             let x = LibrarySwipe.libraryX(reveal: r, base: 0, library: h.width)
             h.view.frame = shell.sidebarSide.place(NSRect(x: x, y: 0, width: h.width, height: shell.bounds.height), in: shell.bounds)
+            (window as? CraWindow)?.libraryLights = .init(offset: h.view.frame.minX, opacity: 1)
             shell.libraryRevealFromHidden = (r, h.width)
-            floatingSidebar?.retreat(LibrarySwipe.floatingRetreat(reveal: r, library: h.width))
+            // While the Library's native controls enter, the outgoing panel must draw no second set.
+            let libraryLightsOnscreen = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].contains { type in
+                guard let button = window?.standardWindowButton(type), !button.isHidden else { return false }
+                return button.frame.maxX > 0 && button.frame.minX < shell.bounds.width
+            }
+            floatingSidebar?.retreat(LibrarySwipe.floatingRetreat(reveal: r, library: h.width),
+                                     hideTrafficLights: libraryLightsOnscreen)
             return
         }
         // Embedded pages keep their size under their cards until the swipe lands.
         if sidebarUI.libraryReveal == nil, EmbeddedPages.isEnabled { shell.freezePages() }
         sidebarUI.libraryReveal = r
-        shell.sidebarWidth = LibrarySwipe.sidebarWidth(reveal: r, base: sidebarUI.libraryRevealBase, library: sidebarUI.libraryRevealWidth)
+        let base = sidebarUI.libraryRevealBase, library = sidebarUI.libraryRevealWidth
+        shell.sidebarWidth = LibrarySwipe.sidebarWidth(reveal: r, base: base, library: library)
+        if base == 0 {
+            let frame = NSRect(x: LibrarySwipe.libraryX(reveal: r, base: base, library: library), y: 0, width: library, height: 0)
+            (window as? CraWindow)?.libraryLights = .init(offset: shell.sidebarSide.place(frame, in: shell.bounds).minX, opacity: 1)
+        } else {
+            let lights = LibrarySwipe.dockedLights(reveal: r, base: base, library: library,
+                                                   side: shell.sidebarSide, windowWidth: shell.bounds.width)
+            (window as? CraWindow)?.libraryLights = .init(offset: lights.offset, opacity: lights.opacity)
+        }
     }
 
     /// Past the first space the fingers pull the Library in like the page before it; in the
@@ -4573,7 +4595,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 librarySwipeFrom = 0
                 librarySwipeToward = nil
                 // Out to a hidden sidebar there is no next space on show to go on to.
-                let toHidden = libraryShowedSidebar
+                let toHidden = sidebarUI.libraryOpenedFromHidden
                 finishLibrarySwipe(at: 0)
                 if toHidden {
                     librarySwipeFrom = nil
@@ -4585,6 +4607,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             } else if sidebarUI.libraryReveal != nil {
                 setLibraryReveal(0)
                 sidebarUI.libraryReveal = nil
+                (window as? CraWindow)?.libraryLights = nil
                 shell.thawPages()
             }
             return false
@@ -4607,15 +4630,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let velocity = LibrarySwipe.velocity(samples: swipeSamples, width: width)
         let target = LibrarySwipe.target(reveal: r, velocity: velocity)
         if swipeHaptics.land(on: LibrarySwipe.detentPage(reveal: target)) { performSwipeHaptic() }
-        settleLibrary(from: r, velocity: velocity, to: target)
+        settleLibrary(from: r, velocity: velocity, to: target,
+                      response: target == 1 ? LibrarySwipe.openingSwipeResponse : LibrarySwipe.response)
     }
 
     /// The Library button: the same spring from rest, or turned around from where a settle is.
     private func slideLibrary(to target: CGFloat) {
         if let s = librarySettleSpring {
             let t = CGFloat(s.clock.elapsed(now: CACurrentMediaTime()))
-            let r = LibrarySwipe.settle(from: s.from, velocity: s.velocity, to: s.target, at: t)
-            settleLibrary(from: r, velocity: LibrarySwipe.settleVelocity(from: s.from, velocity: s.velocity, to: s.target, at: t), to: target)
+            let r = LibrarySwipe.settle(from: s.from, velocity: s.velocity, to: s.target, at: t, response: s.response)
+            settleLibrary(from: r, velocity: LibrarySwipe.settleVelocity(from: s.from, velocity: s.velocity, to: s.target, at: t, response: s.response), to: target)
             return
         }
         let from: CGFloat = sidebarUI.libraryPage == nil ? 0 : 1
@@ -4625,11 +4649,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         settleLibrary(from: from, velocity: 0, to: target)
     }
 
-    private func settleLibrary(from r: CGFloat, velocity: CGFloat, to target: CGFloat) {
+    private func settleLibrary(from r: CGFloat, velocity: CGFloat, to target: CGFloat, response: TimeInterval = LibrarySwipe.response) {
         libraryMaskTrailFrames = 0
         librarySettleFrames = 0
         let clock = SettleClock(started: CACurrentMediaTime())
-        librarySettleSpring = (clock: clock, from: r, velocity: velocity, target: target)
+        librarySettleSpring = (clock: clock, from: r, velocity: velocity, target: target, response: response)
         if librarySettleLink == nil {
             let link = shell.displayLink(target: self, selector: #selector(stepLibrarySettle))
             link.add(to: .main, forMode: .common)
@@ -4650,10 +4674,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Timed from its first frame, as the space pager's (SettleClock, #613).
         let t = CGFloat(s.clock.elapsed(atFrame: link.targetTimestamp, interval: link.targetTimestamp - link.timestamp))
         librarySettleSpring = s
-        if LibrarySwipe.isSettled(from: s.from, velocity: s.velocity, to: s.target, at: t, width: sidebarUI.libraryRevealWidth) {
+        if LibrarySwipe.isSettled(from: s.from, velocity: s.velocity, to: s.target, at: t, width: sidebarUI.libraryRevealWidth, response: s.response) {
             stopLibrarySettle()
             // A scenario's proof that it moved, not appeared (#726).
-            let hidden = hiddenLibrary != nil || libraryShowedSidebar
+            let hidden = hiddenLibrary != nil || sidebarUI.libraryOpenedFromHidden
             CraLog.note("library slid \(s.target >= 1 ? "in" : "out")\(hidden ? (s.target >= 1 ? " from" : " to") + " the hidden sidebar" : "")"
                         + " on \(librarySettleFrames) frames over \(Int((t * 1000).rounded())) ms")
             finishLibrarySwipe(at: s.target)
@@ -4661,7 +4685,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             // The last frame's narrowing: the space pages' mask must already be the column's, or the next space's
             // column shows past its edge (#679, #717).
             if (shell.sidebarHost as? SidebarView)?.pagesMaskTrails == true { libraryMaskTrailFrames += 1 }
-            setLibraryReveal(LibrarySwipe.settle(from: s.from, velocity: s.velocity, to: s.target, at: t))
+            setLibraryReveal(LibrarySwipe.settle(from: s.from, velocity: s.velocity, to: s.target, at: t, response: s.response))
             librarySettleFrames += 1
         }
     }
@@ -4674,6 +4698,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// Landed: the window is in the Library or on the space, at the width the swipe ends on.
     private func finishLibrarySwipe(at target: CGFloat) {
+        defer { (window as? CraWindow)?.libraryLights = nil }
         if let h = hiddenLibrary {
             hiddenLibrary = nil
             shell.libraryRevealFromHidden = nil
@@ -4711,9 +4736,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         sidebarUI.libraryReveal = nil
         shell.sidebarWidth = width
-        if target < 1, libraryShowedSidebar {
+        if target < 1, sidebarUI.libraryOpenedFromHidden {
             // It came out of a hidden sidebar, and that is where leaving it goes back to (Arc).
-            libraryShowedSidebar = false
+            sidebarUI.libraryOpenedFromHidden = false
             setSidebarVisibleInPlace(false)
             // Two fingers move no pointer: one resting in the edge strip brought the sidebar straight
             // back out over the page (#635).
@@ -8053,6 +8078,24 @@ final class CraWindow: NSWindow {
     }
     private var appliedTrafficLightsHidden = false
 
+    /// The native controls follow the row that owns them during the Library transition.
+    struct LibraryLights: Equatable {
+        var offset: CGFloat
+        var opacity: CGFloat
+    }
+    var libraryLights: LibraryLights? {
+        didSet {
+            guard libraryLights != oldValue else { return }
+            updateTrafficLights(animated: false)
+            positionTrafficLights()
+            if !trafficLightsParked, !styleMask.contains(.fullScreen) {
+                for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                    standardWindowButton(type)?.alphaValue = libraryLights?.opacity ?? 1
+                }
+            }
+        }
+    }
+
     /// Entering or leaving full screen changes whether the lights show (#308), so they are
     /// recomputed then rather than waiting for a layout pass to reach `layoutIfNeeded`.
     func fullScreenChanged() {
@@ -8076,7 +8119,8 @@ final class CraWindow: NSWindow {
     }
 
     private func updateTrafficLights(animated: Bool, fullScreenChanged: Bool = false) {
-        let hide = TrafficLightLayout.windowButtonsHidden(sidebarHidden: trafficLightsHidden, fullScreen: styleMask.contains(.fullScreen),
+        let sidebarHidesLights = trafficLightsHidden && libraryLights == nil
+        let hide = TrafficLightLayout.windowButtonsHidden(sidebarHidden: sidebarHidesLights, fullScreen: styleMask.contains(.fullScreen),
                                                           leavingFullScreen: leavingFullScreen)
         // The end of a way into or out of full screen sets them again: AppKit can show them as it puts the title bar
         // back, and hidden as the exit started they stayed over the toolbar in the window (#1177).
@@ -8141,7 +8185,7 @@ final class CraWindow: NSWindow {
         // In the sidebar's top row, wherever the sidebar docks (#464). Parked lights wait left of the
         // window whatever the side (#449: 1000 pt left of a right-hand sidebar's would still be inside),
         // and full screen's come back to the system's left-hand spot.
-        let offset = trafficLightsParked || fullScreen ? 0 : Double((contentView as? ShellView)?.trafficLightsOffset ?? 0)
+        let offset = trafficLightsParked || fullScreen ? 0 : Double(libraryLights?.offset ?? (contentView as? ShellView)?.trafficLightsOffset ?? 0)
         let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)
         for (b, x) in zip(buttons, xs) {
             guard let sv = b.superview else { continue }

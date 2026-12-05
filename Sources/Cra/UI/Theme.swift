@@ -327,7 +327,7 @@ struct SpaceBackground: View {
     }
 }
 
-/// The main window's background in AppKit: the paged space gradient (Core Animation) under the
+/// The window and floating sidebar backgrounds in AppKit: the paged space gradient (Core Animation) under the
 /// theme's noise. It follows the window's focused space itself; a space switch used to rebuild a
 /// SwiftUI background whenever the theme changed.
 @MainActor
@@ -371,7 +371,7 @@ extension ThemeNoiseView {
     func apply(_ palette: SpacePalette) { apply(noise: palette.noise, isDark: palette.isDark) }
 }
 
-/// SpaceBackground(palette:) in AppKit, for a view that shows one palette (the floating sidebar).
+/// SpaceBackground(palette:) in AppKit, for a view that shows one palette.
 final class PaletteBackgroundView: NSView {
     var palette: SpacePalette { didSet { apply() } }
     private let gradient = CAGradientLayer()
@@ -447,10 +447,11 @@ final class PagedGradientView: NSView {
             _ = store.pagedSpaces(window: ui.windowID).map(\.theme)
             _ = store.focusedSpaceID(window: ui.windowID)
             _ = CraTuning.shared.gradientAlphaScale
+            _ = CraTuning.shared.gradientAlphaTopScale
+            _ = CraTuning.shared.gradientAlphaBottomScale
             _ = SidebarGlassSetting.shared.isOn
         } onChange: { [weak self] in
             Task { @MainActor in
-                self?.placed = nil
                 self?.observe()
             }
         }
@@ -458,7 +459,7 @@ final class PagedGradientView: NSView {
     }
 
     private func swipeChanged() {
-        if ui.spaceSwipe == 0 { pendingVelocity = ui.spaceSettleVelocity }
+        if ui.spaceSwipe == 0, !ui.spaceSwipeTracking { pendingVelocity = ui.spaceSettleVelocity }
         // Under the fingers the tint follows at once. A release has already switched the space, so its
         // settle starts now too, on the render server, before that switch's work holds the main thread (#1069).
         update()
@@ -489,7 +490,7 @@ final class PagedGradientView: NSView {
         let moved = placed.map { $0.index != index || $0.swipe != 0 } ?? false
         let sameSpaces = placed?.ids == ids
         placed = (index, ids, swipe)
-        if swipe == 0, moved, sameSpaces, let from = gradient.presentation()?.colors ?? gradient.colors {
+        if swipe == 0, !ui.spaceSwipeTracking, moved, sameSpaces, let from = gradient.presentation()?.colors ?? gradient.colors {
             // The strip's spring, Arc's (LibrarySwipe.response, #613): on Dia's 0.4 s the tint trailed the sidebar.
             let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
             spring.keyPath = "colors"
@@ -501,10 +502,13 @@ final class PagedGradientView: NSView {
             setColors(target)
             gradient.add(spring, forKey: Self.settleKey)
         } else {
-            if swipe != 0 { gradient.removeAnimation(forKey: Self.settleKey) }
+            if swipe != 0 || ui.spaceSwipeTracking { gradient.removeAnimation(forKey: Self.settleKey) }
             setColors(target)
         }
     }
+
+    var debugColors: [CGColor] { gradient.colors as? [CGColor] ?? [] }
+    var debugIsSettling: Bool { gradient.animation(forKey: Self.settleKey) != nil }
 
     /// `cra://debug?spaceGradient=<label>`: the layer's axis and colours, which run at Arc's 45° from
     /// the top left, the last colour 0.76 of the way to the far corner (#669).
@@ -538,11 +542,10 @@ final class PagedGradientView: NSView {
 
     private static func mix(_ x: NSColor, _ y: NSColor, _ f: Double) -> NSColor {
         let x = x.usingColorSpace(.sRGB) ?? x, y = y.usingColorSpace(.sRGB) ?? y
-        let g = CGFloat(f)
-        return NSColor(srgbRed: x.redComponent + (y.redComponent - x.redComponent) * g,
-                       green: x.greenComponent + (y.greenComponent - x.greenComponent) * g,
-                       blue: x.blueComponent + (y.blueComponent - x.blueComponent) * g,
-                       alpha: x.alphaComponent + (y.alphaComponent - x.alphaComponent) * g)
+        let a = SpaceGradient.RGBA(r: x.redComponent, g: x.greenComponent, b: x.blueComponent, a: x.alphaComponent)
+        let b = SpaceGradient.RGBA(r: y.redComponent, g: y.greenComponent, b: y.blueComponent, a: y.alphaComponent)
+        let mixed = SpaceGradient.mix(a, b, f)
+        return NSColor(srgbRed: mixed.r, green: mixed.g, blue: mixed.b, alpha: mixed.a)
     }
 }
 

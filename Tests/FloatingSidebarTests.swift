@@ -15,7 +15,7 @@ enum FloatingSidebarTests {
         window.isReleasedWhenClosed = false
         let shell = ShellView(frame: NSRect(origin: .zero, size: window.frame.size))
         window.contentView = shell
-        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() })
+        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() }, makeBackground: { NSView() })
         // No mouse button held, whatever the Mac's real mouse is doing: another test's drag made the hide checks fail.
         sidebar.pressedMouseButtons = { 0 }
         sidebar.sidebarHidden = { true }
@@ -712,6 +712,12 @@ enum FloatingSidebarTests {
         let frame = close.convert(close.bounds, to: slider)
         expect(frame.minX == TrafficLightLayout.leading && frame.midY == slider.bounds.maxY - CraMetrics.titleRowCenter,
                "the lights line up with the docked sidebar after the window lays out its title bar")
+        panel.contentView?.addSubview(close)
+        sidebar.retreat(20, hideTrafficLights: true)
+        expect(close.superview === sidebar.trafficLights && close.isHiddenOrHasHiddenAncestor,
+               "a title-bar button returns to the moving row and disappears when the Library takes over")
+        sidebar.retreat(0)
+        expect(!close.isHiddenOrHasHiddenAncestor, "cancelling the Library restores the floating controls")
         expect(!panel.styleMask.contains(.resizable), "only the sidebar's resize handle changes its width")
         for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             let button = panel.standardWindowButton(type)
@@ -952,12 +958,6 @@ struct SpacePalette {
     var glass = false
     var solid = false
     var lightMaterial = false
-}
-
-final class PaletteBackgroundView: NSView {
-    var palette: SpacePalette
-    init(palette: SpacePalette) { self.palette = palette; super.init(frame: .zero) }
-    required init?(coder: NSCoder) { fatalError() }
 }
 
 enum LittleWindow {
