@@ -101,12 +101,23 @@ public enum TabHoverCard {
     }
 
     /// The line under the name: the page's site, as Dia 1.60's card shows it ("en.wikipedia.org" under "Arc (web browser)",
-    /// a 2x capture of 5 Dec 2026), the host as Cra's URL pill shows it (LittleAddress: no `www.`, no port). The card has
-    /// room for two lines of text, so the site shows only under a name of one line: a name of two lines keeps both, as
-    /// Dia's card did for a long name on 30 Nov 2026. A page with no host (a new tab, a file, an internal page) gets no
-    /// line: no capture of Dia shows that case yet.
-    public static func site(url: String, titleLines: Int) -> String? {
-        titleLines < 2 ? LittleAddress.host(of: url) : nil
+    /// a 2x capture of 5 Dec 2026), the host as Cra's URL pill shows it (LittleAddress: no `www.`, no port). Dia 1.60 shows
+    /// it under a name of two lines too, and its card grows for it (`cardHeight`). A page with no host (a new tab, a file,
+    /// an internal page) gets no line: no capture of Dia shows that case yet.
+    public static func site(url: String) -> String? {
+        LittleAddress.host(of: url)
+    }
+
+    /// The site's top below the card's top: `siteBaselineGap` under the top of the name's last line. The name and the site
+    /// are both 13 pt and both labels draw their first line as far down from their top, so their baselines are as far apart.
+    public static func siteTop(titleLines: Int, lineHeight: CGFloat) -> CGFloat {
+        TabHoverCardMetrics.titleTop + CGFloat(titleLines - 1) * lineHeight + TabHoverCardMetrics.siteBaselineGap
+    }
+
+    /// The card's height: Dia's 91 pt, and one name line more where the site sits under a name of two lines, so the site
+    /// keeps its gap above the buttons.
+    public static func cardHeight(titleLines: Int, showsSite: Bool, lineHeight: CGFloat) -> CGFloat {
+        TabHoverCardMetrics.height + (showsSite && titleLines > 1 ? lineHeight : 0)
     }
 
     /// The buttons' centres from the card's left edge: each in the middle of an equal share of the width, as Dia's four are.
@@ -132,7 +143,7 @@ public enum TabHoverCardMetrics {
     public static let titleTop: CGFloat = 15
     public static let titleSize: CGFloat = 13
     public static let titleLines = 2
-    /// The site under a name of one line (Dia 1.60, 5 Dec 2026): 13 pt regular, its baseline 17 pt under the name's.
+    /// The site under the name (Dia 1.60, 5 Dec 2026): 13 pt regular, its baseline 17 pt under the name's last line's.
     public static let siteSize: CGFloat = 13
     public static let siteBaselineGap: CGFloat = 17
     public static let buttonSize: CGFloat = 28

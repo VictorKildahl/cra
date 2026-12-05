@@ -2,10 +2,10 @@ import AppKit
 
 /// Dia's card beside a resting sidebar tab (Settings ▸ Tabs ▸ "Tab card on hover", Cra's own, off by default; CraCore
 /// TabHoverCard). It shows a moment after the pointer rests on a tab row, right of the sidebar and centred on the row,
-/// with the tab's full name, its site under a name of one line, over Pin, Add to Favorites, Split View and (with Ask on
-/// Page on) Ask on Page. It takes the pointer, and goes once the pointer has left both the row and the card; a click on
-/// a button, a press on the row, its menu, a scroll, the row leaving the list, Cra going to the back or the row's window
-/// closing take it away at once. The timing is Arc's Previews card's (TabHoverCardMotion) until Dia's is measured.
+/// with the tab's full name and its site over Pin, Add to Favorites, Split View and (with Ask on Page on) Ask on Page.
+/// It takes the pointer, and goes once the pointer has left both the row and the card; a click on a button, a press on
+/// the row, its menu, a scroll, the row leaving the list, Cra going to the back or the row's window closing take it away
+/// at once. The timing is Arc's Previews card's (TabHoverCardMotion) until Dia's is measured.
 @MainActor
 final class TabHoverCardController {
     static let shared = TabHoverCardController()
@@ -156,7 +156,7 @@ final class TabHoverCardController {
         let sidebarRect = window.convertToScreen(list.convert(list.bounds, to: nil))
         let bounds = window.parent?.frame ?? window.frame
         let x = side.cardMinX(beside: sidebarRect, gap: FolderPreviewMetrics.gapFromSidebar, width: TabHoverCardMetrics.width)
-        let top = TabHoverCard.cardTop(rowMidY: rowRect.midY, height: TabHoverCardMetrics.height, windowMinY: bounds.minY,
+        let top = TabHoverCard.cardTop(rowMidY: rowRect.midY, height: p.cardFrame.height, windowMinY: bounds.minY,
                                        windowMaxY: bounds.maxY, inset: FolderPreviewMetrics.windowInset)
         p.place(cardTopLeft: NSPoint(x: x, y: top))
         window.addChildWindow(p, ordered: .above)
@@ -191,7 +191,7 @@ final class TabHoverCardController {
 
     /// cra://debug?tabHoverCard=<label>: "none", or the card as shown, "<w>x<h> dy=<its middle less its row's>
     /// site=<the line under the name|none> buttons=<kind:enabled,…> help=<tip|…>". dy is cut to whole points toward 0: on
-    /// whole pixels at 1x, the 91 pt card centres within half a point.
+    /// whole pixels at 1x, the card, 91 or 107 pt tall, centres within half a point.
     var readout: String {
         guard let panel else { return "none" }
         let card = panel.cardFrame
@@ -226,7 +226,23 @@ private final class TabHoverCardPanel: NSPanel {
         acceptsMouseMovedEvents = true
         becomesKeyOnlyIfNeeded = true
         animationBehavior = .none
-        let m = Self.margin, w = TabHoverCardMetrics.width, h = TabHoverCardMetrics.height
+        // The name, two lines at most, cut at the end of the second. A label draws its text 2 pt in from its frame.
+        let w = TabHoverCardMetrics.width
+        let font = NSFont.systemFont(ofSize: TabHoverCardMetrics.titleSize, weight: .semibold)
+        let title = NSTextField(wrappingLabelWithString: text)
+        title.font = font
+        title.textColor = Self.color(tones.title)
+        title.maximumNumberOfLines = TabHoverCardMetrics.titleLines
+        title.cell?.truncatesLastVisibleLine = true
+        title.isSelectable = false
+        let inset = TabHoverCardMetrics.titleInset - 2
+        let lineHeight = NSLayoutManager().defaultLineHeight(for: font)
+        let lines = ceil(lineHeight * CGFloat(TabHoverCardMetrics.titleLines))
+        let fit = NSRect(x: 0, y: 0, width: w - 2 * inset, height: .greatestFiniteMagnitude)
+        let titleLines = (title.cell?.cellSize(forBounds: fit).height ?? 0) > lineHeight * 1.5 ? 2 : 1
+        site = TabHoverCard.site(url: url)
+        let m = Self.margin
+        let h = TabHoverCard.cardHeight(titleLines: titleLines, showsSite: site != nil, lineHeight: lineHeight)
         let root = TabHoverCardTrackingView()
         root.wantsLayer = true
         contentView = root
@@ -248,24 +264,9 @@ private final class TabHoverCardPanel: NSPanel {
         }
         root.addSubview(card)
         root.cardRect = card.frame
-        // The name, two lines at most, cut at the end of the second. A label draws its text 2 pt in from its frame.
-        let font = NSFont.systemFont(ofSize: TabHoverCardMetrics.titleSize, weight: .semibold)
-        let title = NSTextField(wrappingLabelWithString: text)
-        title.font = font
-        title.textColor = Self.color(tones.title)
-        title.maximumNumberOfLines = TabHoverCardMetrics.titleLines
-        title.cell?.truncatesLastVisibleLine = true
-        title.isSelectable = false
-        let inset = TabHoverCardMetrics.titleInset - 2
-        let lineHeight = NSLayoutManager().defaultLineHeight(for: font)
-        let lines = ceil(lineHeight * CGFloat(TabHoverCardMetrics.titleLines))
         title.frame = NSRect(x: inset, y: h - TabHoverCardMetrics.titleTop - lines, width: w - 2 * inset, height: lines)
         card.addSubview(title)
-        // The site under a name of one line, in the glyphs' grey. The name and the site are both 13 pt and both labels
-        // draw their first line as far down from their top, so the site's frame starts siteBaselineGap under the name's.
-        let fit = NSRect(x: 0, y: 0, width: title.frame.width, height: .greatestFiniteMagnitude)
-        let wrapped = title.cell?.cellSize(forBounds: fit).height ?? 0
-        site = TabHoverCard.site(url: url, titleLines: wrapped > lineHeight * 1.5 ? 2 : 1)
+        // The site under the name's last line, in the glyphs' grey (TabHoverCard.siteTop).
         if let site {
             let siteFont = NSFont.systemFont(ofSize: TabHoverCardMetrics.siteSize)
             let label = NSTextField(labelWithString: site)
@@ -273,7 +274,7 @@ private final class TabHoverCardPanel: NSPanel {
             label.textColor = Self.color(tones.site)
             label.lineBreakMode = .byTruncatingTail
             let height = ceil(NSLayoutManager().defaultLineHeight(for: siteFont))
-            label.frame = NSRect(x: inset, y: h - TabHoverCardMetrics.titleTop - TabHoverCardMetrics.siteBaselineGap - height,
+            label.frame = NSRect(x: inset, y: h - TabHoverCard.siteTop(titleLines: titleLines, lineHeight: lineHeight) - height,
                                  width: w - 2 * inset, height: height)
             card.addSubview(label)
         }

@@ -87,20 +87,25 @@ struct TabHoverCardTests {
     }
 
     /// Dia 1.60's card puts the page's site under the name ("en.wikipedia.org" under "Arc (web browser)"), 13 pt in the
-    /// glyphs' grey, its baseline 17 pt under the name's. Cra's card left that line empty. A name of two lines keeps both,
-    /// as Dia's card did for a long name, and a page with no host gets no line.
-    @Test func siteLineIsTheHostUnderAOneLineName() {
-        #expect(TabHoverCard.site(url: "https://en.wikipedia.org/wiki/Arc_(web_browser)", titleLines: 1) == "en.wikipedia.org")
-        #expect(TabHoverCard.site(url: "http://127.0.0.1:52011/page.html?n=one", titleLines: 1) == "127.0.0.1", "the host, without its port")
-        #expect(TabHoverCard.site(url: "https://www.github.com/VictorKildahl/cra", titleLines: 1) == "github.com",
+    /// glyphs' grey, its baseline 17 pt under the name's. Cra's card left that line empty. Dia 1.60 shows it under a name of
+    /// two lines too, in a card one line taller, and a page with no host gets no line.
+    @Test func siteLineIsTheHostUnderTheName() {
+        #expect(TabHoverCard.site(url: "https://en.wikipedia.org/wiki/Arc_(web_browser)") == "en.wikipedia.org")
+        #expect(TabHoverCard.site(url: "http://127.0.0.1:52011/page.html?n=one") == "127.0.0.1", "the host, without its port")
+        #expect(TabHoverCard.site(url: "https://www.github.com/VictorKildahl/cra") == "github.com",
                 "as the URL pill shows it, without www.")
-        #expect(TabHoverCard.site(url: "https://en.wikipedia.org/wiki/Arc_(web_browser)", titleLines: 2) == nil,
-                "a name of two lines fills the card's two lines")
         for url in ["", "about:blank", "file:///Users/someone/page.html", "chrome://settings"] {
-            #expect(TabHoverCard.site(url: url, titleLines: 1) == nil, "no host, no line: \(url)")
+            #expect(TabHoverCard.site(url: url) == nil, "no host, no line: \(url)")
         }
         #expect(TabHoverCardMetrics.siteSize == 13)
         #expect(TabHoverCardMetrics.siteBaselineGap == 17, "under the name's baseline")
+        // 16 pt is AppKit's line height for 13 pt SF, the name's and the site's.
+        #expect(TabHoverCard.siteTop(titleLines: 1, lineHeight: 16) == 32, "17 pt under a name of one line")
+        #expect(TabHoverCard.cardHeight(titleLines: 1, showsSite: true, lineHeight: 16) == 91, "a name of one line keeps Dia's card")
+        #expect(TabHoverCard.siteTop(titleLines: 2, lineHeight: 16) == 48, "17 pt under the name's second line")
+        #expect(TabHoverCard.cardHeight(titleLines: 2, showsSite: true, lineHeight: 16) == 107,
+                "a name of two lines and the site: one line taller, so the site keeps its gap above the buttons")
+        #expect(TabHoverCard.cardHeight(titleLines: 2, showsSite: false, lineHeight: 16) == 91, "no host, no extra line")
         #expect(TabHoverCardTones(dark: true).site == TabHoverCardTones.Ink(RGB(0x9D / 255, 0x9D / 255, 0x9D / 255)), "Dia's Dark card")
     }
 
