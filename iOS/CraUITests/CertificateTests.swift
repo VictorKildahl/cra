@@ -102,4 +102,17 @@ final class CertificateTests: BrowserTestCase {
         XCTAssertFalse(warning.waitForExistence(timeout: 5), "the warning came back after Go Back")
         XCTAssertFalse(app.webViews.staticTexts["Untrusted Fixture"].exists, "Go Back loaded the page anyway")
     }
+
+    // promise: #1248
+    func testTypedLocalhostPrefixedHostOpensOverHTTPS() {
+        launch()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let typed = untrusted.replacingOccurrences(of: "https://", with: "")
+            .replacingOccurrences(of: "cra.localhost", with: "localhost.cra.localhost")
+        field.typeText(typed + "\n")
+        XCTAssertTrue(warning.waitForExistence(timeout: 20), "the localhost-prefixed host never opened over HTTPS")
+        keep("typed-localhost-prefixed-host-certificate-warning")
+    }
+
 }

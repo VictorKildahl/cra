@@ -122,4 +122,43 @@ struct TypedURLTests {
         #expect(TypedURL.fromInput("http://localhost:3000") == "http://localhost:3000")
         #expect(TypedURL.fromInput("mailto:a@example.com") == "mailto:a@example.com")
     }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1248"), arguments: [
+        ("localhosting.com", "https://localhosting.com"),
+        ("localhosting.com:3000", "https://localhosting.com:3000"),
+        ("localhost.evil.example/login", "https://localhost.evil.example/login"),
+        ("localhost", "http://localhost"),
+        ("localhost:3000", "http://localhost:3000"),
+        ("localhost/path", "http://localhost/path"),
+        ("localhost:3000/path?q#f", "http://localhost:3000/path?q#f"),
+        ("localhost?q=1", "http://localhost?q=1"),
+        ("localhost.", "http://localhost."),
+        ("localhost:", "http://localhost:"),
+        ("cra.localhost:18766", "https://cra.localhost:18766"),
+        ("app.localhost", "https://app.localhost"),
+        ("127.0.0.1:8080", "http://127.0.0.1:8080"),
+    ])
+    func onlyLocalhostItselfOpensOverHTTP(input: String, url: String) {
+        #expect(TypedURL.fromInput(input) == url)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1248"))
+    func localhostPrefixesReachTypedDestinations() {
+        for input in ["localhost@evil.example", "localhost:3000@evil.example", "localhostfoo", "user@example.com"] {
+            #expect(!TypedURL.looksLikeURL(input))
+            #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == nil)
+            #expect(TypedURL.pinnedDestination(input) == nil)
+            #expect(MobileSuggestions.destination(forTyped: input, engine: .google) == MobileSearch.google.searchURL(input))
+        }
+        for input in ["localhost@evil.example", "user@example.com"] {
+            #expect(TypedURL.fromInput(input) == "https://" + input)
+        }
+        for input in ["localhosting.com", "localhost.evil.example/login", "localhost", "localhost:3000/path?q#f"] {
+            #expect(TypedURL.looksLikeURL(input))
+        }
+        #expect(TypedURL.pinnedDestination("localhost.evil.example/login") == "https://localhost.evil.example/login")
+        #expect(TypedURL.navigation(typed: "localhosting.com", rowURL: nil, rowIsForTyped: false) == "https://localhosting.com")
+        #expect(MobileSuggestions.destination(forTyped: "localhosting.com:3000", engine: .google) == "https://localhosting.com:3000")
+    }
+
 }
