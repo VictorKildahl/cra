@@ -908,6 +908,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         CraLog.note("tab icon \(step): key=\(prefix) dark=\(dark) image=\(image)")
     }
 
+    /// `cra://debug?groupIcon=<title>&pick=` (Open folders on cards, GroupIcon): Change Icon… on the group of that name
+    /// in the window's space. "picker" logs whether a tab's Emoji | Icon picker is on screen, as the group menu's
+    /// Change Icon… opens it; "emoji:<e>", "symbol:<name>" or "none" picks that, as the picker does, and logs the icon
+    /// saved on the group ("group icon <title> emoji:🍝: key=custom-emoji- image=1", or "key=none").
+    func testGroupIcon(_ title: String, pick: String) {
+        if pick == "picker" {
+            return CraLog.note("group icon \(title) picker: \(TabIconPicker.shown?.isShown == true ? "shown" : "not shown")")
+        }
+        let space = focusedSpace
+        func find(in parent: UUID, depth: Int) -> SidebarItem? {
+            guard depth < 64 else { return nil }
+            for c in store.children(of: parent) where c.isFolder {
+                if c.title == title { return c }
+                if let f = find(in: c.id, depth: depth + 1) { return f }
+            }
+            return nil
+        }
+        guard let group = find(in: space.pinnedContainerID, depth: 0) ?? find(in: space.todayContainerID, depth: 0) else {
+            return CraLog.note("group icon \(title) \(pick): no group")
+        }
+        let parts = pick.split(separator: ":", maxSplits: 1).map(String.init)
+        let icon: SpaceIcon = parts.first == "emoji" && parts.count == 2 ? .emoji(parts[1])
+            : parts.first == "symbol" && parts.count == 2 ? .symbol(parts[1]) : .none
+        TabIconPicker.apply(icon, to: group.id, store: store, favicons: app.favicons)
+        let key = store.item(group.id)?.groupIconKey
+        let prefix = key.map { k in ["custom-emoji-", "custom-symbol-", "custom-"].first { k.hasPrefix($0) } ?? k } ?? "none"
+        let image = key.flatMap { app.favicons.image(forKey: $0) } != nil ? 1 : 0
+        CraLog.note("group icon \(title) \(pick): key=\(prefix) image=\(image)")
+    }
+
     /// `cra://debug?dragEnd`: a drag of a row of this window's list let go at a screen point
     /// with nothing taking it, as a drag out of the sidebar ends (#219).
     func testDragEnded(_ id: UUID, at screenPoint: NSPoint) {

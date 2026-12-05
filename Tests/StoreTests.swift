@@ -146,6 +146,7 @@ enum StoreTests {
         groupsStayInTodayOnCards()
         aGroupSitsInsideAGroupInToday()
         aCommandClickGroupThatGetsAGroupStays()
+        aGroupKeepsTheIconPicked()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -4783,6 +4784,58 @@ enum StoreTests {
         _ = store.createFolder(named: "New Folder", in: off.group, index: 0)
         expect(store.item(off.group)?.isLinkGroup == true,
                "with cards off New Folder Inside leaves it a ⌘-click group, as on main")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: the icon picked in the Change Icon… of a group in Today is saved on the group and reads back
+    /// after a relaunch, and the group shows it in place of its first tab's logo; none picked again shows that logo. A
+    /// tab, a Tidy Tabs group and a live folder take none. Moved to Pinned the group keeps the icon saved and shows a
+    /// folder's glyph, and back in Today the icon again; with cards off a folder's glyph, the icon kept.
+    @MainActor
+    private static func aGroupKeepsTheIconPicked() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        guard let made = tidyGroup(in: store, space: "Group icons") else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        let (sid, tidy, inside, loose) = made
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Group icons") }
+        let group = store.createFolder(named: "Trip", in: space.todayContainerID, index: nil).id
+        store.moveItem(loose, to: group, index: nil)
+        func shown(_ id: UUID) -> GroupIcon? {
+            store.item(id).map { GroupIcon.shown($0, item: { store.item($0) }, cards: store.settings.folderCards) }
+        }
+        let logo = GroupIcon.tab(loose, key: store.item(loose)?.tab?.iconKey)
+        expect(shown(group) == logo, "a group in Today shows its first tab's logo")
+
+        store.setGroupIcon("custom-emoji-trip", for: group)
+        expect(store.item(group)?.groupIconKey == "custom-emoji-trip", "the icon picked is saved on the group")
+        expect(shown(group) == .picked("custom-emoji-trip"), "and shown in place of the logo")
+        store.setGroupIcon("custom-emoji-tab", for: inside[0])
+        expect(store.item(inside[0]).map { $0.groupIconKey == nil } == true, "a tab takes none")
+        store.setGroupIcon("custom-emoji-tidy", for: tidy)
+        expect(store.item(tidy).map { $0.groupIconKey == nil } == true && shown(tidy) == .folder,
+               "a Tidy Tabs group takes none and keeps its glyph")
+        if let live = store.createLiveFolder(.github, inSpace: sid) {
+            store.setGroupIcon("custom-emoji-live", for: live.id)
+            expect(store.item(live.id).map { $0.groupIconKey == nil } == true && shown(live.id) == .folder,
+                   "a live folder takes none and keeps its glyph")
+        } else {
+            expect(false, "set up: a live folder")
+        }
+        store.saveAll()
+        expect(AppComposition(clock: ManualScheduler()).store.item(group)?.groupIconKey == "custom-emoji-trip", "and reads back after a relaunch")
+
+        store.moveItem(group, to: space.pinnedContainerID, index: 0)
+        expect(store.item(group)?.groupIconKey == "custom-emoji-trip" && shown(group) == .folder,
+               "moved to Pinned it keeps the icon saved and shows a folder's glyph")
+        store.moveItem(group, to: space.todayContainerID, index: 0)
+        expect(store.item(group)?.parentID == space.todayContainerID && shown(group) == .picked("custom-emoji-trip"),
+               "and back in Today, the icon")
+        store.settings.folderCards = false
+        expect(shown(group) == .folder && store.item(group)?.groupIconKey == "custom-emoji-trip", "with cards off a folder's glyph, the icon kept")
+        store.settings.folderCards = true
+        store.setGroupIcon(nil, for: group)
+        expect(store.item(group).map { $0.groupIconKey == nil } == true && shown(group) == logo, "none picked shows the logo again")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

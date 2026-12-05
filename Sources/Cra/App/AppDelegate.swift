@@ -2063,6 +2063,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("group colors \(label): \(SpaceListView.debugGroupColors(ui: main.sidebarUI) ?? "no list")")
                 return
             }
+            // groupIcons=<label>: "group icons <label>: Trip=tab:Alpha, Project=folder, Inbox=empty, Notes=picked:emoji, …",
+            // each folder header with a view and the picture its row draws (Open folders on cards, GroupIcon,
+            // GroupIconReadout). groupIcon=<title>&pick=picker|emoji:<e>|symbol:<name>|none: Change Icon… on that
+            // group, see testGroupIcon.
+            if let label = dict["groupIcons"] {
+                CraLog.note("group icons \(label): \(SpaceListView.debugGroupIcons(ui: main.sidebarUI) ?? "no list")")
+                return
+            }
+            if let title = dict["groupIcon"] { main.testGroupIcon(title, pick: dict["pick"] ?? "picker"); return }
             // groupColorPicker=<label>[&enter=<hex>][&type=<hex>][&recent=<n>][&back=1]: "group color picker <label>:
             // Project color=#12A5A8 recent=#12A5A8,#A0B020 ring=#12A5A8 x=#12A5A8 focus=none", the ring's picker open
             // beside a group, after a hex entered in it, one typed without Return, or the n-th color under Recent clicked;

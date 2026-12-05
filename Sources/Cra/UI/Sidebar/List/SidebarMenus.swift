@@ -323,13 +323,16 @@ enum SidebarMenus {
 
     /// Arc's folder menu. On Open folders on cards, Dia's color swatches above it (colorRow), and Dia's New Group in
     /// place of New Folder Inside: an empty group named Group N at the group's top, its name ready to type
-    /// (SidebarStore.newGroup(inside:)), in Today too.
+    /// (SidebarStore.newGroup(inside:)), in Today too. A group in Today on cards shows a site's logo or an icon picked
+    /// for it (GroupIcon): its Change Icon… opens a tab's Emoji | Icon picker, not the folder symbols, and Icon Color ▸,
+    /// which tints the folder glyph, goes.
     static func folder(_ item: SidebarItem, list: SpaceListView) -> NSMenu {
         let store = list.store, ui = list.ui
         let id = item.id
         let menu = menu()
         colorRow(menu, item, list: list)
-        add(menu, "Change Icon…") { list.showFolderIconPicker(id) }
+        let showsIcon = GroupIcon.shown(item, item: { store.item($0) }, cards: store.settings.folderCards) != .folder
+        add(menu, "Change Icon…") { if showsIcon { list.showGroupIconPicker(id) } else { list.showFolderIconPicker(id) } }
         add(menu, "Rename…") { ui.renamingID = id }
         if store.settings.folderCards {
             add(menu, "New Group", enabled: store.newGroupPlace(inside: id) != nil) {
@@ -342,7 +345,7 @@ enum SidebarMenus {
                 ui.renamingID = f.id
             }
         }
-        iconColor(menu, item, list: list)
+        if !showsIcon { iconColor(menu, item, list: list) }
         menu.addItem(.separator())
         // Arc's Share Folder… copied an arc.net link ("Copied Folder URL"); Cra's link carries the
         // folder after its #, so nothing is stored anywhere (FolderShareLink, #357).

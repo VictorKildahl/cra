@@ -2120,6 +2120,16 @@ final class SidebarStore {
         return folder
     }
 
+    /// The icon picked in the Change Icon… of a group in Today on Open folders on cards (GroupIcon): a favicon cache
+    /// key saved only when set, nil for its first tab's logo again. A live folder keeps its own glyph and takes none,
+    /// and so does a Tidy Tabs group, whose menu has no Change Icon….
+    func setGroupIcon(_ key: String?, for id: UUID) {
+        guard var it = items[id], it.isFolder, !it.isLiveFolder, !it.isTabGroup, it.groupIconKey != key else { return }
+        it.groupIconKey = key
+        items[id] = it
+        touch()
+    }
+
     /// Where New Group in `group`'s menu puts its group on Open folders on cards (GroupNesting.newGroup(inside:)): nil
     /// with cards off, and in a Tidy Tabs group, a live folder or a group in favorites.
     func newGroupPlace(inside group: UUID) -> GroupNesting.Place? {
