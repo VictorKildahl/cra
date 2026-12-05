@@ -155,6 +155,7 @@ enum StoreTests {
         commandWOnAGroupsLastTabTakesTheGroup()
         pickedTabsBecomeAGroupOnCards()
         newFolderMakesAnEmptyGroupInTodayOnCards()
+        commandZTakesBackANewGroup()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -5199,6 +5200,81 @@ enum StoreTests {
         expect(store.newGroupPlace(inSpace: sid) == nil && store.newGroup(inSpace: sid) == nil, "with cards off it makes nothing")
         let folder = store.createFolder(named: "New Folder", in: space.pinnedContainerID, index: 0)
         expect(store.children(of: space.pinnedContainerID).first?.id == folder.id, "and New Folder puts a folder at the top of Pinned, as on main")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: ⌘Z right after New Group with N Tabs or New Group with Tab removes the group and puts each tab
+    /// back in its place and its list, a pinned tab in Pinned with the page it is pinned to, a split's pane back in its
+    /// split, and a closed group around the new one closed again; a collapsed Pinned that the group opened collapses again.
+    /// Not once Today got a tab since, nor after a tab closed since; a Peek closed since comes back first, and the group
+    /// after it. With cards off nothing is taken back, as before.
+    @MainActor
+    private static func commandZTakesBackANewGroup() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Undo new groups", emoji: "↩️").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Undo new groups") }
+        let pinned = space.pinnedContainerID, today = space.todayContainerID
+        // Each list of the space with what it holds, nested, and what each tab is pinned to: what ⌘Z puts back.
+        func shape(_ id: UUID) -> String {
+            guard let it = store.item(id) else { return "?" }
+            if let t = it.tab { return t.savedURL }
+            return (it.isSplit ? "split" : it.title ?? "-") + "{" + it.children.map(shape).joined(separator: ",") + "}"
+        }
+        func sidebar() -> String { shape(pinned) + " " + shape(today) }
+        for n in 0..<2 { store.createTab(url: "https://p\(n).example/undo-group", in: sid, pinned: true, select: false) }
+        for n in 0..<4 { store.createTab(url: "https://t\(n).example/undo-group", in: sid, select: false) }
+        let p = store.children(of: pinned).map(\.id), t = store.children(of: today).map(\.id)
+        guard p.count == 2, t.count == 4 else { return expect(false, "set up: two pinned tabs and four Today tabs") }
+        let trip = store.createFolder(named: "Trip", in: today, index: 4).id
+        let hotel = store.createTab(url: "https://hotel.example/undo-group", in: sid, select: false, parent: trip, index: 0).id
+        store.setExpanded(trip, false)
+        let was = sidebar()
+
+        guard let group = store.newGroup(with: [p[1], t[1], t[3]]) else { return expect(false, "set up: New Group with 3 Tabs") }
+        store.rename(group, to: "Reading")
+        store.updateTab(p[1], url: "https://p1.example/next")
+        expect(store.groupToUndo == group && store.undoNewGroup(), "⌘Z right after New Group with N Tabs takes the group back")
+        expect(store.item(group) == nil && sidebar() == was, "every tab back in its place and list, p1 pinned to its page: \(sidebar())")
+        expect(store.item(p[1])?.tab?.url == "https://p1.example/next", "p1 stays on the page it went on to")
+        expect(!store.undoNewGroup(), "a second ⌘Z takes nothing more back")
+
+        guard let inTrip = store.newGroup(with: hotel) else { return expect(false, "set up: New Group with Tab in the closed Trip") }
+        expect(store.isExpanded(trip) && store.item(trip)?.children == [inTrip], "set up: Trip opens around the new group")
+        expect(store.undoNewGroup() && sidebar() == was && !store.isExpanded(trip), "⌘Z after New Group with Tab: hotel back in Trip, closed again")
+
+        guard let split = store.createSplit(with: [t[0], t[2]]) else { return expect(false, "set up: a split of t0 and t2") }
+        let withSplit = sidebar()
+        guard store.newGroup(with: [t[0], t[1]]) != nil else { return expect(false, "set up: New Group on a split's pane and t1") }
+        expect(store.item(split.id) == nil, "set up: the split goes with its pane")
+        expect(store.undoNewGroup() && sidebar() == withSplit && store.item(split.id)?.children.count == 2, "⌘Z: the split back with both panes")
+
+        store.togglePinnedCollapsed(sid)
+        guard store.newGroup(with: p) != nil else { return expect(false, "set up: every pick pinned") }
+        expect(!store.isPinnedCollapsed(sid), "set up: Pinned opens for the group's name")
+        expect(store.undoNewGroup() && sidebar() == withSplit && store.isPinnedCollapsed(sid), "⌘Z: the pinned tabs back, Pinned collapsed again")
+        store.togglePinnedCollapsed(sid)
+
+        guard let stays = store.newGroup(with: [t[1]]) else { return expect(false, "set up: New Group with Tab on t1") }
+        store.createTab(url: "https://new.example/undo-group", in: sid, select: false)
+        expect(!store.undoNewGroup() && store.item(stays)?.children == [t[1]], "a tab opened in Today since: the group stays")
+
+        guard let closedSince = store.newGroup(with: [t[3]]) else { return expect(false, "set up: New Group with Tab on t3") }
+        store.archiveTab(hotel, reason: .manual)
+        expect(!store.undoNewGroup() && store.item(closedSince) != nil, "a tab closed since: ⌘Z brings that tab back first, and the group stays")
+
+        guard let peeked = store.newGroup(with: [t[0]]) else { return expect(false, "set up: New Group with Tab on t0") }
+        clock.advance(by: 1)
+        let peek = ReopenClosedTab.ClosedPeek(url: "https://peek.example", tabID: nil, closedAt: clock.now)
+        expect(!store.undoNewGroup(peek: peek) && store.item(peeked) != nil, "a Peek closed since comes back first")
+        expect(store.undoNewGroup() && store.item(peeked) == nil, "and the group goes on the next ⌘Z")
+
+        guard let cardsOff = store.newGroup(with: [t[0]]) else { return expect(false, "set up: New Group with Tab on t0 again") }
+        store.settings.folderCards = false
+        expect(!store.undoNewGroup() && store.item(cardsOff) != nil, "with cards off ⌘Z takes no group back")
+        expect(store.newGroup(with: [t[2]]) == nil, "and no group is made, as before")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

@@ -6310,15 +6310,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Arc: ⌘Z brings back the tab you closed last (closing registers an undo, GitHub #21), undoes
     /// the last Tidy, or puts back a favorite taken off with Remove Favorite (#806), unless the keyboard
     /// is in something with text to undo: a text field, or an editable element in a page (Chromium's
-    /// page view reports its ui::TextInputType, 0 = none). On an Easel, ⌘Z undoes canvas edits instead.
+    /// page view reports its ui::TextInputType, 0 = none). On an Easel, ⌘Z undoes canvas edits instead. On Open folders on
+    /// cards, ⌘Z right after New Group with Tab or New Group with N Tabs takes the group back, also from the group's name
+    /// field while nothing is typed there (TabGroupEdits.undoesFromNameField).
     private func undoClosedTab(_ event: NSEvent) -> Bool {
-        guard Shortcut("z", .command).matches(event), !textFieldHasKey(event), !easelHasKey(event) else { return false }
-        // The last thing to undo may be a tidy (Arc's "Undo Tidy Tabs"); a tab closed since comes first.
-        if store.undoTidy() || undoRemoveFavorite() { return true }
+        guard Shortcut("z", .command).matches(event), !easelHasKey(event) else { return false }
+        if textFieldHasKey(event) { return undoNewGroupFromNameField(event) }
+        // The last thing to undo may be a new group or a tidy (Arc's "Undo Tidy Tabs"); a tab closed since comes first.
+        if undoNewGroup() || store.undoTidy() || undoRemoveFavorite() { return true }
         // ⇧⌘T's reopen, counted as its use, but with ⌘Z's own step after Delete Folder (#1207).
         store.recordCommandUse("reopenClosedTab")
         reopenClosedTab(undo: true)
         return true
+    }
+
+    /// ⌘Z's undo of New Group with Tab or New Group with N Tabs in the front window, unless a Peek closed since comes back
+    /// first. A name field still open on the group closes as Escape closes it, whether or not it has the keyboard.
+    private func undoNewGroup() -> Bool {
+        guard keyLittleWindow == nil else { return false }
+        let group = store.groupToUndo
+        let peek = main.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
+        guard store.undoNewGroup(peek: peek) else { return false }
+        if main.sidebarUI.renamingID == group { main.sidebarUI.renamingID = nil }
+        return true
+    }
+
+    /// ⌘Z typed in the name field New Group opens, before a name is typed there: the group goes. Any other ⌘Z in a text
+    /// field is the field's.
+    private func undoNewGroupFromNameField(_ event: NSEvent) -> Bool {
+        let typed = ((event.window ?? NSApp.keyWindow)?.firstResponder as? NSText)?.string ?? ""
+        let group = store.groupToUndo
+        return TabGroupEdits.undoesFromNameField(renaming: main.sidebarUI.renamingID, typed: typed, made: group,
+                                                 name: group.flatMap { store.item($0)?.title }) && undoNewGroup()
     }
 
     /// ⌘Z's Remove Favorite undo in the front window, unless something closed since comes back first.

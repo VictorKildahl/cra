@@ -337,6 +337,192 @@ struct TabGroupEditsTests {
         #expect(TabGroupEdits.containerName(cards: true) == "Group" && TabGroupEdits.containerName(cards: false) == "Folder")
     }
 
+    /// The sidebar as the store edits it for New Group with Tab and New Group with N Tabs: the group in its place, then each
+    /// tab moved to its end, the list it left as moveItem and touch leave it. A split down to one pane goes and that pane
+    /// takes its place, an emptied Tidy Tabs group goes, a ⌘-click group at one tab goes and that tab takes its place, a
+    /// tab out of a live folder is hidden there.
+    static func editing(_ item: SidebarItem, _ change: (inout TabData) -> Void) -> SidebarItem {
+        guard var tab = item.tab else { return item }
+        change(&tab)
+        var it = item
+        it.data = .tab(tab)
+        return it
+    }
+
+    struct Sidebar {
+        var items: [UUID: SidebarItem]
+
+        init(_ all: [SidebarItem]) { items = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) }) }
+
+        func item(_ id: UUID) -> SidebarItem? { items[id] }
+
+        mutating func makeGroup(_ place: TabGroupEdits.NewGroup, holding tabs: [UUID]) -> UUID {
+            let group = SidebarItem.folder(place.name, parent: place.parent)
+            items[group.id] = group
+            items[place.parent]?.children.insert(group.id, at: place.index)
+            for tab in tabs {
+                guard let from = items[tab]?.parentID else { continue }
+                items[from]?.children.removeAll { $0 == tab }
+                if var live = items[from]?.liveFolder, let url = items[tab]?.tab?.liveItemURL, var t = items[tab]?.tab {
+                    live.hiddenItems.append(url)
+                    items[from]?.liveFolder = live
+                    t.liveItemURL = nil
+                    t.liveSubtitle = nil
+                    items[tab]?.data = .tab(t)
+                }
+                items[tab]?.parentID = group.id
+                items[group.id]?.children.append(tab)
+                guard let list = items[from], let p = list.parentID, let at = items[p]?.children.firstIndex(of: from),
+                      (list.isSplit && list.children.count <= 1) || (list.isTabGroup && list.children.isEmpty) || LinkGroupFolder.dissolves(list)
+                else { continue }
+                items[p]?.children.remove(at: at)
+                items[p]?.children.insert(contentsOf: list.children, at: at)
+                for c in list.children { items[c]?.parentID = p }
+                items[from] = nil
+            }
+            return group.id
+        }
+
+        mutating func editTab(_ id: UUID, _ change: (inout TabData) -> Void) {
+            items[id] = items[id].map { TabGroupEditsTests.editing($0, change) }
+        }
+
+        mutating func put(_ back: [UUID: SidebarItem], removing group: UUID) {
+            for (id, it) in back { items[id] = it }
+            items[group] = nil
+        }
+    }
+
+    /// ⌘Z right after New Group with N Tabs: the group goes and every tab is back in its place and its list,
+    /// the sidebar as it was. A pinned tab is back in Pinned with the page it is pinned to, though it went on to another
+    /// page meanwhile; a tab from a live folder is its item there again. An emptied Tidy Tabs group, a split down to one
+    /// pane and a ⌘-click group down to one tab come back in their places with their rows. The group's new name stays out
+    /// of it, as it goes.
+    @Test func commandZTakesBackANewGroupItsTabsBackInTheirPlaces() throws {
+        var pinned = SidebarItem.container(.pinned(spaceID: space)), today = SidebarItem.container(.today(spaceID: space))
+        var work = SidebarItem.folder("Work", parent: pinned.id), live = SidebarItem.folder("Pull Requests", parent: pinned.id)
+        live.liveFolder = LiveFolderData()
+        var tidy = SidebarItem.tabGroup("Reading", parent: today.id), link = SidebarItem.folder("Group 1", parent: today.id)
+        link.linkGroup = true
+        var split = SidebarItem.split(parent: today.id)
+        let p0 = SidebarItem.tab("https://p0.example", parent: pinned.id), w = SidebarItem.tab("https://w.example", parent: work.id)
+        let p1 = Self.editing(SidebarItem.tab("https://p1.example", parent: pinned.id)) { $0.homeTitle = "P1" }
+        let pr = Self.editing(SidebarItem.tab("https://github.com/a/b/pull/1", parent: live.id)) {
+            $0.liveItemURL = "https://github.com/a/b/pull/1"
+            $0.liveSubtitle = "a/b#1"
+        }
+        let r = SidebarItem.tab("https://r.example", parent: tidy.id), a = SidebarItem.tab("https://a.example", parent: today.id)
+        let l1 = SidebarItem.tab("https://l1.example", parent: link.id), l2 = SidebarItem.tab("https://l2.example", parent: link.id)
+        let x = SidebarItem.tab("https://x.example", parent: split.id), y = SidebarItem.tab("https://y.example", parent: split.id)
+        let b = SidebarItem.tab("https://b.example", parent: today.id)
+        var panes = SplitData()
+        panes.widthFactors = [x.id: 0.3, y.id: 0.7]
+        panes.focusTabID = y.id
+        split.data = .split(panes)
+        pinned.children = [p0.id, work.id, p1.id, live.id]
+        work.children = [w.id]
+        live.children = [pr.id]
+        today.children = [tidy.id, a.id, link.id, split.id, b.id]
+        tidy.children = [r.id]
+        link.children = [l1.id, l2.id]
+        split.children = [x.id, y.id]
+        let was = Sidebar([pinned, today, work, live, tidy, link, split, p0, w, p1, pr, r, a, l1, l2, x, y, b])
+
+        var sidebar = was
+        let picks = [p1.id, pr.id, r.id, a.id, l2.id, x.id, b.id]
+        let place = try #require(TabGroupEdits.newGroup(with: picks, item: sidebar.item, folderTitles: ["Work", "Group 1"]))
+        let before = TabGroupEdits.beforeGroup(of: picks, item: sidebar.item, isOpen: { $0 == link.id || $0 == work.id })
+        let group = sidebar.makeGroup(place, holding: picks)
+        #expect(sidebar.items[today.id]?.children == [group, l1.id, y.id] && sidebar.items[pinned.id]?.children == [p0.id, work.id, live.id],
+                "set up: the group in the Tidy Tabs group's place, Reading, the split and Group 1 gone with their last picks")
+        let made = try #require(TabGroupEdits.made(group, before: before, item: sidebar.item))
+        #expect(made.tabs == picks && made.before.open == [link.id], "the group's tabs, and which groups around them were open")
+
+        // Meanwhile the group gets its name, and p1, a Today tab now, goes on to another page.
+        sidebar.items[group]?.title = "Trip"
+        sidebar.items[group]?.groupColor = .blue
+        sidebar.editTab(p1.id) {
+            $0.url = "https://p1.example/next"
+            $0.savedURL = "https://p1.example/next"
+        }
+        let back = try #require(TabGroupEdits.unmade(made, item: sidebar.item), "⌘Z right after takes the group back")
+        sidebar.put(back, removing: group)
+        var expected = was
+        expected.editTab(p1.id) { $0.url = "https://p1.example/next" }
+        #expect(sidebar.items == expected.items, "the sidebar as it was, p1 on its new page")
+        #expect(sidebar.items[p1.id]?.tab?.savedURL == "https://p1.example" && sidebar.items[p1.id]?.tab?.homeTitle == "P1",
+                "p1 back in Pinned, pinned to its page")
+        #expect(sidebar.items[pr.id]?.tab?.liveItemURL == pr.tab?.liveItemURL && sidebar.items[live.id]?.liveFolder?.hiddenItems == [],
+                "pr its pull request's item again, and not hidden")
+        #expect(sidebar.items[link.id]?.isLinkGroup == true && sidebar.items[split.id]?.split == panes && sidebar.items[tidy.id]?.isTabGroup == true,
+                "Group 1 a ⌘-click group, the split with its sizes, Reading a Tidy Tabs group")
+    }
+
+    /// ⌘Z right after New Group with Tab, on a tab of a ⌘-click group: the group made inside it goes, and the tab is back in
+    /// its place there, the ⌘-click group as it was.
+    @Test func commandZTakesBackANewGroupWithTab() throws {
+        var today = SidebarItem.container(.today(spaceID: space)), link = SidebarItem.folder("Group 1", parent: today.id)
+        link.linkGroup = true
+        let a = SidebarItem.tab("https://a.example", parent: today.id)
+        let l1 = SidebarItem.tab("https://l1.example", parent: link.id), l2 = SidebarItem.tab("https://l2.example", parent: link.id)
+        today.children = [a.id, link.id]
+        link.children = [l1.id, l2.id]
+        let was = Sidebar([today, link, a, l1, l2])
+
+        var sidebar = was
+        let place = try #require(TabGroupEdits.newGroup(with: l2.id, item: sidebar.item, folderTitles: ["Group 1"]))
+        let before = TabGroupEdits.beforeGroup(of: [l2.id], item: sidebar.item, isOpen: { _ in true })
+        let group = sidebar.makeGroup(place, holding: [l2.id])
+        #expect(sidebar.items[link.id]?.children == [l1.id, group], "set up: Group 2 in l2's place inside Group 1")
+        let made = try #require(TabGroupEdits.made(group, before: before, item: sidebar.item))
+        let back = try #require(TabGroupEdits.unmade(made, item: sidebar.item))
+        sidebar.put(back, removing: group)
+        #expect(sidebar.items == was.items, "Group 1 as it was, a ⌘-click group holding l1 and l2")
+    }
+
+    /// ⌘Z takes a new group back only right after: not once Today got a tab, the group's tabs changed, or the group went;
+    /// the group's name and color may change meanwhile. A group that took no tab keeps no record.
+    @Test func commandZTakesBackNoNewGroupOnceItsListsChanged() throws {
+        var today = SidebarItem.container(.today(spaceID: space))
+        let a = SidebarItem.tab("https://a.example", parent: today.id), b = SidebarItem.tab("https://b.example", parent: today.id)
+        today.children = [a.id, b.id]
+        var sidebar = Sidebar([today, a, b])
+        let place = try #require(TabGroupEdits.newGroup(with: [a.id, b.id], item: sidebar.item, folderTitles: []))
+        let before = TabGroupEdits.beforeGroup(of: [a.id, b.id], item: sidebar.item, isOpen: { _ in false })
+        let group = sidebar.makeGroup(place, holding: [a.id, b.id])
+        let made = try #require(TabGroupEdits.made(group, before: before, item: sidebar.item))
+        sidebar.items[group]?.groupColor = .green
+        #expect(TabGroupEdits.unmade(made, item: sidebar.item) != nil, "a color changes nothing")
+
+        var opened = sidebar
+        let c = SidebarItem.tab("https://c.example", parent: today.id)
+        opened.items[c.id] = c
+        opened.items[today.id]?.children.insert(c.id, at: 0)
+        #expect(TabGroupEdits.unmade(made, item: opened.item) == nil, "a tab opened in Today since")
+        var moved = sidebar
+        moved.items[group]?.children = [b.id, a.id]
+        #expect(TabGroupEdits.unmade(made, item: moved.item) == nil, "the group's tabs moved since")
+        var gone = sidebar
+        gone.items[group] = nil
+        #expect(TabGroupEdits.unmade(made, item: gone.item) == nil, "the group is gone")
+
+        var empty = Sidebar([today, a, b])
+        let none = empty.makeGroup(place, holding: [])
+        #expect(TabGroupEdits.made(none, before: TabGroupEdits.beforeGroup(of: [], item: empty.item, isOpen: { _ in false }),
+                                   item: empty.item) == nil, "a group with no tab")
+    }
+
+    /// ⌘Z in a name field: the group just made goes while its own field, which New Group opens, still holds its name; once
+    /// a name is typed ⌘Z is the field's, and in any other field too.
+    @Test func commandZInTheNameFieldTakesBackTheGroupUntilANameIsTyped() {
+        let group = UUID(), other = UUID()
+        #expect(TabGroupEdits.undoesFromNameField(renaming: group, typed: "Group 2", made: group, name: "Group 2"))
+        #expect(!TabGroupEdits.undoesFromNameField(renaming: group, typed: "Trip", made: group, name: "Group 2"), "a name typed")
+        #expect(!TabGroupEdits.undoesFromNameField(renaming: other, typed: "Work", made: group, name: "Group 2"), "another folder's field")
+        #expect(!TabGroupEdits.undoesFromNameField(renaming: nil, typed: "Group 2", made: group, name: "Group 2"), "another field")
+        #expect(!TabGroupEdits.undoesFromNameField(renaming: group, typed: "Group 2", made: nil, name: "Group 2"), "no group to take back")
+    }
+
     /// The button on a Tidy Tabs group's header that makes a folder in Pinned from it says Create Group on cards, where
     /// that folder is drawn as a group, and Arc's Create Folder with cards off.
     @Test func theCreateFolderButtonSaysGroupOnCards() {

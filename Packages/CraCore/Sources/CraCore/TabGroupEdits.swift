@@ -191,6 +191,128 @@ public enum TabGroupEdits {
         NewGroup(parent: today, index: 0, name: LinkGroupFolder.name(taken: folderTitles))
     }
 
+    /// The rows New Group with Tab or New Group with N Tabs changes, as they were (`beforeGroup`): each tab it takes, each
+    /// split, group, folder and section around one, and which groups and folders of them were open.
+    public struct GroupBefore: Equatable {
+        public var items: [SidebarItem]
+        public var open: Set<UUID>
+
+        public init(items: [SidebarItem], open: Set<UUID>) {
+            self.items = items; self.open = open
+        }
+    }
+
+    /// What New Group with Tab or New Group with N Tabs on `tabs` changes, read before it does: each tab and every row
+    /// around it up to its section. That takes in the list the group goes into, each list a tab leaves, and a split or a
+    /// group that goes with the rows it loses, a ⌘-click group's mark too. The walk up stops after 64 steps, as each walk
+    /// of the sidebar does.
+    public static func beforeGroup(of tabs: [UUID], item: (UUID) -> SidebarItem?, isOpen: (UUID) -> Bool) -> GroupBefore {
+        var items: [SidebarItem] = [], seen: Set<UUID> = []
+        for tab in tabs {
+            var next = item(tab)
+            for _ in 0..<64 {
+                guard let it = next, seen.insert(it.id).inserted else { break }
+                items.append(it)
+                guard it.container == nil else { break }
+                next = it.parentID.flatMap(item)
+            }
+        }
+        return GroupBefore(items: items, open: Set(items.filter { $0.isFolder && isOpen($0.id) }.map(\.id)))
+    }
+
+    /// New Group with Tab or New Group with N Tabs as ⌘Z right after takes it back (`unmade`): the group, the tabs in it,
+    /// the rows as they were before, and what each list held once the group was made.
+    public struct MadeGroup: Equatable {
+        public var group: UUID
+        /// The group's rows once it was made.
+        public var tabs: [UUID]
+        public var before: GroupBefore
+        /// The rows of each list in `before` still in the sidebar once the group was made. A split or a group that went with
+        /// its rows, or a ⌘-click group left with one, is not in it.
+        public var after: [UUID: [UUID]]
+
+        public init(group: UUID, tabs: [UUID], before: GroupBefore, after: [UUID: [UUID]]) {
+            self.group = group; self.tabs = tabs; self.before = before; self.after = after
+        }
+    }
+
+    /// The record of `group` once it is made from what `before` held. None when no tab went into it.
+    public static func made(_ group: UUID, before: GroupBefore, item: (UUID) -> SidebarItem?) -> MadeGroup? {
+        guard let g = item(group), !g.children.isEmpty else { return nil }
+        var after: [UUID: [UUID]] = [:]
+        for it in before.items where !it.isTab {
+            if let now = item(it.id) { after[it.id] = now.children }
+        }
+        return MadeGroup(group: group, tabs: g.children, before: before, after: after)
+    }
+
+    /// ⌘Z right after New Group with Tab or New Group with N Tabs (Dia): the group goes, and every list it took a tab from
+    /// is as it was, each tab back in its place there. A split, a Tidy Tabs group or a ⌘-click group that went with the rows
+    /// it lost comes back in its place with them, a ⌘-click group with its mark. A tab keeps the page it is on: one that
+    /// was above the line gets back the page it is pinned to, and one from a live folder its item there. None once
+    /// anything changed since but the group's name, color, icon or whether it is open: the group's rows, a list's rows, or
+    /// a list that went and is back. Each row of the result goes in as it is, and the group goes.
+    public static func unmade(_ made: MadeGroup, item: (UUID) -> SidebarItem?) -> [UUID: SidebarItem]? {
+        guard item(made.group)?.children == made.tabs else { return nil }
+        let lists = made.before.items.filter { !$0.isTab }
+        for list in lists where item(list.id)?.children != made.after[list.id] { return nil }
+        let was = Dictionary(made.before.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var out: [UUID: SidebarItem] = [:]
+        for list in lists {
+            guard var now = item(list.id) else {
+                out[list.id] = list
+                continue
+            }
+            now.children = list.children
+            now.linkGroup = list.linkGroup
+            now.linkGroupSource = list.linkGroupSource
+            if list.isSplit { now.data = list.data }
+            if let old = list.liveFolder { now.liveFolder?.hiddenItems = old.hiddenItems }
+            out[list.id] = now
+        }
+        for list in lists {
+            for c in list.children where out[c] == nil {
+                guard var row = item(c) else { continue }
+                row.parentID = list.id
+                if let old = was[c], let before = old.tab, var tab = row.tab {
+                    if before.liveItemURL != nil {
+                        tab.liveItemURL = before.liveItemURL
+                        tab.liveSubtitle = before.liveSubtitle
+                    }
+                    switch section(of: old, item: { was[$0] }) {
+                    case .pinned?, .favorites?:
+                        tab.savedURL = before.savedURL
+                        tab.homeTitle = before.homeTitle
+                    case .today?, nil:
+                        break
+                    }
+                    row.data = .tab(tab)
+                }
+                out[c] = row
+            }
+        }
+        return out
+    }
+
+    /// Whether ⌘Z typed in a name field takes back the group just made (`unmade`): in that group's own name field, which
+    /// New Group with Tab and New Group with N Tabs open, while it still holds the name the group was given. Once a person
+    /// types there, ⌘Z undoes the typing first, and takes back the group once the name is back.
+    public static func undoesFromNameField(renaming: UUID?, typed: String, made group: UUID?, name: String?) -> Bool {
+        group != nil && renaming == group && typed == (name ?? "")
+    }
+
+    /// The list `start` is in, at any depth: Today below the line, Pinned or Favorites above it. The walk up stops after 64
+    /// steps, as each walk of the sidebar does.
+    private static func section(of start: SidebarItem, item: (UUID) -> SidebarItem?) -> ContainerKind? {
+        var around = start.parentID.flatMap(item)
+        for _ in 0..<64 {
+            guard let a = around else { return nil }
+            if let section = a.container { return section }
+            around = a.parentID.flatMap(item)
+        }
+        return nil
+    }
+
     /// The submenu of a tab's menu that lists the folders of its space (discussion #987; Arc's tab menu has none): Move to
     /// Folder, and on cards Move to Group, as cards draw each folder it lists as a group (`containerName`).
     public static func moveToRow(cards: Bool) -> String {
