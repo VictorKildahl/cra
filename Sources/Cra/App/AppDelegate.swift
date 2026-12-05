@@ -5726,13 +5726,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     static let pasteboard: NSPasteboard = ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"]
         .map { NSPasteboard(name: NSPasteboard.Name($0)) } ?? .general
 
+    /// Pastes ⌥⌘V has made, numbering its log lines for a scenario (#1217).
+    private var pasteAndGoPastes = 0
+
     /// ⌥⌘V: the clipboard as a new tab, an address or a search, or a paste where you type (#610).
     private func pasteAndGo(clipboard: String?, in main: MainWindowController) {
         // The key window's field, or with none (Cra in the background) the shown page's.
         let window = NSApp.keyWindow ?? main.currentBrowser?.hostWindow ?? main.window
         switch PasteAndGo.outcome(typing: textFieldHasKey(in: window), clipboard: clipboard) {
         case .paste:
-            CraLog.note("paste and go: pasted into the field")
+            pasteAndGoPastes += 1
+            CraLog.note("paste and go: pasted into the field (\(pasteAndGoPastes))")
             NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
         case .open(let text):
             CraLog.note("paste and go: \(SuggestionEngine.looksLikeURL(text) ? "address" : "search")")
@@ -5748,12 +5752,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func textFieldHasKey(_ event: NSEvent) -> Bool { textFieldHasKey(in: event.window ?? NSApp.keyWindow) }
 
     private func textFieldHasKey(in window: NSWindow?) -> Bool {
-        let responder = window?.firstResponder
-        if responder is NSText { return true }
-        if let view = responder as? NSView, NSStringFromClass(type(of: view)) == "RenderWidgetHostViewCocoa",
-           view.responds(to: NSSelectorFromString("textInputType")),
-           (view.value(forKey: "textInputType") as? Int ?? 0) != 0 { return true }
-        return false
+        window?.firstResponder is NSText || pageFieldHasKey(in: window)
+    }
+
+    /// A page's own input has the key, not one of Cra's fields.
+    private func pageFieldHasKey(in window: NSWindow?) -> Bool {
+        guard let view = window?.firstResponder as? NSView, NSStringFromClass(type(of: view)) == "RenderWidgetHostViewCocoa",
+              view.responds(to: NSSelectorFromString("textInputType")) else { return false }
+        return (view.value(forKey: "textInputType") as? Int ?? 0) != 0
     }
 
     /// A key before the page sees it: Cra takes native window commands, the shortcuts that prefer
@@ -5844,6 +5850,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if priority == .useBoth {
             takes = useBoth.beforePage(action.id, at: event.timestamp, isRepeat: event.isARepeat)
             if !takes, !event.isARepeat { watchUseBoth(action, pressedAt: event.timestamp, window: event.window) }
+        } else if action.id == "pasteAndGo" {
+            // A page's text field gets ⌥⌘V first: Google Sheets' Paste format only (#1217).
+            let pageField = pageFieldHasKey(in: event.window ?? NSApp.keyWindow)
+            takes = PasteAndGo.takesBeforePage(priority, pageFieldHasKeys: pageField)
+            if !takes, pageField { CraLog.note("paste and go: the page's field gets it first") }
         } else {
             takes = priority.takesBeforePage()
         }

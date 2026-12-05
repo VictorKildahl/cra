@@ -1,8 +1,8 @@
 # promise: #610
 # ⌥⌘V opens the copied link as a new tab (Arc 2023's "paste clipboard as new tab", kept on Victor's call).
 # The press reaches the page as the keyboard does (cra://debug?key=…&page=1): Cra takes it before the page
-# (a page never hands ⌥⌘V back) and opens the link beside the page. In a page's text field it pastes
-# there and never navigates. The test copy reads a pasteboard of its own (CRA_TEST_PASTEBOARD),
+# (a page never hands ⌥⌘V back) and opens the link beside the page. In a page's text field the page gets it
+# first (#1217) and Cra pastes there when the page leaves it; it never navigates. The test copy reads a pasteboard of its own (CRA_TEST_PASTEBOARD),
 # never the Mac's clipboard. Text that isn't a link goes to the search engine (PasteAndGoTests).
 budget rss=700 stalls50=10
 port 47610
@@ -29,6 +29,22 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"document.body.insertAdjac
 expect-log Cra cdp Runtime.evaluate .*"value":"focused"
 cra://debug?setPasteboard=http://127.0.0.1:47610/page.html?n=field-link
 cra://debug?key=v,9,1572864&page=1
-expect-log paste and go: pasted into the field
+expect-log paste and go: pasted into the field \(1\)
 wait 1
+reject-log GET /page\.html\?n=field-link
+
+# promise: #1217
+# The page's field gets ⌥⌘V first, as in Chrome: Google Sheets' Paste format only is ⌥⌘V, and Cra took the key
+# before the page and pasted the whole cell. The plain field above left the key, so it came back and Cra pasted.
+# (Cra's paste reads the Mac's clipboard, not the test copy's, so what lands in the field isn't checked.)
+expect-log paste and go: the page's field gets it first
+# A field that keeps ⌥⌘V for itself, as Sheets' grid does: nothing is pasted, and the page saw the key.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.body.insertAdjacentHTML('beforeend','<input id=fmt>');const f=document.getElementById('fmt');f.addEventListener('keydown',e=>{if(e.metaKey?e.altKey?e.code==='KeyV':false:false){e.preventDefault();window.fmtOnly=(window.fmtOnly||0)+1}});f.focus();'fmt focused'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"fmt focused"
+cra://debug?key=v,9,1572864&page=1
+expect-log paste and go: the page's field gets it first
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'fmt='+document.getElementById('fmt').value+' seen='+window.fmtOnly"}
+expect-log Cra cdp Runtime.evaluate .*"value":"fmt= seen=1"
+reject-log paste and go: pasted into the field \(2\)
 reject-log GET /page\.html\?n=field-link

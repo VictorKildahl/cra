@@ -1372,7 +1372,7 @@
 #609   Tests/Scenarios/command-bar-profile-scope.scenario  74d24d4274b6
 #609   Tests/StoreTests.swift::visitsRememberTheirProfile  5d9666d4f210
 #610   Packages/CraCore/Tests/CraCoreTests/PasteAndGoTests.swift::opensTheClipboardUnlessTyping  2617bef71028
-#610   Tests/Scenarios/paste-and-go.scenario  fe3adef6d714
+#610   Tests/Scenarios/paste-and-go.scenario  1f692254aca3
 #613   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::aSlowReleaseDoesNotJumpTheSettle  b83b49397f19
 #613   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::settlesAsFastAsArcs  79538f7479dc
 #613   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theTintSettlesOnTheSameSpring  8ae2c3afbeba
@@ -2598,6 +2598,8 @@
 #1213  iOS/CraUITests/BrowserTests.swift::testAPrivateTabDoesNotHideTheSamePagesClosedTab  cc390d22451d
 #1214  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::noColourDisablesTheSliderAndTheDial  0b4abe842cd6
 #1214  Tests/Scenarios/theme-editor-no-colour-controls.scenario  35be6c35bc60
+#1217  Packages/CraCore/Tests/CraCoreTests/PasteAndGoTests.swift::aPagesTextFieldGetsTheKeyFirst  85a7a11deb32
+#1217  Tests/Scenarios/paste-and-go.scenario  1f692254aca3
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
