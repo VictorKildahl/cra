@@ -333,11 +333,20 @@ public enum PageWatchJudging {
         return (PageWatchAnswer(matches: true, summary: summary), after.line)
     }
 
-    /// An amount as the notification shows it: the model's copy, or the page's line when the copy reads as another
-    /// value than the one compared (`PageWatchAmount.found` took the page's sign over a copy without it).
+    /// An amount as the notification shows it: the model's copy. `PageWatchAmount.found` takes the page's sign over
+    /// a copy that got it wrong, and then the copy is shown with that sign. Not the page's line in its place: the
+    /// amount can stand anywhere in a long one, and shortening the line could cut it off.
     static func shown(_ copied: String, _ found: (value: Double, line: String)) -> String {
         let text = amountText(copied)
-        return PageWatchAmount.value(text) == found.value ? text : amountText(found.line)
+        if PageWatchAmount.value(text) == found.value { return text }
+        var signed = text
+        if found.value < 0 {
+            signed = "-" + text
+        } else if let minus = text.firstIndex(where: PageWatchAmount.minusSigns.contains) {
+            signed.remove(at: minus)
+        }
+        // Whatever else the copy is (clipped mid-number), the value compared is what gets shown.
+        return PageWatchAmount.value(signed) == found.value ? signed : String(format: "%g", found.value)
     }
 
     /// The line numbered `n` in `numbered` and whether it appeared (it is one of the first `addedShown`), or nil.
