@@ -2678,6 +2678,9 @@
 #1232  Packages/CraCore/Tests/CraCoreTests/MobilePageSideScrollTests.swift::landscapeKeepsTheNotchSides  87aedc1c1528
 #1232  Packages/CraCore/Tests/CraCoreTests/MobilePageSideScrollTests.swift::theClosedDuoGivesPagesNoRoomToSlideSideways  3a7e1506869d
 #1236  Tests/Scenarios/command-bar-step-jumps.scenario  c59117796fb2
+#1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::theOpenTileCastsArcsSoftShadow  d03db821256c
+#1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::tilesThatArentOpenCastNone  ae81531072ff
+#1237  Tests/Scenarios/favorite-tile-shadow.scenario  c032b4e0c15d
 #1241  Packages/CraCore/Tests/CraCoreTests/MobileUsageDescriptionsTests.swift::aPageCanAskForTheLocation  9c87cbe44986
 #1241  iOS/CraUITests/LocationTests.swift::testAPageThatAsksForTheLocationGetsAnAnswer  bdfd2bacdf6a
 #1242  Packages/CraCore/Tests/CraCoreTests/MobileLaunchLinkTests.swift::aLinkFromAnotherAppDoesNotStartTheMicrophone  919f278ac643
