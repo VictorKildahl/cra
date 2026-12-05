@@ -46,6 +46,19 @@ struct PageWatchJudgingTests {
 
     // MARK: Numbers
 
+    /// The model copied -6 as 6: the comparison uses the page's value, and so does what the notification says.
+    @Test func aCorrectedSignIsShownAsThePageHasIt() async {
+        let below = PageWatchCondition(kind: .below, limit: -5, quantity: "temperature", question: "Is the temperature below -5?")
+        let diff = PageWatchDiff(old: ["Oslo", "Now: -4°C"], new: ["Oslo", "Now: -6°C"])
+        for (before, after, summary) in [("4°C", "6°C", "Now: -6°C, was Now: -4°C"), ("-4°C", "6°C", "Now: -6°C, was -4°C"),
+                                         ("-4°C", "-6°C", "-6°C, was -4°C")] {
+            let script = Script()
+            script.amounts = .answer(PageWatchAmountsReply(before: before, after: after))
+            let result = await PageWatchJudging.judge(watch("the temperature drops below -5", below), diff: diff, language: "English", calls: script.calls)
+            #expect(result.judgement == .answer(PageWatchAnswer(matches: true, summary: summary)), "\(before), \(after)")
+        }
+    }
+
     @Test func aPriceIsComparedInCode() async {
         let script = Script()
         script.amounts = .answer(PageWatchAmountsReply(before: "$349.99", after: "$279.99"))

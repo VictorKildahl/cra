@@ -329,8 +329,15 @@ public enum PageWatchJudging {
         if before == nil, let known, !diff.removes(known) { return (noMatch(diff), nil) }
         guard let matches = condition.decide(before: before?.value, after: after.value) else { return nil }
         guard matches else { return (noMatch(diff), after.line) }
-        let summary = before == nil ? after.line : "\(amountText(reply.after)), was \(amountText(reply.before))"
+        let summary = before.map { "\(shown(reply.after, after)), was \(shown(reply.before, $0))" } ?? after.line
         return (PageWatchAnswer(matches: true, summary: summary), after.line)
+    }
+
+    /// An amount as the notification shows it: the model's copy, or the page's line when the copy reads as another
+    /// value than the one compared (`PageWatchAmount.found` took the page's sign over a copy without it).
+    static func shown(_ copied: String, _ found: (value: Double, line: String)) -> String {
+        let text = amountText(copied)
+        return PageWatchAmount.value(text) == found.value ? text : amountText(found.line)
     }
 
     /// The line numbered `n` in `numbered` and whether it appeared (it is one of the first `addedShown`), or nil.
