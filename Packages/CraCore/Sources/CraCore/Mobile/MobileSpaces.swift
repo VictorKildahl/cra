@@ -206,10 +206,17 @@ public struct MobileFavorites: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey { case sites }
 
-    /// A page counts as the favorite of its address without tracking parameters or fragment.
+    /// A page counts as the favorite of its address without tracking parameters or fragment, and a web page whatever
+    /// its scheme, "www.", host case or trailing slash: the page the drawer switches to an open tab for
+    /// (`MobileSuggestions.pageKey`). Keyed on its spelling, one site was pinned again for each (#1212).
     static func key(_ url: String) -> String {
         var clean = CleanURL.withoutTrackers(url)
         if let hash = clean.firstIndex(of: "#") { clean = String(clean[..<hash]) }
+        if let url = URL(string: clean), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" {
+            // Its port too, unless it's the scheme's own: two apps on one machine are two sites.
+            let port = url.port.flatMap { $0 == 80 || $0 == 443 ? nil : $0 }
+            return (port.map { "\($0) " } ?? "") + MobileSuggestions.pageKey(clean)
+        }
         return clean.hasSuffix("/") ? String(clean.dropLast()) : clean
     }
 

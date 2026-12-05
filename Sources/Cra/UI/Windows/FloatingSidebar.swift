@@ -657,6 +657,7 @@ final class FloatingSidebarController {
             s.order(.above, relativeTo: window.windowNumber)
         }
         p.order(.above, relativeTo: s.windowNumber)
+        trafficLights?.adopt()
     }
 
     /// The shadow's panel and the sidebar's, bottom first, while they are on the window.
@@ -778,11 +779,23 @@ final class FloatingSidebarController {
         let amount = pal.glass ? Self.glassLift(dark: dark)
             : SidebarBackdrop.floatingLift(dark: dark, reduceTransparency: reduce, lift: t.liftActive)
         lift.layer?.backgroundColor = NSColor(white: 1, alpha: amount).cgColor
-        let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), text \(pal.isDark ? "light" : "dark")"
+        // Arc's outline just inside the dark panel's edge (#1219). A layer's border draws over its sublayers, so it
+        // stays on top of the material, the lift and the theme, and follows the rounded corners.
+        let edge = SidebarBackdrop.floatingEdgeAlpha(dark: dark)
+        slider.layer?.borderWidth = edge > 0 ? SidebarBackdrop.floatingEdgeWidth : 0
+        slider.layer?.borderColor = NSColor(white: 1, alpha: edge).cgColor
+        let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), "
+            + "text \(pal.isDark ? "light" : "dark"), edge \(outlineReadout)"
         if line != loggedBackdrop {
             loggedBackdrop = line
             CraLog.note("floating sidebar backdrop: " + line)
         }
+    }
+    /// The line the panel's layer draws at its edge, read back from the layer (#1219): "none", or its width and
+    /// white's alpha, e.g. "1@0.30".
+    var outlineReadout: String {
+        guard let l = slider.layer, l.borderWidth > 0, let c = l.borderColor else { return "none" }
+        return "\(Int(l.borderWidth))@\(String(format: "%.2f", c.alpha))"
     }
     /// The last backdrop cra.log heard of (#1144).
     private var loggedBackdrop = ""
@@ -869,6 +882,7 @@ final class FloatingSidebarController {
         // did nothing after the sidebar had been out once (#1175). There its buttons are hidden, so it only rides along.
         p.collectionBehavior = Self.collection(p.collectionBehavior, role: TrafficLightLayout.floatingPanelRole(windowFullScreen: windowFullScreen()))
         if let lights = trafficLights {
+            lights.adopt()
             lights.align(in: slider.bounds)
             lights.isHidden = windowFullScreen()
             slider.addSubview(lights, positioned: .above, relativeTo: host)
@@ -966,6 +980,32 @@ final class FloatingSidebarController {
         return "none"
     }
 
+    /// The panel's own buttons while the sidebar is out (#1205): each "hidden" or its alpha, "+" while it is still in
+    /// the sidebar's row and "!" once AppKit took it back into the panel's title bar; then the close button's centre
+    /// from the sidebar's top left, in points. "none" while the sidebar isn't out.
+    var lightsReadout: String {
+        guard isShown, let p = panel, let lights = trafficLights else { return "none" }
+        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { p.standardWindowButton($0) }
+        let states = buttons.map { b in
+            (b.isHiddenOrHasHiddenAncestor ? "hidden" : String(format: "%.1f", b.alphaValue)) + (b.superview === lights ? "+" : "!")
+        }
+        guard let close = buttons.first, let holder = close.window else { return states.joined(separator: ",") }
+        let c = holder.convertToScreen(close.convert(close.bounds, to: nil))
+        let s = p.convertToScreen(slider.convert(slider.bounds, to: nil))
+        return states.joined(separator: ",") + String(format: "@%.0f,%.0f", c.midX - s.minX, s.maxY - c.midY)
+    }
+
+    /// The browser window's own close button seen from the sidebar that is out (#1205): its centre from the sidebar's
+    /// top left in points, the window that holds it (full screen moves it into a title bar window of its own) and
+    /// whether that window is on screen. "none" while the sidebar isn't out.
+    var windowLightsReadout: String {
+        guard isShown, let p = panel, let close = window.standardWindowButton(.closeButton), let holder = close.window else { return "none" }
+        let c = holder.convertToScreen(close.convert(close.bounds, to: nil))
+        let s = p.convertToScreen(slider.convert(slider.bounds, to: nil))
+        return String(format: "%.0f,%.0f/%@/%@", c.midX - s.minX, s.maxY - c.midY, String(describing: type(of: holder)),
+                      holder.isVisible && holder.occlusionState.contains(.visible) ? "shown" : "unseen")
+    }
+
     /// For `cra://debug?windowState`: where the shadow's body lies against the sidebar on screen, its left,
     /// bottom, right and top edges' distance from the sidebar's (`0,0,0,0` under it), then how far below the
     /// window's top the sidebar rests and its corner radius, e.g. `0,0,0,0 top 5 r12` (#550); `-` while it is in.
@@ -1019,6 +1059,8 @@ final class FloatingTrafficLights: NSView {
     var willAct: () -> Void = {}
 
     private var buttonFrame = NSRect.zero
+    /// Each button with its place in the group and its action, to put it back when AppKit takes it (`adopt`).
+    private var places: [(button: NSButton, origin: NSPoint, action: Selector)] = []
 
     init(panel: NSPanel, browserWindow: NSWindow) {
         self.browserWindow = browserWindow
@@ -1041,8 +1083,23 @@ final class FloatingTrafficLights: NSView {
             addSubview(button)
             button.target = self
             button.action = action
+            places.append((button, button.frame.origin, action))
         }
         autoresizingMask = [.maxXMargin, .minYMargin]
+    }
+
+    /// Puts back into the sidebar's row any button AppKit took into the panel's own title bar. A change to the panel's
+    /// collection behaviour (its full-screen role, #1175) makes AppKit lay its title bar out again with the buttons in
+    /// it: there they showed over the sidebar's top row in full screen, where this row is hidden (GitHub #1205), and at
+    /// AppKit's place instead of this row's in a window after that. Each acts on the browser window again, as AppKit's
+    /// title bar may have pointed it back at the panel.
+    func adopt() {
+        for (button, origin, action) in places where button.superview !== self {
+            addSubview(button)
+            button.setFrameOrigin(origin)
+            button.target = self
+            button.action = action
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }

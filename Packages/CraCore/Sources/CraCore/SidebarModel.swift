@@ -215,6 +215,10 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     /// The pinned tab or favorite whose ⌘-clicked links a link group holds (#999): it stays where it is, so its later
     /// links find their group by this. nil for a group a Today tab started (that tab is in it). Saved only when set.
     public var linkGroupSource: UUID? = nil
+    /// A group's color on Open folders on cards (`GroupColor`), picked at the top of its menu: one of Dia's 8 by name, or
+    /// a custom color as its Display P3 hex. Saved only when set, so a Cra that predates it reads the folder as a plain
+    /// one; none inherits the nearest group around it that has one, or is neutral (`GroupColor.drawn`).
+    public var groupColor: GroupColor? = nil
 
     public init(id: UUID, parentID: UUID?, title: String?, children: [UUID], isUnread: Bool, createdAt: Date, data: ItemData,
                 folderIcon: FolderIconStyle? = nil, folderSymbol: FolderSymbol? = nil, liveFolder: LiveFolderData? = nil, tabGroup: Bool? = nil) {
@@ -232,7 +236,8 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, folderSystemSymbol, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource
+        case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, folderSystemSymbol, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource,
+             groupColor
     }
 
     public init(from decoder: Decoder) throws {
@@ -252,6 +257,8 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         tabGroup = try c.decodeIfPresent(Bool.self, forKey: .tabGroup)
         linkGroup = try c.decodeIfPresent(Bool.self, forKey: .linkGroup)
         linkGroupSource = try c.decodeIfPresent(UUID.self, forKey: .linkGroupSource)
+        // A color a newer Cra adds loads as none, not as a sidebar.json that can't be read.
+        groupColor = try c.decodeIfPresent(String.self, forKey: .groupColor).flatMap(GroupColor.init(rawValue:))
     }
 
     /// A folder from a plugin with no GitHub or GitLab source of its own (Jira, an installed plugin)
@@ -273,6 +280,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         try c.encodeIfPresent(tabGroup, forKey: .tabGroup)
         try c.encodeIfPresent(linkGroup, forKey: .linkGroup)
         try c.encodeIfPresent(linkGroupSource, forKey: .linkGroupSource)
+        try c.encodeIfPresent(groupColor, forKey: .groupColor)
     }
 
     public var tab: TabData? {
@@ -686,6 +694,9 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
+    /// On Open folders on cards, the custom colors last picked in the picker the ring after Dia's 8 swatches opens,
+    /// newest first, at most 3 (`GroupColor.recents`). Empty until one is picked.
+    public var recentGroupColors: [GroupColor] = []
     /// Settings ▸ Tabs ▸ "Switch tabs from behind other apps", Cra's own, not in Arc (GitHub #1015), off by default: the
     /// click on a sidebar row that brings Cra forward from behind another app opens the row too
     /// (`PageFirstClick.sidebarRowTakesClick`). Arc's only brings it forward.
@@ -849,6 +860,10 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ General ▸ "Fade pinned tabs that aren’t loaded", Cra's own, not in Arc, off by default: a pinned tab
     /// with no live page shows its icon and title faded (`UnloadedTabFade`). Off is Arc's: every pinned tab looks the same.
     public var fadeUnloadedPinnedTabs: Bool = false
+    /// Settings ▸ General ▸ "Show loaded tabs in closed folders", Cra's own, not in Arc (Discussion #1031), off by default: a
+    /// closed folder or group keeps every tab inside it whose page is loaded in sight, not only the open one
+    /// (`FolderPeek.shown`). Off is Arc's.
+    public var showLoadedTabsInClosedFolders: Bool = false
     /// Settings ▸ Advanced ▸ Command bar ▸ "Fill the command bar with the site’s color" (not in Arc,
     /// GitHub #457): while Tab's site search is on, the bar takes the site's colour
     /// (`ScopedSearchFill`). Off, the bar stays Arc's: the site only in the pill and a one-second wash.
@@ -899,6 +914,22 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ Tabs ▸ "Click beside the Library closes it" (not in Arc), off by default: a left click on the page
     /// beside the open Library leaves it, as its back arrow does, and goes no further (LibraryClickBeside).
     public var libraryClickBesideCloses: Bool = false
+    /// Reader's look (#1202, not in Arc), changed from the reader's Aa button: one set for the whole app (ReaderSettings,
+    /// read and written together as `reader`).
+    public var readerFont: ReaderSettings.Font = .serif
+    public var readerTextSize: Double = ReaderSettings.defaultSize
+    public var readerWidth: ReaderSettings.Width = .medium
+    public var readerTheme: ReaderSettings.Theme = .automatic
+    /// The four together, as the reader reads and the Aa menu writes them.
+    public var reader: ReaderSettings {
+        get { ReaderSettings(font: readerFont, size: readerTextSize, width: readerWidth, theme: readerTheme) }
+        set {
+            readerFont = newValue.font
+            readerTextSize = newValue.size
+            readerWidth = newValue.width
+            readerTheme = newValue.theme
+        }
+    }
     /// GitHub #464, not in Arc: the sidebar docks on the window's right (SidebarSide). Left is Arc's.
     public var sidebarSide: SidebarSide = .left
     /// GitHub #91, Settings ▸ Performance: Cra records its own performance on this Mac (stalls,
@@ -958,6 +989,9 @@ public struct AppSettings: Codable, Equatable {
     /// The sidebar's "Help improve Cra" card was answered (Share, its ✕) or onboarding's Privacy
     /// step was passed: the card doesn't come back (SharingPrompt).
     public var askedToShare: Bool = false
+    /// The "Cra updated!" card's Star on GitHub row was clicked: the row doesn't come back
+    /// (UpdatedCardRow.rows). Syncs, since the star is the person's, not the Mac's.
+    public var askedToStar: Bool = false
 
     public func downloadLocation(profileID: UUID?) -> DownloadLocation {
         downloadLocations[DownloadLocation.key(profileID: profileID)] ?? DownloadLocation()
@@ -1226,6 +1260,9 @@ extension AppSettings {
         splitMiddleClickAddsPane = try c.decodeIfPresent(Bool.self, forKey: .splitMiddleClickAddsPane) ?? false
         groupCommandClickedLinks = try c.decodeIfPresent(Bool.self, forKey: .groupCommandClickedLinks) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
+        // A color this Cra can't read, such as one a newer Cra adds, is left out, not a settings.json that can't be read.
+        recentGroupColors = (try? c.decodeIfPresent([String].self, forKey: .recentGroupColors))?
+            .compactMap(GroupColor.init(rawValue:)) ?? []
         switchTabsFromBehind = try c.decodeIfPresent(Bool.self, forKey: .switchTabsFromBehind) ?? false
         backgroundTabsBelowCurrent = try c.decodeIfPresent(Bool.self, forKey: .backgroundTabsBelowCurrent) ?? false
         folderPreviews = try c.decodeIfPresent(Bool.self, forKey: .folderPreviews) ?? true
@@ -1273,6 +1310,7 @@ extension AppSettings {
         reopenClosedTabCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabCurrentSpaceOnly) ?? false
         reopenClosedTabKeepsSelection = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabKeepsSelection) ?? false
         fadeUnloadedPinnedTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedPinnedTabs) ?? false
+        showLoadedTabsInClosedFolders = try c.decodeIfPresent(Bool.self, forKey: .showLoadedTabsInClosedFolders) ?? false
         commandBarSiteColor = try c.decodeIfPresent(Bool.self, forKey: .commandBarSiteColor) ?? false
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false
         showSpaceHeaderOnSingleSpace = try c.decodeIfPresent(Bool.self, forKey: .showSpaceHeaderOnSingleSpace) ?? true
@@ -1290,6 +1328,10 @@ extension AppSettings {
         tabTextSize = (try? c.decodeIfPresent(Double.self, forKey: .tabTextSize)) ?? TabSize.arcText
         narrowSidebar = try c.decodeIfPresent(Bool.self, forKey: .narrowSidebar) ?? false
         libraryClickBesideCloses = try c.decodeIfPresent(Bool.self, forKey: .libraryClickBesideCloses) ?? false
+        readerFont = (try? c.decodeIfPresent(ReaderSettings.Font.self, forKey: .readerFont)) ?? .serif
+        readerTextSize = (try? c.decodeIfPresent(Double.self, forKey: .readerTextSize)) ?? ReaderSettings.defaultSize
+        readerWidth = (try? c.decodeIfPresent(ReaderSettings.Width.self, forKey: .readerWidth)) ?? .medium
+        readerTheme = (try? c.decodeIfPresent(ReaderSettings.Theme.self, forKey: .readerTheme)) ?? .automatic
         sidebarSide = (try? c.decodeIfPresent(SidebarSide.self, forKey: .sidebarSide)) ?? .left
         perfRecording = try c.decodeIfPresent(Bool.self, forKey: .perfRecording) ?? Self.perfRecordingDefault
         perfHidesSiteNames = try c.decodeIfPresent(Bool.self, forKey: .perfHidesSiteNames) ?? false
@@ -1308,6 +1350,7 @@ extension AppSettings {
         shareUsageStats = try c.decodeIfPresent(Bool.self, forKey: .shareUsageStats) ?? false
         crashReports = (try? c.decodeIfPresent(CrashReportChoice.self, forKey: .crashReports)) ?? .ask
         askedToShare = try c.decodeIfPresent(Bool.self, forKey: .askedToShare) ?? false
+        askedToStar = try c.decodeIfPresent(Bool.self, forKey: .askedToStar) ?? false
     }
 }
 

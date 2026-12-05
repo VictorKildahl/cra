@@ -137,7 +137,9 @@ final class AgentCardView: NSView, NowPlayingCard {
     private let face = AgentFaceLayer()
     private let label = NSTextField(wrappingLabelWithString: "")
     private let spinner = AgentRingLayer()
-    private let open: () -> Void
+    private let open: (AgentCardView) -> Void
+    /// A windowless page's card (Discussion #1123): a click offers Take Over, as there is no page to open.
+    let windowless: Bool
     private(set) var text = ""
     var colors: NowPlayingColors
     var drawerOpen = false
@@ -151,8 +153,9 @@ final class AgentCardView: NSView, NowPlayingCard {
     static let faceSide: CGFloat = 18
     static let ringSide: CGFloat = 12
 
-    init(tab: UUID, colors: NowPlayingColors, open: @escaping () -> Void) {
+    init(tab: UUID, colors: NowPlayingColors, windowless: Bool = false, open: @escaping (AgentCardView) -> Void) {
         self.tab = tab
+        self.windowless = windowless
         self.colors = colors
         self.open = open
         super.init(frame: .zero)
@@ -188,7 +191,7 @@ final class AgentCardView: NSView, NowPlayingCard {
         text = card.text
         label.stringValue = card.text
         setAccessibilityLabel(card.text)
-        setAccessibilityHelp("Opens the page the agent works in")
+        setAccessibilityHelp(windowless ? "Offers Take Over: the agent works in a page with no window" : "Opens the page the agent works in")
         needsLayout = true
     }
 
@@ -274,10 +277,22 @@ final class AgentCardView: NSView, NowPlayingCard {
         label.frame = CGRect(x: textX, y: (bounds.height - h) / 2, width: textW, height: h)
     }
 
+    // The card takes every click itself: its words are a label, which took a click on them and its mouse-up for itself,
+    // so a click there opened nothing, and an untaken press could drag the window instead (Victor, 5 Dec).
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
         guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
-        open()
+        open(self)
     }
 
-    override func accessibilityPerformPress() -> Bool { open(); return true }
+    override func accessibilityPerformPress() -> Bool { open(self); return true }
+
+    /// For cra://debug?agentCardHits: the face's, the words' and the ring's middles, in the card's coordinates.
+    var debugSpots: [(String, NSPoint)] {
+        [("face", NSPoint(x: face.frame.midX, y: face.frame.midY)), ("words", NSPoint(x: label.frame.minX + 6, y: label.frame.midY)),
+         ("ring", NSPoint(x: spinner.frame.midX, y: spinner.frame.midY)), ("mid", NSPoint(x: content.bounds.midX, y: content.bounds.midY))]
+            .map { ($0.0, content.convert($0.1, to: self)) }
+    }
 }

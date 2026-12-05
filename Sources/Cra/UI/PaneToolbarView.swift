@@ -41,6 +41,8 @@ final class PaneToolbarView: NSView {
         var translation: PageTranslation?
         /// Pop-ups Chromium blocked on the page, not opened yet (#357): the blocked pop-ups button.
         var blockedPopups = 0
+        /// Reader's button (#1202).
+        var reader = ToolbarComposition.ReaderButton.none
         var fill = NSColor.clear
         /// The page's site refreshes ignoring the cache: ↻ has its second head (#942).
         var reloadIgnoresCache = false
@@ -216,6 +218,7 @@ final class PaneToolbarView: NSView {
         m.protectedMedia = m.tabID.flatMap { ui.navState(for: $0).protectedMedia }
         m.translation = m.tabID.flatMap { ui.navState(for: $0).translation }
         m.blockedPopups = m.tabID.map { ui.navState(for: $0).blockedPopups } ?? 0
+        m.reader = m.tabID.map { ui.navState(for: $0).reader } ?? .none
         let extensions = ExtensionStore.shared
         let profile = item.map { store.profileDirectoryName(item: $0.id) }
             ?? store.profileDirectoryName(space: store.focusedSpaceID(window: ui.windowID))
@@ -417,7 +420,7 @@ final class PaneToolbarView: NSView {
                                      focusedPane: m.focusedPane,
                                      hovered: m.hovered, canGoBack: m.canGoBack, canGoForward: m.canGoForward, isLoading: m.isLoading,
                                      pinnedExtensions: m.pinned.map(\.id), translatable: m.translation?.offersTranslation == true,
-                                     blockedPopups: m.blockedPopups > 0)
+                                     blockedPopups: m.blockedPopups > 0, reader: m.reader)
         // The no-tab bar and an empty pane show navigation that does nothing (Arc greys it out).
         let wide = m.kind == .noTab || m.kind == .emptyPane
         // Arc's right-hand boxes: 32 pt, 4 pt apart (layout); 28 pt edge to edge on the developer bar.
@@ -479,6 +482,12 @@ final class PaneToolbarView: NSView {
                     }
                 }
                 return b
+            case .reader(let open):
+                // Reader (#1202, not in Arc): a page of text, filled while Reader shows; this bar's own tab, a split
+                // pane's too.
+                let tab = m.tabID
+                return glyph("reader", open ? "doc.plaintext.fill" : "doc.plaintext", help: open ? "Hide Reader (⌥⌘R)" : "Show Reader (⌥⌘R)",
+                             width: rightBox, iconSize: 15) { bar in bar.actions.toggleReader(tab) }
             case .blockedPopups:
                 // Chrome's blocked pop-ups icon in the address bar: a window crossed out (#357).
                 let tab = m.tabID

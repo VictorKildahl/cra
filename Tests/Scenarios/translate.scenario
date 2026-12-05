@@ -6,6 +6,8 @@
 # translated (online) or with Arc's error toast (offline). Chromium offers translation only with
 # a Google API key (release builds have one, CRA_GOOGLE_API_KEY), so the run sets a stand-in.
 env GOOGLE_API_KEY=cra-scenario
+# Chromium translates, as on macOS 14 (on macOS 15 and later Apple does: translate-on-device.scenario, #1201).
+env CRA_TEST_CHROMIUM_TRANSLATE=1
 cra://open?url=${PAGE}/../translate.html
 expect-log loaded 127.0.0.1
 expect-log translate: offer ru→en

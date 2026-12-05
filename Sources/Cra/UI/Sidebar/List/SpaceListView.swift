@@ -62,6 +62,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         var expanded = false
         var folderPeeks = false
         var folderTabCount = 0
+        /// A folder's or a Tidy Tabs group's header on cards: the color of its card, name and chevron, its own or the
+        /// nearest group's around it that has one (GroupColor.drawn). Neutral with cards off.
+        var color = GroupColor.neutral
 
         init(key: RowKey, content: Content? = nil, kind: Kind? = nil, decor: DropDecor = DropDecor(), itemID: UUID? = nil,
              parent: UUID? = nil, index: Int = 0, depth: Int = 0) {
@@ -122,6 +125,10 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var folderCards = false
     private var cardPlan = SidebarFolderCards.Plan()
     private var cardLayers: [RowKey: CALayer] = [:]
+    /// The color each card is painted in, so a card whose group takes another color is painted again (GroupColor).
+    private var cardColors: [RowKey: GroupColor] = [:]
+    /// The picker the ring after Dia's 8 swatches opened beside a group (showGroupColorPicker), and that group.
+    private var colorPicker: (popover: NSPopover, picker: GroupColorPicker, id: UUID)?
     private let jumpPill = SidebarJumpPill()
     private var syncQueued = false
     private var synced = false
@@ -361,6 +368,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let audible = ui.audibleTabIDs
         let awake = ui.awakeTabIDs
         let fadeUnloaded = store.settings.fadeUnloadedPinnedTabs
+        let showLoaded = store.settings.showLoadedTabsInClosedFolders
         let refreshing = LiveFolderManager.shared.refreshing
         let tidyEffects = TidyTitlesService.shared.effects
         let incognito = store.isIncognito(space: spaceID)
@@ -393,10 +401,27 @@ final class SpaceListView: NSView, NSDraggingSource {
             return d
         }
 
-        // Arc keeps the open tab of a closed folder in sight, one level in (FolderPeek).
+        // What a closed folder or group lists under itself: its peeked tabs, and with Settings ▸ General ▸ "Show loaded tabs
+        // in closed folders" every tab inside it whose page is loaded as well, in sidebar order (FolderPeek.shown, #1031).
+        func peekedOrLoaded(in folder: UUID) -> [SidebarItem] {
+            let peeked = store.peekedTabs(in: folder)
+            let shown = FolderPeek.shown(peeked: peeked.map(\.id), showsLoaded: showLoaded, isLoaded: awake.contains) {
+                store.tabs(under: folder).map(\.id)
+            }
+            return shown.compactMap { store.item($0) }
+        }
+
+        // Arc keeps the open tab of a closed folder in sight, one level in (FolderPeek). With every loaded tab of a big
+        // folder in sight (#1031), each parent's children are indexed once (SidebarChildOrder), not searched per row.
+        var peekIndexes: [UUID: [UUID: Int]] = [:]
+        func peekIndex(of t: SidebarItem) -> Int {
+            guard let p = t.parentID else { return 0 }
+            if peekIndexes[p] == nil { peekIndexes[p] = SidebarChildOrder.indexes(store.item(p)?.children ?? []) }
+            return peekIndexes[p]?[t.id] ?? 0
+        }
         func addPeeked(_ tabs: [SidebarItem], under folder: UUID, depth: Int, pinned: Bool) {
             for t in tabs {
-                let index = t.parentID.flatMap { store.item($0)?.children.firstIndex(of: t.id) } ?? 0
+                let index = peekIndex(of: t)
                 add(t, depth: depth, pinned: pinned, parent: t.parentID ?? folder, index: index, peeked: true)
             }
         }
@@ -407,11 +432,12 @@ final class SpaceListView: NSView, NSDraggingSource {
                 // Arc lists a group's tabs under its header without an indent and always open. On Open folders on cards
                 // they sit one level in, on the group's card, and the group opens and closes as a folder does (#1093).
                 let expanded = store.isExpanded(item.id)
-                let peeked = expanded ? [] : store.peekedTabs(in: item.id)
+                let peeked = expanded ? [] : peekedOrLoaded(in: item.id)
                 let tones = palette.folderColors(nil)
+                row.color = GroupColor.drawn(item.id, cards: cards, item: store.item)
                 row.eager = .groupHeader(GroupHeaderRowModel(id: item.id, title: item.title ?? "Untitled", cards: cards, expanded: expanded,
                                                              peeked: !peeked.isEmpty, tint: NSColor(tones.tint), fill: NSColor(tones.fill),
-                                                             back: NSColor(tones.back)))
+                                                             back: NSColor(tones.back), color: row.color))
                 row.kind = .groupHeader
                 row.expanded = expanded
                 out.append(row)
@@ -423,8 +449,9 @@ final class SpaceListView: NSView, NSDraggingSource {
                 }
             } else if item.isFolder {
                 let expanded = store.isExpanded(item.id)
-                let peeked = expanded ? [] : store.peekedTabs(in: item.id)
+                let peeked = expanded ? [] : peekedOrLoaded(in: item.id)
                 row.kind = .folder
+                row.color = GroupColor.drawn(item.id, cards: cards, item: store.item)
                 row.expanded = expanded
                 row.folderPeeks = !peeked.isEmpty
                 row.folderTabCount = expanded ? 0 : store.tabs(under: item.id).count
@@ -472,7 +499,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     tabCount: row.folderTabCount,
                     liveBusy: refreshing.contains(item.id), liveWarning: item.liveFolder.flatMap(LiveFolderText.warning),
                     liveHelp: LiveFolderText.refreshHelp(item.liveFolder), liveIcon: item.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon },
-                    symbol: item.folderIconPick, cards: cards))
+                    symbol: item.folderIconPick, cards: cards, color: row.color))
             case .tab:
                 guard let tab = item.tab else { return nil }
                 let selected = row.selected, pinned = row.pinned
@@ -867,6 +894,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
         for (key, layer) in cardLayers where wanted[key] == nil {
             cardLayers[key] = nil
+            cardColors[key] = nil
             if animated {
                 layer.opacity = 0
                 DispatchQueue.main.asyncAfter(deadline: .now() + SidebarListMetrics.duration) { layer.removeFromSuperlayer() }
@@ -877,13 +905,14 @@ final class SpaceListView: NSView, NSDraggingSource {
         let dark = colors.isDark
         for (key, (frame, card)) in wanted {
             let layer: CALayer
+            let color = rows[card.first].color
             if let existing = cardLayers[key] {
                 layer = existing
-                if recolor { Self.paintCard(layer, dark: dark) }
+                if recolor || cardColors[key] != color { Self.paintCard(layer, dark: dark, color: color) }
             } else {
                 layer = CALayer()
                 layer.zPosition = -2
-                Self.paintCard(layer, dark: dark)
+                Self.paintCard(layer, dark: dark, color: color)
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 // A card opens from its folder's row and grows with the rows dropping in under it.
@@ -894,6 +923,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 document.layer?.addSublayer(layer)
                 cardLayers[key] = layer
             }
+            cardColors[key] = color
             layer.cornerRadius = card.cornerRadius
             layer.frame = frame
             layer.opacity = 1
@@ -903,9 +933,10 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// Dia 1.58.1's own colours for an open tab group (BoostBrowser_TabUI's asset catalog, measured on a running Dia
     /// on 30 Nov 2026): TabGroupNeutralBackgroundEmphasized, white 12 % over a dark space and black 7 % over a light
-    /// one, edged with TabGroupSidebarStroke, white or black 10 %, 1 pt. No shadow: Dia's card lies flat.
-    static func paintCard(_ layer: CALayer, dark: Bool) {
-        layer.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)).cgColor
+    /// one, edged with TabGroupSidebarStroke, white or black 10 %, 1 pt. No shadow: Dia's card lies flat. A group's
+    /// color fills it with its own tone instead. The fill is the color's box (GroupColor), neutral's too.
+    static func paintCard(_ layer: CALayer, dark: Bool, color: GroupColor) {
+        layer.backgroundColor = color.boxFill(dark: dark).cgColor
         layer.borderColor = (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.1).cgColor
         layer.borderWidth = 1
         layer.shadowOpacity = 0
@@ -940,6 +971,24 @@ final class SpaceListView: NSView, NSDraggingSource {
         return rows.isEmpty ? "none" : rows.joined(separator: ", ")
     }
 
+    /// cra://debug?closedFolderTabs=: each closed folder and group of the shown list, top to bottom, as "<title>: <tab>
+    /// shown|hidden[ loaded], …", every tab inside it with whether it has a row under the closed header and whether its
+    /// page is loaded ("Show loaded tabs in closed folders", FolderPeek.shown, Discussion #1031).
+    static func debugClosedFolderTabs(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let listed = Set(list.rows.compactMap(\.itemID))
+        func title(_ id: UUID) -> String { list.store.item(id)?.title ?? list.store.item(id)?.tab?.savedTitle ?? "?" }
+        let closed = list.rows.compactMap { r -> String? in
+            guard let id = r.itemID, r.kind == .folder || r.kind == .groupHeader, !r.expanded else { return nil }
+            let tabs = list.store.tabs(under: id).map { t in
+                "\(title(t.id)) \(listed.contains(t.id) ? "shown" : "hidden")" + (ui.awakeTabIDs.contains(t.id) ? " loaded" : "")
+            }
+            return "\(title(id)): " + tabs.joined(separator: ", ")
+        }
+        return closed.isEmpty ? "none" : closed.joined(separator: " | ")
+    }
+
     /// cra://debug?groupHeaders=: each folder and Tidy Tabs header with a view in the shown list, top to bottom, as drawn
     /// (GroupChevronView.readout). Only rows near the screen have views (#618).
     static func debugGroupHeaders(ui: SidebarUIState) -> String? {
@@ -968,6 +1017,67 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
         }
         return "no header"
+    }
+
+    /// cra://debug?groupColorPicker=: the ring's picker open in the shown list, as "<group title> color=… recent=… ring=…
+    /// x=…" (GroupColorPicker.debugReadout), or "none". `enter` types a hex in it and presses Return, `type` types one and
+    /// ends the editing without Return, as the picker closing does, `recent` clicks the n-th color under Recent, each
+    /// before the readout; `back` presses Back, and reads the menu it opens again as "back to <menu>"
+    /// (MainWindowController.menuReadout) instead of opening it.
+    static func debugGroupColorPicker(ui: SidebarUIState, enter: String?, type: String?, recent: Int?, back: Bool) -> String {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor }),
+              let open = list.colorPicker else { return "none" }
+        if back {
+            return "back to " + (list.groupMenuAgain(open.id, popUp: false).map(MainWindowController.menuReadout) ?? "no menu")
+        }
+        if let enter { open.picker.debugEnter(enter) }
+        if let type { open.picker.debugType(type) }
+        if let recent, !open.picker.debugRecent(recent) { return "no recent \(recent)" }
+        return "\(list.store.item(open.id)?.title ?? "?") \(open.picker.debugReadout)"
+    }
+
+    /// cra://debug?groupColors=: each folder and Tidy Tabs header with a view in the shown list, top to bottom, as
+    /// "<title> card=<c> name=<c> chevron=<c>": the GroupColor whose tone its card, its name and its chevron are drawn
+    /// in, read from the card's layer, the label and the chevron's layer; "none" for no card or no chevron, and "other"
+    /// for a tone of no color (Arc's grey Tidy Tabs name); a custom color is its hex. Neutral is the card's own fill and
+    /// the row's text tones. A closed folder or group adds " box=<c>", the box the pointer gives it, read with the
+    /// pointer put on it, and " rest=<c|none>", the box it draws with the pointer away (TabGroupCards.Header.showsBox).
+    /// Then " | tab <title> name=<own|c|other>": the first tab in a folder or group, and whether its title keeps the
+    /// tone a tab's title has outside one.
+    static func debugGroupColors(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let colors = list.colors, dark = colors.isDark
+        // Dia's 8, then the custom colors the list draws.
+        let candidates = GroupColor.dias + Set(list.rows.map(\.color).filter(\.isCustom)).sorted { $0.rawValue < $1.rawValue }
+        func named(_ drawn: NSColor?, _ tone: (GroupColor) -> NSColor) -> String {
+            // In Display P3, where the colors are held and drawn: several lie outside sRGB.
+            guard let d = drawn?.usingColorSpace(.displayP3) else { return "none" }
+            func same(_ c: NSColor) -> Bool {
+                guard let c = c.usingColorSpace(.displayP3) else { return false }
+                return [d.redComponent - c.redComponent, d.greenComponent - c.greenComponent, d.blueComponent - c.blueComponent,
+                        d.alphaComponent - c.alphaComponent].allSatisfy { abs($0) < 0.5 / 255 }
+            }
+            return candidates.first { same(tone($0)) }?.rawValue ?? "other"
+        }
+        let headers = list.rows.compactMap { r -> String? in
+            let view = list.views[r.key]
+            guard let t = (view as? FolderRowView)?.debugTones ?? (view as? GroupHeaderRowView)?.debugTones else { return nil }
+            let card = named(list.cardLayers[r.key]?.backgroundColor.flatMap(NSColor.init(cgColor:))) { $0.boxFill(dark: dark) }
+            let name = named(t.name) { $0.titleColor(dark: dark) ?? colors.textPrimary }
+            let chevron = named(t.chevron) { $0.titleColor(dark: dark) ?? colors.textTertiary }
+            let box = t.box.map { fill in
+                " box=" + named(fill) { $0.boxFill(dark: dark) } + " rest=" + named(t.rest) { $0.boxFill(dark: dark) }
+            } ?? ""
+            return "\(t.title) card=\(card) name=\(name) chevron=\(chevron)\(box)"
+        }
+        let tab = list.rows.compactMap { r -> String? in
+            guard let id = r.itemID, let parent = list.store.item(id)?.parentID, list.store.item(parent)?.isFolder == true,
+                  let t = (list.views[r.key] as? TabRowView)?.debugTitleTone else { return nil }
+            let tone = named(t.tone) { $0.titleColor(dark: dark) ?? colors.textPrimary }
+            return "tab \(t.title) name=\(tone == GroupColor.neutral.rawValue ? "own" : tone)"
+        }.first ?? "tab none"
+        return (headers.isEmpty ? "none" : headers.joined(separator: ", ")) + " | " + tab
     }
 
     private func updateDropChrome() {
@@ -1289,6 +1399,44 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
     }
 
+    /// The ring after Dia's 8 swatches in a group's menu, on Open folders on cards: the picker beside the group's row,
+    /// opened on the color the group draws (GroupColorPicker). A color picked there is the group's own and goes first
+    /// under Recent (SidebarStore.pickGroupColor). It stays open while the color panel of its More Colors… is used, and
+    /// closes on a click in the window; Back closes it and opens the group's menu again (groupMenuAgain).
+    func showGroupColorPicker(_ id: UUID) {
+        guard let row = views[.item(id)], row.window != nil else { return }
+        colorPicker?.popover.close()
+        let store = self.store
+        let popover = NSPopover()
+        popover.behavior = .semitransient
+        popover.delegate = self
+        let picker = GroupColorPicker(start: GroupColor.drawn(id, cards: true, item: store.item).swatch(dark: colors.isDark),
+                                      state: { (store.item(id)?.groupColor, store.settings.recentGroupColors) },
+                                      pick: { store.pickGroupColor($0, for: id) },
+                                      back: { [weak self] in self?.groupMenuAgain(id) },
+                                      resized: { [weak popover] in popover?.contentSize = $0 })
+        let host = NSViewController()
+        host.view = picker
+        popover.contentViewController = host
+        popover.contentSize = picker.frame.size
+        popover.show(relativeTo: row.bounds, of: row, preferredEdge: .maxX)
+        colorPicker = (popover, picker, id)
+    }
+
+    /// The picker's Back: it closes, and the group's menu opens again at the row's start, as a right-click there opens
+    /// it. Returns that menu; `popUp` false only builds it, for cra://debug?groupColorPicker=.
+    @discardableResult
+    private func groupMenuAgain(_ id: UUID, popUp: Bool = true) -> NSMenu? {
+        colorPicker?.popover.close()
+        colorPicker = nil
+        guard let row = views[.item(id)] else { return nil }
+        let point = NSPoint(x: row.bounds.minX + CraMetrics.rowLeading, y: row.bounds.midY)
+        guard let menu = row.contextMenu(at: point) else { return nil }
+        // Once the popover has closed, so the menu does not open under it.
+        if popUp { DispatchQueue.main.async { menu.popUp(positioning: nil, at: point, in: row) } }
+        return menu
+    }
+
     /// Scrolls the selected tab to the middle of the list (as far as the list allows).
     private func scrollToSelected() {
         guard let (row, _) = selectedRow() else { return }
@@ -1511,6 +1659,13 @@ final class SpaceListView: NSView, NSDraggingSource {
         let ordered = ids.filter { $0 != open } + ids.filter { $0 == open }
         for id in ordered { actions.closeTab(id) }
         ui.multiSelection.subtract(ids)
+    }
+
+    /// A group's header ✕ (a ⌘-click group's or a Tidy Tabs group's, Discussion #1104): its tabs close as closeTabs closes
+    /// them, and ⇧⌘T or ⌘Z then builds the group again in its place with them, as Dia does (SidebarStore.keepClosedGroup).
+    func closeTabGroup(_ id: UUID) {
+        store.keepClosedGroup(id)
+        closeTabs(store.tabs(under: id).map(\.id))
     }
 
     func listMenu() -> NSMenu? { SidebarMenus.spaceList(self) }
@@ -2076,5 +2231,12 @@ extension NSDraggingItem {
             c.frame = NSRect(origin: .zero, size: size)
             return [c]
         }
+    }
+}
+
+extension SpaceListView: NSPopoverDelegate {
+    /// The ring's picker closed, by a click in the window, Esc or Back: it is no longer open.
+    func popoverDidClose(_ notification: Notification) {
+        if (notification.object as? NSPopover) === colorPicker?.popover { colorPicker = nil }
     }
 }

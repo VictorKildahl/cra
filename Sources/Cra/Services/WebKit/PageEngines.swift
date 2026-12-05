@@ -68,6 +68,14 @@ enum PageEngines {
         sites = load()
     }
 
+    /// Settings' list of the sites with a chosen engine (#1203): `site`'s choice removed, so it opens in
+    /// the engine Cra picks by itself from the next page on. Pages open now stay where they are.
+    static func forget(_ site: String) {
+        choices = choices.forgetting(site)
+        file.saveNow(choices)
+        sites = load()
+    }
+
     /// Whether `service`'s "plays with Safari's engine" toast was closed with its ✕.
     static func wasTold(_ service: String) -> Bool { choices.told.contains(service) }
 

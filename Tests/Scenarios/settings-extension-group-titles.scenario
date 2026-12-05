@@ -1,0 +1,22 @@
+# Settings ▸ Extensions lists its extensions in groups (discussion #595's follow-up): Shared across Profiles, each
+# profile's own, then Added to Cra, each a small title over a card. Every title after the first sits 20 pt under the
+# card above it, the 20 pt that Side panels and Live folder plugins get further down the pane; they touched the card
+# above (0 pt). Here the fixture is shared and LogoExtension stays Cra's copy, so the pane shows two groups.
+budget rss=900 stalls50=20
+extension ${FIXTURES}/Extension
+extension ${FIXTURES}/LogoExtension
+cra://open?url=${PAGE}?n=group-titles
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?shareExtension=${EXTENSION_ID}
+expect-log shared extension ${EXTENSION_ID}: shared with every profile
+cra://debug?extensionSections=group-titles
+expect-log extension sections group-titles: Shared across Profiles \[${EXTENSION_ID}\]; Added to Cra \[[a-p]{32}\]$
+cra://action/settings
+wait 1
+cra://debug?settingsPane=extensions
+wait 1
+cra://debug?windowState=group-titles
+expect-log window state group-titles: settings visible=1 front=1 tab=extensions
+cra://debug?extensionTitleGaps=group-titles
+expect-log extension title gaps group-titles: titles=2 gaps=20$

@@ -32,7 +32,8 @@ extension TabGroupCards {
         /// Arc's three dots in the glyph of a closed folder that keeps a tab in sight (FolderPeek). Dia's closed group is
         /// a plain row: the tab listed under it is enough.
         public var peekDots: Bool
-        /// Dia's box around a closed group under the pointer: the open group's card, one row tall.
+        /// Dia's box around a closed group under the pointer: the open group's card, one row tall. A closed group with a
+        /// color draws it at rest too (`showsBox`).
         public var boxOnHover: Bool
 
         public init(icon: Bool, semibold: Bool, chevron: Chevron?, countOnHover: Bool, createFolder: Bool, close: Bool,
@@ -41,11 +42,21 @@ extension TabGroupCards {
             self.countOnHover = countOnHover; self.createFolder = createFolder; self.close = close
             self.peekDots = peekDots; self.boxOnHover = boxOnHover
         }
+
+        /// Whether the header's row draws Dia's box in the group's color (GroupColor.drawn): a closed group with a color,
+        /// its own or one it inherits, at rest, as Dia 1.59 draws it, and under the pointer; a closed neutral group draws
+        /// none at rest, as Dia's, and gets it under the pointer. The depth does not change it: Dia's closed groups were
+        /// seen inside another group, and its box tones are the same at the top level (GroupColor.look). An open group's
+        /// row draws none, as its card is the box, and with cards off no row draws one.
+        public func showsBox(color: GroupColor, hovered: Bool) -> Bool {
+            boxOnHover && (hovered || color != .neutral)
+        }
     }
 
     /// A group's header. On cards every group's is Dia's: the icon, the name in semibold, a chevron after it and no tab
     /// count. A Tidy Tabs header keeps Arc's Create Folder and ✕ under the pointer: its menu has no other way to make a
-    /// folder of it. A closed group is a plain row, with no dots in its icon, and the pointer gives it a box.
+    /// folder of it. A closed group is a plain row, with no dots in its icon, and the pointer gives it a box, which a
+    /// group with a color draws at rest too (`Header.showsBox`).
     /// A ⌘-click group is a folder whose header has the ✕ too, on cards and off, as Dia's group header has (Discussion
     /// #1104): one click closes the links it gathered, where a folder's menu would take Delete Folder. The ✕ takes the
     /// place of a closed folder's tab count.

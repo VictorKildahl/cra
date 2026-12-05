@@ -60,6 +60,16 @@ final class PaneCardView: NSView {
         }
     }
     var bottomBarHeight: CGFloat { bottomBar == nil ? 0 : CGFloat(BoostZap.shelfHeight) }
+    /// Reader over the page (#1202, ReaderOverlayView): the page area's frame, under the bar. The tab's, so a card that
+    /// moves to another tab or a split leaves it to the card that shows that tab now.
+    var reader: NSView? {
+        didSet {
+            guard reader !== oldValue else { return }
+            if let oldValue, oldValue.superview === self { oldValue.removeFromSuperview() }
+            if let reader { addSubview(reader, positioned: .above, relativeTo: infoBarStrip) }
+            needsLayout = true
+        }
+    }
     /// Arc's developer bar (PaneToolbarView): its colour behind the bar, and its 40 pt height.
     var developerBar: NSColor? {
         didSet {
@@ -316,6 +326,7 @@ final class PaneCardView: NSView {
         var page = pageBounds
         page.size.height = max(0, page.height - barHeight)  // the web area isn't flipped: the bars take its top
         EmbeddedDevTools.place(in: webArea, page: page, placeholder: devToolsPlaceholder)
+        reader?.frame = webArea.frame
         ring.frame = b
     }
 

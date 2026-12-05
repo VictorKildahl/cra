@@ -9,6 +9,8 @@
 budget rss=700 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
 env GOOGLE_API_KEY=cra-scenario
+# Chromium translates, as on macOS 14 (on macOS 15 and later Apple does: translate-on-device.scenario, #1201).
+env CRA_TEST_CHROMIUM_TRANSLATE=1
 cra://open?url=${PAGE}/../translate-zh.html
 expect-log loaded 127\.0\.0\.1
 expect-log translate: offer zh-CN→en

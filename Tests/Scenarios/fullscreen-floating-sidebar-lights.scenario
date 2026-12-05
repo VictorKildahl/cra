@@ -1,0 +1,58 @@
+# promise: #1205
+# The floating sidebar's own buttons stay in its top row, hidden there in full screen (#315). Moving the panel to
+# its full-screen role (#1175) made AppKit lay its title bar out again and take the buttons back into it: they
+# showed over the sidebar's top row in full screen, on the toggle (the reporter's recording), and stood at AppKit's
+# place instead of the row's in a window after that. floatLights: each button "hidden" or its alpha, "+" while it
+# is in the sidebar's row, "!" once AppKit has it; then the close button's centre from the sidebar's top left.
+# It takes over a Space, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+requires screen
+budget rss=600 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=main
+wait 3
+cra://action/toggleSidebar
+wait 2
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowState=windowed-first
+expect-log window lights windowed-first: main0 floatLights=1\.0\+,1\.0\+,1\.0\+@
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+wait 1
+
+# Hidden in a window, then full screen: the sidebar out over the page has no buttons.
+cra://debug?fullscreen=1
+wait 3
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowState=hidden-then-full
+expect-log window lights hidden-then-full: main0 floatLights=hidden\+,hidden\+,hidden\+@
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+wait 1
+
+# Shown and hidden again in full screen: the same.
+cra://action/toggleSidebar
+wait 2
+cra://action/toggleSidebar
+wait 2
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowState=full-then-hidden
+expect-log window lights full-then-hidden: main0 floatLights=hidden\+,hidden\+,hidden\+@
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+wait 1
+
+# Back in a window: the buttons are in the row again, where they were before full screen.
+cra://debug?fullscreen=0
+wait 3
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowState=windowed-out
+expect-log window lights windowed-out: main0 floatLights=1\.0\+,1\.0\+,1\.0\+@20,24
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+wait 1
+cra://action/toggleSidebar
+wait 2

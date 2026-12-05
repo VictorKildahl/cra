@@ -63,13 +63,13 @@ final class TabSwitcher {
 
     /// The switcher's shortcut (⌃Tab forward, ⌃⇧Tab back). The first press opens it on the
     /// next (or last) card; the shortcut's modifiers are what holds it open.
-    func cycle(_ delta: Int, event: NSEvent?, items make: () -> [Item]) {
+    func cycle(_ delta: Int, current: UUID?, event: NSEvent?, items make: () -> [Item]) {
         if isOpen { move(delta); return }
         let list = make()
         // Arc 1.171 shows the switcher with one open tab too (its only card); with none, nothing.
         guard !list.isEmpty else { return }
         items = list
-        selectedIndex = list.count == 1 ? 0 : delta > 0 ? 1 : list.count - 1
+        selectedIndex = delta > 0 ? (list[0].id == current ? 1 % list.count : 0) : list.count - 1
         isOpen = true
         // From a menu or the command bar nothing is held: switch straight away.
         let pressed = event.flatMap { $0.type == .keyDown ? $0.modifierFlags : nil } ?? []

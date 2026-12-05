@@ -1,0 +1,16 @@
+# promise: #1196
+# The theme pad's middle: a press 5 pt from the centre puts the knob 5 pt from the centre, and + puts
+# the second one across from it. A full colour there is past sRGB, so its saved hex comes back
+# clipped, and Cra drew the knob from that hex: Brand red pressed 5 pt out sat 27 pt out, so the knob
+# stopped short of the pointer through the middle and hopped between colours.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x900
+wait 1
+cra://debug?themeEditor=1
+wait 1
+cra://debug?themeEditor=swatch:03
+cra://debug?themeEditor=press:5
+expect-log theme editor knobs 2: 5 pt at 0°$
+cra://debug?themeEditor=add:1
+expect-log theme editor knobs 3: 5 pt at 0°, 5 pt at 180°$
+cra://dismiss

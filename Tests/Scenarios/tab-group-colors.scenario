@@ -1,0 +1,135 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (#971) and Dia's 8 group colors: on cards a folder's or a group's menu opens
+# with Dia's 8 color swatches, the color it draws ringed, and the color picked tints its card, its name and its chevron,
+# over a light and a dark space; tab titles keep their own tone. A closed group with a color draws its box in that color
+# at rest, as Dia 1.59 does, at the top level and inside another group; a closed neutral one gets its box only under the
+# pointer.
+# A folder inside a folder with no color of its own draws the nearest color around it and follows it; a color picked
+# there is its own and stays when the outer one changes. A second click on a group's own color, whose swatch shows an ×
+# (x=), removes it. A Tidy Tabs group takes a color too. The colors are saved and read back after a relaunch. Off, the
+# menus have no swatches and nothing is drawn in a color, and the saved colors stay for when cards are back.
+# The space is Auto, so systemAppearance flips it between its light and its dark half.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002","F0000000-0000-0000-0000-000000000004","F0000000-0000-0000-0000-000000000003"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"auto","accent":"#8389FF","solid":true,"key":["#8389FF"],"dark":{"colors":["#2B2734","#2B2734"],"intensity":1,"noise":0,"vibrant":false,"accent":"#01021F","solid":false}},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000005","F0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"groupColor":"blue"},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=overview","savedTitle":"Overview"}}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","title":"Design","children":["E0000000-0000-0000-0000-000000000002","F0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=mock","savedTitle":"Mock"}}}},{"id":"F0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000002","title":"Sketches","children":["E0000000-0000-0000-0000-000000000008"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"F0000000-0000-0000-0000-000000000004","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=draft","savedTitle":"Draft"}}}},{"id":"F0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=wiki","savedTitle":"Wiki"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=news","savedTitle":"News"}}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","title":"Trip","children":["E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=loose","savedTitle":"Loose"}}}}]}
+wait 3
+cra://debug?windowSize=1280x800
+cra://debug?systemAppearance=light
+wait 1
+
+# Off: Arc's flat rows in no color, whatever the file saved, and Arc's menus with no swatches.
+cra://debug?groupColors=off
+expect-log group colors off: Project card=none name=neutral chevron=none, Design card=none name=neutral chevron=none, Sketches card=none name=neutral chevron=none, Reading card=none name=other chevron=none, Trip card=none name=neutral chevron=none \| tab Overview name=own$
+cra://debug?folderMenu=1&label=off
+expect-log folder menu off: Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──
+cra://debug?groupMenu=1&label=off-group
+expect-log group menu off-group: Remove header$
+
+cra://debug?folderCardsOn=1
+wait 1
+
+# On, light: Project is blue, and Design and Sketches, one and two levels in with no color of their own, draw its blue.
+# Reading, a Tidy Tabs group, and Trip are neutral: the card's own fill and the row's own tones. Overview, a tab in blue
+# Project, keeps its title's own tone throughout.
+cra://debug?groupColors=light
+expect-log group colors light: Project card=blue name=blue chevron=blue, Design card=blue name=blue chevron=blue, Sketches card=blue name=blue chevron=blue, Reading card=neutral name=neutral chevron=neutral, Trip card=neutral name=neutral chevron=neutral \| tab Overview name=own$
+
+# Each menu opens with the 8 swatches, the ring for a color of its own (scenario tab-group-custom-color) and a
+# separator, then Arc's rows. Project's rings its own blue, with the ×; Design's rings the blue it inherits, with none;
+# Trip's and Reading's ring neutral.
+cra://debug?folderMenu=1&label=project
+expect-log folder menu project: Colors 8\+custom ring=blue x=blue\|──\|Change Icon…\|Rename…
+cra://debug?folderMenu=2&label=design
+expect-log folder menu design: Colors 8\+custom ring=blue\|──\|Change Icon…
+cra://debug?folderMenu=4&label=trip
+expect-log folder menu trip: Colors 8\+custom ring=neutral\|──\|Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──\|Share Folder…[^|]*\|Move to ▸\|──\|Delete Folder \(archives tabs\)$
+cra://debug?groupMenu=1&label=reading
+expect-log group menu reading: Colors 8\+custom ring=neutral\|──\|Remove header$
+
+# Green on Trip and orange on Reading, picked from their swatches.
+cra://debug?folderMenu=4&label=trip-green&run=Color green
+expect-log folder menu trip-green ran Color green:
+cra://debug?groupMenu=1&label=reading-orange&run=Color orange
+expect-log group menu reading-orange ran Color orange:
+reject-log no swatch
+wait 1
+cra://debug?groupColors=picked
+expect-log group colors picked: Project card=blue name=blue chevron=blue, Design card=blue name=blue chevron=blue, Sketches card=blue name=blue chevron=blue, Reading card=orange name=orange chevron=orange, Trip card=green name=green chevron=green \| tab Overview name=own$
+
+# Purple on Project: Design and Sketches follow it.
+cra://debug?folderMenu=1&label=project-purple&run=Color purple
+wait 1
+cra://debug?groupColors=follow
+expect-log group colors follow: Project card=purple name=purple chevron=purple, Design card=purple name=purple chevron=purple, Sketches card=purple name=purple chevron=purple, Reading card=orange name=orange chevron=orange, Trip card=green name=green chevron=green \| tab Overview name=own$
+
+# Red picked on Design, whose swatches ring the purple it inherits, is its own, and Sketches inherits it; amber on Project
+# then leaves both red.
+cra://debug?folderMenu=2&label=design-red&run=Color red
+expect-log folder menu design-red: Colors 8\+custom ring=purple\|──
+wait 1
+cra://debug?folderMenu=1&label=project-amber&run=Color amber
+wait 1
+cra://debug?groupColors=own
+expect-log group colors own: Project card=amber name=amber chevron=amber, Design card=red name=red chevron=red, Sketches card=red name=red chevron=red, Reading card=orange name=orange chevron=orange, Trip card=green name=green chevron=green \| tab Overview name=own$
+
+# Red clicked again on Design, its own color with the ×, removes it: Design and Sketches draw Project's amber again.
+cra://debug?folderMenu=2&label=design-again&run=Color red
+expect-log folder menu design-again: Colors 8\+custom ring=red x=red\|──
+wait 1
+cra://debug?groupColors=removed
+expect-log group colors removed: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=orange name=orange chevron=orange, Trip card=green name=green chevron=green \| tab Overview name=own$
+
+# Reading and Trip closed, and Sketches, two levels in: no card, and each draws its box in its color at rest, the one
+# the pointer gives it too.
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&action=Collapse&label=reading-closed
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000003&action=Collapse&label=trip-closed
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000004&action=Collapse&label=sketches-closed
+wait 1
+cra://debug?groupColors=closed
+expect-log group colors closed: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=none name=amber chevron=amber box=amber rest=amber, Reading card=none name=orange chevron=orange box=orange rest=orange, Trip card=none name=green chevron=green box=green rest=green \| tab Overview name=own$
+
+# Dark: the same colors in their dark tones, the boxes too.
+cra://debug?systemAppearance=dark
+wait 1
+cra://debug?groupColors=dark
+expect-log group colors dark: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=none name=amber chevron=amber box=amber rest=amber, Reading card=none name=orange chevron=orange box=orange rest=orange, Trip card=none name=green chevron=green box=green rest=green \| tab Overview name=own$
+
+# Saved: the same after a relaunch, open again, and green clicked again on Trip takes its color away.
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&action=Expand&label=reading-open
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000003&action=Expand&label=trip-open
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000004&action=Expand&label=sketches-open
+wait 1
+relaunch
+wait 3
+cra://debug?systemAppearance=dark
+wait 1
+cra://debug?groupColors=relaunched
+expect-log group colors relaunched: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=orange name=orange chevron=orange, Trip card=green name=green chevron=green \| tab Overview name=own$
+cra://debug?folderMenu=4&label=trip-again&run=Color green
+expect-log folder menu trip-again: Colors 8\+custom ring=green x=green\|──
+wait 1
+cra://debug?groupColors=trip-none
+expect-log group colors trip-none: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=orange name=orange chevron=orange, Trip card=neutral name=neutral chevron=neutral \| tab Overview name=own$
+
+# Trip closed with no color: the pointer gives it the neutral box, and at rest it draws none, as Dia's neutral group.
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000003&action=Collapse&label=trip-neutral-closed
+wait 1
+cra://debug?groupColors=neutral-closed
+expect-log group colors neutral-closed: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=orange name=orange chevron=orange, Trip card=none name=neutral chevron=neutral box=neutral rest=none \| tab Overview name=own$
+cra://debug?rowAx=F0000000-0000-0000-0000-000000000003&action=Expand&label=trip-neutral-open
+wait 1
+
+# Off again: Arc's rows in no color and Arc's menus. On once more, the saved colors are back.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?groupColors=off-again
+expect-log group colors off-again: Project card=none name=neutral chevron=none, Design card=none name=neutral chevron=none, Sketches card=none name=neutral chevron=none, Reading card=none name=other chevron=none, Trip card=none name=neutral chevron=none \| tab Overview name=own$
+cra://debug?folderMenu=1&label=off-again
+expect-log folder menu off-again: Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?groupColors=back
+expect-log group colors back: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=orange name=orange chevron=orange, Trip card=neutral name=neutral chevron=neutral \| tab Overview name=own$
+cra://debug?folderCardsOn=0
+cra://debug?systemAppearance=system
+cra://debug?checkStore=1

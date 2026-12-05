@@ -109,10 +109,20 @@ final class TabRuntime {
     var movingToWebKit = false
     /// The next of those loads (LiveScheduler runs work only while its handle is kept).
     var extensionPageRetry: ScheduledWork?
-    /// Chromium's translate state for the page (#310), for Arc's translate button and popover.
-    var translation: PageTranslation?
+    /// Chromium's translate state for the page (#310).
+    var chromiumTranslation: PageTranslation?
+    /// A translation Cra made on the Mac (#1201), while the page shows it.
+    var onDeviceTranslation: OnDeviceTranslation.Page?
+    /// What Arc's translate button and popover draw: Chromium's state, with Cra's own translation on top.
+    var translation: PageTranslation? {
+        chromiumTranslation.map { OnDeviceTranslation.state($0, page: onDeviceTranslation) }
+    }
     /// Pop-ups Chromium's blocker held back on the page (#357), for the blocked pop-ups button.
     var blockedPopups = BlockedPopups()
+    /// Reader over the page while it is open (#1202; the window's ReaderOverlayView), and how much article the page had
+    /// when it last loaded (ReaderArticle.probeScript, nil until it answers): the URL field offers Reader from there.
+    var reader: NSView?
+    var readerScore: Double?
     /// Chrome-style hosting: the page's own window (nil until created, or for Alloy).
     var hostWindow: NSWindow? { browser.hostWindow }
     /// The window the page shows in: its Chrome window over the card (CEF's Chrome-style hosting) or the Cra window
@@ -526,6 +536,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             runtimes[previous]?.hiddenAt = clock.now
             // Where the page was scrolled to goes with its history.
             saveHistory(previous)
+            // A page in its own full screen leaves it as its tab goes out of sight, as in Arc and Chrome: ⌘T and Return
+            // from a video in full screen opened the new page in the window the video took full screen, with the sidebar
+            // hidden. The window comes back unless the user made it full screen first (PageFullscreenWindow), and the
+            // video goes to Picture in Picture as from any tab. A space switch takes it out too; a WebKit page's full
+            // screen is WebKit's own window and never comes through here.
+            if fullscreenTabs.remove(previous) != nil {
+                runtimes[previous]?.browser.exitFullscreen()
+                delegate?.browserManager(fullscreen: false, tabID: previous)
+            }
             if let copy = tabIDs.first(where: { !visibleTabIDs.contains($0) && isSplitCopy($0, of: previous) }) {
                 if !handOver(previous, to: copy) { hibernate(previous) }
             } else if autoPictureInPicture {
@@ -1273,6 +1292,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                     // Chrome's own setting for the site: allow, so its overlay doesn't ask again over the window (#943).
                     self.log(tabID, "asks the page for Picture in Picture (Chrome's setting: \(answer["chromeSetting"] as? String ?? "-"))")
                     rt.sessionPictureInPictureAt = asked
+                    // What became of the call's window, for Export Diagnostics: Chrome doesn't say, and a window that
+                    // never opened, closed again or opened out of sight all read the same to the user (#1044).
+                    self.clock.after(1) { [weak self, weak rt] in
+                        guard let self, let rt, self.runtimes[tabID] === rt, rt.sessionPictureInPictureAt == asked else { return }
+                        self.log(tabID, "its Picture in Picture a second on: \(DocumentPictureInPictureSpring.shared.readout())")
+                    }
                     // Back on the tab before Chromium answered.
                     if !rt.pendingAutoPictureInPicture { self.returnToTab(rt) }
                     rt.pendingAutoPictureInPicture = false
@@ -1422,6 +1447,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         if let asked = rt.sessionPictureInPictureAt {
             rt.sessionPictureInPictureAt = nil
+            log(rt.tabID, "comes back from its Picture in Picture: \(DocumentPictureInPictureSpring.shared.readout())")
             closeAutomaticPictureInPicture(rt, again: clock.now.timeIntervalSince(asked) < 2)
         }
     }
@@ -2091,6 +2117,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if !committed {
             browser.mainDocumentStarted()
             runtimes[id]?.historyTitle.leaves()
+            // A new document has the page's own words (#1201).
+            runtimes[id]?.onDeviceTranslation = nil
+            // Another page: Reader showed the one before (#1202).
+            leaveReader(id)
         }
         // Start-up phases: firstPageShown, then the page's navigation committed, then loaded.
         if committed, id == visibleTabID { Perf.phase("firstPageCommitted") }
@@ -2297,6 +2327,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         browser.mainDocumentFinished()
         if wasShowingLoad != browser.showsPageLoading { delegate?.browserManagerDidUpdate(id) }
         log(id, "loaded \(site(url, id, browser)) (HTTP \(statusCode))")
+        probeReader(id, browser)
         runtimes[id]?.historyTitle.finished(at: clock.now, visit: url)
         if statusCode != 0 { runtimes[id]?.extensionPageRetries = 0 }
         if let rt = runtimes[id] {
@@ -2428,7 +2459,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         delegate?.browserManager(findAction: action)
     }
 
-    /// The tabs whose pages are in their own full screen (a video's): they leave it when they go (#636).
+    /// The tabs whose pages are in their own full screen (a video's): they leave it when they go (#636), and when
+    /// they go out of sight (show).
     private var fullscreenTabs: Set<UUID> = []
 
     func browser(_ browser: CraBrowser, didChangeFullscreen fullscreen: Bool) {

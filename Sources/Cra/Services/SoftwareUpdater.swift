@@ -50,7 +50,13 @@ final class SoftwareUpdater: NSObject {
     /// Found by a background check while automatic updates are off.
     private(set) var foundRelease: Release?
     /// The first launch after an update: "Cra Updated!" with See What's New.
-    private(set) var updatedTo: String?
+    private(set) var updatedTo: String? {
+        // The card's rows are settled when it appears, so a click on Star on GitHub saves the
+        // answer without the row leaving the card under the pointer.
+        didSet { if updatedTo != nil, oldValue == nil { updatedRows = UpdatedCardRow.rows(app?.store.settings ?? AppSettings()) } }
+    }
+    /// The "Cra updated!" card's rows (UpdatedCardRow.rows).
+    private(set) var updatedRows: [UpdatedCardRow] = UpdatedCardRow.allCases
     func debugUpdated(_ v: String?) { updatedTo = v }
     /// Shows the "An update is ready!" banner for `version` (screenshots, cra://debug?bannerReady=).
     func debugReady(_ version: String?) { readyRelease = version.map { Release(version: $0, build: $0) } }
@@ -103,7 +109,7 @@ final class SoftwareUpdater: NSObject {
     private(set) var launchedByAutoUpdate = false
 
     /// What's new on the "Cra updated!" card, tagged so the site can count visits from it.
-    static let releaseNotesURL = SiteLinks.tagged("https://crabrowser.app/release-notes", from: .whatsNew)
+    static let releaseNotesURL = UpdatedCardRow.whatsNew.url
     static let downloadURL = "https://github.com/VictorKildahl/cra/releases/latest"
 
     @ObservationIgnored private var updater: SPUUpdater?
@@ -315,12 +321,19 @@ final class SoftwareUpdater: NSObject {
         }
     }
 
-    static let sponsorsURL = "https://github.com/sponsors/VictorKildahl"
-
     /// The updated banner's "Sponsor Cra" row (Arc's "Gift Arc").
     func openSponsors() {
         guard let app else { return }
-        app.store.createTab(url: Self.sponsorsURL, select: true)
+        app.store.createTab(url: UpdatedCardRow.sponsor.url, select: true)
+        app.main.showWindow(nil)
+    }
+
+    /// The updated banner's "Star on GitHub" row (in Arc's referral row's place). Once clicked
+    /// it doesn't come back on later updates.
+    func openRepository() {
+        guard let app else { return }
+        app.store.settings.answerStarRow()
+        app.store.createTab(url: UpdatedCardRow.star.url, select: true)
         app.main.showWindow(nil)
     }
 

@@ -1,0 +1,32 @@
+# promise: #1201
+# GitHub #1201: on macOS 15 and later Arc's Translate translates the page on the Mac (Apple's Translation
+# framework) instead of sending it to Google. Chromium still detects the language and Arc's UI stays (#310);
+# Cra writes the translated words into the page and Use Original puts the page's own back, without a reload.
+# CRA_TEST_FAKE_TRANSLATE stands in for Apple's models (capitals for another language), so the run needs no
+# download; GOOGLE_API_KEY is the stand-in that makes Chromium offer translation, as in translate.scenario.
+env GOOGLE_API_KEY=cra-scenario
+env CRA_TEST_FAKE_TRANSLATE=1
+cra://open?url=${PAGE}/../translate.html
+expect-log loaded 127.0.0.1
+expect-log translate: offer ru→en
+wait 1
+cra://debug?translate=open
+expect-log translate popover: Translate this page to English\? \| Options, Translate
+cra://debug?translate=press:Translate
+expect-log translate: on the Mac ru→en
+expect-log translate: translated ru→en on the Mac
+expect-log translate toast: Translated to English
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.querySelector('h1').textContent","returnByValue":true}
+expect-log Cra cdp Runtime.evaluate .*ПЕРЕВОД СТРАНИЦЫ
+# Arc's UI reads the page as translated: its line, and the popover's Use Original.
+cra://debug?translate=line
+expect-log translate line: Translated
+cra://debug?translate=open
+expect-log translate popover: Translated from Russian\. \| Options, Use Original
+cra://debug?translate=press:Use Original
+expect-log translate: original on the Mac
+expect-log translate toast: Translated back to Russian
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.querySelector('h1').textContent","returnByValue":true}
+expect-log Cra cdp Runtime.evaluate .*Перевод страницы
+cra://debug?translate=line
+expect-log translate line: Translation Available

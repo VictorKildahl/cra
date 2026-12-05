@@ -16,4 +16,18 @@ struct PasteAndGoTests {
         // (real keys, 20 Nov 2026; the paste-and-go scenario).
         #expect(ShortcutPriority.defaultPriority(for: "pasteAndGo") == .preferCra)
     }
+
+    /// A page's own text field gets ⌥⌘V first, as in Chrome: Google Sheets' Paste format only is ⌥⌘V, and Cra took
+    /// the key before the page and pasted the whole cell (#1217). A page that leaves the key hands it back, and Cra
+    /// pastes there. Cra's own fields and a page without a field keep Paste and Go first.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1217"))
+    func aPagesTextFieldGetsTheKeyFirst() {
+        #expect(!PasteAndGo.takesBeforePage(.preferCra, pageFieldHasKeys: true))
+        #expect(PasteAndGo.takesBeforePage(.preferCra, pageFieldHasKeys: false))
+        // The other choices in Settings ▸ Shortcuts give the page the first press anyway.
+        for priority in [ShortcutPriority.useBoth, .preferWebsites] {
+            #expect(!PasteAndGo.takesBeforePage(priority, pageFieldHasKeys: true))
+            #expect(!PasteAndGo.takesBeforePage(priority, pageFieldHasKeys: false))
+        }
+    }
 }

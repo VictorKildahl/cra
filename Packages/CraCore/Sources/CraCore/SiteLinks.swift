@@ -15,6 +15,8 @@ public enum SiteLinks {
     public enum Origin: String, CaseIterable, Sendable {
         /// What's new on the "Cra updated!" card.
         case whatsNew = "whats-new"
+        /// Sponsor Cra and Star on GitHub on the "Cra updated!" card (crabrowser.app/go/…).
+        case updatedCard = "updated-card"
         /// The Help menu's links.
         case helpMenu = "help-menu"
         /// "Learn more" on the site control center's protected-media card.

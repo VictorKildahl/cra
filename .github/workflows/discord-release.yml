@@ -1,0 +1,48 @@
+name: Discord release post
+
+# The Cra bot announces every release in the Discord server's #announcements once its
+# release notes page is up (scripts/discord-release.py). A release published with a person's
+# token fires `release`; release.yml's publish job, whose GITHUB_TOKEN release fires nothing,
+# dispatches this workflow instead. Posting twice is harmless: the script skips a version the
+# channel already announced.
+#
+# Secret DISCORD_BOT_TOKEN: the Cra bot's token. Variable DISCORD_ANNOUNCE_CHANNEL_ID: optional,
+# the channel (default #announcements). Without the secret this does nothing.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to announce (0.1.65)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord-release-${{ github.event.release.tag_name || inputs.version }}
+
+jobs:
+  post:
+    name: Announce on Discord
+    if: ${{ github.event_name == 'workflow_dispatch' || (startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease) }}
+    runs-on: ubuntu-latest
+    # Waits up to three hours for the website's release notes page.
+    timeout-minutes: 200
+    env:
+      DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+      DISCORD_ANNOUNCE_CHANNEL_ID: ${{ vars.DISCORD_ANNOUNCE_CHANNEL_ID }}
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ github.event.release.tag_name || inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Post the release
+        run: |
+          if [ -z "$DISCORD_BOT_TOKEN" ]; then
+            echo "::notice::DISCORD_BOT_TOKEN isn't set, so $VERSION isn't announced on Discord"
+            exit 0
+          fi
+          python3 -I scripts/discord-release.py "$VERSION"

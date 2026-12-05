@@ -569,6 +569,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self, self.selectedTabID != id else { return }
             self.store.selectTab(id, window: windowID)
         }
+        sidebarActions.toggleReader = { [weak self] id in self?.toggleReader(id) }
         sidebarActions.closePane = { [weak self] id in self?.closeSplitPane(id) }
         sidebarActions.separatePane = { [weak self] id in self?.separatePane(id) }
         sidebarActions.refreshIgnoresCache = { [weak self] in
@@ -794,6 +795,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // them a switch between loaded tabs drew one frame with Back greyed out, on a white bar when
         // the tab had no saved colour (incognito, or any tab before 0.1.26) (#84).
         syncNavStates(panes)
+        syncReaders()
         shell.splitGrid = store.settings.splitGrid
         shell.setPanes(panes, factors: factors, orientation: split?.split?.orientation ?? .horizontal, grid: split?.split?.grid,
                        focused: selected, empty: empty, animated: true)
@@ -1015,6 +1017,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     static func menuReadout(_ menu: NSMenu) -> String {
         menu.items.map { item -> String in
             if item.isSeparatorItem { return "──" }
+            if let swatches = item.view as? GroupColorSwatches { return swatches.debugReadout }
             return item.title + (item.submenu != nil ? " ▸" : "") + (item.isEnabled ? "" : " (off)") + (item.isAlternate ? " ⌥" : "")
         }.joined(separator: "|")
     }
@@ -1022,12 +1025,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// `cra://debug?tabMenu=<n>`: logs the menu a right-click on the focused space's n-th listed tab
     /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page, Move to and Move to
     /// Folder submenus). `run` picks a row by title, in a submenu too, and logs the space's pinned and Today
-    /// rows (page queries) and the open tab (#600).
-    func testTabMenu(_ n: Int, label: String, run: String?, split: Bool = false, folder: Bool = false) {
-        let kind = folder ? "folder menu" : split ? "split menu" : "tab menu"
+    /// rows (page queries) and the open tab (#600). `group`: the n-th Tidy Tabs header's menu. `run=Color <name>`
+    /// picks a color from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses
+    /// the ring after them, which opens its picker beside the group.
+    func testTabMenu(_ n: Int, label: String, run: String?, split: Bool = false, folder: Bool = false, group: Bool = false) {
+        let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {
-            if let r = v as? TabRowView, !split, !folder { return [r] }
+            if let r = v as? TabRowView, !split, !folder, !group { return [r] }
             if let r = v as? FolderRowView, folder, !r.isHiddenOrHasHiddenAncestor { return [r] }
+            if let r = v as? GroupHeaderRowView, group, !r.isHiddenOrHasHiddenAncestor { return [r] }
             if let r = v as? SplitRowView, split, !r.isHiddenOrHasHiddenAncestor { return [r] }
             return v.subviews.flatMap { rows(in: $0) }
         }
@@ -1036,6 +1042,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if folder {
             let folders = found.compactMap { $0 as? FolderRowView }.sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
             row = folders.indices.contains(n - 1) ? folders[n - 1] : nil
+        } else if group {
+            // The n-th Tidy Tabs header from the top of the list.
+            let headers = found.compactMap { $0 as? GroupHeaderRowView }.sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
+            row = headers.indices.contains(n - 1) ? headers[n - 1] : nil
         } else if split {
             // The n-th split row from the top of the list.
             let splits = found.compactMap { $0 as? SplitRowView }.sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
@@ -1057,8 +1067,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             CraLog.note("\(kind) \(label) \(item.title): \(rows)")
         }
         let all = menu.items + menu.items.flatMap { $0.submenu?.items ?? [] }
-        guard let run, let item = all.first(where: { $0.title == run }), let owner = item.menu else { return }
-        owner.performActionForItem(at: owner.index(of: item))
+        guard let run else { return }
+        if run.hasPrefix("Color "), let swatches = all.lazy.compactMap({ $0.view as? GroupColorSwatches }).first {
+            if !swatches.debugPick(String(run.dropFirst("Color ".count))) { CraLog.note("\(kind) \(label): no swatch \(run)") }
+        } else {
+            guard let item = all.first(where: { $0.title == run }), let owner = item.menu else { return }
+            owner.performActionForItem(at: owner.index(of: item))
+        }
         guard let space = store.space(focusedSpaceID) else { return }
         let query = { (id: UUID) in self.store.item(id)?.tab.flatMap { URL(string: $0.url)?.query } ?? "-" }
         let list = { (container: UUID) in
@@ -1284,7 +1299,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let rt = browsers.runtime(for: id) else { continue }
             nav[id] = TabNavState(canGoBack: canNavigateBack(id, rt.browser), canGoForward: rt.browser.canGoForward, isLoading: rt.browser.showsPageLoading,
                                   themeColor: rt.themeColor, protectedMedia: PageEngines.protectedMediaService(of: rt.browser),
-                                  translation: rt.translation, blockedPopups: rt.blockedPopups.waiting.count)
+                                  translation: rt.translation, blockedPopups: rt.blockedPopups.waiting.count,
+                                  reader: rt.reader != nil ? .open : ReaderArticle.offersReader(score: rt.readerScore) ? .offered : .none)
         }
         if nav != sidebarUI.navStates { sidebarUI.navStates = nav }
         // A page switched for one video was just answered for: no "plays with Safari's engine" toast on top.
@@ -1355,12 +1371,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
     }
 
-    /// The Safari's Engine row of the focused page as the Site Control Center would show it,
-    /// `drm` being what a Chromium page off the mixed sites answered about Widevine.
-    private func safariEngineRow(askedForWidevine drm: Bool = false) -> SafariEngineRow? {
+    /// The Safari's Engine row of the focused page as the Site Control Center shows it: any web page
+    /// has one (#1203).
+    private func safariEngineRow() -> SafariEngineRow? {
         guard let id = browsers.visibleTabID, let browser = browsers.runtime(for: id)?.browser, !(browser is NativePage) else { return nil }
-        return PageEngines.videoPages.row(tab: id, url: browser.currentURL, engine: PageEngines.engine(of: browser), askedForWidevine: drm,
+        return PageEngines.videoPages.row(tab: id, url: browser.currentURL, engine: PageEngines.engine(of: browser),
                                           sites: PageEngines.sites, choices: PageEngines.choices)
+    }
+
+    /// The command bar's "Open in Safari's Engine" / "Open in Chromium" for the focused page, nil
+    /// where it has nothing to do (#1203).
+    var safariEngineCommandTitle: String? {
+        guard let browser = currentBrowser else { return nil }
+        return SafariEngineCommand.title(row: safariEngineRow(), engine: PageEngines.engine(of: browser))
+    }
+
+    /// The command: the Site Control Center's switch pressed for the focused page.
+    func runSafariEngineCommand() {
+        guard safariEngineCommandTitle != nil, let row = safariEngineRow(), let url = currentBrowser?.currentURL else { return }
+        CraLog.note("safari engine command: \(row.state)")
+        pressSafariEngine(row, for: url)
     }
 
     /// The row's click. On and Off are the whole site's, as before; the others are a mixed site's.
@@ -1505,6 +1535,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         syncSidebarUI()
         let colors = browsers.runtimes.compactMapValues { $0.backgroundColor.isEmpty ? nil : $0.backgroundColor }
         if colors != shell.pageColors { shell.pageColors = colors }
+        syncReaders()
         let bars = toolbarColors(panes: shell.paneIDs)
         if bars != shell.toolbarColors { shell.toolbarColors = bars }
         if tabID == browsers.visibleTabID { window?.title = store.item(tabID)?.displayTitle ?? "Cra" }
@@ -2868,6 +2899,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Arc's translation toasts (#310), for a page this window shows.
     func browserManagerTranslationToast(_ tabID: UUID, text: String) {
         guard store.visiblePaneTabIDs(in: focusedSpaceID, window: windowID).contains(tabID) else { return }
+        CraLog.note("translate toast: \(text)")
         showToast(text)
     }
 
@@ -3537,6 +3569,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             switch outcome {
             case .stayed:
                 CraLog.note("close tab: the page asked, Cancel keeps the tab")
+                self.store.closeCanceled(page)
                 if self.store.item(page) != nil { self.store.selectTab(page, window: self.windowID) }
             case .closed, .forced:
                 if !self.askPagesBeforeClosing(rest, then: close) { close() }
@@ -3606,11 +3639,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     func cycleTab(_ delta: Int) {
-        let tabs = store.visibleTabs(in: focusedSpaceID)
+        let tabs = store.shortcutTabs(in: focusedSpaceID, window: windowID)
         guard !tabs.isEmpty else { return }
-        let idx = selectedTabID.flatMap { id in tabs.firstIndex { $0.id == id } } ?? -1
-        let n = tabs.count
-        store.selectTab(tabs[((idx + delta) % n + n) % n].id)
+        let index = selectedTabID.flatMap(tabs.firstIndex(of:)) ?? (delta > 0 ? -1 : 0)
+        store.selectTab(tabs[(index + delta + tabs.count) % tabs.count], window: windowID)
     }
 
     /// View ▸ Zoom In / Zoom Out (⌘+ ⌘−): Chrome's next step, and Arc's toast names it ("125%", #856).
@@ -5536,26 +5568,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         siteControlCenterSpaceID = focusedSpaceID
         let show = { [weak self] (safariEngine: SafariEngineRow?) in
             guard let self, let window = self.window, window.isVisible else { return }
+            // The space's colour for a light popover's circles and pinned badge (#1215).
+            let theme = self.store.space(self.focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark)
             self.siteControlCenter.show(relativeTo: rect, of: content, url: url, secure: secure, dark: SystemAppearance.shared.isDark,
+                                        themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
                                         profile: self.profileDirectoryName, incognito: self.pageIsIncognito, tab: self.selectedTabID,
                                         protectedMedia: self.browsers.visibleTabID.flatMap { self.sidebarUI.navState(for: $0).protectedMedia },
                                         safariEngine: safariEngine, toggleChecked: true, store: self.store, actions: actions)
         }
         // The Safari's Engine row (ProtectedVideoPages.row): on for a WebKit page, or what moved it
         // there for one video; for a mixed site's Chromium page what Cra saw it ask and what was
-        // chosen for the site; for any other Chromium page only once it asked for Widevine
-        // (PageScript's `drm`), else no row. That one is asked in Cra's world; a page that doesn't
-        // answer within 0.3 s opens without it.
-        guard let b = currentBrowser, url.hasPrefix("http") else { return show(nil) }
-        if b is WebKitBrowser || PageEngines.sites.mixedSite(for: b.currentURL) != nil { return show(safariEngineRow()) }
-        var shown = false
-        let once = { [weak self] (drm: Bool) in if !shown { shown = true; show(self?.safariEngineRow(askedForWidevine: drm)) } }
-        b.evaluate(inIsolatedWorld: PageScript.world, params: #"{"expression":"window.__cra?.drm === true","returnByValue":true}"#) { result, _ in
-            let drm = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-                .flatMap { $0["result"] as? [String: Any] }?["value"] as? Bool == true
-            DispatchQueue.main.async { once(drm) }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { once(false) }
+        // chosen for the site; for any other web page off (#1203: it waited for a request for
+        // Widevine before).
+        guard currentBrowser != nil, url.hasPrefix("http") else { return show(nil) }
+        show(safariEngineRow())
     }
 
     func debugChooseSafariEngine(_ on: Bool) {
@@ -5729,7 +5755,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     func debugURLFieldPress(_ name: String) {
-        let item: ToolbarComposition.Item = name == "copyURL" ? .copyURL : .extensions
+        let reader = ToolbarComposition.Item.reader(open: selectedTabID.map { sidebarUI.navState(for: $0).reader } == .open)
+        let item: ToolbarComposition.Item = name == "copyURL" ? .copyURL : name == "reader" ? reader : .extensions
         let pressed = (shell.sidebarHost as? SidebarView)?.debugURLFieldPress(item) == true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             CraLog.note("url field press \(name): pressed \(pressed), site control center \(self?.siteControlCenter.isShown == true ? "shown" : "not shown")")
@@ -5780,6 +5807,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         case .pinnedExtension(let id): return "pin:" + id
         case .copyURL: return "copyURL"
         case .extensions: return "siteControls"
+        case .reader(let open): return open ? "reader:open" : "reader"
         default: return String(describing: item)
         }
     }
@@ -6044,7 +6072,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         // Counted only as far as the rules look (one tab, another tab) and stopped at the first
         // clearable Today row: AppKit checks every row on each menu check, at any sidebar size.
-        return TabsMenu.Facts(selection: selection, tabs: store.visibleTabCount(in: focusedSpaceID, upTo: 2),
+        let count = store.visibleTabCount(in: focusedSpaceID, upTo: 2, window: windowID, including: selectedTabID)
+        return TabsMenu.Facts(selection: selection, tabs: count,
                               clearableToday: store.todayHasClearable(playing: sidebarUI.audibleTabIDs),
                               resettablePinned: !pinnedTabsAway.isEmpty,
                               window: isBlank ? .blank : isIncognito ? .incognito : .normal,
@@ -6084,7 +6113,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             tabSwitcher.highlight = theme.switcherHighlight(dark: dark)
             tabSwitcher.palette = theme.palette
         }
-        tabSwitcher.cycle(delta, event: event) { tabSwitcherItems(allSpaces: allSpaces) }
+        tabSwitcher.cycle(delta, current: selectedTabID, event: event) { tabSwitcherItems(allSpaces: allSpaces) }
         // The pages on screen are the freshest thumbnails there are: retake them for their card
         // (every pane of a split on screen).
         guard tabSwitcher.isOpen else { return }

@@ -179,8 +179,9 @@ public struct UsageStats: Codable, Equatable, Sendable {
         "tidyGroupNames", "tidyTabTitles", "tidyTabs", "toolbarShowsFullURL", "warnBeforeQuitting", "websiteAppearance",
         "allowAppleEventsJavaScript", "perfHidesSiteNames",
         "autoHideToolbar", "autoHideLittleWindowToolbar", "autoHidePeekToolbar", "commandBarSiteColor", "sidebarSide", "edgeToEdgeRoundedCorners", "pageMargin", "translucentSidebar", "nowPlayingTint", "nowPlayingStyle",
-        "sidebarDensity", "tabHeight", "tabTextSize", "showSpaceHeader", "folderCards", "groupCommandClickedLinks", "switchTabsFromBehind", "fadeUnloadedPinnedTabs", "swipeBetweenSpaces", "autoPictureInPictureOnSpaceSwitch", "narrowSidebar",
+        "sidebarDensity", "tabHeight", "tabTextSize", "showSpaceHeader", "folderCards", "groupCommandClickedLinks", "switchTabsFromBehind", "fadeUnloadedPinnedTabs", "showLoadedTabsInClosedFolders", "swipeBetweenSpaces", "autoPictureInPictureOnSpaceSwitch", "narrowSidebar",
         "sidePanelHeaderAbove", "appLinks", "libraryClickBesideCloses",
+        "readerFont", "readerTextSize", "readerWidth", "readerTheme",
     ]
 
     /// Lists, folders, sites and one-time marks: never in a report. Sharing itself is always on
@@ -189,7 +190,8 @@ public struct UsageStats: Codable, Equatable, Sendable {
     public static let unreportedSettings: Set<String> = [
         "developerHosts", "disabledDefaultDeveloperHosts", "ignoreCacheHosts", "autoPictureInPictureSites", "keepActiveSites", "linkRoutes", "mediaFolders", "mediaHidden",
         "downloadLocations", "newDocumentApps", "profileAutoArchive", "hasSeenImportPrompt", "toolbarDefaultMigrated", "newTabButtonDefaultMigrated", "commandBarScopeMigrated",
-        "autoArchiveDays", "shareUsageStats", "askedToShare", "customBlocklists", "disabledCustomBlocklists", "strictListsVersion",
+        "autoArchiveDays", "shareUsageStats", "askedToShare", "askedToStar", "customBlocklists", "disabledCustomBlocklists", "strictListsVersion",
+        "recentGroupColors",
     ]
 
     public static func changedSettings(_ settings: AppSettings) -> [String: String] {

@@ -295,4 +295,52 @@ struct SpaceColorPresetsTests {
         let p = SpaceColorWheel.padHSB(hex)
         #expect(SpaceColorWheel.padHex(hue: p.hue, saturation: p.saturation, brightness: p.brightness) == hex)
     }
+
+    /// Drag a colour through the pad's middle: its knob stays under the pointer and its brightness
+    /// stays put (#1196). Near the centre a full Display P3 colour is past sRGB, so the saved hex
+    /// comes back clipped: Arc's green at 120° read back as 106° and 54 pt out. The knob was drawn
+    /// from that hex, so it stopped short of the pointer (the reporter's "resistance in the middle")
+    /// and hopped between the few hues the clipped colours read back as; each frame also re-read the
+    /// brightness from the clipped hex, so a long drag crept brighter.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1196"), arguments: [0.0, 60, 120, 180, 240, 300])
+    func theKnobStaysUnderThePointerThroughTheMiddle(heading: Double) {
+        var key = ["#34E895"], held: SpaceColorWheel.Place? = nil
+        let brightness = SpaceColorWheel.padHSB(key[0]).brightness
+        // A straight line 120 pt long through the centre, passing it 3 pt to one side.
+        let a = heading * .pi / 180
+        for step in 0...60 {
+            let t = Double(step) * 2 - 60
+            let x = t * cos(a) - 3 * sin(a), y = t * sin(a) + 3 * cos(a)
+            let hue = atan2(y, x) * 180 / .pi, distance = hypot(x, y)
+            (key, held) = SpaceColorWheel.dragged(key, handle: 0, hue: hue,
+                                                  saturation: SpaceColorWheel.padSaturation(distance: distance),
+                                                  wheel: .complimentary, held: held)
+            let knob = SpaceColorWheel.knobs(key, wheel: .complimentary, held: held)[0]
+            #expect(abs(knob.distance - distance) < 0.5, "\(heading)° step \(step): knob \(knob.distance) pt, pointer \(distance) pt")
+            #expect(Self.turn(from: hue, to: knob.hue, is: 0, within: 0.5), "\(heading)° step \(step): knob \(knob.hue)°, pointer \(hue)°")
+            #expect(abs((held?.brightness ?? 0) - brightness) < 1e-9)
+            // What's saved is still Arc's colour, clipped to sRGB as #632's sets were.
+            #expect(key == [SpaceColorWheel.padHex(hue: hue, saturation: SpaceColorWheel.padSaturation(distance: distance), brightness: brightness)])
+        }
+    }
+
+    /// + and − after a drag go on from where the pointer left the colour, and their knobs sit round the
+    /// wheel from it; a swatch starts again from its own colour (#1196).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1196"))
+    func plusAndMinusGoOnFromTheHeldColour() {
+        let (one, held) = SpaceColorWheel.dragged(["#F25E6B"], handle: 0, hue: 120, saturation: SpaceColorWheel.padSaturation(distance: 4),
+                                                  wheel: .complimentary, held: nil)
+        let (two, wheel) = SpaceColorWheel.adding(to: one, wheel: .complimentary, held: held)
+        let knobs = SpaceColorWheel.knobs(two, wheel: wheel, held: held)
+        #expect(knobs.count == 2)
+        #expect(knobs.allSatisfy { abs($0.distance - 4) < 0.5 })
+        #expect(Self.turn(from: 120, to: knobs[1].hue, is: 180, within: 0.5))
+        #expect(two[1] == SpaceColorWheel.padHex(hue: 300, saturation: held.saturation, brightness: held.brightness))
+        let back = SpaceColorWheel.removing(from: two, wheel: wheel, held: held)
+        #expect(back == one)
+        #expect(abs(SpaceColorWheel.knobs(back, wheel: wheel, held: held)[0].distance - 4) < 0.5)
+        // A swatch pressed after the drag: the hex again, not the old place.
+        let swatch = ["#6CBAD9"]
+        #expect(abs(SpaceColorWheel.knobs(swatch, wheel: .complimentary, held: held)[0].distance - SpaceColorWheel.padDistance("#6CBAD9")) < 1e-9)
+    }
 }

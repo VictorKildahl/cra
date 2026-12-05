@@ -428,6 +428,28 @@ final class TabSwitcherTests: BrowserTestCase {
         XCTAssertTrue(app.textFields["search-field"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     }
+
+    /// A card thrown up leaves at the swipe's own speed and stays opaque, as in Arc Search: Cra's took 0.28 s from a
+    /// standstill and faded, slower than a fast swipe (#1218). A slow swipe still leaves at least briskly.
+    // promise: #1218
+    func testAThrownCardLeavesAtTheSwipesSpeed() {
+        openTwoTabs()
+        app.buttons["bar-tabs"].tap()
+        let switcher = app.otherElements["tab-switcher"]
+        let newest = app.buttons["tab-card-1"]
+        XCTAssertTrue(newest.waitForExistence(timeout: 5))
+        waitForStillFrame(newest)
+        newest.swipeUp(velocity: 4000)
+        XCTAssertTrue(app.buttons["tab-card-0"].waitForExistence(timeout: 5))
+        let readout = switcher.value as? String ?? ""
+        let numbers = readout.split(whereSeparator: { !$0.isNumber }).compactMap { Double($0) }
+        XCTAssertEqual(numbers.count, 2, readout)
+        if numbers.count == 2 {
+            XCTAssertGreaterThan(numbers[1], 1500, "a fast swipe: \(readout)")
+            XCTAssertEqual(numbers[0], numbers[1], accuracy: 2, "it left at the swipe's speed: \(readout)")
+        }
+        XCTAssertTrue(readout.hasSuffix("opaque"), readout)
+    }
 }
 
 /// The bottom bar's buttons tick once under the finger and nothing as it lets go (#675,
@@ -2219,6 +2241,43 @@ final class SpacesTests: BrowserTestCase {
         XCTAssertEqual(after.first?.tabID, requests.first?.id)
     }
 
+    /// One site is pinned once, whatever its spelling: with localhost's page pinned, the same page at www.localhost shows
+    /// Pinned, and Pin there takes the one pin away. Each spelling was pinned again and listed in the drawer.
+    // promise: #1212
+    func testASiteIsPinnedOnceWhateverItsSpelling() {
+        let page = fixtureBase.replacingOccurrences(of: "127.0.0.1", with: "localhost") + "/plain"
+        launch(["-CraOpenURL", page, "-CraSearch", "NO"])
+        waitForPage("Plain HTTP Fixture")
+        app.buttons["bar-menu"].tap()
+        let pin = app.buttons["menu-tile-pin"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        pin.tap()
+        XCTAssertEqual(pin.label, "Pinned")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertFalse(app.staticTexts["menu-host"].waitForExistence(timeout: 2))
+
+        // The same page with www., in a new tab.
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText(page.replacingOccurrences(of: "//localhost", with: "//www.localhost") + "\n")
+        waitForPage("Plain HTTP Fixture")
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        XCTAssertEqual(pin.label, "Pinned", "the site is pinned already")
+        keep("pinned-whatever-the-spelling")
+        pin.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Pin'"), object: pin)],
+                                      timeout: 5), .completed, "unpinned")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertFalse(app.staticTexts["menu-host"].waitForExistence(timeout: 2))
+        // Gone from the drawer too: no copy left behind.
+        app.buttons["bar-search"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertFalse(app.scrollViews["suggestion-list"].staticTexts["Plain HTTP Fixture"].exists, "no pin left for the site")
+    }
+
     /// The Pin to Folder… menu lists the Space's folders and pins into the one picked.
     // promise: #829
     func testPinningAPageToAFolderOfTheMacsSpace() throws {
@@ -2552,6 +2611,79 @@ final class OnboardingTests: BrowserTestCase {
         app.buttons["onboarding-later"].tap()
         XCTAssertTrue(app.textFields["search-field"].waitForExistence(timeout: 5), "finished: search appears")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "finished: keyboard appears")
+    }
+
+    /// At the largest text size every step's words wrap rather than cut off, and what doesn't fit above the buttons
+    /// scrolls: the four cards, each step's title, and the last step's text above Set as Default and Skip.
+    // promise: #1211
+    func testTheLargestTextSizeWrapsAndScrolls() {
+        launch(["-CraOnboarding", "YES", "-CraFakeModel", "YES",
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let next = app.buttons["onboarding-next"]
+        let title = app.staticTexts["onboarding-title"]
+        let check = app.descendants(matching: .any)["onboarding-check"]
+        let scroll = app.scrollViews["onboarding-scroll"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10), "welcome: Next appears")
+        keep("xxxl-welcome")
+        next.tap()
+
+        // The four cards wrap and scroll; the last one comes up clear of Next.
+        let last = app.staticTexts["Navigate faster"]
+        XCTAssertTrue(app.staticTexts["Meet your new favorite browser"].waitForExistence(timeout: 3))
+        sleep(1)
+        keep("xxxl-meet")
+        XCTAssertTrue(scroll.exists, "meet: the cards scroll")
+        XCTAssertLessThanOrEqual(scroll.frame.maxY, next.frame.minY + 0.5, "meet: the cards end above Next")
+        scroll.swipeUp(velocity: .fast)
+        sleep(1)
+        XCTAssertTrue(last.exists)
+        XCTAssertLessThanOrEqual(last.frame.maxY, next.frame.minY + 0.5, "meet: the last card comes up above Next: \(last.frame)")
+        keep("xxxl-meet-scrolled")
+        next.tap()
+
+        // A step's title keeps its lines: a one-line title at this size was cut off.
+        func wraps(_ step: String) {
+            XCTAssertGreaterThan(title.frame.height, 90, "\(step): the title wraps to more lines, not cut to one: \(title.frame)")
+        }
+        XCTAssertTrue(app.buttons["onboarding-try"].waitForExistence(timeout: 3))
+        sleep(1)
+        wraps("browse")
+        keep("xxxl-browse")
+        app.buttons["onboarding-try"].tap()
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        next.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding-pinch-page"].waitForExistence(timeout: 3))
+        sleep(1)
+        wraps("pinch")
+        keep("xxxl-pinch")
+        app.descendants(matching: .any)["onboarding-pinch-page"].pinch(withScale: 0.5, velocity: -1)
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        next.tap()
+        XCTAssertTrue(app.buttons["icon-violet"].waitForExistence(timeout: 3))
+        sleep(1)
+        keep("xxxl-icon")
+        next.tap()
+        XCTAssertTrue(app.switches["onboarding-blocking"].waitForExistence(timeout: 3))
+        sleep(1)
+        wraps("blocking")
+        keep("xxxl-blocking")
+        next.tap()
+
+        // The last step's words end above Set as Default and Skip, which grows to hold its two lines.
+        let skip = app.buttons["onboarding-skip"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 4))
+        sleep(1)
+        keep("xxxl-default")
+        XCTAssertGreaterThan(next.frame.height, 60, "default: Set as Default Browser wraps in a taller button: \(next.frame)")
+        XCTAssertTrue(scroll.exists, "default: the words scroll")
+        XCTAssertLessThanOrEqual(scroll.frame.maxY, next.frame.minY + 0.5, "default: the words end above the buttons")
+        scroll.swipeUp(velocity: .fast)
+        sleep(1)
+        let body = app.staticTexts["onboarding-body"]
+        XCTAssertTrue(body.exists)
+        XCTAssertLessThanOrEqual(body.frame.maxY, next.frame.minY + 0.5, "default: the text comes up above the buttons: \(body.frame)")
+        keep("xxxl-default-scrolled")
+        XCTAssertTrue(skip.isHittable)
     }
 
     /// First launch walks through Arc Search's steps; the blocking switch decides the global
@@ -3639,5 +3771,45 @@ final class RecentTabsTests: BrowserTestCase {
         waitForPage("Inbox")
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-2"].waitForExistence(timeout: 5), "a Mac tab opens as a new tab")
+    }
+
+    /// A page open in a private tab doesn't take the same page's closed tab out of the list under the empty field: a
+    /// private tab is a world apart, as the archive, which keeps none, already has it.
+    // promise: #1213
+    func testAPrivateTabDoesNotHideTheSamePagesClosedTab() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        field.typeText(Self.page("Second") + "\n")
+        waitForPage("Second")
+        // Second goes to the archive.
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
+        sleep(1)
+        app.buttons["tab-card-1"].swipeUp(velocity: .fast)
+        XCTAssertFalse(app.buttons["tab-card-1"].waitForExistence(timeout: 2))
+        app.buttons["tab-card-0"].tap()
+        waitForPage("First")
+        // The same page again, in a private tab.
+        app.buttons["bar-search"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.buttons["search-incognito"].tap()
+        waitForValue("On", of: app.buttons["search-incognito"])
+        field.typeText(Self.page("Second") + "\n")
+        waitForPage("Second")
+        XCTAssertTrue(app.staticTexts["incognito-band"].waitForExistence(timeout: 3))
+        // Back on the normal tab, the empty field still offers the closed Second.
+        app.buttons["bar-tabs"].tap()
+        let first = app.buttons.matching(NSPredicate(format: "label == 'First'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        waitForStillFrame(first)
+        first.tap()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        waitForValue("Off", of: app.buttons["search-incognito"])
+        let row = app.descendants(matching: .any)["suggestion-0"]
+        XCTAssertTrue(row.staticTexts["Second"].waitForExistence(timeout: 10), "the closed tab, though a private tab has its page")
+        keep("recent-tabs-private")
     }
 }

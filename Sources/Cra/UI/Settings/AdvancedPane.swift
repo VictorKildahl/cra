@@ -10,6 +10,7 @@ struct AdvancedPane: View {
     let actions: SettingsActions
     private static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
     @Environment(SidebarStore.self) private var store
+    @State private var showsSiteEngines = false
 
     var body: some View {
         @Bindable var store = store
@@ -52,6 +53,8 @@ struct AdvancedPane: View {
                 Button("More Settings…") { actions.openURL("chrome://settings") }
                 ResetTranslatedSitesButton(reset: actions.resetTranslatedSitePrompts)
                 Spacer(minLength: 0)
+                // Arc 1.176's Export Data, at the row's trailing edge (GitHub #1200).
+                Button("Export Data") { SidebarExport.runDataExport(store, in: NSApp.keyWindow) }
             }
             .padding(.top, 14)
 
@@ -92,6 +95,11 @@ struct AdvancedPane: View {
                 SettingsToggleRow("Chrome engine for pages",
                                   detail: "Pages run on Chromium, with Chrome extensions and Chrome DevTools. Takes effect when Cra restarts.",
                                   isOn: $store.settings.chromeEngine)
+                SettingsCardDivider()
+                // GitHub #1203, not in Arc: Chromium or Safari's engine for any site, set in its Site Control Center.
+                SettingsPlainRow("Sites with their own engine",
+                                 detail: "Sites you set to Safari’s engine, or back to Chromium, from their site controls or the command bar. Safari’s engine has no Chrome extensions.",
+                                 trailing: { Button("Sites…") { showsSiteEngines = true } })
                 SettingsCardDivider()
                 // GitHub #1068, not in Arc: the see-through window's shadow kept macOS redrawing an idle window on some Macs.
                 SettingsPlainRow("Power saving mode",
@@ -166,6 +174,7 @@ struct AdvancedPane: View {
                 .padding(14)
             }
         }
+        .sheet(isPresented: $showsSiteEngines) { SiteEnginesView() }
     }
 
     private var importDetail: String {

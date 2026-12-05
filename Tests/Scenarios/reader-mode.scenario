@@ -1,0 +1,58 @@
+# promise: #1202
+# Reader on the Mac (#1202, not in Arc; Arc Search's Reader on the iPhone): on an article the URL field offers it,
+# ⌥⌘R (View ▸ Show Reader, the command bar's Show Reader) lays the article alone over the page, without the site's
+# navigation, sidebar, advert, forms, comments and footer, and takes the keys. The Aa menu's font, size, width and
+# sepia restyle it in place and are saved for the whole app; Escape goes back to the page, and Reader opened again
+# keeps them. The page underneath moving to another page ends Reader, and a page with no article offers none (asked
+# for anyway, it shows the page's text).
+budget rss=800 stalls50=10
+cra://open?url=${ORIGIN}/reader-article.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?reader=loaded
+expect-log reader loaded: offered=1 open=0
+cra://debug?menuRows=View&label=view
+expect-log menu rows view: .*\|Show Reader\|
+# The sidebar URL field's buttons, shown on hover, lead with Reader's.
+cra://debug?urlFieldHover=1
+expect-log url field: reader copyURL siteControls
+
+# ⌥⌘R: the article alone, over the page, with the keys.
+cra://debug?key=r,15,1572864
+wait 1
+cra://debug?reader=open
+expect-log reader open: offered=1 open=1 shown=1 keys=1 title=Lighthouses of the North Sea chars=[0-9]+ settings=serif/19/medium/automatic
+cra://debug?readerEval=text&js=[document.body.innerText.includes('two hundred years'), document.body.innerText.includes('town museum'), document.body.innerText.includes('Copyright'), document.body.innerText.includes('Most read'), document.body.innerText.includes('Advertisement'), document.querySelectorAll('nav, footer, script, form, aside').length].join(':')
+expect-log reader eval text: true:true:false:false:false:0
+cra://debug?menuRows=View&label=open
+expect-log menu rows open: .*\|Hide Reader\|
+
+# The Aa menu: sans serif, 23 pt, wide, sepia, in place and saved.
+cra://debug?readerSettings=font:sans,size:23,width:wide,theme:sepia
+wait 1
+cra://debug?readerEval=look&js=[getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).fontSize, getComputedStyle(document.querySelector('main')).maxWidth].join('|')
+expect-log reader eval look: rgb\(245, 236, 217\)\|23px\|840px
+expect-file settings.json "readerTheme" : "sepia"
+expect-file settings.json "readerFont" : "sans"
+
+# Escape goes back to the page; Reader opened again from the URL field's button keeps the settings.
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?reader=escaped
+expect-log reader escaped: offered=1 open=0
+cra://debug?urlFieldPress=reader
+wait 1
+cra://debug?reader=again
+expect-log reader again: offered=1 open=1 shown=1 keys=1 title=Lighthouses of the North Sea chars=[0-9]+ settings=sans/23/wide/sepia
+
+# The page underneath goes to another page: Reader ends, and a page without an article offers none.
+cra://debug?cdp=Page.navigate&params={"url":"${PAGE}?n=plain"}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 3
+cra://debug?reader=plain
+expect-log reader plain: offered=0 open=0
+cra://action/readerMode
+wait 1
+# Asked for anyway, it shows what text the page has, as the iPhone's does.
+cra://debug?reader=asked
+expect-log reader asked: offered=0 open=1 shown=1 .*

@@ -74,6 +74,27 @@ public enum SafariEngineRow: Equatable, Sendable {
     }
 
     public var isOn: Bool { self != .off && self != .videosOff }
+
+    /// The row's help (its tooltip): what its click changes, and what doesn't carry over to Safari's
+    /// engine (#1203). `site` is the page's ("github.com").
+    public func help(site: String) -> String {
+        switch self {
+        case .off:
+            "\(site) opens in Safari’s engine from now on. Chrome extensions don’t run there, and a Boost’s colours tint "
+                + "pictures too. \(site)’s own cookies come along, so you stay signed in; sites it signs in through, "
+                + "like Google or Apple, ask once more there."
+        case .on:
+            "\(site) opens in Chromium again, with your extensions. What you signed into in Safari’s engine stays there: "
+                + "Chromium has the sign-ins it had before."
+        case .videosOff:
+            "This site’s protected videos open in Safari’s engine from now on, for better quality. Extensions don’t run "
+                + "on those pages; the rest of the site stays in Chromium."
+        case .protectedVideos:
+            "This site’s protected videos open in Chromium again, and a video open in Safari’s engine moves back."
+        case .thisVideo:
+            "This video opens in Chromium again, with your extensions."
+        }
+    }
 }
 
 /// Which pages of mixed sites asked for Widevine, were switched to WebKit or were left in
@@ -180,16 +201,19 @@ public struct ProtectedVideoPages: Equatable, Sendable {
         declined[tab] = nil
     }
 
-    /// The Safari's Engine row for `tab`'s page, nil for no row. `askedForWidevine`: what a
-    /// Chromium page off the mixed sites answers when asked (PageScript's `drm`).
-    public func row(tab: UUID, url: String, engine: PageEngine, askedForWidevine: Bool, sites: ProtectedMediaSites,
+    /// The Safari's Engine row for `tab`'s page, nil for no row. Any web page of a site that isn't
+    /// mixed has it, whether or not it asked for Widevine (#1203: either engine for any site);
+    /// a mixed site's Chromium page only once Cra saw it ask, since its row is about the videos.
+    public func row(tab: UUID, url: String, engine: PageEngine, sites: ProtectedMediaSites,
                     choices: ProtectedMediaChoices) -> SafariEngineRow? {
         switch engine {
         case .webKit:
             guard let page = switched[tab] else { return .on }
             return choices.protectedVideos.contains(page.site) ? .protectedVideos : .thisVideo
         case .chromium:
-            guard let site = sites.mixedSite(for: url) else { return askedForWidevine ? .off : nil }
+            guard let site = sites.mixedSite(for: url) else {
+                return sites.isEnabled && ProtectedMediaSites.webHost(of: url) != nil ? .off : nil
+            }
             if choices.switchesProtectedVideos(on: site) { return .protectedVideos }
             return asked(tab: tab, url: url, sites: sites) ? .videosOff : nil
         }

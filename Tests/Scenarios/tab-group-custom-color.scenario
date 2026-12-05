@@ -1,0 +1,114 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (#971) and the ring after Dia's 8 group colors (Victor, Discussion #915): a
+# group's menu ends its 8 swatches with a ring, which closes the menu and opens a picker beside the group. A hex entered
+# there (enter=) is the group's own color: it tints the card, the name and the chevron as Dia's 8 do, a group inside it
+# with no color of its own inherits it, and it goes first under Recent, which keeps the last 3, newest first, each once.
+# The group's own is ringed under Recent and shows the × (x=), and a second click on it removes the color. Back closes
+# the picker and opens the group's menu again. A ⌘-click group and a Tidy Tabs group take a custom color too. The colors
+# and the Recent row are saved and read back after a relaunch, in a light and a dark space.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12, "folderCards": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002","F0000000-0000-0000-0000-000000000003"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"auto","accent":"#8389FF","solid":true,"key":["#8389FF"],"dark":{"colors":["#2B2734","#2B2734"],"intensity":1,"noise":0,"vibrant":false,"accent":"#01021F","solid":false}},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000005","F0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=overview","savedTitle":"Overview"}}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","title":"Design","children":["E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=mock","savedTitle":"Mock"}}}},{"id":"F0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=wiki","savedTitle":"Wiki"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=news","savedTitle":"News"}}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","title":"Links","children":["E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"linkGroup":true},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=loose","savedTitle":"Loose"}}}}]}
+wait 3
+cra://debug?windowSize=1280x800
+cra://debug?systemAppearance=light
+wait 1
+
+# The menu's row: Dia's 8, then the ring; nothing has a color, so neutral is ringed.
+cra://debug?folderMenu=1&label=start
+expect-log folder menu start: Colors 8\+custom ring=neutral\|──\|Change Icon…
+
+# The ring closes the menu and opens the picker beside Project, on the neutral swatch of a light menu, with no Recent row.
+cra://debug?folderMenu=1&label=ring&run=Color custom
+reject-log no swatch
+wait 1
+cra://debug?groupColorPicker=opened
+expect-log group color picker opened: Project color=#EDECEE recent=none ring=none x=none$
+
+# A teal entered: it is Project's own, first under Recent, ringed and with the ×. Project's card, name and chevron take
+# it, Design inside inherits it, and Overview keeps its title's own tone.
+cra://debug?groupColorPicker=teal&enter=12A5A8
+expect-log group color picker teal: Project color=#12A5A8 recent=#12A5A8 ring=#12A5A8 x=#12A5A8$
+wait 1
+cra://debug?groupColors=teal
+expect-log group colors teal: Project card=#12A5A8 name=#12A5A8 chevron=#12A5A8, Design card=#12A5A8 name=#12A5A8 chevron=#12A5A8, Reading card=neutral name=neutral chevron=neutral, Links card=neutral name=neutral chevron=neutral \| tab Overview name=own$
+
+# Three more: each goes first, at most 3 stay, and one picked again from Recent moves to the front, once.
+cra://debug?groupColorPicker=olive&enter=A0B020
+cra://debug?groupColorPicker=plum&enter=%23B040C0
+expect-log group color picker plum: Project color=#B040C0 recent=#B040C0,#A0B020,#12A5A8 ring=#B040C0 x=#B040C0$
+cra://debug?groupColorPicker=indigo&enter=2050e0
+expect-log group color picker indigo: Project color=#2050E0 recent=#2050E0,#B040C0,#A0B020 ring=#2050E0 x=#2050E0$
+cra://debug?groupColorPicker=again&recent=3
+expect-log group color picker again: Project color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=#A0B020 x=#A0B020$
+# Not a hex: nothing changes.
+cra://debug?groupColorPicker=word&enter=chartreuse
+expect-log group color picker word: Project color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=#A0B020 x=#A0B020$
+# A hex typed without Return, as when the picker closes or a click lands elsewhere while the field has the focus: no
+# pick, and the shown color's hex goes back.
+cra://debug?groupColorPicker=typed&type=FF0000
+expect-log group color picker typed: Project color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=#A0B020 x=#A0B020$
+
+# Back: the picker closes and Project's menu opens again, its ring marking the custom color.
+cra://debug?groupColorPicker=back&back=1
+expect-log group color picker back: back to Colors 8\+custom ring=#A0B020\|──\|Change Icon…
+wait 1
+cra://debug?groupColorPicker=closed
+expect-log group color picker closed: none$
+
+# Design, which draws Project's color, takes one from Recent as its own; Project keeps its own. A second click on
+# Design's own color under Recent removes it, and Design draws Project's again.
+cra://debug?folderMenu=2&label=design-ring&run=Color custom
+wait 1
+cra://debug?groupColorPicker=design
+expect-log group color picker design: Design color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=none x=none$
+cra://debug?groupColorPicker=design-pick&recent=2
+expect-log group color picker design-pick: Design color=#2050E0 recent=#2050E0,#A0B020,#B040C0 ring=#2050E0 x=#2050E0$
+wait 1
+cra://debug?groupColors=design-own
+expect-log group colors design-own: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#2050E0 name=#2050E0 chevron=#2050E0, Reading
+cra://debug?groupColorPicker=design-remove&recent=1
+expect-log group color picker design-remove: Design color=#2050E0 recent=#2050E0,#A0B020,#B040C0 ring=none x=none$
+wait 1
+cra://debug?groupColors=design-removed
+expect-log group colors design-removed: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading
+
+# A ⌘-click group and a Tidy Tabs group take a custom color from the same ring. Design's picker closes as Links's
+# opens, with the color just removed still shown, and Design stays without one: "group colors all" reads it.
+cra://debug?folderMenu=3&label=links-ring&run=Color custom
+wait 1
+cra://debug?groupColorPicker=links&enter=E07020
+expect-log group color picker links: Links color=#E07020 recent=#E07020,#2050E0,#A0B020 ring=#E07020 x=#E07020$
+cra://debug?groupMenu=1&label=reading-ring&run=Color custom
+wait 1
+cra://debug?groupColorPicker=reading&recent=3
+expect-log group color picker reading: Reading color=#A0B020 recent=#A0B020,#E07020,#2050E0 ring=#A0B020 x=#A0B020$
+wait 1
+cra://debug?groupColors=all
+expect-log group colors all: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
+cra://debug?groupMenu=1&label=reading-menu
+expect-log group menu reading-menu: Colors 8\+custom ring=#A0B020\|──\|Remove header$
+
+# Dark: the same colors in their dark tones.
+cra://debug?systemAppearance=dark
+wait 1
+cra://debug?groupColors=dark
+expect-log group colors dark: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
+
+# Saved: the colors and the Recent row after a relaunch. Then the second click on Project's own under Recent removes
+# it, and Project and Design are neutral again.
+relaunch
+wait 3
+cra://debug?systemAppearance=dark
+wait 1
+cra://debug?groupColors=relaunched
+expect-log group colors relaunched: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
+cra://debug?folderMenu=1&label=relaunched-ring&run=Color custom
+wait 1
+cra://debug?groupColorPicker=relaunched&recent=1
+expect-log group color picker relaunched: Project color=#A0B020 recent=#A0B020,#E07020,#2050E0 ring=none x=none$
+wait 1
+cra://debug?groupColors=removed
+expect-log group colors removed: Project card=neutral name=neutral chevron=neutral, Design card=neutral name=neutral chevron=neutral, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
+cra://debug?systemAppearance=system
+cra://debug?checkStore=1

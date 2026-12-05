@@ -1,0 +1,57 @@
+/// The rows of the sidebar's "Cra updated!" card (Arc's SidebarBanner `updateSummary`). Arc's had
+/// its release notes, a referral row and a video row; Cra's has What's new, Sponsor Cra (Arc's Gift
+/// Arc), and last a Star on GitHub row in the referral's place (an open-source app's word of mouth).
+public enum UpdatedCardRow: String, CaseIterable, Sendable {
+    case whatsNew
+    case sponsor
+    case star
+
+    /// The site's redirects to GitHub (cra-website `go/[link]`): each click on the way to the repository or the
+    /// sponsors page is counted there (by the button's tag, nothing about the person), which a link straight to
+    /// GitHub can't be.
+    public static let starLink = "https://crabrowser.app/go/star"
+    public static let sponsorLink = "https://crabrowser.app/go/sponsor"
+
+    /// Where the row goes, tagged with the card as its button.
+    public var url: String {
+        switch self {
+        case .whatsNew: SiteLinks.tagged("https://crabrowser.app/release-notes", from: .whatsNew)
+        case .sponsor: SiteLinks.tagged(Self.sponsorLink, from: .updatedCard)
+        case .star: SiteLinks.tagged(Self.starLink, from: .updatedCard)
+        }
+    }
+
+    /// Star on GitHub shows until it is clicked once: Cra can't see who starred, so the click
+    /// stands in for it and the card stops asking.
+    public static func rows(_ settings: AppSettings) -> [UpdatedCardRow] {
+        allCases.filter { $0 != .star || !settings.askedToStar }
+    }
+
+    public var title: String {
+        switch self {
+        case .whatsNew: "What’s new"
+        case .star: "Star on GitHub"
+        case .sponsor: "Sponsor Cra"
+        }
+    }
+
+    /// The SF Symbol on the row's tile.
+    public var symbol: String {
+        switch self {
+        case .whatsNew: "heart"
+        case .star: "star"
+        case .sponsor: "gift"
+        }
+    }
+
+    /// The card's height for its rows: the title band, then 31.7 pt a row (Arc's 102 pt card
+    /// with two).
+    public static func cardHeight(rows: Int) -> Double {
+        102 + Double(max(0, rows - 2)) * 31.7
+    }
+}
+
+public extension AppSettings {
+    /// The card's Star on GitHub row was clicked.
+    mutating func answerStarRow() { askedToStar = true }
+}
