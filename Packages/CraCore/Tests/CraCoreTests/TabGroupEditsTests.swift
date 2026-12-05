@@ -161,6 +161,30 @@ struct TabGroupEditsTests {
         }
     }
 
+    /// Today's archive takes each group whose every tab it takes, a group inside another too, inner ones first; a group
+    /// that keeps a tab, a pane of a split too, stays, and so does one that had no tab before the pass.
+    @Test func theArchiveTakesTheGroupsItEmpties() {
+        var today = SidebarItem.container(.today(spaceID: space))
+        var done = SidebarItem.folder("Done", parent: today.id), kept = SidebarItem.folder("Kept", parent: today.id)
+        var inner = SidebarItem.folder("Inner", parent: kept.id)
+        let empty = SidebarItem.folder("Empty", parent: today.id)
+        var split = SidebarItem.split(parent: done.id)
+        let d0 = SidebarItem.tab("https://d0.example", parent: done.id)
+        let p0 = SidebarItem.tab("https://p0.example", parent: split.id), p1 = SidebarItem.tab("https://p1.example", parent: split.id)
+        let k0 = SidebarItem.tab("https://k0.example", parent: kept.id), i0 = SidebarItem.tab("https://i0.example", parent: inner.id)
+        let loose = SidebarItem.tab("https://loose.example", parent: today.id)
+        split.children = [p0.id, p1.id]
+        done.children = [d0.id, split.id]
+        inner.children = [i0.id]
+        kept.children = [k0.id, inner.id]
+        today.children = [done.id, kept.id, empty.id, loose.id]
+        let all = lookup([today, done, kept, inner, empty, split, d0, p0, p1, k0, i0, loose])
+        #expect(TabGroupEdits.goneWithArchive([d0.id, p0.id, p1.id, i0.id, loose.id], today: today.id, item: all) == [done.id, inner.id])
+        #expect(TabGroupEdits.goneWithArchive([d0.id, p0.id, i0.id, k0.id], today: today.id, item: all) == [inner.id, kept.id],
+                "a pane left keeps Done; Kept goes with Inner, inner one first")
+        #expect(TabGroupEdits.goneWithArchive([], today: today.id, item: all).isEmpty)
+    }
+
     /// The button on a Tidy Tabs group's header that makes a folder in Pinned from it says Create Group on cards, where
     /// that folder is drawn as a group, and Arc's Create Folder with cards off.
     @Test func theCreateFolderButtonSaysGroupOnCards() {

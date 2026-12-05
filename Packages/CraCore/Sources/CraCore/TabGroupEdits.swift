@@ -85,6 +85,32 @@ public enum TabGroupEdits {
         cards ? (belowLine ? "Close" : "Delete") : "Delete Folder (archives tabs)"
     }
 
+    /// The groups under `today` that go when an archive of Today's rows takes `archived`: the automatic archive, Clear,
+    /// and Archive Tabs Below, Above and Others. Each group whose every tab it takes, a group inside another too, inner
+    /// ones first. On cards a group a person made stays until the person removes it, but these archives are there to
+    /// clear Today, and an emptied group would stay, so a tab brought back from the Archive would come back into nothing:
+    /// it comes back loose at the top of Today. A group that had no tab before the pass is the person's to remove, and
+    /// stays, unless it sits inside a group that goes. A tab closed on its own is no such archive, and leaves its group.
+    /// The walk stops 64 levels down, as each walk of the sidebar does.
+    public static func goneWithArchive(_ archived: Set<UUID>, today: UUID, item: (UUID) -> SidebarItem?) -> [UUID] {
+        var out: [UUID] = []
+        // The tabs under `id`, and whether the pass takes all of them.
+        func visit(_ id: UUID, depth: Int) -> (tabs: Int, allGo: Bool) {
+            guard depth < 64, let it = item(id) else { return (0, true) }
+            if it.isTab { return (1, archived.contains(id)) }
+            var tabs = 0, allGo = true
+            for c in it.children {
+                let inner = visit(c, depth: depth + 1)
+                tabs += inner.tabs
+                allGo = allGo && inner.allGo
+            }
+            if it.isFolder, !it.isLiveFolder, tabs > 0, allGo { out.append(id) }
+            return (tabs, allGo)
+        }
+        _ = visit(today, depth: 0)
+        return out
+    }
+
     /// The submenu of a tab's menu that lists the folders of its space (discussion #987; Arc's tab menu has none): Move to
     /// Folder, and on cards Move to Group, as cards draw each folder it lists as a group (`containerName`).
     public static func moveToRow(cards: Bool) -> String {

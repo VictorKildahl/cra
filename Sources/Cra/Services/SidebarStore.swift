@@ -3309,10 +3309,10 @@ final class SidebarStore {
         guard let item = items[id], let parent = item.parentID, let sid = spaceID(ofItem: id),
               spaces[sid]?.todayContainerID == parent,
               let rows = items[parent]?.children, let i = rows.firstIndex(of: id) else { return }
-        archiveTabs(rows[(i + 1)...].flatMap { row -> [UUID] in
+        archiveTodayTabs(rows[(i + 1)...].flatMap { row -> [UUID] in
             guard let r = items[row] else { return [] }
             return (r.isTab ? [r] : tabs(under: row)).map(\.id)
-        }, reason: .manual)
+        }, today: parent, reason: .manual)
     }
 
     /// Arc 1.173.1's ⌥ row under Archive Tabs Below: every Today row over this one (#600).
@@ -3339,17 +3339,20 @@ final class SidebarStore {
         return (rows, i)
     }
 
+    /// `rows` are rows of one Today list (todayRows), so the first one's parent is that list.
     private func archiveRows<C: Collection>(_ rows: C) where C.Element == UUID {
-        archiveTabs(Array(rows).flatMap { row -> [UUID] in
+        guard let today = rows.first.flatMap({ items[$0]?.parentID }) else { return }
+        archiveTodayTabs(Array(rows).flatMap { row -> [UUID] in
             guard let r = items[row] else { return [] }
             return (r.isTab ? [r] : tabs(under: row)).map(\.id)
-        }, reason: .manual)
+        }, today: today, reason: .manual)
     }
 
     /// Arc's Clear on Today (`TodayClear`): the tab each window has on screen in this space and
     /// the tabs in `playing` (the speaker's audible set) stay, with the split or group they're in.
     func clearToday(_ sid: UUID? = nil, playing: Set<UUID>) {
-        archiveTabs(todayClearing(sid, playing: playing), reason: .clear)
+        guard let space = spaces[sid ?? focusedSpaceID] else { return }
+        archiveTodayTabs(todayClearing(space.id, playing: playing), today: space.todayContainerID, reason: .clear)
     }
 
     /// Whether Clear on Today would archive anything now: the Tabs menu dims Clear Today when not
@@ -3376,7 +3379,8 @@ final class SidebarStore {
     /// Today tabs idle longer than their space's profile's timer are archived (Arc:
     /// ArchiveState+AutoArchive, autoArchiveTimeThreshold; per profile, #693). Returns how many went to the
     /// Archive, for Arc's "Auto archived N tabs" toast (AutoArchiveNotice): an empty or incognito tab leaves no
-    /// entry there, so it isn't counted.
+    /// entry there, so it isn't counted. On Open folders on cards a group whose every tab the pass takes goes too
+    /// (archiveTodayTabs).
     @discardableResult
     func runAutoArchive() -> Int {
         var count = 0
@@ -3385,9 +3389,21 @@ final class SidebarStore {
             let today = tabs(under: space.todayContainerID).map { AutoArchive.Tab(id: $0.id, lastActive: $0.tab?.timeLastActiveAt ?? $0.createdAt) }
             let due = AutoArchive.due(today, selected: selected, choice: settings.autoArchive(profileID: space.profileID), now: clock.now)
             if !isIncognito(space: space.id) { count += due.filter { items[$0]?.isEmptyTab == false }.count }
-            archiveTabs(due, reason: .auto)
+            archiveTodayTabs(due, today: space.todayContainerID, reason: .auto)
         }
         return count
+    }
+
+    /// Archives `ids`, tabs of the Today list `today`, as archiveTabs does: the automatic archive, Clear, and Archive Tabs
+    /// Below, Above and Others. On Open folders on cards each group whose every tab they take goes too
+    /// (TabGroupEdits.goneWithArchive): these archives are there to clear Today, and an emptied group would stay until the
+    /// person removed it, so a tab brought back comes back loose at the top of Today. A tab closed on its own leaves its
+    /// group. A Tidy Tabs group or a ⌘-click group may have gone by itself already, and a group inside another with it.
+    private func archiveTodayTabs(_ ids: [UUID], today: UUID, reason: ArchiveReason) {
+        let emptied = settings.folderCards && !ids.isEmpty
+            ? TabGroupEdits.goneWithArchive(Set(ids), today: today, item: { self.items[$0] }) : []
+        archiveTabs(ids, reason: reason)
+        for group in emptied where items[group] != nil { deleteFolder(group) }
     }
 
     /// A tab's "Archive tabs after", by its space's profile: a tab in the sidebar, or one in the Archive by the space it

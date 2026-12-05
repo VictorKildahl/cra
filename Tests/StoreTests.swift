@@ -150,6 +150,8 @@ enum StoreTests {
         newGroupWithTabStaysWithOneTab()
         moveToGroupGoesToTheEnd()
         closeAndDeleteArchiveAGroupsTabs()
+        todaysArchiveTakesTheGroupsItEmpties()
+        clearAndArchiveTabsBelowOrAboveTakeTheGroupsTheyEmpty()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -4966,6 +4968,113 @@ enum StoreTests {
         expect(store.item(pinnedGroup) == nil && archived([pinnedTab.id]), "Delete on a pinned group archives its tab and removes it")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
+
+    /// Open folders on cards: when Today's automatic archive takes every tab of a group, the group goes
+    /// too, and a tab brought back from the Archive, from the Library or with ⇧⌘T, comes back at the top of Today in no
+    /// group. A group that keeps a tab stays, and its archived tab goes back into it. With cards off the pass leaves the
+    /// emptied group, as Cra does today.
+    @MainActor
+    private static func todaysArchiveTakesTheGroupsItEmpties() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let (enabled, threshold) = (store.settings.autoArchiveEnabled, store.settings.autoArchive)
+        store.settings.autoArchiveEnabled = true
+        store.settings.autoArchive = .twelveHours
+        store.settings.folderCards = true
+        defer {
+            store.settings.autoArchiveEnabled = enabled
+            store.settings.autoArchive = threshold
+            store.settings.folderCards = false
+        }
+        let sid = store.createSpace(title: "Archive groups", emoji: "🗄️").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Archive groups") }
+        let today = space.todayContainerID
+        let shown = store.createTab(url: "https://shown.example/archive", in: sid, select: true)
+        let tabs = ["d0", "d1", "k0", "k1"].map { store.createTab(url: "https://\($0).example/archive", in: sid, select: false).id }
+        let (d0, d1, k0, k1) = (tabs[0], tabs[1], tabs[2], tabs[3])
+        guard let done = store.newGroup(with: d0), let kept = store.newGroup(with: k0) else { return expect(false, "set up: two groups in Today") }
+        store.moveTabToGroup(d1, group: done)
+        store.moveTabToGroup(k1, group: kept)
+
+        clock.advance(by: 13 * 3600)
+        store.selectTab(k1)
+        store.selectTab(shown.id)
+        store.runAutoArchive()
+        expect(store.item(d0) == nil && store.item(d1) == nil && store.item(k0) == nil, "the pass archives the idle tabs")
+        expect(store.item(done) == nil, "it takes every tab of Done, and Done goes too")
+        expect(store.item(kept)?.children == [k1], "Kept, with a tab looked at since, stays with that tab")
+
+        store.restoreArchived(d0, select: false)
+        expect(store.item(d0)?.parentID == today && store.children(of: today).first?.id == d0,
+               "a tab of Done brought back from the Library comes back at the top of Today, in no group")
+        store.restoreArchived(d1, select: false, inPlace: true)
+        expect(store.item(d1)?.parentID == today && store.children(of: today).first?.id == d1, "and one brought back with ⇧⌘T too")
+        store.restoreArchived(k0, select: false)
+        expect(store.item(kept)?.children == [k0, k1], "a tab of Kept goes back into Kept, in its place")
+
+        let e0 = store.createTab(url: "https://e0.example/archive", in: sid, select: false)
+        guard let left = store.newGroup(with: e0.id) else { return expect(false, "set up: a group made on cards") }
+        store.settings.folderCards = false
+        clock.advance(by: 13 * 3600)
+        store.selectTab(shown.id)
+        store.runAutoArchive()
+        expect(store.item(e0.id) == nil && store.item(left)?.children == [], "with cards off the pass leaves the emptied group, as Cra does today")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+
+    /// Open folders on cards: Clear, Archive Tabs Below and Archive Tabs Above take a group whose every tab they
+    /// archive, as the automatic archive does, since they too are there to clear Today. A tab brought back comes back
+    /// at the top of Today in no group, and a group that keeps a tab stays whole. With cards off Clear leaves the
+    /// emptied group.
+    @MainActor
+    private static func clearAndArchiveTabsBelowOrAboveTakeTheGroupsTheyEmpty() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Clear groups", emoji: "🧺").id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Clear groups") }
+        // A group at `index` in Today holding a tab per name, made as a person makes one.
+        func group(_ names: [String], at index: Int) -> (id: UUID, tabs: [UUID])? {
+            let tabs = names.enumerated().map { i, name in
+                store.createTab(url: "https://\(name).example/clear", in: sid, select: false, parent: today, index: index + i).id
+            }
+            guard let g = store.newGroup(with: tabs[0]) else { return nil }
+            for t in tabs.dropFirst() { store.moveTabToGroup(t, group: g) }
+            return (g, tabs)
+        }
+        let shown = store.createTab(url: "https://shown.example/clear", in: sid, parent: today, index: 0)
+        guard let done = group(["d0", "d1"], at: 1), let kept = group(["k0", "k1"], at: 2) else {
+            return expect(false, "set up: two groups in Today")
+        }
+        expect(store.children(of: today).map(\.id) == [shown.id, done.id, kept.id] && store.selectedTabID == shown.id,
+               "set up: the tab on screen, then Done and Kept")
+
+        store.clearToday(sid, playing: [kept.tabs[1]])
+        expect(store.item(done.id) == nil && done.tabs.allSatisfy { store.item($0) == nil }, "Clear archives every tab of Done, and Done goes too")
+        expect(store.item(kept.id)?.children == kept.tabs, "Kept, with a tab playing, stays whole")
+        store.restoreArchived(done.tabs[0], select: false)
+        expect(store.item(done.tabs[0])?.parentID == today && store.children(of: today).first?.id == done.tabs[0],
+               "a tab of Done brought back from the Library comes back at the top of Today, in no group")
+
+        store.archiveTabsBelow(shown.id)
+        expect(store.item(kept.id) == nil && kept.tabs.allSatisfy { store.item($0) == nil },
+               "Archive Tabs Below archives every tab of Kept, and Kept goes too")
+        expect(store.children(of: today).map(\.id) == [done.tabs[0], shown.id], "and the rows above it stay")
+
+        guard let above = group(["a0"], at: 0) else { return expect(false, "set up: a group at the top of Today") }
+        store.archiveTabsAbove(done.tabs[0])
+        expect(store.item(above.id) == nil && store.children(of: today).map(\.id) == [done.tabs[0], shown.id],
+               "Archive Tabs Above archives the group over the tab, and the group goes too")
+
+        guard let left = group(["e0"], at: 0) else { return expect(false, "set up: a group made on cards") }
+        store.settings.folderCards = false
+        store.clearToday(sid, playing: [])
+        expect(store.item(left.tabs[0]) == nil && store.item(left.id)?.children == [],
+               "with cards off Clear leaves the emptied group, as Cra does today")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
 
     /// Tidy Tab Titles hears of a tab pinned from elsewhere, once, and only while it has no name.
     @MainActor
