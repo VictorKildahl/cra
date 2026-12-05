@@ -1,0 +1,9 @@
+# The Help menu links the Cra Discord: "Join the Cra Discord…" sits after Report an Issue…, with
+# Help, Release Notes, Star Cra on GitHub and Support Cra… around it in HelpMenuLinks' order
+# (CraCore HelpMenuLinksTests pins the URLs). Read as the menu draws (menuRows).
+budget rss=600 stalls50=10
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?menuRows=Help
+expect-log menu rows Help: .*\|Cra Help\|Release Notes\|Report an Issue…\|Join the Cra Discord…\|Star Cra on GitHub\|Support Cra…\|──\|Troubleshooting

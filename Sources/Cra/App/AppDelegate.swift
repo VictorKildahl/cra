@@ -6693,14 +6693,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         help.addItem(withTitle: EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion(), cef: CraCEFRuntime.cefVersion()), action: nil, keyEquivalent: "")
         help.addItem(.separator())
         help.addItem(item("essentialShortcuts"))
-        for (title, url) in [("Cra Help", "https://crabrowser.app/help"), ("Release Notes", nil),
-                             ("Report an Issue…", "https://github.com/VictorKildahl/cra/issues"),
-                             ("Star Cra on GitHub", UpdatedCardRow.starLink), ("Support Cra…", "https://crabrowser.app/support")] {
+        for entry in HelpMenuLinks.all {
             // Release Notes is a command, so the ⌘T bar finds it too (#1025).
-            guard let url else { help.addItem(item("releaseNotes")); continue }
-            let link = NSMenuItem(title: title, action: #selector(openHelpLink(_:)), keyEquivalent: "")
+            guard let url = entry.url else { help.addItem(item("releaseNotes")); continue }
+            let link = NSMenuItem(title: entry.title, action: #selector(openHelpLink(_:)), keyEquivalent: "")
             link.target = self
-            link.representedObject = SiteLinks.tagged(url, from: .helpMenu)
+            link.representedObject = url
             help.addItem(link)
         }
         help.addItem(.separator())
