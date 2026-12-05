@@ -154,6 +154,7 @@ enum StoreTests {
         clearAndArchiveTabsBelowOrAboveTakeTheGroupsTheyEmpty()
         commandWOnAGroupsLastTabTakesTheGroup()
         closeAndCommandWOnCardsReopenTheGroupWhole()
+        aNameFromTidyGroupNamesIsNoRename()
         pickedTabsBecomeAGroupOnCards()
         newFolderMakesAnEmptyGroupInTodayOnCards()
         pinAndUnpinMoveAGroupAcrossTheLine()
@@ -5177,6 +5178,47 @@ enum StoreTests {
         store.reopenLastClosed()
         expect(store.item(pinnedGroup)?.children == [] && store.archive.contains { $0.id == pinnedTab },
                "after Delete on a pinned group the first ⇧⌘T brings back the folder alone, as after Delete Folder")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: a name from Max ▸ Tidy Group Names is not a rename. The ⌘-click group it names stays a
+    /// ⌘-click group, so ⌘W on its second tab takes it away and leaves the first in its place, as for Group N; a name the
+    /// person types makes it theirs, and it stays with one tab (SidebarStore.nameLinkGroup, rename,
+    /// LinkGroupFolder.dissolves).
+    @MainActor
+    private static func aNameFromTidyGroupNamesIsNoRename() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let links = store.settings.groupCommandClickedLinks
+        store.settings.groupCommandClickedLinks = true
+        store.settings.folderCards = true
+        defer { store.settings.groupCommandClickedLinks = links; store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Tidy group names", emoji: "🏷️", focus: true).id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Tidy group names") }
+        func tab(_ name: String) -> UUID {
+            store.createTab(url: "https://\(name).example/tidy-name", in: sid, select: false, parent: today, index: 0).id
+        }
+        func click(from tab: UUID, _ name: String) -> UUID? {
+            guard let slot = store.linkGroupSlot(for: tab) else { return nil }
+            return store.createTab(url: "https://\(name).example/tidy-name", in: sid, select: false, parent: slot.parent,
+                                   index: slot.index, referrer: tab).id
+        }
+
+        let source = tab("source")
+        guard let link = click(from: source, "link"), let group = store.item(source)?.parentID,
+              store.item(group)?.isLinkGroup == true else { return expect(false, "set up: a ⌘-click group of source and link") }
+        store.nameLinkGroup(group, to: "Lisbon Trip")
+        expect(store.item(group)?.title == "Lisbon Trip" && store.item(group)?.isLinkGroup == true,
+               "Tidy Group Names names the group, and it stays a ⌘-click group")
+        store.archiveTabClosedWithCommandW(link)
+        expect(store.item(group) == nil && store.item(source)?.parentID == today,
+               "at one tab it goes, as Group N does, and source takes its place")
+
+        let other = tab("other")
+        guard let second = click(from: other, "second"), let kept = store.item(other)?.parentID,
+              store.item(kept)?.isLinkGroup == true else { return expect(false, "set up: a ⌘-click group of other and second") }
+        store.rename(kept, to: "Reading")
+        store.archiveTabClosedWithCommandW(second)
+        expect(store.item(kept)?.children == [other], "a name the person types makes it theirs, and it stays with one tab")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

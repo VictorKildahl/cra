@@ -297,8 +297,8 @@ open and holding the tab, its name ready to type; it has no key, as Dia's ⌃⌘
 Shortcuts can give it one. Move to Group ▸ follows, in place of Move to Folder ▸: the space's groups, Pinned's then
 Today's, a nested one after its parent, and the tab goes to the end of the one picked (`TabGroupEdits.newGroup(with:)`,
 `TabGroupEdits.moveTargets`, scenario tab-group-new-group). A group a person makes is a plain folder, so it stays with one
-tab and in Today; a ⌘-click group still goes at one tab unless it was renamed. A group below the line shows ✕ under the
-pointer and its menu ends in Close; a pinned one shows none and its menu ends in Delete; each archives every tab of the
+tab and in Today; a ⌘-click group still goes at one tab unless it was renamed, and a name from Tidy Group Names is no
+rename. A group below the line shows ✕ under the pointer and its menu ends in Close; a pinned one shows none and its menu ends in Delete; each archives every tab of the
 group and removes it. When Today's archive, the automatic one, Clear, or Archive Tabs Below, Above or Others, takes every
 tab of a group, the group goes too, so a tab brought back comes back loose at the top of Today
 (`TabGroupEdits.goneWithArchive`). ⌘W on a group's last tab in Today takes the group too, and each group around it left
