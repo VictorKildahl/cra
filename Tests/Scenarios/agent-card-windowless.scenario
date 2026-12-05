@@ -21,6 +21,10 @@ expect-log mcp pills windowless: \S+ away$
 # Its card is in the sidebar, with the agent's words.
 cra://debug?agentCards=windowless
 expect-log agent cards windowless: 'Test agent is clicking on 127\.0\.0\.1'$
+# The card takes a click anywhere on it, its words included, and a press on it doesn't drag the window: the words' label
+# took clicks on them (and their mouse-up) for itself, so a click there opened nothing (Victor, 5 Dec).
+cra://debug?agentCardHits=windowless
+expect-log agent card hits windowless: face=card words=card ring=card mid=card moves=0$
 # A click offers Take Over under the words.
 cra://debug?agentCardClick=1
 expect-log agent card menu: 'Test agent is clicking on 127\.0\.0\.1' \| Take Over$

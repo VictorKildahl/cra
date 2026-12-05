@@ -277,10 +277,22 @@ final class AgentCardView: NSView, NowPlayingCard {
         label.frame = CGRect(x: textX, y: (bounds.height - h) / 2, width: textW, height: h)
     }
 
+    // The card takes every click itself: its words are a label, which took a click on them and its mouse-up for itself,
+    // so a click there opened nothing, and an untaken press could drag the window instead (Victor, 5 Dec).
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
         guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
         open(self)
     }
 
     override func accessibilityPerformPress() -> Bool { open(self); return true }
+
+    /// For cra://debug?agentCardHits: the face's, the words' and the ring's middles, in the card's coordinates.
+    var debugSpots: [(String, NSPoint)] {
+        [("face", NSPoint(x: face.frame.midX, y: face.frame.midY)), ("words", NSPoint(x: label.frame.minX + 6, y: label.frame.midY)),
+         ("ring", NSPoint(x: spinner.frame.midX, y: spinner.frame.midY)), ("mid", NSPoint(x: content.bounds.midX, y: content.bounds.midY))]
+            .map { ($0.0, content.convert($0.1, to: self)) }
+    }
 }

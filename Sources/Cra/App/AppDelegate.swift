@@ -2424,6 +2424,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // "agent card menu: 'words' | Take Over", without opening it). agentCardTakeOver=1: that menu's Take Over.
             if dict["agentCardClick"] != nil { (main.shell.sidebarHost as? SidebarView)?.debugClickAgentCard(); return }
             if dict["agentCardTakeOver"] != nil { (main.shell.sidebarHost as? SidebarView)?.debugTakeOverAgentCard(); return }
+            // agentCardHits=<label>: what a click on the front agent card's face, words, ring and middle lands on, "agent card
+            // hits <label>: face=card words=card ring=card mid=card moves=0" when the card takes every click itself.
+            if let label = dict["agentCardHits"] {
+                CraLog.note("agent card hits \(label): \((main.shell.sidebarHost as? SidebarView)?.debugAgentCardHits ?? "none")")
+                return
+            }
             // mcpPillPerPage=on|off, mcpAgentCard=on|off, mcpSidebarMark=none|ring|tint|spaceFace: Settings ▸ Agents' marks of
             // Discussion #1123 ("Show the pill only on pages the agent works in", "Agent card in the sidebar", "Mark in the
             // sidebar").

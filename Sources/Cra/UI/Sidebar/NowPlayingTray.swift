@@ -392,6 +392,18 @@ final class NowPlayingTrayView: NSView {
     }
     private var debugClicking = false
 
+    /// cra://debug?agentCardHits=<label>: what a click on the front agent card's face, words, ring and middle lands on
+    /// ("card", or the class of the view that would take it instead), and whether a press there can drag the window.
+    var debugAgentCardHits: String {
+        guard let card = order.reversed().lazy.compactMap({ self.cards[$0] as? AgentCardView }).first,
+              let frameView = window?.contentView?.superview else { return "none" }
+        let spots = card.debugSpots.map { name, p -> String in
+            let hit = frameView.hitTest(frameView.convert(card.convert(p, to: nil), from: nil))
+            return "\(name)=" + (hit === card ? "card" : hit.map { String(describing: type(of: $0)) } ?? "nothing")
+        }
+        return spots.joined(separator: " ") + " moves=\(card.mouseDownCanMoveWindow ? 1 : 0)"
+    }
+
     /// cra://debug?agentCardTakeOver=1: Take Over in the front windowless card's menu.
     func debugTakeOverAgentCard() {
         guard let card = order.reversed().lazy.compactMap({ self.cards[$0] as? AgentCardView }).first(where: \.windowless) else {
