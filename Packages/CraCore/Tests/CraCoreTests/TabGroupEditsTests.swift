@@ -523,6 +523,121 @@ struct TabGroupEditsTests {
         #expect(!TabGroupEdits.undoesFromNameField(renaming: group, typed: "Group 2", made: nil, name: "Group 2"), "no group to take back")
     }
 
+    /// On cards a group's menu is Dia's, in Dia's order, a pinned group's too, and opens with the color swatches; Arc's Icon
+    /// Color ▸ is gone. A ⌘-click group's is a folder's. A Tidy Tabs group's leaves out the rows it can't take, and a live
+    /// folder keeps a menu of its own under the swatches.
+    @Test func theGroupMenuIsDiasOnCards() {
+        let folder: [[TabGroupEdits.MenuRow]] = [[.color, .rename, .changeIcon], [.pin], [.newTabInGroup],
+                                                 [.separateTabs, .duplicate], [.copyAllLinks, .shareGroup, .moveTo], [.remove]]
+        #expect(TabGroupEdits.menu(.folder) == folder)
+        #expect(TabGroupEdits.menu(.linkGroup) == folder)
+        #expect(TabGroupEdits.menu(.tidyTabs)
+                == [[.color, .pin], [.newTabInGroup], [.separateTabs, .duplicate], [.copyAllLinks, .shareGroup], [.remove]])
+        #expect(TabGroupEdits.menu(.liveFolder) == [[.color]])
+    }
+
+    /// Unpin works unless a live folder is in the group, at any depth: a live folder never moves into Today.
+    @Test func unpinStopsAtALiveFolder() {
+        let pinned = SidebarItem.container(.pinned(spaceID: space))
+        var trip = SidebarItem.folder("Trip", parent: pinned.id)
+        var inner = SidebarItem.folder("Inner", parent: trip.id)
+        var live = SidebarItem.folder("Pull Requests", parent: inner.id)
+        live.liveFolder = LiveFolderData()
+        let tab = SidebarItem.tab("https://a.example", parent: trip.id)
+        trip.children = [tab.id, inner.id]
+        inner.children = [live.id]
+        let all = lookup([pinned, trip, inner, live, tab])
+        #expect(!TabGroupEdits.canUnpin(trip.id, item: all), "a live folder two levels down")
+        #expect(!TabGroupEdits.canUnpin(inner.id, item: all))
+        inner.children = []
+        #expect(TabGroupEdits.canUnpin(trip.id, item: lookup([pinned, trip, inner, tab])))
+    }
+
+    /// Duplicate on Trip: a copy of the group and of what it holds, in order, the live folder left out. A tab's copy is a
+    /// new tab on its page with its name and icon, read; a split's keeps its sizes and focus on the copies; a ⌘-click
+    /// group's copy is a plain group.
+    @Test func duplicateCopiesTheGroupAndWhatItHolds() throws {
+        var today = SidebarItem.container(.today(spaceID: space))
+        var trip = SidebarItem.folder("Trip", parent: today.id)
+        trip.folderSymbol = FolderSymbol.allCases.first
+        trip.folderSystemSymbol = "airplane"
+        trip.folderIcon = .white
+        trip.groupColor = .rose
+        var tab = SidebarItem.tab("https://a.example/?utm_source=x", title: "A", parent: trip.id)
+        tab.title = "Mine"
+        tab.isUnread = true
+        if var t = tab.tab {
+            t.faviconKey = "a.example"
+            t.customIconKey = "emoji:🍝"
+            t.timeLastActiveAt = Date(timeIntervalSince1970: 1)
+            tab.data = .tab(t)
+        }
+        var split = SidebarItem.split(parent: trip.id)
+        let p0 = SidebarItem.tab("https://p0.example", parent: split.id), p1 = SidebarItem.tab("https://p1.example", parent: split.id)
+        var data = SplitData()
+        data.orientation = .vertical
+        data.widthFactors = [p0.id: 0.3, p1.id: 0.7]
+        data.focusTabID = p1.id
+        split.data = .split(data)
+        split.children = [p0.id, p1.id]
+        var inner = SidebarItem.folder("Group 1", parent: trip.id)
+        inner.linkGroup = true
+        let i0 = SidebarItem.tab("https://i0.example", parent: inner.id)
+        inner.children = [i0.id]
+        var live = SidebarItem.folder("Pull Requests", parent: trip.id)
+        live.liveFolder = LiveFolderData()
+        trip.children = [tab.id, split.id, live.id, inner.id]
+        today.children = [trip.id]
+        let all = lookup([today, trip, tab, split, p0, p1, inner, i0, live])
+        let opener = UUID(), now = Date(timeIntervalSince1970: 1_000)
+
+        let copy = try #require(TabGroupEdits.duplicate(trip.id, item: all, opener: opener, now: now))
+        let byID = Dictionary(uniqueKeysWithValues: copy.items.map { ($0.id, $0) })
+        #expect(copy.items.count == 7, "the group, the tab, the split and its two panes, the group inside and its tab; no live folder")
+        #expect(Set(copy.items.map(\.id)).isDisjoint(with: [today.id, trip.id, tab.id, split.id, p0.id, p1.id, inner.id, i0.id, live.id]))
+        #expect(copy.items.allSatisfy { $0.createdAt == now && copy.originals[$0.id] != nil })
+        let group = try #require(byID[copy.group])
+        #expect(group.parentID == today.id && group.title == "Trip" && group.isFolder && !group.isTabGroup && !group.isLinkGroup)
+        #expect(group.folderSymbol == trip.folderSymbol && group.folderSystemSymbol == "airplane" && group.folderIcon == .white
+                && group.groupColor == .rose, "the copy has the group's icon and color")
+        #expect(group.children.map { copy.originals[$0] } == [tab.id, split.id, inner.id], "in order")
+        #expect(group.children.allSatisfy { byID[$0]?.parentID == group.id })
+
+        let tabCopy = try #require(byID[group.children[0]])
+        let t = try #require(tabCopy.tab)
+        #expect(tabCopy.title == "Mine" && t.url == "https://a.example/?utm_source=x" && t.savedURL == t.url && t.savedTitle == "A")
+        #expect(t.faviconKey == "a.example" && t.activeTabBeforeCreationID == opener)
+        #expect(t.customIconKey == nil, "Duplicate does not copy a custom icon")
+        #expect(!tabCopy.isUnread && t.timeLastActiveAt == nil, "read and never visited, as Duplicate leaves a tab")
+
+        let splitCopy = try #require(byID[group.children[1]]), s = try #require(splitCopy.split)
+        let panes = splitCopy.children
+        #expect(panes.map { copy.originals[$0] } == [p0.id, p1.id] && panes.allSatisfy { byID[$0]?.parentID == splitCopy.id })
+        #expect(s.orientation == .vertical && s.focusTabID == panes[1] && s.widthFactors == [panes[0]: 0.3, panes[1]: 0.7])
+
+        let innerCopy = try #require(byID[group.children[2]])
+        #expect(innerCopy.title == "Group 1" && !innerCopy.isLinkGroup && innerCopy.children.map { copy.originals[$0] } == [i0.id],
+                "a ⌘-click group's copy is a plain group, so it stays with one tab")
+    }
+
+    /// A Tidy Tabs group's copy is a plain group of its name; a tab, a live folder and an unknown id give none.
+    @Test func duplicateMakesAPlainGroupOfATidyTabsGroup() throws {
+        var today = SidebarItem.container(.today(spaceID: space))
+        var tidy = SidebarItem.tabGroup("Reading", parent: today.id)
+        let read = SidebarItem.tab("https://read.example", parent: tidy.id)
+        var live = SidebarItem.folder("Pull Requests", parent: today.id)
+        live.liveFolder = LiveFolderData()
+        tidy.children = [read.id]
+        today.children = [tidy.id, live.id]
+        let all = lookup([today, tidy, read, live])
+        let copy = try #require(TabGroupEdits.duplicate(tidy.id, item: all, opener: nil, now: Date(timeIntervalSince1970: 0)))
+        let group = try #require(copy.items.first { $0.id == copy.group })
+        #expect(group.title == "Reading" && group.isFolder && !group.isTabGroup && group.children.count == 1)
+        for id in [read.id, live.id, today.id, UUID()] {
+            #expect(TabGroupEdits.duplicate(id, item: all, opener: nil, now: Date(timeIntervalSince1970: 0)) == nil)
+        }
+    }
+
     /// The button on a Tidy Tabs group's header that makes a folder in Pinned from it says Create Group on cards, where
     /// that folder is drawn as a group, and Arc's Create Folder with cards off.
     @Test func theCreateFolderButtonSaysGroupOnCards() {

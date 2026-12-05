@@ -313,6 +313,109 @@ public enum TabGroupEdits {
         return nil
     }
 
+    /// A row of a group's menu on cards (`menu`). `color` is Dia's row of 8 swatches (`GroupColor`).
+    public enum MenuRow: Equatable, Sendable {
+        case color, rename, changeIcon, pin, newTabInGroup, separateTabs, duplicate, copyAllLinks, shareGroup, moveTo, remove
+    }
+
+    /// A group's menu on cards, in sections a separator apart: Dia 1.58's group menu, read from screenshots (30 Nov 2026),
+    /// with Cra's own Share Group… and Move to ▸ after Copy All Links. It opens with the color swatches, and Pin is Unpin
+    /// on a pinned group. Dia's Chat With is cloud AI, and Move to Window, Move to Profile and Move to Bookmark Bar have
+    /// nothing to go to in Cra, so they are left out. Arc's Icon Color ▸ goes, as Dia's group takes a color instead. A
+    /// ⌘-click group's menu is a folder's. A Tidy Tabs group has no name field, no icon of its own and stays in its space's
+    /// Today, so it has no Rename…, Change Icon… or Move to ▸. A live folder keeps its own menu, under the swatches: these
+    /// are the rows cards put before it. Dia's New Group, after New Tab in Group, comes with groups inside groups.
+    public static func menu(_ group: TabGroupCards.Group) -> [[MenuRow]] {
+        switch group {
+        case .folder, .linkGroup:
+            return [[.color, .rename, .changeIcon], [.pin], [.newTabInGroup], [.separateTabs, .duplicate],
+                    [.copyAllLinks, .shareGroup, .moveTo], [.remove]]
+        case .tidyTabs:
+            return [[.color, .pin], [.newTabInGroup], [.separateTabs, .duplicate], [.copyAllLinks, .shareGroup], [.remove]]
+        case .liveFolder:
+            return [[.color]]
+        }
+    }
+
+    /// Whether Unpin works on the pinned group `group`: not when a live folder is in it, at any depth, because a live folder
+    /// never moves into Today (`SidebarStore.moveItem`), so the move would do nothing. The walk stops 64 levels down, as
+    /// each walk of the sidebar does.
+    public static func canUnpin(_ group: UUID, item: (UUID) -> SidebarItem?) -> Bool {
+        func holdsLiveFolder(_ id: UUID, depth: Int) -> Bool {
+            guard depth < 64, let it = item(id) else { return false }
+            return it.isLiveFolder || it.children.contains { holdsLiveFolder($0, depth: depth + 1) }
+        }
+        return !holdsLiveFolder(group, depth: 0)
+    }
+
+    /// What Duplicate in a group's menu puts right below the group (Dia's Duplicate).
+    public struct Duplicate {
+        /// The group's copy.
+        public var group: UUID
+        /// Every copy, the group's among them with the group's parent, each holding its own copies as children.
+        public var items: [SidebarItem]
+        /// Each copy's original, by the copy's id.
+        public var originals: [UUID: UUID]
+    }
+
+    /// Duplicate on `group`: a copy of the group and of everything in it, in order, each made at `now`. A tab's copy is a
+    /// new tab on the same page, with the tab's name and site icon, read and never visited, as Duplicate leaves a tab's
+    /// copy, and back to `opener` when it closes; a split's copy holds a copy of each pane, in the split's orientation and
+    /// sizes; a group's copy has the group's name, icon and color. Every group's copy is one a person made, so it stays
+    /// until removed: a ⌘-click group's copy does not go at one tab, and a Tidy Tabs group's copy is a plain group, which
+    /// Tidy never takes for its own. A live folder fills itself from its service, and is left out. Nil for anything but a
+    /// group. The copy stops 64 levels down, as each walk of the sidebar does.
+    public static func duplicate(_ group: UUID, item: (UUID) -> SidebarItem?, opener: UUID?, now: Date) -> Duplicate? {
+        guard let root = item(group), root.isFolder, !root.isLiveFolder else { return nil }
+        var items: [SidebarItem] = [], originals: [UUID: UUID] = [:]
+        func copy(_ original: SidebarItem, parent: UUID?, depth: Int) -> UUID? {
+            guard depth < 64 else { return nil }
+            var c: SidebarItem
+            switch original.data {
+            case .tab(let t):
+                c = .tab(t.url, title: t.savedTitle, parent: parent)
+                var data = TabData(url: t.url, title: t.savedTitle)
+                data.faviconKey = t.faviconKey
+                data.activeTabBeforeCreationID = opener
+                c.data = .tab(data)
+            case .split:
+                c = .split(parent: parent)
+            case .folder:
+                guard !original.isLiveFolder else { return nil }
+                c = .folder("", parent: parent)
+                c.folderIcon = original.folderIcon
+                c.folderSymbol = original.folderSymbol
+                c.folderSystemSymbol = original.folderSystemSymbol
+                c.groupColor = original.groupColor
+            case .container:
+                return nil
+            }
+            c.title = original.title
+            c.createdAt = now
+            var copies: [UUID: UUID] = [:]
+            for child in original.children {
+                guard let o = item(child), let id = copy(o, parent: c.id, depth: depth + 1) else { continue }
+                copies[child] = id
+                c.children.append(id)
+            }
+            if let s = original.split {
+                guard !c.children.isEmpty else { return nil }
+                var d = SplitData()
+                d.orientation = s.orientation
+                d.emoji = s.emoji
+                d.symbol = s.symbol
+                d.widthFactors = Dictionary(uniqueKeysWithValues: s.widthFactors.compactMap { k, v in copies[k].map { ($0, v) } })
+                d.focusTabID = s.focusTabID.flatMap { copies[$0] } ?? c.children.first
+                c.data = .split(d)
+            }
+            items.append(c)
+            originals[c.id] = original.id
+            return c.id
+        }
+        guard let copied = copy(root, parent: root.parentID, depth: 0) else { return nil }
+        return Duplicate(group: copied, items: items, originals: originals)
+    }
+
     /// The submenu of a tab's menu that lists the folders of its space (discussion #987; Arc's tab menu has none): Move to
     /// Folder, and on cards Move to Group, as cards draw each folder it lists as a group (`containerName`).
     public static func moveToRow(cards: Bool) -> String {

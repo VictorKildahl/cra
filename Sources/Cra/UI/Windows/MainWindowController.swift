@@ -1136,7 +1136,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if !swatches.debugPick(String(run.dropFirst("Color ".count))) { CraLog.note("\(kind) \(label): no swatch \(run)") }
         } else {
             guard let item = all.first(where: { $0.title == run }), let owner = item.menu else { return }
-            owner.performActionForItem(at: owner.index(of: item))
+            // A folder's or a group's row that copies (Copy All Links) logs what it copied; the clipboard is put back.
+            let copied = Self.probeClipboard { owner.performActionForItem(at: owner.index(of: item)) }
+            if copied != "-" { CraLog.note("\(kind) \(label) copied: \(copied)") }
         }
         guard let space = store.space(focusedSpaceID) else { return }
         let query = { (id: UUID) in self.store.item(id)?.tab.flatMap { URL(string: $0.url)?.query } ?? "-" }

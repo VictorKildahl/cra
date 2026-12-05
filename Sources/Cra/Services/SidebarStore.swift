@@ -2378,6 +2378,78 @@ final class SidebarStore {
         return createFolder(named: place.name, in: place.parent, index: place.index).id
     }
 
+    /// Dia's Separate Tabs in a group's menu: what the group holds stays where it is, loose in the group's place and in
+    /// its order, and the group goes, as Arc's Remove header does to a Tidy Tabs group. One save for the whole group.
+    func separateTabs(_ id: UUID) {
+        guard let g = items[id], g.isFolder, !g.isLiveFolder else { return }
+        if g.isTabGroup {
+            removeGroupHeader(id)
+            return
+        }
+        guard let p = g.parentID, var parent = items[p], let at = parent.children.firstIndex(of: id) else { return }
+        parent.children.replaceSubrange(at...at, with: g.children)
+        items[p] = parent
+        for c in g.children { items[c]?.parentID = p }
+        items[id] = nil
+        // Its open or closed state and the tab it kept in sight closed go with it: that tab is in sight loose.
+        var after = prefs
+        after.expandedFolders.remove(id)
+        after.peekedFolders[id] = nil
+        if after != prefs { prefs = after }
+        touch()
+    }
+
+    /// Dia's Pin in a group's menu: the group goes to the top of Pinned with what it holds, each tab's page its pinned
+    /// page, as when a tab is pinned on its own. A ⌘-click group pinned is the person's from then on, so it stays with one
+    /// tab. A Tidy Tabs group lives in Today, so Pin makes a pinned folder of it, as Arc's Create Folder on its header
+    /// does. Nil with cards off, for a group pinned already, and in a Blank Window, which has no Pinned. Returns the
+    /// pinned group.
+    @discardableResult
+    func pinGroup(_ id: UUID) -> UUID? {
+        guard settings.folderCards, let g = items[id], g.isFolder, !g.isLiveFolder, !isPinned(id), let sid = spaceID(ofItem: id),
+              let space = spaces[sid], !isBlank(space: sid) else { return nil }
+        if g.isTabGroup { return folderFromGroup(id)?.id }
+        moveItem(id, to: space.pinnedContainerID, index: 0)
+        guard isPinned(id) else { return nil }
+        let pinnedTabs = tabs(under: id)
+        for tab in pinnedTabs {
+            guard var it = items[tab.id], var t = it.tab else { continue }
+            t.makeCurrentPageHome()
+            it.data = .tab(t)
+            items[tab.id] = it
+        }
+        items[id]?.linkGroup = nil
+        touch()
+        if !isIncognito(space: sid) { for tab in pinnedTabs where tab.title == nil { tabPinned(tab.id) } }
+        return id
+    }
+
+    /// Dia's Unpin in a pinned group's menu: the group goes to the top of Today with what it holds, a group still
+    /// (TabGroupEdits.unpacksIntoToday). Nothing with cards off, where a folder moved into Today unpacks.
+    func unpinGroup(_ id: UUID) {
+        guard settings.folderCards, let g = items[id], g.isFolder, !g.isLiveFolder, isPinned(id),
+              let space = spaceID(ofItem: id).flatMap({ spaces[$0] }) else { return }
+        moveItem(id, to: space.todayContainerID, index: 0)
+    }
+
+    /// Dia's Duplicate in a group's menu: a copy of the group and of what it holds right below it (TabGroupEdits.duplicate),
+    /// each group in it open or closed as its original, in one save. Returns the copy.
+    @discardableResult
+    func duplicateGroup(_ id: UUID, window: UUID? = nil) -> UUID? {
+        guard let parent = items[id]?.parentID, let at = items[parent]?.children.firstIndex(of: id),
+              let copy = TabGroupEdits.duplicate(id, item: { self.items[$0] }, opener: selectedTabID(window: window), now: clock.now)
+        else { return nil }
+        for c in copy.items { items[c.id] = c }
+        items[parent]?.children.insert(copy.group, at: at + 1)
+        var after = prefs
+        for (made, original) in copy.originals where items[made]?.isFolder == true && isExpanded(original) {
+            after.expandedFolders.insert(made)
+        }
+        if after != prefs { prefs = after }
+        touch()
+        return copy.group
+    }
+
     /// The groups Dia's Move to Group ▸ lists for `tab`: its space's, in sidebar order (TabGroupEdits.moveTargets).
     func groupsToMoveTo(_ tab: UUID) -> [UUID] {
         guard let space = spaceID(ofItem: tab).flatMap({ spaces[$0] }) else { return [] }

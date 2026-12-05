@@ -68,13 +68,61 @@ enum SidebarMenus {
 
     // MARK: Tab groups
 
-    /// Arc's Tab Group Context Menu: one item, "Remove header" (the tabs stay, loose). On Open folders on cards, Dia's
-    /// color swatches above it (colorRow).
+    /// Arc's Tab Group Context Menu: one item, "Remove header" (the tabs stay, loose). On Open folders on cards, the
+    /// group's menu as on any group (cardsGroup).
     static func tabGroup(_ id: UUID, list: SpaceListView) -> NSMenu {
+        if list.store.settings.folderCards, let item = list.store.item(id) { return cardsGroup(item, list: list) }
         let menu = menu()
         if let item = list.store.item(id) { colorRow(menu, item, list: list) }
         add(menu, "Remove header") { list.store.removeGroupHeader(id) }
         return menu
+    }
+
+    /// A group's menu on Open folders on cards, a folder's, a ⌘-click group's and a Tidy Tabs group's alike: Dia's rows in
+    /// Dia's order (TabGroupEdits.menu), opening with Dia's color swatches (colorRow). Rename…, Change Icon…, Share Group…
+    /// and Move to ▸ do what a folder's rows do. New Tab in Group opens ⌘T's bar for the group, as the + row of its preview
+    /// does, and the address typed there opens at the group's end. Separate Tabs leaves what the group holds loose in its
+    /// place. Copy All Links copies what Copy Links does for tabs picked: each address without trackers, one per line.
+    /// Close or Delete archives the group's tabs and removes it.
+    private static func cardsGroup(_ item: SidebarItem, list: SpaceListView) -> NSMenu {
+        let menu = menu()
+        let group: TabGroupCards.Group = item.isTabGroup ? .tidyTabs : item.isLinkGroup ? .linkGroup : .folder
+        addGroupRows(TabGroupEdits.menu(group), to: menu, item, list: list)
+        return menu
+    }
+
+    /// The rows of a group's menu on cards, `sections` a separator apart.
+    private static func addGroupRows(_ sections: [[TabGroupEdits.MenuRow]], to menu: NSMenu, _ item: SidebarItem, list: SpaceListView) {
+        let store = list.store, ui = list.ui, actions = list.actions
+        let id = item.id, pinned = store.isPinned(id)
+        for (i, section) in sections.enumerated() {
+            if i > 0 { menu.addItem(.separator()) }
+            for row in section {
+                switch row {
+                case .color: colorRow(menu, item, list: list)
+                case .rename: add(menu, "Rename…") { ui.renamingID = id }
+                case .changeIcon: add(menu, "Change Icon…") { list.showFolderIconPicker(id) }
+                case .pin:
+                    // A Blank Window has no Pinned to go to, and a live folder in a group never moves into Today.
+                    let enabled = pinned ? TabGroupEdits.canUnpin(id, item: { store.item($0) }) : !store.isBlank(space: store.spaceID(ofItem: id))
+                    add(menu, pinned ? "Unpin" : "Pin", enabled: enabled) {
+                        if pinned { store.unpinGroup(id) } else { store.pinGroup(id) }
+                    }
+                case .newTabInGroup: add(menu, "New Tab in Group") { actions.newTabInGroup(id) }
+                case .separateTabs: add(menu, "Separate Tabs") { store.separateTabs(id) }
+                case .duplicate: add(menu, "Duplicate") { store.duplicateGroup(id, window: ui.windowID) }
+                case .copyAllLinks:
+                    let urls = store.tabs(under: id).compactMap { $0.tab?.url }
+                    add(menu, "Copy All Links", enabled: !urls.isEmpty) {
+                        copy(CleanURL.links(urls))
+                        actions.showToast("Copied item links")
+                    }
+                case .shareGroup: shareFolderItem(menu, item, list: list)
+                case .moveTo: moveToItems(menu, [id], list: list)
+                case .remove: add(menu, TabGroupEdits.removeRow(belowLine: !pinned, cards: true)) { store.deleteFolder(id) }
+                }
+            }
+        }
     }
 
     // MARK: Tabs
@@ -372,36 +420,11 @@ enum SidebarMenus {
         menu.addItem(.separator())
     }
 
-    /// Arc's folder menu. On Open folders on cards, Dia's color swatches above it (colorRow), and Dia's New Group in
-    /// place of New Folder Inside, in Pinned and Today alike: an empty group named Group N at the group's top, its name
-    /// ready to type (SidebarStore.newGroup(inside:)). On cards a group shows a site's logo or an icon picked for it
-    /// (GroupIcon): its Change Icon… opens a tab's Emoji | Icon picker, not the folder symbols, and Icon Color ▸, which
-    /// tints the folder glyph, goes. Share Folder… is Share Group… on cards (TabGroupEdits.shareRow), and the last row is
-    /// Close below the line and Delete on a pinned group (TabGroupEdits.removeRow).
-    static func folder(_ item: SidebarItem, list: SpaceListView) -> NSMenu {
-        let store = list.store, ui = list.ui
-        let id = item.id, cards = store.settings.folderCards
-        let menu = menu()
-        colorRow(menu, item, list: list)
-        let showsIcon = GroupIcon.shown(item, item: { store.item($0) }, cards: cards) != .folder
-        add(menu, "Change Icon…") { if showsIcon { list.showGroupIconPicker(id) } else { list.showFolderIconPicker(id) } }
-        add(menu, "Rename…") { ui.renamingID = id }
-        if cards {
-            add(menu, "New Group", enabled: store.newGroupPlace(inside: id) != nil) {
-                if let made = store.newGroup(inside: id) { ui.renamingID = made }
-            }
-        } else {
-            add(menu, "New Folder Inside") {
-                let f = store.createFolder(named: "New Folder", in: id, index: 0)
-                store.setExpanded(id, true)
-                ui.renamingID = f.id
-            }
-        }
-        if !showsIcon { iconColor(menu, item, list: list) }
-        menu.addItem(.separator())
-        // Arc's Share Folder… copied an arc.net link ("Copied Folder URL"); Cra's link carries the
-        // folder after its #, so nothing is stored anywhere (FolderShareLink, #357). On cards the row, its question and its
-        // toast say Group (TabGroupEdits.shareRow).
+    /// Share Folder… on a folder: Arc's copied an arc.net link ("Copied Folder URL"); Cra's link carries the folder after
+    /// its #, so nothing is stored anywhere (FolderShareLink, #357). On Open folders on cards it is Share Group…, and its
+    /// question and toast say Group too (TabGroupEdits.shareRow).
+    private static func shareFolderItem(_ menu: NSMenu, _ item: SidebarItem, list: SpaceListView) {
+        let store = list.store, cards = store.settings.folderCards
         let link = FolderShareLink.url(for: FolderShareLink.folder(item) { store.children(of: $0) })
         let toast = list.actions.showToast
         let kind = TabGroupEdits.containerName(cards: cards)
@@ -412,10 +435,29 @@ enum SidebarMenus {
                 toast("Copied \(kind) URL")
             }
         }
+    }
+
+    /// Arc's folder menu. On Open folders on cards, the group's menu as on any group (cardsGroup).
+    static func folder(_ item: SidebarItem, list: SpaceListView) -> NSMenu {
+        if list.store.settings.folderCards { return cardsGroup(item, list: list) }
+        let store = list.store, ui = list.ui
+        let id = item.id
+        let menu = menu()
+        colorRow(menu, item, list: list)
+        add(menu, "Change Icon…") { list.showFolderIconPicker(id) }
+        add(menu, "Rename…") { ui.renamingID = id }
+        add(menu, "New Folder Inside") {
+            let f = store.createFolder(named: "New Folder", in: id, index: 0)
+            store.setExpanded(id, true)
+            ui.renamingID = f.id
+        }
+        iconColor(menu, item, list: list)
+        menu.addItem(.separator())
+        shareFolderItem(menu, item, list: list)
         moveToItems(menu, [id], list: list)
         menu.addItem(.separator())
-        // On cards: Close below the line, as the group's ✕ does, and Delete on a pinned group (TabGroupEdits.removeRow).
-        add(menu, TabGroupEdits.removeRow(belowLine: !store.isPinned(id), cards: store.settings.folderCards)) { store.deleteFolder(id) }
+        // Arc's Delete Folder; on cards the group's menu ends in Close or Delete instead (TabGroupEdits.removeRow).
+        add(menu, TabGroupEdits.removeRow(belowLine: !store.isPinned(id), cards: false)) { store.deleteFolder(id) }
         return menu
     }
 

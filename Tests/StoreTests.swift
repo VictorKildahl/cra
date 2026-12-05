@@ -155,6 +155,9 @@ enum StoreTests {
         commandWOnAGroupsLastTabTakesTheGroup()
         pickedTabsBecomeAGroupOnCards()
         newFolderMakesAnEmptyGroupInTodayOnCards()
+        pinAndUnpinMoveAGroupAcrossTheLine()
+        duplicateCopiesAGroupBelowIt()
+        separateTabsLeaveTheTabsInTheGroupsPlace()
         commandZTakesBackANewGroup()
         pinHook()
         dropOnPinnedTabSplits()
@@ -5275,6 +5278,182 @@ enum StoreTests {
         store.settings.folderCards = false
         expect(!store.undoNewGroup() && store.item(cardsOff) != nil, "with cards off ⌘Z takes no group back")
         expect(store.newGroup(with: [t[2]]) == nil, "and no group is made, as before")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: Separate Tabs in a group's menu leaves what the group holds loose in the group's place, in
+    /// its order, a group inside it too, and removes the group with its open or closed state and the tab it kept in sight
+    /// closed. Below the line, above it, and on a Tidy Tabs group, as Remove header does.
+    @MainActor
+    private static func separateTabsLeaveTheTabsInTheGroupsPlace() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        guard let made = tidyGroup(in: store, space: "Separate groups") else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        let (sid, tidy, inside, loose) = made
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Separate groups") }
+        let today = space.todayContainerID
+        let b = store.createTab(url: "https://b.example/separate", in: sid, select: false)
+        let c = store.createTab(url: "https://c.example/separate", in: sid, select: false)
+        guard let group = store.newGroup(with: loose) else { return expect(false, "set up: a group below the line") }
+        store.moveTabToGroup(b.id, group: group)
+        store.moveTabToGroup(c.id, group: group)
+        guard let inner = store.newGroup(with: c.id) else { return expect(false, "set up: a group inside the group") }
+        expect(store.item(group)?.children == [loose, b.id, inner], "set up: the group holds two tabs and a group")
+        store.selectTab(loose)
+        store.setExpanded(group, false)
+        expect(store.peekedTabs(in: group).map(\.id) == [loose], "set up: closed around the open tab, it keeps it in sight")
+
+        var expected = store.children(of: today).map(\.id)
+        guard let at = expected.firstIndex(of: group) else { return expect(false, "set up: the group is in Today") }
+        expected.replaceSubrange(at...at, with: [loose, b.id, inner])
+        store.separateTabs(group)
+        expect(store.item(group) == nil, "Separate Tabs removes the group")
+        expect(store.children(of: today).map(\.id) == expected, "and leaves what it held loose in its place, in its order")
+        expect([loose, b.id, inner].allSatisfy { store.item($0)?.parentID == today }, "each in Today now")
+        expect(store.item(inner)?.children == [c.id] && store.item(inner)?.isFolder == true, "the group inside it stays a group")
+        expect(!store.prefs.expandedFolders.contains(group) && store.prefs.peekedFolders[group] == nil,
+               "the group's open or closed state and its peek go with it")
+        expect(store.shownTabs(under: today).contains(loose), "the open tab it kept in sight is listed loose")
+
+        let p0 = store.createTab(url: "https://p0.example/separate", in: sid, pinned: true, select: false)
+        let p1 = store.createTab(url: "https://p1.example/separate", in: sid, pinned: true, select: false)
+        guard let pinnedGroup = store.newGroup(with: p0.id) else { return expect(false, "set up: a pinned group") }
+        store.moveTabToGroup(p1.id, group: pinnedGroup)
+        var pinnedRows = store.children(of: space.pinnedContainerID).map(\.id)
+        guard let pinnedAt = pinnedRows.firstIndex(of: pinnedGroup) else { return expect(false, "set up: the group is pinned") }
+        pinnedRows.replaceSubrange(pinnedAt...pinnedAt, with: [p0.id, p1.id])
+        store.separateTabs(pinnedGroup)
+        expect(store.item(pinnedGroup) == nil && store.children(of: space.pinnedContainerID).map(\.id) == pinnedRows,
+               "a pinned group's tabs stay pinned, loose in its place")
+
+        var tidyRows = store.children(of: today).map(\.id)
+        guard let tidyAt = tidyRows.firstIndex(of: tidy) else { return expect(false, "set up: the Tidy Tabs group is in Today") }
+        tidyRows.replaceSubrange(tidyAt...tidyAt, with: inside)
+        store.separateTabs(tidy)
+        expect(store.item(tidy) == nil && store.children(of: today).map(\.id) == tidyRows,
+               "a Tidy Tabs group's tabs stay loose in its place, as Remove header leaves them")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: Pin moves a group to the top of Pinned with its tabs, each tab's page its pinned page, a
+    /// ⌘-click group a plain group that stays at one tab, and a Tidy Tabs group a pinned folder; Unpin moves a pinned group
+    /// to the top of Today, a group still. With cards off neither does anything.
+    @MainActor
+    private static func pinAndUnpinMoveAGroupAcrossTheLine() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false; store.settings.groupCommandClickedLinks = false }
+        guard let made = tidyGroup(in: store, space: "Pin groups") else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        let (sid, tidy, inside, loose) = made
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Pin groups") }
+        let (today, pinned) = (space.todayContainerID, space.pinnedContainerID)
+        store.createTab(url: "https://first.example/pin", in: sid, pinned: true, select: false)
+        let b = store.createTab(url: "https://b.example/pin", in: sid, select: false)
+        store.updateTab(b.id, title: "Bee")
+        guard let group = store.newGroup(with: loose) else { return expect(false, "set up: a group below the line") }
+        store.moveTabToGroup(b.id, group: group)
+        expect(store.item(b.id)?.tab?.homeTitle == nil, "set up: a Today tab has no pinned page's title")
+
+        store.settings.folderCards = false
+        expect(store.pinGroup(group) == nil && store.item(group)?.parentID == today, "with cards off Pin does nothing")
+        store.settings.folderCards = true
+        expect(store.pinGroup(group) == group, "Pin pins the group")
+        expect(store.children(of: pinned).first?.id == group && store.item(group)?.children == [loose, b.id],
+               "at the top of Pinned, with its tabs")
+        expect(store.isPinned(loose) && store.isPinned(b.id), "its tabs are pinned")
+        expect(store.item(b.id)?.tab.map { $0.savedURL == $0.url && $0.homeTitle == "Bee" } == true,
+               "each tab's page is its pinned page, as when a tab is pinned on its own")
+        expect(store.pinGroup(group) == nil, "Pin on a pinned group does nothing")
+
+        store.settings.folderCards = false
+        store.unpinGroup(group)
+        expect(store.item(group)?.parentID == pinned, "with cards off Unpin does nothing, which would unpack the group")
+        store.settings.folderCards = true
+        store.unpinGroup(group)
+        expect(store.children(of: today).first?.id == group && store.item(group)?.children == [loose, b.id],
+               "Unpin moves the group to the top of Today, a group with its tabs")
+        expect(!store.isPinned(loose) && !store.isPinned(b.id), "its tabs are Today's")
+
+        // A ⌘-click group goes at one tab; pinned, it is the person's and stays.
+        store.settings.groupCommandClickedLinks = true
+        let source = store.createTab(url: "https://source.example/pin", in: sid, select: false)
+        guard let slot = store.linkGroupSlot(for: source.id) else { return expect(false, "set up: a ⌘-click group forms") }
+        let link = store.createTab(url: "https://link.example/pin", in: sid, select: false, parent: slot.parent, index: slot.index,
+                                   referrer: source.id)
+        expect(store.item(slot.parent)?.isLinkGroup == true, "set up: a ⌘-click group of two tabs")
+        store.pinGroup(slot.parent)
+        expect(store.children(of: pinned).first?.id == slot.parent && store.item(slot.parent)?.isLinkGroup == false,
+               "a pinned ⌘-click group is a plain group at the top of Pinned")
+        store.archiveTab(link.id, reason: .manual)
+        expect(store.item(slot.parent)?.children == [source.id], "and stays with one tab")
+
+        // Arc's Create Folder: a pinned folder named as the Tidy Tabs group, holding its tabs, and the group goes.
+        guard let folder = store.pinGroup(tidy) else { return expect(false, "Pin on a Tidy Tabs group makes a folder") }
+        expect(store.item(tidy) == nil, "the Tidy Tabs group goes")
+        expect(store.children(of: pinned).first?.id == folder && store.item(folder)?.title == "Reading" && store.item(folder)?.isTabGroup == false,
+               "a pinned folder of its name leads Pinned")
+        expect(store.item(folder)?.children == inside && inside.allSatisfy { store.isPinned($0) }, "holding its tabs, pinned")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: Duplicate in a group's menu puts a copy of the group right below it, holding a copy of each
+    /// tab and group in it, in order, each group open or closed as its original, and leaves the group as it was. A
+    /// ⌘-click group's copy stays with one tab, and a Tidy Tabs group's copy is a plain group.
+    @MainActor
+    private static func duplicateCopiesAGroupBelowIt() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false; store.settings.groupCommandClickedLinks = false }
+        guard let made = tidyGroup(in: store, space: "Duplicate groups") else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        let (sid, tidy, inside, loose) = made
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Duplicate groups") }
+        let today = space.todayContainerID
+        let b = store.createTab(url: "https://b.example/duplicate", in: sid, select: false)
+        let c = store.createTab(url: "https://c.example/duplicate", in: sid, select: false)
+        guard let group = store.newGroup(with: loose) else { return expect(false, "set up: a group below the line") }
+        store.moveTabToGroup(b.id, group: group)
+        store.moveTabToGroup(c.id, group: group)
+        guard let inner = store.newGroup(with: c.id) else { return expect(false, "set up: a group inside the group") }
+        store.rename(b.id, to: "Bee")
+        store.setExpanded(inner, false)
+        let original = store.item(group)?.children
+
+        guard let copy = store.duplicateGroup(group), let copied = store.item(copy)?.children else {
+            return expect(false, "Duplicate makes a copy of the group")
+        }
+        let rows = store.children(of: today).map(\.id)
+        expect(rows.firstIndex(of: copy).map { $0 > 0 && rows[$0 - 1] == group } == true, "right below the group")
+        expect(store.item(copy)?.title == store.item(group)?.title && store.item(group)?.children == original,
+               "named as the group, which stays as it was")
+        expect(copied.count == 3 && Set(copied).isDisjoint(with: [loose, b.id, inner]), "holding three new rows")
+        let url = { (id: UUID) in store.item(id)?.tab?.url }
+        expect(url(copied[0]) == url(loose) && url(copied[1]) == url(b.id) && store.item(copied[1])?.title == "Bee",
+               "a copy of each tab, in order, with its name")
+        let innerCopy = store.item(copied[2])
+        expect(innerCopy?.isFolder == true && innerCopy?.children.count == 1 && innerCopy?.children.first.flatMap(url) == url(c.id),
+               "and a copy of the group inside, with a copy of its tab")
+        expect(store.isExpanded(copy) && !store.isExpanded(copied[2]), "each group open or closed as its original")
+        expect(store.item(copied[0])?.isUnread == false && store.item(copied[0])?.tab?.timeLastActiveAt == nil,
+               "the copies are read and never visited, as Duplicate leaves a tab")
+
+        // A ⌘-click group's copy is the person's group: it stays with one tab.
+        store.settings.groupCommandClickedLinks = true
+        let source = store.createTab(url: "https://source.example/duplicate", in: sid, select: false)
+        guard let slot = store.linkGroupSlot(for: source.id) else { return expect(false, "set up: a ⌘-click group forms") }
+        store.createTab(url: "https://link.example/duplicate", in: sid, select: false, parent: slot.parent, index: slot.index, referrer: source.id)
+        guard let linkCopy = store.duplicateGroup(slot.parent), let linkTabs = store.item(linkCopy)?.children, linkTabs.count == 2 else {
+            return expect(false, "Duplicate copies a ⌘-click group of two tabs")
+        }
+        expect(store.item(linkCopy)?.isLinkGroup == false, "the copy is no ⌘-click group")
+        store.archiveTab(linkTabs[1], reason: .manual)
+        expect(store.item(linkCopy)?.children == [linkTabs[0]], "and stays with one tab")
+
+        guard let tidyCopy = store.duplicateGroup(tidy) else { return expect(false, "Duplicate copies a Tidy Tabs group") }
+        let tidyRows = store.children(of: today).map(\.id)
+        expect(tidyRows.firstIndex(of: tidyCopy).map { $0 > 0 && tidyRows[$0 - 1] == tidy } == true, "right below the Tidy Tabs group")
+        expect(store.item(tidyCopy)?.isTabGroup == false && store.item(tidyCopy)?.title == "Reading"
+               && store.item(tidyCopy)?.children.count == inside.count, "a plain group of its name, with a copy of each tab")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
