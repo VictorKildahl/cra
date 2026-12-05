@@ -434,4 +434,82 @@ struct ReopenClosedGroupTests {
         records.canceled(k1.id)
         #expect(records.all == [deleteLaunch], "a tab back from Delete Folder kept open later leaves its record")
     }
+
+    /// A ⌘-click group of two goes at one tab when one of them closes (its row's ✕, ⌘W, its menu), and the other is left
+    /// loose in its place (`LinkGroupFolder.dissolves`). The record keeps the group as it was, the tab that closed and the
+    /// one left. One ⇧⌘T or ⌘Z builds the group again in its place with both, in their order. With the loose tab moved
+    /// meanwhile, the group stays gone and the closed tab comes back alone in its place. None while the group keeps two
+    /// tabs, for a tab in no ⌘-click group, and none while the header's ✕ closes the group's tabs one at a time: the ✕'s
+    /// own record brings all of them back.
+    @Test func aCommandClickGroupThatWentWithItsTabComesBackWithBoth() {
+        var today = SidebarItem.container(.today(spaceID: space)), pinned = SidebarItem.container(.pinned(spaceID: space))
+        let source = tab(pinned.id)
+        pinned.children = [source.id]
+        var group = SidebarItem.folder("Group 1", parent: today.id)
+        group.linkGroup = true
+        group.linkGroupSource = source.id
+        let l1 = tab(group.id), l2 = tab(group.id)
+        group.children = [l1.id, l2.id]
+        var three = SidebarItem.folder("Group 2", parent: today.id)
+        three.linkGroup = true
+        let m1 = tab(three.id), m2 = tab(three.id), m3 = tab(three.id)
+        three.children = [m1.id, m2.id, m3.id]
+        var trip = SidebarItem.folder("Trip", parent: today.id)
+        let t1 = tab(trip.id), t2 = tab(trip.id)
+        trip.children = [t1.id, t2.id]
+        let above = tab(today.id), below = tab(today.id)
+        today.children = [above.id, group.id, below.id, three.id, trip.id]
+        let before = lookup([today, pinned, source, group, l1, l2, three, m1, m2, m3, trip, t1, t2, above, below])
+
+        let going = ReopenClosedGroup.Record(frames: [group], archived: [l2.id], kept: [l1.id], open: [group.id],
+                                             parent: today.id, index: 1, pinned: false)
+        #expect(ReopenClosedGroup.goingWith(l2.id, item: before, isOpen: { $0 == group.id }) == going,
+                "l2 closes: Group 1 as it was, open, second in Today, l2 to the Archive and l1 left loose in its place")
+        let goingFirst = ReopenClosedGroup.Record(frames: [group], archived: [l1.id], kept: [l2.id], open: [],
+                                                  parent: today.id, index: 1, pinned: false)
+        #expect(ReopenClosedGroup.goingWith(l1.id, item: before, isOpen: { _ in false }) == goingFirst,
+                "l1 closes: l2 left loose, Group 1 closed as it was")
+        for (id, what) in [(m2.id, "a tab of a ⌘-click group that keeps two"), (t2.id, "a tab in a folder"),
+                           (below.id, "a loose tab"), (group.id, "the group itself")] {
+            #expect(ReopenClosedGroup.goingWith(id, item: before, isOpen: { _ in true }) == nil, "\(what) keeps none")
+        }
+
+        // l2 closes, and Group 1 goes at one tab: l1 takes its place.
+        var loose = l1
+        loose.parentID = today.id
+        today.children = [above.id, l1.id, below.id, three.id, trip.id]
+        let after = lookup([today, pinned, source, loose, three, m1, m2, m3, trip, t1, t2, above, below])
+        #expect(ReopenClosedGroup.reopened(going, today: today.id, pinned: pinned.id, item: after, inSpace: anywhere,
+                                           inArchive: { $0 == l2.id })
+                == ReopenClosedGroup.Reopened(frames: [group], rows: [l1.id: group.id, l2.id: group.id], top: [group.id],
+                                              parent: today.id, index: 1),
+                "one ⇧⌘T: Group 1 back between above and below, open, with l1 and l2 in their order")
+
+        var moved = loose, tripWithL1 = trip, shorter = today
+        moved.parentID = trip.id
+        tripWithL1.children = [t1.id, t2.id, l1.id]
+        shorter.children = [above.id, below.id, three.id, trip.id]
+        let elsewhere = lookup([shorter, pinned, moved, tripWithL1])
+        #expect(ReopenClosedGroup.reopened(going, today: today.id, pinned: pinned.id, item: elsewhere, inSpace: anywhere,
+                                           inArchive: { $0 == l2.id })
+                == ReopenClosedGroup.Reopened(frames: [], rows: [l2.id: today.id], top: [l2.id], parent: today.id, index: 1),
+                "l1 dragged into Trip meanwhile: Group 1 stays gone, and l2 comes back alone in its place")
+
+        var records = ReopenClosedGroup.Records()
+        records.keep(going)
+        let undone = records.reopening(l2.id, inPlace: true, undo: true, today: today.id, pinned: pinned.id, item: after,
+                                       inSpace: anywhere, inArchive: { $0 == l2.id })
+        #expect(undone?.back.top == [group.id] && records.all.isEmpty,
+                "⌘Z: Group 1 back with l1 and l2 in one press, and the record ends")
+
+        // The header's ✕ on Group 1 keeps its record, then closes l1 first: Group 1 goes at one tab, l2 left. The ✕'s
+        // record brings both back, so none is kept for l1 alone.
+        guard let close = ReopenClosedGroup.closing(group.id, item: before, isOpen: { _ in true }) else {
+            Issue.record("set up: the ✕ on Group 1 keeps no record")
+            return
+        }
+        records.keep(close)
+        records.keep(goingFirst)
+        #expect(records.all == [close], "the ✕'s record stays the only one")
+    }
 }
