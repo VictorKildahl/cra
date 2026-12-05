@@ -815,6 +815,14 @@ final class SidebarStore {
         LinkTabPlacement.inGroup(of: source, atTop: settings.newTabsAtTop, cards: settings.folderCards) { self.items[$0] }
     }
 
+    /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (`GroupLinkClick`): the end of `source`'s group for a link to `url`
+    /// ⌥⇧-clicked in it, the click's keys `clickModifiers` `clickAge` seconds ago; nil when the switch is off, the click
+    /// wasn't one it takes or `source` is in no group, and the click stays a Shift-click.
+    func groupLinkClickSlot(_ url: String, from source: UUID, clickModifiers: UInt, clickAge: TimeInterval) -> LinkTabPlacement.Slot? {
+        GroupLinkClick.slot(url, from: source, clickModifiers: clickModifiers, clickAge: clickAge,
+                            enabled: settings.optionShiftClickOpensTabInGroup) { self.items[$0] }
+    }
+
     /// What Back does on tab `id`, whose page `canGoBack` or not: a tab a link opened, with no
     /// page behind, closes to the tab it came from while that one is still in the sidebar (#273).
     /// `swipe`: a two-finger swipe back over the page asks (#370).

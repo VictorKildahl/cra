@@ -155,6 +155,14 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     /// Settings ▸ Links ▸ "Group links you ⌘-click" (#999) is off in these tests: no link is grouped.
     func linkGroupSlot(for source: UUID) -> LinkSlot? { nil }
     func linkOpenedUngrouped(_ tab: UUID, from source: UUID) {}
+    /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group": the clicks asked about, in order, each answered with
+    /// `groupLinkClick` (nil: the click stays a Shift-click); CraCore's GroupLinkClickTests pin the rule.
+    var groupLinkClickRequests: [(url: String, source: UUID, clickModifiers: UInt, clickAge: TimeInterval)] = []
+    var groupLinkClick: LinkSlot?
+    func groupLinkClickSlot(_ url: String, from source: UUID, clickModifiers: UInt, clickAge: TimeInterval) -> LinkSlot? {
+        groupLinkClickRequests.append((url, source, clickModifiers, clickAge))
+        return groupLinkClick
+    }
 
     func linkTabSlot(below source: UUID, afterEarlierLinks: Bool) -> LinkSlot? {
         linkSlotRequests.append((source, afterEarlierLinks))

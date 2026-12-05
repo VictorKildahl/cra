@@ -2015,6 +2015,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // folderCardsOn=1|0: Settings ▸ Tabs ▸ "Open folders on cards" switched (#971). folderCards=<label>: "folder
             // cards <label>: <folder> L<level> x,y wxh | … rows: <row>+<inset>, …", the cards as drawn in the shown list.
             if let v = dict["folderCardsOn"] { store.settings.folderCards = v == "1"; return }
+            // optionShiftClickInGroupOn=1|0: Settings ▸ Links ▸ "⌥⇧-click opens tab in group" switched.
+            if let v = dict["optionShiftClickInGroupOn"] { store.settings.optionShiftClickOpensTabInGroup = v == "1"; return }
             if let label = dict["folderCards"] {
                 CraLog.note("folder cards \(label): \(SpaceListView.debugFolderCards(ui: main.sidebarUI) ?? "no list")")
                 return

@@ -58,4 +58,18 @@ struct LinkPreviewTests {
         #expect(LinkPreview.click("javascript:void(0)", modifiers: Self.option, peekOnShiftClick: true) == nil)
         #expect(LinkPreview.click("Loading…", modifiers: Self.shift, peekOnShiftClick: true) == nil)
     }
+
+    /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group": where it takes a ⌥⇧-click (the switch on, the page's tab in a
+    /// group, GroupLinkClick), ⌥⇧ says a new tab, not a Peek. ⇧ alone and the other keys say what they always say.
+    @Test func optionShiftSaysANewTabWhereTheGroupSwitchTakesIt() {
+        #expect(LinkPreview.click(Self.link, modifiers: Self.option | Self.shift, peekOnShiftClick: true, optionShiftOpensTab: true) == .newTab)
+        #expect(LinkPreview.text(Self.link, modifiers: Self.option | Self.shift, peekOnShiftClick: false, optionShiftOpensTab: true)
+                == .init(lead: "Open ", emphasis: Self.link, trail: " in a new tab"))
+        #expect(LinkPreview.click(Self.link, modifiers: Self.option | Self.shift | Self.capsLock, peekOnShiftClick: true, optionShiftOpensTab: true) == .newTab)
+        #expect(LinkPreview.click(Self.link, modifiers: Self.option | Self.shift, peekOnShiftClick: true, optionShiftOpensTab: false) == .peek)
+        #expect(LinkPreview.click(Self.link, modifiers: Self.shift, peekOnShiftClick: true, optionShiftOpensTab: true) == .peek)
+        #expect(LinkPreview.click(Self.link, modifiers: Self.option, peekOnShiftClick: true, optionShiftOpensTab: true) == .splitView)
+        #expect(LinkPreview.click(Self.link, modifiers: Self.option | Self.shift | Self.control, peekOnShiftClick: true, optionShiftOpensTab: true) == nil)
+        #expect(LinkPreview.click("mailto:someone@example.com", modifiers: Self.option | Self.shift, peekOnShiftClick: true, optionShiftOpensTab: true) == nil)
+    }
 }
