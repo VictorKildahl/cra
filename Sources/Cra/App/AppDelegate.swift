@@ -4506,6 +4506,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["appearance": parts[1]])
                     return
                 }
+                // themeEditor=hoverToggle:light|dark|auto|none: the pointer on the sun, the moon or Auto, or off them (#1220).
+                if parts.count == 2, parts[0] == "hoverToggle" {
+                    NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["hoverToggle": parts[1]])
+                    return
+                }
+                // themeEditor=hoverKnob:<n>: the pointer on the pad's nth knob, -1 off them (#1220).
+                if parts.count == 2, parts[0] == "hoverKnob", let n = Double(parts[1]) {
+                    NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["hoverKnob": n])
+                    return
+                }
                 guard parts.count == 2, let v = Double(parts[1]) else { main.showSpaceStyleEditor(space: store.focusedSpace, click: nil); return }
                 let before = SpaceStyleTick.count
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: [parts[0]: v])
