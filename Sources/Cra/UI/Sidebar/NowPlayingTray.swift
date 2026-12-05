@@ -74,6 +74,9 @@ struct NowPlayingTrayLayout {
     let peekFade: CGFloat = 0.2
     /// An open card's height for its width, where it depends on it (the island stacks when narrow).
     var openHeight: ((CGFloat) -> CGFloat)? = nil
+    /// The cards' corners, which an agent card in the stack takes too: Arc's 6 pt, the island's a tab row's (it follows
+    /// Settings ▸ Tabs ▸ Tab height, so it's read each time).
+    var corner: () -> CGFloat = { NowPlayingMetrics.corner }
 
     func expandedHeight(width: CGFloat) -> CGFloat { openHeight?(width) ?? expandedHeight }
 
@@ -373,6 +376,7 @@ final class NowPlayingTrayView: NSView {
             }
         }
         card.restHeight = layoutStyle.collapsedHeight
+        card.corner = layoutStyle.corner
         card.frame = restFrame(level: 0)
         card.alphaValue = 0
         addSubview(card, positioned: .below, relativeTo: nil)

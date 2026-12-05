@@ -397,12 +397,13 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         // A web page never opens local files (Chromium's rule; Cra's own file:// pages are Chromium's).
         if scheme == "file" { return decisionHandler(.cancel, preferences) }
         if !["http", "https", "about", "blob", "data"].contains(scheme) {
-            // zoommtg:, spotify:, itms-apps: go to their app after Chrome's "Open <app>?". A click
-            // asks each time; the page's own redirect (Spotify's "open in the app" when a link
-            // to it opens) asks once per page it loads, from the main frame, as Chrome's flood
-            // guard lets it.
-            let click = action.navigationType == .linkActivated
-            let asks = click || (action.targetFrame?.isMainFrame == true && appRedirects.mayAsk(userGesture: false))
+            // zoommtg:, spotify:, itms-apps: go to their app after Chrome's "Open <app>?". A click,
+            // or a click's script sending a frame there (Apple Music's "Open in Music", #1228), asks
+            // each time; the page's own redirect (Spotify's "open in the app" when a link to it
+            // opens) asks once per page it loads, from the main frame, as Chrome's flood guard lets it.
+            let asks = AppLinks.webKitMayAsk(linkClick: action.navigationType == .linkActivated,
+                                             userInitiated: Self.isUserInitiated(action),
+                                             mainFrame: action.targetFrame?.isMainFrame == true, redirects: &appRedirects)
             AppLinkPrompt.handle(url.absoluteString, from: self, userGesture: asks)
             return decisionHandler(.cancel, preferences)
         }
@@ -431,6 +432,15 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             return decisionHandler(.cancel, preferences)
         }
         allow()
+    }
+
+    /// Whether a click or key press started `action`: WebKit's own word for it (WKNavigationAction's _isUserInitiated,
+    /// what Safari asks before it opens another app). A script run by a click is no link click, but is the person's:
+    /// Apple Music's "Open in Music" sends a hidden frame to music:// from its button's click (#1228). False on a
+    /// WebKit without it.
+    static func isUserInitiated(_ action: WKNavigationAction) -> Bool {
+        guard action.responds(to: NSSelectorFromString("_isUserInitiated")) else { return false }
+        return action.value(forKey: "_isUserInitiated") as? Bool ?? false
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
@@ -926,6 +936,20 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
 
     override func executeJavaScript(_ script: String) {
         MainActor.assumeIsolated { webView?.evaluateJavaScript(script) { _, _ in } }
+    }
+
+    /// The page's own script, run with no click, as Chromium's engine runs `cra://debug?pageJS=`. WebKit's
+    /// evaluateJavaScript runs as a click (forceUserGesture), so once a click's navigation could open another app
+    /// (#1228) a scenario's "page's own redirect" would have counted as one. Debug only: the app's own scripts keep
+    /// evaluateJavaScript, which a page's player needs to play.
+    func executeJavaScriptWithoutClick(_ script: String) {
+        MainActor.assumeIsolated {
+            guard let web = webView else { return }
+            let sel = NSSelectorFromString("_evaluateJavaScriptWithoutUserGesture:completionHandler:")
+            guard web.responds(to: sel) else { return executeJavaScript(script) }
+            typealias Evaluate = @convention(c) (AnyObject, Selector, NSString, @convention(block) (Any?, Error?) -> Void) -> Void
+            unsafeBitCast(web.method(for: sel), to: Evaluate.self)(web, sel, script as NSString, { _, _ in })
+        }
     }
 
     override func executeJavaScript(_ script: String, inDevTools: Bool) {

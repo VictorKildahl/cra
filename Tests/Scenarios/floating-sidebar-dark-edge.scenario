@@ -12,6 +12,11 @@ wait 1
 cra://debug?floatingSidebar=1
 wait 1
 expect-log floating sidebar backdrop: dark material, .*edge 1@0\.30$
+# The line goes all the way round, its right corners too. The panel's window was cut to macOS's own corner radius, wider
+# than the sidebar's 12 pt, so once the reveal's spring ended and the panel ended at the sidebar's right edge, the line's
+# right corners were cut off (ikoshura on #1219). The browser window's outline clips the panel, so its own corners are square.
+cra://debug?floatingSidebar=corners-dark
+expect-log floating sidebar corners-dark: panel=0 sidebar=12 edge=1@0\.30$
 cra://debug?floatingSidebar=0
 wait 1
 # A light space: none.

@@ -1882,7 +1882,7 @@ enum FavoriteTileMetrics {
 
 /// A favorite tile. Arc 1.170: 13 pt circular corners (re-measured on Arc 1.175, #1048); the active
 /// tile is the hover fill with a 2 pt rim in its icon's main colour at half strength (Arc 1.175, #1048),
-/// darker for an icon without colour; inactive tiles sit ~4.5% darker than the sidebar. A picked tile colour keeps
+/// darker for an icon without colour, over Arc's soft shadow (#1237); inactive tiles sit ~4.5% darker than the sidebar. A picked tile colour keeps
 /// its hue in every state; hover and selection shade it. With the logo outline setting on, the
 /// rim is a Dia-like gradient of the open site's logo colours instead (PR #267).
 final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
@@ -1954,6 +1954,22 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }).sorted()
         return String(format: "%@ %.2f", hex.joined(separator: ","), rim.opacity)
     }
+    /// Scenarios (cra://debug?favoriteShadows=): the shadow the tile casts, "none" or "opacity=0.10 radius=2.0 down=1.0
+    /// clipped=0" (#1237). `down` is how far below the tile it falls on screen (the layer's flip resolved); `clipped` says
+    /// whether the tile or a view it sits in cuts it off within 4 pt of the tile's edge. On screen a 2x capture checked
+    /// these values against Arc's pixels (FavoriteTileShadow); a layer-tree render draws shadows narrower than the screen does.
+    var shadowReadout: String {
+        guard let l = layer, l.shadowOpacity > 0, l.shadowColor != nil else { return "none" }
+        let down = l.contentsAreFlipped() ? l.shadowOffset.height : -l.shadowOffset.height
+        var clipped = clipsToBounds || l.masksToBounds
+        var v: NSView? = superview
+        let reach = bounds.insetBy(dx: -4, dy: -4)
+        while let cur = v, cur !== window?.contentView, !clipped {
+            if cur.clipsToBounds || cur.layer?.masksToBounds == true, !cur.bounds.contains(cur.convert(reach, from: self)) { clipped = true }
+            v = cur.superview
+        }
+        return String(format: "opacity=%.2f radius=%.1f down=%.1f clipped=%d", l.shadowOpacity, l.shadowRadius, down, clipped ? 1 : 0)
+    }
     /// Scenarios (cra://debug?favoriteBadges=): the Peek badge's frame in the tile, nil without one (#381).
     var peekBadgeReadout: String? {
         guard let b = peekBadge else { return nil }
@@ -1984,6 +2000,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = FavoriteTileMetrics.corner
+        layer?.shadowColor = NSColor.black.cgColor
         shade.cornerRadius = FavoriteTileMetrics.corner
         layer?.addSublayer(shade)
         rim.type = .conic
@@ -2083,6 +2100,14 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             rim.opacity = 0.9
         }
         rim.isHidden = !m.selected && !agentRim
+        // Arc's soft shadow under the open tile (#1237), down whichever way the layer is flipped.
+        let shadow = FavoriteTileShadow.arc(selected: m.selected)
+        layer?.shadowOpacity = Float(shadow?.opacity ?? 0)
+        layer?.shadowRadius = shadow?.radius ?? 0
+        layer?.shadowOffset = CGSize(width: 0, height: (shadow?.offsetDown ?? 0) * (layer?.contentsAreFlipped() == true ? 1 : -1))
+        // It falls past the tile's edges, so the open tile doesn't clip (its contents stay inside it); the others keep
+        // their clipping. While a Peek badge is on (or leaving), the badge puts this back when it goes.
+        if peekBadge != nil || clipsWithoutBadge != nil { clipsWithoutBadge = shadow == nil } else { clipsToBounds = shadow == nil }
         syncAgentRings(m.agent && m.agentMark == .ring)
         var faviconColors = colors
         faviconColors.isDark = dark
@@ -2123,6 +2148,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         shade.frame = bounds
+        layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: FavoriteTileMetrics.corner, cornerHeight: FavoriteTileMetrics.corner, transform: nil)
         rim.frame = bounds
         rimMask.frame = bounds
         let inset = rimMask.lineWidth / 2

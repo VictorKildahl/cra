@@ -197,6 +197,11 @@ final class KeyBindingRegistry {
             // Discussion #470 (not in Arc): the page in front as an app of its own, with a window and a Dock icon.
             KeyAction(id: "installApp", name: "Install Page as App…", section: .file, shortcuts: [],
                       triggers: ["install app", "add to dock", "web app", "create shortcut"]),
+            // Cra's own (Max ▸ Notify Me, after Safari's): Cra checks the page on a schedule and says when what you described
+            // shows up. No menu item (Arc's File menu is pinned, #279): the command bar and a tab's menu offer it, only
+            // while that setting is on and the page can be watched (PageWatchCommand).
+            KeyAction(id: "notifyMe", name: "Notify Me When This Page Changes…", section: .none, shortcuts: [],
+                      triggers: ["notify", "watch", "monitor", "alert", "track page"], symbol: "bell.badge"),
             KeyAction(id: "print", name: "Print", section: .file, shortcuts: [Shortcut("p", cmd)]),
             // Edit
             KeyAction(id: "copyURL", name: "Copy URL", section: .edit, shortcuts: [Shortcut("c", cmdShift)], triggers: ["copy link"]),
@@ -304,6 +309,9 @@ final class KeyBindingRegistry {
             KeyAction(id: "duplicateTab", name: "Duplicate Tab", section: .tabs, shortcuts: [], triggers: ["duplicate"]),
             KeyAction(id: "resetTab", name: "Reset Pinned Tab", section: .tabs, shortcuts: [], triggers: ["reset", "home"]),
             KeyAction(id: "muteTab", name: "Mute / Unmute Tab", section: .tabs, shortcuts: [], triggers: ["mute"]),
+            // Not in Arc (Zen's Unload Tab; asked on X, Victor 5 Dec 2026): the open tab's page closes now (TabUnload).
+            KeyAction(id: "unloadTab", name: "Unload Tab", section: .none, shortcuts: [],
+                      triggers: ["unload", "sleep", "free memory", "discard"], symbol: "moon.zzz"),
             // Not in Arc (#438): pauses what plays in every loaded page; also AppleScript's `pause media`.
             KeyAction(id: "pauseAllMedia", name: "Pause All Media", section: .none, shortcuts: [],
                       triggers: ["pause", "pause all", "stop music", "stop video", "media", "silence"], symbol: "pause.fill"),

@@ -81,6 +81,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     private var commandBarAnchor: NSRect?
     /// ⌘L opened Arc's panel over the focused page's developer bar (#663 follow-up).
     private var commandBarOverDeveloperBar = false
+    /// The empty split pane the open bar is filling (Add Split View): it closes with the bar when nothing is picked (#1226).
+    private var commandBarEmptyPane: UUID?
     private var commandBarClosingClick = DismissingClick()
     /// The window that took the keys from the bar and closed it (#429); nil when the bar closed itself.
     private var commandBarLostKeysTo: CommandBarClosing.KeyHolder?
@@ -673,6 +675,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 self?.openTabInSplit(uuid)
             } else if id.hasPrefix("castTab:"), let uuid = UUID(uuidString: String(id.dropFirst(8))) {
                 self?.castTab(uuid)
+            } else if id.hasPrefix("notifyMe:"), let uuid = UUID(uuidString: String(id.dropFirst(9))) {
+                self?.showNotifyMe(for: uuid)
+            } else if id.hasPrefix("unloadTab:"), let uuid = UUID(uuidString: String(id.dropFirst(10))) {
+                self?.unloadTab(uuid)
             } else if id.hasPrefix("muteTab:"), let uuid = UUID(uuidString: String(id.dropFirst(8))) {
                 let muted = self?.store.item(uuid)?.tab?.muted ?? false
                 self?.app.runtime(for: uuid)?.browser.setAudioMuted(muted)
@@ -1059,7 +1065,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         guard let row else { CraLog.note("\(kind) \(label): no row \(n)"); return }
         sidebarUI.clearPicks()
-        guard let menu = row.contextMenu(at: .zero) else { CraLog.note("\(kind) \(label): no menu"); return }
+        // A folder's or a group's menu opens as a right-click at the row's middle opens it, so the row keeps where its
+        // menu opened (SidebarRowView.menuPoint), which the ring's picker's Back opens it at again.
+        let menu: NSMenu?
+        if folder || group,
+           let rightClick = NSEvent.mouseEvent(with: .rightMouseDown, location: row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil),
+                                               modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+            menu = row.menu(for: rightClick)
+        } else {
+            menu = row.contextMenu(at: .zero)
+        }
+        guard let menu else { CraLog.note("\(kind) \(label): no menu"); return }
         CraLog.note("\(kind) \(label): \(Self.menuReadout(menu))")
         for item in menu.items where item.submenu != nil && (["Edit Pinned Page", "Move to", "Move to Folder"].contains(item.title) || split) {
             // Move to Folder's rows with their depth ("› " each) and the folder the tab is in (✓), discussion #987.
@@ -2578,7 +2595,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// `cra://debug?fadedRows=<label>`: each shown tab row by its tab's address, with 1 where its icon and title are drawn
-    /// faded ("Fade pinned tabs that aren’t loaded", UnloadedTabFade), sorted.
+    /// faded ("Fade pinned tabs that aren’t loaded", "Fade Today tabs that aren’t loaded", UnloadedTabFade), sorted.
     func fadedRowsReadout(_ label: String) -> String {
         window?.contentView?.layoutSubtreeIfNeeded()
         let rows = (window?.contentView.map { Self.views(TabRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
@@ -3599,6 +3616,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }.prefix(limit))
     }
 
+    /// Unload Tab (TabUnload; Cra's own, Zen's, asked on X, Victor 5 Dec 2026): the tab's page closes now, in every window
+    /// that holds it, as a pinned tab's ⌘W closes it, but the tab stays on its page: opened again, it loads that page with
+    /// its back and forward list (PageHistory). A split's panes go together. The open tab first hands over to the newest
+    /// tab shown before that is still loaded, else to none. A page that asks before it closes isn't asked (Zen doesn't).
+    func unloadTab(_ id: UUID) {
+        guard store.item(id)?.isTab == true else { return }
+        let panes = store.paneTabIDs(for: id)
+        let holders = app.mainWindows.filter { w in panes.contains { w.browsers.runtime(for: $0) != nil } }
+        guard !holders.isEmpty else { return }
+        let wasSelected = selectedTabID.map(panes.contains) ?? false
+        if wasSelected { store.selectTab(store.unloadSuccessor(of: id, window: windowID), window: windowID) }
+        for p in panes {
+            for w in holders { w.browsers.unload(p); w.dropPeeks(from: p) }
+        }
+        CraLog.note("unload tab: \(panes.count) page\(panes.count == 1 ? "" : "s") closed\(wasSelected ? ", the open tab handed over" : "")")
+    }
+
     func resetPinnedTab(_ id: UUID) {
         guard let home = store.resetPinnedTab(id) else { return }
         app.runtime(for: id)?.browser.loadURL(home)
@@ -3990,6 +4024,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 && LibraryClickBeside.leaves(setting: true, libraryOpen: true,
                                                    button: button, control: event.modifierFlags.contains(.control),
                                                    place: libraryClickPlace(event), sheetOrMenuOpen: sheetOrMenuTakes(event),
+                                                   // Still open here: the bar closes as this press makes the window key
+                                                   // (commandBarLostTheKeys), after the window asks.
+                                                   commandBarOpen: commandBar.isOpen,
                                                    broughtCraForward: PageFirstClickPatch.broughtCraForward(event))
             if leaves {
                 CraLog.note("library click beside: leaves it, the page gets no press")
@@ -4021,10 +4058,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             || NSApp.windows.contains { $0.isVisible && NSStringFromClass(type(of: $0)) == "_NSPopoverWindow" }
     }
 
-    /// The time of the latest press that closed another window, a popover or the command bar. A panel that closes on a
-    /// press outside it (Edit Theme Color… over the page beside the Library's Spaces page, the command bar) does so in an
-    /// event monitor, and AppKit runs every monitor before the window gets the press, so the panel is gone by the time
-    /// `keepsClickBesideLibrary` asks.
+    /// The time of the latest press that closed another window or a popover. A panel that closes on a press outside it
+    /// (Edit Theme Color… over the page beside the Library's Spaces page) does so in an event monitor, and AppKit runs
+    /// every monitor before the window gets the press, so the panel is gone by the time `keepsClickBesideLibrary` asks.
     private var pressClosedOverlayAt: TimeInterval?
 
     private func observePressesThatClose() {
@@ -4134,8 +4170,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if event.type == .leftMouseDown { commandBarClosingClick.panelClosed(byMouseDownAt: event.timestamp) }
             commandBarLostKeysTo = .barsWindow
             commandBar.close()
-            // The bar goes without a window closing, so the Library beside the page stays for this press.
-            pressClosedOverlayAt = event.timestamp
         }
         guard let sidebar = shell.sidebarHost as? SidebarView else { return }
         let onField = sidebar.addressFrameOnScreen?.contains(clicked.convertPoint(toScreen: event.locationInWindow)) ?? false
@@ -5132,6 +5166,56 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         if state.languages.isEmpty { browsers.refreshTranslation(id, then: show) } else { show() }
     }
+    let notifyMePopover = NotifyMePopover()
+
+    /// Notify Me's popover (Max ▸ Notify Me) for a tab's page, the one in front by default: what to look for and how
+    /// often, or, on a page already watched, the same to change and Stop Watching. A tab that isn't in front comes to
+    /// the front first, as Cast… does, so the popover hangs under the page it is about.
+    func showNotifyMe(for id: UUID? = nil) {
+        guard let tabID = id ?? selectedTabID, let tab = store.item(tabID)?.tab,
+              PageWatchCommand.offered(url: tab.url, incognito: store.isIncognito(item: tabID)) else { return }
+        if selectedTabID != tabID {
+            store.selectTab(tabID, window: windowID)
+            refresh()
+        }
+        DispatchQueue.main.async { [weak self] in self?.presentNotifyMe(tabID) }
+    }
+
+    private func presentNotifyMe(_ tabID: UUID) {
+        guard let window, let content = window.contentView, let item = store.item(tabID), let tab = item.tab,
+              let y = urlBarBottomOnScreen() else { return }
+        let service = PageWatchService.shared
+        let profileID = store.profileID(item: tabID)
+        let incognito = store.isIncognito(item: tabID)
+        let existing = service.watch(url: tab.url, profileID: profileID)
+        // Under the site controls' button, where the Site Control Center hangs.
+        let button = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.siteControlsButtonFrameOnScreen()
+            ?? (shell.sidebarHost as? SidebarView)?.siteControlsButtonFrameOnScreen
+        let midX = button.map(\.midX) ?? ((toolbarBottomOnScreen()?.cardMaxX ?? window.frame.maxX) - 40)
+        let rect = content.convert(window.convertFromScreen(NSRect(x: midX - 16, y: y + 4, width: 32, height: 28)), from: nil)
+        func told(_ interval: PageWatchInterval) { showToast("Cra will check this page " + interval.title.lowercased()) }
+        var model = NotifyMeModel(host: URL(string: tab.url)?.host(percentEncoded: false) ?? "", pageTitle: item.displayTitle,
+                                  watch: existing, notificationsOff: PageWatchNotifier.shared.permission == .denied)
+        model.confirm = { lookFor, interval in
+            if let existing {
+                service.edit(id: existing.id, lookFor: lookFor, interval: interval)
+                told(interval)
+                return nil
+            }
+            switch service.add(url: tab.url, title: item.displayTitle, profileID: profileID, lookFor: lookFor, interval: interval,
+                               incognito: incognito) {
+            case .failure(let refusal): return refusal
+            case .success: told(interval); return nil
+            }
+        }
+        model.stopWatching = { [weak self] in
+            guard let existing else { return }
+            service.remove(id: existing.id)
+            self?.showToast("Cra stopped watching this page")
+        }
+        notifyMePopover.show(relativeTo: rect, of: content, model: model)
+    }
+
     /// The blocked pop-ups menu (#357) under the button that was pressed (screen rect): the
     /// toolbar's, or the sidebar URL field's "Pop-ups Blocked".
     func showBlockedPopups(_ id: UUID, from anchor: NSRect?) {
@@ -5308,6 +5392,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func debugCommandBarPill(_ i: Int) -> String { commandHost?.debugRowPill(i) ?? "none" }
     /// cra://debug?commandBarShown (#805): which of the open bar's rows are in view.
     var debugCommandBarShown: String { commandHost?.debugShown ?? "none" }
+    /// cra://debug?commandBarMove=<n>&commandBarShown (#1236): the same, laid out on the turn of the step.
+    var debugCommandBarShownNow: String { commandHost?.debugShownNow ?? "none" }
     /// cra://debug?commandBarDelete (#779): the open bar's n-th row's ✕, in screen points; nil when it shows none.
     func debugCommandBarDeletePoint(_ i: Int) -> NSPoint? { commandPanel.isVisible ? commandHost?.debugDeletePoint(i) : nil }
     /// cra://debug?commandBarShadow (#1049): the open bar's shadow panel, or nil while it casts none.
@@ -5682,9 +5768,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     private var debugCommandPanelPlace: String {
         let f = commandPanel.frame
         if commandBarOverDeveloperBar {
-            let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.developerBarOnScreen?.bar
+            let shown = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.addressBarOnScreen
+            let bar = shown?.bar
             let at = bar.map { abs($0.minX - f.minX) < 0.5 && abs($0.maxY - f.maxY) < 0.5 && abs($0.width - f.width) < 0.5 } == true
-            return "panel developer w=\(Int(f.width.rounded())) h=\(Int(f.height.rounded())) " + (at ? "at bar" : "away from bar")
+            return "panel \(shown?.developer == false ? "toolbar" : "developer") w=\(Int(f.width.rounded())) h=\(Int(f.height.rounded())) " + (at ? "at bar" : "away from bar")
         }
         guard commandBar.compact else { return "panel centred w=\(Int(f.width))" }
         let field = (shell.sidebarHost as? SidebarView)?.addressFrameOnScreen
@@ -5696,7 +5783,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// drives the sidebar's: "click", "state", "type:<text>" (then Return) or "escape:<text>".
     func debugToolbarAddressEdit(_ step: String) {
         let bar = shell.focusedCard?.toolbarHost as? PaneToolbarView
-        let place = ", command bar " + (commandBar.isOpen ? "open" : "closed")
+        // Where an open bar is too (ToolbarAddressPanel): "panel toolbar … at bar" over the toolbar, "panel centred" otherwise.
+        let place = ", command bar " + (commandBar.isOpen ? "open, " + debugCommandPanelPlace : "closed")
         switch step {
         case "click": CraLog.note("toolbar address click: " + (bar?.debugAddressClick() ?? "none") + place)
         case "state": CraLog.note("toolbar address state: " + (bar?.debugAddressState ?? "none") + place)
@@ -6138,18 +6226,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         // An empty split pane gets Arc's "Search or Enter URL…" bar; the result fills the pane.
         let fillingEmptyPane = selectedTab?.isEmptyTab == true
+        commandBarEmptyPane = fillingEmptyPane ? selectedTabID : nil
         // A Chromium page's address is shown as cra:// (#944); Return opens it again as chrome://.
         let prefill = mode == .editURL && !fillingEmptyPane ? selectedTab?.tab.map { ChromePageAddress.display($0.url) } : nil
         let effectiveMode: CommandBarMode = (mode == .editURL && (selectedTab == nil || fillingEmptyPane)) ? .newTab : mode
         commandBarAnchor = fromSidebarAddress ? (shell.sidebarHost as? SidebarView)?.addressFrameOnScreen : nil
         commandBar.compact = commandBarAnchor != nil
-        // Arc's ⌘L on a page that shows the developer bar edits it in place, the suggestions across the card.
-        let devBar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.developerBarOnScreen
-        commandBarOverDeveloperBar = DeveloperBarPanel.opens(editingURL: effectiveMode == .editURL && !fromSidebarAddress && prefill != nil,
-                                                            barIsDeveloper: devBar != nil, barShown: devBar != nil)
+        // Arc's ⌘L on a page that shows the developer bar edits it in place, the suggestions across the card; with "Show
+        // suggestions under the toolbar’s address" on, any toolbar's does, and a click on its address (ToolbarAddressPanel).
+        let devBar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.addressBarOnScreen
+        commandBarOverDeveloperBar = ToolbarAddressPanel.opens(editingURL: effectiveMode == .editURL && !fromSidebarAddress && prefill != nil,
+                                                               barShown: devBar != nil, developer: devBar?.developer == true,
+                                                               enabled: store.settings.suggestionsUnderToolbarAddress)
         commandBar.developer = commandBarOverDeveloperBar ? devBar.map {
             CommandBarDeveloperInput(glyphCenterX: $0.glyphCenterX - $0.bar.minX, textX: $0.textX - $0.bar.minX, glyph: $0.glyph,
-                                     glyphTint: $0.tint, topRadius: $0.cardRadius)
+                                     glyphTint: $0.tint, topRadius: $0.cardRadius, inputHeight: $0.bar.height, font: $0.font)
         } : nil
         commandBar.theme = focusedSpace.theme.shown
         commandBar.focusedSpaceID = focusedSpaceID
@@ -6198,9 +6289,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     private func positionCommandPanel() {
         guard let window else { return }
-        if commandBarOverDeveloperBar, let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.developerBarOnScreen?.bar {
-            // Its top on the developer bar's, the card's width; the rows drop across the page (#663 follow-up).
-            let h = CGFloat(DeveloperBarPanel.height(rows: commandBar.rowPlaces))
+        if commandBarOverDeveloperBar, let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.addressBarOnScreen?.bar {
+            // Its top on the bar's, the card's width; the rows drop across the page (#663 follow-up, ToolbarAddressPanel).
+            let h = CGFloat(ToolbarAddressPanel.height(rows: commandBar.rowPlaces, barHeight: Double(bar.height)))
             commandPanel.setFrame(NSRect(x: bar.minX, y: bar.maxY - h, width: bar.width, height: h), display: true)
             return
         }
@@ -6227,6 +6318,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Let CommandBarView's fade-out (0.08 s) play before the panel goes away.
         panel.orderOut(nil)
         panel.level = .floating
+        // Add Split View's empty pane goes with a bar dismissed without a pick, as in Arc (#1226); a pick fills it.
+        let emptyPane = commandBarEmptyPane
+        commandBarEmptyPane = nil
+        let stillEmpty = emptyPane.map { store.item($0)?.isEmptyTab == true && store.splitContaining($0) != nil } ?? false
+        if let pane = EmptyPaneBar.paneToClose(openedFor: emptyPane, closing: commandBar.closing, stillEmpty: stillEmpty) {
+            closeSplitPane(pane)
+            refresh()
+        }
         // Lost to another window (a click in window 2 while ⌘L was open in window 1), the keys stay
         // there: taking them back went on sending typing to this window's page (#429).
         let lostTo = commandBarLostKeysTo

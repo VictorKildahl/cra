@@ -1,0 +1,44 @@
+# A tab's "Unload Tab" (Cra's own, not in Arc: Zen's Unload Tab, asked on X by @NandiyaLive, Victor 5 Dec 2026). From a
+# background tab's right-click menu, the tab's page closes now and the tab stays on its page (faded, with "Fade pinned
+# tabs that aren't loaded" on), and the row is dimmed while there is nothing to unload. From the command bar on the open
+# tab, the window first moves to the newest tab shown before that is still loaded. Opened again, the tab loads the page
+# it was on. The decisions are TabUnload (CraCore, TabUnloadTests); this is the wiring: the menu row, the action, the pages.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "fadeUnloadedPinnedTabs": true}
+
+cra://open?url=${PAGE}?n=pin
+expect-log n=pin HTTP
+cra://action/pinTab
+wait 1
+cra://navigate?url=${PAGE}?n=away
+expect-log n=away HTTP
+cra://open?url=${PAGE}?n=first
+expect-log n=first HTTP
+cra://open?url=${PAGE}?n=second
+expect-log n=second HTTP
+wait 1
+
+# The pinned tab, in the background: its menu's last section starts with Unload Tab, enabled while its page is live.
+cra://debug?tabMenu=1&label=pin-awake
+expect-log tab menu pin-awake: .*\|──\|Unload Tab\|Remove Pin$
+cra://debug?tabMenu=1&label=pin-unload&run=Unload Tab
+expect-log unload tab: 1 page closed$
+wait 1
+cra://debug?fadedRows=pin-unloaded
+expect-log faded rows pin-unloaded: \S+n=away 1 \| \S+n=first 0 \| \S+n=second 0$
+cra://debug?tabMenu=1&label=pin-asleep
+expect-log tab menu pin-asleep: .*\|──\|Unload Tab \(off\)\|Remove Pin$
+
+# The open tab, from the command bar: the window shows the newest tab shown before that is still loaded.
+cra://action/unloadTab
+expect-log unload tab: 1 page closed, the open tab handed over
+wait 1
+cra://debug?selectedTab=after
+expect-log selected tab after: \S+n=first$
+
+# Opened again, the pinned tab loads the page it was left on, not its pinned page.
+cra://debug?selectTab=n=away
+wait 3
+cra://debug?selectedTab=reopened
+expect-log selected tab reopened: \S+n=away$

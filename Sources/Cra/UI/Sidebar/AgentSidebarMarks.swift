@@ -202,6 +202,11 @@ final class AgentCardView: NSView, NowPlayingCard {
 
     /// The stack's rest height, which a card with one line keeps when the stack opens (set by the tray's style).
     var restHeight: CGFloat = NowPlayingMetrics.collapsedHeight
+    /// The player's corners, so the card matches the cards it stacks with (set by the tray's style): the island's are a
+    /// tab row's 10 pt, not Arc's 6 (Victor, 5 Dec: the agent card's corners were tighter than the player's above it).
+    var corner: () -> CGFloat = { NowPlayingMetrics.corner } {
+        didSet { needsLayout = true }
+    }
     private static let lead: CGFloat = 12, gap: CGFloat = 9
     /// Measures words as the label lays them out (its cell's padding included), so the lines the card counts are the
     /// lines the label draws.
@@ -239,14 +244,15 @@ final class AgentCardView: NSView, NowPlayingCard {
         MCPAgentPresence.agentCardLayout(neededLines: neededLines(width: width), opened: true, lineHeight: lineHeight, rest: restHeight).height
     }
 
-    /// "agent h=48 lines=2 drawn=2 mid=1 '…'": the card's height, the lines it gives its words, the lines the label
-    /// draws in its frame, and whether the words sit in the card's middle as the face and ring do.
+    /// "agent h=48 lines=2 drawn=2 mid=1 r=6 '…'": the card's height, the lines it gives its words, the lines the label
+    /// draws in its frame, and whether the words sit in the card's middle as the face and ring do, and its corner radius.
     var debugReadout: String {
         let fits = label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: CGFloat.greatestFiniteMagnitude)).height ?? 0
         let oneLine = label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)).height ?? 1
         let drawn = min(label.maximumNumberOfLines, Int((fits / max(oneLine, 1)).rounded()))
         let mid = abs(label.frame.midY - bounds.midY) < 1.5 ? 1 : 0
-        return "agent h=\(Int(frame.height.rounded())) lines=\(label.maximumNumberOfLines) drawn=\(drawn) mid=\(mid) '\(text)'"
+        let r = layer?.cornerRadius ?? 0
+        return "agent h=\(Int(frame.height.rounded())) lines=\(label.maximumNumberOfLines) drawn=\(drawn) mid=\(mid) r=\(Int(r.rounded())) '\(text)'"
     }
 
     override func viewDidChangeBackingProperties() {
@@ -256,6 +262,8 @@ final class AgentCardView: NSView, NowPlayingCard {
 
     override func layout() {
         super.layout()
+        // Tab height (Discussions #637) changes the island's corner while the card shows.
+        if layer?.cornerRadius != corner() { layer?.cornerRadius = corner() }
         content.frame = bounds
         let scale = window?.backingScaleFactor ?? 2
         let lead = Self.lead, gap = Self.gap

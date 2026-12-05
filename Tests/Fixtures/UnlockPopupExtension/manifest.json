@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Unlock Popup Fixture",
+  "version": "1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnkjsstBfoaKINMiPnySNHSNohe5w7NwOV9q7i3xjbLiIur0p7SYpXdAgd6CGlcz2yx5ZiZcYx3RHxfHWrIKoYhk+tO6gg5/Upoo3HNMyys+HmAyn/hpl8FqHPbBZ72RDGiUnJ0oRKDiYz3NbzTjNvx7tuzMZ4NbW2Lws8E40+y5hbZYecjCiugyRJ62ewnyy4zfXlqD3rv91Z+jX2hAiVkS7AWryY5ezFj8OxZUa9YyKg383QJkuqbJxHFwCNznzAjwFke1lbv3KUHNBBJz9xOxopTRQp8ZKiMQOGm4w/eTKO3Bd+YeHsCz1O9yqOX9+YmszpsrFxlcFW5BPodQpzQIDAQAB",
+  "description": "Made up for scripts/scenario.sh: acts like 1Password while it is locked. Its button has no popup (chrome.action.setPopup with an empty one), so a click reaches chrome.action.onClicked; 1Password then unlocks in its own app and, once unlocked, sets its popup back and calls chrome.action.openPopup(). Here that comes 3 s after the click, and the popup page takes 4 s to load. It asks the fixture server for page.html?n=unlock-<step> on the way.",
+  "host_permissions": ["http://127.0.0.1/*"],
+  "action": { "default_popup": "popup.html", "default_title": "Cra Unlock Popup Fixture" },
+  "background": { "service_worker": "worker.js" }
+}

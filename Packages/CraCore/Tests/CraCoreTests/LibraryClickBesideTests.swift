@@ -8,9 +8,10 @@ struct LibraryClickBesideTests {
     /// One press, with every condition for leaving met unless the test says otherwise.
     private func leaves(setting: Bool = true, libraryOpen: Bool = true, button: LibraryClickBeside.Button = .left,
                         control: Bool = false, place: LibraryClickBeside.Place = .page, sheetOrMenuOpen: Bool = false,
-                        broughtCraForward: Bool = false) -> Bool {
+                        commandBarOpen: Bool = false, broughtCraForward: Bool = false) -> Bool {
         LibraryClickBeside.leaves(setting: setting, libraryOpen: libraryOpen, button: button, control: control, place: place,
-                                  sheetOrMenuOpen: sheetOrMenuOpen, broughtCraForward: broughtCraForward)
+                                  sheetOrMenuOpen: sheetOrMenuOpen, commandBarOpen: commandBarOpen,
+                                  broughtCraForward: broughtCraForward)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136")) func aLeftClickOnThePageBesideTheLibraryLeavesIt() {
@@ -42,6 +43,12 @@ struct LibraryClickBesideTests {
     /// A sheet, a dialog or a popover over the window takes the click to close itself.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136")) func aClickThatClosesASheetOrAMenuLeavesTheLibraryOpen() {
         #expect(!leaves(sheetOrMenuOpen: true))
+    }
+
+    /// A click on the page with the command bar open closes the bar and only the bar, as in Arc. The bar is still open
+    /// when the window asks: it closes as the window takes the keys from it, after the press reached the window.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1136")) func aClickThatClosesTheCommandBarLeavesTheLibraryOpen() {
+        #expect(!leaves(commandBarOpen: true))
     }
 
     /// The click that brings Cra forward from behind another app only does that, as on a page or a sidebar row (#947).

@@ -228,13 +228,15 @@ final class GroupColorPicker: NSView, NSTextFieldDelegate {
         CATransaction.commit()
     }
 
-    /// cra://debug?groupColorPicker=: "color=<hex> recent=<colors|none> ring=<color|none> x=<color|none>", the color
-    /// shown, the Recent row left to right, the one ringed and the one whose × shows under the pointer.
+    /// cra://debug?groupColorPicker=: "color=<hex> recent=<colors|none> ring=<color|none> x=<color|none>
+    /// focus=<hex|none>", the color shown, the Recent row left to right, the one ringed, the one whose × shows under the
+    /// pointer, and whether the hex field is being edited, its text selected or its caret showing.
     var debugReadout: String {
         let recent = recentSwatches.map(\.color.rawValue)
         return "color=\(GroupColor(p3: color).rawValue) recent=\(recent.isEmpty ? "none" : recent.joined(separator: ","))"
             + " ring=\(recentSwatches.first { !$0.ring.isHidden }?.color.rawValue ?? "none")"
             + " x=\(recentSwatches.first { $0.removes }?.color.rawValue ?? "none")"
+            + " focus=\(hex.currentEditor() == nil ? "none" : "hex")"
     }
 
     /// Tests without the pointer: `text` entered in the hex field, as typed and Return.

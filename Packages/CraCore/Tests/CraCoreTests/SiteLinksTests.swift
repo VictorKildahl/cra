@@ -26,3 +26,26 @@ struct SiteLinksTests {
         #expect(SiteLinks.tagged(url, from: .helpMenu) == url)
     }
 }
+
+/// Help's links, in their order: the Cra Discord joins them after Report an Issue….
+struct HelpMenuLinksTests {
+    @Test func listsTheLinksInOrderWithReleaseNotesAsACommand() {
+        #expect(HelpMenuLinks.all.map(\.title)
+            == ["Cra Help", "Release Notes", "Report an Issue…", "Join the Cra Discord…", "Star Cra on GitHub",
+               "Support Cra…"])
+        #expect(HelpMenuLinks.all.first { $0.title == "Release Notes" }?.url == nil)
+    }
+
+    @Test func discordOpensTheServersPermanentInvite() {
+        #expect(HelpMenuLinks.discord == "https://discord.gg/nQMSBTgFRy")
+        #expect(HelpMenuLinks.all.first { $0.title == "Join the Cra Discord…" }?.url == HelpMenuLinks.discord)
+    }
+
+    @Test func siteLinksCarryTheHelpMenuTagAndOthersDont() {
+        let urls = HelpMenuLinks.all.compactMap(\.url)
+        #expect(urls.contains("https://crabrowser.app/help?utm_source=cra-app&utm_campaign=help-menu"))
+        #expect(urls.contains("https://crabrowser.app/support?utm_source=cra-app&utm_campaign=help-menu"))
+        #expect(urls.contains("https://crabrowser.app/go/star?utm_source=cra-app&utm_campaign=help-menu"))
+        #expect(urls.contains("https://github.com/VictorKildahl/cra/issues"))
+    }
+}

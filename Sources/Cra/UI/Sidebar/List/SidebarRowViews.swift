@@ -834,11 +834,14 @@ class SidebarRowView: NSView {
         }
     }
 
-    /// The shadow follows the fill's shape, and lies below it whichever way its layers are flipped.
+    /// The shadow follows the fill's shape, and lies below it. Which way is down comes from the view, which is
+    /// flipped: once AppKit has set up the row's layer, the fill's layers are flipped as the view is. Asked of the
+    /// layer itself, the answer depends on when: a row made for a tab that ⇧⌘T brought back was lifted before AppKit
+    /// had flipped its layer, and its shadow stayed above the row (tonibiocic on #831).
     private func placeShadow() {
         let l = fillLayer
         l.shadowPath = CGPath(roundedRect: l.bounds, cornerWidth: l.cornerRadius, cornerHeight: l.cornerRadius, transform: nil)
-        l.shadowOffset = CGSize(width: 0, height: SidebarRowShadow.layerOffsetHeight(contentsFlipped: l.contentsAreFlipped()))
+        l.shadowOffset = CGSize(width: 0, height: SidebarRowShadow.layerOffsetHeight(contentsFlipped: isFlipped))
     }
 
     override func layout() {
@@ -953,8 +956,14 @@ class SidebarRowView: NSView {
         click(event, at: p.point)
     }
 
+    /// Where the last right-click on the row opened its menu, in the row: the ring's picker opens a group's menu there
+    /// again (SpaceListView.groupMenuAgain).
+    private(set) var menuPoint: NSPoint?
+
     override func menu(for event: NSEvent) -> NSMenu? {
-        contextMenu(at: convert(event.locationInWindow, from: nil))
+        let point = convert(event.locationInWindow, from: nil)
+        menuPoint = point
+        return contextMenu(at: point)
     }
 }
 
