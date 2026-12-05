@@ -143,6 +143,16 @@ public struct SidebarBackdrop: Equatable, Sendable {
         dark ? 0.15 : reduceTransparency ? 0 : lift
     }
 
+    /// The white line just inside the floating sidebar's rounded edge (GitHub #1219). Arc's dark floating sidebar
+    /// draws one, 1 pt, measured at #696773 over a white page and #5d5864 over black: white at about 30 %. Without
+    /// it Cra's dark panel ran into the page with no outline. Arc's light one isn't measured, so light draws none.
+    public static func floatingEdgeAlpha(dark: Bool) -> Double {
+        dark ? 0.30 : 0
+    }
+
+    /// The width of that line, in points.
+    public static let floatingEdgeWidth: Double = 1
+
     /// One cra.log line per change, so a report of a sharp or off-colour sidebar can be matched to
     /// the window's state.
     public func logLine(active: Bool, reduceTransparency: Bool) -> String {

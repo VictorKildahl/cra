@@ -779,11 +779,23 @@ final class FloatingSidebarController {
         let amount = pal.glass ? Self.glassLift(dark: dark)
             : SidebarBackdrop.floatingLift(dark: dark, reduceTransparency: reduce, lift: t.liftActive)
         lift.layer?.backgroundColor = NSColor(white: 1, alpha: amount).cgColor
-        let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), text \(pal.isDark ? "light" : "dark")"
+        // Arc's outline just inside the dark panel's edge (#1219). A layer's border draws over its sublayers, so it
+        // stays on top of the material, the lift and the theme, and follows the rounded corners.
+        let edge = SidebarBackdrop.floatingEdgeAlpha(dark: dark)
+        slider.layer?.borderWidth = edge > 0 ? SidebarBackdrop.floatingEdgeWidth : 0
+        slider.layer?.borderColor = NSColor(white: 1, alpha: edge).cgColor
+        let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), "
+            + "text \(pal.isDark ? "light" : "dark"), edge \(outlineReadout)"
         if line != loggedBackdrop {
             loggedBackdrop = line
             CraLog.note("floating sidebar backdrop: " + line)
         }
+    }
+    /// The line the panel's layer draws at its edge, read back from the layer (#1219): "none", or its width and
+    /// white's alpha, e.g. "1@0.30".
+    var outlineReadout: String {
+        guard let l = slider.layer, l.borderWidth > 0, let c = l.borderColor else { return "none" }
+        return "\(Int(l.borderWidth))@\(String(format: "%.2f", c.alpha))"
     }
     /// The last backdrop cra.log heard of (#1144).
     private var loggedBackdrop = ""
