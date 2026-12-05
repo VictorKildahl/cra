@@ -135,12 +135,13 @@ final class SuggestionEngine {
         let namedCommand: Bool
         if let top = items.first, case .command = top.kind, top.score >= 68 { namedCommand = true } else { namedCommand = false }
         // A space the text names, from wherever it ranked: "finan" → Focus on FINANCE (CraCore CommandBarRanking.firstRow).
-        let spaceRow = CommandBarRanking.leadingSpace(q, in: items, spaceTitle: { row in
+        func spaceTitle(_ row: Suggestion) -> String? {
             if case .switchSpace(let id) = row.kind { return store.space(id)?.title }
             return nil
-        })
-        switch CommandBarRanking.firstRow(space: spaceRow, completion: completion.flatMap { c in items.firstIndex { $0.id == c.candidateID } },
-                                          command: namedCommand, trailingSpace: rawQuery.hasSuffix(" ")) {
+        }
+        let space = CommandBarRanking.leadingSpace(q, in: items, spaceTitle: spaceTitle).flatMap { i in spaceTitle(items[i]).map { (index: i, name: $0) } }
+        switch CommandBarRanking.firstRow(rawQuery, space: space, completion: completion.flatMap { c in items.firstIndex { $0.id == c.candidateID } },
+                                          command: namedCommand) {
         case .space(let lead):
             // The row that completed the text goes one row down, and the field completes nothing: Return goes to the space.
             let focus = items.remove(at: lead)

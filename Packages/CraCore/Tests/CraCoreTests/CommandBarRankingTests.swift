@@ -50,18 +50,18 @@ struct CommandBarRankingTests {
     /// typed letter names no space, so a completion from one letter (#1244 asks for it, as in Arc) still leads.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
     func aSpaceTheTextNamesGoesBeforeATabWhoseAddressItCompletes() {
-        #expect(CommandBarRanking.firstRow(space: 4, completion: 0, command: false, trailingSpace: false) == .space(4))
+        #expect(CommandBarRanking.firstRow("rndm", space: (4, "RNDM"), completion: 0, command: false) == .space(4))
         // A command the text names doesn't take it back while an address completes the text.
-        #expect(CommandBarRanking.firstRow(space: 4, completion: 0, command: true, trailingSpace: false) == .space(4))
+        #expect(CommandBarRanking.firstRow("rndm", space: (4, "RNDM"), completion: 0, command: true) == .space(4))
         let rows: [String?] = [nil, nil, nil, "RNDM EU", "RNDM"]
         #expect(CommandBarRanking.leadingSpace("r", in: rows, spaceTitle: { $0 }) == nil)
-        #expect(CommandBarRanking.firstRow(space: nil, completion: 0, command: false, trailingSpace: false) == .completion(0))
+        #expect(CommandBarRanking.firstRow("r", space: nil, completion: 0, command: false) == .completion(0))
         // The rest of the order stays: the completion, then a command the text names, then the typed row.
-        #expect(CommandBarRanking.firstRow(space: nil, completion: 2, command: true, trailingSpace: false) == .completion(2))
-        #expect(CommandBarRanking.firstRow(space: nil, completion: nil, command: true, trailingSpace: false) == .command)
-        #expect(CommandBarRanking.firstRow(space: 1, completion: nil, command: true, trailingSpace: false) == .command)
-        #expect(CommandBarRanking.firstRow(space: 1, completion: nil, command: false, trailingSpace: false) == .space(1))
-        #expect(CommandBarRanking.firstRow(space: nil, completion: nil, command: false, trailingSpace: false) == .typed)
+        #expect(CommandBarRanking.firstRow("sett", space: nil, completion: 2, command: true) == .completion(2))
+        #expect(CommandBarRanking.firstRow("sett", space: nil, completion: nil, command: true) == .command)
+        #expect(CommandBarRanking.firstRow("library", space: (1, "Library"), completion: nil, command: true) == .command)
+        #expect(CommandBarRanking.firstRow("finan", space: (1, "FINANCE"), completion: nil, command: false) == .space(1))
+        #expect(CommandBarRanking.firstRow("weather", space: nil, completion: nil, command: false) == .typed)
     }
 
     /// A space typed after the name, as in Arc ("rt " lists Focus on RT first): the space goes first over a command the
@@ -69,9 +69,20 @@ struct CommandBarRankingTests {
     /// found what "rndm" found, the tab first.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
     func aSpaceTypedAfterTheNamePutsTheSpaceFirst() {
-        #expect(CommandBarRanking.firstRow(space: 2, completion: nil, command: true, trailingSpace: true) == .space(2))
-        #expect(CommandBarRanking.firstRow(space: 4, completion: 0, command: false, trailingSpace: true) == .space(4))
-        #expect(CommandBarRanking.firstRow(space: nil, completion: nil, command: true, trailingSpace: true) == .command)
+        #expect(CommandBarRanking.firstRow("library ", space: (2, "Library"), completion: nil, command: true) == .space(2))
+        #expect(CommandBarRanking.firstRow("rndm ", space: (4, "RNDM"), completion: 0, command: false) == .space(4))
+        #expect(CommandBarRanking.firstRow("sett ", space: nil, completion: nil, command: true) == .command)
+    }
+
+    /// The space after the name goes before a command only when each typed word is a whole word of the name, in any
+    /// case: "rndm " for RNDM, "rndm eu " for RNDM EU. After only the start of a name ("new ", a space called News) the
+    /// command the text names keeps the first row (New Tab…) while nothing completes, as with no space after the text.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    func aSpaceAfterOnlyTheStartOfANameKeepsTheCommandFirst() {
+        #expect(CommandBarRanking.firstRow("new ", space: (2, "News"), completion: nil, command: true) == .command)
+        #expect(CommandBarRanking.firstRow("rndm ", space: (2, "RNDM"), completion: nil, command: true) == .space(2))
+        #expect(CommandBarRanking.firstRow("rndm eu ", space: (2, "RNDM EU"), completion: nil, command: true) == .space(2))
+        #expect(CommandBarRanking.firstRow("rndm e ", space: (2, "RNDM EU"), completion: nil, command: true) == .command)
     }
 
     /// Cra goes past Arc, which matches the start of the whole name only: each typed word starts a word of the name, in

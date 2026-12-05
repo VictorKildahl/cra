@@ -84,16 +84,25 @@ public enum CommandBarRanking {
         case typed
     }
 
-    /// What goes first in the command bar: `space`, `leadingSpace`'s row; `completion`, the row whose address completes
-    /// the text; `command`, whether the top row is a command the text names; `trailingSpace`, whether the typed text ends
-    /// in a space, which the rest of the bar trims. A space the text names goes before a completing address: with spaces
-    /// RNDM and RNDM EU and a tab on rndm-ad…, "rndm" put the tab first, completed the text to its address, and left the
-    /// space's row out of the five shown. A command the text names keeps the first row while nothing completes, unless a
-    /// space follows the name: Arc puts "Focus on RT" first for "rt ".
-    public static func firstRow(space: Int?, completion: Int?, command: Bool, trailingSpace: Bool) -> FirstRow {
+    /// What goes first in the command bar: `typed`, the text as typed, before the rest of the bar trims it; `space`,
+    /// `leadingSpace`'s row and its space's name; `completion`, the row whose address completes the text; `command`,
+    /// whether the top row is a command the text names. A space the text names goes before a completing address: with
+    /// spaces RNDM and RNDM EU and a tab on rndm-ad…, "rndm" put the tab first, completed the text to its address, and
+    /// left the space's row out of the five shown. A command the text names keeps the first row while nothing completes,
+    /// unless a space follows whole words of the name: Arc puts "Focus on RT" first for "rt ". "print " with a space
+    /// called Printing keeps Print first, as "print" only starts the name.
+    public static func firstRow(_ typed: String, space: (index: Int, name: String)?, completion: Int?, command: Bool) -> FirstRow {
         let commandLeads = command && completion == nil
-        if let space, trailingSpace || !commandLeads { return .space(space) }
+        if let space, !commandLeads || typed.hasSuffix(" ") && namesWholeWords(typed, name: space.name) { return .space(space.index) }
         if let completion { return .completion(completion) }
         return command ? .command : .typed
+    }
+
+    /// Whether each typed word of `q` is the whole word of `name` in its place, from its first word, in any case:
+    /// "rndm eu" for RNDM EU, but not "new" for News or "rndm e" for RNDM EU.
+    static func namesWholeWords(_ q: String, name: String) -> Bool {
+        let typed = CommandBarScore.Key(title: q.lowercased(), url: "", host: "").words
+        let words = CommandBarScore.Key(title: name.lowercased(), url: "", host: "").words
+        return !typed.isEmpty && typed.count <= words.count && zip(typed, words).allSatisfy { $0 == $1 }
     }
 }
