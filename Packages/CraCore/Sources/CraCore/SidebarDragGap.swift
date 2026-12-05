@@ -137,11 +137,32 @@ public enum SidebarDragGap {
     /// ends as far above the next row as a row's own fill does. Dia's closed group's box grows by its 41 pt pitch.
     public static func boxGrowth(gap: CGFloat, spacing: CGFloat) -> CGFloat { gap + spacing }
 
-    /// Dia's floating row, y down as in the sidebar's list: `height` tall (the row's fill at rest), its middle `lift`
-    /// above the pointer, in the width and indent of the level where it will land, the gap's row `depth` levels in, so
-    /// it starts where that level's rows start their fill.
+    /// Dia's floating row, y down as in the sidebar's list: `height` tall (`floatingHeight`), its middle `lift` above
+    /// the pointer, in the width and indent of the level where it will land, the gap's row `depth` levels in, so it
+    /// starts where that level's rows start their fill.
     public static func floatingFrame(gap: CGRect, depth: Int, indent: CGFloat, height: CGFloat, pointerY: CGFloat) -> CGRect {
         let x = gap.minX + CGFloat(depth) * indent
         return CGRect(x: x, y: pointerY - lift - height / 2, width: max(0, gap.maxX - x), height: height)
+    }
+
+    /// How tall Dia's floating row is for rows `row` tall: Dia's is 38 pt on its 41 pt pitch, as tall as its row's fill
+    /// at rest. On Cra's 40 pt row and 1 pt spacing that is the row less 1 pt at its top and bottom, 2 pt taller than
+    /// Cra's own fill, which sits 2 pt in.
+    public static func floatingHeight(row: CGFloat) -> CGFloat { max(0, row - 2) }
+
+    /// The widths the floating row's fill can take while the gap moves, widest first, each once, so the row can be
+    /// drawn at each when the drag starts. `width` is a top-level row's, and the list's rows go `maxDepth` levels in.
+    /// A gap `depth` levels in sits a pad in on each side per open folder around it (SidebarFolderCards): `depth` of
+    /// them inside open folders, one fewer under a closed folder, which opens no card. Its fill starts `depth` indents
+    /// in. The gap can open one level deeper than the deepest row, in a closed or an empty folder there.
+    public static func fillWidths(width: CGFloat, maxDepth: Int, indent: CGFloat) -> [CGFloat] {
+        var out: [CGFloat] = []
+        for depth in 0...max(0, maxDepth + 1) {
+            for cards in Set([max(0, depth - 1), depth]) {
+                let w = width - 2 * SidebarFolderCards.pad * CGFloat(cards) - CGFloat(depth) * indent
+                if w > 0, !out.contains(w) { out.append(w) }
+            }
+        }
+        return out.sorted(by: >)
     }
 }

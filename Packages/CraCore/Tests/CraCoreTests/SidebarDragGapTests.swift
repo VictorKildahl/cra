@@ -194,4 +194,45 @@ struct SidebarDragGapTests {
         #expect(inside.minX == 28 && inside.maxX == gap.maxX && inside.midY == 300 - Gap.lift)
         #expect(Gap.lift == 9)
     }
+
+    /// Dia's floating row is 38 pt high, as tall as its row's fill at rest on its 41 pt pitch: on Cra's 40 pt row that
+    /// is 2 pt more than Cra's own 36 pt fill, and it scales with Settings ▸ Tabs ▸ Tab height.
+    @Test func theFloatingRowIsDias38PointsHigh() {
+        #expect(Gap.floatingHeight(row: rowHeight) == 38)
+        #expect(Gap.floatingHeight(row: 32) == 30)
+        let frame = Gap.floatingFrame(gap: CGRect(x: 8, y: 0, width: 312, height: 40), depth: 0, indent: 16,
+                                      height: Gap.floatingHeight(row: rowHeight), pointerY: 300)
+        #expect(frame.height == 38 && frame.midY == 300 - Gap.lift)
+    }
+
+    /// The floating row takes the width of the level where it will land, as Dia's does (261, 243 and 226 pt there):
+    /// the gap's fill, at the top level, inside an open group and inside a closed folder. The row is drawn at every
+    /// such width when the drag starts, so each gap's width is one of them.
+    @Test func theFloatingRowTakesTheWidthOfEachLevelItCanLandAt() {
+        // A, Group (open), g1, Folder (closed), B
+        let list = rows([(a, 0), (group, 0), (g1, 1), (c, 0), (b, 0)])
+        let open = [false, true, false, false, false]
+        let lifted = Gap.lifted([a], rows: list)
+        let widths = Gap.fillWidths(width: 312, maxDepth: 1, indent: 16)
+        #expect(widths == [312, 296, 288, 272, 264])
+
+        let places = [Gap.Place(before: 5, depth: 0), Gap.Place(before: 3, depth: 1), Gap.Place(before: 4, depth: 1, opens: 3)]
+        var drawnWidths: [CGFloat] = []
+        for place in places {
+            let order = Gap.order(count: list.count, lifted: lifted, place: place)
+            let now = drawn(list, open: open, order: order, place: place, height: rowHeight)
+            guard let g = order.firstIndex(where: { $0 == nil }) else { Issue.record("no gap"); continue }
+            let float = Gap.floatingFrame(gap: now.frames[g], depth: place.depth, indent: 16, height: 38, pointerY: 0)
+            #expect(widths.contains(float.width))
+            drawnWidths.append(float.width)
+            if place == places[1] {
+                // Inside the open group it starts where g1's fill starts, a pad and an indent in, and ends a pad in.
+                guard let r = order.firstIndex(of: 2) else { Issue.record("no g1"); continue }
+                #expect(float.minX == now.frames[r].minX + 16 && float.maxX == now.frames[r].maxX)
+            }
+        }
+        // Top level, one level in on the group's card, one level in under the closed folder.
+        #expect(drawnWidths == [312, 288, 296])
+        #expect(Gap.fillWidths(width: 312, maxDepth: 0, indent: 16) == [312, 296, 288])
+    }
 }
