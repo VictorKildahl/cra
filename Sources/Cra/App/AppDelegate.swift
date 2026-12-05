@@ -4654,7 +4654,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
             // way down, as a drag would, resting `hold` seconds at each (Arc's split wait unless given; 0 passes over
             // without stopping, #942); "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
-            // option=1 as with ⌥ held, which copies a tab there (#1067).
+            // option=1 as with ⌥ held, which copies a tab there (#1067). keep=1 holds it over the last place, drawn as a drag
+            // over it is, until dragDrop=<label> lets go there: "drag drop <label>: <place>|none|nothing kept".
+            // dragGap=<label>: "drag gap <label>: gap <pitch> d<depth> after <row> before <row> moved=<row><dy>,…
+            // [box=<folder> <h>] line=none" for Dia's gap on Open folders on cards, or "none line=shown|none".
+            if let label = dict["dragDrop"] {
+                CraLog.note("drag drop \(label): \(SpaceListView.debugDropKept(ui: main.sidebarUI))")
+                return
+            }
+            if let label = dict["dragGap"] {
+                CraLog.note("drag gap \(label): \(SpaceListView.debugDragGap(ui: main.sidebarUI) ?? "no list")")
+                return
+            }
             if let label = dict["reorder"] {
                 let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID, f: CGFloat)? in
                     let parts = step.split(separator: ":")
@@ -4664,7 +4675,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 guard let id = dict["drag"].flatMap(UUID.init(uuidString:)),
                       let r = SpaceListView.debugReorder(id, path: path, hold: dict["hold"].flatMap(Double.init) ?? SidebarSplitHold.delay,
                                                          apply: dict["apply"] == "1", option: dict["option"] == "1",
-                                                         ui: main.sidebarUI) else {
+                                                         keep: dict["keep"] == "1", ui: main.sidebarUI) else {
                     CraLog.note("reorder \(label): no row"); return
                 }
                 CraLog.note("reorder \(label): ticks=\(r.ticks) places=\(r.places.joined(separator: ","))")

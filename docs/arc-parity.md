@@ -209,6 +209,14 @@ at full brightness at the median share of Dia's boxes, its name 88 % of it on a 
 white on a dark one (`GroupColor.derived`). The ring never removes a color; a second click on the group's own color
 under Recent does. Off, folders stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open, with
 no preview and in no color; a color saved stays for when cards are back.
+On cards a drag in the sidebar is Dia 1.60.1's (measured 5 Dec 2026): the dragged row leaves the list, the rows behind
+it close up, and a gap one row pitch tall opens where it will land, with no insertion line; the rows slide in 0.125 s,
+easing out. Over an open folder or group the gap opens on its card, one level in, and the card grows by it; past its
+last row the card is back to its size and the gap below it. Over a closed one its row's box grows down over the gap and
+the drop goes in at the top. An open folder or group leaves with its rows, and its gap is as tall as its card. The
+drop is found on the rows where they were, with the same places as before, and a dropped row shows at once where its gap
+was (`SidebarDragGap`, scenario sidebar-drag-gap). The floating row is Dia's: the row in the open tab's look, or the
+box with its rows, 83 % opaque, its middle 9 pt above the pointer. A link dragged in from a page keeps Arc's line.
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab

@@ -615,6 +615,8 @@ struct DropDecor: Equatable {
     /// The row turns into what the drop makes.
     var combine: CombineDropPreview.Kind?
     var combineDragged: UUID?
+    /// On cards, a closed folder that takes the drop: its box grows down over Dia's gap by this much (SidebarDragGap).
+    var growBox: CGFloat = 0
 
     struct Badge: Equatable {
         let symbol: String
@@ -736,12 +738,22 @@ class SidebarRowView: NSView {
     func boxLevel() -> Int? { nil }
     /// The box's color: its group's on Open folders on cards (GroupColor.drawn).
     var boxColor: GroupColor { .neutral }
+    /// The level of the box a closed folder or group grows over Dia's gap while it takes a drop (DropDecor.growBox).
+    var boxDepth: Int { 0 }
+    /// The fill, or the box grown over Dia's gap.
+    private var fillFrame: CGRect {
+        var f = fillRect
+        f.size.height += decor.growBox
+        return f
+    }
     /// The fill layer is drawn as the box.
     private var boxed = false
     /// cra://debug?groupHeaders=: the box is drawn, read from the layer.
     var drawsBox: Bool { fillLayer.borderWidth > 0 }
     /// cra://debug?groupColors=: the box's fill while it is drawn, read from the layer.
     var debugBoxFill: NSColor? { drawsBox ? fillLayer.backgroundColor.flatMap(NSColor.init(cgColor:)) : nil }
+    /// cra://debug?dragGap=: how tall the box is drawn, nil when the row draws its fill.
+    var debugBoxHeight: CGFloat? { boxed ? fillLayer.frame.height : nil }
     /// The closed group whose preview (FolderPreview) the pointer resting on this row opens; nil for every other row.
     var previewFolderID: UUID? { nil }
     /// Pointer moved within a hovered row (split rows track which pane it is over).
@@ -761,7 +773,7 @@ class SidebarRowView: NSView {
     func refreshBackground() {
         var fill = baseFill()
         if decor.combine != nil { fill = .clear } else if decor.badge != nil, fill == .clear { fill = colors.selectedFill }
-        let level = decor.combine == nil && decor.badge == nil ? boxLevel() : nil
+        let level = decor.combine == nil && decor.badge == nil ? (decor.growBox > 0 ? boxDepth : boxLevel()) : nil
         if level != nil || boxed {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -840,7 +852,7 @@ class SidebarRowView: NSView {
 
     override func layout() {
         super.layout()
-        fillLayer.frame = fillRect
+        fillLayer.frame = fillFrame
         if fillLayer.shadowOpacity > 0 { placeShadow() }
     }
 
@@ -848,6 +860,7 @@ class SidebarRowView: NSView {
         guard d != decor else { return }
         let old = decor
         decor = d
+        if d.growBox != old.growBox { fillLayer.frame = fillFrame }
         let alpha: CGFloat = d.combine != nil ? 0 : (d.dimmed ? 0.4 : 1)
         for v in subviews where v !== combineView { animated ? (v.animator().alphaValue = alpha) : (v.alphaValue = alpha) }
         if let badge = d.badge {
@@ -1943,6 +1956,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     }
 
     override var boxColor: GroupColor { model?.color ?? .neutral }
+    override var boxDepth: Int { model?.depth ?? 0 }
 
     override func hoverChanged() {
         super.hoverChanged()

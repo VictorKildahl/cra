@@ -135,6 +135,13 @@ built release app with a test profile. Note anything that fails in the release's
   inside the row, near-white on dark. Put it next to Arc's on the same spaces; Arc's ink was measured
   only on a dark space (#EFEFEC over #383830), so check the light one.
 
+- **#971, Dia's drag gap:** with Open folders on cards on, drag a Today tab down past three tabs, into an
+  open group, past its last tab, onto a closed folder, and an open group by its header, with a real
+  pointer, next to Dia 1.60.1: no line; the rows slide 41 pt in about 0.12 s, easing out; the floating
+  row is the open tab's look with its ✕, a little see-through, no shadow, its middle 9 pt above the
+  pointer (a dragged open group floats as its whole card); a dropped row is in place at once. Dia's
+  floating row also takes the width and indent of the level it will land at; Cra's keeps its own.
+
 - **#393, Ask on Page:** with Apple Intelligence on and Settings ▸ Max ▸ Ask on Page on, press ⌘F on a
   long article: the card reads "Find or ask…"; typing a word finds it (count, ↑ ↓, highlights in the
   page). Type a question: Return asks once the count says 0 (Ask asks at once). The question in the space's
