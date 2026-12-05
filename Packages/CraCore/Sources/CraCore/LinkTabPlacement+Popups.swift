@@ -1,7 +1,7 @@
-/// LinkTabPlacement's order for a page's new tab that Chromium makes, in a file of its own so the BrowserManager harness
+/// LinkTabPlacement's order for a link's new tab, in a file of its own so the BrowserManager harness
 /// (Tests/test-browser-manager.sh) builds it without the sidebar model.
 extension LinkTabPlacement {
-    /// Where a page's new tab that Chromium makes (a target=_blank link, window.open, a ⌘-click or middle click) can go,
+    /// Where a page's new tab (a target=_blank link, window.open, a ⌘-click or middle click) or another link's tab can go,
     /// in the order to try: the first one that gives a slot wins, and with none it goes where new tabs go.
     public enum PopupSlot: Equatable, Sendable {
         /// Settings ▸ Links ▸ "Group links you ⌘-click" (LinkGroupFolder).
@@ -28,5 +28,22 @@ extension LinkTabPlacement {
         }
         if !standalone { slots.append(.sourcesTabGroup) }
         return slots
+    }
+
+    /// The slots to try for a link's tab that Cra opens itself (BrowserManager.openLinkTab). A link that a page on Safari's
+    /// engine opens in a new tab (`pagesNewTab`: a ⌘-click, a middle click, a ⇧⌘- or ⇧-click, a target=_blank link) is a
+    /// page's new tab, which a Chromium page makes itself: it tries the same slots (`popupSlots`), so a ⌘-click from a tab in
+    /// a group goes where new tabs go in that group on either engine. Before, Safari's engine put it right below its source,
+    /// as the page menu puts one. Any other (the page menu's Open Link in New Tab, View Source, a Peek's link, a blocked
+    /// pop-up) goes into its ⌘-click group when it opens behind the page, then right below its source: after the tabs that
+    /// source opened before with `afterEarlierLinks`, which nil gives only behind the page with "Open background tabs below
+    /// the current tab" on (#532).
+    public static func linkTabSlots(pagesNewTab: Bool, background: Bool, backgroundTabsBelowCurrent: Bool, standalone: Bool,
+                                    afterEarlierLinks: Bool? = nil) -> [PopupSlot] {
+        if pagesNewTab {
+            return popupSlots(background: background, backgroundTabsBelowCurrent: backgroundTabsBelowCurrent, standalone: standalone)
+        }
+        let below = PopupSlot.belowSource(afterEarlierLinks: afterEarlierLinks ?? (background && backgroundTabsBelowCurrent))
+        return background && !standalone ? [.linkGroup, below] : [below]
     }
 }

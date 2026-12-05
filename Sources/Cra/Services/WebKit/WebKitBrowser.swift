@@ -418,7 +418,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         let mods = action.modifierFlags
         // ⌘-click and middle-click: a new tab, in the background unless ⇧ is down too (Chrome).
         if mods.contains(.command) || action.buttonNumber == 2 {
-            delegate?.browser(self, requestsNewTabWithURL: s, inBackground: !mods.contains(.shift))
+            openLinkTab(s, inBackground: !mods.contains(.shift))
             return decisionHandler(.cancel, preferences)
         }
         guard mainFrame else { return allow() }
@@ -427,7 +427,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             return decisionHandler(.cancel, preferences)
         }
         if mods.contains(.shift) {
-            delegate?.browser(self, requestsNewTabWithURL: s, inBackground: false)
+            openLinkTab(s, inBackground: false)
             return decisionHandler(.cancel, preferences)
         }
         allow()
@@ -524,15 +524,25 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             if opensLittleWindow(action) || opensSplit(action) { return nil }
             let mods = action.modifierFlags
             if mods.contains(.command) || action.buttonNumber == 2 {
-                delegate?.browser(self, requestsNewTabWithURL: url, inBackground: !mods.contains(.shift))
+                openLinkTab(url, inBackground: !mods.contains(.shift))
             } else if delegate?.browser?(self, opensPeekForURL: url, shiftClick: mods.contains(.shift), newTab: true) != true {
-                delegate?.browser(self, requestsNewTabWithURL: url, inBackground: false)
+                openLinkTab(url, inBackground: false)
             }
             return nil
         }
         // window.open: a popup that keeps its opener (sign-in windows).
         guard let host = delegate?.browser(self, popupHostForURL: url, inBackground: false) as? WebKitBrowser else { return nil }
         return host.adoptPopup(configuration: configuration)
+    }
+
+    /// A link this page opens in a new tab: where a Chromium page's new tab goes, when the delegate places one
+    /// (WebKitPageDelegate, a tab's page); else the delegate's new tab (a Peek's page).
+    private func openLinkTab(_ url: String, inBackground background: Bool) {
+        if let pages = delegate as? WebKitPageDelegate {
+            pages.webKitPage(self, opensLinkTabWithURL: url, inBackground: background)
+        } else {
+            delegate?.browser(self, requestsNewTabWithURL: url, inBackground: background)
+        }
     }
 
     /// window.close(): the tab goes, like Chrome.

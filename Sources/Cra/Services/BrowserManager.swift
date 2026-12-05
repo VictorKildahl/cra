@@ -2486,6 +2486,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         openLinkTab(url, from: tabID(of: browser), inBackground: background)
     }
 
+    /// A link a page on Safari's engine opens in a new tab (a ⌘-click, a middle click, a ⇧⌘- or ⇧-click, a target=_blank
+    /// link) goes where a Chromium page's new tab goes (popupHostForURL): with "Open folders on cards" on, a ⌘-click from a
+    /// tab in a group goes where new tabs go in that group. It went right below its source, as from the page menu.
+    func webKitPage(_ browser: CraBrowser, opensLinkTabWithURL url: String, inBackground background: Bool) {
+        if background, middleClickAddsPane(url, in: browser) { return }
+        openLinkTab(url, from: tabID(of: browser), inBackground: background, pagesNewTab: true)
+    }
+
     /// A link middle-clicked in a split's pane opens as a pane beside it, with Settings ▸ Links ▸
     /// "Middle-click a link in a split adds a pane" on (GitHub #498, not in Arc). Chromium asks for
     /// a tab behind the page, as for a ⌘-click; the page's last middle click tells them apart.
@@ -2611,9 +2619,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// the page with "Open background tabs below the current tab" on (#532). `sourceSpace` is the space
     /// `source` is in, read before tabs opened together with this one moved the window: a favorite shared
     /// by every space (#154) is in the window's space. Nil reads it now. `inGroup`: where new tabs go in `source`'s group, for a link
-    /// ⌥⇧-clicked there (GroupLinkClick); it takes the place of the ⌘-click group and the slot below `source`.
+    /// ⌥⇧-clicked there (GroupLinkClick); it takes the place of the ⌘-click group and the slot below `source`. `pagesNewTab`: a
+    /// link a page on Safari's engine opens in a new tab, placed as a Chromium page's new tab (LinkTabPlacement.linkTabSlots).
     func openLinkTab(_ url: String, from source: UUID?, inBackground background: Bool, afterEarlierLinks: Bool? = nil,
-                     sourceSpace: UUID? = nil, inGroup: LinkTabPlacement.Slot? = nil) {
+                     sourceSpace: UUID? = nil, inGroup: LinkTabPlacement.Slot? = nil, pagesNewTab: Bool = false) {
         // cra:// is Cra's scripting scheme (DevTools Protocol, key presses); a page must not drive it.
         if url.lowercased().hasPrefix("cra:") { return }
         let sourceSpace = sourceSpace ?? source.flatMap { store.spaceID(ofItem: $0) }
@@ -2635,10 +2644,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // after the tabs `source` opened before (#532). Back on the new tab, with no page behind,
         // closes it and shows `source` again (#273).
         // With Settings ▸ Links ▸ "Group links you ⌘-click" on, a link opened behind the page goes into a group with
-        // the tab it came from (LinkGroupFolder, after Dia).
-        let grouped = inGroup ?? (background && !standalone ? source.flatMap { store.linkGroupSlot(for: $0) } : nil)
-        let slot = grouped ?? source.flatMap {
-            store.linkTabSlot(below: $0, afterEarlierLinks: afterEarlierLinks ?? (background && store.settings.backgroundTabsBelowCurrent))
+        // the tab it came from (LinkGroupFolder, after Dia). A page's new tab on Safari's engine goes where a Chromium page's
+        // goes. The order is CraCore's (LinkTabPlacement.linkTabSlots).
+        var slot = inGroup, grouped = inGroup
+        if slot == nil, let source {
+            (slot, grouped) = firstLinkTabSlot(from: source, trying: LinkTabPlacement.linkTabSlots(
+                pagesNewTab: pagesNewTab, background: background, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent,
+                standalone: standalone, afterEarlierLinks: afterEarlierLinks))
         }
         let tab = store.createTab(url: url, in: sourceSpace, select: !background,
                                   parent: slot?.parent, index: slot?.index, window: windowID, referrer: source)
@@ -2697,20 +2709,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // "Group links you ⌘-click" on (LinkGroupFolder). From a tab in a Tidy Tabs group, where new tabs go is inside
         // that group (LinkTabPlacement.inTabGroup); with "Open folders on cards" on, from a tab in any group in Today,
         // where new tabs go in that group, its top or its end (LinkTabPlacement.inGroup). The order is CraCore's (LinkTabPlacement.popupSlots).
-        // Each kind is asked once, in order, until one gives a slot (asking can note a link for its ⌘-click group).
         var grouped: LinkTabPlacement.Slot?
         var slot: LinkTabPlacement.Slot?
         if let source {
-            for kind in LinkTabPlacement.popupSlots(background: background, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent,
-                                                    standalone: standalone) where slot == nil {
-                switch kind {
-                case .linkGroup:
-                    grouped = store.linkGroupSlot(for: source)
-                    slot = grouped
-                case .belowSource(let afterEarlierLinks): slot = store.linkTabSlot(below: source, afterEarlierLinks: afterEarlierLinks)
-                case .sourcesTabGroup: slot = store.linkTabGroupSlot(for: source)
-                }
-            }
+            (slot, grouped) = firstLinkTabSlot(from: source, trying: LinkTabPlacement.popupSlots(
+                background: background, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent, standalone: standalone))
         }
         let tab = store.createTab(url: url, in: sourceSpace, select: !background, parent: slot?.parent, index: slot?.index,
                                   window: windowID, referrer: source)
@@ -2722,6 +2725,24 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let host = makePopupHost(for: tab.id, opener: browser)
         if background { delegate?.browserManagerOpenedInBackground(tab.id) } else { show(tab.id, focus: true) }
         return host
+    }
+
+    /// The slot for a link's tab from `source`: the first of `kinds` that gives one, each asked once and in order (asking can
+    /// note a link for its ⌘-click group), and that slot again as `grouped` when the ⌘-click group gave it.
+    private func firstLinkTabSlot(from source: UUID, trying kinds: [LinkTabPlacement.PopupSlot])
+        -> (slot: LinkTabPlacement.Slot?, grouped: LinkTabPlacement.Slot?) {
+        var grouped: LinkTabPlacement.Slot?
+        var slot: LinkTabPlacement.Slot?
+        for kind in kinds where slot == nil {
+            switch kind {
+            case .linkGroup:
+                grouped = store.linkGroupSlot(for: source)
+                slot = grouped
+            case .belowSource(let afterEarlierLinks): slot = store.linkTabSlot(below: source, afterEarlierLinks: afterEarlierLinks)
+            case .sourcesTabGroup: slot = store.linkTabGroupSlot(for: source)
+            }
+        }
+        return (slot, grouped)
     }
 
     /// A page about to navigate where the other engine has to show it (ProtectedMediaSites): the

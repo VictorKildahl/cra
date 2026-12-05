@@ -221,7 +221,9 @@ under Recent does. A link that a tab in a group in Today opens behind the page (
 group, as Dia opens it (2 Dec 2026), from a group a person made, a group in it, a ⌘-click group and a Tidy Tabs group
 alike: to its top with "New tabs at the top" on, to its end with it off. A link opened in front still goes right below its source (#1106), and with
 "Open background tabs below the current tab" on so does one behind the page; a pinned group's links keep #999's rule
-(`LinkTabPlacement.inGroup`, scenario tab-group-link-end). Off, folders stay Arc's flat rows and a Tidy Tabs group
+(`LinkTabPlacement.inGroup`, scenario tab-group-link-end). A page on Safari's engine places every link it opens in a
+new tab as a Chromium page does, these too (`LinkTabPlacement.linkTabSlots`, scenario tab-group-link-end-webkit). Off,
+folders stay Arc's flat rows and a Tidy Tabs group
 Arc's name over its tabs, always open, with no preview and in no color; a color saved stays for when cards are back,
 and only a Tidy Tabs group keeps a link from its tab, where new tabs go in it.
 
