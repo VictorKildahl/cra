@@ -309,6 +309,8 @@ try:
     result=value(client.tool('page_drag',{'tabId':agent,'path':stroke}))
     moves=[e for e in js(client,agent,'transferEvents')[before:] if e['type']=='pointermove' and e['target']=='pointer-source']
     released=js(client,agent,'document.querySelector("#pointer-result").textContent')
+    # The press counts as pointerdown too, not only mousedown (#1251).
+    check('path drag counts its press as pointerdown',result['trustedEvents'].get('pointerdown')==1 and result['trustedEvents'].get('mousedown')==1)
     check('path drag strokes through every point and releases at the last',result['kind']=='path' and result['points']==9 and len(moves)>=8
           and all(e['trusted'] for e in moves) and released=='Released '+str(round(ends[1][0]-ends[0][0]))+'px')
     box=js(client,agent,'(r=>[r.x+r.width/2,r.y+r.height/2])(document.querySelector("#drag-source").getBoundingClientRect())')

@@ -176,7 +176,8 @@ Max ▸ Notify Me (Cra's own, not in Arc; Safari has one), off by default: "Noti
 command bar and a tab's context menu asks what to look for and how often (every hour,
 day or week). Cra loads the page unseen in the tab's profile (so a page behind a sign-in works), compares its text with the
 last snapshot in plain code, and only a changed page goes to the Mac's Apple Intelligence model. A sentence about a price or
-another number crossing an amount or moving one way is decided by comparing the number the model copies from the change; for
+another number crossing an amount or moving one way is decided by comparing the number the model copies from the change (a
+discount by its size, since a shop writes "-40 %" as often as "Save 40%"; any other number with the page's sign); for
 any other sentence the model picks the changed line that shows it and is asked about that line alone; with nothing in particular
 to look for it tells new content from noise. A limit the page already meets when the watch begins ("below $300" at $280) is said
 at once, and so is one the sentence is edited to. The price and availability a shop states for machines (schema.org offers in JSON-LD or microdata, OpenGraph product
@@ -253,6 +254,19 @@ alike: to its top with "New tabs at the top" on, to its end with it off. A link 
 (`LinkTabPlacement.inGroup`, scenario tab-group-link-end). Off, folders stay Arc's flat rows and a Tidy Tabs group
 Arc's name over its tabs, always open, with no preview and in no color; a color saved stays for when cards are back,
 and only a Tidy Tabs group keeps a link from its tab, where new tabs go in it.
+On cards a drag in the sidebar is Dia 1.60.1's (measured 5 Dec 2026): the dragged row leaves the list, the rows behind
+it close up, and a gap one row pitch tall opens where it will land, with no insertion line; the rows slide in 0.125 s,
+easing out. Over an open folder or group the gap opens on its card, one level in, and the card grows by it; past its
+last row the card is back to its size and the gap below it. Over a closed one its row's box slides down over the gap
+with the rows, in the group's color, and the drop goes in at the top. An open folder or group leaves with its rows, and
+its gap is as tall as its card. The drop is found on the rows where they were, with the same places as before, and a
+dropped row shows at once where its gap was (`SidebarDragGap`, scenario sidebar-drag-gap). The floating row is Dia's:
+the row in the open tab's look, or a folder's box in its color, 83 % opaque, its middle 9 pt above the pointer, 38 pt
+high, 2 pt more than the row's own fill, and in the width and indent of the level where it will land, so it narrows
+over an open folder's card and widens again past it. It does so in the list under the pointer, also when the drag goes
+on into another Space's list at the sidebar's edge or into another window's sidebar (scenario
+sidebar-drag-gap-other-list). An open folder floats as its whole card with its rows, at its own size. The gap moves past a tab at the tab's middle, where Arc's line moves; Dia's moves 0 to 12 pt below the tab's top.
+A link dragged in from a page keeps Arc's line.
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab

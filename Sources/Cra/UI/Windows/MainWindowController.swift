@@ -7374,14 +7374,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         CraLog.note("full screen: failed to leave")
         updateFullscreenLayout(.didFailToExit)
         (self.window as? CraWindow)?.fullScreenChanged()
+        // Asked to close (#1238): it closes all the same.
+        if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
     }
     func windowDidExitFullScreen(_ notification: Notification) {
         CraLog.note("full screen: left")
         (window as? CraWindow)?.showLightsAsAppKitDoes()
         updateFullscreenLayout(.didExit)
         (window as? CraWindow)?.fullScreenChanged()
-        // Put away into the menu bar, it leaves full screen only to order out: it comes back in it.
-        if !isPutAway { store.updateWindow(windowID) { $0.fullScreen = false } }
+        // Put away into the menu bar, it leaves full screen only to order out: it comes back in it. So does a last
+        // window that left it only to close (#1238).
+        if !isPutAway, !leavingFullScreenToClose { store.updateWindow(windowID) { $0.fullScreen = false } }
         // Left with the green button or ⌃⌘F while a video was fullscreen: the page leaves too.
         if let id = contentFullscreenTab { browsers.runtime(for: id)?.browser.exitFullscreen() }
         contentFullscreenTab = nil
@@ -7389,6 +7392,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         floatingSidebar?.sidebarVisibilityChanged()
         pageFullscreenWindow.windowLeftFullScreen()
         shell.needsLayout = true
+        // Out of full screen to close (#1238): now it closes, after AppKit has finished with the way out.
+        if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
     }
 
     /// The sidebar header's toggle, the card and the glass follow WindowFullscreenLayout, which reads the style mask
@@ -7651,8 +7656,40 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if sender === window { commandBar.close() }
-        return true
+        guard sender === window else { return true }
+        commandBar.close()
+        // Closed in full screen on macOS 27, the window left its Space behind, black in Mission Control (#1238): there
+        // it leaves full screen first and closes once out (closeAfterLeavingFullScreen).
+        switch FullScreenWindowClose(fullScreen: sender.styleMask.contains(.fullScreen), leavingToClose: leavingFullScreenToClose,
+                                     macOSMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+                                     alwaysLeaveFirst: Self.closeLeavesFullScreenFirstForTests) {
+        case .close:
+            return true
+        case .waitForExit:
+            return false
+        case .leaveFullScreenFirst:
+            CraLog.note("full screen close: leaving full screen before closing")
+            leavingFullScreenToClose = true
+            sender.toggleFullScreen(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + FullScreenWindowClose.longestWait) { [weak self] in
+                self?.closeAfterLeavingFullScreen()
+            }
+            return false
+        }
+    }
+
+    /// Asked to close in full screen, the window is on its way out of it (#1238).
+    private var leavingFullScreenToClose = false
+    /// Scenarios on macOS 26 (#1238): a window closed in full screen leaves it first, as on macOS 27
+    /// (cra://debug?closeLeavesFullScreenFirst=1).
+    static var closeLeavesFullScreenFirstForTests = false
+
+    /// Out of full screen, or past the wait: the close it was asked for.
+    private func closeAfterLeavingFullScreen() {
+        guard leavingFullScreenToClose else { return }
+        leavingFullScreenToClose = false
+        CraLog.note("full screen close: \(window?.styleMask.contains(.fullScreen) == true ? "still in full screen" : "out"), closing")
+        window?.close()
     }
 
     func windowWillClose(_ notification: Notification) {

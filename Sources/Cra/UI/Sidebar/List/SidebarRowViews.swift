@@ -615,6 +615,8 @@ struct DropDecor: Equatable {
     /// The row turns into what the drop makes.
     var combine: CombineDropPreview.Kind?
     var combineDragged: UUID?
+    /// On cards, a closed folder that takes the drop: its box grows down over Dia's gap by this much (SidebarDragGap).
+    var growBox: CGFloat = 0
 
     struct Badge: Equatable {
         let symbol: String
@@ -736,12 +738,24 @@ class SidebarRowView: NSView {
     func boxLevel() -> Int? { nil }
     /// The box's color: its group's on Open folders on cards (GroupColor.drawn).
     var boxColor: GroupColor { .neutral }
+    /// The level of the box a closed folder or group grows over Dia's gap while it takes a drop (DropDecor.growBox).
+    var boxDepth: Int { 0 }
+    /// The fill, or the box grown over Dia's gap.
+    private var fillFrame: CGRect {
+        var f = fillRect
+        f.size.height += decor.growBox
+        return f
+    }
     /// The fill layer is drawn as the box.
     private var boxed = false
     /// cra://debug?groupHeaders=: the box is drawn, read from the layer.
     var drawsBox: Bool { fillLayer.borderWidth > 0 }
     /// cra://debug?groupColors=: the box's fill while it is drawn, read from the layer.
     var debugBoxFill: NSColor? { drawsBox ? fillLayer.backgroundColor.flatMap(NSColor.init(cgColor:)) : nil }
+    /// cra://debug?dragGap=: how tall the box is drawn, nil when the row draws its fill.
+    var debugBoxHeight: CGFloat? { boxed ? fillLayer.frame.height : nil }
+    /// cra://debug?dragGap=: how long the box's last change of height over Dia's gap slid, 0 when it did not.
+    private(set) var debugBoxSlide: TimeInterval = 0
     /// The closed group whose preview (FolderPreview) the pointer resting on this row opens; nil for every other row.
     var previewFolderID: UUID? { nil }
     /// Pointer moved within a hovered row (split rows track which pane it is over).
@@ -761,7 +775,7 @@ class SidebarRowView: NSView {
     func refreshBackground() {
         var fill = baseFill()
         if decor.combine != nil { fill = .clear } else if decor.badge != nil, fill == .clear { fill = colors.selectedFill }
-        let level = decor.combine == nil && decor.badge == nil ? boxLevel() : nil
+        let level = decor.combine == nil && decor.badge == nil ? (decor.growBox > 0 ? boxDepth : boxLevel()) : nil
         if level != nil || boxed {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -843,14 +857,60 @@ class SidebarRowView: NSView {
 
     override func layout() {
         super.layout()
-        fillLayer.frame = fillRect
+        fillLayer.frame = fillFrame
         if fillLayer.shadowOpacity > 0 { placeShadow() }
+    }
+
+    /// The box grown over Dia's gap, or back: it slides as the rows around it do, as Dia's closed group's box does
+    /// (41 pt in 0.125 s, easing out). The fill layer's own actions are off, so it would jump.
+    private func growBox(sliding: Bool) {
+        let from = fillLayer.presentation() ?? fillLayer
+        let wasBounds = from.bounds, wasPosition = from.position
+        fillLayer.frame = fillFrame
+        guard sliding, wasBounds != fillLayer.bounds else { debugBoxSlide = 0; return }
+        let size = CABasicAnimation(keyPath: "bounds")
+        size.fromValue = NSValue(rect: wasBounds)
+        let place = CABasicAnimation(keyPath: "position")
+        place.fromValue = NSValue(point: wasPosition)
+        let slide = CAAnimationGroup()
+        slide.animations = [size, place]
+        slide.duration = SidebarListMetrics.gapSlide
+        slide.timingFunction = SidebarListMetrics.gapTiming
+        fillLayer.add(slide, forKey: "growBox")
+        debugBoxSlide = slide.duration
+    }
+
+    /// Dia's floating row (SidebarDragGap): the row as it looks now, without its fill, which the floating row paints
+    /// in the open tab's look, laid out with a fill `fillWidth` wide, so its title and buttons sit as in a row of the
+    /// level where the drag will land. The row's frame is put back before the drawing shows.
+    func floatingShot(fillWidth: CGFloat) -> NSBitmapImageRep? {
+        let size = frame.size
+        let wide = NSSize(width: fillLeading + fillWidth, height: size.height)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fillLayer.isHidden = true
+        if wide != size {
+            setFrameSize(wide)
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        let rep = bitmapImageRepForCachingDisplay(in: bounds)
+        if let rep { cacheDisplay(in: bounds, to: rep) }
+        if wide != size {
+            setFrameSize(size)
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        fillLayer.isHidden = false
+        CATransaction.commit()
+        return rep
     }
 
     func applyDecor(_ d: DropDecor, animated: Bool) {
         guard d != decor else { return }
         let old = decor
         decor = d
+        if d.growBox != old.growBox { growBox(sliding: animated) }
         let alpha: CGFloat = d.combine != nil ? 0 : (d.dimmed ? 0.4 : 1)
         for v in subviews where v !== combineView { animated ? (v.animator().alphaValue = alpha) : (v.alphaValue = alpha) }
         if let badge = d.badge {
@@ -1952,6 +2012,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     }
 
     override var boxColor: GroupColor { model?.color ?? .neutral }
+    override var boxDepth: Int { model?.depth ?? 0 }
 
     override func hoverChanged() {
         super.hoverChanged()

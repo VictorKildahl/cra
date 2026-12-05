@@ -14,6 +14,20 @@ enum WindowSpaces {
     private static let spacesForWindows = symbol("CGSCopySpacesForWindows", as: SpacesForWindows.self)
     private static let spaceType = symbol("CGSSpaceGetType", as: SpaceType.self)
 
+    private typealias ManagedSpaces = @convention(c) (Int32) -> Unmanaged<CFArray>?
+    private static let managedSpaces = symbol("CGSCopyManagedDisplaySpaces", as: ManagedSpaces.self)
+
+    /// How many full-screen Spaces the displays have, Cra's and other apps', from the WindowServer's list
+    /// (type 4); nil if the API is gone. A window closed in full screen left its Space behind, black, in Mission
+    /// Control (#1238): this counts it.
+    static func fullScreenSpaceCount() -> Int? {
+        guard let connection, let managedSpaces,
+              let displays = managedSpaces(connection())?.takeRetainedValue() as? [[String: Any]] else { return nil }
+        return displays.reduce(0) { n, d in
+            n + ((d["Spaces"] as? [[String: Any]]) ?? []).filter { ($0["type"] as? Int) == 4 }.count
+        }
+    }
+
     static func space(of window: NSWindow) -> LittleWindowActivation.Space {
         guard let connection, let spacesForWindows, let spaceType, window.windowNumber > 0,
               let list = spacesForWindows(connection(), 7, [window.windowNumber] as CFArray)?.takeRetainedValue() as? [NSNumber]

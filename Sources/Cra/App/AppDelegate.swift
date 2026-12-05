@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         mainWindows.first { $0.windowID == store.activeWindowID } ?? mainWindows.first
     }
     private var bootstrapped = false
+    /// The full-screen Spaces counted at cra://debug?fullScreenSpaces=…&baseline=1 (#1238).
+    private var fullScreenSpacesBaseline = 0
     private var extensionCommandMonitor: Any?
     /// The front window's page offered to the user's iPhone through Handoff (#745).
     private lazy var handoff = HandoffPublisher { [weak self] in self?.handoffPage() }
@@ -2788,6 +2790,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // fullScreenExitShowsLights=1 (#1177): leaving full screen shows the window's lights again before Cra
             // hears of it, as AppKit does on macOS 27.
             if let v = dict["fullScreenExitShowsLights"] { CraWindow.exitShowsLightsForTests = v == "1"; return }
+            // closeLeavesFullScreenFirst=1 (#1238): a window closed in full screen leaves it first and closes once out, as on
+            // macOS 27, where closing it on its Space left the Space behind ("full screen close: …" lines).
+            if let v = dict["closeLeavesFullScreenFirst"] { MainWindowController.closeLeavesFullScreenFirstForTests = v == "1"; return }
             if let spec = dict["snapshot"], let out = dict["out"] { ViewSnapshot.write(spec, in: main.window, to: out); return }
             // newTabRow=<label> (#788): "new tab row <label>: fill=… ink=… lifted=… hovered=…", how the sidebar's New Tab
             // row draws now (NewTabRowView.debugLook).
@@ -3448,6 +3453,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                         + "material=\(m.shell.activeAppearance.isActive.map { $0 ? "active" : "inactive" } ?? "-")")
                 }
             }
+            // fullScreenSpaces=<label>: the full-screen Spaces the displays have beyond those at `&baseline=1` (other apps'
+            // count too, so a scenario takes the baseline first), Cra's windows in full screen and its browser windows open
+            // (`full screen spaces <label>: extra=<n> windows=<k> browser=<b>`). A window closed in full screen left its Space behind,
+            // black and empty in Mission Control (#1238).
+            if let label = dict["fullScreenSpaces"] {
+                let spaces = WindowSpaces.fullScreenSpaceCount()
+                if dict["baseline"] == "1" { fullScreenSpacesBaseline = spaces ?? 0 }
+                let windows = NSApp.windows.filter { $0.isVisible && $0.styleMask.contains(.fullScreen) }.count
+                CraLog.note("full screen spaces \(label): extra=\(spaces.map { String($0 - fullScreenSpacesBaseline) } ?? "-") windows=\(windows) "
+                    + "browser=\(mainWindows.filter { $0.window?.isVisible == true }.count)")
+                return
+            }
             if let label = dict["windowState"] {
                 func lights(_ w: NSWindow) -> String {
                     [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { type in
@@ -3542,6 +3559,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     sampler.cancel()
                     page.detach()
                     CraLog.note("mcp screenshot \(label): \(outcome); view \(Int(full.width))x\(Int(full.height)), smallest \(Int(smallest.width))x\(Int(smallest.height)), now \(Int(view.frame.width))x\(Int(view.frame.height))")
+                }
+                return
+            }
+            // mcpStroke=<label>: MCP's page_drag with a path (a stroke from 100,100 to 300,100 in five points) on the shown
+            // tab: "<status>; <event>=<count> …", the trusted events it counted, sorted. pointerdown went uncounted (#1251).
+            if let label = dict["mcpStroke"] {
+                guard let rt = main.browsers.visibleRuntime else { CraLog.note("mcp stroke \(label): no page"); return }
+                let browser = rt.browser, page = MCPPage(browser), cdp = MCPCDP(browser) { true }
+                Task { @MainActor in
+                    await page.attach(cdp)
+                    let input = MCPInput(browser: browser, position: CGPoint(x: 8, y: 8), canContinue: { true })
+                    let path = (0..<5).map { ["x": 100 + 50 * $0, "y": 100] }
+                    let reply = await input.run(name: "page_drag", arguments: ["path": path])
+                    let text = (reply["content"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+                    let info = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
+                    let counts = (info["trustedEvents"] as? [String: Int] ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+                    page.detach()
+                    CraLog.note("mcp stroke \(label): \(info["status"] as? String ?? "failed: " + text); \(counts.joined(separator: " "))")
                 }
                 return
             }
@@ -4186,6 +4221,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("back \(label): selected=\(main.selectedTab?.tab?.url ?? "-") back=\(main.sidebarUI.canGoBack ? 1 : 0) today=\(today)")
                 return
             }
+            // tabTitle=<label>: the front tab's title as its sidebar row shows it.
+            if let label = dict["tabTitle"] {
+                CraLog.note("tab title \(label): \(main.selectedTab?.displayTitle ?? "-")")
+                return
+            }
             // todayOrder=<label>[&section=pinned]: the front space's Today (or Pinned) top to bottom, each tab by
             // address, a split's panes in brackets (where a link's tab lands, #532).
             if let label = dict["todayOrder"] {
@@ -4735,7 +4775,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
             // way down, as a drag would, resting `hold` seconds at each (Arc's split wait unless given; 0 passes over
             // without stopping, #942); "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
-            // option=1 as with ⌥ held, which copies a tab there (#1067).
+            // option=1 as with ⌥ held, which copies a tab there (#1067). keep=1 holds it over the last place, drawn as a drag
+            // over it is, until dragDrop=<label> lets go there: "drag drop <label>: <place>|none|nothing kept".
+            // dragGap=<label>: "drag gap <label>: gap <pitch> d<depth> after <row> before <row> moved=<row><dy>,…
+            // [box=<folder> <h> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill> [key=row|icon|rows=<drawn>/<rows>
+            // kept=<views>]] line=none" for Dia's gap on Open folders on cards, or "none line=shown|none".
+            if let label = dict["dragDrop"] {
+                CraLog.note("drag drop \(label): \(SpaceListView.debugDropKept(ui: main.sidebarUI))")
+                return
+            }
+            if let label = dict["dragGap"] {
+                CraLog.note("drag gap \(label): \(SpaceListView.debugDragGap(ui: main.sidebarUI) ?? "no list")")
+                return
+            }
+            // dragOver=<label>&drag=<id>&path=<row id>:<f>: the kept drag goes on over the shown list of the window in use,
+            // another Space's or another window's, onto that row f of the way down: "drag over <label>: <place>|none|no row".
+            // dragItem=<label>: "drag item <label>: l<left> r<right> h<height> key=<key> space=<title> window=this|other",
+            // the frame the kept drag's item was last given, from the left and right of the list that gave it, or "none".
+            if let label = dict["dragOver"] {
+                let step = (dict["path"] ?? "").split(separator: ":")
+                guard let id = dict["drag"].flatMap(UUID.init(uuidString:)), step.count == 2,
+                      let row = UUID(uuidString: String(step[0])), let f = Double(step[1]),
+                      let place = SpaceListView.debugDragOver(id, row: row, f: CGFloat(f), ui: main.sidebarUI) else {
+                    CraLog.note("drag over \(label): no row"); return
+                }
+                CraLog.note("drag over \(label): \(place)")
+                return
+            }
+            if let label = dict["dragItem"] {
+                CraLog.note("drag item \(label): \(SpaceListView.debugDragItem(ui: main.sidebarUI))")
+                return
+            }
             if let label = dict["reorder"] {
                 let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID, f: CGFloat)? in
                     let parts = step.split(separator: ":")
@@ -4745,7 +4815,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 guard let id = dict["drag"].flatMap(UUID.init(uuidString:)),
                       let r = SpaceListView.debugReorder(id, path: path, hold: dict["hold"].flatMap(Double.init) ?? SidebarSplitHold.delay,
                                                          apply: dict["apply"] == "1", option: dict["option"] == "1",
-                                                         ui: main.sidebarUI) else {
+                                                         keep: dict["keep"] == "1", ui: main.sidebarUI) else {
                     CraLog.note("reorder \(label): no row"); return
                 }
                 CraLog.note("reorder \(label): ticks=\(r.ticks) places=\(r.places.joined(separator: ","))")
@@ -5062,6 +5132,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 main.currentBrowser?.disconnectDevToolsHost { answer in
                     CraLog.note("Cra page session disconnected: Page.enable on the old host → \(answer)")
                 }
+                return
+            }
+            // systemProfile=load: Chrome's System profile loads, as its profile picker loads it (crash-system-profile-downloads).
+            if dict["systemProfile"] == "load" {
+                CraCEFRuntime.loadSystemProfile { CraLog.note("Cra system profile loaded: \($0)") }
                 return
             }
             // linkHandlers=<label>: the sites each profile let open a kind of link, as Settings ▸ Links ▸ Websites… lists

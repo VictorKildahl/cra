@@ -2321,6 +2321,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         delegate?.browserManagerDidUpdate(id)
     }
 
+    func browser(_ browser: CraBrowser, didNavigateWithinPageToURL url: String, replaced: Bool) {
+        guard let id = tabID(of: browser), !browser.isIncognito, let rt = runtimes[id], rt.discarded != true,
+              rt.historyTitle.movedWithinPage(to: url, replaced: replaced, at: clock.now) else { return }
+        // The document's title until the page sets the new page's, as Chromium's entry keeps it.
+        store.recordVisit(url: url, title: browser.currentTitle, profile: store.profileID(item: id))
+    }
+
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
         // CEF ends the load of the page a discard just closed: nothing loaded, and nothing was visited (#214).
         guard let id = tabID(of: browser), runtimes[id]?.discarded != true else { return }

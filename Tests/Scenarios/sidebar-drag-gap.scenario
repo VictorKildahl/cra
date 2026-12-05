@@ -1,0 +1,105 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (#971) drags as Dia 1.60.1 does (measured 5 Dec 2026): the dragged tab
+# leaves its row, the rows behind it close up, and the list opens a gap one row pitch (41 pt) tall where it will land,
+# with no insertion line (SidebarDragGap). Over the open Tidy Tabs group Reading the gap opens inside its card, one
+# level in, and the card grows by the pitch; past its last tab the card is as it was and the gap is below it. Over the
+# closed orange folder Archive the gap opens under its row, one level in, the box of its row slides down by the pitch
+# in 0.125 s, in Archive's orange, and the tab lands inside, the folder still closed. The floating tab is Dia's 38 pt
+# high and takes the width and indent of the level where it will land: 8 pt in from each side of the list at the top
+# level, 28 pt and 12 pt on Reading's card, and 24 pt and 8 pt in Archive. At each level it shows the open tab's fill
+# (fill=selected), which its row's title, drawn over it, once cleared. At another level than where it began it keeps
+# its size (key=row), where AppKit's icon component shrank it to 200 pt. An open group floats as its whole card, its
+# fill under its rows as well as between them. The drop lands where the gap was. Off, the drag is Arc's: the line, no
+# gap.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000009"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000009","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=pinned","savedURL":"http://127.0.0.1:9/?n=pinned","savedTitle":"Pinned"}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=wiki","savedTitle":"Wiki"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=docs","savedTitle":"Docs"}}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","title":"Archive","children":["E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"groupColor":"orange"},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=old","savedTitle":"Old"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=delta","savedTitle":"Delta"}}}}]}
+wait 3
+cra://debug?folderCards=rest
+expect-log folder cards rest: Reading L0 8,[0-9]+ [0-9]+x130 rows: Reading\+4, Wiki\+4, Docs\+4$
+# Beta held over itself: its gap is where it was, nothing moves, no line.
+cra://debug?reorder=own&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000002:0.5&hold=0&keep=1
+expect-log reorder own: ticks=0 places=none$
+wait 0.5
+cra://debug?dragGap=own
+expect-log drag gap own: gap 41 d0 after Alpha before Gamma moved=none float=l8 r8 h38 fill=selected line=none$
+# Reading, open, held over itself floats as its whole card, its gap the card's room. The card's fill shows under its
+# rows too, read under Reading's row (fill=neutral), where the rows drawn over it once cleared it ("clear"). It draws
+# Reading and its two tabs, and leaves no view behind.
+cra://debug?reorder=card&drag=F0000000-0000-0000-0000-000000000001&path=F0000000-0000-0000-0000-000000000001:0.5&hold=0&keep=1
+expect-log reorder card: ticks=0 places=none$
+wait 0.5
+cra://debug?dragGap=card
+expect-log drag gap card: gap 131 d0 after Gamma before Archive moved=none float=l8 r8 h38 fill=neutral rows=3/3 kept=0 line=none$
+# Below Gamma: Gamma slides up into Beta's place and the gap opens before Reading.
+cra://debug?reorder=loose&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000003:0.9&hold=0&keep=1
+expect-log reorder loose: ticks=1 places=insert 3$
+wait 0.5
+cra://debug?dragGap=loose
+expect-log drag gap loose: gap 41 d0 after Gamma before Reading moved=Gamma-41 float=l8 r8 h38 fill=selected line=none$
+# Over Reading's first tab: the gap opens inside its card, one level in, and the card grows by 41 pt. The floating tab
+# takes the level's width: a pad and an indent in on the left, a pad in on the right.
+cra://debug?reorder=inside&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000004:0.1&hold=0&keep=1
+expect-log reorder inside: ticks=1 places=insert 0$
+wait 0.5
+cra://debug?dragGap=inside
+expect-log drag gap inside: gap 41 d1 after Reading before Wiki moved=Gamma-41,Reading-41 float=l28 r12 h38 fill=selected key=row line=none$
+cra://debug?folderCards=inside
+expect-log folder cards inside: Reading L0 8,[0-9]+ [0-9]+x171 rows: Reading\+4, Wiki\+4, Docs\+4$
+# Below Reading's last tab, still inside: the gap after Docs, one level in, the card grown.
+cra://debug?reorder=end&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000005:0.9&hold=0&keep=1
+expect-log reorder end: ticks=1 places=insert 2$
+wait 0.5
+cra://debug?dragGap=end
+expect-log drag gap end: gap 41 d1 after Docs before Archive moved=Gamma-41,Reading-41,Wiki-41,Docs-41 float=l28 r12 h38 fill=selected key=row line=none$
+cra://debug?folderCards=end
+expect-log folder cards end: Reading L0 8,[0-9]+ [0-9]+x171 rows:
+# Past Reading, at the top of Archive's row: the card is back to its size and the gap below it, at the top level, and
+# the floating tab is back to the top level's width.
+cra://debug?reorder=past&drag=E0000000-0000-0000-0000-000000000002&path=F0000000-0000-0000-0000-000000000002:0.1&hold=0&keep=1
+expect-log reorder past: ticks=1 places=insert 4$
+wait 0.5
+cra://debug?dragGap=past
+expect-log drag gap past: gap 41 d0 after Docs before Archive moved=Gamma-41,Reading-41,Wiki-41,Docs-41 float=l8 r8 h38 fill=selected line=none$
+cra://debug?folderCards=past
+expect-log folder cards past: Reading L0 8,[0-9]+ [0-9]+x130 rows:
+# On the middle of the closed folder Archive: the gap opens under its row, one level in, and the orange box its row
+# draws (36 pt) slides down by the gap's 41 pt in 0.125 s, in its color, as Dia's closed group's does; no card opens and
+# no other row moves. The floating tab is one indent in, on no card.
+cra://debug?reorder=closed&drag=E0000000-0000-0000-0000-000000000002&path=F0000000-0000-0000-0000-000000000002:0.5&hold=0&keep=1
+expect-log reorder closed: ticks=1 places=into$
+wait 0.5
+cra://debug?dragGap=closed
+expect-log drag gap closed: gap 41 d1 after Archive before Delta moved=Gamma-41,Reading-41,Wiki-41,Docs-41,Archive-41 box=Archive 77 orange slide=0.125 float=l24 r8 h38 fill=selected key=row line=none$
+cra://debug?folderCards=closed
+expect-log folder cards closed: Reading L0 8,[0-9]+ [0-9]+x130 rows:
+# Let go: Beta goes into Archive, which stays closed; the gap and Archive's box are gone.
+cra://debug?dragDrop=closed
+expect-log drag drop closed: into$
+wait 0.5
+cra://debug?dragGap=dropped
+expect-log drag gap dropped: none line=none$
+cra://debug?groupRows=dropped
+expect-log group rows dropped: Pinned d0, Alpha d0, Gamma d0, Reading d0 glyph=[^,]+, Wiki d1, Docs d1, Archive d0(, Beta d1)?, Delta d0$
+cra://debug?folderCards=dropped
+expect-log folder cards dropped: Reading L0 8,[0-9]+ [0-9]+x130 rows:
+# Gamma dropped at the end of Reading lands where its gap was: inside, after Docs.
+cra://debug?reorder=last&drag=E0000000-0000-0000-0000-000000000003&path=E0000000-0000-0000-0000-000000000005:0.9&hold=0&keep=1
+expect-log reorder last: ticks=1 places=insert 2$
+wait 0.5
+cra://debug?dragGap=last
+expect-log drag gap last: gap 41 d1 after Docs before Archive moved=Reading-41,Wiki-41,Docs-41 float=l28 r12 h38 fill=selected key=row line=none$
+cra://debug?dragDrop=last
+expect-log drag drop last: insert 2$
+wait 0.5
+cra://debug?groupRows=last
+expect-log group rows last: Pinned d0, Alpha d0, Reading d0 glyph=[^,]+, Wiki d1, Docs d1, Gamma d1, Archive d0
+# Off, the drag is Arc's: the insertion line, and no row moves out of the way.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?reorder=off&drag=E0000000-0000-0000-0000-000000000001&path=E0000000-0000-0000-0000-000000000007:0.9&hold=0&keep=1
+expect-log reorder off: ticks=1 places=insert
+wait 0.5
+cra://debug?dragGap=off
+expect-log drag gap off: none line=shown$
+cra://debug?dragDrop=off
+expect-log drag drop off: insert

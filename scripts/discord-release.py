@@ -158,9 +158,18 @@ def already_posted(version, channel, auth):
 
 
 def post(payload, channel, auth):
-    status, _ = request("POST", f"{API}/channels/{channel}/messages", payload, auth)
+    """Posts, then publishes the post so servers that follow #announcements (an announcement
+    channel since 5 Dec 2026) get it too. A failed publish leaves the post in place and says so."""
+    status, message = request("POST", f"{API}/channels/{channel}/messages", payload, auth)
     if status not in (200, 201):
         sys.exit(f"discord-release: Discord refused the post ({status})")
+    message_id = (message or {}).get("id")
+    if not message_id:
+        print("discord-release: posted, but Discord sent no message id to publish", flush=True)
+        return
+    status, _ = request("POST", f"{API}/channels/{channel}/messages/{message_id}/crosspost", headers=auth)
+    if status not in (200, 201):
+        print(f"discord-release: posted, but publishing to following servers failed ({status})", flush=True)
 
 
 def discord():

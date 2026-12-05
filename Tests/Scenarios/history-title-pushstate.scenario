@@ -1,0 +1,30 @@
+# A page a site opens with pushState (a Reddit post from its home page) keeps its title off the page
+# the tab loaded: the command bar's row for the site's home page kept the post's title.
+budget rss=900 stalls50=40
+pace 0.5
+
+cra://open?url=${PAGE}?n=home
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?historyTitle=n=home
+expect-log history title n=home: Fixture home$
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"history.pushState({}, '', '/page.html?post=1'); document.title = 'A post'; 'pushed'","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pushed"
+wait 1.5
+cra://debug?historyTitle=n=home
+reject-log history title n=home: A post$
+cra://debug?historyTitle=post=1
+expect-log history title post=1: A post$
+
+# Read a while, then open another post: it still gets its own title.
+wait 6
+cra://debug?cdp=Runtime.evaluate&params={"expression":"history.pushState({}, '', '/page.html?post=2'); document.title = 'Another post'; 'pushed'","userGesture":true}
+wait 1.5
+cra://debug?historyTitle=post=2
+expect-log history title post=2: Another post$
+# A link to a part of the page is no page of its own.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.hash = 'comments'; 'moved'","userGesture":true}
+wait 1
+cra://debug?historyTitle=%23comments
+expect-log history title #comments: none$

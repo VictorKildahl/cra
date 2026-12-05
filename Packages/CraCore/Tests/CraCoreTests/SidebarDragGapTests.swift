@@ -1,0 +1,279 @@
+import CoreGraphics
+import CraCore
+import Foundation
+import Testing
+
+/// Dia's drag on Open folders on cards (#971): which rows leave, where the gap opens for a drop target, how tall it is,
+/// and the box that grows around it. Dia 1.60.1, measured 5 Dec 2026: the gap is one row pitch (41 pt) between loose
+/// tabs, inside an open group, after it and inside a closed group; an open group's box grows by it, past the group's
+/// last tab the box shrinks back and the gap goes below it, and a closed group's box opens around it.
+struct SidebarDragGapTests {
+    typealias Gap = SidebarDragGap
+    let today = UUID(), a = UUID(), b = UUID(), c = UUID(), d = UUID()
+    let group = UUID(), g1 = UUID(), g2 = UUID()
+    let rowHeight: CGFloat = 40, spacing: CGFloat = 1, pad = SidebarFolderCards.pad
+    var pitch: CGFloat { rowHeight + spacing }
+
+    func rows(_ list: [(UUID?, Int?)]) -> [Gap.Row] { list.map { Gap.Row(item: $0.0, depth: $0.1) } }
+
+    /// The list laid out as SpaceListView.layoutRows lays it out on cards: 1 pt above each row, a card's pad above its
+    /// folder's row and below its last row, each row a pad in per card it is on.
+    func layout(depths: [Int?], open: [Bool], heights: [CGFloat]) -> (frames: [CGRect], plan: SidebarFolderCards.Plan) {
+        let plan = SidebarFolderCards.plan(depths: depths, open: open)
+        var y: CGFloat = 0
+        var frames: [CGRect] = []
+        for i in depths.indices {
+            y += spacing + plan.above[i]
+            frames.append(CGRect(x: 8 + plan.inset[i], y: y, width: 312 - 2 * plan.inset[i], height: heights[i]))
+            y += heights[i] + plan.below[i]
+        }
+        return (frames, plan)
+    }
+
+    /// The list as drawn while the drag is over it: the rows in `order`, the gap `height` tall at `place`.
+    func drawn(_ rows: [Gap.Row], open: [Bool], order: [Int?], place: Gap.Place, height: CGFloat)
+        -> (frames: [CGRect], plan: SidebarFolderCards.Plan) {
+        layout(depths: order.map { $0.map { rows[$0].depth } ?? place.depth },
+               open: order.map { $0.map { open[$0] } ?? false },
+               heights: order.map { $0 == nil ? height : rowHeight })
+    }
+
+    func box(_ plan: SidebarFolderCards.Plan, _ frames: [CGRect]) -> CGRect? {
+        plan.cards.first.map { SidebarFolderCards.frame(of: $0, rows: frames, area: CGRect(x: 8, y: 0, width: 312, height: 0), indent: 16) }
+    }
+
+    /// A tab dragged down between loose tabs: it leaves, the rows behind it close up, and a gap one pitch tall opens
+    /// before the row it will land above. Dia: GitHub, Google and Notion each 41 pt up, the slot below Notion free.
+    @Test func betweenLooseTabsTheRowsCloseUpAndTheGapIsOnePitch() {
+        let list = rows([(a, 0), (b, 0), (c, 0), (d, 0)])
+        let lifted = Gap.lifted([b], rows: list)
+        #expect(lifted == [1])
+        let place = Gap.place(insertAt: 3, children: [a, b, c, d], parent: today, rows: list)
+        #expect(place == Gap.Place(before: 3, depth: 0))
+        guard let place else { return }
+        let order = Gap.order(count: list.count, lifted: lifted, place: place)
+        #expect(order == [0, 2, nil, 3])
+
+        let rest = layout(depths: [0, 0, 0, 0], open: [false, false, false, false], heights: [40, 40, 40, 40])
+        let height = Gap.height(lifted: lifted, frames: rest.frames, plan: rest.plan, spacing: spacing, row: rowHeight)
+        #expect(height == rowHeight)
+        let now = drawn(list, open: [false, false, false, false], order: order, place: place, height: height)
+        // C slides up into B's place, the gap takes C's, and D stays where it was.
+        #expect(now.frames[1].minY == rest.frames[2].minY - pitch)
+        #expect(now.frames[2].minY == rest.frames[2].minY)
+        #expect(now.frames[3].minY == rest.frames[3].minY)
+        #expect(now.frames[3].minY - now.frames[1].maxY == pitch + spacing)
+    }
+
+    /// Before the drag goes anywhere the gap is where the row was: the list looks as it did at rest.
+    @Test func atItsOwnPlaceTheGapLeavesTheListAsItWas() {
+        let list = rows([(a, 0), (b, 0), (c, 0)])
+        let lifted = Gap.lifted([b], rows: list)
+        let own = Gap.ownPlace(lifted: lifted, rows: list)
+        #expect(own == Gap.Place(before: 1, depth: 0))
+        guard let own else { return }
+        let order = Gap.order(count: list.count, lifted: lifted, place: own)
+        #expect(order == [0, nil, 2])
+        let rest = layout(depths: [0, 0, 0], open: [false, false, false], heights: [40, 40, 40])
+        let height = Gap.height(lifted: lifted, frames: rest.frames, plan: rest.plan, spacing: spacing, row: rowHeight)
+        let now = drawn(list, open: [false, false, false], order: order, place: own, height: height)
+        #expect(now.frames == rest.frames)
+        // A drag from another list lifts nothing here, so it has no place of its own.
+        #expect(Gap.ownPlace(lifted: [], rows: list) == nil)
+    }
+
+    /// Over an open group the gap opens inside its box, one level in, and the box grows by one pitch; past the group's
+    /// last tab the box shrinks back and the gap goes below it, at the group's own level.
+    @Test func insideAnOpenGroupItsBoxGrowsByOnePitchAndPastItTheGapGoesBelowIt() {
+        // A, Group (open), g1, g2, B
+        let list = rows([(a, 0), (group, 0), (g1, 1), (g2, 1), (b, 0)])
+        let open = [false, true, false, false, false]
+        #expect(Gap.place(insertAt: 0, children: [g1, g2], parent: group, rows: list) == Gap.Place(before: 2, depth: 1))
+        #expect(Gap.place(insertAt: 2, children: [g1, g2], parent: group, rows: list) == Gap.Place(before: 4, depth: 1))
+        #expect(Gap.place(insertAt: 2, children: [a, group, b], parent: today, rows: list) == Gap.Place(before: 4, depth: 0))
+        #expect(Gap.place(insertAt: 3, children: [a, group, b], parent: today, rows: list) == Gap.Place(before: 5, depth: 0))
+
+        let rest = layout(depths: list.map(\.depth), open: open, heights: Array(repeating: rowHeight, count: 5))
+        let lifted = Gap.lifted([a], rows: list)
+        let height = Gap.height(lifted: lifted, frames: rest.frames, plan: rest.plan, spacing: spacing, row: rowHeight)
+        guard let atRest = box(rest.plan, rest.frames) else { Issue.record("no box at rest"); return }
+        #expect(atRest.height == pad + 3 * rowHeight + 2 * spacing + pad)
+
+        let inside = Gap.Place(before: 4, depth: 1)
+        let inOrder = Gap.order(count: list.count, lifted: lifted, place: inside)
+        #expect(inOrder == [1, 2, 3, nil, 4])
+        let grown = drawn(list, open: open, order: inOrder, place: inside, height: height)
+        #expect(box(grown.plan, grown.frames)?.height == atRest.height + pitch)
+        // The gap sits one level in: a pad in on each side, on the group's card.
+        #expect(grown.frames[3].minX == 8 + pad)
+
+        let below = Gap.Place(before: 4, depth: 0)
+        let belowOrder = Gap.order(count: list.count, lifted: lifted, place: below)
+        let after = drawn(list, open: open, order: belowOrder, place: below, height: height)
+        #expect(box(after.plan, after.frames)?.height == atRest.height)
+        #expect(after.frames[3].minY == (box(after.plan, after.frames)?.maxY ?? 0) + spacing)
+        #expect(after.frames[3].minX == 8)
+    }
+
+    /// A drop into a group goes to its top (SidebarStore.dropIntoFolder): an open group takes the gap above its first
+    /// tab; under a closed group the gap opens one level in, and the box its row shows under the pointer grows down by
+    /// the gap and the 1 pt above it, so no card opens and no other row moves. Dia: the closed group's box grows by
+    /// 41 pt and the tab goes in one level deeper.
+    @Test func intoAGroupTheGapOpensAtItsTopAndAClosedGroupsBoxGrowsOverIt() {
+        let openList = rows([(a, 0), (group, 0), (g1, 1), (b, 0)])
+        #expect(Gap.place(into: group, open: true, rows: openList) == Gap.Place(before: 2, depth: 1))
+        // A closed group's open tab peeks under it; the drop goes in above it.
+        let peeking = rows([(a, 0), (group, 0), (g1, 1), (b, 0)])
+        #expect(Gap.place(into: group, open: false, rows: peeking) == Gap.Place(before: 2, depth: 1, opens: 1))
+
+        let closed = rows([(a, 0), (group, 0), (b, 0)])
+        let place = Gap.place(into: group, open: false, rows: closed)
+        #expect(place == Gap.Place(before: 2, depth: 1, opens: 1))
+        guard let place else { return }
+        let open = [false, false, false]
+        let rest = layout(depths: [0, 0, 0], open: open, heights: [40, 40, 40])
+        #expect(rest.plan.cards.isEmpty)
+        let lifted = Gap.lifted([a], rows: closed)
+        let height = Gap.height(lifted: lifted, frames: rest.frames, plan: rest.plan, spacing: spacing, row: rowHeight)
+        let order = Gap.order(count: closed.count, lifted: lifted, place: place)
+        #expect(order == [1, nil, 2])
+        let now = drawn(closed, open: open, order: order, place: place, height: height)
+        #expect(now.plan.cards.isEmpty)
+        // The group's row slides up into A's place, the gap under it, and B stays where it was.
+        #expect(now.frames[0].minY == rest.frames[0].minY && now.frames[2].minY == rest.frames[2].minY)
+        let growth = Gap.boxGrowth(gap: height, spacing: spacing)
+        #expect(growth == pitch)
+        // The box a closed row shows is its fill, 2 pt in from the row's top and bottom: grown, it ends 2 pt above the
+        // gap's bottom, as a row's fill does.
+        let fill = now.frames[0].insetBy(dx: 0, dy: 2)
+        #expect(fill.maxY + growth == now.frames[1].maxY - 2)
+    }
+
+    /// An open group leaves with its rows, a closed folder with the tab peeking under it; picked tabs leave together.
+    /// A drop into an empty open folder opens the gap under its row; an empty section has no row to open it at.
+    @Test func aGroupLeavesWithItsRowsAndEmptyPlaces() {
+        let list = rows([(a, 0), (group, 0), (g1, 1), (g2, 1), (b, 0)])
+        #expect(Gap.lifted([group], rows: list) == [1, 2, 3])
+        #expect(Gap.lifted([a, b], rows: list) == [0, 4])
+        #expect(Gap.lifted([g2], rows: list) == [3])
+        #expect(Gap.ownPlace(lifted: [1, 2, 3], rows: list) == Gap.Place(before: 1, depth: 0))
+        #expect(Gap.order(count: 5, lifted: [1, 2, 3], place: Gap.Place(before: 5, depth: 0)) == [0, 4, nil])
+
+        let empty = rows([(a, 0), (group, 0), (b, 0)])
+        #expect(Gap.place(insertAt: 0, children: [], parent: group, rows: empty) == Gap.Place(before: 2, depth: 1))
+        #expect(Gap.place(insertAt: 0, children: [], parent: today, rows: empty) == nil)
+        // The divider and New Tab hold no item: a drop at the end of Today opens after the last tab, before them.
+        let withDivider = rows([(nil, nil), (a, 0), (b, 0), (nil, nil)])
+        #expect(Gap.place(insertAt: 2, children: [a, b], parent: today, rows: withDivider) == Gap.Place(before: 3, depth: 0))
+    }
+
+    /// A tab dragged into an empty section opens the gap in that section, where its first row will go: an empty Today
+    /// after the divider and the New Tab row that leads it, an empty Pinned at the top, above its Drop to Pin row.
+    /// Neither section has a row of its own, so with no start the gap stayed where the tab was, in the other section,
+    /// while the empty one lit up and took the drop.
+    @Test func anEmptySectionOpensTheGapWhereItsFirstRowWillGo() {
+        let pinned = UUID()
+        // Pinned: A, B; the divider; New Tab; Today empty. A goes to Today.
+        let list = rows([(a, 0), (b, 0), (nil, nil), (nil, nil)])
+        let place = Gap.place(insertAt: 0, children: [], parent: today, rows: list, start: 4)
+        #expect(place == Gap.Place(before: 4, depth: 0))
+        guard let place else { return }
+        #expect(Gap.order(count: list.count, lifted: Gap.lifted([a], rows: list), place: place) == [1, 2, 3, nil])
+
+        // Pinned empty, its Drop to Pin row at the top; the divider; New Tab; Today: C, D. D goes to Pinned.
+        let unpinned = rows([(nil, nil), (nil, nil), (nil, nil), (c, 0), (d, 0)])
+        let top = Gap.place(insertAt: 0, children: [], parent: pinned, rows: unpinned, start: 0)
+        #expect(top == Gap.Place(before: 0, depth: 0))
+        guard let top else { return }
+        #expect(Gap.order(count: unpinned.count, lifted: Gap.lifted([d], rows: unpinned), place: top) == [nil, 0, 1, 2, 3])
+
+        // A section with rows keeps the places its rows give; the start is for an empty one.
+        #expect(Gap.place(insertAt: 1, children: [c, d], parent: today, rows: unpinned, start: 3) == Gap.Place(before: 4, depth: 0))
+    }
+
+    /// The gap is as tall as the room the lifted rows took: a tab's row (with the 1 pt above it, Dia's 41 pt pitch),
+    /// an open group's whole box with its pads, two picked tabs apart two rows. The last tab of an open group leaves
+    /// the group's pad with the group. A drag from another list lifts nothing here and opens one row.
+    @Test func theGapIsAsTallAsWhatLeft() {
+        let depths: [Int?] = [0, 0, 1, 1, 0]
+        let open = [false, true, false, false, false]
+        let rest = layout(depths: depths, open: open, heights: Array(repeating: rowHeight, count: 5))
+        func height(_ lifted: [Int]) -> CGFloat {
+            Gap.height(lifted: lifted, frames: rest.frames, plan: rest.plan, spacing: spacing, row: rowHeight)
+        }
+        #expect(height([0]) == rowHeight)
+        #expect(height([1, 2, 3]) == pad + 3 * rowHeight + 2 * spacing + pad)
+        #expect(height([3]) == rowHeight)
+        #expect(height([0, 4]) == 2 * rowHeight + spacing)
+        #expect(height([]) == rowHeight)
+    }
+
+    /// Dia's floating row: the row's fill at rest, its middle 9 pt above the pointer, in the width and indent of the
+    /// level where it will land, so it starts where that level's rows start their fill.
+    @Test func theFloatingRowTakesTheLevelOfTheGapAndRidesAboveThePointer() {
+        let gap = CGRect(x: 12, y: 200, width: 304, height: 40)
+        let top = Gap.floatingFrame(gap: gap, depth: 0, indent: 16, height: 36, pointerY: 300)
+        #expect(top == CGRect(x: 12, y: 300 - Gap.lift - 18, width: 304, height: 36))
+        let inside = Gap.floatingFrame(gap: gap, depth: 1, indent: 16, height: 36, pointerY: 300)
+        #expect(inside.minX == 28 && inside.maxX == gap.maxX && inside.midY == 300 - Gap.lift)
+        #expect(Gap.lift == 9)
+    }
+
+    /// Dia's floating row is 38 pt high, as tall as its row's fill at rest on its 41 pt pitch: on Cra's 40 pt row that
+    /// is 2 pt more than Cra's own 36 pt fill, and it scales with Settings ▸ Tabs ▸ Tab height.
+    @Test func theFloatingRowIsDias38PointsHigh() {
+        #expect(Gap.floatingHeight(row: rowHeight) == 38)
+        #expect(Gap.floatingHeight(row: 32) == 30)
+        let frame = Gap.floatingFrame(gap: CGRect(x: 8, y: 0, width: 312, height: 40), depth: 0, indent: 16,
+                                      height: Gap.floatingHeight(row: rowHeight), pointerY: 300)
+        #expect(frame.height == 38 && frame.midY == 300 - Gap.lift)
+    }
+
+    /// The floating row takes the width of the level where it will land, as Dia's does (261, 243 and 226 pt there):
+    /// the gap's fill, at the top level, inside an open group and inside a closed folder. The row is drawn at every
+    /// such width when the drag starts, so each gap's width is one of them.
+    @Test func theFloatingRowTakesTheWidthOfEachLevelItCanLandAt() {
+        // A, Group (open), g1, Folder (closed), B
+        let list = rows([(a, 0), (group, 0), (g1, 1), (c, 0), (b, 0)])
+        let open = [false, true, false, false, false]
+        let lifted = Gap.lifted([a], rows: list)
+        let widths = Gap.fillWidths(width: 312, maxDepth: 1, indent: 16)
+        #expect(widths == [312, 296, 288, 272, 264])
+
+        let places = [Gap.Place(before: 5, depth: 0), Gap.Place(before: 3, depth: 1), Gap.Place(before: 4, depth: 1, opens: 3)]
+        var drawnWidths: [CGFloat] = []
+        for place in places {
+            let order = Gap.order(count: list.count, lifted: lifted, place: place)
+            let now = drawn(list, open: open, order: order, place: place, height: rowHeight)
+            guard let g = order.firstIndex(where: { $0 == nil }) else { Issue.record("no gap"); continue }
+            let float = Gap.floatingFrame(gap: now.frames[g], depth: place.depth, indent: 16, height: 38, pointerY: 0)
+            #expect(widths.contains(float.width))
+            drawnWidths.append(float.width)
+            if place == places[1] {
+                // Inside the open group it starts where g1's fill starts, a pad and an indent in, and ends a pad in.
+                guard let r = order.firstIndex(of: 2) else { Issue.record("no g1"); continue }
+                #expect(float.minX == now.frames[r].minX + 16 && float.maxX == now.frames[r].maxX)
+            }
+        }
+        // Top level, one level in on the group's card, one level in under the closed folder.
+        #expect(drawnWidths == [312, 288, 296])
+        #expect(Gap.fillWidths(width: 312, maxDepth: 0, indent: 16) == [312, 296, 288])
+    }
+
+    /// A drag goes on into another list: another Space's at the sidebar's edge (#499), or another window's. That list
+    /// floats the row at the level of its own gap, so the row is drawn at the widths of every list when the drag starts:
+    /// the list it began in, loose tabs only; another Space's, with a folder in a folder; another window's narrower
+    /// sidebar. With the widths of the list it began in alone, the row had no picture two cards in or at the other
+    /// window's top level, and kept the width it had.
+    @Test func theFloatingRowIsDrawnAtTheWidthsOfEveryListTheDragCanGoOnInto() {
+        let widths = Gap.fillWidths(lists: [(width: 312, maxDepth: 0), (width: 312, maxDepth: 2), (width: 280, maxDepth: 0)],
+                                    indent: 16)
+        #expect(widths == [312, 296, 288, 280, 272, 264, 256, 248, 240])
+        // Two levels in, on two cards in the other Space: a pad on each side per card, and two indents in.
+        #expect(widths.contains(312 - 2 * 2 * pad - 2 * 16))
+        // The other window's top level.
+        #expect(widths.contains(280))
+        // One list alone gives its own widths.
+        #expect(Gap.fillWidths(lists: [(width: 312, maxDepth: 1)], indent: 16) == Gap.fillWidths(width: 312, maxDepth: 1, indent: 16))
+    }
+}
