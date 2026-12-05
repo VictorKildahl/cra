@@ -6222,7 +6222,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "editURL": main.openCommandBar(.editURL)
         case "newFolder":
             guard !main.isBlank else { break }
-            let f = store.createFolder(named: "New Folder", in: store.focusedSpace.pinnedContainerID, index: 0)
+            // On cards the group it makes is New Group (TabGroupEdits.newName).
+            let f = store.createFolder(named: TabGroupEdits.newName(cards: store.settings.folderCards),
+                                       in: store.focusedSpace.pinnedContainerID, index: 0)
             main.sidebarUI.renamingID = f.id
         case "newSpace": main.beginSpaceCreation()
         case "newProfile": if !main.isIncognito, let w = main.window { main.showNewProfileDialog(over: w) }

@@ -262,8 +262,11 @@ it, with no logo and no emoji. On cards a folder's Share Folder… is Share Grou
 Group (`TabGroupEdits.shareRow`); its Delete Folder (archives tabs) is Delete Group (archives tabs)
 (`TabGroupEdits.removeRow`), and the Create Folder button on a Tidy Tabs header says Create Group
 (`TabGroupEdits.createFolderHelp`). A tab's Move to Folder ▸ (discussion #987) is Move to Group ▸, and its New Folder,
-which makes one around the tab, is New Group (`TabGroupEdits.moveToRow`, `moveToNewRow`). The badge of a drag over a
-group still says Move to Folder. Off, every folder is Arc's again, and the icon picked stays for when cards are back.
+which makes one around the tab, is New Group (`TabGroupEdits.moveToRow`, `moveToNewRow`), and the menu on several picked
+tabs says New Group with N Items (`TabGroupEdits.pickedNewRow`). A group made on cards is called New Group, not New
+Folder (`TabGroupEdits.newName`), a group with no name is Group, and the command bar says Group under a group's row
+(`containerName`). The badge of a drag over a group still says Move to Folder. Off, every folder is Arc's again, and the
+icon picked stays for when cards are back.
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab

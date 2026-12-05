@@ -632,7 +632,9 @@ enum SpaceMenu {
         case .newFolder:
             MenuItems.add(m, action: "newFolder") {
                 open()
-                ui.renamingID = store.createFolder(named: "New Folder", in: space.pinnedContainerID, index: 0).id
+                // On cards the group it makes is New Group (TabGroupEdits.newName).
+                let name = TabGroupEdits.newName(cards: store.settings.folderCards)
+                ui.renamingID = store.createFolder(named: name, in: space.pinnedContainerID, index: 0).id
             }
         case .liveFolders:
             SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, "Live Folders"), space: id, store: store, window: anchor.window)

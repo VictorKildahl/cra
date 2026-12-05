@@ -496,7 +496,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                                           visible: self.placed(row).intersects(self.scrollView.contentView.bounds)
                                               && store.showsSpace(self.spaceID, in: self, window: window))
                 return .folder(FolderRowModel(
-                    id: item.id, depth: row.depth, title: item.title ?? "Folder", renameText: item.title ?? "",
+                    id: item.id, depth: row.depth, title: item.title ?? TabGroupEdits.containerName(cards: cards),
+                    renameText: item.title ?? "",
                     editing: renaming == item.id, expanded: row.expanded, peeked: row.folderPeeks, live: item.isLiveFolder,
                     linkGroup: item.isLinkGroup,
                     tint: NSColor(glyph.tint), fill: NSColor(glyph.fill), back: NSColor(glyph.back),

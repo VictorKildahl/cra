@@ -39,6 +39,19 @@ public enum TabGroupEdits {
         "New \(containerName(cards: cards))"
     }
 
+    /// The row of the menu on several picked tabs (#356) that makes a folder around them at the top of Pinned, its name
+    /// ready to type: Arc's New Folder with N Items, and on cards New Group with N Items, as a tab's New Group says
+    /// (`containerName`).
+    public static func pickedNewRow(count: Int, cards: Bool) -> String {
+        "New \(containerName(cards: cards)) with \(count) Items"
+    }
+
+    /// The name a new folder gets before it is typed over, from those rows, New Folder in the sidebar's and the Tabs
+    /// menu, and the command bar: Arc's New Folder, and on cards New Group, as the row that makes it says.
+    public static func newName(cards: Bool) -> String {
+        "New \(containerName(cards: cards))"
+    }
+
     /// The tooltip of the button on a Tidy Tabs group's header that makes a folder in Pinned from the group: Arc's Create
     /// Folder, and on cards Create Group, as cards draw that folder as a group (`containerName`).
     public static func createFolderHelp(cards: Bool) -> String {

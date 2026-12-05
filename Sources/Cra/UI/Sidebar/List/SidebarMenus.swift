@@ -209,7 +209,8 @@ enum SidebarMenus {
     }
 
     /// The menu on a tab that is one of several picked with ⌘/⇧-click (#356): Arc's rows for every
-    /// pick at once, from PickedTabsMenu. `ids` are the picks in sidebar order, `clicked` the row.
+    /// pick at once, from PickedTabsMenu. `ids` are the picks in sidebar order, `clicked` the row. On cards New Folder
+    /// with N Items is New Group with N Items (TabGroupEdits.pickedNewRow), and the group it makes is New Group.
     static func picked(_ ids: [UUID], clicked: UUID, list: SpaceListView) -> NSMenu {
         let store = list.store, ui = list.ui, actions = list.actions
         let menu = menu()
@@ -219,7 +220,7 @@ enum SidebarMenus {
                                          allMuted: !tabs.isEmpty && tabs.allSatisfy { $0.1.muted },
                                          anySound: tabs.contains { $0.1.muted || ui.audibleTabIDs.contains($0.0) },
                                          anyInSplit: ids.contains { store.splitContaining($0) != nil },
-                                         paneLimit: store.splitPaneLimit)
+                                         paneLimit: store.splitPaneLimit, cards: store.settings.folderCards)
         for (i, section) in PickedTabsMenu.shown(for: picks).enumerated() {
             if i > 0 { menu.addItem(.separator()) }
             for row in section {

@@ -49,4 +49,13 @@ struct TabGroupEditsTests {
         #expect(TabGroupEdits.moveToNewRow(cards: true) == "New Group")
         #expect(TabGroupEdits.moveToNewRow(cards: false) == "New Folder")
     }
+
+    /// The menu on several picked tabs (#356) says New Group with N Items on cards, and the folder it makes, as the one a
+    /// tab's New Group makes, is called New Group, its name ready to type. With cards off both are Arc's New Folder.
+    @Test func newGroupsAreCalledGroupOnCards() {
+        #expect(PickedTabsMenu.title("newFolder", for: .init(count: 2, cards: true)) == "New Group with 2 Items")
+        #expect(PickedTabsMenu.title("newFolder", for: .init(count: 3)) == "New Folder with 3 Items")
+        #expect(TabGroupEdits.newName(cards: true) == "New Group")
+        #expect(TabGroupEdits.newName(cards: false) == "New Folder")
+    }
 }

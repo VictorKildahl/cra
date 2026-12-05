@@ -266,10 +266,11 @@ final class SuggestionEngine {
         var rows: [Suggestion] = []
         func collect(in parent: UUID) {
             for folder in store.children(of: parent) where folder.isFolder && !folder.isTabGroup {
-                // The icon its sidebar row draws (GroupIcon): on cards a group's logo or picked icon.
+                // The icon its sidebar row draws (GroupIcon): on cards a group's logo or picked icon, and Group under it.
                 let icon = GroupIcon.shown(folder, item: store.item, cards: cards).commandBar
                 rows.append(Suggestion(id: "reveal:\(folder.id)", kind: .revealFolder(folder.id),
-                                       title: folder.displayTitle, subtitle: "Folder", url: nil, faviconKey: icon.key,
+                                       title: folder.displayTitle, subtitle: TabGroupEdits.containerName(cards: cards),
+                                       url: nil, faviconKey: icon.key,
                                        symbol: icon.symbol, trailing: "Show in Sidebar", score: 0))
                 collect(in: folder.id)
             }
@@ -657,8 +658,9 @@ final class SuggestionEngine {
             }
         }
         // Arc's "Pin to <space> / <folder path>" (#1040): every folder of every space, nested ones too, found by the start
-        // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it).
+        // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it). Group on cards.
         if currentTabID != nil {
+            let kind = TabGroupEdits.containerName(cards: store.settings.folderCards)
             let spaces = incognito ? [] : store.orderedSpaces
             for target in FolderMoveTarget.all(in: spaces, children: { self.store.children(of: $0) }) {
                 let name = target.name.lowercased()
@@ -666,7 +668,7 @@ final class SuggestionEngine {
                     : name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(q) } ? 68 : 0
                 if m > 0 {
                     out.append((Suggestion(id: "folder:\(target.folderID)", kind: .moveToFolder(target.folderID), title: target.title,
-                                           subtitle: "Folder", url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5), 0))
+                                           subtitle: kind, url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5), 0))
                 }
             }
         }

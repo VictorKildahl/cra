@@ -28,8 +28,8 @@ cra://debug?tabMenu=1&label=ticked
 expect-log tab menu ticked Move to Folder: New Folder ✓\|Blandet\|› Release\|──\|New Folder$
 
 # Open folders on cards: the same submenu says Move to Group ▸ and its last row New Group, with the same folders and the
-# same action (TabGroupEdits.moveToRow, moveToNewRow). New Group makes a second New Folder at the top of Pinned around the
-# tab, as New Folder did. With cards off it is Move to Folder ▸ again.
+# same action (TabGroupEdits.moveToRow, moveToNewRow). New Group makes a group called New Group at the top of Pinned
+# around the tab (TabGroupEdits.newName), as New Folder made New Folder. With cards off it is Move to Folder ▸ again.
 cra://debug?folderCardsOn=1
 wait 1
 cra://debug?tabMenu=1&label=cards
@@ -38,9 +38,11 @@ reject-log tab menu cards: .*Move to Folder
 expect-log tab menu cards Move to Group: New Folder ✓\|Blandet\|› Release\|──\|New Group$
 cra://debug?tabMenu=1&label=cards-new&run=New Group
 wait 1
+cra://debug?itemParent=n=new
+expect-log Cra: item parent n=new: Home / New Group$
 cra://debug?tabMenu=1&label=cards-ticked
-expect-log tab menu cards-ticked Move to Group: New Folder ✓\|New Folder\|Blandet\|› Release\|──\|New Group$
+expect-log tab menu cards-ticked Move to Group: New Group ✓\|New Folder\|Blandet\|› Release\|──\|New Group$
 cra://debug?folderCardsOn=0
 wait 1
 cra://debug?tabMenu=1&label=off
-expect-log tab menu off Move to Folder: New Folder ✓\|New Folder\|Blandet\|› Release\|──\|New Folder$
+expect-log tab menu off Move to Folder: New Group ✓\|New Folder\|Blandet\|› Release\|──\|New Folder$

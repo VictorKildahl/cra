@@ -2168,20 +2168,22 @@ final class SidebarStore {
 
     /// Drop a tab onto another: both go into a new folder at the target's
     /// place. Folders only live in pinned sections, so a Today target puts
-    /// the folder at the end of its space's pinned list.
+    /// the folder at the end of its space's pinned list. Without a name it is New Folder, New Group on cards
+    /// (TabGroupEdits.newName).
     @discardableResult
-    func createFolder(combining targetID: UUID, with tabID: UUID, named name: String = "New Folder") -> SidebarItem? {
+    func createFolder(combining targetID: UUID, with tabID: UUID, named name: String? = nil) -> SidebarItem? {
         createFolder(combining: targetID, with: [tabID], named: name)
     }
 
     @discardableResult
-    func createFolder(combining targetID: UUID, with tabIDs: [UUID], named name: String = "New Folder") -> SidebarItem? {
+    func createFolder(combining targetID: UUID, with tabIDs: [UUID], named name: String? = nil) -> SidebarItem? {
         let tabIDs = tabIDs.filter { $0 != targetID && items[$0]?.isTab == true }
         guard !tabIDs.isEmpty, items[targetID]?.isTab == true,
               let parent = items[targetID]?.parentID, let sid = spaceID(ofItem: targetID), let space = spaces[sid] else { return nil }
         guard liveFolder(containing: parent) == nil else { return nil }
         let inPinned = rootContainer(of: targetID) == .pinned(spaceID: sid)
-        let folder = createFolder(named: name, in: inPinned ? parent : space.pinnedContainerID,
+        let folder = createFolder(named: name ?? TabGroupEdits.newName(cards: settings.folderCards),
+                                  in: inPinned ? parent : space.pinnedContainerID,
                                   index: inPinned ? items[parent]?.children.firstIndex(of: targetID) : nil)
         moveItems([targetID] + tabIDs, to: folder.id, index: nil)
         return items[folder.id]
@@ -2227,10 +2229,12 @@ final class SidebarStore {
         touch()
     }
 
-    /// A new folder at the top of the space's pinned list holding these tabs.
+    /// A new folder at the top of the space's pinned list holding these tabs. Without a name it is New Folder, New Group
+    /// on cards (TabGroupEdits.newName).
     @discardableResult
-    func createFolder(with tabIDs: [UUID], named name: String = "New Folder") -> SidebarItem {
-        let folder = createFolder(named: name, in: focusedSpace.pinnedContainerID, index: 0)
+    func createFolder(with tabIDs: [UUID], named name: String? = nil) -> SidebarItem {
+        let folder = createFolder(named: name ?? TabGroupEdits.newName(cards: settings.folderCards),
+                                  in: focusedSpace.pinnedContainerID, index: 0)
         moveItems(tabIDs, to: folder.id, index: nil)
         return items[folder.id] ?? folder
     }
@@ -3227,7 +3231,8 @@ final class SidebarStore {
     func folderFromGroup(_ id: UUID) -> SidebarItem? {
         guard let g = items[id], g.isTabGroup, let sid = spaceID(ofItem: id), let space = spaces[sid] else { return nil }
         lastTidy = nil
-        let f = createFolder(named: g.title ?? "Folder", in: space.pinnedContainerID, index: 0)
+        let f = createFolder(named: g.title ?? TabGroupEdits.containerName(cards: settings.folderCards),
+                             in: space.pinnedContainerID, index: 0)
         // The folder keeps the group's color (GroupColor), so on cards it looks as the group did.
         items[f.id]?.groupColor = g.groupColor
         moveItems(g.children, to: f.id, index: nil)
