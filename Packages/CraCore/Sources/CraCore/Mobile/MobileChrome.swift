@@ -289,18 +289,35 @@ public enum MobileBottomBar {
         public var menu: CGRect
     }
 
-    /// The bar and its three controls in a view of `size` whose bottom safe area is `safeBottom`.
+    /// How far the bar's side buttons keep in from each edge: on its side, the closed iPhone Duo's
+    /// camera column. Turned clockwise, its camera sits in the bottom-right corner, right over the
+    /// page-menu button, and iOS reports it as a band down that one side. An iPhone on its side
+    /// reports the same band on both sides for its Dynamic Island, which stands at mid-height,
+    /// clear of the bar, so its buttons keep their places. Upright, none: the column is above the bar.
+    /// Open, the Duo's inner screen is wider than tall as well, with its status column down the right at the top:
+    /// it is a wide screen (`MobileScreenClass`), whose buttons keep to the 540 pt band in the middle.
+    public static func sideInsets(size: CGSize, safeLeft: CGFloat, safeRight: CGFloat) -> (left: CGFloat, right: CGFloat) {
+        guard size.width > size.height, size.height < MobileScreenClass.wideShortSide, safeLeft != safeRight else {
+            return (0, 0)
+        }
+        return (safeLeft, safeRight)
+    }
+
+    /// The bar and its three controls in a view of `size` whose bottom safe area is `safeBottom`,
+    /// the controls kept `sides` in from its edges (`sideInsets`).
     /// `band`: how far across the side buttons may sit, centred (MobileScreenClass.barBand: 540 pt on the open Duo, #866).
-    public static func frames(in size: CGSize, safeBottom: CGFloat, band: CGFloat = .infinity) -> Frames {
+    public static func frames(in size: CGSize, safeBottom: CGFloat, band: CGFloat = .infinity,
+                              sides: (left: CGFloat, right: CGFloat) = (0, 0)) -> Frames {
         let barHeight = height + safeBottom
         let bar = CGRect(x: 0, y: size.height - barHeight, width: size.width, height: barHeight)
-        let across = min(size.width, band), left = (size.width - across) / 2
+        let room = size.width - sides.left - sides.right
+        let across = min(room, band), left = sides.left + (room - across) / 2
         let centerY = bar.minY + controlsCenterY
         func circle(_ centerX: CGFloat) -> CGRect {
             CGRect(x: centerX - sideButtonDiameter / 2, y: centerY - sideButtonDiameter / 2,
                    width: sideButtonDiameter, height: sideButtonDiameter)
         }
-        let pill = CGRect(x: (size.width - pillSize.width) / 2, y: centerY - pillSize.height / 2,
+        let pill = CGRect(x: sides.left + (room - pillSize.width) / 2, y: centerY - pillSize.height / 2,
                           width: pillSize.width, height: pillSize.height)
         return Frames(bar: bar, tabs: circle(left + sideButtonCenterInset), pill: pill,
                       menu: circle(left + across - sideButtonCenterInset))
@@ -330,8 +347,9 @@ public enum MobileBottomBar {
     /// tab button and the bar round it, from the screen's edge to halfway to the pill, the bar's
     /// whole height. The button's own 47 pt circle let a thumb that came down beside it open
     /// the tab row instead.
-    public static func previousTabZone(in size: CGSize, safeBottom: CGFloat) -> CGRect {
-        let frames = frames(in: size, safeBottom: safeBottom)
+    public static func previousTabZone(in size: CGSize, safeBottom: CGFloat,
+                                       sides: (left: CGFloat, right: CGFloat) = (0, 0)) -> CGRect {
+        let frames = frames(in: size, safeBottom: safeBottom, sides: sides)
         return CGRect(x: 0, y: frames.bar.minY, width: (frames.tabs.maxX + frames.pill.minX) / 2, height: frames.bar.height)
     }
 
@@ -339,9 +357,10 @@ public enum MobileBottomBar {
     /// tab button's zone (`previousTabZone`), the pill, the menu button and the bar between them,
     /// its whole height (since 30 Nov 2026; before, the pill alone, as in Arc Search, the rest of
     /// the bar dragging the tab row up).
-    public static func searchPullZone(in size: CGSize, safeBottom: CGFloat) -> CGRect {
-        let frames = frames(in: size, safeBottom: safeBottom)
-        let left = previousTabZone(in: size, safeBottom: safeBottom).maxX
+    public static func searchPullZone(in size: CGSize, safeBottom: CGFloat,
+                                      sides: (left: CGFloat, right: CGFloat) = (0, 0)) -> CGRect {
+        let frames = frames(in: size, safeBottom: safeBottom, sides: sides)
+        let left = previousTabZone(in: size, safeBottom: safeBottom, sides: sides).maxX
         return CGRect(x: left, y: frames.bar.minY, width: size.width - left, height: frames.bar.height)
     }
 

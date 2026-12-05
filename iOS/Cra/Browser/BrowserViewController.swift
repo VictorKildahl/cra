@@ -792,7 +792,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         sheet.sideInsets = sides
         let safeBottom = view.safeAreaInsets.bottom
         let safeTop = view.safeAreaInsets.top
-        let frames = MobileBottomBar.frames(in: bounds.size, safeBottom: safeBottom)
+        bar.sides = MobileBottomBar.sideInsets(size: bounds.size, safeLeft: view.safeAreaInsets.left,
+                                               safeRight: view.safeAreaInsets.right)
+        let frames = MobileBottomBar.frames(in: bounds.size, safeBottom: safeBottom, sides: bar.sides)
         // The drawer's progress from closed to fully open: the page is pushed back exactly that
         // far, so opening and closing follow the sheet's position. The last keyboard height lets
         // the first frame aim for where the drawer opens with the keyboard.
