@@ -205,10 +205,12 @@ brightness square over a hue strip, the color's Display P3 hex, which takes one 
 panel, and under Recent the last 3 custom colors picked, newest first, the group's own first and ringed
 (`GroupColorPicker`, `GroupColor.recents`, scenario tab-group-custom-color). A custom color does what the 8 do, a ⌘-click
 group's and a Tidy Tabs group's too, and its tones are derived from it by the rules Dia's 8 follow: its box is the color
-at full brightness at the median share of Dia's boxes, its name 88 % of it on a light space and 11.6 % of the way to
-white on a dark one (`GroupColor.derived`). The ring never removes a color; a second click on the group's own color
-under Recent does. Off, folders stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open, with
-no preview and in no color; a color saved stays for when cards are back.
+at full brightness at the median share of Dia's boxes, less where the card would be more colorful than Dia's most
+colorful one, and its name takes the OKLCH lightness and chroma of Dia's name nearest it in hue, at its own hue, so a
+pure pick draws a name as calm as Dia's; a grey keeps the row's own name (`GroupColor.derived`). The ring never removes
+a color; a second click on the group's own color under Recent does. Off, folders stay Arc's flat rows and a Tidy Tabs
+group Arc's name over its tabs, always open, with no preview and in no color; a color saved stays for when cards are
+back.
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab
