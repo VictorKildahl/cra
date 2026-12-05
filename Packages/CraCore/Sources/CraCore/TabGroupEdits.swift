@@ -23,8 +23,8 @@ public enum TabGroupEdits {
 
     /// The commands only cards offer: Settings ▸ Shortcuts and the command bar list them, and their keys run them, while
     /// cards are on. New Group with Tab has no key of its own: Dia's ⌃⌘N is Arc's Blank Window in Cra, so a person gives it
-    /// one in Settings.
-    public static let cardsActions: Set<String> = ["newGroupWithTab"]
+    /// one in Settings. New Tab in Group has Dia's ⌥⌘T, which no other command of Cra's has.
+    public static let cardsActions: Set<String> = ["newGroupWithTab", "newTabInGroup"]
 
     /// Whether the command `id` is offered: every command but those of cards, and those while cards are on.
     public static func offers(action id: String, cards: Bool) -> Bool { cards || !cardsActions.contains(id) }
@@ -414,6 +414,18 @@ public enum TabGroupEdits {
         }
         guard let copied = copy(root, parent: root.parentID, depth: 0) else { return nil }
         return Duplicate(group: copied, items: items, originals: originals)
+    }
+
+    /// The group New Tab in Group (⌥⌘T) opens its tab at the end of, for the open `tab`: the group around it, a split's
+    /// group for a pane. None for a loose tab or a favorite, and for a tab in a live folder, which fills itself from its
+    /// service.
+    public static func group(of tab: UUID, item: (UUID) -> SidebarItem?) -> UUID? {
+        guard let t = item(tab), t.isTab, var around = t.parentID.flatMap(item) else { return nil }
+        if around.isSplit {
+            guard let outer = around.parentID.flatMap(item) else { return nil }
+            around = outer
+        }
+        return around.isFolder && !around.isLiveFolder ? around.id : nil
     }
 
     /// The submenu of a tab's menu that lists the folders of its space (discussion #987; Arc's tab menu has none): Move to

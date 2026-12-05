@@ -2,8 +2,9 @@
 # menu and a Tidy Tabs header's are Arc's. On, a group's menu is the color swatches, Rename…, Change Icon… | Pin | New Tab
 # in Group | Separate Tabs, Duplicate | Copy All Links, Share Group…, Move to ▸ | Close, and a pinned group's has Unpin and
 # Delete; a Tidy Tabs group's has only the rows it can take. Copy All Links copies each address without trackers, one per
-# line. New Tab in Group opens ⌘T's bar for the group, and the address typed there opens at its end. Separate Tabs
-# leaves a group's tabs loose in its place, a Tidy Tabs group's too. Pin moves a group to the top of Pinned, where a
+# line. New Tab in Group opens ⌘T's bar for the group, and the address typed there opens at its end, and so does ⌥⌘T
+# for the open tab's group, only on cards. Separate Tabs leaves a group's tabs loose in its place, a Tidy Tabs group's
+# too. Pin moves a group to the top of Pinned, where a
 # ⌘-click group stays at one tab; Unpin moves a pinned group to the top of Today; Pin on a Tidy Tabs group makes a pinned
 # folder of it. Duplicate puts a copy of a group and its tabs below it.
 budget rss=700 stalls50=15
@@ -45,11 +46,33 @@ wait 2
 cra://debug?todayOrder=added
 expect-log today order added: Reading\{\S+n=wiki , \S+n=news\} \| Videos\{\S+n=video\} \| Trip\{\S+n=alpha , \S+n=beta&utm_source=menu , \S+n=added\} \| Group 1\{\S+n=gamma , \S+n=delta\} \| \S+n=loose$
 
+# ⌥⌘T opens ⌘T's bar for the open tab's group: n=added is open, in Trip, so the address typed there opens at Trip's end.
+cra://debug?key=t,17,1572864
+wait 1
+cra://debug?commandBarRows=keyed
+expect-log command bar rows keyed: open=1 mode=newTab
+cra://commandbar?query=${PAGE}?n=keyed
+cra://debug?commandBarReturn=keyed
+expect-log n=keyed HTTP
+wait 2
+cra://debug?todayOrder=keyed
+expect-log today order keyed: .* \| Trip\{\S+n=alpha , \S+n=beta&utm_source=menu , \S+n=added , \S+n=keyed\} \| Group 1
+
+# With cards off ⌥⌘T opens no bar: there is no group to open one for.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?key=t,17,1572864
+wait 1
+cra://debug?commandBarRows=off
+expect-log command bar rows off: open=0
+cra://debug?folderCardsOn=1
+wait 1
+
 # Separate Tabs on Trip leaves its tabs loose in its place, in their order; on Videos, a Tidy Tabs group, its tab.
 cra://debug?folderMenu=2&label=separate&run=Separate Tabs
 wait 1
 cra://debug?todayOrder=separated
-expect-log today order separated: Reading\{\S+n=wiki , \S+n=news\} \| Videos\{\S+n=video\} \| \S+n=alpha \| \S+n=beta&utm_source=menu \| \S+n=added \| Group 1\{\S+n=gamma , \S+n=delta\} \| \S+n=loose$
+expect-log today order separated: Reading\{\S+n=wiki , \S+n=news\} \| Videos\{\S+n=video\} \| \S+n=alpha \| \S+n=beta&utm_source=menu \| \S+n=added \| \S+n=keyed \| Group 1\{\S+n=gamma , \S+n=delta\} \| \S+n=loose$
 cra://debug?groupMenu=2&label=videos&run=Separate Tabs
 wait 1
 cra://debug?todayOrder=videos

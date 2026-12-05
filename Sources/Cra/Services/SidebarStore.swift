@@ -2450,6 +2450,13 @@ final class SidebarStore {
         return copy.group
     }
 
+    /// The group Dia's New Tab in Group (⌥⌘T) opens a tab at the end of, for the open `tab` (TabGroupEdits.group): nil
+    /// with cards off.
+    func groupForNewTab(of tab: UUID) -> UUID? {
+        guard settings.folderCards else { return nil }
+        return TabGroupEdits.group(of: tab, item: { self.items[$0] })
+    }
+
     /// The groups Dia's Move to Group ▸ lists for `tab`: its space's, in sidebar order (TabGroupEdits.moveTargets).
     func groupsToMoveTo(_ tab: UUID) -> [UUID] {
         guard let space = spaceID(ofItem: tab).flatMap({ spaces[$0] }) else { return [] }

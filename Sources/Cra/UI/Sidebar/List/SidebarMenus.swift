@@ -108,7 +108,7 @@ enum SidebarMenus {
                     add(menu, pinned ? "Unpin" : "Pin", enabled: enabled) {
                         if pinned { store.unpinGroup(id) } else { store.pinGroup(id) }
                     }
-                case .newTabInGroup: add(menu, "New Tab in Group") { actions.newTabInGroup(id) }
+                case .newTabInGroup: add(menu, action: "newTabInGroup", "New Tab in Group") { actions.newTabInGroup(id) }
                 case .separateTabs: add(menu, "Separate Tabs") { store.separateTabs(id) }
                 case .duplicate: add(menu, "Duplicate") { store.duplicateGroup(id, window: ui.windowID) }
                 case .copyAllLinks:

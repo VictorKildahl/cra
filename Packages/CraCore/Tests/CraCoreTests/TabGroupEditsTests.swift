@@ -638,6 +638,46 @@ struct TabGroupEditsTests {
         }
     }
 
+    /// ⌥⌘T's group: the folder or group around the open tab, a pane's split's group, a Tidy Tabs or ⌘-click group, a
+    /// group inside a group; none for a loose tab, a loose split's pane, a favorite or a tab in a live folder.
+    @Test func newTabInGroupGoesToTheOpenTabsGroup() {
+        var favorites = SidebarItem.container(.favorites(spaceID: space)), pinned = SidebarItem.container(.pinned(spaceID: space))
+        var today = SidebarItem.container(.today(spaceID: space))
+        var work = SidebarItem.folder("Work", parent: pinned.id)
+        var inner = SidebarItem.folder("Group 1", parent: work.id)
+        var split = SidebarItem.split(parent: work.id), looseSplit = SidebarItem.split(parent: today.id)
+        var tidy = SidebarItem.tabGroup("Reading", parent: today.id)
+        var live = SidebarItem.folder("Pull Requests", parent: pinned.id)
+        live.liveFolder = LiveFolderData()
+        let w = SidebarItem.tab("https://w.example", parent: work.id), i = SidebarItem.tab("https://i.example", parent: inner.id)
+        let pane = SidebarItem.tab("https://pane.example", parent: split.id), loosePane = SidebarItem.tab("https://lp.example", parent: looseSplit.id)
+        let read = SidebarItem.tab("https://read.example", parent: tidy.id), pr = SidebarItem.tab("https://github.com/a/b/pull/1", parent: live.id)
+        let loose = SidebarItem.tab("https://loose.example", parent: today.id), favorite = SidebarItem.tab("https://f.example", parent: favorites.id)
+        inner.children = [i.id]
+        split.children = [pane.id]
+        looseSplit.children = [loosePane.id]
+        work.children = [w.id, inner.id, split.id]
+        tidy.children = [read.id]
+        live.children = [pr.id]
+        favorites.children = [favorite.id]
+        pinned.children = [work.id, live.id]
+        today.children = [tidy.id, looseSplit.id, loose.id]
+        let all = lookup([favorites, pinned, today, work, inner, split, looseSplit, tidy, live, w, i, pane, loosePane, read, pr, loose, favorite])
+        #expect(TabGroupEdits.group(of: w.id, item: all) == work.id)
+        #expect(TabGroupEdits.group(of: i.id, item: all) == inner.id)
+        #expect(TabGroupEdits.group(of: pane.id, item: all) == work.id)
+        #expect(TabGroupEdits.group(of: read.id, item: all) == tidy.id)
+        for id in [loose.id, loosePane.id, favorite.id, pr.id, work.id, UUID()] {
+            #expect(TabGroupEdits.group(of: id, item: all) == nil)
+        }
+    }
+
+    /// New Tab in Group is a command of cards, as New Group with Tab is: offered only while cards are on, its key too.
+    @Test func newTabInGroupIsOfferedOnlyOnCards() {
+        #expect(TabGroupEdits.offers(action: "newTabInGroup", cards: true))
+        #expect(!TabGroupEdits.offers(action: "newTabInGroup", cards: false))
+    }
+
     /// The button on a Tidy Tabs group's header that makes a folder in Pinned from it says Create Group on cards, where
     /// that folder is drawn as a group, and Arc's Create Folder with cards off.
     @Test func theCreateFolderButtonSaysGroupOnCards() {
