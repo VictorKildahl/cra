@@ -2256,8 +2256,10 @@ final class SidebarStore {
     }
 
     /// Delete Folder archives the folder's tabs. ⇧⌘T then brings the folder back in its place first and its tabs one per
-    /// press, as Arc 1.176.1 does, and ⌘Z all at once (keepClosedGroup, ReopenClosedGroup.next).
-    func deleteFolder(_ id: UUID) {
+    /// press, as Arc 1.176.1 does, and ⌘Z all at once (keepClosedGroup, ReopenClosedGroup.next). `closing` is a group's ✕,
+    /// Close or ⌘W on cards (TabGroupEdits.closesWhole): it writes a header ✕'s record, so one ⇧⌘T brings the group back
+    /// whole with its tabs.
+    func deleteFolder(_ id: UUID, closing: Bool = false) {
         guard let f = items[id], f.isFolder else { return }
         // A live folder's tabs are the service's items, not the user's: they go with it.
         if f.isLiveFolder {
@@ -2265,7 +2267,7 @@ final class SidebarStore {
             touch()
             return
         }
-        keepClosedGroup(id, deleting: true)
+        keepClosedGroup(id, deleting: !closing)
         archiveTabs(tabs(under: id).map(\.id), reason: .manual)
         // Nested folders left behind (now empty) go too.
         for c in children(of: id) where c.isFolder { deleteFolder(c.id) }
@@ -2888,11 +2890,13 @@ final class SidebarStore {
 
     /// ⌘W on a Today tab, or Archive Tab in its menu on cards, which shows ⌘W's key (MainWindowController.closeTab): the
     /// tab goes as archiveTab sends it. On Open folders on cards the groups whose last tab it was go too, as Close removes
-    /// a group, as in Dia (TabGroupEdits.goneWithCommandW).
+    /// a group, as in Dia (TabGroupEdits.goneWithCommandW). The outermost group that goes holds the others, so its ✕
+    /// record, read before the tab goes, lets one ⇧⌘T bring back all of them with the tab (TabGroupEdits.closesWhole).
     func archiveTabClosedWithCommandW(_ id: UUID) {
         let emptied = settings.folderCards ? TabGroupEdits.goneWithCommandW(id, item: { self.items[$0] }) : []
+        if let outer = emptied.last { keepClosedGroup(outer) }
         archiveTab(id, reason: .manual)
-        for group in emptied where items[group] != nil { deleteFolder(group) }
+        for group in emptied where items[group] != nil { deleteFolder(group, closing: true) }
     }
 
     /// Archives `ids` in order, as archiveTab one by one would, with one save and one change for the

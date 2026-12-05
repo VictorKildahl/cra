@@ -1,7 +1,8 @@
 # Settings ▸ Tabs ▸ "Open folders on cards" (after Dia 1.58): ⌘W on the last tab of a group in Today takes the group too,
 # as in Dia. Cards off, ⌘W on Beta, alone in a group made on cards, leaves the empty group, as Cra does today. On, ⌘W on
 # Gamma, alone in Group 2, takes Group 2 with it; Archive Tab in Alpha's menu, which shows ⌘W's key, takes Group 3 the same
-# way, and the pinned folder Project stays.
+# way, and the pinned folder Project stays. Each ⇧⌘T then brings back one of those groups in its place with its tab, as
+# after a ⌘-click group's ✕ (#1207): Group 3 with Alpha, then Group 2 with Gamma.
 budget rss=700 stalls50=15
 port 47143
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
@@ -56,5 +57,15 @@ expect-log tab menu archive ran Archive Tab: pinned:
 wait 1
 cra://debug?groupRows=archived
 expect-log group rows archived: Project d0, Fixture overview d1, Group 1 d0$
+
+# ⇧⌘T: Group 3 back with Alpha, closed last. ⇧⌘T again: Group 2 back with Gamma.
+cra://action/reopenClosedTab
+wait 1
+cra://debug?groupRows=reopened
+expect-log group rows reopened: Project d0, Fixture overview d1, Group 3 d0, Fixture alpha d1, Group 1 d0$
+cra://action/reopenClosedTab
+wait 1
+cra://debug?groupRows=reopened2
+expect-log group rows reopened2: Project d0, Fixture overview d1, Group 3 d0, Fixture alpha d1, Group 1 d0, Group 2 d0, Fixture gamma d1$
 
 cra://debug?checkStore=1

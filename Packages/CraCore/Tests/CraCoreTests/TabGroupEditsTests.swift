@@ -161,6 +161,43 @@ struct TabGroupEditsTests {
         }
     }
 
+    /// On cards a group below the line closes whole: its ✕, Close and ⌘W on its last tab write a header ✕'s record, so the
+    /// first ⇧⌘T brings back the group, the group inside it and every tab at once, as in Dia. A pinned group's Delete, and
+    /// Delete Folder with cards off, write Delete Folder's record: the first ⇧⌘T brings back the folders and no tab (#1207).
+    @Test func aGroupBelowTheLineClosesWholeOnCards() {
+        #expect(TabGroupEdits.closesWhole(belowLine: true, cards: true))
+        #expect(!TabGroupEdits.closesWhole(belowLine: false, cards: true))
+        for belowLine in [true, false] { #expect(!TabGroupEdits.closesWhole(belowLine: belowLine, cards: false)) }
+
+        var today = SidebarItem.container(.today(spaceID: space))
+        let pinned = SidebarItem.container(.pinned(spaceID: space))
+        var trip = SidebarItem.folder("Trip", parent: today.id), museums = SidebarItem.folder("Museums", parent: trip.id)
+        let hotel = SidebarItem.tab("https://hotel.example", parent: trip.id)
+        let museum = SidebarItem.tab("https://museum.example", parent: museums.id)
+        museums.children = [museum.id]
+        trip.children = [hotel.id, museums.id]
+        today.children = [trip.id]
+        var after = today
+        after.children = []
+        func firstPress(belowLine: Bool, cards: Bool) -> ReopenClosedGroup.Reopened? {
+            let deleting = !TabGroupEdits.closesWhole(belowLine: belowLine, cards: cards)
+            let before = lookup([today, pinned, trip, museums, hotel, museum])
+            guard let record = ReopenClosedGroup.closing(trip.id, deleting: deleting, item: before, isOpen: { _ in true })
+            else { return nil }
+            return ReopenClosedGroup.next(record, tab: hotel.id, undo: false, today: today.id, pinned: pinned.id,
+                                          item: lookup([after, pinned]), inSpace: { _ in true }, inArchive: { _ in true })
+        }
+        let closed = firstPress(belowLine: true, cards: true)
+        #expect(closed?.frames.map(\.id) == [trip.id, museums.id])
+        #expect(closed?.rows == [hotel.id: trip.id, museum.id: museums.id], "every tab with the first press")
+        #expect(closed?.top == [trip.id] && closed?.parent == today.id && closed?.index == 0)
+        for (belowLine, cards) in [(false, true), (true, false)] {
+            let deleted = firstPress(belowLine: belowLine, cards: cards)
+            #expect(deleted?.frames.map(\.id) == [trip.id, museums.id])
+            #expect(deleted?.rows.isEmpty == true, "Delete Folder: the folders first, no tab")
+        }
+    }
+
     /// Today's archive takes each group whose every tab it takes, a group inside another too, inner ones first; a group
     /// that keeps a tab, a pane of a split too, stays, and so does one that had no tab before the pass.
     @Test func theArchiveTakesTheGroupsItEmpties() {

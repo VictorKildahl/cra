@@ -85,6 +85,13 @@ public enum TabGroupEdits {
         cards ? (belowLine ? "Close" : "Delete") : "Delete Folder (archives tabs)"
     }
 
+    /// Whether removing a group writes the record a header's ✕ writes (#1207), so one ⇧⌘T or ⌘Z brings back the whole
+    /// group with its tabs, as Dia brings back a closed group, and not Delete Folder's, which brings back the folder first
+    /// and then one tab per press, as Arc 1.176.1 does (`ReopenClosedGroup.Record.foldersFirst`). On cards a group below
+    /// the line closes so, by its ✕, by Close in its menu and by ⌘W on its last tab (`goneWithCommandW`). A pinned group's
+    /// Delete, and Arc's Delete Folder with cards off, keep Delete Folder's record.
+    public static func closesWhole(belowLine: Bool, cards: Bool) -> Bool { cards && belowLine }
+
     /// The groups under `today` that go when an archive of Today's rows takes `archived`: the automatic archive, Clear,
     /// and Archive Tabs Below, Above and Others. Each group whose every tab it takes, a group inside another too, inner
     /// ones first. On cards a group a person made stays until the person removes it, but these archives are there to

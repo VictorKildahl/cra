@@ -153,6 +153,7 @@ enum StoreTests {
         todaysArchiveTakesTheGroupsItEmpties()
         clearAndArchiveTabsBelowOrAboveTakeTheGroupsTheyEmpty()
         commandWOnAGroupsLastTabTakesTheGroup()
+        closeAndCommandWOnCardsReopenTheGroupWhole()
         pickedTabsBecomeAGroupOnCards()
         newFolderMakesAnEmptyGroupInTodayOnCards()
         pinAndUnpinMoveAGroupAcrossTheLine()
@@ -5121,6 +5122,61 @@ enum StoreTests {
         store.settings.folderCards = false
         store.archiveTabClosedWithCommandW(o0.id)
         expect(store.item(off)?.parentID == today && store.item(off)?.children == [], "with cards off ⌘W leaves the emptied group")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: Close on a group below the line, as its ✕, and ⌘W on a group's last tab write a header ✕'s
+    /// record (#1207), so one ⇧⌘T brings back the whole group in its place with its tabs and the group inside it, as in
+    /// Dia, and not the folder first and then one tab per press. Delete on a pinned group keeps Delete Folder's record, as
+    /// Arc 1.176.1 does: the first ⇧⌘T brings back the folder alone (TabGroupEdits.closesWhole).
+    @MainActor
+    private static func closeAndCommandWOnCardsReopenTheGroupWhole() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.clearArchive()
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Reopen whole groups", emoji: "🧳", focus: true).id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Reopen whole groups") }
+        func list(_ container: UUID) -> [UUID] { store.children(of: container).map(\.id) }
+        func tab(_ name: String, pinned: Bool = false) -> UUID {
+            store.createTab(url: "https://\(name).example/whole", in: sid, pinned: pinned, select: false).id
+        }
+        store.selectTab(tab("shown"))
+
+        let hotel = tab("hotel"), museum = tab("museum")
+        guard let trip = store.newGroup(with: hotel), let museums = store.newGroup(with: museum) else {
+            return expect(false, "set up: Trip and Museums below the line")
+        }
+        store.moveItem(museums, to: trip, index: nil)
+        let rows = list(today)
+        guard store.item(trip)?.children == [hotel, museums] else { return expect(false, "set up: Trip holds hotel and Museums") }
+        store.deleteFolder(trip, closing: TabGroupEdits.closesWhole(belowLine: true, cards: true))
+        expect(store.item(trip) == nil && store.item(museums) == nil, "set up: Close removes Trip and Museums")
+        store.reopenLastClosed()
+        expect(store.item(trip)?.children == [hotel, museums] && store.item(museums)?.children == [museum] && list(today) == rows,
+               "one ⇧⌘T after Close brings back Trip in its place, with hotel and Museums with museum")
+        expect(!store.archive.contains { [hotel, museum].contains($0.id) }, "and takes both tabs out of the Archive")
+
+        let other = tab("other"), solo = tab("solo")
+        guard let wrap = store.newGroup(with: other), let alone = store.newGroup(with: solo) else {
+            return expect(false, "set up: Wrap and Alone below the line")
+        }
+        store.moveItem(alone, to: wrap, index: nil)
+        store.archiveTabClosedWithCommandW(other)
+        let rows2 = list(today)
+        guard store.item(wrap)?.children == [alone] else { return expect(false, "set up: Wrap holds only Alone with solo") }
+        store.archiveTabClosedWithCommandW(solo)
+        expect(store.item(wrap) == nil && store.item(alone) == nil, "set up: ⌘W on solo takes Alone and Wrap")
+        store.reopenLastClosed()
+        expect(store.item(wrap)?.children == [alone] && store.item(alone)?.children == [solo] && list(today) == rows2,
+               "one ⇧⌘T after ⌘W brings back Wrap in its place, with Alone and solo")
+
+        let pinnedTab = tab("pinned", pinned: true)
+        guard let pinnedGroup = store.newGroup(with: pinnedTab) else { return expect(false, "set up: a pinned group") }
+        store.deleteFolder(pinnedGroup, closing: TabGroupEdits.closesWhole(belowLine: false, cards: true))
+        store.reopenLastClosed()
+        expect(store.item(pinnedGroup)?.children == [] && store.archive.contains { $0.id == pinnedTab },
+               "after Delete on a pinned group the first ⇧⌘T brings back the folder alone, as after Delete Folder")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

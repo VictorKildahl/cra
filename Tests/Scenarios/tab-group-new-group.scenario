@@ -4,7 +4,8 @@
 # name, and the group stays with one tab through a later change, which would take a ⌘-click group away. Move to Group ▸
 # lists Project, then Group 1, and moves Gamma to Group 1's end. Group 1, below the line, shows ✕ under the pointer and its
 # menu ends in Close; the pinned folder Project shows no ✕ and its menu ends in Delete. Group 1's ✕ archives Beta and
-# Gamma and removes Group 1.
+# Gamma and removes Group 1, and one ⇧⌘T brings Group 1 back in its place with both, as after a ⌘-click group's ✕
+# (#1207).
 budget rss=700 stalls50=15
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
 seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
@@ -56,5 +57,9 @@ expect-log group close Group 1: pressed$
 wait 1
 cra://debug?groupRows=closed
 expect-log group rows closed: Project d0, Overview d1, Alpha d0, Alpha d0$
+cra://action/reopenClosedTab
+wait 1
+cra://debug?groupRows=reopened
+expect-log group rows reopened: Project d0, Overview d1, Alpha d0, Alpha d0, Group 1 d0, Beta d1, Gamma d1$
 
 cra://debug?checkStore=1

@@ -119,7 +119,10 @@ enum SidebarMenus {
                     }
                 case .shareGroup: shareFolderItem(menu, item, list: list)
                 case .moveTo: moveToItems(menu, [id], list: list)
-                case .remove: add(menu, TabGroupEdits.removeRow(belowLine: !pinned, cards: true)) { store.deleteFolder(id) }
+                case .remove:
+                    add(menu, TabGroupEdits.removeRow(belowLine: !pinned, cards: true)) {
+                        store.deleteFolder(id, closing: TabGroupEdits.closesWhole(belowLine: !pinned, cards: true))
+                    }
                 }
             }
         }
