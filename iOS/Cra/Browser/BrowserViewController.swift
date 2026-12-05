@@ -560,7 +560,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // The new tab drawer over the pushed-back page takes white status bar text while it is up;
         // over the home screen there is no page to push back, so the text stays the app's own (#1189).
         switch MobileStatusBand.lightText(drawerFromBar: isSearching && drawer.growsFromBar,
-                                          pageBehind: shownPage != nil, fill: statusBarFill) {
+                                          pageBehind: shownPage != nil, fill: shownFill(\.shownUnderStatus)) {
         case true?: return .lightContent
         case false?: return .darkContent
         case nil: return .default
@@ -581,6 +581,16 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// until that page's own band is known, so the bar does not flash on landing.
     private var statusBarFill: String? {
         flick.statusFill ?? growingFill ?? shownBandFill ?? (statusBand.isHidden ? nil : statusBandFill)
+    }
+
+    /// The colour that decides light or dark for the bar (`\.shownUnderBar`) or the status bar's
+    /// text (`\.shownUnderStatus`): the band's where one shows, else what the page shows there
+    /// (`MobilePageColor`). A tab flying in or growing keeps the band it brings until it lands.
+    private func shownFill(_ shown: KeyPath<WebPage, String?>) -> String? {
+        if flick.statusFill != nil || growingFill != nil || statusBand.isHidden { return statusBarFill }
+        return MobilePageColor.fill(safeTop: view.safeAreaInsets.top, declared: statusBarFill,
+                                    shown: shownPage?[keyPath: shown],
+                                    over: readerView.flatMap { Palette.hex($0.backgroundColor, traits: traitCollection) })
     }
 
     /// The band a card picked in the tab row brings with it while it grows: the status band is
@@ -634,9 +644,12 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             statusBand.isHidden = !shown
             statusBandFill = fill
             setNeedsStatusBarAppearanceUpdate()
+        } else if MobilePageColor.readsShownColours(safeTop: view.safeAreaInsets.top) {
+            // With no band, the time's ink follows what the page shows under it, which scrolling changes.
+            setNeedsStatusBarAppearanceUpdate()
         }
         // The bar's white overlay follows the status bar's own text: dark ink means a light page.
-        bar.pageIsLight = MobileBottomBar.pageIsLight(statusBarFill: statusBarFill,
+        bar.pageIsLight = MobileBottomBar.pageIsLight(statusBarFill: shownFill(\.shownUnderBar),
                                                       darkMode: traitCollection.userInterfaceStyle == .dark)
         applyDrawerChrome()
     }
