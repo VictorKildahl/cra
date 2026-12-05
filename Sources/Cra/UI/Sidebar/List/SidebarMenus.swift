@@ -189,11 +189,12 @@ enum SidebarMenus {
 
     /// Move to Folder ▸ on a tab (discussion #987, Victor's call, 1 Dec 2026; Arc's tab menu only had Move to for
     /// spaces, Zen's has this): the folders of the tab's space, each nested one indented under its parent
-    /// (FolderMoveTarget.menu), the one it's in ticked, then New Folder with the tab in it, named in place.
+    /// (FolderMoveTarget.menu), the one it's in ticked, then New Folder with the tab in it, named in place. On cards the
+    /// submenu is Move to Group ▸ and its last row New Group, with the same folders and actions (TabGroupEdits.moveToRow).
     private static func moveToFolderItems(_ menu: NSMenu, _ id: UUID, list: SpaceListView) {
-        let store = list.store, ui = list.ui
+        let store = list.store, ui = list.ui, cards = store.settings.folderCards
         guard let space = store.spaceID(ofItem: id).flatMap(store.space) else { return }
-        let sub = submenu(menu, "Move to Folder")
+        let sub = submenu(menu, TabGroupEdits.moveToRow(cards: cards))
         let moving = store.splitContaining(id)?.id ?? id
         let current = store.item(moving)?.parentID
         for target in FolderMoveTarget.menu(in: space, children: { store.children(of: $0) }) {
@@ -204,7 +205,7 @@ enum SidebarMenus {
             row.indentationLevel = target.depth
         }
         if !sub.items.isEmpty { sub.addItem(.separator()) }
-        add(sub, "New Folder") { ui.renamingID = store.createFolder(with: [moving]).id }
+        add(sub, TabGroupEdits.moveToNewRow(cards: cards)) { ui.renamingID = store.createFolder(with: [moving]).id }
     }
 
     /// The menu on a tab that is one of several picked with ⌘/⇧-click (#356): Arc's rows for every

@@ -40,4 +40,13 @@ struct TabGroupEditsTests {
         #expect(TabGroupEdits.createFolderHelp(cards: true) == "Create Group")
         #expect(TabGroupEdits.createFolderHelp(cards: false) == "Create Folder")
     }
+
+    /// A tab's Move to Folder ▸ (discussion #987) is Move to Group ▸ on cards, and its New Folder, which makes one around
+    /// the tab, is New Group, as a folder's menu says New Group there. With cards off both are the words of main.
+    @Test func theMoveToFolderRowsSayGroupOnCards() {
+        #expect(TabGroupEdits.moveToRow(cards: true) == "Move to Group")
+        #expect(TabGroupEdits.moveToRow(cards: false) == "Move to Folder")
+        #expect(TabGroupEdits.moveToNewRow(cards: true) == "New Group")
+        #expect(TabGroupEdits.moveToNewRow(cards: false) == "New Folder")
+    }
 }

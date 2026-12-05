@@ -27,6 +27,18 @@ public enum TabGroupEdits {
         "Delete \(containerName(cards: cards)) (archives tabs)"
     }
 
+    /// The submenu of a tab's menu that lists the folders of its space (discussion #987; Arc's tab menu has none): Move to
+    /// Folder, and on cards Move to Group, as cards draw each folder it lists as a group (`containerName`).
+    public static func moveToRow(cards: Bool) -> String {
+        "Move to \(containerName(cards: cards))"
+    }
+
+    /// The last row of that submenu, which makes a folder at the top of Pinned with the tab in it, its name ready to
+    /// type: New Folder, and on cards New Group, as New Group in a folder's menu says (`containerName`).
+    public static func moveToNewRow(cards: Bool) -> String {
+        "New \(containerName(cards: cards))"
+    }
+
     /// The tooltip of the button on a Tidy Tabs group's header that makes a folder in Pinned from the group: Arc's Create
     /// Folder, and on cards Create Group, as cards draw that folder as a group (`containerName`).
     public static func createFolderHelp(cards: Bool) -> String {

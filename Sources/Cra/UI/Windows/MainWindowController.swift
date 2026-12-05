@@ -1067,10 +1067,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// `cra://debug?tabMenu=<n>`: logs the menu a right-click on the focused space's n-th listed tab
     /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page, Move to and Move to
-    /// Folder submenus). `run` picks a row by title, in a submenu too, and logs the space's pinned and Today
-    /// rows (page queries) and the open tab (#600). `group`: the n-th Tidy Tabs header's menu. `run=Color <name>`
-    /// picks a color from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses
-    /// the ring after them, which opens its picker beside the group.
+    /// Folder submenus, Move to Group on cards). `run` picks a row by title, in a submenu too, and logs the space's
+    /// pinned and Today rows (page queries) and the open tab (#600). `group`: the n-th Tidy Tabs header's menu.
+    /// `run=Color <name>` picks a color from a group's swatches (Open folders on cards), as a click on it does;
+    /// `run=Color custom` presses the ring after them, which opens its picker beside the group.
     func testTabMenu(_ n: Int, label: String, run: String?, split: Bool = false, folder: Bool = false, group: Bool = false) {
         let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {
@@ -1112,9 +1112,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         guard let menu else { CraLog.note("\(kind) \(label): no menu"); return }
         CraLog.note("\(kind) \(label): \(Self.menuReadout(menu))")
-        for item in menu.items where item.submenu != nil && (["Edit Pinned Page", "Move to", "Move to Folder"].contains(item.title) || split) {
-            // Move to Folder's rows with their depth ("› " each) and the folder the tab is in (✓), discussion #987.
-            let rows = item.title == "Move to Folder"
+        for item in menu.items where item.submenu != nil
+            && (["Edit Pinned Page", "Move to", "Move to Folder", "Move to Group"].contains(item.title) || split) {
+            // Move to Folder's rows with their depth ("› " each) and the folder the tab is in (✓), discussion #987; on
+            // Open folders on cards it is Move to Group (TabGroupEdits.moveToRow).
+            let rows = ["Move to Folder", "Move to Group"].contains(item.title)
                 ? item.submenu!.items.map { $0.isSeparatorItem ? "──" : String(repeating: "› ", count: $0.indentationLevel) + $0.title + ($0.state == .on ? " ✓" : "") }
                     .joined(separator: "|")
                 : Self.menuReadout(item.submenu!)

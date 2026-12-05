@@ -261,8 +261,9 @@ when cards are off. A live folder keeps its glyph with its service's mark, and a
 it, with no logo and no emoji. On cards a folder's Share Folder… is Share Group…, and its question and its toast say
 Group (`TabGroupEdits.shareRow`); its Delete Folder (archives tabs) is Delete Group (archives tabs)
 (`TabGroupEdits.removeRow`), and the Create Folder button on a Tidy Tabs header says Create Group
-(`TabGroupEdits.createFolderHelp`). The badge of a drag over a group still says Move to Folder. Off, every folder is Arc's
-again, and the icon picked stays for when cards are back.
+(`TabGroupEdits.createFolderHelp`). A tab's Move to Folder ▸ (discussion #987) is Move to Group ▸, and its New Folder,
+which makes one around the tab, is New Group (`TabGroupEdits.moveToRow`, `moveToNewRow`). The badge of a drag over a
+group still says Move to Folder. Off, every folder is Arc's again, and the icon picked stays for when cards are back.
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab
