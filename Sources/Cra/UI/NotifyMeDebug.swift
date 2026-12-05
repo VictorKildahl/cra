@@ -53,6 +53,12 @@ extension MainWindowController {
         default:
             if step.hasPrefix("setting:") {
                 store.settings.notifyMe = step == "setting:on"
+            } else if step.hasPrefix("watch:") {
+                // A watch on an address no tab shows (one that redirects), for any change, checked at once.
+                service.add(url: String(step.dropFirst(6)), title: "Watched", profileID: nil, lookFor: "", interval: .hourly, incognito: false)
+            } else if step.hasPrefix("forget:") {
+                let url = String(step.dropFirst(7))
+                for watch in service.watches.watches where watch.url == url { service.remove(id: watch.id) }
             } else if step.hasPrefix("type:") {
                 view?.type(String(step.dropFirst(5)))
             } else if step.hasPrefix("choose:"), let choice = PageWatchInterval(rawValue: String(step.dropFirst(7))) {

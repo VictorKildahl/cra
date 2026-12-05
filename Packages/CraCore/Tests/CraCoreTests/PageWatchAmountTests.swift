@@ -36,4 +36,33 @@ struct PageWatchAmountTests {
         #expect(PageWatchAmount.found("", in: lines) == nil && PageWatchAmount.found("none", in: lines) == nil)
         #expect(PageWatchAmount.found("$95", in: []) == nil)
     }
+
+    // MARK: Below zero
+
+    /// A temperature, a balance: the minus sign right before the number (or its currency sign) is part of it.
+    @Test(arguments: [
+        ("-5 °C", -5.0), ("Now: -6.5°C", -6.5), ("\u{2212}4 °C", -4), ("below -5", -5), ("-$70.00", -70), ("(-3)", -3),
+        ("Balance: -1.299,00 €", -1299), ("low of -12", -12),
+    ])
+    func aMinusSignBelongsToItsNumber(text: String, value: Double) {
+        #expect(PageWatchAmount.value(text) == value)
+    }
+
+    /// A hyphen inside a name, a range, a date or a sum is no sign.
+    @Test(arguments: [
+        ("Sony WH-1000XM5", 1000.0), ("Dec 3-5", 3), ("ISO-8601", 8601), ("10 - 4", 10), ("Kettle - $95", 95),
+        ("2026-12-05", 2026), ("Statt 179,99 € - Sie sparen 22 %", 179.99), ("call 555-1234", 555),
+    ])
+    func aHyphenIsNotAMinusSign(text: String, value: Double) {
+        #expect(PageWatchAmount.value(text) == value)
+    }
+
+    /// The model sometimes copies a number without its sign: the page's own value stands.
+    @Test func aCopiedAmountKeepsThePagesSign() {
+        #expect(PageWatchAmount.found("-6°C", in: ["Now: -6°C"])?.value == -6)
+        #expect(PageWatchAmount.found("6", in: ["Now: -6°C"])?.value == -6, "copied without the sign")
+        #expect(PageWatchAmount.found("-6", in: ["High 6, low -6"])?.value == -6)
+        #expect(PageWatchAmount.found("6", in: ["High 6, low -6"])?.value == 6, "the same value first")
+        #expect(PageWatchAmount.found("7", in: ["Now: -6°C"]) == nil)
+    }
 }

@@ -67,4 +67,30 @@ struct PageWatchPolicyTests {
         #expect(PageWatchPolicy.loadRefusal(watchedURL: login, finalURL: "https://status.example.com/login#form", status: 200) == nil)
         #expect(PageWatchPolicy.loadRefusal(watchedURL: login, finalURL: "https://accounts.example.com/sso", status: 200) == nil)
     }
+
+    /// Each document request of a check's page is asked about before it goes out, so a redirect can't reach the Mac
+    /// or the local network.
+    @Test func aPausedRequestToTheLocalNetworkIsNotAllowed() {
+        func paused(_ url: String) -> PageWatchPolicy.PausedRequest? {
+            PageWatchPolicy.pausedRequest(#"{"requestId":"interception-1","frameId":"F1","resourceType":"Document","request":{"url":"\#(url)","method":"GET"}}"#)
+        }
+        let shop = paused("https://shop.example.com/kettle")
+        #expect(shop?.isAllowed == true && shop?.id == "interception-1" && shop?.frameID == "F1" && shop?.url == "https://shop.example.com/kettle")
+        for local in ["http://192.168.1.1/admin", "http://localhost:8080/", "http://nas.local/status", "http://127.0.0.1/", "http://0x7f.1/",
+                      "https://user:secret@shop.example.com/"] {
+            #expect(paused(local)?.isAllowed == false, "\(local)")
+        }
+        for frame in ["about:blank", "data:text/html,hello", "blob:https://shop.example.com/1"] {
+            #expect(paused(frame)?.isAllowed == true, "\(frame)")
+        }
+        #expect(PageWatchPolicy.pausedRequest(#"{"requestId":"7"}"#)?.isAllowed == false, "no address: failed, not let through")
+        #expect(PageWatchPolicy.pausedRequest("{}") == nil && PageWatchPolicy.pausedRequest("not json") == nil)
+    }
+
+    /// The page's own request was stopped: the check reports where it was sent, and that is refused as an address.
+    @Test func aStoppedCheckIsRefusedByItsAddress() {
+        let page = PageWatchContent.Page(url: "http://192.168.1.1/admin", title: "", text: "")
+        #expect(PageWatchPolicy.loadRefusal(watchedURL: "https://shop.example.com/", finalURL: page.url, status: page.status)
+                == .notAllowed(.localNetwork))
+    }
 }

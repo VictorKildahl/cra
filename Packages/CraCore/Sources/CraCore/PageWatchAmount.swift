@@ -1,7 +1,7 @@
 import Foundation
 
-/// The numbers Notify Me compares in code: a price, a count, a percentage as a page or a person writes it ("$1,299.00",
-/// "1.299,00 €", "£45", "45 EUR", "99.97 %"). The on-device model compares amounts badly (asked for a price below
+/// The numbers Notify Me compares in code: a price, a count, a percentage, a temperature as a page or a person writes
+/// it ("$1,299.00", "1.299,00 €", "£45", "45 EUR", "99.97 %", "-5 °C"). The on-device model compares amounts badly (asked for a price below
 /// $300 it notified at $319.99, asked for a drop it notified at a rise), but copies them well, so it only copies the
 /// amount and this decides what it is worth.
 ///
@@ -23,6 +23,10 @@ public enum PageWatchAmount {
         // By value, so "1,299" copied from "1,299.00" is found.
         for line in lines where numbers(in: line).contains(wanted) {
             return (wanted, line)
+        }
+        // The model sometimes copies "-6" as "6" (or the other way round): the page's own sign stands.
+        for line in lines {
+            if let signed = numbers(in: line).first(where: { abs($0) == abs(wanted) }) { return (signed, line) }
         }
         return nil
     }
@@ -52,10 +56,23 @@ public enum PageWatchAmount {
                     break
                 }
             }
-            if let value = read(String(chars[i..<end])) { result.append(value) }
+            if let value = read(String(chars[i..<end])) { result.append(isNegative(chars, before: i) ? -value : value) }
             i = end
         }
         return result
+    }
+
+    static let minusSigns: Set<Character> = ["-", "\u{2212}"]
+    static let currencySigns: Set<Character> = ["$", "€", "£", "¥"]
+
+    /// Whether the number starting at `start` has a minus sign: right before it, or before its currency sign
+    /// ("-$70"), and not after a letter or a digit, where a hyphen joins a name, a range or a date ("WH-1000XM5",
+    /// "3-5", "2026-12-05"). A sum's minus stands apart from its number ("10 - 4").
+    static func isNegative(_ chars: [Character], before start: Int) -> Bool {
+        var i = start - 1
+        if i >= 0, currencySigns.contains(chars[i]) { i -= 1 }
+        guard i >= 0, minusSigns.contains(chars[i]) else { return false }
+        return i == 0 || !(chars[i - 1].isLetter || chars[i - 1].isNumber)
     }
 
     /// The value of digits with separators, or nil when they don't read as one number.

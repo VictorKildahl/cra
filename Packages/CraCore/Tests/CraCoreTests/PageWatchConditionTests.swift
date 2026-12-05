@@ -77,4 +77,16 @@ struct PageWatchConditionTests {
             #expect(throws: (any Error).self) { try decoder.decode(PageWatchCondition.self, from: Data(unreadable.utf8)) }
         }
     }
+
+    /// "Below -5": the limit keeps its sign, also when the model copies the amount without it, and a fall from -4 to
+    /// -6 is the drop asked for while a rise from -6 to -4 is not.
+    @Test func aLimitBelowZeroKeepsItsSign() {
+        for amount in ["-5", "5", "-5 degrees"] {
+            let c = PageWatchCondition(reply: PageWatchConditionReply(number: "temperature", direction: .fallsBelow, amount: amount),
+                                       question: "Is the temperature below -5?", sentence: "the temperature drops below -5")
+            #expect(c.kind == .below && c.limit == -5, "\(amount)")
+            #expect(c.decide(before: -4, after: -6) == true)
+            #expect(c.decide(before: -6, after: -4) == false)
+        }
+    }
 }

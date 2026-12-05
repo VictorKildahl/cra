@@ -96,8 +96,9 @@ public enum PageWatchCheck: Equatable, Sendable {
     /// recorded without an answer counts as a failed check and keeps the old snapshot, so the change is judged at the
     /// next try instead of being lost. A model that refused to answer should be recorded with an empty answer instead
     /// (`PageWatchAnswer(matches: false, summary: "")`), which moves the snapshot on. A change the watch has dismissed
-    /// before (`PageWatchComparison.dismissed`) needs no answer. At the baseline the answer is whether the page
-    /// already shows what was asked for (`PageWatchJudging.judgeBaseline`).
+    /// before (`PageWatchComparison.dismissed`) needs no answer. At the baseline, and on an unchanged page whose
+    /// sentence was read at this check, the answer is whether the page already shows what was asked for
+    /// (`PageWatchJudging.judgeBaseline`).
     case loaded(lines: [String], answer: PageWatchAnswer?)
 }
 
@@ -304,8 +305,7 @@ public struct PageWatch: Codable, Equatable, Sendable, Identifiable {
                     w.append(PageWatchEvent(checkedAt: now, outcome: .matched, summary: a.summary))
                 }
             case .unchanged:
-                // A limit read since the baseline (an edited sentence, a reading that had failed) that the page
-                // already meets: said once, here, as at the baseline.
+                // The same page, but a sentence read since (it was edited) that the page already meets.
                 if let a = answer?.cleaned(), a.matches {
                     w.append(PageWatchEvent(checkedAt: now, outcome: .matched, summary: a.summary))
                 } else {

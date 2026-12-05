@@ -46,6 +46,35 @@ struct PageWatchJudgingTests {
 
     // MARK: Numbers
 
+    /// The model copied -6 as 6: the comparison uses the page's value, and so does what the notification says.
+    @Test func aCorrectedSignIsShownAsThePageHasIt() async {
+        let below = PageWatchCondition(kind: .below, limit: -5, quantity: "temperature", question: "Is the temperature below -5?")
+        let diff = PageWatchDiff(old: ["Oslo", "Now: -4°C"], new: ["Oslo", "Now: -6°C"])
+        for (before, after, summary) in [("4°C", "6°C", "-6°C, was -4°C"), ("-4°C", "6°C", "-6°C, was -4°C"),
+                                         ("-4°C", "-6°C", "-6°C, was -4°C")] {
+            let script = Script()
+            script.amounts = .answer(PageWatchAmountsReply(before: before, after: after))
+            let result = await PageWatchJudging.judge(watch("the temperature drops below -5", below), diff: diff, language: "English", calls: script.calls)
+            #expect(result.judgement == .answer(PageWatchAnswer(matches: true, summary: summary)), "\(before), \(after)")
+        }
+    }
+
+    /// The amount stands at the end of a long line: the notification still shows it, not the line's first words.
+    @Test func aCorrectedSignKeepsTheAmountOfALongLine() async {
+        let below = PageWatchCondition(kind: .below, limit: -5, quantity: "temperature", question: "Is the temperature below -5?")
+        let place = "Longyearbyen airport weather station, Svalbard and Jan Mayen, now:"
+        let diff = PageWatchDiff(old: ["\(place) -4°C", "Balance: $70"], new: ["\(place) -6°C", "Balance: -$80"])
+        let script = Script()
+        script.amounts = .answer(PageWatchAmountsReply(before: "4°C", after: "6°C"))
+        var result = await PageWatchJudging.judge(watch("the temperature drops below -5", below), diff: diff, language: "English", calls: script.calls)
+        #expect(result.judgement == .answer(PageWatchAnswer(matches: true, summary: "-6°C, was -4°C")))
+        // The other way round: a minus the page doesn't have is taken off the copy.
+        let under = PageWatchCondition(kind: .below, limit: 0, quantity: "balance", question: "Is the balance below 0?")
+        script.amounts = .answer(PageWatchAmountsReply(before: "-$70", after: "$80"))
+        result = await PageWatchJudging.judge(watch("the balance drops below 0", under), diff: diff, language: "English", calls: script.calls)
+        #expect(result.judgement == .answer(PageWatchAnswer(matches: true, summary: "-$80, was $70")))
+    }
+
     @Test func aPriceIsComparedInCode() async {
         let script = Script()
         script.amounts = .answer(PageWatchAmountsReply(before: "$349.99", after: "$279.99"))

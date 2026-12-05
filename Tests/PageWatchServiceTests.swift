@@ -42,6 +42,9 @@ enum PageWatchServiceTests {
         await aChangeJudgedBeforeIsNotAskedAboutAgain()
         await thePriceThePageStatesIsWatchedWithItsText()
         await anAmountThatAppearsBesideThePriceIsNotThePrice()
+        await aSentenceThatCouldNotBeReadTakesNoBaseline()
+        await anEditWhileThePageLoadsIsCheckedAgain()
+        await aSentenceEditedToALimitAsksThePageAsItStands()
         print("Page watch: \(checks) checks passed")
     }
 
@@ -756,10 +759,9 @@ enum PageWatchServiceTests {
         f.site.hold = false
         f.site.release()
         await f.settle()
-        await f.untilDue(w.id)
         now = f.current(w.id)
-        expect(f.center.posted.map(\.body) == ["Price: $95"] && now?.lastEvent?.outcome == .matched,
-               "an edit during the baseline's load is asked about too: \(f.center.posted.map(\.body))")
+        expect(f.center.posted.map(\.body) == ["Price: $95"] && now?.lastEvent?.outcome == .matched && f.site.loads.count == 2,
+               "an edit during the baseline's load checks again at once and says it: \(f.center.posted.map(\.body))")
         // A reading made later that can't judge the page keeps nothing, so the next check reads and asks again.
         f = Fixture()
         f.site.serve(after)
@@ -906,5 +908,76 @@ enum PageWatchServiceTests {
         expect(f.center.posted.map(\.body) == ["$95, was $120"] && now?.reading == "Price: $95", "a real drop still notifies")
         f.service.edit(id: w.id, lookFor: "it is in stock", interval: .hourly)
         expect(f.current(w.id)?.reading == nil, "a new sentence forgets where the old one's number stood")
+    }
+
+    /// The sentence's reading failed at the first check: taking the baseline anyway would skip the question whether
+    /// the page already meets a limit, and the notification owed at the start would never come.
+    @MainActor
+    private static func aSentenceThatCouldNotBeReadTakesNoBaseline() async {
+        for stage in [PageWatchPrompt.Stage.condition, .question] {
+            let f = Fixture()
+            f.site.serve(after)
+            f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$95"))
+            if stage == .condition { f.model.condition = .failed } else { f.model.question = .failed }
+            let w = f.watch()
+            await f.settle()
+            var now = f.current(w.id)
+            expect(now?.snapshot == nil && now?.failures == 1 && now?.lastEvent?.reason == .model && now?.condition == nil,
+                   "no baseline without the sentence's reading (\(stage.rawValue))")
+            f.model.condition = .answer(PageWatchConditionReply(number: "price", direction: .fallsBelow, amount: "$100"))
+            f.model.question = .answer("Is the price below $100?")
+            await f.untilDue(w.id)
+            now = f.current(w.id)
+            expect(now?.snapshot == after && f.center.posted.map(\.body) == ["Price: $95"], "read at the retry, and the page asked about (\(stage.rawValue))")
+        }
+    }
+
+    /// Watched for any change, then edited to a limit while its first page loads: that load belongs to the old
+    /// sentence, with or without an answer, and the page is checked again for the new one.
+    @MainActor
+    private static func anEditWhileThePageLoadsIsCheckedAgain() async {
+        let f = Fixture()
+        f.site.serve(after)
+        f.site.hold = true
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$95"))
+        let w = f.watch(lookFor: "")
+        await f.settle()
+        expect(f.service.checkingID == w.id && f.site.loads.count == 1, "the first page is loading")
+        f.service.edit(id: w.id, lookFor: "the price drops below $100", interval: .hourly)
+        f.site.hold = false
+        f.site.release()
+        await f.settle()
+        let now = f.current(w.id)
+        expect(f.site.loads.count == 2, "loaded again for the new sentence")
+        expect(f.model.stages == baseline && now?.condition?.kind == .below, "which is read and asked about: \(f.model.stages)")
+        expect(now?.snapshot == after && f.center.posted.map(\.body) == ["Price: $95"], "and says what the page already shows")
+    }
+
+    /// Edited to a limit after its baseline, on a page that already meets it and doesn't change.
+    @MainActor
+    private static func aSentenceEditedToALimitAsksThePageAsItStands() async {
+        let f = Fixture()
+        f.site.serve(after)
+        let w = f.watch(lookFor: "")
+        await f.settle()
+        expect(f.current(w.id)?.snapshot == after && f.model.asked.isEmpty, "watched for any change")
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$95"))
+        f.service.edit(id: w.id, lookFor: "the price drops below $100", interval: .hourly)
+        await f.untilDue(w.id)
+        var now = f.current(w.id)
+        expect(f.model.stages == baseline, "the check that reads the new sentence asks the page: \(f.model.stages)")
+        expect(f.center.posted.map(\.body) == ["Price: $95"] && now?.lastEvent?.outcome == .matched && now?.reading == "Price: $95", "and says it")
+        await f.untilDue(w.id)
+        expect(f.model.asked.count == 3 && f.center.posted.count == 1, "once: the next unchanged check asks nothing")
+        // The question could not be asked: the reading is dropped with it, so the next check asks again.
+        f.service.edit(id: w.id, lookFor: "the price drops below $99", interval: .hourly)
+        f.model.condition = .answer(PageWatchConditionReply(number: "price", direction: .fallsBelow, amount: "$99"))
+        f.model.amounts = .failed
+        await f.untilDue(w.id)
+        now = f.current(w.id)
+        expect(now?.condition == nil && now?.lastEvent?.reason == .model && now?.snapshot == after, "a failed question keeps nothing")
+        f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$95"))
+        await f.untilDue(w.id)
+        expect(f.center.posted.count == 2 && f.current(w.id)?.condition != nil, "asked again at the retry")
     }
 }
