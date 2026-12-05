@@ -16,7 +16,7 @@ struct MaxPane: View {
     var body: some View {
         @Bindable var store = store
         let available = service.status == .available
-        let features = [store.settings.tidyTabs, store.settings.tidyTabTitles, store.settings.tidyDownloads, store.settings.tidyGroupNames, store.settings.groupAutoColor, store.settings.fiveSecondPreviews, store.settings.askOnPage, store.settings.instantLinks, store.settings.chatGPTInCommandBar, store.settings.notifyMe]
+        let features = [store.settings.tidyTabs, store.settings.tidyTabTitles, store.settings.tidyDownloads, store.settings.tidyGroupNames, store.settings.groupEmoji, store.settings.groupAutoColor, store.settings.fiveSecondPreviews, store.settings.askOnPage, store.settings.instantLinks, store.settings.chatGPTInCommandBar, store.settings.notifyMe]
         SettingsScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 MaxBanner()
@@ -39,6 +39,7 @@ struct MaxPane: View {
                                 store.settings.tidyTabTitles = on
                                 store.settings.tidyDownloads = on
                                 store.settings.tidyGroupNames = on
+                                store.settings.groupEmoji = on
                                 store.settings.groupAutoColor = on
                                 store.settings.fiveSecondPreviews = on
                                 store.settings.askOnPage = on
@@ -89,6 +90,14 @@ struct MaxPane: View {
                                   detail: "Have the folders your ⌘-clicked links make named after their tabs, instead of Group 1, Group 2.",
                                   isOn: $store.settings.tidyGroupNames, enabled: available) {
                     TidyGroupNamesPicture()
+                }
+                SettingsCardDivider()
+                // Cra's own, after Dia, beside Tidy Group Names: a group in Today on Open folders on cards gets an emoji
+                // (GroupEmoji).
+                SettingsSwitchRow("Add emoji to new tab groups",
+                                  detail: "When a tab group in Today first holds tabs from two or more sites, it gets an emoji picked from its tab titles. Works with Open folders on cards.",
+                                  isOn: $store.settings.groupEmoji, enabled: available) {
+                    GroupEmojiPicture()
                 }
                 SettingsCardDivider()
                 // Cra's own, beside Tidy Group Names: a new group on Open folders on cards gets one of Dia's colors from its
@@ -282,6 +291,23 @@ private struct TidyTabTitlesPicture: View {
                     .frame(width: i % 3 == 0 ? 1.6 : 1.1, height: i % 3 == 0 ? 1.6 : 1.1)
                     .offset(x: [-33, -20, -6, 9, 22, 34, -26, 15, 30][i], y: [-12, 13, -14, 12, -13, 10, 9, -11, -6][i])
             }
+        }
+    }
+}
+
+/// Add emoji to new tab groups' picture: a group's header on its card, with the emoji it got, on amber.
+private struct GroupEmojiPicture: View {
+    var body: some View {
+        ZStack {
+            Color(red: 0.96, green: 0.76, blue: 0.42)
+            HStack(spacing: 3) {
+                Text("✈️").font(.system(size: 7))
+                Text("Weekend in Rome").font(.system(size: 6, weight: .semibold)).foregroundStyle(Color.black.opacity(0.8))
+                    .lineLimit(1).fixedSize()
+                Image(systemName: "chevron.down").font(.system(size: 4, weight: .black)).foregroundStyle(Color.black.opacity(0.35))
+            }
+            .padding(.horizontal, 5).padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(Color.white))
         }
     }
 }
