@@ -18,6 +18,7 @@ struct TypedCompletionTests {
         let lead = TypedCompletion.lead(for: "youtube", pages: youtube)
         #expect(lead?.url == "https://youtube.com/")
         #expect(lead?.completion == "youtube.com")
+        #expect(TypedCompletion.lead(for: "y", pages: youtube)?.completion == "youtube.com")
         #expect(TypedCompletion.lead(for: "yout", pages: youtube)?.completion == "youtube.com")
         #expect(TypedCompletion.lead(for: "www.you", pages: youtube)?.completion == "www.youtube.com", "a typed www. keeps it")
     }
@@ -38,7 +39,8 @@ struct TypedCompletionTests {
         // Arc 1.171's semrush copy had visits and no typed counts: its open tab led (CommandBarDedupe).
         #expect(TypedCompletion.lead(for: "semrush", pages: [page("https://www.semrush.com/projects/", typed: 0)]) == nil)
         #expect(TypedCompletion.lead(for: "youtube", pages: []) == nil)
-        #expect(TypedCompletion.lead(for: "y", pages: youtube) == nil, "one letter completes nothing")
+        #expect(TypedCompletion.lead(for: "", pages: youtube) == nil)
+        #expect(TypedCompletion.lead(for: "www.", pages: youtube) == nil)
         #expect(TypedCompletion.lead(for: "youtube.com", pages: youtube) == nil, "nothing left to complete")
         #expect(TypedCompletion.lead(for: "tube", pages: youtube) == nil, "a host only completes from its start")
     }

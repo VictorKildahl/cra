@@ -811,12 +811,15 @@ final class SuggestionEngine {
     }
 
     private func inlineCompletion(_ q: String, candidates: [Suggestion]) -> (text: String, candidateID: String)? {
-        guard !q.contains(" "), q.count >= 2, !Self.looksLikeURL(q) || !q.contains("/") else { return nil }
+        guard !q.isEmpty, !q.contains(" "), !Self.looksLikeURL(q) || !q.contains("/") else { return nil }
+        let firstCharacter = q.count == 1
         func completion(_ c: Suggestion) -> String? {
-            guard let url = c.url, c.score >= 90 || c.kind == .topDomain, let host = URL(string: url)?.host?.lowercased() else { return nil }
+            // A single letter recalls a known site, not a preset the user may never have visited.
+            guard firstCharacter ? !c.isPresetSite : (c.score >= 90 || c.kind == .topDomain),
+                  let url = c.url, let host = URL(string: url)?.host?.lowercased() else { return nil }
             let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
             if bare.hasPrefix(q) && bare != q { return bare }
-            if host.hasPrefix(q) && host != q { return host }
+            if !firstCharacter && host.hasPrefix(q) && host != q { return host }
             return nil
         }
         guard let best = candidates.lazy.compactMap({ c in completion(c).map { (text: $0, candidateID: c.id) } }).first else { return nil }

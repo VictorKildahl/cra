@@ -1,0 +1,14 @@
+# A single visit, even long ago and never typed, makes the matching host lead.
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":false}
+seed history.json [{"url":"https://www.youtube.com/","title":"Video site","lastVisit":"2025-01-01T00:00:00Z","visitCount":1}]
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1
+cra://commandbar?query=y
+wait 1
+cra://debug?commandBarRows=visited
+expect-log Cra command bar rows visited: open=1 mode=newTab selected=0 history:https://www\.youtube\.com/ \| other:\S*q=y.* completion=youtube\.com$
+# Neither the www. on YouTube nor an unvisited preset like wikipedia.org takes over "w".
+cra://commandbar?query=w
+wait 1
+cra://debug?commandBarRows=unvisited
+expect-log Cra command bar rows unvisited: open=1 mode=newTab selected=0 other:\S*q=w
