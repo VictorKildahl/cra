@@ -814,8 +814,10 @@ final class SuggestionEngine {
         guard !q.isEmpty, !q.contains(" "), !Self.looksLikeURL(q) || !q.contains("/") else { return nil }
         let firstCharacter = q.count == 1
         func completion(_ c: Suggestion) -> String? {
-            // A single letter recalls a known site, not a preset the user may never have visited.
-            guard firstCharacter ? !c.isPresetSite : (c.score >= 90 || c.kind == .topDomain),
+            // A single letter recalls a known site (a tab, an archived tab, a visited page), never a preset the user
+            // may not have been to, and only one strong enough to complete from two letters as well, so typing on
+            // doesn't drop it (#1244).
+            guard firstCharacter ? c.score >= 90 && !c.isPresetSite : c.score >= 90 || c.kind == .topDomain,
                   let url = c.url, let host = URL(string: url)?.host?.lowercased() else { return nil }
             let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
             if bare.hasPrefix(q) && bare != q { return bare }
