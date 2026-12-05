@@ -109,6 +109,10 @@ enum SidebarMenus {
         muteItem(menu, id, tab, ui: ui, store: store, actions: actions)
         // Not in Arc's tab menu (View ▸ Cast there): Cra's, on Victor's call after an X DM (22 Nov 2026).
         if web != nil { add(menu, action: "cast", "Cast…") { actions.performAction("castTab:\(id.uuidString)") } }
+        // Cra's own (Max ▸ Notify Me): for this row's page, which is not always the open one.
+        if PageWatchCommand.offered(url: tab.url, incognito: store.isIncognito(item: id)) {
+            add(menu, action: PageWatchCommand.id, "Notify Me When This Page Changes…") { actions.performAction("notifyMe:\(id.uuidString)") }
+        }
         if open, web?.host != nil { add(menu, "Customize Page…") { actions.performAction("newBoost") } }
         menu.addItem(.separator())
         // Arc: "Add Split View" on the open tab, "Open in Split View" on any other.
@@ -121,6 +125,10 @@ enum SidebarMenus {
         moveToItems(menu, [id], list: list)
         moveToFolderItems(menu, id, list: list)
         menu.addItem(.separator())
+        // Not in Arc (Zen's Unload Tab; asked on X, Victor 5 Dec 2026): dimmed while the tab has no live page (TabUnload).
+        add(menu, action: "unloadTab", "Unload Tab", enabled: TabUnload.isEnabled(awake: ui.awakeTabIDs.contains(id))) {
+            actions.performAction("unloadTab:\(id.uuidString)")
+        }
         if m.pinned {
             // Arc's Remove Pin archives the tab (StorableArchiveItems, reason manual).
             add(menu, "Remove Pin") { store.archiveTab(id, reason: .manual) }

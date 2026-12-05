@@ -53,6 +53,16 @@ public enum AppLinks {
         }
     }
 
+    /// Whether a WebKit page's navigation to another app's address may ask "Open <app>?". A link click asks, and so
+    /// does any navigation the person started (`userInitiated`, WebKit's word for a click or key press behind it), from
+    /// any frame: Apple Music's "Open in Music" is a button whose script sends a hidden frame to music://, as it does
+    /// in Safari, and Cra dropped it as "no click" (#1228). Chrome asks for a frame's navigation with a gesture too.
+    /// Without one, only the main frame's own redirect asks, once per page load (`redirects`).
+    public static func webKitMayAsk(linkClick: Bool, userInitiated: Bool, mainFrame: Bool, redirects: inout RedirectGuard) -> Bool {
+        if linkClick || userInitiated { return redirects.mayAsk(userGesture: true) }
+        return mainFrame && redirects.mayAsk(userGesture: false)
+    }
+
     /// Whether a request to `url` with no click of its own may still go, once per page load (RedirectGuard):
     /// another app's address, asked about, and mail, opened. Chrome's flood guard lets either through once
     /// without a gesture; Cra let only the first through, so a new window a page sent to mailto: opened
@@ -70,6 +80,18 @@ public enum AppLinks {
     /// showed a page either: its address is the app's own, and it closes the same way.
     public static func closesRequester(currentURL: String, canGoBack: Bool) -> Bool {
         !canGoBack && (isBlank(currentURL) || kind(of: currentURL) != .page)
+    }
+
+    /// The same, knowing whether the tab ever showed a page (#1221): a new tab whose first navigation went to a web
+    /// address that was sent on to an app before it showed anything (an extension's redirect, a site's own) never
+    /// showed a page either, though its address is the web one it was opened on. Chrome closes it too: what it
+    /// asks is the tab's IsInitialNavigation, not its address. `committedLoad` is whether the navigation under way
+    /// committed (a page, an error page), `navigationStarts` how many main-frame navigations it started; only
+    /// its very first, still uncommitted, is one that never showed a page. An engine that counts none (0) keeps
+    /// the address rule.
+    public static func closesRequester(currentURL: String, canGoBack: Bool, committedLoad: Bool, navigationStarts: Int) -> Bool {
+        closesRequester(currentURL: currentURL, canGoBack: canGoBack)
+            || (!canGoBack && !committedLoad && navigationStarts == 1)
     }
 
     /// Whether `url` is no page at all: empty, or about:blank with or without a fragment or query.

@@ -29,6 +29,14 @@ public enum SidebarAddressEdit {
         return click(editInPlace: editInPlace || developer, hasTab: true)
     }
 
+    /// With "Show suggestions under the toolbar’s address" on (`suggestionsUnder`, ToolbarAddressPanel), a click on the
+    /// toolbar's address opens the command bar over the bar, on every bar and whatever "Edit the address in place" says:
+    /// that panel edits the address in place too, and lists suggestions under it.
+    public static func toolbarClick(developer: Bool, editInPlace: Bool, suggestionsUnder: Bool, hasTab: Bool) -> Click {
+        guard hasTab else { return .commandBarNewTab }
+        return suggestionsUnder ? .commandBarEditURL : toolbarClick(developer: developer, editInPlace: editInPlace, hasTab: true)
+    }
+
     /// Where Return sends what was typed.
     public enum Commit: Equatable, Sendable {
         /// Nothing typed: the field puts the address back and nothing loads.

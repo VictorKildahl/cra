@@ -61,6 +61,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Cra opens the camera when a page asks you to take a photo or video, such as for an upload.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Web sites you visit can ask for your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Cra listens when you search by voice.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

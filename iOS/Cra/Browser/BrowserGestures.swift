@@ -592,8 +592,10 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
             let startedAt = barSwipeStart ?? CGPoint(x: at.x - moved.x, y: at.y - moved.y)
             barSwipeStart = nil
             barSwipeStartedAt = startedAt
-            let zone = MobileBottomBar.previousTabZone(in: bar.bounds.size, safeBottom: bar.bounds.height - MobileBottomBar.height)
-            let pullZone = MobileBottomBar.searchPullZone(in: bar.bounds.size, safeBottom: bar.bounds.height - MobileBottomBar.height)
+            let zone = MobileBottomBar.previousTabZone(in: bar.bounds.size, safeBottom: bar.bounds.height - MobileBottomBar.height,
+                                                       sides: bar.sides)
+            let pullZone = MobileBottomBar.searchPullZone(in: bar.bounds.size, safeBottom: bar.bounds.height - MobileBottomBar.height,
+                                                          sides: bar.sides)
             let previous = store.previousTab
             let drag = MobileSwipe.barDrag(velocity: pan.velocity(in: view), startsInPreviousTabZone: zone.contains(startedAt),
                                            hasPreviousTab: previous != nil, startsInSearchPullZone: pullZone.contains(startedAt))

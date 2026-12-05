@@ -554,6 +554,26 @@ built release app with a test profile. Note anything that fails in the release's
   Chip once Intel Macs have updated. None means released copies aren't checking in (docs/sharing.md,
   "Install count"); the `install-checkin` scenario only proves a test copy does.
 
+### Notify Me
+
+- **Max ▸ Notify Me (Cra's own):** on a release build with Apple Intelligence on, watch a real page (a product page, a
+  status page) for a sentence, and press Check Now in Settings ▸ Max ▸ Watched Pages once the page says it. The macOS notification shows as a banner with the page's name and the page's own line (or the amounts compared), with Cra behind another
+  app, and clicking it brings Cra forward and shows the page (the tab already open, else a new one in the watch's profile).
+  The `page-watch` scenario checks the unread dot and what was delivered with a fake model; it can't see a banner or a click.
+- **First watch:** the first Notify Me made on a Mac that never answered asks for permission to send notifications, once;
+  allowing it posts banners, and refusing (or System Settings ▸ Notifications turning Cra off) leaves the popover and
+  Settings saying matches show in Cra only, while the dot and the toast still work. A test copy never shows the prompt.
+- **Signed-in page:** a page behind a real sign-in (a site you are signed in to in that space's profile) is read as you, and a
+  watch on it records a failed check, not a changed page, after you sign out of the site (it redirects to its sign-in page).
+- **A shop's stated price:** watch a real product page whose source has a schema.org offer for "the price drops below" an
+  amount above its price: the notification comes at once and reads "Price: <amount> <currency>". The harness checks the
+  lines and `PageWatchStructuredTests` the reading; only a real shop shows what its markup really holds.
+- **A watch that keeps failing:** sign out of a watched site and press Check Now six times in Settings ▸ Max ▸ Watched Pages
+  (or wait out the backoff): one banner says the page asks to sign in, clicking it opens the page, and the row says the same.
+- **Real model:** a real page judged by the real model: a price drop, a restock or "registration opens" sentence matches its
+  change, and a page that only changed a date or a rotating teaser does not (scripts/test-page-watch.sh --real measures
+  recorded diffs; this is a real page).
+
 ### Sync
 
 - **PR #289:** with a signed build on two Macs and Sync with iCloud on, a tab opened on one Mac
@@ -573,6 +593,20 @@ built release app with a test profile. Note anything that fails in the release's
   unfolded: App Settings from the tab switcher's gear opens at full height; the bottom bar's tab and menu buttons sit
   within 540 pt in the middle; the onboarding Next button and the Spaces sync intro's buttons are no wider than 540 pt;
   the tab switcher shows a phone-sized card in the middle with its neighbours. Folded, everything is as on an iPhone.
+- **#1230 #1231 #1232, the closed iPhone Duo:** on a TestFlight build on a real iPhone Duo, closed: turned clockwise
+  and back the other way, the bar's ⌃ and tab buttons stand clear of the camera; on a dark page that declares white
+  (`<meta name=theme-color content=white>` over a dark body) the bar is dark and the time white, upright and on its side;
+  held upright, a swipe up and a little to the side scrolls a Wikipedia page without sliding it sideways, and the
+  scroll indicator runs down the screen's edge. XCUIDevice can't turn the closed Duo's simulator, and the Duo layout
+  readout `DuoLayoutTests` needs isn't on main (Discussion #1233).
+- **#1242, the widget's mic button:** on a TestFlight build on a real iPhone with Cra's small widget on the home screen,
+  tap its mic: Cra opens listening. Then open `cra://voice` from a note or Safari: Cra opens on the search sheet, not
+  listening. In the iOS 26 simulator the widget's mic (an `OpenURLIntent` button) does nothing at all, before #1242's
+  change as after it, so what iOS names as its source there couldn't be seen; if the real widget opens the search sheet,
+  it arrives with no source and needs an intent of its own.
+- **#1241, a page's location:** on a TestFlight build on a real iPhone, open a store finder or weather site that asks
+  for the location: iOS asks for Cra, then the page gets the position. `LocationTests` checks it on the simulator's
+  simulated location.
 - **#939, pinch on a page that forbids zooming:** on a TestFlight build on an iPhone with iOS 17 or 18, open a page
   whose viewport says `maximum-scale=1, user-scalable=no` (ads.vk.com was the report's) and pinch out, then turn to
   landscape and pinch in: the page zooms both ways, as in Safari. iOS 27's WebKit zooms such pages anyway, so

@@ -17,6 +17,11 @@ final class BottomBar: UIView {
     let settingsButton = BarButton(symbol: "gear", pointSize: 17, weight: .medium)
 
     enum Mode { case page, tabs }
+    /// How far the side buttons keep in from the edges (`MobileBottomBar.sideInsets`): the closed
+    /// Duo's camera column, on its side.
+    var sides: (left: CGFloat, right: CGFloat) = (0, 0) {
+        didSet { if sides != oldValue { setNeedsLayout() } }
+    }
     var mode: Mode = .page { didSet { if mode != oldValue { applyMode() } } }
     /// Over the empty home screen's dots: no slab, the buttons float as they do over the tab row.
     var overBackdrop = false {
@@ -435,7 +440,7 @@ final class BottomBar: UIView {
         // The bar's frames are worked out for a view that ends at the screen's bottom edge.
         // On the open iPhone Duo the side buttons keep within 540 pt in the middle, not at its far edges (#866).
         let screen = MobileScreenClass.of(size: window?.bounds.size ?? bounds.size, isPad: traitCollection.userInterfaceIdiom == .pad)
-        let frames = MobileBottomBar.frames(in: bounds.size, safeBottom: bounds.height - MobileBottomBar.height, band: screen.barBand)
+        let frames = MobileBottomBar.frames(in: bounds.size, safeBottom: bounds.height - MobileBottomBar.height, band: screen.barBand, sides: sides)
         let transforms = [tabsButton, menuButton, spacesButton, settingsButton].map(\.transform)
         [tabsButton, menuButton, spacesButton, settingsButton].forEach { $0.transform = .identity }
         tabsButton.frame = frames.tabs.insetBy(dx: -6, dy: -6)

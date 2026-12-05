@@ -21,6 +21,8 @@ extension BrowserViewController {
             reader.alpha = 0
             self.pageContainer.insertSubview(reader, belowSubview: self.pageDim)
             self.readerView = reader
+            // Where no band shows, the bar and the time take Reader's colours while it is up.
+            self.updateStatusBand()
             UIView.animate(withDuration: 0.22) { reader.alpha = 1 }
         }
     }
@@ -28,6 +30,7 @@ extension BrowserViewController {
     func closeReader() {
         guard let reader = readerView else { return }
         readerView = nil
+        updateStatusBand()
         UIView.animate(withDuration: 0.18) { reader.alpha = 0 } completion: { _ in reader.removeFromSuperview() }
     }
 

@@ -39,3 +39,26 @@ public struct FavoriteRim: Equatable, Sendable {
         return FavoriteRim(colors: [mainColor, mainColor], opacity: 0.5)
     }
 }
+
+/// The open favorite's soft shadow, as Arc draws it under the rim (GitHub #1237, measured 5 Dec 2026 from a 2x capture of
+/// Arc in a light space): black, ~5 % darker 1 px under the tile, ~3.5 % beside it and ~2 % above, fading out within
+/// ~3.5 pt. On screen, Core Animation draws that from a 2 pt radius at 10 % opacity, 1 pt down (fitted against a grid
+/// of layers captured at 2x). Tiles that aren't open cast none.
+public struct FavoriteTileShadow: Equatable, Sendable {
+    /// Of black.
+    public var opacity: Double
+    /// Core Animation's shadowRadius, in points.
+    public var radius: Double
+    /// How far below the tile it falls, in points.
+    public var offsetDown: Double
+
+    public init(opacity: Double, radius: Double, offsetDown: Double) {
+        self.opacity = opacity
+        self.radius = radius
+        self.offsetDown = offsetDown
+    }
+
+    public static func arc(selected: Bool) -> FavoriteTileShadow? {
+        selected ? FavoriteTileShadow(opacity: 0.1, radius: 2, offsetDown: 1) : nil
+    }
+}

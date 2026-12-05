@@ -48,9 +48,17 @@ wait 0.5
 cra://debug?mcpStep=page_click&tab=n=pulls&agent=Claude%20Code%20in%20a%20long%20running%20session
 wait 0.5
 cra://debug?agentCardLook=wrap&open=1
-expect-log agent card look wrap: agent h=\d+ lines=2 drawn=2 mid=1 'Claude Code in a long running session
+expect-log agent card look wrap: agent h=\d+ lines=2 drawn=2 mid=1 r=6 'Claude Code in a long running session
 cra://debug?agentCardLook=folded&open=0
-expect-log agent card look folded: agent h=33 lines=1 drawn=1 mid=1
+expect-log agent card look folded: agent h=33 lines=1 drawn=1 mid=1 r=6
+# With "Player with artwork" the card takes the island's corners, a tab row's 10 pt; Victor, 5 Dec: it kept Arc's 6 pt
+# under the island's rounder player.
+cra://debug?nowPlayingStyle=island
+wait 1
+cra://debug?agentCardLook=island&open=0
+expect-log agent card look island: agent h=30 lines=1 drawn=1 mid=1 r=10
+cra://debug?nowPlayingStyle=arc
+wait 1
 # Off again: no card, wherever the agent works.
 cra://debug?selectTab=n=bank
 cra://debug?mcpAgentCard=off

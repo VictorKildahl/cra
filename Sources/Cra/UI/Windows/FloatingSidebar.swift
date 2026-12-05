@@ -701,6 +701,10 @@ final class FloatingSidebarController {
         let content = NSView(frame: p.contentRect(forFrameRect: p.frame))
         content.wantsLayer = true
         p.contentView = content
+        // Square, as the browser window's outline clips it (clipToWindow). A titled panel is cut to macOS's own window
+        // radius, 16 pt on macOS 26, and where the panel ends at the sidebar's edge that cut off the sidebar's 12 pt
+        // corners there, with the outline Arc draws in them (ikoshura on #1219).
+        ChromiumWindowCorners.setSquare(true, for: p)
         slider.wantsLayer = true
         slider.layer?.cornerRadius = cornerRadius
         slider.layer?.cornerCurve = .continuous
@@ -796,6 +800,18 @@ final class FloatingSidebarController {
     var outlineReadout: String {
         guard let l = slider.layer, l.borderWidth > 0, let c = l.borderColor else { return "none" }
         return "\(Int(l.borderWidth))@\(String(format: "%.2f", c.alpha))"
+    }
+    /// cra://debug?floatingSidebar=corners (#1219): "panel=<pt> sidebar=<pt> edge=<w@alpha|none>", the radius macOS cuts the
+    /// panel's window to, as its frame view reports it, the sidebar's own corner radius, and the outline it draws.
+    var cornersReadout: String {
+        guard let p = panel, let frameView = p.contentView?.superview else { return "no panel" }
+        typealias RadiusIMP = @convention(c) (AnyObject, Selector) -> CGFloat
+        let sel = NSSelectorFromString("_cornerRadius")
+        let panelRadius = class_getInstanceMethod(type(of: frameView), sel).map {
+            unsafeBitCast(method_getImplementation($0), to: RadiusIMP.self)(frameView, sel)
+        }
+        return "panel=\(panelRadius.map { String(format: "%.0f", $0) } ?? "unknown") sidebar="
+            + String(format: "%.0f", slider.layer?.cornerRadius ?? 0) + " edge=\(outlineReadout)"
     }
     /// The last backdrop cra.log heard of (#1144).
     private var loggedBackdrop = ""

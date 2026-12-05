@@ -1,0 +1,55 @@
+{
+  "watches": [
+    {
+      "id": "E0000000-0000-0000-0000-000000000001",
+      "url": "https://shop.example.com/kettle",
+      "title": "Kettle | Example Shop",
+      "profileID": "B0000000-0000-0000-0000-000000000002",
+      "lookFor": "the price drops below $100",
+      "interval": "hourly",
+      "createdAt": "2026-12-01T09:00:00Z",
+      "lastCheckedAt": "2026-12-03T14:00:00Z",
+      "snapshot": ["Kettle", "  Price:   $95 ", "In stock"],
+      "failures": 0,
+      "history": [
+        {"checkedAt": "2026-12-02T10:00:00Z", "outcome": "changed", "summary": "The colour list gained Green."},
+        {"checkedAt": "2026-12-03T13:00:00Z", "outcome": "matched", "summary": "The price dropped to $95."},
+        {"checkedAt": "2026-12-03T14:00:00Z", "outcome": "unchanged"},
+        {"checkedAt": "2026-12-03T15:00:00Z", "outcome": "snoozed"}
+      ],
+      "condition": {"kind": "below", "limit": 100, "quantity": "price", "question": "Is the price below $100?"},
+      "dismissed": ["6cff37092fca41e0"],
+      "reading": " Price:  $95"
+    },
+    {
+      "id": "E0000000-0000-0000-0000-000000000002",
+      "url": "https://events.example.org/registration",
+      "interval": "monthly",
+      "failures": 3,
+      "lastCheckedAt": "2026-12-03T12:00:00Z",
+      "history": [
+        {"checkedAt": "2026-12-03T09:00:00Z", "outcome": "changed", "summary": "Doors open at 7", "seenBefore": true},
+        {"checkedAt": "2026-12-03T11:00:00Z", "outcome": "failed", "reason": "captcha"},
+        {"checkedAt": "2026-12-03T12:00:00Z", "outcome": "failed", "reason": "signIn"}
+      ],
+      "dismissed": "none"
+    },
+    {
+      "id": "E0000000-0000-0000-0000-000000000003",
+      "title": "A watch without its address"
+    },
+    {
+      "id": "E0000000-0000-0000-0000-000000000004",
+      "url": "https://tickets.example.com/tour",
+      "lookFor": "tickets go on sale",
+      "interval": "daily",
+      "condition": {"kind": "someday", "question": "Are tickets on sale?"}
+    },
+    {
+      "id": "E0000000-0000-0000-0000-000000000005",
+      "url": "https://news.example.com/",
+      "condition": {"kind": "other", "question": "Is there news?"},
+      "reading": "Headlines"
+    }
+  ]
+}
