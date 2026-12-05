@@ -309,6 +309,9 @@ final class KeyBindingRegistry {
             KeyAction(id: "duplicateTab", name: "Duplicate Tab", section: .tabs, shortcuts: [], triggers: ["duplicate"]),
             KeyAction(id: "resetTab", name: "Reset Pinned Tab", section: .tabs, shortcuts: [], triggers: ["reset", "home"]),
             KeyAction(id: "muteTab", name: "Mute / Unmute Tab", section: .tabs, shortcuts: [], triggers: ["mute"]),
+            // Not in Arc (Zen's Unload Tab; asked on X, Victor 5 Dec 2026): the open tab's page closes now (TabUnload).
+            KeyAction(id: "unloadTab", name: "Unload Tab", section: .none, shortcuts: [],
+                      triggers: ["unload", "sleep", "free memory", "discard"], symbol: "moon.zzz"),
             // Not in Arc (#438): pauses what plays in every loaded page; also AppleScript's `pause media`.
             KeyAction(id: "pauseAllMedia", name: "Pause All Media", section: .none, shortcuts: [],
                       triggers: ["pause", "pause all", "stop music", "stop video", "media", "silence"], symbol: "pause.fill"),
