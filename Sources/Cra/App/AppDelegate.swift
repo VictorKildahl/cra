@@ -3683,13 +3683,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // commandBarRows=<label>: the open command bar's rows, top to bottom, each as kind:address
             // (the title when it has none), so a scenario reads which tabs ⌘T found (#307), with its
             // mode and the selected row (#379, #382). An open Little Window's or Peek's bar gets a line
-            // of its own ("<label> peek:").
+            // of its own ("<label> peek:"). icons=1: each row with the icon it draws after it, "{picture}" for its
+            // favicon on hand, else "{<symbol>}", as CommandBarView draws a row (a group's icon, GroupIcon).
             // commandBarField=<label> (#1074): what the open bar's field shows, the highlighted row's fill or what was typed.
             if let label = dict["commandBarField"] {
                 CraLog.note("command bar field \(label): \(main.commandBar.previewText ?? main.commandBar.query)")
                 return
             }
             if let label = dict["commandBarRows"] {
+                let icons = dict["icons"] == "1"
                 func line(_ name: String, _ bar: CommandBarController) {
                     let rows = bar.result.items.map { row -> String in
                         let kind: String
@@ -3699,7 +3701,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                         case .history: kind = "history"
                         default: kind = "other"
                         }
-                        return "\(kind):\(row.url ?? row.title)"
+                        let picture = row.faviconKey.flatMap { favicons.image(forKey: $0) } != nil
+                        let icon = !icons ? "" : picture ? "{picture}" : "{\(row.symbol ?? "globe")}"
+                        return "\(kind):\(row.url ?? row.title)\(icon)"
                     }
                     // completion=: the grey text the bar completes to, "-" for none (#667).
                     NSLog("Cra command bar rows %@: open=%d mode=%@ selected=%d %@ completion=%@", name, bar.isOpen ? 1 : 0,

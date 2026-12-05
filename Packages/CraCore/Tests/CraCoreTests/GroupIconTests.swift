@@ -132,6 +132,24 @@ struct GroupIconTests {
         #expect(GroupIcon.shown(kept, item: all, cards: true) == .tab(first, key: "a.example"))
     }
 
+    /// The command bar's Show in Sidebar row of a group draws the icon its sidebar row does: a picked icon's or a tab's
+    /// picture, the globe while that is not on hand, and an empty group's dashed square; a folder for a pinned folder, a
+    /// live folder, a Tidy Tabs group and with cards off.
+    @Test func theCommandBarShowsAGroupAsTheSidebarDoes() {
+        let s = sidebar(), all = lookup(s.items)
+        func bar(_ g: SidebarItem, cards: Bool = true) -> String {
+            let icon = GroupIcon.shown(g, item: all, cards: cards).commandBar
+            return "\(icon.key ?? "-") \(icon.symbol)"
+        }
+        #expect(bar(s.trip) == "custom-emoji-trip globe")
+        #expect(bar(s.design) == "figma.example globe")
+        #expect(bar(s.group2) == "news.example globe")
+        #expect(bar(s.empty) == "- square.dashed")
+        for g in [s.work, s.live, s.reading] { #expect(bar(g) == "- folder", "\(g.title ?? "")") }
+        #expect(bar(s.trip, cards: false) == "- folder")
+        #expect(GroupIcon.easel(UUID()).commandBar.symbol == "pencil.and.scribble")
+    }
+
     /// A group whose first tab is an easel shows Easel's glyph, as the easel's row does, and the icon picked for the
     /// easel once one is; so does a ⌘-click group of an easel's links.
     @Test func anEaselShowsAsItsRowDoes() {

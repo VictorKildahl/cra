@@ -58,6 +58,30 @@ wait 1
 cra://debug?groupIcons=picked
 expect-log group icons picked: Project=folder, Trip=picked:emoji, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
 
+# The command bar's Show in Sidebar rows show the icon each sidebar row shows: Empty's dashed square, Archive's star,
+# and Project's folder. Turned off with the bar open, cards give Archive Arc's folder again at the next letter typed.
+cra://commandbar?query=empty
+wait 1
+cra://debug?commandBarRows=empty&icons=1
+expect-log Cra command bar rows empty: open=1 .*other:Empty\{square\.dashed\}
+cra://commandbar?query=archiv
+wait 1
+cra://debug?commandBarRows=archive&icons=1
+expect-log Cra command bar rows archive: open=1 .*other:Archive\{picture\}
+cra://commandbar?query=projec
+wait 1
+cra://debug?commandBarRows=project&icons=1
+expect-log Cra command bar rows project: open=1 .*other:Project\{folder\}
+cra://debug?folderCardsOn=0
+wait 1
+cra://commandbar?query=archive
+wait 1
+cra://debug?commandBarRows=archive-off&icons=1
+expect-log Cra command bar rows archive-off: open=1 .*other:Archive\{folder\}
+cra://dismiss
+cra://debug?folderCardsOn=1
+wait 1
+
 # Saved: the same after a relaunch. Project's Change Icon… opens the folder symbols, not a tab's picker, and its menu
 # keeps Icon Color ▸. None picked on Trip shows Alpha's logo again.
 relaunch

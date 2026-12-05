@@ -36,6 +36,19 @@ public enum GroupIcon: Equatable, Sendable {
         return row(first.id, t)
     }
 
+    /// The icon of the group's row in the command bar's Show in Sidebar: the picture under `key` while it is on hand,
+    /// else `symbol`, which is what the sidebar draws then. The globe of a tab's icon not on hand, Easel's glyph, an empty
+    /// group's dashed square, and Arc's folder only where the sidebar draws one.
+    public var commandBar: (key: String?, symbol: String) {
+        switch self {
+        case .folder: (nil, "folder")
+        case .picked(let key): (key, "globe")
+        case .tab(_, let key): (key, "globe")
+        case .easel: (nil, "pencil.and.scribble")
+        case .empty: (nil, "square.dashed")
+        }
+    }
+
     /// The icon the row of the tab `id` shows.
     public static func row(_ id: UUID, _ t: TabData) -> GroupIcon {
         Easel.id(fromURL: t.url) != nil && t.customIconKey == nil ? .easel(id) : .tab(id, key: t.iconKey)
