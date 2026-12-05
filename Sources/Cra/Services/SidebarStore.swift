@@ -657,7 +657,12 @@ final class SidebarStore {
                     } else { walk(row.children) }
                 } else if row.isFolder {
                     if isExpanded(id) { walk(row.children) }
-                    else { walk(peekedTabs(in: id).map(\.id)) }
+                    // A closed folder's rows as the sidebar draws them: its peek, and with "Show loaded tabs in closed
+                    // folders" on its loaded tabs too (#1031), so ⌘1…⌘9 and Next Tab reach every row in sight.
+                    else {
+                        walk(FolderPeek.shown(peeked: peekedTabs(in: id).map(\.id), showsLoaded: settings.showLoadedTabsInClosedFolders,
+                                              isLoaded: hasPage) { self.tabs(under: id).map(\.id) })
+                    }
                 }
             }
         }

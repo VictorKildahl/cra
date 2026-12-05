@@ -3965,6 +3965,17 @@ enum StoreTests {
         store.settings.showLoadedTabsInClosedFolders = true
         expect(store.shownTabs(under: today) == [x.id, f.id, g.id],
                "on: its loaded tab is a row, as in the sidebar, and the one that never loaded is not")
+        // ⌘1…⌘9 and Next/Previous Tab walk the rows the window draws (#1209): on, the loaded tab in sight under the
+        // closed folder is one of them, and the one that never loaded is not; off, neither, as the sidebar hides both.
+        let keys: Set = [x.id, y.id, f.id, g.id]
+        expect(store.numberedTabs(in: store.focusedSpaceID).filter(keys.contains) == [x.id, f.id, g.id],
+               "on: ⌘1…⌘9 reach the loaded tab the closed folder keeps in sight, in its place")
+        expect(store.shortcutTabs(in: store.focusedSpaceID).filter(keys.contains) == [x.id, f.id, g.id],
+               "on: and so does Next/Previous Tab")
+        store.settings.showLoadedTabsInClosedFolders = false
+        expect(store.numberedTabs(in: store.focusedSpaceID).filter(keys.contains) == [f.id, g.id],
+               "off: ⌘1…⌘9 skip the closed folder's tabs, which the sidebar hides")
+        store.settings.showLoadedTabsInClosedFolders = true
         store.archiveTab(f.id, reason: .manual)
         expect(store.selectedTabID == x.id, "so ⌘W hands over to the loaded row above, not past it to the one below")
         expect(store.peekedTabs(in: folder.id).map(\.id) == [x.id] && !store.isExpanded(folder.id),
