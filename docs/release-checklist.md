@@ -265,6 +265,10 @@ built release app with a test profile. Note anything that fails in the release's
   still pointer leave the top row selected too; move the pointer a little and the row under it
   takes the selection. HoverGateTests pins the rule; this checks AppKit's events on a real screen.
 
+- **#1217:** in Google Sheets (signed in), put `60%` in A1 and `0.04` in A2, copy A1, select A2 and press ⌥⌘V: A2
+  shows `4%` (Paste format only), as in Chrome. In a plain field on another site ⌥⌘V still pastes, and with nothing
+  focused it opens the copied link (#610). The `paste-and-go` scenario checks a field that keeps the key; this is Sheets.
+
 ### Peek, Little Window, Picture in Picture, split view, Capture
 
 - **#741:** with a video in Picture in Picture and another app in front, pinch over the window: nothing happens, as in

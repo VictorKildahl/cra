@@ -1,0 +1,101 @@
+# ⇧⌘T and ⌘Z after a group's header ✕ (Discussion #1104, link-group-close) bring the group back as it was, in its
+# place, with its tabs, as one step, as Dia does. Cards off: the ✕ on the ⌘-click group Group 1 archives its three
+# links, l2 open among them, and the group goes; one ⇧⌘T builds Group 1 again first in Today, open, l1, l2 and l3 in
+# their order, l2 in front, the pinned tab its links came from still pinned. The ✕ again, then ⌘Z: the same. The ✕ on
+# the Tidy Tabs group Reading, then ⇧⌘T: Reading back as one. On cards, the ✕ on Group 2, then ⌘Z: Group 2 back with
+# its tab and its link. Cards off again, Delete Folder on the pinned folder Launch, as Arc 1.176.1 does (review of
+# #1207): the first ⇧⌘T brings Launch back alone, empty, and each later ⇧⌘T one of its tabs into it; Delete Folder
+# again, then ⌘Z: Launch with both tabs at once. The record and what comes back are CraCore's (ReopenClosedGroupTests);
+# the store's half, with the Library and a canceled ✕ ending the record, is StoreTests.reopenAndUndoBringBackAClosedGroup.
+# The tabs' pages answer, and each tab is seeded with the title its page gives, so a row reads the same before and
+# after its tab loads: l2 loads again after ⇧⌘T, and the tab shown after the ✕ loads too.
+budget rss=700 stalls50=15
+port 47152
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "groupCommandClickedLinks": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-04T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002","F0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=pin","savedTitle":"Fixture pin"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Group 1","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"folder":{}},"linkGroup":true,"linkGroupSource":"E0000000-0000-0000-0000-000000000001"},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=l1","savedTitle":"Fixture l1"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=l2","savedTitle":"Fixture l2"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=l3","savedTitle":"Fixture l3"}}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","title":"Group 2","children":["E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"folder":{}},"linkGroup":true},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=source","savedTitle":"Fixture source"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=link","savedTitle":"Fixture link"}}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000008","E0000000-0000-0000-0000-000000000009"],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=r1","savedTitle":"Fixture r1"}}}},{"id":"E0000000-0000-0000-0000-000000000009","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=r2","savedTitle":"Fixture r2"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=loose","savedTitle":"Fixture loose"}}}},{"id":"F0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000012","title":"Launch","children":["E0000000-0000-0000-0000-00000000000a","E0000000-0000-0000-0000-00000000000b"],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-00000000000a","parentID":"F0000000-0000-0000-0000-000000000004","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=k1","savedTitle":"Fixture k1"}}}},{"id":"E0000000-0000-0000-0000-00000000000b","parentID":"F0000000-0000-0000-0000-000000000004","children":[],"isUnread":false,"createdAt":"2026-12-04T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=k2","savedTitle":"Fixture k2"}}}}]}
+wait 3
+cra://debug?selectTab=n=l2
+wait 1
+cra://debug?todayOrder=before
+expect-log today order before: Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| Group 2\{\S+n=source , \S+n=link\} \| Reading\{\S+n=r1 , \S+n=r2\} \| \S+n=loose$
+
+# The ✕ on Group 1: its links go, the group with them. One ⇧⌘T: Group 1 back in its place, open, l2 in front.
+cra://debug?pressGroupClose=Group%201
+expect-log group close Group 1: pressed
+wait 1
+cra://debug?todayOrder=closed1
+expect-log today order closed1: Group 2\{\S+n=source , \S+n=link\} \| Reading\{\S+n=r1 , \S+n=r2\} \| \S+n=loose$
+cra://action/reopenClosedTab
+wait 1
+cra://debug?todayOrder=reopened1
+expect-log today order reopened1: Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| Group 2\{\S+n=source , \S+n=link\} \| Reading\{\S+n=r1 , \S+n=r2\} \| \S+n=loose$
+cra://debug?selectedTab=reopened1
+expect-log selected tab reopened1: \S+n=l2$
+cra://debug?groupRows=reopened1
+expect-log group rows reopened1: .*Group 1 d0, Fixture l1 d1, Fixture l2 d1, Fixture l3 d1, Group 2 d0,
+cra://debug?todayOrder=pinned1&section=pinned
+expect-log today order pinned1: \S+n=pin \| Launch\{\S+n=k1 , \S+n=k2\}$
+
+# The ✕ again, then ⌘Z: the same.
+cra://debug?pressGroupClose=Group%201
+wait 1
+cra://debug?todayOrder=closed2
+expect-log today order closed2: Group 2\{\S+n=source , \S+n=link\} \| Reading\{\S+n=r1 , \S+n=r2\} \| \S+n=loose$
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?todayOrder=undone2
+expect-log today order undone2: Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| Group 2\{\S+n=source , \S+n=link\} \| Reading\{\S+n=r1 , \S+n=r2\} \| \S+n=loose$
+
+# The ✕ on the Tidy Tabs group Reading, then ⇧⌘T: Reading back as one, with both tabs, in its place.
+cra://debug?pressGroupClose=Reading
+expect-log group close Reading: pressed
+wait 1
+cra://debug?todayOrder=closed3
+expect-log today order closed3: Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| Group 2\{\S+n=source , \S+n=link\} \| \S+n=loose$
+cra://action/reopenClosedTab
+wait 1
+cra://debug?todayOrder=reopened3
+expect-log today order reopened3: Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| Group 2\{\S+n=source , \S+n=link\} \| Reading\{\S+n=r1 , \S+n=r2\} \| \S+n=loose$
+
+# On cards, Dia's header: the ✕ on Group 2, then ⌘Z: Group 2 back with its tab and its link.
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?pressGroupClose=Group%202
+expect-log group close Group 2: pressed
+wait 1
+cra://debug?todayOrder=closed4
+expect-log today order closed4: Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| Reading\{\S+n=r1 , \S+n=r2\} \| \S+n=loose$
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?todayOrder=undone4
+expect-log today order undone4: Group 1\{\S+n=l1 , \S+n=l2 , \S+n=l3\} \| Group 2\{\S+n=source , \S+n=link\} \| Reading\{\S+n=r1 , \S+n=r2\} \| \S+n=loose$
+
+# Cards off, Delete Folder on Launch in Pinned: k1 then k2 go to the Archive. ⇧⌘T: Launch alone, empty, in its place.
+# ⇧⌘T: k2 into it. ⇧⌘T: k1 before k2. Delete Folder again, then ⌘Z: Launch with k1 and k2 at once.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?folderMenu=1&label=launch&run=Delete%20Folder%20%28archives%20tabs%29
+wait 1
+cra://debug?todayOrder=deleted5&section=pinned
+expect-log today order deleted5: \S+n=pin$
+cra://action/reopenClosedTab
+wait 1
+cra://debug?todayOrder=folder5&section=pinned
+expect-log today order folder5: \S+n=pin \| Launch\{\}$
+cra://action/reopenClosedTab
+wait 1
+cra://debug?todayOrder=tab5&section=pinned
+expect-log today order tab5: \S+n=pin \| Launch\{\S+n=k2\}$
+cra://action/reopenClosedTab
+wait 1
+cra://debug?todayOrder=tabs5&section=pinned
+expect-log today order tabs5: \S+n=pin \| Launch\{\S+n=k1 , \S+n=k2\}$
+cra://debug?folderMenu=1&label=launch2&run=Delete%20Folder%20%28archives%20tabs%29
+wait 1
+cra://debug?todayOrder=deleted6&section=pinned
+expect-log today order deleted6: \S+n=pin$
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?todayOrder=undone6&section=pinned
+expect-log today order undone6: \S+n=pin \| Launch\{\S+n=k1 , \S+n=k2\}$

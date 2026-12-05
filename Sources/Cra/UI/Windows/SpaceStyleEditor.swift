@@ -76,10 +76,12 @@ struct SpaceStyleEditor: View {
                 pageArrow("chevron.right", to: swatchPage + 1, label: "Move to next preset page.")
             }
             .padding(.top, 16.75)
+            // With no colour on the pad Arc disables both, and the colourless theme keeps one tint (#1214).
+            let controls = SpaceStyleControls.enabled(key: pad.key)
             HStack(spacing: 0) {
-                WaveSlider(value: $pad.intensity).frame(width: 224, height: 50)
+                WaveSlider(value: $pad.intensity, enabled: controls).frame(width: 224, height: 50)
                 Spacer(minLength: 0)
-                GrainDial(value: $pad.noise).frame(width: 70, height: 70)
+                GrainDial(value: $pad.noise, enabled: controls).frame(width: 70, height: 70)
             }
             .frame(height: 70)
             .padding(.leading, 17)
@@ -100,7 +102,7 @@ struct SpaceStyleEditor: View {
             .opacity(blursBehind ? ThemeEditorCard.tint : 1)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         )
-        .onAppear { onLightCard(lightCard) }
+        .onAppear { onLightCard(lightCard); SpaceStyleTick.shown(theme, controls: SpaceStyleControls.enabled(key: pad.key)) }
         .onChange(of: lightCard) { _, light in onLightCard(light) }
         .onChange(of: pad.appearance) { _, a in onAppearance(a) }
         .environment(\.colorScheme, lightCard ? .light : .dark)
@@ -108,12 +110,15 @@ struct SpaceStyleEditor: View {
         // Opening the editor leaves the theme as it is; the first change rebuilds it from the pad.
         .onChange(of: pad) { _, p in
             theme = SpaceThemeVariants.theme(key: p.key, intensity: p.intensity, noise: p.noise, appearance: p.appearance, wheel: p.wheel)
+            SpaceStyleTick.shown(theme, controls: SpaceStyleControls.enabled(key: p.key))
             onChange(theme)
         }
         // A scenario moves the slider or the dial as a drag would (cra://debug?themeEditor=intensity:0.5).
         .onReceive(NotificationCenter.default.publisher(for: SpaceStyleTick.debugSet)) { note in
-            if let v = note.userInfo?["intensity"] as? Double { pad.intensity = min(max(v, 0), 1) }
-            if let v = note.userInfo?["noise"] as? Double { pad.noise = min(max(v, 0), 1) }
+            // A disabled control takes no drag (#1214).
+            let controls = SpaceStyleControls.enabled(key: pad.key)
+            if controls, let v = note.userInfo?["intensity"] as? Double { pad.intensity = min(max(v, 0), 1) }
+            if controls, let v = note.userInfo?["noise"] as? Double { pad.noise = min(max(v, 0), 1) }
             // …or presses swatch <page><index> (swatch:13 is page 2's fourth), + or −, and reads the pad (#632).
             var pressed = false
             if let v = note.userInfo?["swatch"] as? Double, v >= 0, v < 100,
@@ -365,6 +370,8 @@ private struct AppearanceToggles: View {
 private struct WaveSlider: View {
     @Environment(\.editorInk) private var ink
     @Binding var value: Double
+    /// Off with no colour on the pad, as Arc has it: the track and the wave faint, no thumb, no drag (#1214).
+    var enabled = true
     @State private var hovered = false
     @State private var dragging = false
 
@@ -387,10 +394,14 @@ private struct WaveSlider: View {
                 wave.stroke(ink.opacity(ink == .black ? 0.12 : 0.25), style: style)
                 // Arc's light card draws the lit wave at about half black (130 on 237), its dark one brighter.
                 wave.stroke(ink.opacity(ink == .black ? 0.36 : 0.75), style: style).mask(Rectangle().frame(width: x).frame(maxWidth: .infinity, alignment: .leading))
-                Capsule().fill(.white).frame(width: thumb.width, height: thumb.height).position(x: x, y: h / 2)
-                    .animation(.spring(response: SpaceStyleControls.heldSpring.response, dampingFraction: SpaceStyleControls.heldSpring.damping),
-                               value: hovered || dragging)
+                if enabled {
+                    Capsule().fill(.white).frame(width: thumb.width, height: thumb.height).position(x: x, y: h / 2)
+                        .animation(.spring(response: SpaceStyleControls.heldSpring.response, dampingFraction: SpaceStyleControls.heldSpring.damping),
+                                   value: hovered || dragging)
+                }
             }
+            .opacity(enabled ? 1 : SpaceStyleControls.disabledOpacity)
+            .allowsHitTesting(enabled)
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
             .gesture(DragGesture(minimumDistance: 0)
@@ -417,6 +428,17 @@ enum SpaceStyleTick {
     /// `drag theme-pad` aims a real drag (cra://debug?themePadPoint=<dx>,<dy>, #1196).
     static var padFrame: CGRect?
     static let debugSet = Notification.Name("CraDebugThemeEditorSet")
+    /// Whether the slider and the dial are on and the intensity and grain of the theme the editor shows, for
+    /// "theme editor <control> <v>: … controls=on|off intensity=… noise=…" (#1214).
+    static var controlsOn = true
+    static var shownIntensity = 0.0
+    static var shownNoise = 0.0
+
+    static func shown(_ theme: SpaceTheme, controls: Bool) {
+        controlsOn = controls
+        shownIntensity = theme.intensity
+        shownNoise = theme.noise
+    }
 
     static func play() {
         count += 1
@@ -429,6 +451,8 @@ enum SpaceStyleTick {
 private struct GrainDial: View {
     @Environment(\.editorInk) private var ink
     @Binding var value: Double
+    /// Off with no colour on the pad, as Arc has it: the dots and the disc faint, no knob, no turn (#1214).
+    var enabled = true
     private let count = 24
 
     var body: some View {
@@ -446,10 +470,14 @@ private struct GrainDial: View {
                 Circle().fill(.black.opacity(0.12)).overlay(NoiseDisc(amount: value)).clipShape(Circle())
                     .overlay(Circle().strokeBorder(ink.opacity(0.12), lineWidth: 1))
                     .frame(width: 41, height: 41)
-                Capsule().fill(.white).frame(width: 4.5, height: 12)
-                    .rotationEffect(.radians(knob + .pi / 2))
-                    .position(x: c.x + 31 * cos(knob), y: c.y + 31 * sin(knob))
+                if enabled {
+                    Capsule().fill(.white).frame(width: 4.5, height: 12)
+                        .rotationEffect(.radians(knob + .pi / 2))
+                        .position(x: c.x + 31 * cos(knob), y: c.y + 31 * sin(knob))
+                }
             }
+            .opacity(enabled ? 1 : SpaceStyleControls.disabledOpacity)
+            .allowsHitTesting(enabled)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { g in
                 var a = atan2(g.location.y - c.y, g.location.x - c.x) + .pi / 2

@@ -252,6 +252,20 @@ public enum MobileTabCarousel {
         translation < -120 || (translation < -30 && velocity < -700)
     }
 
+    /// The slowest a thrown card leaves, in points a second: let go slowly after dragging it past
+    /// `closes`' distance, it still goes briskly.
+    public static let slowestThrow: CGFloat = 1200
+    /// A thrown card stays opaque all the way off the top, as Arc Search's (#1218).
+    public static let thrownCardFades = false
+
+    /// How long a card thrown up takes to travel `travel` points off the top: it leaves at the swipe's
+    /// own speed (`velocity`, negative: up), steady, as Arc Search's does, and never slower than
+    /// `slowestThrow`. Until #1218 every card took 0.28 s from a standstill, easing in and fading, so a
+    /// fast swipe looked slow beside Arc's.
+    public static func throwDuration(travel: CGFloat, velocity: CGFloat) -> TimeInterval {
+        TimeInterval(max(travel, 0) / max(-velocity, slowestThrow))
+    }
+
     /// How far a card pulled down `translation` goes (for the feel of it: a pull down does
     /// nothing). It follows the finger at first, then less and less, on a rubber
     /// band that never lets it past `pullReach`.

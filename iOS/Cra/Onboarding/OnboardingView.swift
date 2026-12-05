@@ -62,6 +62,10 @@ struct OnboardingView: View {
     @State private var headingHeight: CGFloat = 66
     @State private var iconTitleHeight: CGFloat = 0
     @State private var iconGridHeight: CGFloat = 0
+    /// The buttons along the bottom with the space under them: Next's 50 pt and 18 pt at the default text size, more
+    /// as the text grows (#1211). A step that scrolls ends above them.
+    @State private var buttonsHeight: CGFloat = 68
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var tried: Bool { model.progress == .done }
 
@@ -90,33 +94,40 @@ struct OnboardingView: View {
                 .id(model.step)
             VStack(spacing: 0) {
                 Spacer()
-                let next = Button(action: model.next) {
-                    Text(MobileOnboarding.buttonTitle(for: model.step))
-                        .scaledFont(size: 17, weight: .medium, relativeTo: .body)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(OnboardingColors.button, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(spacing: 0) {
+                    let next = Button(action: model.next) {
+                        // 50 pt tall, taller when the text needs it: "Set as Default Browser" was cut off at the largest
+                        // text sizes (#1211).
+                        Text(MobileOnboarding.buttonTitle(for: model.step))
+                            .scaledFont(size: 17, weight: .medium, relativeTo: .body)
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(OnboardingColors.button, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 24)
+                    .opacity(MobileOnboarding.showsNext(model.step, tried: tried) && model.progress != .working ? 1 : 0)
+                    .disabled(!MobileOnboarding.showsNext(model.step, tried: tried) || (model.step == .blocking && tried))
+                    .accessibilityIdentifier("onboarding-next")
+                    // No wider than SheetHost's content on a wide screen (the open iPhone Duo, #866); a phone is narrower anyway.
+                    if mock.shape == .phone {
+                        next.frame(maxWidth: MobileScreenClass.contentCap)
+                    } else {
+                        next.frame(maxWidth: min(mock.size.width, MobileScreenClass.contentCap))
+                    }
+                    if model.step == .defaultBrowser {
+                        Button(MobileOnboarding.defaultBrowserSkip) { model.later() }
+                            .scaledFont(size: 17, weight: .medium, relativeTo: .body)
+                            .foregroundStyle(OnboardingColors.ink)
+                            .padding(.top, 16)
+                            .accessibilityIdentifier("onboarding-skip")
+                    }
+                    Spacer().frame(height: 18)
                 }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 24)
-                .opacity(MobileOnboarding.showsNext(model.step, tried: tried) && model.progress != .working ? 1 : 0)
-                .disabled(!MobileOnboarding.showsNext(model.step, tried: tried) || (model.step == .blocking && tried))
-                .accessibilityIdentifier("onboarding-next")
-                // No wider than SheetHost's content on a wide screen (the open iPhone Duo, #866); a phone is narrower anyway.
-                if mock.shape == .phone {
-                    next.frame(maxWidth: MobileScreenClass.contentCap)
-                } else {
-                    next.frame(maxWidth: min(mock.size.width, MobileScreenClass.contentCap))
-                }
-                if model.step == .defaultBrowser {
-                    Button(MobileOnboarding.defaultBrowserSkip) { model.later() }
-                        .scaledFont(size: 17, weight: .medium, relativeTo: .body)
-                        .foregroundStyle(OnboardingColors.ink)
-                        .padding(.top, 16)
-                        .accessibilityIdentifier("onboarding-skip")
-                }
-                Spacer().frame(height: 18)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
             }
             if MobileOnboarding.showsSkip(model.step, tried: tried) && model.progress == .idle {
                 Button("Skip") { model.advance() }
@@ -142,31 +153,41 @@ struct OnboardingView: View {
         case .welcome:
             WelcomeStep()
         case .meet:
-            VStack(spacing: 26) {
-                OnboardingTitle(text: MobileOnboarding.meetTitle)
-                VStack(spacing: 10) {
-                    ForEach(Array(MobileOnboarding.cards.enumerated()), id: \.offset) { index, card in
-                        HStack(spacing: 12) {
-                            Image(systemName: card.symbol)
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 28, height: 28)
-                                .background(Self.cardColors[index % Self.cardColors.count], in: Circle())
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(card.title).scaledFont(size: 15, weight: .bold, relativeTo: .body).foregroundStyle(OnboardingColors.pillText)
-                                Text(card.detail).scaledFont(size: 14, weight: .regular, relativeTo: .subheadline).foregroundStyle(OnboardingColors.pillDetail)
+            // Scrolls when the cards don't fit above Next: at the largest text sizes they were cut off, the last one
+            // under Next (#1211).
+            ScrollView {
+                    VStack(spacing: 26) {
+                        OnboardingTitle(text: MobileOnboarding.meetTitle)
+                        VStack(spacing: 10) {
+                            ForEach(Array(MobileOnboarding.cards.enumerated()), id: \.offset) { index, card in
+                                HStack(spacing: 12) {
+                                    Image(systemName: card.symbol)
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 28, height: 28)
+                                        .background(Self.cardColors[index % Self.cardColors.count], in: Circle())
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(card.title).scaledFont(size: 15, weight: .bold, relativeTo: .body).foregroundStyle(OnboardingColors.pillText)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Text(card.detail).scaledFont(size: 14, weight: .regular, relativeTo: .subheadline).foregroundStyle(OnboardingColors.pillDetail)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .background(.white.opacity(0.82), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                             }
-                            Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .background(.white.opacity(0.82), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .padding(.horizontal, 24)
+                        .environment(\.colorScheme, .light)
                     }
-                }
-                .padding(.horizontal, 24)
-                .environment(\.colorScheme, .light)
+                    .padding(.top, 50)
+                    .padding(.bottom, 12)
             }
-            .padding(.top, 50)
+            .scrollBounceBehavior(.basedOnSize)
+            .padding(.bottom, buttonsHeight)
+            .accessibilityIdentifier("onboarding-scroll")
         case .browseForMe:
             demo(title: MobileOnboarding.browseTitle, in: geometry, mock: mock) {
                 BrowseDemo(mock: mock, progress: $model.progress)
@@ -178,7 +199,7 @@ struct OnboardingView: View {
         case .icon:
             let scale = MobileOnboarding.fitScale(available: geometry.size.height, topInset: geometry.safeAreaInsets.top,
                                                   bottomInset: geometry.safeAreaInsets.bottom, heading: iconTitleHeight,
-                                                  scalable: iconGridHeight, topPadding: 50, spacing: 30, bottomReserved: 18 + 50 + 16)
+                                                  scalable: iconGridHeight, topPadding: 50, spacing: 30, bottomReserved: buttonsHeight + 16)
             VStack(spacing: 30) {
                 OnboardingTitle(text: MobileOnboarding.iconTitle)
                     .fixedSize(horizontal: false, vertical: scale < 1)
@@ -198,6 +219,9 @@ struct OnboardingView: View {
                     .blur(radius: model.progress == .done ? 6 : 0)
             }
         case .defaultBrowser:
+            // Scrolls when it doesn't fit above Set as Default and Skip: at the largest text sizes its text ran under
+            // them (#1211).
+            ScrollView {
             VStack(spacing: 18) {
                 Spacer().frame(height: 110)
                 Image(model.icon.previewName)
@@ -206,18 +230,29 @@ struct OnboardingView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 29, style: .continuous))
                     .shadow(color: .black.opacity(0.2), radius: 16, y: 8)
                     .accessibilityHidden(true)
+                // Already 42 pt, it stops growing at the second accessibility size and takes the width the other
+                // titles have there, so its longest word still fits a line (#1211).
                 Text(MobileOnboarding.defaultBrowserTitle)
                     .scaledFont(size: 42, weight: .heavy, relativeTo: .largeTitle)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .foregroundStyle(OnboardingColors.ink)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 60)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? 28 : 60)
                     .accessibilityIdentifier("onboarding-title")
                 Text(MobileOnboarding.defaultBrowserBody)
                     .scaledFont(size: 15, weight: .regular, relativeTo: .body)
                     .foregroundStyle(Color(white: 0.2))
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 44)
+                    .accessibilityIdentifier("onboarding-body")
             }
+            .padding(.bottom, 12)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .padding(.bottom, buttonsHeight)
+            .accessibilityIdentifier("onboarding-scroll")
         }
     }
 
@@ -226,8 +261,10 @@ struct OnboardingView: View {
                                               bottomInset: geometry.safeAreaInsets.bottom, heading: headingHeight,
                                               scalable: mock.size.height)
         return VStack(spacing: 24) {
+            // Always its whole wrapped height, so the phone shrinks instead: squeezed, the title measured one line,
+            // which fit, and was cut to it at the largest text sizes (#1211).
             StepHeading(title: title, progress: model.progress)
-                .fixedSize(horizontal: false, vertical: scale < 1)
+                .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headingHeight = $0 }
             Group {
                 if scale < 1 {

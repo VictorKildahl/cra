@@ -4442,7 +4442,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 let before = SpaceStyleTick.count
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: [parts[0]: v])
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                    CraLog.note("theme editor \(parts[0]) \(parts[1]): ticks +\(SpaceStyleTick.count - before)")
+                    CraLog.note("theme editor \(parts[0]) \(parts[1]): ticks +\(SpaceStyleTick.count - before) controls=\(SpaceStyleTick.controlsOn ? "on" : "off") "
+                        + String(format: "intensity=%.2f noise=%.2f", SpaceStyleTick.shownIntensity, SpaceStyleTick.shownNoise))
                 }
                 return
             }
@@ -5733,13 +5734,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     static let pasteboard: NSPasteboard = ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"]
         .map { NSPasteboard(name: NSPasteboard.Name($0)) } ?? .general
 
+    /// Pastes ⌥⌘V has made, numbering its log lines for a scenario (#1217).
+    private var pasteAndGoPastes = 0
+
     /// ⌥⌘V: the clipboard as a new tab, an address or a search, or a paste where you type (#610).
     private func pasteAndGo(clipboard: String?, in main: MainWindowController) {
         // The key window's field, or with none (Cra in the background) the shown page's.
         let window = NSApp.keyWindow ?? main.currentBrowser?.hostWindow ?? main.window
         switch PasteAndGo.outcome(typing: textFieldHasKey(in: window), clipboard: clipboard) {
         case .paste:
-            CraLog.note("paste and go: pasted into the field")
+            pasteAndGoPastes += 1
+            CraLog.note("paste and go: pasted into the field (\(pasteAndGoPastes))")
             NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
         case .open(let text):
             CraLog.note("paste and go: \(SuggestionEngine.looksLikeURL(text) ? "address" : "search")")
@@ -5755,12 +5760,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func textFieldHasKey(_ event: NSEvent) -> Bool { textFieldHasKey(in: event.window ?? NSApp.keyWindow) }
 
     private func textFieldHasKey(in window: NSWindow?) -> Bool {
-        let responder = window?.firstResponder
-        if responder is NSText { return true }
-        if let view = responder as? NSView, NSStringFromClass(type(of: view)) == "RenderWidgetHostViewCocoa",
-           view.responds(to: NSSelectorFromString("textInputType")),
-           (view.value(forKey: "textInputType") as? Int ?? 0) != 0 { return true }
-        return false
+        window?.firstResponder is NSText || pageFieldHasKey(in: window)
+    }
+
+    /// A page's own input has the key, not one of Cra's fields.
+    private func pageFieldHasKey(in window: NSWindow?) -> Bool {
+        guard let view = window?.firstResponder as? NSView, NSStringFromClass(type(of: view)) == "RenderWidgetHostViewCocoa",
+              view.responds(to: NSSelectorFromString("textInputType")) else { return false }
+        return (view.value(forKey: "textInputType") as? Int ?? 0) != 0
     }
 
     /// A key before the page sees it: Cra takes native window commands, the shortcuts that prefer
@@ -5851,6 +5858,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if priority == .useBoth {
             takes = useBoth.beforePage(action.id, at: event.timestamp, isRepeat: event.isARepeat)
             if !takes, !event.isARepeat { watchUseBoth(action, pressedAt: event.timestamp, window: event.window) }
+        } else if action.id == "pasteAndGo" {
+            // A page's text field gets ⌥⌘V first: Google Sheets' Paste format only (#1217).
+            let pageField = pageFieldHasKey(in: event.window ?? NSApp.keyWindow)
+            takes = PasteAndGo.takesBeforePage(priority, pageFieldHasKeys: pageField)
+            if !takes, pageField { CraLog.note("paste and go: the page's field gets it first") }
         } else {
             takes = priority.takesBeforePage()
         }
@@ -5963,10 +5975,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Arc: ⇧⌘T brings back the tab closed last, whether pinned, archived or a closed Peek. A Peek grows from the
     /// pointer (`pointer`, screen coordinates; the mouse's own unless a test gives one) and closes back into it (#944).
-    func reopenClosedTab(pointer: NSPoint? = nil) {
+    /// `undo` is ⌘Z's (undoClosedTab): after Delete Folder it brings the folder back with its tabs at once.
+    func reopenClosedTab(pointer: NSPoint? = nil, undo: Bool = false) {
         guard !main.isIncognito else { return }  // incognito tabs leave nothing to restore
         let peek = main.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
-        let outcome = store.reopenLastClosed(in: main.windowID, peek: peek)
+        let outcome = store.reopenLastClosed(in: main.windowID, peek: peek, undo: undo)
         if case .peek(let url, let tabID)? = outcome {
             main.closedPeek = nil
             if let tabID, store.item(tabID) != nil { store.selectTab(tabID, window: main.windowID) }
@@ -5982,7 +5995,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard Shortcut("z", .command).matches(event), !textFieldHasKey(event), !easelHasKey(event) else { return false }
         // The last thing to undo may be a tidy (Arc's "Undo Tidy Tabs"); a tab closed since comes first.
         if store.undoTidy() || undoRemoveFavorite() { return true }
-        perform("reopenClosedTab")
+        // ⇧⌘T's reopen, counted as its use, but with ⌘Z's own step after Delete Folder (#1207).
+        store.recordCommandUse("reopenClosedTab")
+        reopenClosedTab(undo: true)
         return true
     }
 
@@ -6267,9 +6282,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             normal.showWindow(nil)
         default:
             if id.hasPrefix("item"), let n = Int(id.dropFirst(4)) {
-                let tabs = store.numberedTabs(in: store.focusedSpaceID)
+                let tabs = store.numberedTabs(in: main.focusedSpaceID, window: main.windowID)
                 // ⌘9 is the last one (Arc's "Go to last Sidebar Item").
-                if n == 9, let last = tabs.last { store.selectTab(last) } else if n - 1 < tabs.count { store.selectTab(tabs[n - 1]) }
+                if n == 9, let last = tabs.last { store.selectTab(last, window: main.windowID) } else if n - 1 < tabs.count { store.selectTab(tabs[n - 1], window: main.windowID) }
             } else if id.hasPrefix("splitPane"), let n = Int(id.dropFirst(9)) {
                 main.selectSplitPane(n)
             } else if id.hasPrefix("space"), let n = Int(id.dropFirst(5)) {

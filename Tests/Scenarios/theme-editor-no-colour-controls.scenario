@@ -1,0 +1,30 @@
+# promise: #1214
+# With no colour on the pad (Arc's colourless theme, #300) Arc disables the intensity slider and the grain dial
+# under Light, Dark and Auto, and the window keeps one fixed tint. Cra left both moving, so the colourless theme
+# could be made see-through and grainy. A colour back on the pad turns them on again.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x900
+wait 1
+cra://debug?themeEditor=1
+wait 1
+cra://debug?themeEditor=appearance:light
+wait 0.5
+cra://debug?themeEditor=swatch:0
+wait 0.5
+cra://debug?themeEditor=remove:1
+wait 0.5
+cra://debug?themeEditor=intensity:0.9
+expect-log theme editor intensity 0\.9: ticks \+0 controls=off intensity=0\.50 noise=0\.00
+cra://debug?themeEditor=noise:0.8
+expect-log theme editor noise 0\.8: ticks \+0 controls=off intensity=0\.50 noise=0\.00
+cra://debug?themeEditor=appearance:dark
+wait 0.5
+cra://debug?themeEditor=noise:0.6
+expect-log theme editor noise 0\.6: ticks \+0 controls=off intensity=1\.00 noise=0\.00
+cra://debug?themeEditor=appearance:light
+wait 0.5
+cra://debug?themeEditor=swatch:0
+wait 0.5
+cra://debug?themeEditor=intensity:0.9
+expect-log theme editor intensity 0\.9: ticks \+[0-9] controls=on intensity=0\.90
+cra://dismiss

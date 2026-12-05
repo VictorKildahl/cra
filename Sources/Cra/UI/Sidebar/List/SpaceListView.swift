@@ -1549,6 +1549,13 @@ final class SpaceListView: NSView, NSDraggingSource {
         ui.multiSelection.subtract(ids)
     }
 
+    /// A group's header ✕ (a ⌘-click group's or a Tidy Tabs group's, Discussion #1104): its tabs close as closeTabs closes
+    /// them, and ⇧⌘T or ⌘Z then builds the group again in its place with them, as Dia does (SidebarStore.keepClosedGroup).
+    func closeTabGroup(_ id: UUID) {
+        store.keepClosedGroup(id)
+        closeTabs(store.tabs(under: id).map(\.id))
+    }
+
     func listMenu() -> NSMenu? { SidebarMenus.spaceList(self) }
 
     // MARK: Drag source

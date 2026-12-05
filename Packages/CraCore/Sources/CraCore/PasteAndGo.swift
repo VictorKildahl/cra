@@ -25,4 +25,12 @@ public enum PasteAndGo {
         let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return line.isEmpty || line.count > 2048 ? nil : line
     }
+
+    /// Does Cra take ⌥⌘V before the page sees it? At Prefer Cra (the default), not while a page's own text
+    /// field has the keys: the page gets the press first, as Chrome gives it, so Google Sheets' Paste format
+    /// only (⌥⌘V) works (#1217). A page that leaves it hands it back, and Cra pastes there (`outcome`). Cra's
+    /// own fields and a page with no field keep Paste and Go first, since a page doesn't hand ⌥⌘V back there.
+    public static func takesBeforePage(_ priority: ShortcutPriority, pageFieldHasKeys: Bool) -> Bool {
+        priority.takesBeforePage() && !pageFieldHasKeys
+    }
 }

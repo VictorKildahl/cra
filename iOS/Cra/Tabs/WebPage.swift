@@ -59,8 +59,18 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
     /// Pinning the content offset calls this delegate again; this stops the recursion.
     private var isPinningScroll = false
 
-    /// Hosts whose unverifiable certificate the user chose to go on with, for this run of the app.
+    /// Hosts whose unverifiable certificate the user chose to go on with in a normal tab, for this run of the app.
     static var certificateExceptions = MobileCertificateExceptions()
+    /// A private tab's own, gone with it (`MobileCertificateExceptions.keeper`, #1210).
+    private var ownCertificateExceptions = MobileCertificateExceptions()
+    /// The list this tab's choice goes in and its loads read.
+    var certificateExceptions: MobileCertificateExceptions {
+        get { MobileCertificateExceptions.keeper(incognito: isIncognito) == .app ? Self.certificateExceptions : ownCertificateExceptions }
+        set {
+            if MobileCertificateExceptions.keeper(incognito: isIncognito) == .app { Self.certificateExceptions = newValue }
+            else { ownCertificateExceptions = newValue }
+        }
+    }
     /// Browse for Me is making this tab's page.
     var isBrowsing = false
     /// The page's saved history is being restored and the saved scroll is small: put it at the
