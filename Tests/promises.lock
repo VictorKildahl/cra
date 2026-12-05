@@ -2604,6 +2604,7 @@
 #1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::theServicesListStillWins  799ad30ec6a3
 #1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::theSwitchSaysWhatDoesntCarryOver  86a2c814ed80
 #1203  Tests/Scenarios/site-engine.scenario  9b92f0b3951e
+#1205  Tests/Scenarios/fullscreen-floating-sidebar-lights.scenario  59f137e3b313
 #1210  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aPrivateTabsCertificateExceptionStaysInIt  1413b555a78f
 #1210  iOS/CraUITests/CertificateTests.swift::testContinueAnywayInAPrivateTabLeavesNormalTabsWarning  39790b75901e
 #1211  iOS/CraUITests/BrowserTests.swift::testTheLargestTextSizeWrapsAndScrolls  622e89f9a9e3
