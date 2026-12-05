@@ -1,0 +1,53 @@
+# A window closed in full screen takes its Space with it (#1238). New Window and New Incognito Window from a
+# window in full screen go full screen on a Space of their own (#528); on macOS 27, closed there with the close
+# button in the title bar macOS slides down (or ⇧⌘W), their Space stayed behind, black and empty in Mission
+# Control, one more each time. There the window leaves full screen first and closes once out
+# (FullScreenWindowClose); on macOS 26 AppKit's own close takes the Space, and the last part takes the macOS 27
+# way. The readout counts the displays' full-screen Spaces against those there before the first one opened.
+# It takes over Spaces, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+# promise: #1238
+requires screen
+budget rss=700 stalls50=10   # four windows go into full screen and out
+cra://open?url=${PAGE}?n=first
+wait 3
+cra://debug?fullscreen=1
+wait 3
+cra://debug?fullScreenSpaces=start&baseline=1
+expect-log full screen spaces start: extra=0 windows=1 browser=1
+
+# New Incognito Window, closed with ⇧⌘W: its Space goes, the first window's stays.
+cra://action/newIncognitoWindow
+wait 4
+cra://debug?fullScreenSpaces=incognito
+expect-log full screen spaces incognito: extra=1 windows=2 browser=2
+cra://action/closeWindow
+wait 4
+cra://debug?fullScreenSpaces=incognito-closed
+expect-log full screen spaces incognito-closed: extra=0 windows=1 browser=1
+
+# New Window, closed the same way.
+cra://action/newWindow
+wait 4
+cra://dismiss
+cra://debug?fullScreenSpaces=window
+expect-log full screen spaces window: extra=1 windows=2 browser=2
+cra://action/closeWindow
+wait 4
+cra://debug?fullScreenSpaces=window-closed
+expect-log full screen spaces window-closed: extra=0 windows=1 browser=1
+
+# macOS 27's way: the window leaves full screen, then closes, and its Space goes with it; the first window stays
+# in full screen on its own.
+cra://debug?closeLeavesFullScreenFirst=1
+cra://action/newIncognitoWindow
+wait 4
+cra://debug?fullScreenSpaces=leaves-first
+expect-log full screen spaces leaves-first: extra=1 windows=2 browser=2
+cra://action/closeWindow
+expect-log full screen close: leaving full screen before closing
+expect-log full screen close: out, closing
+wait 3
+cra://debug?fullScreenSpaces=leaves-first-closed
+expect-log full screen spaces leaves-first-closed: extra=0 windows=1 browser=1
+cra://debug?fullscreen=state&label=first
+expect-log fullscreen first: window=1 saved=1

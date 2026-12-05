@@ -2681,6 +2681,9 @@
 #1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::theOpenTileCastsArcsSoftShadow  d03db821256c
 #1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::tilesThatArentOpenCastNone  ae81531072ff
 #1237  Tests/Scenarios/favorite-tile-shadow.scenario  c032b4e0c15d
+#1238  Packages/CraCore/Tests/CraCoreTests/FullScreenWindowCloseTests.swift::aWindowClosedInFullScreenOnMacOS27LeavesFullScreenFirst  e0cacce84468
+#1238  Packages/CraCore/Tests/CraCoreTests/FullScreenWindowCloseTests.swift::onMacOS26TheWindowClosesAtOnce  7c8b65bcf0d4
+#1238  Tests/Scenarios/close-fullscreen-window-space.scenario  d6141e699efb
 #1241  Packages/CraCore/Tests/CraCoreTests/MobileUsageDescriptionsTests.swift::aPageCanAskForTheLocation  9c87cbe44986
 #1241  iOS/CraUITests/LocationTests.swift::testAPageThatAsksForTheLocationGetsAnAnswer  bdfd2bacdf6a
 #1242  Packages/CraCore/Tests/CraCoreTests/MobileLaunchLinkTests.swift::aLinkFromAnotherAppDoesNotStartTheMicrophone  919f278ac643

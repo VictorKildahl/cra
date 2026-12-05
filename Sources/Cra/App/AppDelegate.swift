@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         mainWindows.first { $0.windowID == store.activeWindowID } ?? mainWindows.first
     }
     private var bootstrapped = false
+    /// The full-screen Spaces counted at cra://debug?fullScreenSpaces=…&baseline=1 (#1238).
+    private var fullScreenSpacesBaseline = 0
     private var extensionCommandMonitor: Any?
     /// The front window's page offered to the user's iPhone through Handoff (#745).
     private lazy var handoff = HandoffPublisher { [weak self] in self?.handoffPage() }
@@ -2774,6 +2776,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // fullScreenExitShowsLights=1 (#1177): leaving full screen shows the window's lights again before Cra
             // hears of it, as AppKit does on macOS 27.
             if let v = dict["fullScreenExitShowsLights"] { CraWindow.exitShowsLightsForTests = v == "1"; return }
+            // closeLeavesFullScreenFirst=1 (#1238): a window closed in full screen leaves it first and closes once out, as on
+            // macOS 27, where closing it on its Space left the Space behind ("full screen close: …" lines).
+            if let v = dict["closeLeavesFullScreenFirst"] { MainWindowController.closeLeavesFullScreenFirstForTests = v == "1"; return }
             if let spec = dict["snapshot"], let out = dict["out"] { ViewSnapshot.write(spec, in: main.window, to: out); return }
             // newTabRow=<label> (#788): "new tab row <label>: fill=… ink=… lifted=… hovered=…", how the sidebar's New Tab
             // row draws now (NewTabRowView.debugLook).
@@ -3433,6 +3438,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     CraLog.note("window buttons \(label): main\(i) colour=\(CraWindow.buttonsDrawActive(w) ? "yes" : "no") "
                         + "material=\(m.shell.activeAppearance.isActive.map { $0 ? "active" : "inactive" } ?? "-")")
                 }
+            }
+            // fullScreenSpaces=<label>: the full-screen Spaces the displays have beyond those at `&baseline=1` (other apps'
+            // count too, so a scenario takes the baseline first), Cra's windows in full screen and its browser windows open
+            // (`full screen spaces <label>: extra=<n> windows=<k> browser=<b>`). A window closed in full screen left its Space behind,
+            // black and empty in Mission Control (#1238).
+            if let label = dict["fullScreenSpaces"] {
+                let spaces = WindowSpaces.fullScreenSpaceCount()
+                if dict["baseline"] == "1" { fullScreenSpacesBaseline = spaces ?? 0 }
+                let windows = NSApp.windows.filter { $0.isVisible && $0.styleMask.contains(.fullScreen) }.count
+                CraLog.note("full screen spaces \(label): extra=\(spaces.map { String($0 - fullScreenSpacesBaseline) } ?? "-") windows=\(windows) "
+                    + "browser=\(mainWindows.filter { $0.window?.isVisible == true }.count)")
+                return
             }
             if let label = dict["windowState"] {
                 func lights(_ w: NSWindow) -> String {
