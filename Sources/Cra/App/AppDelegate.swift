@@ -4434,7 +4434,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 let before = SpaceStyleTick.count
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: [parts[0]: v])
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                    CraLog.note("theme editor \(parts[0]) \(parts[1]): ticks +\(SpaceStyleTick.count - before)")
+                    CraLog.note("theme editor \(parts[0]) \(parts[1]): ticks +\(SpaceStyleTick.count - before) controls=\(SpaceStyleTick.controlsOn ? "on" : "off") "
+                        + String(format: "intensity=%.2f noise=%.2f", SpaceStyleTick.shownIntensity, SpaceStyleTick.shownNoise))
                 }
                 return
             }

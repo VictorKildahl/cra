@@ -12,7 +12,7 @@ public enum SpaceThemeVariants {
                              wheel: SpaceThemeWheel? = nil) -> SpaceTheme {
         var t: SpaceTheme
         if key.isEmpty {
-            t = colourless(intensity: intensity, noise: noise, appearance: appearance)
+            t = colourless(appearance: appearance)
             t.key = key
             return t
         }
@@ -29,11 +29,15 @@ public enum SpaceThemeVariants {
     /// Arc's colourless theme, what its editor saves with no colour on the pad ("Tap to pick a color
     /// for this space", #300): the default space's two halves, base #C8CAFF / #FFE5E5 light and
     /// #01021F / #1A001F dark, as ArcThemeImport draws them (pinned against Arc's own file by
-    /// `noColourIsArcsColourlessTheme`). Auto follows macOS; Light or Dark keeps that half. The
-    /// intensity slider still sets the light half's.
-    public static func colourless(intensity: Double, noise: Double, appearance: String) -> SpaceTheme {
-        let light = SpaceTheme(colors: ["#CDCDFC", "#FFE5E5"], intensity: intensity, noise: noise, appearance: "light", accent: "#C8CAFF")
-        let dark = SpaceTheme(colors: ["#2C273B", "#32263A"], intensity: 1, noise: noise, appearance: "dark", accent: "#010220")
+    /// `noColourIsArcsColourlessTheme`). Auto follows macOS; Light or Dark keeps that half. One fixed tint, Arc's
+    /// file's: Arc disables the slider and the dial with no colour on the pad, and the pad's intensity and grain
+    /// wait there for a colour (SpaceStyleControls.enabled, #1214). Until #1214 the slider set the light half's.
+    public static let colourlessIntensity: Double = 0.5
+    public static let colourlessNoise: Double = 0
+
+    public static func colourless(appearance: String) -> SpaceTheme {
+        let light = SpaceTheme(colors: ["#CDCDFC", "#FFE5E5"], intensity: colourlessIntensity, noise: colourlessNoise, appearance: "light", accent: "#C8CAFF")
+        let dark = SpaceTheme(colors: ["#2C273B", "#32263A"], intensity: 1, noise: colourlessNoise, appearance: "dark", accent: "#010220")
         switch appearance {
         case "light": return light
         case "dark": return dark

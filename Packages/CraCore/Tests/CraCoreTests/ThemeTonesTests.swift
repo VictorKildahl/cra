@@ -142,7 +142,7 @@ struct ThemeTonesTests {
         #expect(Self.close(SpaceTheme.shaded(hex), (47.0, 57.3, 261.1), within: 0.1))
         #expect(Self.close(SpaceTheme.midTone(hex), (131.1, 137.2, 258.7), within: 0.1))
         #expect(Self.close(SpaceTheme.tintedLight(hex), (236.2, 237.1, 255.6), within: 0.1))
-        let theme = SpaceThemeVariants.colourless(intensity: 0.5, noise: 0, appearance: "auto")
+        let theme = SpaceThemeVariants.colourless(appearance: "auto")
         #expect(theme.shadedDark == SpaceTheme.shadedDark("#C8CAFF"))
     }
 

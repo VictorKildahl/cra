@@ -27,6 +27,15 @@ public enum SpaceStyleControls {
         return false
     }
 
+    // MARK: No colour
+
+    /// Whether the slider and the dial take a drag. With no colour on the pad, Arc's colourless theme (#300), Arc
+    /// disables both under Light, Dark and Auto: no thumb, no knob, and the window keeps one fixed tint
+    /// (`SpaceThemeVariants.colourless`, #1214). Cra let both move, giving that theme a see-through or grainy look.
+    public static func enabled(key: [String]) -> Bool { !key.isEmpty }
+    /// How much of the track, the wave and the dial's dots a disabled control keeps.
+    public static let disabledOpacity: Double = 0.4
+
     // MARK: The slider
 
     /// The wave's height is its most times the value (Arc: strength = maxAmplitude × value), so it
