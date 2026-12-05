@@ -1,3 +1,4 @@
+import Foundation
 import CraCore
 import Testing
 
@@ -157,9 +158,10 @@ struct ToolbarBlockedPopupsTests {
     }
 }
 
-/// Reader's button (#1202, not in Arc): while the page has an article, first of the page's buttons on the right and
-/// first among the sidebar URL field's accessories, filled while Reader is open; never on a page without one,
-/// an unfocused split pane's essentials, an empty pane or the no-tab bar.
+/// Reader's button (#1202, not in Arc): while the page has an article, right after the Extensions button (the sliders)
+/// and before Split View, and last among the sidebar URL field's accessories (#1253), filled while Reader is open;
+/// never on a page without one, an unfocused split pane's essentials, an empty pane or the no-tab bar. It shows only
+/// with Settings ▸ General ▸ "Show the Reader button" on, off by default (#1253).
 struct ToolbarReaderTests {
     typealias T = ToolbarComposition
 
@@ -168,14 +170,35 @@ struct ToolbarReaderTests {
           isLoading: false, pinnedExtensions: ["ublock"], translatable: true, blockedPopups: true, reader: reader)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
-    func anArticleHasTheButtonFirst() {
-        #expect(bar(reader: .offered).right == [.reader(open: false), .blockedPopups, .translate, .pinnedExtension("ublock"), .extensions, .addSplit])
-        #expect(bar(reader: .open).right.first == .reader(open: true))
-        // The developer bar keeps its tools first; Reader leads the page's own buttons after them.
-        #expect(Array(bar(.developer, reader: .offered).right.prefix(7))
-                == [.copyURL, .divider, .console, .network, .inspect, .reader(open: false), .blockedPopups])
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"), .bug("https://github.com/VictorKildahl/cra/issues/1253"))
+    func anArticlesButtonFollowsTheSliders() {
+        #expect(bar(reader: .offered).right == [.blockedPopups, .translate, .pinnedExtension("ublock"), .extensions, .reader(open: false), .addSplit])
+        #expect(bar(reader: .open).right.suffix(2) == [.reader(open: true), .addSplit])
+        // A split pane has no Split View button: Reader ends the page's buttons, before the split's own.
+        #expect(bar(split: true, reader: .offered).right
+                == [.blockedPopups, .translate, .pinnedExtension("ublock"), .extensions, .reader(open: false), .splitOptions, .closePane])
+        // The developer bar has the sliders first, then the pinned extensions; Reader follows them.
+        #expect(bar(.developer, reader: .offered).right
+                == [.copyURL, .divider, .console, .network, .inspect, .blockedPopups, .translate, .extensions, .pinnedExtension("ublock"),
+                    .reader(open: false), .addSplit])
         #expect(!bar(reader: .none).right.contains { if case .reader = $0 { true } else { false } })
+    }
+
+    /// Off by default, as Arc has no Reader on the Mac: the button shows only with the setting on (#1253).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1253"))
+    func theButtonIsASetting() throws {
+        for state in [T.ReaderButton.none, .offered, .open] {
+            #expect(state.shown(false) == .none)
+            #expect(state.shown(true) == state)
+        }
+        let older = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!older.showReaderButton)
+        #expect(!AppSettings().showReaderButton)
+        var on = AppSettings()
+        on.showReaderButton = true
+        #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).showReaderButton)
+        #expect(UsageStats.reportedSettings.contains("showReaderButton"))
+        #expect(SettingsIndex.entries.contains { $0.title == "Show the Reader button" && $0.tab == .general })
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
@@ -185,10 +208,10 @@ struct ToolbarReaderTests {
         #expect(!bar(.noTab, reader: .offered).right.contains(.reader(open: false)))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"), .bug("https://github.com/VictorKildahl/cra/issues/1253"))
     func theSidebarsURLFieldHasItToo() {
-        #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .offered) == [.reader(open: false), .copyURL, .extensions])
-        #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .open) == [.reader(open: true), .copyURL, .extensions])
+        #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .offered) == [.copyURL, .extensions, .reader(open: false)])
+        #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .open) == [.copyURL, .extensions, .reader(open: true)])
         #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224) == [.copyURL, .extensions])
         // A Peek's field keeps Copy Link alone: Reader is for the tab's own page.
         #expect(PeekAddress.fieldAccessories(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .offered)) == [.copyURL])

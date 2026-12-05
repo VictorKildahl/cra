@@ -902,6 +902,10 @@ public struct AppSettings: Codable, Equatable {
     /// Chrome's; asked on X, Victor 5 Dec 2026), off by default: ⌘L and a click on the toolbar's address edit it where it
     /// is, the suggestions under it (`ToolbarAddressPanel`). Off is Arc's centred command bar.
     public var suggestionsUnderToolbarAddress: Bool = false
+    /// Settings ▸ General ▸ Address bar ▸ "Show the Reader button" (#1253), off by default as Arc has no Reader on the
+    /// Mac: Reader's button in the toolbar, after the Extensions button, and in the sidebar's URL field
+    /// (`ToolbarComposition.ReaderButton.shown`). ⌥⌘R, View ▸ Show Reader and the command bar open Reader either way.
+    public var showReaderButton: Bool = false
     /// Settings ▸ Tabs ▸ Space header (not in Arc; SherpaScott on Discord, 30 Nov 2026): off, no space shows its
     /// header, with any number of spaces (SpaceHeaderVisibility). On by default.
     public var showSpaceHeader: Bool = true
@@ -1348,6 +1352,7 @@ extension AppSettings {
         commandBarSiteColor = try c.decodeIfPresent(Bool.self, forKey: .commandBarSiteColor) ?? false
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false
         suggestionsUnderToolbarAddress = try c.decodeIfPresent(Bool.self, forKey: .suggestionsUnderToolbarAddress) ?? false
+        showReaderButton = try c.decodeIfPresent(Bool.self, forKey: .showReaderButton) ?? false
         showSpaceHeaderOnSingleSpace = try c.decodeIfPresent(Bool.self, forKey: .showSpaceHeaderOnSingleSpace) ?? true
         showSpaceHeader = (try? c.decodeIfPresent(Bool.self, forKey: .showSpaceHeader)) ?? true
         sharedFavorites = try c.decodeIfPresent(Bool.self, forKey: .sharedFavorites) ?? false

@@ -1069,6 +1069,12 @@ final class ShellView: NSView {
     }
 
     /// Scenarios (#694): the first pane's bar colour and the fill its buttons and address show under the pointer.
+    /// Scenarios (#1253): the first pane's right-hand toolbar buttons in order.
+    func toolbarItemsReadout(_ label: String) -> String {
+        layoutSubtreeIfNeeded()
+        return "toolbar items \(label): " + ((paneCards.first?.toolbarHost as? PaneToolbarView)?.debugRightItems ?? "no bar")
+    }
+
     func toolbarHoverReadout(_ label: String) -> String {
         let bar = paneCards.first?.toolbarColor.map { $0.replacingOccurrences(of: "#", with: "") } ?? "white"
         return "toolbar hover \(label): bar=\(bar) " + ((paneCards.first?.toolbarHost as? PaneToolbarView)?.debugHover ?? "no bar")
