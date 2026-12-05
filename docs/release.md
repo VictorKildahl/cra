@@ -102,6 +102,19 @@ Credentials, the first that is set: `NOTARY_KEYCHAIN_PROFILE`; an App Store Conn
 app-specific password. Prefer the API key, with the Developer role only: an app-specific
 password can be revoked and an Apple ID locked, which stopped 0.1.47's rerun with HTTP 401.
 
+### Discord
+
+The Cra bot announces every release in the Discord server's #announcements by itself:
+`.github/workflows/discord-release.yml` runs `scripts/discord-release.py` when a release is
+published (release.yml's own publish job dispatches it). The post takes the GitHub notes' `## `
+title, the paragraph under it and the first three **Highlights**, and links the release notes
+page, which the post waits for (three hours at most), so the website can go up after the GitHub
+release as usual. A version the channel already announced is skipped, and pre-releases and
+`engine-*` tags post nothing. It needs the repository secret `DISCORD_BOT_TOKEN` (and optionally
+the variable `DISCORD_ANNOUNCE_CHANNEL_ID`); without it the workflow does nothing. To post one by
+hand: `gh workflow run discord-release.yml -f version=0.1.65`, or try the words with
+`scripts/discord-release.py 0.1.65 --dry-run`.
+
 ### Sponsors in the release notes
 
 Before writing the notes, run `scripts/sponsors.py`. It reads the GitHub Sponsors tiers and
