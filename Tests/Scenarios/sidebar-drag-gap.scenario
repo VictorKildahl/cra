@@ -23,12 +23,13 @@ wait 0.5
 cra://debug?dragGap=own
 expect-log drag gap own: gap 41 d0 after Alpha before Gamma moved=none float=l8 r8 h38 fill=selected line=none$
 # Reading, open, held over itself floats as its whole card, its gap the card's room. The card's fill shows under its
-# rows too, read under Reading's row (fill=neutral), where the rows drawn over it once cleared it ("clear").
+# rows too, read under Reading's row (fill=neutral), where the rows drawn over it once cleared it ("clear"). It draws
+# Reading and its two tabs, and leaves no view behind.
 cra://debug?reorder=card&drag=F0000000-0000-0000-0000-000000000001&path=F0000000-0000-0000-0000-000000000001:0.5&hold=0&keep=1
 expect-log reorder card: ticks=0 places=none$
 wait 0.5
 cra://debug?dragGap=card
-expect-log drag gap card: gap 131 d0 after Gamma before Archive moved=none float=l8 r8 h38 fill=neutral line=none$
+expect-log drag gap card: gap 131 d0 after Gamma before Archive moved=none float=l8 r8 h38 fill=neutral rows=3/3 kept=0 line=none$
 # Below Gamma: Gamma slides up into Beta's place and the gap opens before Reading.
 cra://debug?reorder=loose&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000003:0.9&hold=0&keep=1
 expect-log reorder loose: ticks=1 places=insert 3$

@@ -144,8 +144,9 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// is (moveFloating). nil off cards and for an open folder, which floats as its whole card.
     private var floating: FloatingRow?
     /// Scenarios: the whole card an open folder floats as in debugReorder's drag, which `floating` does not hold, and
-    /// where dragGap= reads its fill (floatingImage).
-    private var debugCard: (image: NSImage, probe: CGPoint, color: GroupColor)?
+    /// where dragGap= reads its fill (floatingImage), the rows it drew of the card's, and the views its drawing left
+    /// in the list.
+    private var debugCard: (image: NSImage, probe: CGPoint, color: GroupColor, drawn: Int, rows: Int, kept: Int)?
     /// The drag that began on a row here, while it is up.
     private var dragSession: NSDraggingSession?
 
@@ -1446,8 +1447,10 @@ final class SpaceListView: NSView, NSDraggingSource {
             l.floating = nil
             l.debugCard = nil
             if l.store.settings.folderCards {
+                let subviews = l.document.subviews.count
                 let shot = l.floatingImage(of: dragged, press: NSPoint(x: dragged.bounds.midX, y: dragged.bounds.midY))
-                l.debugCard = shot.card.map { (shot.image, $0.probe, $0.color) }
+                let kept = l.document.subviews.count - subviews
+                l.debugCard = shot.card.map { (shot.image, $0.probe, $0.color, $0.drawn, $0.rows, kept) }
             }
             ui.draggingID = itemID
             l.reorderHaptics = .init()
@@ -1503,13 +1506,15 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// Scenarios (cra://debug?dragGap=): Dia's gap in the shown list as drawn, "gap <pitch> d<depth> after <row> before
-    /// <row> moved=<row><dy>,… [box=<folder> <height> <color> slide=<s>] float=l<left> r<right> h<height>
-    /// [fill=<fill> [key=<key>]] line=none", where pitch is the gap with the space above it and moved lists the rows drawn
-    /// away from their place at rest; box is a closed folder's box grown over the gap, the GroupColor its fill is drawn in
-    /// ("other" for none of its own) and how long its last change of height slid; float is where Dia's floating row floats
-    /// at the gap's level, its edges from the list's left and right and its height, and the fill its image shows there
-    /// (debugFloatingFill) while the drag has one, with the image component the drag shows it in once it took another
-    /// level (debugFloatingKey). "none line=shown|none" with no gap.
+    /// <row> moved=<row><dy>,… [box=<folder> <height> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill>
+    /// [key=<key>|rows=<drawn>/<rows> kept=<views>]] line=none", where pitch is the gap with the space above it and
+    /// moved lists the rows drawn away from their place at rest; box is a closed folder's box grown over the gap, the
+    /// GroupColor its fill is drawn in ("other" for none of its own) and how long its last change of height slid; float
+    /// is where Dia's floating row floats at the gap's level, its edges from the list's left and right and its height,
+    /// and the fill its image shows there (debugFloatingFill) while the drag has one, with the image component the drag
+    /// shows it in once it took another level (debugFloatingKey). An open folder's whole card adds how many of the
+    /// card's rows, its folder's row too, it drew of all of them, and how many views drawing them left in the list (0:
+    /// a row with no view near the screen got one for the picture alone). "none line=shown|none" with no gap.
     static func debugDragGap(ui: SidebarUIState) -> String? {
         guard let l = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
         else { return nil }
@@ -1544,6 +1549,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 fill = " fill=" + l.debugFloatingFill(row, level: f) + l.debugFloatingKey(row)
             } else if let card = l.debugCard {
                 fill = " fill=" + l.debugFill(card.image, at: card.probe, header: true, color: card.color)
+                    + " rows=\(card.drawn)/\(card.rows) kept=\(card.kept)"
             } else {
                 fill = ""
             }
@@ -1985,9 +1991,10 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// and with no shadow, the row's middle `lift` above the pointer. A row is Dia's 38 pt high and is drawn at each
     /// width the gap can give it, so it takes the level where it will land as the gap moves (moveFloating); an open
     /// folder's card keeps its own size. `card`, for an open folder's whole card: where its fill shows under the
-    /// folder's row, 1 pt under the row's top in its middle, in points from the image's top left, and its color.
+    /// folder's row, 1 pt under the row's top in its middle, in points from the image's top left, its color, and how
+    /// many of the card's rows, its folder's row too, it drew of all of them.
     private func floatingImage(of row: SidebarRowView, press: NSPoint)
-        -> (image: NSImage, frame: NSRect, card: (probe: CGPoint, color: GroupColor)?) {
+        -> (image: NSImage, frame: NSRect, card: (probe: CGPoint, color: GroupColor, drawn: Int, rows: Int)?) {
         let index = rows.firstIndex { $0.key == row.key }
         let depth = index.map { rows[$0].depth } ?? 0
         let header = index.map { rows[$0].kind == .folder || rows[$0].kind == .groupHeader } ?? false
@@ -2012,13 +2019,32 @@ final class SpaceListView: NSView, NSDraggingSource {
         let lift = box.minY - row.fillRect.minY
         box.origin.y = row.fillRect.minY
         var parts: [SidebarRowView] = [row]
+        // Views made for the picture alone: a tall folder's rows past the ones near the screen, which have none.
+        var drawnOnly: [SidebarRowView] = []
         var corner = header ? SidebarFolderCards.cornerRadius(level: depth) : CraMetrics.rowCorner
         var whole = false
+        var cardRows = 1
         if header, let i = index, let card = cardLayers[row.key] {
             whole = true
             box = row.convert(card.frame, from: document)
             corner = card.cornerRadius
-            parts += rows[(i + 1)...].prefix { r in r.itemID == nil ? r.kind == .liveStatus : r.depth > depth }.compactMap { views[$0.key] }
+            let held = rows[(i + 1)...].prefix { r in r.itemID == nil ? r.kind == .liveStatus : r.depth > depth }
+            cardRows += held.count
+            for r in held {
+                if let v = views[r.key] {
+                    parts.append(v)
+                    continue
+                }
+                // As materialize makes one, but kept out of `views` and gone once the row is drawn.
+                let v = makeView(r)
+                document.addSubview(v)
+                configure(v, content(of: r))
+                v.applyDecor(r.decor, animated: false)
+                v.frame = placed(r)
+                v.layoutSubtreeIfNeeded()
+                parts.append(v)
+                drawnOnly.append(v)
+            }
         }
         // Each row as it looks at rest, where it sits in the box, y up as the image draws.
         let shots = parts.map { v -> (NSBitmapImageRep?, NSRect) in
@@ -2027,6 +2053,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             let f = row.convert(v.bounds, from: v).offsetBy(dx: -box.minX, dy: -box.minY)
             return (rep, NSRect(x: f.minX, y: box.height - f.maxY, width: f.width, height: f.height))
         }
+        drawnOnly.forEach(retire)
         let dark = colors.isDark, selected = colors.selectedFill
         let image = NSImage(size: box.size, flipped: false) { r in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
@@ -2041,7 +2068,9 @@ final class SpaceListView: NSView, NSDraggingSource {
             ctx.endTransparencyLayer()
             return true
         }
-        let card = whole ? shots.first.map { (probe: CGPoint(x: $0.1.midX, y: box.height - $0.1.maxY + 1), color: color) } : nil
+        let drawn = shots.filter { $0.0 != nil }.count
+        let card = whole ? shots.first.map { (probe: CGPoint(x: $0.1.midX, y: box.height - $0.1.maxY + 1), color: color, drawn: drawn,
+                                               rows: cardRows) } : nil
         return (image, box.offsetBy(dx: 0, dy: lift), card)
     }
 
