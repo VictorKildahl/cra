@@ -22,8 +22,9 @@ cra://open?url=${PAGE}?bg=1e6fd9%26n=page
 expect-log n=page HTTP
 wait 2
 
-# Two sites: the page's blue and the link's orange icon. The model names orange.
-cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${MUSIC}/page.html?icon=1%26n=l1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9',document.body.append(a),'placed l1'))(document.createElement('a'))"}
+# Two sites: the page's blue and the link's orange icon. The model names orange. A line with JSON in it keeps a %26 as
+# it is, and a bare & would end the params, so the link's & is JSON's \u0026.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${MUSIC}/page.html?icon=1\u0026n=l1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9',document.body.append(a),'placed l1'))(document.createElement('a'))"}
 expect-log Cra cdp Runtime.evaluate .*"value":"placed l1"
 cra://debug?clickAt=760,400&mods=1048576
 expect-log n=l1 HTTP
@@ -35,7 +36,7 @@ cra://debug?groupColors=model
 expect-log group colors model: Group 1 card=orange name=orange chevron=orange
 
 # A third page joins: the group was looked at once, and keeps its color.
-cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${MUSIC}/page.html?bg=1db954%26n=l2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10',document.body.append(a),'placed l2'))(document.createElement('a'))"}
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${MUSIC}/page.html?bg=1db954\u0026n=l2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10',document.body.append(a),'placed l2'))(document.createElement('a'))"}
 expect-log Cra cdp Runtime.evaluate .*"value":"placed l2"
 cra://debug?clickAt=760,400&mods=1048576
 expect-log n=l2 HTTP
