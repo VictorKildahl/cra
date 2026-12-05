@@ -141,6 +141,8 @@ enum StoreTests {
         tidyTabsGroupOpensAndClosesOnCards()
         tidyTabsIntoAClosedGroupKeepsTheOpenTabInSight()
         aTabPickedWhileCardsAreOffIsInSightWhenTheyAreBack()
+        aGroupKeepsTheColorPicked()
+        aCustomGroupColorIsKeptAndJoinsTheRecentColors()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -4551,6 +4553,71 @@ enum StoreTests {
         store.settings.folderCards = false
         store.selectTab(inside[1])
         expect(store.peekedTabs(in: group).isEmpty, "a tab picked in a group left open is kept in sight under none")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: a folder keeps the color picked from its swatches, after a relaunch too; neutral picked is
+    /// its own, and none saves none. A tab takes none. Create Folder on a Tidy Tabs group makes a folder with the
+    /// group's color and tabs.
+    @MainActor
+    private static func aGroupKeepsTheColorPicked() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        guard let made = tidyGroup(in: store, space: "Group colors") else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        let (sid, tidy, inside) = (made.sid, made.group, made.inside)
+        let folder = store.createFolder(named: "Trip", in: store.space(sid)!.pinnedContainerID).id
+
+        store.setGroupColor(.blue, for: folder)
+        expect(store.item(folder)?.groupColor == .blue, "the color picked is saved on the folder")
+        store.setGroupColor(.red, for: inside[0])
+        expect(store.item(inside[0])?.groupColor == nil, "a tab takes none")
+        store.saveAll()
+        expect(AppComposition(clock: ManualScheduler()).store.item(folder)?.groupColor == .blue, "and reads back after a relaunch")
+        store.setGroupColor(.neutral, for: folder)
+        expect(store.item(folder)?.groupColor == .neutral, "neutral picked is the folder's own")
+        store.setGroupColor(nil, for: folder)
+        expect(store.item(folder).map { $0.groupColor == nil } == true, "none saves none")
+
+        store.setGroupColor(.green, for: tidy)
+        let pinned = store.folderFromGroup(tidy)
+        expect(pinned?.groupColor == .green && pinned?.children == inside, "Create Folder on the group keeps its color and tabs")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: a custom color picked in the ring's picker is the folder's own, after a relaunch too, and
+    /// goes first under the picker's Recent, which keeps the last 3, newest first, each once. Dia's 8 never join Recent.
+    /// None removes the folder's own and leaves Recent as it is; a tab takes none, and Recent stays.
+    @MainActor
+    private static func aCustomGroupColorIsKeptAndJoinsTheRecentColors() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        guard let made = tidyGroup(in: store, space: "Custom colors") else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        let folder = store.createFolder(named: "Travel", in: store.space(made.sid)!.pinnedContainerID).id
+        // Recent is on disk from this test only, whatever an earlier test or run saved.
+        store.settings.recentGroupColors = []
+        let teal = GroupColor.custom(0x12A5A8), olive = GroupColor.custom(0xA0B020), plum = GroupColor.custom(0xB040C0)
+        let indigo = GroupColor.custom(0x2050E0)
+
+        store.pickGroupColor(teal, for: folder)
+        expect(store.item(folder)?.groupColor == teal && store.settings.recentGroupColors == [teal],
+               "the custom color is the folder's own and first under Recent")
+        for c in [olive, plum, indigo] { store.pickGroupColor(c, for: folder) }
+        expect(store.settings.recentGroupColors == [indigo, plum, olive], "at most 3, newest first")
+        store.pickGroupColor(olive, for: folder)
+        expect(store.settings.recentGroupColors == [olive, indigo, plum], "one picked again goes to the front, once")
+        store.pickGroupColor(.blue, for: folder)
+        expect(store.item(folder)?.groupColor == .blue && store.settings.recentGroupColors == [olive, indigo, plum],
+               "Dia's 8 never join Recent")
+        store.pickGroupColor(teal, for: made.inside[0])
+        expect(store.item(made.inside[0])?.groupColor == nil && store.settings.recentGroupColors == [olive, indigo, plum],
+               "a tab takes none, and Recent stays")
+
+        store.pickGroupColor(olive, for: folder)
+        store.saveAll()
+        let relaunched = AppComposition(clock: ManualScheduler()).store
+        expect(relaunched.item(folder)?.groupColor == olive && relaunched.settings.recentGroupColors == [olive, indigo, plum],
+               "the folder's custom color and Recent read back after a relaunch")
+        store.pickGroupColor(nil, for: folder)
+        expect(store.item(folder).map { $0.groupColor == nil } == true && store.settings.recentGroupColors == [olive, indigo, plum],
+               "none removes the folder's own, and Recent stays")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

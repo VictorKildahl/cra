@@ -2056,6 +2056,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("group close \(title): \(SpaceListView.debugPressGroupClose(ui: main.sidebarUI, title: title))")
                 return
             }
+            // groupColors=<label>: "group colors <label>: Project card=blue name=blue chevron=blue, … | tab Overview
+            // name=own", each folder and Tidy Tabs header's color as its card, name and chevron are drawn, a closed one's
+            // box under the pointer, and a grouped tab's title tone (Open folders on cards, GroupColor).
+            if let label = dict["groupColors"] {
+                CraLog.note("group colors \(label): \(SpaceListView.debugGroupColors(ui: main.sidebarUI) ?? "no list")")
+                return
+            }
+            // groupColorPicker=<label>[&enter=<hex>][&type=<hex>][&recent=<n>][&back=1]: "group color picker <label>:
+            // Project color=#12A5A8 recent=#12A5A8,#A0B020 ring=#12A5A8 x=#12A5A8", the ring's picker open beside a group,
+            // after a hex entered in it, one typed without Return, or the n-th color under Recent clicked; back=1 presses
+            // Back and reads the menu it opens again, "back to <menu>"; "none" with no picker open (Open folders on cards,
+            // GroupColorPicker).
+            if let label = dict["groupColorPicker"] {
+                let picker = SpaceListView.debugGroupColorPicker(ui: main.sidebarUI, enter: dict["enter"], type: dict["type"],
+                                                                 recent: dict["recent"].flatMap(Int.init), back: dict["back"] == "1")
+                CraLog.note("group color picker \(label): \(picker)")
+                return
+            }
             // sidebarSide=left|right: Settings ▸ Sidebar on the right, as its switch sets it (#464).
             if let v = dict["sidebarSide"].flatMap(SidebarSide.init(rawValue:)) { store.settings.sidebarSide = v; return }
             if let v = dict["instantLinksFail"] {
@@ -5311,6 +5329,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // folderMenu=<n>[&label=][&run=<row>]: the n-th visible folder's menu (#662).
             if let n = dict["folderMenu"].flatMap(Int.init) {
                 main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], folder: true)
+                return
+            }
+            // groupMenu=<n>[&label=][&run=<row>]: the n-th visible Tidy Tabs header's menu.
+            if let n = dict["groupMenu"].flatMap(Int.init) {
+                main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], group: true)
                 return
             }
             // favoritesDropTarget=<label>: what takes a tab dragged onto the focused space's empty "Add to Favorites" strip (#1095).

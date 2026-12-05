@@ -190,8 +190,25 @@ the name, ⌄ open and › closed, with no tab count under the pointer (`TabGrou
 The chevron's size, weight, tone and gap are from screenshots of Dia, not measured on a running Dia. A closed folder or
 group is one plain row: its glyph has no peek dots, and the pointer gives it a box, the open folder's card one row tall
 (scenario tab-group-closed-row). Its preview, Arc's folder preview, a closed Tidy Tabs group's too, ends in Dia's + row:
-it opens ⌘T's bar, and the address typed there opens at the group's end; a live folder's preview has none. Off, folders
-stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open, with no preview.
+it opens ⌘T's bar, and the address typed there opens at the group's end; a live folder's preview has none. On cards a
+folder's or group's menu opens with Dia's 8 color swatches (neutral, green, blue, purple, amber, rose, red, orange), the
+color it draws ringed, and the color picked tints its card, its name, its chevron and the box of a closed one, which
+it draws at rest, as Dia does, where a closed neutral one gets its box only under the pointer; tab titles and favicons
+keep their own (`GroupColor`, `TabGroupCards.Header.showsBox`, scenario tab-group-colors). A folder inside a folder
+with no color of its own draws the nearest color around it and follows it, and a color picked there is its own, as in
+Dia; a second click on a group's own color removes it, which Dia has no way to do. Every swatch, box and name is
+measured on a running Dia 1.59 in a dark and a light appearance and drawn in Display P3, as Dia draws it: a box is the
+color's own tone laid over the space at its own share, about 15 % on a dark space and 12 to 19 % on a light one
+(`GroupColor.look`). Dia's look of a swatch under the pointer is not built. After the 8, Cra's own ring (Victor,
+Discussion #915) closes the menu and opens a picker beside the group: a Back button to the menu, a saturation and
+brightness square over a hue strip, the color's Display P3 hex, which takes one typed, More Colors… for the macOS color
+panel, and under Recent the last 3 custom colors picked, newest first, the group's own first and ringed
+(`GroupColorPicker`, `GroupColor.recents`, scenario tab-group-custom-color). A custom color does what the 8 do, a ⌘-click
+group's and a Tidy Tabs group's too, and its tones are derived from it by the rules Dia's 8 follow: its box is the color
+at full brightness at the median share of Dia's boxes, its name 88 % of it on a light space and 11.6 % of the way to
+white on a dark one (`GroupColor.derived`). The ring never removes a color; a second click on the group's own color
+under Recent does. Off, folders stay Arc's flat rows and a Tidy Tabs group Arc's name over its tabs, always open, with
+no preview and in no color; a color saved stays for when cards are back.
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab

@@ -121,12 +121,12 @@ extension SpaceTheme {
         0.2289746 * linear(c.r) + 0.6917385 * linear(c.g) + 0.0792869 * linear(c.b)
     }
 
-    private static func linear(_ x: Double) -> Double {
+    static func linear(_ x: Double) -> Double {
         let a = abs(x)
         return (a <= 0.04045 ? a / 12.92 : pow((a + 0.055) / 1.055, 2.4)) * (x < 0 ? -1 : 1)
     }
 
-    private static func encoded(_ x: Double) -> Double {
+    static func encoded(_ x: Double) -> Double {
         let a = abs(x)
         return (a <= 0.0031308 ? a * 12.92 : 1.055 * pow(a, 1 / 2.4) - 0.055) * (x < 0 ? -1 : 1)
     }

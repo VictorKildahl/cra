@@ -109,6 +109,67 @@ struct ModelFixtureTests {
         #expect(symbol(2) == .code)
     }
 
+    /// sidebar.json as a Cra without group colors reads an item: the keys it names, and nothing of `groupColor`.
+    private struct SidebarBeforeGroupColors: Decodable {
+        struct Item: Decodable {
+            var id: UUID
+            var title: String?
+            var children: [UUID]
+            var data: ItemData
+        }
+        var items: [Item]
+    }
+
+    /// A group's color (Open folders on cards, `GroupColor`) loads, and saves under a key of its own only when set, so
+    /// a Cra without colors reads the group as a plain folder with its name and tabs. A sidebar.json from before colors
+    /// loads with none, and a color a newer Cra adds loads as none, not as a file that can't be read.
+    @Test func groupColorsStayReadableByOlderCra() throws {
+        let (loaded, _) = try Self.load("sidebar.json", as: SidebarDocument.self)
+        let reading = UUID(uuidString: "D0000000-0000-0000-0000-000000000002")!
+        #expect(loaded.items.first { $0.id == reading }?.groupColor == .blue)
+        let saved = try Self.encoder.encode(loaded)
+        let items = try #require((JSONSerialization.jsonObject(with: saved) as? [String: Any])?["items"] as? [[String: Any]])
+        #expect(items.first { $0["id"] as? String == reading.uuidString }?["groupColor"] as? String == "blue")
+        #expect(items.filter { $0["groupColor"] != nil }.count == 1, "saved only when set")
+        let older = try Self.decoder.decode(SidebarBeforeGroupColors.self, from: saved)
+        let folder = try #require(older.items.first { $0.id == reading })
+        #expect(folder.data == .folder && folder.title == "Reading" && folder.children.count == 1)
+
+        let legacy = try Self.load("sidebar-legacy.json", as: SidebarDocument.self).loaded
+        #expect(!legacy.items.isEmpty && legacy.items.allSatisfy { $0.groupColor == nil })
+
+        let newer = #"{"id": "D0000000-0000-0000-0000-000000000002", "children": [], "isUnread": false, "createdAt": "2026-10-03T08:00:00Z", "data": {"folder": {}}, "groupColor": "teal"}"#
+        let item = try Self.decoder.decode(SidebarItem.self, from: Data(newer.utf8))
+        #expect(item.isFolder && item.groupColor == nil)
+    }
+
+    /// A custom color from the ring's picker saves under the same key, as its Display P3 hex, and reads back as the same
+    /// color; a Cra without colors reads the group as a plain folder. The picker's recent colors save in settings.json
+    /// in the same form, newest first, and a settings.json without them, or with one this Cra can't read, still loads.
+    @Test func aCustomGroupColorAndTheRecentOnesSaveAsTheirDisplayP3Hex() throws {
+        let json = ##"{"id": "D0000000-0000-0000-0000-000000000002", "title": "Trip", "children": [], "isUnread": false, "createdAt": "2026-10-03T08:00:00Z", "data": {"folder": {}}, "groupColor": "#12A5A8"}"##
+        let item = try Self.decoder.decode(SidebarItem.self, from: Data(json.utf8))
+        #expect(item.groupColor == .custom(0x12A5A8))
+        let saved = try Self.encoder.encode(item)
+        #expect((try JSONSerialization.jsonObject(with: saved) as? [String: Any])?["groupColor"] as? String == "#12A5A8")
+        #expect(try Self.decoder.decode(SidebarItem.self, from: saved) == item)
+        let older = try Self.decoder.decode(SidebarBeforeGroupColors.self, from: Data(#"{"items": [\#(json)]}"#.utf8))
+        #expect(older.items.first.map { $0.data == .folder && $0.title == "Trip" } == true)
+
+        var settings = AppSettings()
+        #expect(settings.recentGroupColors.isEmpty)
+        settings.recentGroupColors = [.custom(0x12A5A8), .custom(0xA0B020)]
+        let file = try Self.encoder.encode(settings)
+        #expect((try JSONSerialization.jsonObject(with: file) as? [String: Any])?["recentGroupColors"] as? [String] == ["#12A5A8", "#A0B020"])
+        #expect(try Self.decoder.decode(AppSettings.self, from: file).recentGroupColors == [.custom(0x12A5A8), .custom(0xA0B020)])
+        #expect(try Self.decoder.decode(AppSettings.self, from: Data("{}".utf8)).recentGroupColors.isEmpty)
+        let odd = try Self.decoder.decode(AppSettings.self, from: Data(##"{"recentGroupColors": ["#12A5A8", "chartreuse"], "folderCards": true}"##.utf8))
+        #expect(odd.recentGroupColors == [.custom(0x12A5A8)] && odd.folderCards)
+        let wrong = try Self.decoder.decode(AppSettings.self, from: Data(#"{"recentGroupColors": 3, "folderCards": true}"#.utf8))
+        #expect(wrong.recentGroupColors.isEmpty && wrong.folderCards)
+        #expect(UsageStats.unreportedSettings.contains("recentGroupColors"), "colors never go into a report")
+    }
+
     /// A newer Cra's source this one doesn't know loads as a plugin folder, not as a corrupt file.
     @Test func unknownLiveFolderSourceLoads() throws {
         let live = try Self.decoder.decode(LiveFolderData.self, from: Data(#"{"source":"notion"}"#.utf8))

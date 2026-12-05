@@ -217,6 +217,27 @@ struct SidebarMergeTests {
         #expect(item(f.first.id, in: merged) == nil)
     }
 
+    /// A group colored here (Open folders on cards, `GroupColor`), one of Dia's 8 or a custom color, and renamed there
+    /// keeps both changes.
+    @Test(arguments: [GroupColor.blue, .custom(0x12A5A8)])
+    func aGroupColoredHereAndRenamedThereKeepsBoth(color: GroupColor) {
+        let f = Fixture()
+        func edited(_ edit: (inout SidebarItem) -> Void) -> SidebarDocument {
+            var d = f.doc
+            d.items = d.items.map { it in
+                var it = it
+                if it.id == f.folder.id { edit(&it) }
+                return it
+            }
+            return d
+        }
+        let local = edited { $0.groupColor = color }
+        let remote = edited { $0.title = "Office" }
+        let merged = SidebarMerge.merge(base: f.doc, local: local, remote: remote)
+        #expect(item(f.folder.id, in: merged)?.groupColor == color)
+        #expect(item(f.folder.id, in: merged)?.title == "Office")
+    }
+
     @Test func nothingChangedHereTakesTheOtherMacsBundleAsItIs() {
         let f = Fixture()
         let remote = without(f.today.id, retitled(f.first.id, "Theirs", f.doc))
