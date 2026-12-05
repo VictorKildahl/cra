@@ -1,0 +1,76 @@
+# ⌘T and Return from a video in its own full screen (a video's full-screen button): the new page opens in the
+# window out of full screen, with the sidebar back, and the video goes to Picture in Picture, as in Arc. The window
+# stayed full screen with the new page in it and the sidebar hidden: nothing took the page out of its full screen as
+# its tab was left. A window the user had made full screen first (⌃⌘F) stays full screen, and the video still goes.
+# The video takes half the page each way, as a player beside its chat or a video on a slide does. A video that fills
+# the page is "effectively full screen" to Chromium, which ends the page's full screen itself as that video goes to
+# Picture in Picture (picture_in_picture_controller_impl.cc): with it, this scenario passed without the fix.
+# The harness half is BrowserManagerLifecycleTests.fullscreenTabLeftCase.
+requires screen
+# Cra has to come to the front to have a key window; a page only takes focus in a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/sound-video.html?n=video
+expect-log GET /sound-video.html\?n=video
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"unmute()","userGesture":true,"awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(Object.assign(document.getElementById('v').style,{width:'50vw',height:'50vh'}),'half')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"half"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered"
+wait 3
+cra://debug?windowState=video
+expect-log window state video: main0 fullscreen=1
+
+# ⌘T, an address, Return: the new page in a window out of full screen, the video in Picture in Picture.
+cra://commandbar?query=${PAGE}?n=typed
+wait 1
+cra://debug?key=%0D,36,0
+expect-log GET /page.html\?n=typed
+expect-log enters Picture in Picture
+wait 3
+cra://debug?windowState=typed
+expect-log window state typed: main0 fullscreen=0 visible=1
+cra://debug?floatingSidebar=state:typed
+expect-log floating sidebar typed saved: docked, page fullscreen=0, menu: Hide Sidebar
+cra://debug?pip=typed
+expect-log Cra pip typed: windows=1
+
+# Back on the video (⌃Tab): it comes out of Picture in Picture into its page, no longer full screen.
+cra://action/recentTab
+expect-log leaves Picture in Picture
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'back:'+location.search+' '+!!document.fullscreenElement"}
+expect-log Cra cdp Runtime.evaluate .*"value":"back:\?n=video false"
+cra://debug?pip=back
+expect-log Cra pip back: windows=0
+
+# Full screen first, by the user: the video's tab left the same way leaves the window full screen, and the page
+# still leaves its own full screen and goes to Picture in Picture.
+cra://debug?fullscreen=1
+wait 3
+cra://debug?fullscreen=state&label=user
+expect-log fullscreen user: window=1 saved=1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered again')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered again"
+wait 2
+cra://commandbar?query=${PAGE}?n=again
+wait 1
+cra://debug?key=%0D,36,0
+expect-log GET /page.html\?n=again
+wait 3
+cra://debug?fullscreen=state&label=kept
+expect-log fullscreen kept: window=1 saved=1
+cra://debug?floatingSidebar=state:kept
+expect-log floating sidebar kept saved: .*page fullscreen=0
+cra://debug?pip=kept
+expect-log Cra pip kept: windows=1
+cra://debug?fullscreen=0
+wait 3
+reject-log fault:
