@@ -428,6 +428,28 @@ final class TabSwitcherTests: BrowserTestCase {
         XCTAssertTrue(app.textFields["search-field"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     }
+
+    /// A card thrown up leaves at the swipe's own speed and stays opaque, as in Arc Search: Cra's took 0.28 s from a
+    /// standstill and faded, slower than a fast swipe (#1218). A slow swipe still leaves at least briskly.
+    // promise: #1218
+    func testAThrownCardLeavesAtTheSwipesSpeed() {
+        openTwoTabs()
+        app.buttons["bar-tabs"].tap()
+        let switcher = app.otherElements["tab-switcher"]
+        let newest = app.buttons["tab-card-1"]
+        XCTAssertTrue(newest.waitForExistence(timeout: 5))
+        waitForStillFrame(newest)
+        newest.swipeUp(velocity: 4000)
+        XCTAssertTrue(app.buttons["tab-card-0"].waitForExistence(timeout: 5))
+        let readout = switcher.value as? String ?? ""
+        let numbers = readout.split(whereSeparator: { !$0.isNumber }).compactMap { Double($0) }
+        XCTAssertEqual(numbers.count, 2, readout)
+        if numbers.count == 2 {
+            XCTAssertGreaterThan(numbers[1], 1500, "a fast swipe: \(readout)")
+            XCTAssertEqual(numbers[0], numbers[1], accuracy: 2, "it left at the swipe's speed: \(readout)")
+        }
+        XCTAssertTrue(readout.hasSuffix("opaque"), readout)
+    }
 }
 
 /// The bottom bar's buttons tick once under the finger and nothing as it lets go (#675,

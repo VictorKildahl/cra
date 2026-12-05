@@ -1229,6 +1229,22 @@ struct MobileTabCarouselTests {
         #expect(!MobileTabCarousel.closes(translation: -40, velocity: -100))
         #expect(!MobileTabCarousel.closes(translation: 200, velocity: 900))
     }
+
+    /// A card thrown up leaves at the swipe's own speed and doesn't fade, as Arc Search's: Cra flew every card off in
+    /// 0.28 s from a standstill, easing in and fading, so a fast swipe looked slow (#1218). A slow let-go past the
+    /// distance still leaves briskly.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1218"))
+    func aThrownCardLeavesAtTheSwipesSpeed() {
+        for velocity: CGFloat in [-1500, -3000, -6000] {
+            let duration = MobileTabCarousel.throwDuration(travel: 800, velocity: velocity)
+            #expect(abs(800 / CGFloat(duration) + velocity) < 1, "at \(velocity) pt/s")
+        }
+        #expect(MobileTabCarousel.throwDuration(travel: 800, velocity: -6000) < 0.28, "a fast swipe beats the old 0.28 s")
+        // Let go slowly after dragging it 120 pt or more: the slowest throw.
+        #expect(abs(800 / CGFloat(MobileTabCarousel.throwDuration(travel: 800, velocity: -100)) - MobileTabCarousel.slowestThrow) < 1)
+        #expect(MobileTabCarousel.throwDuration(travel: 800, velocity: 300) > 0, "a card let go moving down still leaves")
+        #expect(!MobileTabCarousel.thrownCardFades)
+    }
 }
 
 /// The row's cards as they are thrown out of it, faster than each one flies off.
