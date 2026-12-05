@@ -2447,6 +2447,30 @@ struct MobileDownloadsTests {
         exceptions.allow("self-signed.example")
         #expect(exceptions.hosts == ["self-signed.example"])
     }
+
+    /// Continue Anyway in a private tab trusts the host in that tab alone, never in a normal tab; a normal tab's choice
+    /// isn't a private tab's either. Both went in one list for the whole app.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1210"))
+    func aPrivateTabsCertificateExceptionStaysInIt() {
+        var app = MobileCertificateExceptions()
+        var privateTab = MobileCertificateExceptions(), otherPrivateTab = MobileCertificateExceptions()
+        func list(incognito: Bool) -> MobileCertificateExceptions.Keeper { MobileCertificateExceptions.keeper(incognito: incognito) }
+        #expect(list(incognito: false) == .app)
+        #expect(list(incognito: true) == .tab)
+        func allows(_ host: String, _ tab: MobileCertificateExceptions, incognito: Bool) -> Bool {
+            (list(incognito: incognito) == .app ? app : tab).allows(host)
+        }
+        func allow(_ host: String, _ tab: inout MobileCertificateExceptions, incognito: Bool) {
+            if list(incognito: incognito) == .app { app.allow(host) } else { tab.allow(host) }
+        }
+        allow("self-signed.badssl.com", &privateTab, incognito: true)
+        #expect(allows("self-signed.badssl.com", privateTab, incognito: true))
+        #expect(!allows("self-signed.badssl.com", privateTab, incognito: false), "a normal tab still warns")
+        #expect(!allows("self-signed.badssl.com", otherPrivateTab, incognito: true), "another private tab still warns")
+        allow("expired.badssl.com", &privateTab, incognito: false)
+        #expect(!allows("expired.badssl.com", privateTab, incognito: true), "a normal tab's choice isn't a private tab's")
+        #expect(allows("expired.badssl.com", otherPrivateTab, incognito: false))
+    }
 }
 
 struct MobileFidgetTests {

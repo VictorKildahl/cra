@@ -60,6 +60,40 @@ final class CertificateTests: BrowserTestCase {
         keep("certificate-continued")
     }
 
+    // promise: #1210
+    /// Continue Anyway in a private tab trusts the site in that tab only: the same page in a normal tab warns again.
+    /// The exception was one list for the whole app, so a normal tab then loaded the page with no warning.
+    func testContinueAnywayInAPrivateTabLeavesNormalTabsWarning() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.buttons["search-incognito"].tap()
+        waitForValue("On", of: app.buttons["search-incognito"])
+        field.typeText(untrusted + "\n")
+        XCTAssertTrue(warning.waitForExistence(timeout: 20), "the private tab's warning never showed")
+        warning.buttons["Continue Anyway"].tap()
+        waitForPage("Untrusted Fixture")
+        XCTAssertTrue(app.staticTexts["incognito-band"].waitForExistence(timeout: 3))
+        keep("certificate-continued-private")
+
+        // Back on the normal tab, the same page warns.
+        app.buttons["bar-tabs"].tap()
+        let first = app.buttons.matching(NSPredicate(format: "label == 'First'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        waitForStillFrame(first)
+        first.tap()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        waitForValue("Off", of: app.buttons["search-incognito"])
+        field.typeText(untrusted + "\n")
+        XCTAssertTrue(warning.waitForExistence(timeout: 20), "a normal tab loaded the page the private tab went on to, with no warning")
+        XCTAssertFalse(app.staticTexts["incognito-band"].exists, "the page opened in a normal tab")
+        keep("certificate-warning-normal-after-private")
+    }
+
     // promise: #569
     /// Go Back closes the warning, it stays closed, and the page is not loaded.
     func testGoBackClosesTheWarningAndLeavesThePageUnloaded() {

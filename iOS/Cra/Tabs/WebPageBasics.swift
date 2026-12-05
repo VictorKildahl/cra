@@ -51,8 +51,8 @@ extension WebPage: WKDownloadDelegate, UIGestureRecognizerDelegate {
         let space = challenge.protectionSpace
         switch space.authenticationMethod {
         case NSURLAuthenticationMethodServerTrust:
-            // A host the user chose to go on to keeps working until the app quits.
-            if WebPage.certificateExceptions.allows(space.host), let trust = space.serverTrust {
+            // A host the user chose to go on to keeps working until the app quits, or in a private tab until it closes.
+            if certificateExceptions.allows(space.host), let trust = space.serverTrust {
                 return completionHandler(.useCredential, URLCredential(trust: trust))
             }
             completionHandler(.performDefaultHandling, nil)
@@ -133,7 +133,7 @@ extension WebPage: WKDownloadDelegate, UIGestureRecognizerDelegate {
                                       message: MobileCertificateExceptions.warningMessage(host: host), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Go Back", style: .cancel))
         alert.addAction(UIAlertAction(title: "Continue Anyway", style: .destructive) { [weak self] _ in
-            WebPage.certificateExceptions.allow(host)
+            self?.certificateExceptions.allow(host)
             self?.webView.load(URLRequest(url: url))
         })
         presenter.present(alert, animated: true)
