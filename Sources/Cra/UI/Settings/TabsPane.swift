@@ -175,6 +175,11 @@ struct TabsPane: View {
                                   detail: "A pinned tab whose page isn’t open, because it hasn’t loaded since you opened Cra or was put to sleep to free memory, shows its icon and name faded. It loads when you open it. Off, as in Arc, every pinned tab looks the same.",
                                   isOn: $store.settings.fadeUnloadedPinnedTabs)
                 SettingsCardDivider()
+                // Not in Arc (asked on X, Victor 5 Dec 2026): the same fade for Today's tabs (UnloadedTabFade).
+                SettingsToggleRow("Fade Today tabs that aren’t loaded",
+                                  detail: "A tab in Today whose page isn’t open, because it hasn’t loaded since you opened Cra or was put to sleep to free memory, shows its icon and name faded. It loads when you open it. Off, as in Arc, every tab in Today looks the same.",
+                                  isOn: $store.settings.fadeUnloadedTodayTabs)
+                SettingsCardDivider()
                 // Not in Arc (Zen's; asked on X, Victor 5 Dec 2026): Arc keeps each pinned tab where it was (PinnedLaunchReset).
                 SettingsToggleRow("Reset pinned tabs when Cra opens",
                                   detail: "Every pinned tab and Favorite starts on its pinned page each time you open Cra, wherever you had browsed to in it. Off, as in Arc, each opens on the page you left it on.",

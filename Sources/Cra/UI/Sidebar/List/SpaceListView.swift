@@ -369,6 +369,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let audible = ui.audibleTabIDs
         let awake = ui.awakeTabIDs
         let fadeUnloaded = store.settings.fadeUnloadedPinnedTabs
+        let fadeUnloadedToday = store.settings.fadeUnloadedTodayTabs
         let showLoaded = store.settings.showLoadedTabsInClosedFolders
         let refreshing = LiveFolderManager.shared.refreshing
         let tidyEffects = TidyTitlesService.shared.effects
@@ -539,7 +540,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                     homeIcon: homeImg, homeFlipIcon: homeFlip,
                     peekIcon: peekBadges[item.id].flatMap { icon($0.iconKey).0 },
                     tidyRename: tidyRename,
-                    fade: UnloadedTabFade.opacity(enabled: fadeUnloaded, pinned: pinned, awake: awake.contains(item.id), selected: selected)))
+                    fade: UnloadedTabFade.opacity(fadePinned: fadeUnloaded, fadeToday: fadeUnloadedToday, pinned: pinned,
+                                                  awake: awake.contains(item.id), selected: selected)))
             case .split:
                 let children = store.children(of: item.id).filter(\.isTab)
                 let cells = children.map { c -> SplitRowModel.Cell in
