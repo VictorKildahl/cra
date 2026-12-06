@@ -219,6 +219,9 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     /// a custom color as its Display P3 hex. Saved only when set, so a Cra that predates it reads the folder as a plain
     /// one; none inherits the nearest group around it that has one, or is neutral (`GroupColor.drawn`).
     public var groupColor: GroupColor? = nil
+    /// The title of the engine's error page, the failed page's host, while a tab shows it (ErrorPageTitle). The row
+    /// shows it, as Arc's does. Never saved: sidebar.json keeps the title of the last page that loaded.
+    public var errorPageTitle: String? = nil
 
     public init(id: UUID, parentID: UUID?, title: String?, children: [UUID], isUnread: Bool, createdAt: Date, data: ItemData,
                 folderIcon: FolderIconStyle? = nil, folderSymbol: FolderSymbol? = nil, liveFolder: LiveFolderData? = nil, tabGroup: Bool? = nil) {
@@ -304,18 +307,30 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         return nil
     }
 
-    /// What the sidebar shows: the custom name wins over the page title,
+    /// What the sidebar shows: the custom name wins over the page title (the error page's while it shows),
     /// which wins over the host.
     public var displayTitle: String {
         if let t = title, !t.isEmpty { return t }
         if let tab {
             if isEmptyTab { return "New Tab" }
+            if let errorPageTitle, !errorPageTitle.isEmpty { return errorPageTitle }
             if !tab.savedTitle.isEmpty { return tab.savedTitle }
             if let host = URL(string: tab.url)?.host { return host }
             return tab.url
         }
         if isSplit { return "Split View" }
         return "Untitled"
+    }
+
+    /// A title the tab's page set. The engine's error page's (ErrorPageTitle) only shows in the row, as in Arc: the
+    /// saved title, and a pinned tab's home name, keep the last page's. Any other page's names the tab
+    /// (TabData.noteTitle).
+    public mutating func notePageTitle(_ title: String, errorPage: Bool, pinned: Bool) {
+        guard case .tab(var tab) = data else { return }
+        errorPageTitle = errorPage ? title : nil
+        guard !errorPage else { return }
+        tab.noteTitle(title, pinned: pinned)
+        data = .tab(tab)
     }
 
     public static func split(parent: UUID?) -> SidebarItem {
