@@ -34,7 +34,8 @@ jobs:
 
       # CraCore as the harnesses link it (scripts/harness-cracore.sh), kept between runs: a change that
       # leaves CraCore alone links the last one instead of building it. The script checks the sources,
-      # flags and compiler itself, so a copy that doesn't match is rebuilt, never used.
+      # flags and compiler itself, so a copy that doesn't match is rebuilt, never used. After a change to
+      # CraCore, the last run's copy comes back too: its objects (inc-*) make the build incremental.
       - name: Compiler version
         id: swift
         run: echo "hash=$(xcrun swiftc --version 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
@@ -46,7 +47,9 @@ jobs:
           path: |
             build/harness-cracore
             !build/harness-cracore/.building.*
+            !build/harness-cracore/inc-*.lock
           key: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ hashFiles('Packages/CraCore/Sources/CraCore/*.swift', 'Packages/CraCore/Sources/CraCore/Perf/*.swift', 'Packages/CraCore/Sources/CraCore/Mobile/*.swift', 'scripts/harness-cracore.sh') }}
+          restore-keys: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-
 
       # The harnesses' binaries from the last run (scripts/harness-cache/xcrun keys each on its compiler, arguments and
       # every input's bytes, so one whose inputs changed is compiled again), and each suite's time, for the order.
@@ -80,6 +83,7 @@ jobs:
           path: |
             build/harness-cracore
             !build/harness-cracore/.building.*
+            !build/harness-cracore/inc-*.lock
           key: ${{ steps.cracore.outputs.cache-primary-key }}
 
       # Only what this run used (a hit touches its entry), so the cache doesn't grow with every change.
