@@ -1,10 +1,12 @@
 # promise: #1202
+# promise: #1253
 # Reader on the Mac (#1202, not in Arc; Arc Search's Reader on the iPhone): on an article the URL field offers it,
 # ⌥⌘R (View ▸ Show Reader, the command bar's Show Reader) lays the article alone over the page, without the site's
 # navigation, sidebar, advert, forms, comments and footer, and takes the keys. The Aa menu's font, size, width and
 # sepia restyle it in place and are saved for the whole app; Escape goes back to the page, and Reader opened again
 # keeps them. The page underneath moving to another page ends Reader, and a page with no article offers none (asked
-# for anyway, it shows the page's text).
+# for anyway, it shows the page's text). Reader's button shows only with Settings ▸ General ▸ "Show the Reader button"
+# on, off by default as Arc has no Reader on the Mac, and sits after the Extensions button, before Split View (#1253).
 budget rss=800 stalls50=10
 cra://open?url=${ORIGIN}/reader-article.html
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
@@ -13,9 +15,26 @@ cra://debug?reader=loaded
 expect-log reader loaded: offered=1 open=0
 cra://debug?menuRows=View&label=view
 expect-log menu rows view: .*\|Show Reader\|
-# The sidebar URL field's buttons, shown on hover, lead with Reader's.
+# Off by default (#1253): the sidebar URL field's buttons, shown on hover, have no Reader button.
 cra://debug?urlFieldHover=1
-expect-log url field: reader copyURL siteControls
+expect-log url field: copyURL siteControls$
+# Turned on, Reader's button ends them, after the sliders.
+cra://debug?showReaderButton=on
+wait 1
+cra://debug?urlFieldHover=1
+expect-log url field: copyURL siteControls reader$
+# The toolbar: Reader's button between the Extensions button and Split View, and gone again when turned off.
+cra://action/toggleToolbar
+wait 1
+cra://debug?toolbarItems=on
+expect-log toolbar items on: (.* )?siteControls reader addSplit$
+cra://debug?showReaderButton=off
+wait 1
+cra://debug?toolbarItems=off
+expect-log toolbar items off: (.* )?siteControls addSplit$
+cra://debug?showReaderButton=on
+cra://action/toggleToolbar
+wait 1
 
 # ⌥⌘R: the article alone, over the page, with the keys.
 cra://debug?key=r,15,1572864

@@ -32,6 +32,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .general, section: "", title: "Address bar", detail: "", marked: true),
         SettingsEntry(tab: .general, section: "Address bar", title: "Edit the address in place", detail: "Clicking the address, at the top of the sidebar or in the toolbar, lets you edit it right there instead of opening the command bar. \\(KeyBindingRegistry.shared.action(", marked: true),
         SettingsEntry(tab: .general, section: "Address bar", title: "Show suggestions under the toolbar’s address", detail: "With the toolbar on, clicking its address or pressing \\(KeyBindingRegistry.shared.action(", marked: true),
+        SettingsEntry(tab: .general, section: "Address bar", title: "Show the Reader button", detail: "On a page with an article, a Reader button sits in the toolbar after the Extensions button, and in the sidebar’s address field. \\(KeyBindingRegistry.shared.action(", marked: true),
         SettingsEntry(tab: .general, section: "", title: "Sidebar", detail: "", marked: true),
         SettingsEntry(tab: .general, section: "Sidebar", title: "New tabs at the top", detail: "A new tab goes above your other tabs instead of below them.", marked: true),
         SettingsEntry(tab: .general, section: "Sidebar", title: "New Tab button above tabs", detail: "The + New Tab row sits at the top of the tab list, where you can always reach it.", marked: true),

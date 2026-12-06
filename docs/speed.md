@@ -229,6 +229,33 @@ with and without, two interleaved rounds), so they stay on.
   window's layout, Core Animation commits and the spare page made after it (~20 ms, a second later);
   no single cost to take. Start → window open: ~0.9 s.
 
+### Done 6 Dec 2026: pages without a playing video aren't watched (Speedometer 3.1 +9–11 %)
+
+Cra's isolated world (`PageScript.videoPlayback`, #1007) put a subtree MutationObserver on every document and open
+shadow root, in every frame, and walked each inserted branch (`querySelectorAll('*')`) for videos and shadow roots.
+Speedometer's workloads run in a frame and build and tear down thousands of nodes, so they paid for it on every change.
+Now a document is only listened to for `playing` (capture, on the document and on each open shadow root as
+`attachShadow` makes it, and once at DOMContentLoaded for the parser's shadow roots), and watched as before once a video
+in it plays. A document between top and a playing frame watches only for that frame's removal. `video-watch-on-play.scenario`
+pins it; the little-window scenarios (#1007) and pause-all-media still pass.
+
+Speedometer 3.1 on a Devin macOS VM (12-core Apple silicon, 16 GB, Xcode 27 RC), `xbench`'s page and score hook driven
+through `CRA_COMMAND_FILE`, the two builds interleaved, three sessions on different hours (the first two before the
+removal watch for nested frames was added, which only runs in a frame with a playing video):
+
+| Session | Before | After |
+|---|---|---|
+| 1 | 46.9–48.1 (n=5) | 51.8–53.2 (n=4, and 45.7 first after boot) |
+| 2 | 48.2–49.5 (n=4) | 53.6–53.8 (n=3, and one 45.4) |
+| 3 | 44.0–47.0 (n=4) | 48.8–51.4 (n=4) |
+
+Tried in the same rounds and taken out, as their rows didn't separate from main's (3 interleaved `bench.sh` rounds, and
+5 of `MODES="latency launch"`): the performance watchdog sleeping while the run loop does (the command-file poll wakes
+the loop 6.7 times a second, and every wake woke the watchdog too), timer tolerance and no main-actor hop in
+`LiveScheduler`, skipping PerfCEF's page and process-site reads while nothing changed, one page-window pass per switch
+instead of one more for a page that joins it, and making a new window's command bar, tab switcher, toast and find
+panels on first use (new window → first paint read 123–138 ms against 93–123).
+
 ### 3. Leave CEF (browser process, ~50 MB at 20 tabs; any Chromium version)
 
 Build Chrome's own framework with a thin Cra layer instead of CEF: one Chrome browser per profile

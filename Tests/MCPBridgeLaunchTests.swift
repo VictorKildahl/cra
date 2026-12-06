@@ -7,9 +7,9 @@ enum MCPBridgeLaunchTests {
     static let root = URL(fileURLWithPath: CommandLine.arguments[1])
 
     static func main() {
-        let results = [bundledFrameworksLinkWeakly(), checkCatchesAStrongLink()]
+        let results = [bundledFrameworksLinkWeakly(), checkCatchesAStrongLink(), stampSkipsOnlyABinaryThatPassed()]
         guard results.allSatisfy({ $0 }) else { exit(1) }
-        print("MCP bridge launch: 2 checks passed")
+        print("MCP bridge launch: 3 checks passed")
     }
 
     // promise: crash-mcp-bridge-sandboxed-launch
@@ -69,6 +69,57 @@ enum MCPBridgeLaunchTests {
             }
             if !passes, !check.output.contains("dyld") {
                 print("FAIL: the check didn't show dyld's refusal for \(link): \(check.output)"); return false
+            }
+        }
+        return true
+    }
+
+    /// scripts/build.sh passes --stamp so that a build with nothing changed doesn't launch the same Cra again (that
+    /// launch was about 2 s of its 9, macOS scanning the new copy first). The stamp holds what already passed, keyed on
+    /// the binary's bytes: the same binary is skipped, a different one is launched, and one that fails isn't recorded.
+    static func stampSkipsOnlyABinaryThatPassed() -> Bool {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-mcp-stamp-\(getpid())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let frameworks = dir.appendingPathComponent("App/Contents/Frameworks/Probe.framework")
+        let exe = dir.appendingPathComponent("App/Contents/MacOS/CraMCPStampProbe").path
+        let stamp = dir.appendingPathComponent("stamp").path
+        try? FileManager.default.createDirectory(at: frameworks, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(atPath: (exe as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        let lib = dir.appendingPathComponent("probe.c"), main = dir.appendingPathComponent("main.c")
+        try? "int probe_value(void) { return 0; }\n".write(to: lib, atomically: true, encoding: .utf8)
+        try? """
+        #include <stdio.h>
+        #include <string.h>
+        int probe_value(void);
+        int main(int argc, char **argv) {
+            if (argc == 3 && strcmp(argv[1], "--mcp") == 0) { fputs("Cra MCP is unavailable.\\n", stderr); return 1; }
+            return probe_value();
+        }
+        """.write(to: main, atomically: true, encoding: .utf8)
+        guard run("/usr/bin/xcrun", ["clang", "-dynamiclib", lib.path, "-install_name", "@rpath/Probe.framework/Probe",
+                                     "-o", frameworks.appendingPathComponent("Probe").path]).status == 0 else {
+            print("FAIL: the stamp probe framework didn't build"); return false
+        }
+        func link(_ flag: String) -> Bool {
+            run("/usr/bin/xcrun", ["clang", main.path, "-F", frameworks.deletingLastPathComponent().path, flag, "Probe",
+                                   "-Wl,-rpath,@executable_path/../Frameworks", "-o", exe]).status == 0
+        }
+        let check = root.appendingPathComponent("scripts/check-mcp-bridge-launch.sh").path
+        // (link flag, should pass, should be skipped, what the step proves)
+        let steps: [(String, Bool, Bool, String)] = [
+            ("-weak_framework", true, false, "a new binary is launched"),
+            ("-weak_framework", true, true, "the same binary again is skipped"),
+            ("-framework", false, false, "a changed binary is launched, even after a pass"),
+            ("-framework", false, false, "a binary that failed isn't recorded"),
+            ("-weak_framework", true, true, "what passed stays recorded after a failure"),
+        ]
+        for (flag, passes, skipped, what) in steps {
+            guard link(flag) else { print("FAIL: the stamp probe linked with \(flag) didn't build"); return false }
+            let result = run(check, ["--stamp", stamp, exe])
+            let wasSkipped = result.output.contains("unchanged since it passed")
+            guard (result.status == 0) == passes, wasSkipped == skipped else {
+                print("FAIL: --stamp: \(what), but it \(result.status == 0 ? "passed" : "failed")\(wasSkipped ? " without a launch" : ""): \(result.output)")
+                return false
             }
         }
         return true

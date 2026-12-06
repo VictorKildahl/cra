@@ -444,13 +444,26 @@ enum SidebarMenus {
                 }
             }
         }
+        // Arc's Single Sign-On ▸ Required (toggleSSO, after Repositories): off, organisations behind SSO stop
+        // holding the folder back (#1279). Shown while some do, and while it's off so it can go back on.
+        if let toggle = entry?.presentation.signInSwitch, let plugin = live.plugin,
+           !plugin.signInRequired || plugin.snapshot?.warning != nil || plugin.snapshot?.actions.isEmpty == false {
+            requests.addItem(.separator())
+            let sub = submenu(requests, toggle.title)
+            if let message = toggle.note { note(sub, message) }
+            let required = plugin.signInRequired
+            add(sub, toggle.item, on: required) {
+                store.updateLiveFolder(id) { $0.plugin?.signInRequired = !required }
+                manager.refresh(id, force: true)
+            }
+        }
         if live.lastError == .notSignedIn, let signIn = live.plugin?.signIn {
             requests.addItem(.separator())
             add(requests, signIn.title) { actions.openURL(signIn.url) }
-        } else if let snapshot = live.plugin?.snapshot, !snapshot.actions.isEmpty {
+        } else if let plugin = live.plugin, !plugin.heldBackActions.isEmpty {
             requests.addItem(.separator())
-            if let message = snapshot.actionMessage { note(requests, message) }
-            for action in snapshot.actions { add(requests, action.title) { actions.openURL(action.url) } }
+            if let message = plugin.snapshot?.actionMessage { note(requests, message) }
+            for action in plugin.heldBackActions { add(requests, action.title) { actions.openURL(action.url) } }
         }
         menu.addItem(.separator())
         let spaces = submenu(menu, "Move to")

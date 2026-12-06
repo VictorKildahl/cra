@@ -336,6 +336,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         layoutRows()
         placeViews(animated: false, fresh: [], gone: [])
         materialize()
+        // The cards take the rows' new width too, or they keep the last apply's frames (#971).
+        updateFolderCards(animated: false, recolor: false)
     }
 
     // MARK: Model
@@ -715,7 +717,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         guard let plugin = live.plugin else { return nil }
         if live.lastError == .notSignedIn, let text = plugin.signInWarning { return (text, plugin.signIn?.url) }
         if live.lastError != nil, let text = plugin.failureText { return (text, plugin.failureURL) }
-        if let text = plugin.snapshot?.warning { return (text, plugin.snapshot?.actions.first?.url) }
+        if let text = plugin.heldBackWarning { return (text, plugin.heldBackActions.first?.url) }
         guard live.lastFetch != nil, let text = plugin.emptyText else { return nil }
         return (text, nil)
     }

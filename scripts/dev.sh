@@ -60,7 +60,7 @@ bootstrap() {
   $PB -c "Delete :SUFeedURL" "$APP/Contents/Info.plist"
   echo -n "APPL????" > "$APP/Contents/PkgInfo"
   [ -f resources/AppIcon.icns ] && cp resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-  ditto "$FW_SRC" "$FW" || return 1
+  cp -cRp "$FW_SRC" "$FW" 2>/dev/null || ditto "$FW_SRC" "$FW" || return 1
   if [ "$ENGINE" = cef ]; then
     find "$FW/Libraries" -name '*.dylib' -exec codesign --force --sign - {} \; 2>/dev/null || return 1
   else
@@ -79,7 +79,8 @@ bootstrap() {
     done
   fi
   codesign --force --sign - "$FW" || return 1
-  ditto "$ROOT/vendor/sparkle/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework" || return 1
+  cp -cRp "$ROOT/vendor/sparkle/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework" 2>/dev/null || \
+    ditto "$ROOT/vendor/sparkle/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework" || return 1
   local sparkle="$APP/Contents/Frameworks/Sparkle.framework"
   rm -rf "$sparkle/Versions/B/XPCServices" "$sparkle/XPCServices"
   codesign --force --sign - "$sparkle/Versions/B/Autoupdate" || return 1
@@ -126,8 +127,8 @@ build() {
     scripts/fetch-sparkle.sh >/dev/null || return 1
     # Linked like build.sh, so CraDev records this Mac's SDK and gets its windows (#876).
     source scripts/swift-sdk-args.sh
-    swift build -c debug --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" || return 1
-    bin="$(swift build -c debug --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" --show-bin-path)" || return 1
+    swift build -c debug --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" || return 1
+    bin="$(swift build -c debug --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" --show-bin-path)" || return 1
   fi
   stop
   for _ in $(seq 20); do dev_app_running || break; sleep 0.1; done

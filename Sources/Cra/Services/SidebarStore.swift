@@ -922,8 +922,10 @@ final class SidebarStore {
         if peeks != _prefs.peekedFolders { prefs.peekedFolders = peeks }
     }
 
-    func updateTab(_ id: UUID, url: String? = nil, title: String? = nil) {
-        guard var it = items[id], var t = it.tab else { return }
+    /// `errorPage`: the title is the engine's error page's (ErrorPageTitle), which only shows in the row.
+    func updateTab(_ id: UUID, url: String? = nil, title: String? = nil, errorPage: Bool = false) {
+        guard let was = items[id], var t = was.tab else { return }
+        var it = was
         if let url, !url.isEmpty, url != "about:blank" {
             t.url = url
             // A pinned tab that never had a page (a new pane of a pinned split) takes its first one as home.
@@ -935,22 +937,30 @@ final class SidebarStore {
                let item = items[parentID]?.liveFolder?.plugin?.snapshot?.items.first(where: { $0.url == liveURL }) {
                 t.savedTitle = item.title
             }
-        } else if let title {
-            t.noteTitle(title, pinned: isPinned(id))
+            it.data = .tab(t)
+        } else {
+            it.data = .tab(t)
+            if let title { it.notePageTitle(title, errorPage: errorPage, pinned: isPinned(id)) }
         }
         // Pages report titles and addresses over and over while they load, and every write to
         // `items` re-renders the sidebar's lists: only real changes are written.
-        guard t != it.tab else { return }
-        let wasEmpty = it.isEmptyTab
-        let retitled = title != nil && t.savedTitle != it.tab?.savedTitle
-        it.data = .tab(t)
+        guard it != was else { return }
+        let retitled = title != nil && it.tab?.savedTitle != was.tab?.savedTitle
         items[id] = it
         if retitled, let p = it.parentID, items[p]?.isLinkGroup == true { linkGroupChanged(p) }
         // The window's layout (refresh) only depends on a tab becoming or ceasing to be an
         // empty pane; the rows and the toolbar observe the tab themselves.
-        if it.isEmptyTab != wasEmpty { revision &+= 1 }
-        // The document leaves incognito windows' tabs out.
-        sidebarFile.save(document, delay: 2)
+        if it.isEmptyTab != was.isEmptyTab { revision &+= 1 }
+        // The document leaves incognito windows' tabs out, and the error page's title isn't saved.
+        if it.data != was.data { sidebarFile.save(document, delay: 2) }
+    }
+
+    /// The tab's error page is gone (ErrorPageTitle.committed): its row shows the saved title until the next page sets
+    /// one.
+    func endErrorPage(_ id: UUID) {
+        guard var it = items[id], it.errorPageTitle != nil else { return }
+        it.errorPageTitle = nil
+        items[id] = it
     }
 
     /// The tab's page loaded its own icon, cached under `key` (#211).

@@ -273,6 +273,7 @@ enum BrowserManagerLifecycleTests {
         await sleepClockCase()
         await pressureSweepCase()
         await discardCase()
+        await failedPageSleepsWithoutItsErrorTitleCase()
         await discardedPageLoadCase()
         await discardedPageColoursCase()
         await sleepCountsCase()
@@ -1789,6 +1790,38 @@ enum BrowserManagerLifecycleTests {
         let (busy, busyRT) = await sleepOne(discard: #"{"discarded":false}"#)
         expect(!busyRT.discarded && manager.runtime(for: busy) === busyRT && busyRT.sleepRefusal == "navigating",
                "a page Chromium wouldn't discard is asked again later")
+        manager.closeAll()
+    }
+
+    /// A page that failed to load shows the error page's title, its host, in its row only (ErrorPageTitle, PR #1263). When
+    /// tab sleeping discards the page or closes it, the error page goes too: the sleeping row shows the saved title of the
+    /// last page that loaded, not the host.
+    @MainActor
+    private static func failedPageSleepsWithoutItsErrorTitleCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        manager.protectedRecentTabs = 0
+        func failedTab() -> (UUID, TabRuntime) {
+            let id = store.createTab(url: "http://127.0.0.1:9/notes").id
+            store.items[id]?.tab?.savedTitle = "Notes"
+            let rt = manager.ensureRuntime(for: id)!
+            manager.browser(rt.browser, didFailLoadingURL: "http://127.0.0.1:9/notes", errorCode: -102)
+            return (id, rt)
+        }
+        let (slept, rt) = failedTab()
+        expect(store.errorPageTitles[slept] == "127.0.0.1" && store.items[slept]?.tab?.savedTitle == "Notes",
+               "the row shows the host, the tab keeps its name: \(store.errorPageTitles[slept] ?? "-")")
+        rt.hiddenAt = Date.distantPast
+        manager.sleepIdleTabs(TabSleepPolicy(hiddenFor: 60))
+        rt.browser.reply(to: isolatedProbe, with: idleReply)
+        await drainMainQueue()
+        rt.browser.reply(to: "Runtime.evaluate", with: idleReply)
+        await drainMainQueue()
+        await finishSleep(rt.browser)
+        expect(rt.discarded && store.errorPageTitles[slept] == nil, "a discarded page's row shows its saved title again")
+        let (closed, _) = failedTab()
+        manager.unload(closed)
+        expect(store.errorPageTitles[closed] == nil, "a closed page's row shows its saved title again")
         manager.closeAll()
     }
 

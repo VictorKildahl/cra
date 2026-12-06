@@ -22,10 +22,11 @@ methods = [between("    func useSelectionForFind() {", "    /// Arc's (and Chrom
 Path(sys.argv[1]).write_text("import AppKit\n\n@MainActor extension SelectionWindow {\n"
     + "    func wireProductionQueryCallback() {\n" + callback + "    }\n" + "\n".join(methods) + "}\n")
 PYCODE
+source scripts/harness-cracore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
-  "$C/SpaceTheme.swift" "$C/AskOnPage.swift" "$C/AskOnPagePrompt.swift" "$C/ObserveChanges.swift" "$C/FindBarPlacement.swift" \
+  "${CRACORE[@]}" \
   Sources/Cra/Services/AskOnPageService.swift Sources/Cra/Services/Scheduler.swift \
-  Sources/Cra/UI/AskOnPageCard.swift Sources/Cra/UI/Overlays.swift Sources/Cra/UI/AppKitControls.swift "$C/FirstClick.swift" "$C/LinkPreview.swift" "$C/KeyChord.swift" \
+  Sources/Cra/UI/AskOnPageCard.swift Sources/Cra/UI/Overlays.swift Sources/Cra/UI/AppKitControls.swift \
   Tests/Support/ManualScheduler.swift Sources/Cra/Services/AskOnPagePageSource.swift Tests/AskOnPageSupport/BrowserServices.swift Tests/AskOnPageSupport/AppServices.swift Tests/AskOnPageSupport/CardServices.swift \
   "$TEST_DIR/SelectionWindow+Production.swift" Tests/AskOnPageSelectionTests.swift \
   Tests/AskOnPageControllerTests.swift Tests/AskOnPageServiceTests.swift -o "$TEST_DIR/ask-service-tests"
