@@ -1,0 +1,588 @@
+import AppKit
+import CraCEF
+import ObjectiveC
+import QuickLookThumbnailing
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The window's NSWindowDelegate side: resizing, full screen, being covered, closing, putting away and bringing back.
+/// Split from MainWindowController.swift so that an edit compiles this part, not all of it (docs/development.md).
+extension MainWindowController {
+    // MARK: NSWindowDelegate
+
+    func windowDidResize(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        // Arc's Spaces page keeps the page its 56 pt while the window resizes; in a window
+        // narrower than Arc allows, the other pages give way to the page too (LibraryWidth).
+        if let page = sidebarUI.libraryPage, sidebarUI.libraryReveal == nil, libraryWidth(page) != shell.sidebarWidth {
+            shell.sidebarWidth = libraryWidth(page)
+            if page != .spaces { CraLog.note("library is \(Int(shell.sidebarWidth)) pt wide in a \(Int(window?.frame.width ?? 0)) pt window") }
+        }
+        shell.needsLayout = true
+        browsers.layoutVisible()
+        if commandBar.isOpen { positionCommandPanel() }
+        floatingSidebar?.reposition()
+        for p in peeks { p.repositionPeek() }
+        DispatchQueue.main.async { [weak self] in self?.followResize() }
+        saveFrame()
+    }
+
+    /// After a resize: the page behind a Peek shrinks around its new centre, and a toast that stays (the protected media
+    /// one, the slow-response notice) follows the page's corner. cra://debug?toastFrame=…&resizeFirst= runs it in the
+    /// resize's own turn.
+    func followResize() {
+        guard let window else { return }
+        // The hop from windowDidResize does not wait for AppKit's layout, and the page's frame is set only when its card
+        // is laid out (PaneCardView.layout): a toast placed on the frame from before the resize stayed there.
+        shell.layoutSubtreeIfNeeded()
+        if peekVeil.isOn { applyPeekVeil(duration: 0) }
+        toast.follow(page: shell.webContainer.convert(shell.webContainer.bounds, to: nil), in: window)
+    }
+
+    func windowWillStartLiveResize(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        // The area under the pages shows while they catch up; make sure it has their current colour.
+        for id in browsers.visibleTabIDs { browsers.runtime(for: id)?.browser.probeBackgroundColor() }
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        if commandBar.isOpen { positionCommandPanel() }
+        floatingSidebar?.reposition()
+        saveFrame()
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        // A transition AppKit never finished or never announced leaves the layout wrong until here.
+        updateFullscreenLayout(.becameKey)
+        if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.focus(host) }
+        refreshMaterialActive()
+        // Cra came forward for a press on Picture in Picture's window only (#741): this window is still behind the app in
+        // use, and an automatic Picture in Picture's video stays out.
+        if !PictureInPictureChrome.shared.isInFrontForWindow { browsers.windowVisibilityChanged(covered: false) }
+        reclaimPages()
+    }
+
+    func windowDidBecomeMain(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        reclaimPages()
+    }
+
+    /// Back in this window: pages that moved to another window come back (Arc's untargeted
+    /// reparenting). After AppDelegate has made this the active window.
+    /// This window shows the tab's blurred stand-in while another window holds its page.
+    func isShowingElsewhere(_ tabID: UUID) -> Bool {
+        !isTornDown && shell.paneCards.contains { $0.tabID == tabID && $0.showsElsewhere }
+    }
+
+    /// A page handed over by a window that is closing.
+    func takePage(_ rt: TabRuntime) {
+        browsers.adopt(rt.browser, for: rt.tabID, from: "another window's")
+        refresh()
+    }
+
+    private func reclaimPages() {
+        guard shell.paneCards.contains(where: \.showsElsewhere) else { return }
+        DispatchQueue.main.async { [weak self] in self?.refresh() }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if (notification.object as? NSWindow) === window {
+            if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.blur(host) }
+            leaveIfCovered()
+            startCoverageRecheck()
+        }
+        guard (notification.object as? NSWindow) === commandPanel, commandBar.isOpen else { return }
+        // A page made behind the bar takes the keys while it opens: it takes them back. A click took them
+        // (#807): that closes it, however soon after ⌘T.
+        let click = NSApp.currentEvent.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) && $0.window !== commandPanel } ?? false
+        let open = Date().timeIntervalSince(commandBarOpenedAt)
+        CraLog.note(String(format: "command bar lost the keys %.2f s after opening%@", open, click ? " to a click" : ""))
+        if CommandBarClosing.takesKeysBack(secondsOpen: open, byClick: click) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.commandBar.isOpen else { return }
+                self.commandPanel.makeKeyAndOrderFront(nil)
+            }
+            return
+        }
+        commandBarLostTheKeys()
+    }
+
+    // The sidebar header's toggle moves into the traffic lights' place while they are gone (Arc).
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        updateFullscreenLayout(.willEnter)
+        (window as? CraWindow)?.fullScreenChanged()
+    }
+    func windowWillExitFullScreen(_ notification: Notification) {
+        CraLog.note("full screen: leaving")
+        updateFullscreenLayout(.willExit)
+        (window as? CraWindow)?.fullScreenWillExit()
+    }
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        updateFullscreenLayout(.didEnter)
+        (window as? CraWindow)?.fullScreenChanged()
+        shell.needsLayout = true
+        // Remembered for the next launch (#426), unless a page's video took the window there.
+        if !pageFullscreenWindow.enteredForPage { store.updateWindow(windowID) { $0.fullScreen = true } }
+        if let toast = pendingNoticeToast {
+            pendingNoticeToast = nil
+            showNoticeToast(toast)
+        }
+        runAfterFullScreen()
+    }
+    // AppKit can announce an entry and then fail it, as when the window goes back into full screen at launch (#426)
+    // behind a locked screen: the toggle and the lights go back to the window's places, and a video that took the
+    // window there leaves its full screen too, as in Chrome, rather than fill a window that stayed one.
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        updateFullscreenLayout(.didFailToEnter)
+        (self.window as? CraWindow)?.fullScreenChanged()
+        if pageFullscreenWindow.windowFailedToEnterFullScreen(), let id = contentFullscreenTab {
+            browsers.runtime(for: id)?.browser.exitFullscreen()
+        }
+        runAfterFullScreen()
+    }
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        CraLog.note("full screen: failed to leave")
+        updateFullscreenLayout(.didFailToExit)
+        (self.window as? CraWindow)?.fullScreenChanged()
+        // Asked to close (#1238): it closes all the same.
+        if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
+    }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        CraLog.note("full screen: left")
+        (window as? CraWindow)?.showLightsAsAppKitDoes()
+        updateFullscreenLayout(.didExit)
+        (window as? CraWindow)?.fullScreenChanged()
+        // Put away into the menu bar, it leaves full screen only to order out: it comes back in it. So does a last
+        // window that left it only to close (#1238).
+        if !isPutAway, !leavingFullScreenToClose { store.updateWindow(windowID) { $0.fullScreen = false } }
+        // Left with the green button or ⌃⌘F while a video was fullscreen: the page leaves too.
+        if let id = contentFullscreenTab { browsers.runtime(for: id)?.browser.exitFullscreen() }
+        contentFullscreenTab = nil
+        if shell.contentFullscreen { shell.contentFullscreen = false }
+        floatingSidebar?.sidebarVisibilityChanged()
+        pageFullscreenWindow.windowLeftFullScreen()
+        shell.needsLayout = true
+        // Out of full screen to close (#1238): now it closes, after AppKit has finished with the way out.
+        if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
+    }
+
+    /// The sidebar header's toggle, the card and the glass follow WindowFullscreenLayout, which reads the style mask
+    /// at every call but the two that start a transition.
+    private func updateFullscreenLayout(_ event: WindowFullscreenLayout.Event) {
+        fullscreenLayout.window(event, styleMaskFullscreen: window?.styleMask.contains(.fullScreen) ?? false)
+        let fullscreen = fullscreenLayout.fullscreen
+        if sidebarUI.windowFullscreen != fullscreen { sidebarUI.windowFullscreen = fullscreen }
+        if shell.windowFullscreen != fullscreen { shell.windowFullscreen = fullscreen }
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        leaveIfCovered()
+        startCoverageRecheck()
+    }
+
+    /// Looks at the windows in front again a few times after the window lost key or macOS reported its occlusion
+    /// (WindowCoverage.Recheck, #1043): the app that took over may order its window in front a moment later, and
+    /// macOS 26 can keep calling this window visible under it. Ends when the window is key again or out of sight.
+    private func startCoverageRecheck() {
+        coverageRecheckWork?.cancel()
+        coverageRecheck = WindowCoverage.Recheck()
+        scheduleCoverageRecheck()
+    }
+
+    private func scheduleCoverageRecheck() {
+        guard let wait = coverageRecheck.next() else { coverageRecheckWork = nil; return }
+        let work = DispatchWorkItem { [weak self] in self?.coverageRecheckTick() }
+        coverageRecheckWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
+    }
+
+    private func coverageRecheckTick() {
+        guard !isTornDown, let window, !window.isKeyWindow, !browsers.windowCovered else { coverageRecheckWork = nil; return }
+        let coverage = Self.coverage(of: window)
+        let leaves = WindowCoverage.Recheck.leaves(key: window.isKeyWindow, screenLocked: Self.screenIsLocked, appHidden: NSApp.isHidden,
+                                                   covered: coverage.covered)
+        CraLog.note("window coverage look \(coverageRecheck.attempt): \(leaves ? "out of sight" : NSApp.isHidden ? "Cra hidden" : "in sight"), \(coverage.summary)")
+        guard leaves else { return scheduleCoverageRecheck() }
+        coverageRecheckWork = nil
+        // Off screen (another desktop, Mission Control): the off-screen wait decides, as for any other change (#698).
+        if !coverage.onScreen { return waitOffScreen() }
+        CraLog.note("window out of sight: \(coverage.summary)")
+        browsers.windowVisibilityChanged(covered: true)
+    }
+
+    /// Arc's autoPictureInPictureOnWindowOccluded: a window that isn't key and is completely out
+    /// of sight (another app or desktop in front, minimised) sends its video to Picture in
+    /// Picture, checked when it resigns key and when what covers it changes; the video comes home
+    /// when the window is key again (windowDidBecomeKey). Arc 1.171, 2 Nov 2026: hiding an Arc that
+    /// had not been active opened nothing; losing focus with its window on another desktop did.
+    /// A locked screen covers every window and leaves nothing, and so does hiding Cra (#1126). macOS 27.2.1 called a
+    /// window on a second display not visible when another app became active on the first, with nothing in front of it
+    /// (#533): the windows in front decide (WindowCoverage).
+    private func leaveIfCovered(settled: Bool = false) {
+        guard let window, !window.isKeyWindow, !window.occlusionState.contains(.visible), !Self.screenIsLocked, !NSApp.isHidden else { return }
+        let coverage = Self.coverage(of: window)
+        guard coverage.covered else {
+            // Said in the log: the case the reporter's macOS made (#533), and what the scenarios watch for.
+            CraLog.note("window not visible to macOS, nothing in front covers it: \(coverage.summary)")
+            return
+        }
+        // Off screen: another desktop, the Dock, or the Mission Control or App Exposé grid, where the window is
+        // still in sight (#698: a full-screen video went to Picture in Picture and came back to full screen each
+        // time Mission Control opened). Decided after a moment, and once Mission Control has closed.
+        if !coverage.onScreen, !settled {
+            waitOffScreen()
+            return
+        }
+        // What covered it, so a Picture in Picture nobody expected can be told apart (a test runner's window over Cra).
+        CraLog.note("window out of sight: \(coverage.summary)")
+        browsers.windowVisibilityChanged(covered: true)
+    }
+
+    /// Mission Control or App Exposé is up, by the Dock's windows over the displays (WindowCoverage).
+    private static func missionControlShowing() -> Bool {
+        WindowCoverage.missionControlShowing(CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? [])
+    }
+
+    /// Asks the window server a few times a second while this window is off screen and not key
+    /// (WindowCoverage.OffScreenWait), then decides as for any other change (leaveIfCovered). Back on screen
+    /// or key, the wait ends: windowDidBecomeKey brings a video home as before.
+    private func waitOffScreen() {
+        guard offScreenTimer == nil else { return }
+        offScreenWait = WindowCoverage.OffScreenWait()
+        offScreenTimer = Timer.scheduledTimer(withTimeInterval: WindowCoverage.OffScreenWait.interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.offScreenTick() }
+        }
+    }
+
+    private func offScreenTick() {
+        guard !isTornDown, let window, !window.isKeyWindow, !window.occlusionState.contains(.visible) else {
+            if offScreenWait.sawMissionControl, let window { CraLog.note("Mission Control closed: window \(window.isKeyWindow ? "key" : "visible")") }
+            return endOffScreenWait()
+        }
+        switch offScreenWait.tick(missionControl: Self.missionControlShowing()) {
+        case .wait: break
+        case .missionControl: CraLog.note("window in Mission Control: \(Self.coverage(of: window).summary), waits until it closes")
+        case .outOfSight:
+            let sawMissionControl = offScreenWait.sawMissionControl
+            endOffScreenWait()
+            if sawMissionControl { CraLog.note("Mission Control closed: window not visible") }
+            leaveIfCovered(settled: true)
+        }
+    }
+
+    private func endOffScreenWait() {
+        offScreenTimer?.invalidate()
+        offScreenTimer = nil
+    }
+
+    /// `cra://debug?missionControl=open|close|state`: opens or closes Mission Control (Mission Control.app
+    /// toggles it), and says once the Dock's windows show it or are gone, for the #698 scenario.
+    func debugMissionControl(_ mode: String) {
+        let want: Bool
+        switch mode {
+        case "open": want = true
+        case "close": want = false
+        default:
+            CraLog.note("mission control: \(Self.missionControlShowing() ? "showing" : "not showing")")
+            return
+        }
+        if Self.missionControlShowing() != want {
+            NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"),
+                                               configuration: NSWorkspace.OpenConfiguration())
+        }
+        Self.sayMissionControl(when: want, after: mode, triesLeft: 50)
+    }
+
+    private static func sayMissionControl(when want: Bool, after mode: String, triesLeft: Int) {
+        let showing = missionControlShowing()
+        guard showing == want || triesLeft <= 0 else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { sayMissionControl(when: want, after: mode, triesLeft: triesLeft - 1) }
+            return
+        }
+        CraLog.note("mission control: \(showing ? "showing" : "not showing") after \(mode)")
+    }
+
+    /// What the window server has in front of `window`, its own parts (its child windows, Chrome's page
+    /// host windows) told apart. Asked only after macOS said the window isn't visible, and by
+    /// `cra://debug?windowCoverage=1`.
+    static func coverage(of window: NSWindow) -> WindowCoverage.Reading {
+        let number = CGWindowID(window.windowNumber)
+        let own = number > 0 ? (CGWindowListCopyWindowInfo(.optionIncludingWindow, number) as? [[String: Any]])?.first : nil
+        let inFront = number > 0 ? CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, number) as? [[String: Any]] ?? [] : []
+        return WindowCoverage.read(window: own, inFront: inFront, pid: ProcessInfo.processInfo.processIdentifier) { n in
+            guard let w = NSApp.window(withWindowNumber: n) else { return false }
+            return EmbeddedPages.isHost(w) || sequence(first: w, next: \.parent).contains { $0 === window }
+        }
+    }
+
+    /// `cra://debug?windowCoverage=1`: what automatic Picture in Picture would read for this window if
+    /// macOS called it not visible (#533).
+    func windowCoverageReadout() -> String {
+        guard let window else { return "window coverage: no window" }
+        return "window coverage: \(Self.coverage(of: window).summary)"
+    }
+
+    /// `cra://debug?coverWindow=<mode>`: what takes this window out of sight, or doesn't, for the
+    /// window-covered scenarios (#117, #533), with no other app to drive. A window that can be key takes
+    /// key from this one: `other` lies opaque over all of it, `child` does too as its child window (a
+    /// part of it: macOS calls the window not visible, the window server shows only its own part),
+    /// `aside` is small and beside it, `late` starts aside and moves over all of it a second later (#1043). `minimise` puts it in the Dock. `hide` hides Cra, as ⌘H does (#1126). `off` takes the cover
+    /// away and brings this window back as key.
+    func debugCoverWindow(_ mode: String) {
+        guard let window else { return }
+        debugCover?.parent?.removeChildWindow(debugCover!)
+        debugCover?.orderOut(nil)
+        debugCover = nil
+        switch mode {
+        case "other", "child", "aside", "late":
+            var frame = window.frame
+            if mode == "aside" || mode == "late", let screen = window.screen?.visibleFrame {
+                let size = CGSize(width: 80, height: 80)
+                let corners = [CGPoint(x: screen.minX, y: screen.minY), CGPoint(x: screen.maxX - size.width, y: screen.minY),
+                               CGPoint(x: screen.minX, y: screen.maxY - size.height), CGPoint(x: screen.maxX - size.width, y: screen.maxY - size.height)]
+                frame = corners.map { CGRect(origin: $0, size: size) }.first { !$0.intersects(window.frame) }
+                    ?? CGRect(origin: corners[0], size: size)
+            }
+            let cover = DebugCoverWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            cover.isReleasedWhenClosed = false
+            cover.isOpaque = true
+            cover.backgroundColor = .systemTeal
+            cover.setFrame(frame, display: true)
+            if mode == "child" { window.addChildWindow(cover, ordered: .above) }
+            cover.makeKeyAndOrderFront(nil)
+            debugCover = cover
+            // late (#1043): beside the window as it takes key, over all of it a second later, as an app that orders its
+            // window in front after Cra lost key.
+            if mode == "late" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak cover, weak window] in
+                    guard let cover, let window else { return }
+                    cover.setFrame(window.frame, display: true)
+                    cover.orderFront(nil)
+                    CraLog.note("cover window: late, now over all of it")
+                }
+            }
+        case "minimise":
+            window.miniaturize(nil)
+        case "hide":
+            CraLog.note("cover window: hiding Cra, \(NSApp.isActive ? "active" : "not active"), this window \(window.isKeyWindow ? "key" : "not key")")
+            NSApp.hide(nil)
+            // AppKit hides the app after this returns: said once it has, for the scenario.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { CraLog.note("cover window: Cra \(NSApp.isHidden ? "hidden" : "not hidden")") }
+        default:
+            if NSApp.isHidden { NSApp.unhide(nil) }
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        }
+        CraLog.note("cover window: \(mode), this window \(window.isKeyWindow ? "key" : "not key")")
+    }
+
+    private final class DebugCoverWindow: NSWindow {
+        override var canBecomeKey: Bool { true }
+    }
+
+    /// Asked once, then kept by the system's lock and unlock notifications: the session query is a
+    /// WindowServer round trip, and every occlusion change of a fullscreen window asked it (#136).
+    private static let screenLock = ScreenLockState()
+    private static var screenIsLocked: Bool { screenLock.isLocked }
+
+    @MainActor private final class ScreenLockState {
+        private(set) var isLocked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+        private var observers: [NSObjectProtocol] = []
+
+        init() {
+            let center = DistributedNotificationCenter.default()
+            observers = [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)].map { name, locked in
+                center.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.isLocked = locked }
+                }
+            }
+        }
+    }
+
+    /// The frame lives in the store's observed prefs, which every sidebar row reads (selection):
+    /// it is stored once a resize or move settles, not on every step of it.
+    private func saveFrame() {
+        frameSaveWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.saveFrameNow() }
+        frameSaveWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
+    /// Quit can arrive before the move/resize debounce fires.
+    func saveFrameNow() {
+        frameSaveWork?.cancel()
+        frameSaveWork = nil
+        guard let window, !window.styleMask.contains(.fullScreen) else { return }
+        store.updateWindow(windowID) { $0.frame = NSStringFromRect(window.frame) }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender === window else { return true }
+        commandBar.close()
+        // Closed in full screen on macOS 27, the window left its Space behind, black in Mission Control (#1238): there
+        // it leaves full screen first and closes once out (closeAfterLeavingFullScreen).
+        switch FullScreenWindowClose(fullScreen: sender.styleMask.contains(.fullScreen), leavingToClose: leavingFullScreenToClose,
+                                     macOSMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+                                     alwaysLeaveFirst: Self.closeLeavesFullScreenFirstForTests) {
+        case .close:
+            return true
+        case .waitForExit:
+            return false
+        case .leaveFullScreenFirst:
+            CraLog.note("full screen close: leaving full screen before closing")
+            leavingFullScreenToClose = true
+            sender.toggleFullScreen(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + FullScreenWindowClose.longestWait) { [weak self] in
+                self?.closeAfterLeavingFullScreen()
+            }
+            return false
+        }
+    }
+
+    /// Scenarios on macOS 26 (#1238): a window closed in full screen leaves it first, as on macOS 27
+    /// (cra://debug?closeLeavesFullScreenFirst=1).
+    static var closeLeavesFullScreenFirstForTests = false
+
+    /// Out of full screen, or past the wait: the close it was asked for.
+    private func closeAfterLeavingFullScreen() {
+        guard leavingFullScreenToClose else { return }
+        leavingFullScreenToClose = false
+        CraLog.note("full screen close: \(window?.styleMask.contains(.fullScreen) == true ? "still in full screen" : "out"), closing")
+        window?.close()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        // A page being made goes with its window: the space it was opened on gets its theme back.
+        cancelSpaceCreation()
+        askOnPage.reset()
+        LinkSummaryPreviewController.shared.stop(windowID: windowID)
+        tabSwitcher.cancel()
+        // Teardown first hands any surviving page/download to its new window.
+        app.mainWindowWillClose(self)
+        TidyDownloadsService.shared.cancel(window: windowID)
+    }
+
+    override func showWindow(_ sender: Any?) {
+        app.browserWindowWillShow(self)
+        super.showWindow(sender)
+        // A window that opens with no tab and its sidebar hidden (a relaunch) holds it open now that
+        // it is on screen; the first refresh ran before it was.
+        holdSidebarOpenIfEmpty()
+    }
+
+    /// GitHub #483: a window with no tab holds its hidden sidebar open (SidebarPresentation.heldOpen),
+    /// whatever made it so: the sidebar button, the last tab closing, a space with nothing selected or a
+    /// relaunch. It waits for the window to be on screen and for a space swipe to land; a tab ends it,
+    /// and the pointer then sends the sidebar in as before.
+    func holdSidebarOpenIfEmpty() {
+        guard let floatingSidebar, window?.isVisible == true, sidebarUI.spaceSwipe == 0,
+              sidebarPresentation.mode == .heldOpen, !floatingSidebar.isShown else { return }
+        floatingSidebar.showInPlace()
+    }
+
+    func putAway() {
+        guard !isPutAway else { return }
+        isPutAway = true
+        TidyDownloadsService.shared.cancel(window: windowID)
+        dismissTransientUI()
+        sidePanel.closeAll()
+        for p in peeks { p.closeWindow() }
+        browsers.closeAll()
+        guard let window else { return }
+        // Out of full screen first: a full-screen window ordered out leaves its Space behind.
+        if window.styleMask.contains(.fullScreen) {
+            fullScreenExit = NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: window,
+                                                                    queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.orderOutPutAway() }
+            }
+            window.toggleFullScreen(nil)
+        } else {
+            window.orderOut(nil)
+        }
+    }
+
+    private func orderOutPutAway() {
+        if let fullScreenExit { NotificationCenter.default.removeObserver(fullScreenExit) }
+        fullScreenExit = nil
+        if isPutAway { window?.orderOut(nil) }
+    }
+
+    /// Back from the menu bar: the open tab's page loads again, as after a launch.
+    func bringBack() {
+        guard isPutAway else { return }
+        isPutAway = false
+        refresh()
+        // Called as the window is about to show (browserWindowWillShow).
+        DispatchQueue.main.async { [weak self] in self?.enterSavedFullScreen() }
+    }
+
+    /// A window that was in full screen when Cra quit (or went to the menu bar) goes back into it
+    /// once shown (#426), on its own Space as before.
+    /// `then` runs once the window is on its full-screen Space (a new window's command bar, #528),
+    /// or right away when it doesn't go there.
+    func enterSavedFullScreen(then: (() -> Void)? = nil) {
+        guard let window else { then?(); return }
+        let inFullScreen = window.styleMask.contains(.fullScreen)
+        switch fullScreenEntry.ask(visible: window.isVisible, wantsFullScreen: store.window(windowID).fullScreen,
+                                   inFullScreen: inFullScreen) {
+        case .skip:
+            then?()
+        case .wait:
+            // ⌘N asks with its command bar and the window asks again as it shows; toggling again mid-move left the
+            // window window-sized in a black Space on macOS 27 (#1289). What this ask wanted joins the first one's.
+            CraLog.note("full screen ask: waits, an entry is under way (style says \(inFullScreen ? "full screen" : "windowed"))")
+            if let then {
+                let earlier = afterFullScreen
+                afterFullScreen = { earlier?(); then() }
+            }
+        case .toggle:
+            CraLog.note("full screen ask: entering")
+            afterFullScreen = then
+            window.toggleFullScreen(nil)
+        }
+    }
+
+    private func runAfterFullScreen() {
+        fullScreenEntry.ended()
+        let then = afterFullScreen
+        afterFullScreen = nil
+        then?()
+    }
+
+    /// The window closed while others stay open: its pages close (the tabs stay in
+    /// the sidebar) and it lets go of everything that would keep it alive.
+    func tearDown() {
+        isTornDown = true
+        // The glow's looks and resize observer end with the window.
+        agentGlow?.hide(why: "the window closes", tookOver: true)
+        for pill in Array(agentPills.values) { pill.dismiss() }
+        windowAgentPill.dismiss()
+        endOffScreenWait()
+        dismissTransientUI()
+        sidePanel.closeAll()
+        for p in peeks { p.closeWindow() }
+        // A page another window shows behind its blurred stand-in moves there with its history
+        // and state; closed with this window, that window loaded it again from scratch.
+        for id in Array(browsers.runtimes.keys) {
+            guard let other = app.mainWindows.first(where: { $0 !== self && $0.isShowingElsewhere(id) }),
+                  let rt = browsers.release(id) else { continue }
+            other.takePage(rt)
+        }
+        browsers.closeAll()
+        for card in shell.paneCards { card.pageTopGrabber.removeFromSuperview() }
+        for monitor in [scrollMonitor, childClickMonitor, middleClickMonitor].compactMap({ $0 }) { NSEvent.removeMonitor(monitor) }
+        scrollMonitor = nil
+        childClickMonitor = nil
+        middleClickMonitor = nil
+        floatingSidebar?.hide(animated: false)
+        floatingSidebar = nil
+        for child in window?.childWindows ?? [] {
+            window?.removeChildWindow(child)
+            child.orderOut(nil)
+        }
+    }
+}
