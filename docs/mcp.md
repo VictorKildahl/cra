@@ -185,7 +185,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_press` | A named key or any one character with modifiers, so ⌘K, ⌘A, ⇧Tab |
 | `page_select` | Choose an option by value or label: a `<select>`, a typeahead combobox, or a button that opens a listbox |
 | `page_batch` | Up to 50 page tool calls on one tab in one request; the first failure stops the rest |
-| `page_network` | Requests since capture started: method, URL with tokens hidden, type, status |
+| `page_network` | Requests since capture started: method, redacted URL, type, status; pass `id` for redacted headers, redirects, timing and initiator, and `body=true` for bounded redacted text bodies |
 | `site_notes` | Plain-text notes the agent keeps per site, shown at the top of that site's snapshots |
 | `history_search` | Your history, newest first, only with **Let agents read your history** on (off by default) |
 | `tab_move`, `tab_update`, `folder_create` | Organize the sidebar (see above) |
@@ -300,9 +300,17 @@ lists its controls, and the site's notes when it's another site. `changes=false`
 
 - `page_batch` runs up to 50 page tool calls on one tab in order, each checked and run as if
   alone; the first failure stops the rest, which are reported as not run.
-- `page_network` starts capturing on its first call (Cra's own DevTools session; pages can't see
-  it) and returns the last 100 of up to 1,000 requests: method, redacted URL, type, status or
-  failure. Headers and bodies are never read. `writesOnly` and `clear` narrow and reset it.
+- `page_network` starts capturing on its first list call (Cra's own DevTools session; pages
+  can't see it) and returns the last 100 of up to 1,000 requests: monotonic `id`, method, redacted
+  URL, type, status or failure, and `hasMore` when details exist (headers and bodies stay off
+  the list). `writesOnly`, `resourceTypes` (case-insensitive CDP `ResourceType`), and `clear`
+  narrow and reset it. Pass `id` alone for redacted headers (sensitive and non-allowlisted
+  headers keep their lowercase name with value `…`; URL-bearing headers and credentials are
+  scrubbed), redirect chain, timing (`durationMs`, `ttfbMs`), and redacted initiator; opt in with
+  `body=true` for bounded (16 KB), credential-redacted UTF-8 text request/response bodies (binary,
+  streaming `text/event-stream`, in-progress, `204`/`304`/`HEAD`/`WebSocket`,
+  `multipart/form-data`, over-1 MiB, and `Document` form bodies while `page_evaluate` is off are
+  skipped; passing `id` before capture starts is refused).
 - `site_notes` keeps plain text per site (`host[:port]`) in `Notes/` in the data folder (0700
   folder, 0600 files, 8 KB a site) for the agent's next visit. `page_snapshot` shows them first.
   While only some profiles are open to agents, each profile keeps its own in `Notes/<profile>/`
