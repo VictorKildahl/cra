@@ -333,6 +333,11 @@ extension AppDelegate {
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["controls": parts[1]])
                 return true
             }
+            // themeEditor=texture:next: a click on the dial's centre, the next texture (#1293).
+            if parts.count == 2, parts[0] == "texture" {
+                NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["texture": parts[1]])
+                return true
+            }
             // themeEditor=appearance:light|dark|auto: the sun, the moon or Auto pressed (#1144).
             if parts.count == 2, parts[0] == "appearance" {
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["appearance": parts[1]])

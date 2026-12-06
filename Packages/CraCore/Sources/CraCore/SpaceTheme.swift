@@ -39,6 +39,15 @@ public struct SpaceTheme: Codable, Equatable {
     /// and a drag place them on (#632); nil for one colour, a preset or an import, and for a theme
     /// saved before 0.1.53 (SpaceColorPresets.wheel(of:) then picks it).
     public var wheel: SpaceThemeWheel? = nil
+    /// The grain's texture as saved (Arc's `overlay`): nil is grain, so a theme from before #1293, or with grain, saves
+    /// as it did. Read and set it as `texture`.
+    public private(set) var overlay: ThemeOverlay? = nil
+
+    /// The grain's texture (#1293), the same for both halves of an Auto theme, as Arc's dial sets it.
+    public var texture: ThemeOverlay {
+        get { overlay ?? .grain }
+        set { overlay = newValue == .grain ? nil : newValue }
+    }
 
     /// One half of an Auto theme: everything but the appearance, which is the half's own.
     public struct Variant: Codable, Equatable {
@@ -106,6 +115,8 @@ public struct SpaceTheme: Codable, Equatable {
         key = try c.decodeIfPresent([String].self, forKey: .key)
         // A wheel this Cra doesn't know falls back to the colours' own, not a failed sidebar.json.
         wheel = (try? c.decodeIfPresent(SpaceThemeWheel.self, forKey: .wheel)) ?? nil
+        // So does a texture it doesn't know: grain, as before #1293.
+        texture = ((try? c.decodeIfPresent(ThemeOverlay.self, forKey: .overlay)) ?? nil) ?? .grain
     }
 
     var variant: Variant {
@@ -125,6 +136,7 @@ public struct SpaceTheme: Codable, Equatable {
                                accent: d.accent, solid: d.solid)
             // The pad's colours belong to both halves: the dark one is the editor's too (drawnOverMaterial).
             t.key = key
+            t.texture = texture
             return t
         }
         // One set of colours keeps its look on both sides, as an Arc `single` theme does: swapping

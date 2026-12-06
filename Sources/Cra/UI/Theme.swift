@@ -29,6 +29,8 @@ struct SpacePalette {
     /// colour at ~60% on a dark theme; a light theme takes tintedLight, as the folder front does.
     let countBadgeFill: Color
     let noise: Double
+    /// The grain's texture (Arc's overlay: grain, sand, denim, tweed; #1293).
+    var texture: ThemeOverlay = .grain
     /// Opacity of the gradient over the blurred desktop at the top and bottom
     /// stops (1 when not vibrant). Arc's light themes get more opaque downwards.
     let gradientAlpha: Double
@@ -186,6 +188,7 @@ extension SpaceTheme {
             solid: overMaterial
         )
         palette.playerGround = playerGround
+        palette.texture = texture
         return palette
     }
 }
@@ -259,10 +262,11 @@ extension Color {
 struct NoiseOverlay: View {
     let amount: Double
     let isDark: Bool
+    var texture: ThemeOverlay = .grain
     var body: some View {
-        Image(nsImage: NoiseTexture.image)
+        Image(nsImage: NoiseTexture.image(texture))
             .resizable(resizingMode: .tile)
-            .opacity(amount * (isDark ? 0.1 : 0.09))
+            .opacity(amount * NoiseTexture.strength(texture, isDark: isDark))
             .blendMode(isDark ? .screen : .multiply)
             .allowsHitTesting(false)
     }
@@ -286,7 +290,7 @@ struct SpaceBackground: View {
                 let e = SpaceGradient.unitEnd(width: g.size.width, height: g.size.height)
                 LinearGradient(stops: stops, startPoint: .topLeading, endPoint: UnitPoint(x: e.x, y: e.y))
             }
-            NoiseOverlay(amount: palette.noise, isDark: palette.isDark)
+            NoiseOverlay(amount: palette.noise, isDark: palette.isDark, texture: palette.texture)
         }
         .ignoresSafeArea()
     }
@@ -368,7 +372,7 @@ final class SpaceBackgroundView: NSView {
 }
 
 extension ThemeNoiseView {
-    func apply(_ palette: SpacePalette) { apply(noise: palette.noise, isDark: palette.isDark) }
+    func apply(_ palette: SpacePalette) { apply(noise: palette.noise, isDark: palette.isDark, texture: palette.texture) }
 }
 
 /// SpaceBackground(palette:) in AppKit, for a view that shows one palette (the floating sidebar).

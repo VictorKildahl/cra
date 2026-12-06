@@ -2749,6 +2749,10 @@
 #1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aWindowNotMeantForFullScreenOrNotShownIsLeftAsItIs  d1b20ce37f8f
 #1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::anEntryAppKitNeverAnswersStopsHoldingLaterAsks  bed2c5446f93
 #1292  Tests/Scenarios/favorites-shared-one-page.scenario  82ade8e543e4
+#1293  Packages/CraCore/Tests/CraCoreTests/ThemeOverlayTests.swift::anArcImportKeepsItsTexture  d4daef01f582
+#1293  Packages/CraCore/Tests/CraCoreTests/ThemeOverlayTests.swift::grainIsWhatAThemeWithoutOneHasAndIsntWritten  dfc488efa6a3
+#1293  Packages/CraCore/Tests/CraCoreTests/ThemeOverlayTests.swift::theDialsCentreGoesThroughArcsThreeTextures  713b1c842d55
+#1293  Tests/Scenarios/theme-editor-texture.scenario  49428f03f507
 #1294  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aPlainTextSummaryIsReadBackIntoItsSections  2af4d702a361
 #1294  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::onlyAShortPageIsCalledTooShort  2ca4206faa54
 #1294  iOS/CraUITests/BrowserTests.swift::testARefusedSummaryIsWrittenAsPlainTextAndADeclinedOneSaysSo  43a8079a376e
