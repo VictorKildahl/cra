@@ -50,6 +50,11 @@ extension MainWindowController {
         if commandBar.isOpen { positionCommandPanel() }
         floatingSidebar?.reposition()
         saveFrame()
+        // Moved while not key: AeroSpace parks the window of a workspace it leaves, or puts it back, with no change of key
+        // when Cra wasn't the window in use there.
+        if let window, !window.isKeyWindow {
+            if browsers.windowCovered { comeHomeIfBackInSight() } else { startCoverageRecheck() }
+        }
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -181,6 +186,22 @@ extension MainWindowController {
         guard (notification.object as? NSWindow) === window else { return }
         leaveIfCovered()
         startCoverageRecheck()
+        comeHomeIfBackInSight()
+    }
+
+    /// AeroSpace put a window it had parked off the displays back in its tile (WindowCoverage.Leaving): the video comes
+    /// home though the window focused on that workspace may be another app's. Looked at again a moment later, in case the
+    /// window server lists the move after AppKit says it.
+    private func comeHomeIfBackInSight(again: Bool = true) {
+        guard !isTornDown, let window, browsers.windowCovered, leaving == .offDisplays, !window.isKeyWindow else { return }
+        let coverage = Self.coverage(of: window)
+        guard leaving?.comesHomeWithoutKey(now: coverage) == true else {
+            if again { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.comeHomeIfBackInSight(again: false) } }
+            return
+        }
+        CraLog.note("window back in sight: \(coverage.summary)")
+        leaving = nil
+        browsers.windowVisibilityChanged(covered: false)
     }
 
     /// Looks at the windows in front again a few times after the window lost key or macOS reported its occlusion
@@ -210,6 +231,7 @@ extension MainWindowController {
         // Off screen (another desktop, Mission Control): the off-screen wait decides, as for any other change (#698).
         if !coverage.onScreen { return waitOffScreen() }
         CraLog.note("window out of sight: \(coverage.summary)")
+        leaving = WindowCoverage.Leaving(coverage)
         browsers.windowVisibilityChanged(covered: true)
     }
 
@@ -238,6 +260,7 @@ extension MainWindowController {
         }
         // What covered it, so a Picture in Picture nobody expected can be told apart (a test runner's window over Cra).
         CraLog.note("window out of sight: \(coverage.summary)")
+        leaving = WindowCoverage.Leaving(coverage)
         browsers.windowVisibilityChanged(covered: true)
     }
 
@@ -312,10 +335,21 @@ extension MainWindowController {
         let number = CGWindowID(window.windowNumber)
         let own = number > 0 ? (CGWindowListCopyWindowInfo(.optionIncludingWindow, number) as? [[String: Any]])?.first : nil
         let inFront = number > 0 ? CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, number) as? [[String: Any]] ?? [] : []
-        return WindowCoverage.read(window: own, inFront: inFront, pid: ProcessInfo.processInfo.processIdentifier) { n in
+        return WindowCoverage.read(window: own, inFront: inFront, pid: ProcessInfo.processInfo.processIdentifier,
+                                   displays: activeDisplayBounds()) { n in
             guard let w = NSApp.window(withWindowNumber: n) else { return false }
             return EmbeddedPages.isHost(w) || sequence(first: w, next: \.parent).contains { $0 === window }
         }
+    }
+
+    /// The active displays' bounds, in CGWindowList's coordinates: only the part of a window on them can be seen
+    /// (AeroSpace parks the windows of a workspace left in a corner, 1 pt of them showing).
+    private static func activeDisplayBounds() -> [CGRect] {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return [] }
+        return ids.prefix(Int(count)).map(CGDisplayBounds)
     }
 
     /// `cra://debug?windowCoverage=1`: what automatic Picture in Picture would read for this window if
@@ -329,17 +363,33 @@ extension MainWindowController {
     /// window-covered scenarios (#117, #533), with no other app to drive. A window that can be key takes
     /// key from this one: `other` lies opaque over all of it, `child` does too as its child window (a
     /// part of it: macOS calls the window not visible, the window server shows only its own part),
-    /// `aside` is small and beside it, `late` starts aside and moves over all of it a second later (#1043). `minimise` puts it in the Dock. `hide` hides Cra, as ⌘H does (#1126). `off` takes the cover
-    /// away and brings this window back as key.
+    /// `aside` is small and beside it, `late` starts aside and moves over all of it a second later (#1043). `park` takes
+    /// key aside and moves this window to the display's bottom-right corner with 1 pt of it showing, as AeroSpace does
+    /// with the windows of a workspace it leaves. `unpark` puts a parked window back with the small window still key, as
+    /// AeroSpace does when switching back to a workspace focuses another app's window. `minimise` puts it in the Dock.
+    /// `hide` hides Cra, as ⌘H does (#1126). `off` takes the cover away, puts a parked window back and brings this window
+    /// back as key.
     func debugCoverWindow(_ mode: String) {
         guard let window else { return }
+        // park with a cover up keeps it, so this window doesn't take the keys back between the two (a window that wasn't key
+        // when its workspace was left); unpark keeps the cover window, and the keys, where they are.
+        if mode == "park", debugCover != nil, let screen = window.screen?.frame {
+            debugParkedFrame = window.frame
+            window.setFrameOrigin(NSPoint(x: screen.maxX - 1, y: screen.minY - window.frame.height + 1))
+            return CraLog.note("cover window: parked at \(NSStringFromRect(window.frame)) on \(NSStringFromRect(screen)), this window \(window.isKeyWindow ? "key" : "not key")")
+        }
+        if mode == "unpark" {
+            if let parked = debugParkedFrame { window.setFrame(parked, display: true) }
+            debugParkedFrame = nil
+            return CraLog.note("cover window: unpark, this window \(window.isKeyWindow ? "key" : "not key")")
+        }
         debugCover?.parent?.removeChildWindow(debugCover!)
         debugCover?.orderOut(nil)
         debugCover = nil
         switch mode {
-        case "other", "child", "aside", "late":
+        case "other", "child", "aside", "late", "park":
             var frame = window.frame
-            if mode == "aside" || mode == "late", let screen = window.screen?.visibleFrame {
+            if mode == "aside" || mode == "late" || mode == "park", let screen = window.screen?.visibleFrame {
                 let size = CGSize(width: 80, height: 80)
                 let corners = [CGPoint(x: screen.minX, y: screen.minY), CGPoint(x: screen.maxX - size.width, y: screen.minY),
                                CGPoint(x: screen.minX, y: screen.maxY - size.height), CGPoint(x: screen.maxX - size.width, y: screen.maxY - size.height)]
@@ -354,6 +404,12 @@ extension MainWindowController {
             if mode == "child" { window.addChildWindow(cover, ordered: .above) }
             cover.makeKeyAndOrderFront(nil)
             debugCover = cover
+            // park: AeroSpace focuses a window of the workspace switched to and moves this one to a corner, 1 pt showing.
+            if mode == "park", let screen = window.screen?.frame {
+                debugParkedFrame = window.frame
+                window.setFrameOrigin(NSPoint(x: screen.maxX - 1, y: screen.minY - window.frame.height + 1))
+                CraLog.note("cover window: parked at \(NSStringFromRect(window.frame)) on \(NSStringFromRect(screen))")
+            }
             // late (#1043): beside the window as it takes key, over all of it a second later, as an app that orders its
             // window in front after Cra lost key.
             if mode == "late" {
@@ -374,6 +430,8 @@ extension MainWindowController {
         default:
             if NSApp.isHidden { NSApp.unhide(nil) }
             if window.isMiniaturized { window.deminiaturize(nil) }
+            if let parked = debugParkedFrame { window.setFrame(parked, display: true) }
+            debugParkedFrame = nil
             window.makeKeyAndOrderFront(nil)
         }
         CraLog.note("cover window: \(mode), this window \(window.isKeyWindow ? "key" : "not key")")
