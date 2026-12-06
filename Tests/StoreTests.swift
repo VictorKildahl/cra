@@ -25,6 +25,18 @@ enum StoreTests {
         setenv("CRA_PHI_DIR", URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/Phi").path, 1)
         setenv("CRA_CREST_DIR", URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/Crest").path, 1)
 
+        // scripts/test-store.sh runs the tests in `apart` in processes of their own, beside the rest.
+        let arguments = CommandLine.arguments
+        if arguments.contains("--parts") { return print(apart.map(\.name).joined(separator: "\n")) }
+        if let i = arguments.firstIndex(of: "--part") {
+            guard i + 1 < arguments.count, let part = apart.first(where: { $0.name == arguments[i + 1] }) else {
+                FileHandle.standardError.write(Data("FAIL: --part names none of \(apart.map(\.name))\n".utf8))
+                exit(2)
+            }
+            part.run()
+            return print("Store, \(part.name): \(checks) checks passed")
+        }
+
         try arcImport()
         try arcKeepsAnyAddress()
         try importedTabsKeepTheirOwnIcons()
@@ -6606,10 +6618,17 @@ enum StoreTests {
         syncKeepsAClosedTabClosed()
         syncKeepsAClosedTabClosedAfterTwoWritesThere()
         syncKeepsASettingChangedBeforeTheOtherMacWrote()
-        syncKeepsATabSeenOnTheOtherMac()
-        syncKeepsATabSeenHereThatTheOtherMacArchivedFirst()
-        syncEasels()
         syncCarriesOutPinsFromThePhone()
+    }
+
+    /// Tests that run in processes of their own, at the same time as the rest (scripts/test-store.sh): each takes
+    /// seconds of sync looks on a manual clock that runs for hours, and one after another they were most of this suite.
+    /// Each makes its own stores and folder.
+    @MainActor
+    private static var apart: [(name: String, run: @MainActor () -> Void)] {
+        [("syncKeepsATabSeenOnTheOtherMac", syncKeepsATabSeenOnTheOtherMac),
+         ("syncKeepsATabSeenHereThatTheOtherMacArchivedFirst", syncKeepsATabSeenHereThatTheOtherMacArchivedFirst),
+         ("syncEasels", syncEasels)]
     }
 
     /// A tab closed on one Mac came back (reported by a user, 13 Nov 2026). The other Mac still
