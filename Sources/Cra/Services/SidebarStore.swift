@@ -2245,6 +2245,16 @@ final class SidebarStore {
         touch()
     }
 
+    /// Inside Folder | Replace Folder under a folder's picker (More folder icons, FolderIconLook): whether its icon takes
+    /// the glyph's place. Saved only when on.
+    func setFolderIconReplaces(_ on: Bool, for id: UUID) {
+        guard var item = items[id], item.isFolder, !item.isLiveFolder, !item.isTabGroup,
+              (item.folderIconReplaces == true) != on else { return }
+        item.folderIconReplaces = on ? true : nil
+        items[id] = item
+        touch()
+    }
+
     /// A new folder at the top of the space's pinned list holding these tabs. Without a name it is New Folder, New Group
     /// on cards (TabGroupEdits.newName).
     @discardableResult

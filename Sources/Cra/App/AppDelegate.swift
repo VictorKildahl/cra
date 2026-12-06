@@ -3817,6 +3817,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("symbol picker \(label): \(SpaceSymbolGrid.readout ?? "closed") space=\(main.focusedSpace.symbol ?? "none")")
                 return
             }
+            // moreFolderIconsOn=1|0: Settings ▸ Tabs ▸ "More folder icons" switched (FolderIconLook).
+            if let v = dict["moreFolderIconsOn"] { store.settings.moreFolderIcons = v == "1"; return }
+            // folderIconSet=<pick>&id=<uuid>[&replaces=1|0]: a pick in a folder's picker under More folder icons, as the
+            // picker makes it: "folder:<name>", an SF Symbol's name, "emoji:<e>" or "none"; replaces= its Inside Folder |
+            // Replace Folder. Logs "folder icon set <pick>: <saved pick|none> replaces=0|1".
+            if let pick = dict["folderIconSet"], let id = dict["id"].flatMap(UUID.init(uuidString:)) {
+                store.setFolderIconPick(pick == "none" ? nil : FolderIconPick(pickerID: pick), for: id)
+                if let r = dict["replaces"] { store.setFolderIconReplaces(r == "1", for: id) }
+                let item = store.item(id)
+                CraLog.note("folder icon set \(pick): \(item?.folderIconPick?.pickerID ?? "none") replaces=\(item?.folderIconReplaces == true ? 1 : 0)")
+                return
+            }
+            // folderGlyphs=<label>: "folder glyphs <label>: Food=replaced:emoji:🍕, Code=inside:folder:code, Notes=folder, …",
+            // each folder header with a view in the shown list and its glyph as drawn (FolderRowView.debugGlyph).
+            if let label = dict["folderGlyphs"] {
+                CraLog.note("folder glyphs \(label): \(SpaceListView.debugFolderGlyphs(ui: main.sidebarUI) ?? "no list")")
+                return
+            }
+            // folderIconSuggestions=<label>: "folder icon suggestions <label>: Music keywords=music candidates=4
+            // symbols=music.note,…", each folder whose picker asked for More folder icons' Suggested row in this run,
+            // oldest first: the model's keywords, how many candidates the search gave, and the row ("asking", "none").
+            if let label = dict["folderIconSuggestions"] {
+                CraLog.note("folder icon suggestions \(label): \(FolderIconSuggestionService.shared.readout(store: store))")
+                return
+            }
             // folderIcon=<label>&id=<uuid>: a folder's Change Icon… pick, Arc's glyph as "folder:<name>", an SF Symbol by
             // its name, or "none", and whether the folder's front draws it ("drawn" or "not drawn").
             if let label = dict["folderIcon"], let id = dict["id"].flatMap(UUID.init(uuidString:)) {

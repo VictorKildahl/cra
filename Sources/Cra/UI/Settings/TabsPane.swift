@@ -83,6 +83,12 @@ struct TabsPane: View {
                                   detail: "A closed folder or Tidy Tabs group keeps every tab whose page is loaded in sight under it, not only the tab you’re on. A tab put to sleep to free memory goes back inside. Off, as in Arc, a closed folder shows only the tab you’re on.",
                                   isOn: $store.settings.showLoadedTabsInClosedFolders) { SettingsArt.loadedTabsInClosedFolders }
                 SettingsCardDivider()
+                // Discussion #915, not in Arc: emoji, Replace Folder and Apple Intelligence's suggestions in a folder's
+                // Change Icon… (FolderIconLook, FolderIconSuggestion).
+                SettingsSwitchRow("More folder icons",
+                                  detail: "A folder’s Change Icon… offers emoji too, and its icon can take the folder’s place instead of sitting inside it. With Apple Intelligence on, it suggests symbols that fit the folder’s name and tabs.",
+                                  isOn: $store.settings.moreFolderIcons) { EmptyView() }
+                SettingsCardDivider()
                 SettingsSwitchRow("Colorful favorite outline",
                                   detail: "The open favorite’s rim follows every color in its logo, around the tile, instead of its main color.",
                                   isOn: $store.settings.favoriteLogoOutline) { SettingsArt.favoriteLogoOutline }

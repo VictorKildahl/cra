@@ -550,6 +550,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             switch row.kind {
             case .folder:
                 let glyph = palette.folderColors(item.folderIcon)
+                let look = FolderIconLook.drawn(item, enabled: store.settings.moreFolderIcons)
                 let icon = self.groupIcon(item, cards: cards, palette: palette, incognito: incognito,
                                           visible: self.placed(row).intersects(self.scrollView.contentView.bounds)
                                               && store.showsSpace(self.spaceID, in: self, window: window))
@@ -562,7 +563,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     tabCount: row.folderTabCount,
                     liveBusy: refreshing.contains(item.id), liveWarning: item.liveFolder.flatMap(LiveFolderText.warning),
                     liveHelp: LiveFolderText.refreshHelp(item.liveFolder), liveIcon: item.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon },
-                    symbol: item.folderIconPick, cards: cards, color: row.color,
+                    symbol: look.pick, replacesFolder: look.replacesFolder, cards: cards, color: row.color,
                     icon: icon.icon, iconImage: icon.image, iconFlip: icon.flip))
             case .tab:
                 guard let tab = item.tab else { return nil }
@@ -1167,6 +1168,15 @@ final class SpaceListView: NSView, NSDraggingSource {
         return icons.isEmpty ? "none" : icons.joined(separator: ", ")
     }
 
+    /// cra://debug?folderGlyphs=: each folder header with a view in the shown list, top to bottom, its glyph as drawn
+    /// (FolderRowView.debugGlyph). Only rows near the screen have views (#618).
+    static func debugFolderGlyphs(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let glyphs = list.rows.compactMap { r in (list.views[r.key] as? FolderRowView)?.debugGlyph }
+        return glyphs.isEmpty ? "none" : glyphs.joined(separator: ", ")
+    }
+
     /// cra://debug?groupHeaders=: each folder and Tidy Tabs header with a view in the shown list, top to bottom, as drawn
     /// (GroupChevronView.readout). Only rows near the screen have views (#618).
     static func debugGroupHeaders(ui: SidebarUIState) -> String? {
@@ -1758,8 +1768,13 @@ final class SpaceListView: NSView, NSDraggingSource {
         TabIconPicker.show(for: id, store: store, favicons: favicons, anchor: row, rect: row.iconRect)
     }
 
+    /// Change Icon… on a folder that shows Arc's glyph: Arc's folder picker with the search, or under More folder icons a
+    /// tab's Emoji | Icon picker with Inside Folder | Replace Folder (FolderIconPicker.showMore).
     func showFolderIconPicker(_ id: UUID) {
         guard let row = views[.item(id)] as? FolderRowView, let item = store.item(id) else { return }
+        if store.settings.moreFolderIcons {
+            return FolderIconPicker.showMore(for: id, store: store, anchor: row, rect: row.iconRect)
+        }
         FolderIconPicker.show(current: item.folderIconPick, anchor: row, rect: row.iconRect) { [store] pick in
             store.setFolderIconPick(pick, for: id)
         }
