@@ -520,7 +520,50 @@ struct MCPNetworkTests {
         let cappedBytes = try JSONSerialization.data(withJSONObject: cappedSide.headers, options: [.sortedKeys]).count
         #expect(cappedBytes <= MCPNetworkLog.maxHeadersBytesPerSide)
 
-        // 7. XML secret element bodies, CDATA, namespaced tags, secret attributes, and HX-Trigger JSON.
+        // 7. XML MIME types and XML prologs are skipped cleanly ("xml") instead of exposing XML element secrets,
+        // while defense-in-depth HTML/untyped tag redaction and HX-Trigger JSON redaction continue to scrub secrets.
+        for xmlMIME in ["application/xml", "text/xml", "application/soap+xml", "image/svg+xml"] {
+            #expect(MCPNetworkLog.isXMLMIME(xmlMIME))
+            #expect(!MCPNetworkLog.isTextMIME(xmlMIME))
+        }
+        var xmlLog = MCPNetworkLog()
+        xmlLog.recordEvent(
+            method: "Network.requestWillBeSent",
+            params: req(id: "xml-1", method: "POST", type: "Fetch", headers: ["Content-Type": "application/xml"], hasPostData: true, postData: "<login><password>hunter2</password></login>"),
+            capturing: true
+        )
+        xmlLog.recordEvent(
+            method: "Network.responseReceived",
+            params: resp(id: "xml-1", status: 200, mimeType: "application/xml", headers: ["Content-Type": "application/xml; charset=utf-8"]),
+            capturing: true
+        )
+        xmlLog.recordEvent(method: "Network.loadingFinished", params: ["requestId": "xml-1"], capturing: true)
+        if case .found(let xmlPlan) = xmlLog.detailPlan(id: 1) {
+            #expect(xmlPlan.requestBodyPlan(allowsScripts: true) == .skip(reason: "xml", note: nil))
+            #expect(xmlPlan.responseBodyPlan() == .skip(reason: "xml", note: nil))
+            let detail = xmlPlan.buildPayload(allowsScripts: true, includeBody: true)
+            #expect(detail["requestBody"] == nil && detail["responseBody"] == nil)
+            #expect(detail["requestBodySkipped"] as? String == "xml" && detail["responseBodySkipped"] as? String == "xml")
+        } else { Issue.record("Expected xml-1") }
+
+        xmlLog.recordEvent(
+            method: "Network.requestWillBeSent",
+            params: req(id: "xml-prolog", method: "POST", type: "Fetch", headers: [:], hasPostData: true, postData: "<?xml version=\"1.0\"?><password>hunter2</password>"),
+            capturing: true
+        )
+        xmlLog.recordEvent(
+            method: "Network.responseReceived",
+            params: resp(id: "xml-prolog", status: 200, mimeType: "text/xml", headers: ["Content-Type": "text/xml"]),
+            capturing: true
+        )
+        xmlLog.recordEvent(method: "Network.loadingFinished", params: ["requestId": "xml-prolog"], capturing: true)
+        if case .found(let prologPlan) = xmlLog.detailPlan(id: 2) {
+            #expect(prologPlan.responseBodyPlan() == .skip(reason: "xml", note: nil))
+            let detail = prologPlan.buildPayload(allowsScripts: true, includeBody: true)
+            #expect(detail["requestBody"] == nil && detail["requestBodySkipped"] as? String == "xml")
+            #expect(detail["responseBody"] == nil && detail["responseBodySkipped"] as? String == "xml")
+        } else { Issue.record("Expected xml-prolog") }
+
         let xmlPayload = """
         <authResponse statusCode="200">
           <password>hunter2</password>
@@ -529,14 +572,14 @@ struct MCPNetworkTests {
           <user apiKey="attr-secret" role="admin">ada</user>
         </authResponse>
         """
-        for mime in ["application/xml", "text/xml", nil] as [String?] {
+        for mime in ["text/html", nil] as [String?] {
             let redactedXML = MCPNetworkLog.redactBody(xmlPayload, mimeType: mime)
             #expect(!redactedXML.contains("hunter2") && !redactedXML.contains("xml-tok-999") && !redactedXML.contains("nested-cred-1") && !redactedXML.contains("attr-secret"))
             #expect(redactedXML.contains("<password>…</password>") && redactedXML.contains("<ns:access_token>…</ns:access_token>") && redactedXML.contains("<value>…</value>"))
             #expect(redactedXML.contains(#"apiKey="…""#) && redactedXML.contains(#"statusCode="200""#) && redactedXML.contains(#"role="admin""#))
         }
         let truncatedXML = "<reply><password>cut-secret"
-        #expect(MCPNetworkLog.redactBody(truncatedXML, mimeType: "application/xml") == "<reply><password>…")
+        #expect(MCPNetworkLog.redactBody(truncatedXML, mimeType: nil) == "<reply><password>…")
 
         let hxTriggerHeaders = MCPNetworkLog.sanitizeHeaders([
             "HX-Trigger": #"{"itemSaved":{"token":"hx-trig-secret","statusCode":200}}"#

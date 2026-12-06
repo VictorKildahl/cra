@@ -308,7 +308,7 @@ lists its controls, and the site's notes when it's another site. `changes=false`
   headers keep their lowercase name with value `…`; URL-bearing headers and credentials are
   scrubbed), redirect chain, timing (`durationMs`, `ttfbMs`), and redacted initiator; opt in with
   `body=true` for bounded (16 KB), credential-redacted UTF-8 text request/response bodies (binary,
-  streaming `text/event-stream`, in-progress, `204`/`304`/`HEAD`/`WebSocket`,
+  XML, streaming `text/event-stream`, in-progress, `204`/`304`/`HEAD`/`WebSocket`,
   `multipart/form-data`, over-1 MiB, and `Document` form bodies while `page_evaluate` is off are
   skipped; passing `id` before capture starts is refused).
 - `site_notes` keeps plain text per site (`host[:port]`) in `Notes/` in the data folder (0700

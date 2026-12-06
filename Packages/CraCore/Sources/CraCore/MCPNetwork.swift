@@ -169,6 +169,9 @@ public struct MCPNetworkLog: Sendable {
                 if ct == "multipart/form-data" {
                     return .skip(reason: "multipart", note: nil)
                 }
+                if MCPNetworkLog.isXMLMIME(ct) {
+                    return .skip(reason: "xml", note: nil)
+                }
                 if !MCPNetworkLog.isTextMIME(ct) {
                     return .skip(reason: "binary", note: nil)
                 }
@@ -212,6 +215,9 @@ public struct MCPNetworkLog: Sendable {
             }
             if mime == "multipart/form-data" {
                 return .skip(reason: "multipart", note: nil)
+            }
+            if MCPNetworkLog.isXMLMIME(mime) {
+                return .skip(reason: "xml", note: nil)
             }
             if !MCPNetworkLog.isTextMIME(mime) {
                 return .skip(reason: "binary", note: nil)
@@ -400,6 +406,11 @@ public struct MCPNetworkLog: Sendable {
             }
             if raw.utf8.count > MCPNetworkLog.maxBodyFetchContentLength {
                 out[skipKey] = "too_large"
+                return
+            }
+            let trimmedLower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if MCPNetworkLog.isXMLMIME(mimeType) || trimmedLower.hasPrefix("<?xml") {
+                out[skipKey] = "xml"
                 return
             }
             let redacted = MCPNetworkLog.redactBody(raw, mimeType: mimeType)
@@ -957,18 +968,24 @@ public struct MCPNetworkLog: Sendable {
 
     // MARK: - Body Eligibility & Unified Credential Redaction
 
+    public static func isXMLMIME(_ mimeType: String?) -> Bool {
+        guard let raw = mimeType?.split(separator: ";").first?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !raw.isEmpty else { return false }
+        return raw == "application/xml" || raw == "text/xml" || raw == "image/svg+xml" || raw.hasSuffix("+xml")
+    }
+
     public static func isTextMIME(_ mimeType: String?) -> Bool {
         guard let raw = mimeType?.split(separator: ";").first?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
               !raw.isEmpty else { return false }
-        if raw == "text/event-stream" { return false }
+        if raw == "text/event-stream" || isXMLMIME(raw) { return false }
         if raw.hasPrefix("text/") { return true }
-        if raw == "application/json" || raw == "application/xml" || raw == "application/ecmascript"
+        if raw == "application/json" || raw == "application/ecmascript"
             || raw == "application/x-www-form-urlencoded" || raw == "application/graphql"
-            || raw == "application/x-ndjson" || raw == "image/svg+xml" {
+            || raw == "application/x-ndjson" {
             return true
         }
         if raw.hasPrefix("application/") {
-            if raw.hasSuffix("+json") || raw.hasSuffix("+xml") || raw.hasSuffix("javascript") {
+            if raw.hasSuffix("+json") || raw.hasSuffix("javascript") {
                 return true
             }
         }
