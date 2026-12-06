@@ -2739,6 +2739,10 @@
 #1280  Tests/Scenarios/pip-cmd-tab-back.scenario  0b130f7086d6
 #1283  Packages/CraCore/Tests/CraCoreTests/PinnedLaunchLoadTests.swift::favoritesThenPinnedTabsInSidebarOrder  38f0cc4ac204
 #1283  Tests/Scenarios/load-pinned-tabs-on-launch.scenario  c9486c4e269d
+#1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::aPastedSessionLinkPutsItsTokenOnKagisSearches  42a408bffaa9
+#1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::onlyKagiOffersAToken  a5133a2f29bb
+#1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::whatCountsAsALinkOrAToken  7afb2502adcb
+#1284  Tests/Scenarios/kagi-session-link.scenario  cc9806d998ba
 #1285  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::protonPassInstalledGetsItsManifestWithoutAnImport  b4020b22fba8
 #1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aSecondAskWhileTheWindowIsOnItsWayInIsLeftAlone  e73caf93e629
 #1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aWindowNotMeantForFullScreenOrNotShownIsLeftAsItIs  d1b20ce37f8f

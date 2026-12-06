@@ -5463,6 +5463,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // kagiToken=<link or token> sets Kagi's private session link on that profile's Kagi engine, as its key button
+            // does; empty clears it (#1284). profile=<id> as above.
+            if let pasted = dict["kagiToken"] {
+                let profile = dict["profile"].flatMap(UUID.init(uuidString:))
+                let token = pasted.isEmpty ? nil : KagiSessionLink.token(in: pasted)
+                if !pasted.isEmpty, token == nil { CraLog.note("search engine: not a Kagi session link"); return }
+                if !SearchEngines.shared.setKagiToken(token, profileID: profile, store: store) {
+                    CraLog.note("search engine: the profile doesn't search Kagi")
+                }
+                return
+            }
             // The focused space's own engine by keyword, as its Search Engine menu sets it (#306); empty is Default.
             if let keyword = dict["spaceSearchEngine"] {
                 store.setSearchEngine(keyword, forSpace: store.focusedSpaceID)
