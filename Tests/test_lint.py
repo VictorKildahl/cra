@@ -98,5 +98,16 @@ class ObservableBodyTests(unittest.TestCase):
         hits = {k: where[k] for k in found if k[0] == "observable-long-body"}
         self.assertEqual(hits, {}, "an @Observable class has a long body (scripts/lint.py observable-long-body)")
 
+class WaitUntilExitTests(unittest.TestCase):
+    def test_the_app_and_cracore_have_none(self):
+        found, where = lint.findings()
+        hits = {k: where[k] for k in found if k[0] == "wait-until-exit"}
+        self.assertEqual(hits, {}, "Process.waitUntilExit() returns 70 ms late: use CraCore's ProcessExit")
+
+    def test_a_call_is_found_and_a_comment_is_not(self):
+        self.assertTrue(lint.waits_until_exit("        process.waitUntilExit()\n"))
+        self.assertTrue(lint.waits_until_exit("        try p.run(); p.waitUntilExit()\n"))
+        self.assertFalse(lint.waits_until_exit("        exit.wait()  // not process.waitUntilExit(), 70 ms late\n"))
+
 if __name__ == "__main__":
     unittest.main()

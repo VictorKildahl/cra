@@ -15,6 +15,10 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       injectable clock (Scheduler), or no test can reach them. UI animation timers are exempt.
   wall-clock-in-decision
       Date() in a file whose decisions run on the clock (store, tab sleep, live folders).
+  wait-until-exit
+      Process.waitUntilExit() in the app or CraCore: it looks for the child's end on a run-loop timer and returned about
+      70 ms after it, every call, which a live folder's plugin paid on each refresh (7 Dec 2026). Use CraCore's
+      ProcessExit, made before run(), which returns as the child ends.
   raw-observation-tracking
       withObservationTracking reached directly. The closure must read properties of an
       @Observable class; a struct copied out before it (or a plain class) is never tracked and
@@ -184,6 +188,11 @@ def debug_url_parts_not_called(parts, app):
     return [] if called == want else [name for name in want if name not in called] or want
 
 
+def waits_until_exit(line):
+    """Process.waitUntilExit() called on this line, outside a comment (wait-until-exit)."""
+    return ".waitUntilExit()" in code(line)
+
+
 def swift_files():
     for dirpath, _, names in os.walk(SOURCES):
         for n in sorted(names):
@@ -232,6 +241,8 @@ def findings():
                 hit("wall-clock-in-decision", rel, i)
             if "withObservationTracking" in line:
                 hit("raw-observation-tracking", rel, i)
+            if waits_until_exit(raw):
+                hit("wait-until-exit", rel, i)
             if rel.startswith(PERF_DIRS):
                 if NETWORK.search(line):
                     hit("perf-no-network", rel, i)
@@ -276,6 +287,8 @@ def findings():
                 for i, line in enumerate(core_lines, 1):
                     if CORE_IMPORT.match(code(line)):
                         hit("core-platform-import", os.path.relpath(full, ROOT), i)
+                    if waits_until_exit(line):
+                        hit("wait-until-exit", os.path.relpath(full, ROOT), i)
                     if os.path.relpath(full, ROOT).startswith(PERF_CORE) and NETWORK.search(code(line)):
                         hit("perf-no-network", os.path.relpath(full, ROOT), i)
     for folder in ("scripts", "Tests"):
