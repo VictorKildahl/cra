@@ -1056,6 +1056,10 @@ public struct AppSettings: Codable, Equatable {
     /// here archives as Default does (`autoArchive(profileID:)`). Strings, so a name from a newer Cra
     /// can't fail the file.
     public var profileAutoArchive: [String: String] = [:]
+    /// Settings ▸ Privacy ▸ "Send anonymous data to Cra" (Discussion #1282): off, Cra itself sends
+    /// nothing, whatever the two settings below say: no daily check-in, no usage stats, no crash
+    /// report (AppSettings.sendsCheckIn, sendsUsageStats, crashReportsInEffect). On by default.
+    public var sendAnonymousData: Bool = true
     /// Settings ▸ Privacy ▸ "Share anonymous usage stats" and onboarding's Privacy step (Dia's
     /// "Help improve Dia" row): a daily UsageStats report. Off unless the user turns it on.
     public var shareUsageStats: Bool = false
@@ -1435,6 +1439,7 @@ extension AppSettings {
         downloadLocations = (try? c.decodeIfPresent([String: DownloadLocation].self, forKey: .downloadLocations)) ?? [:]
         newDocumentApps = NewDocumentApp.decodeMap(try? c.decodeIfPresent([String: String].self, forKey: .newDocumentApps))
         profileAutoArchive = (try? c.decodeIfPresent([String: String].self, forKey: .profileAutoArchive)) ?? [:]
+        sendAnonymousData = try c.decodeIfPresent(Bool.self, forKey: .sendAnonymousData) ?? true
         shareUsageStats = try c.decodeIfPresent(Bool.self, forKey: .shareUsageStats) ?? false
         crashReports = (try? c.decodeIfPresent(CrashReportChoice.self, forKey: .crashReports)) ?? .ask
         askedToShare = try c.decodeIfPresent(Bool.self, forKey: .askedToShare) ?? false

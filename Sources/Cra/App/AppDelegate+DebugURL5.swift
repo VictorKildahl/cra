@@ -157,7 +157,7 @@ extension AppDelegate {
         // Settings ▸ Privacy sharing now, not in 30 s or tomorrow (only with CRA_SHARING_ENDPOINT
         // in a test copy): stats sends the usage report, checkin the daily install check-in,
         // crash looks for new crash reports, on and off tick and untick onboarding's
-        // "Help improve Cra" row.
+        // "Help improve Cra" row, send-on and send-off flip "Send anonymous data to Cra".
         if let v = dict["sharing"] {
             if v == "stats" { SharingService.shared.sendStatsIfDue(force: true) }
             if v == "checkin" { SharingService.shared.sendCheckInIfDue(force: true) }
@@ -166,6 +166,8 @@ extension AppDelegate {
             if v == "card-share" { SharingCard.answer(share: true) }
             if v == "card-close" { SharingCard.answer(share: false) }
             if v == "off" { store.settings.setSharesToImproveCra(false) }
+            if v == "send-on" { store.settings.sendAnonymousData = true }
+            if v == "send-off" { store.settings.sendAnonymousData = false }
             return true
         }
         // Settings ▸ Privacy ▸ Fingerprinting protection on or off, as its switch sets it.

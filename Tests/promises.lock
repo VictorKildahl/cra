@@ -2738,6 +2738,7 @@
 #1280  Packages/CraCore/Tests/CraCoreTests/PictureInPictureFrontTests.swift::comingForwardWithTheBrowserWindowOnAnotherSpaceBringsItForward  34fd7a560750
 #1280  Tests/Scenarios/pip-cmd-tab-back-fullscreen.scenario  8a1855be6745
 #1280  Tests/Scenarios/pip-cmd-tab-back.scenario  0b130f7086d6
+#1282  Tests/Scenarios/sharing-off.scenario  08592e2c58c7
 #1283  Packages/CraCore/Tests/CraCoreTests/PinnedLaunchLoadTests.swift::favoritesThenPinnedTabsInSidebarOrder  38f0cc4ac204
 #1283  Tests/Scenarios/load-pinned-tabs-on-launch.scenario  c9486c4e269d
 #1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::aPastedSessionLinkPutsItsTokenOnKagisSearches  42a408bffaa9

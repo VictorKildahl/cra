@@ -1,0 +1,25 @@
+# promise: #1282
+# Settings ▸ Privacy ▸ "Send anonymous data to Cra" off (Discussion #1282): Cra sends nothing about
+# itself, even with usage stats on and crash reports set to send: no check-in at launch, none when
+# forced, no usage report. Turned back on, today's check-in and report go at once. That off keeps
+# crash reports at Never send and hides the sidebar's card is CraCore's SharingTests.
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "sendAnonymousData": false, "shareUsageStats": true, "crashReports": "send"}
+seed sharing.json {"crashesSeenUntil": "2001-01-01T00:00:00Z", "installID": "11111111-1111-4111-8111-111111111111", "checkInSentAt": "2001-01-01T00:00:00Z", "statsSentAt": "2001-01-01T00:00:00Z"}
+env CRA_SHARING_ENDPOINT=${ORIGIN}
+expect-log sharing: sending off, nothing goes
+wait 33
+cra://debug?sharing=checkin
+cra://debug?sharing=stats
+wait 2
+expect-log sharing: sending off, no check-in
+expect-log sharing: usage stats off, nothing sent
+reject-log POST /api/checkin
+reject-log POST /api/stats
+reject-log sharing: check-in sent
+# Back on: the check-in (same id) and the usage report go now, not in six hours.
+cra://debug?sharing=send-on
+wait 3
+expect-log POST /api/checkin .*"id" : "11111111-1111-4111-8111-111111111111"
+expect-log sharing: check-in sent
+expect-log POST /api/stats
