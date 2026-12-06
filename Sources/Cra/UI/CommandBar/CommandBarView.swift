@@ -531,8 +531,40 @@ final class CommandBarView: NSView {
     /// back: the bar dips about 1% and returns within 0.2 s.
     private func bounce() {
         guard let layer else { return }
+        layer.add(Self.bounceAnimation(layer), forKey: "arc_commandBarBounce")
+        var moved = ["bar"]
+        // Arc's shadow round the ⌘T bar is cut out under the bar at the bar's size: it dips with the bar, about the bar's
+        // centre (its panel has the same room all round), or the cut-out's edge stays at the full size round the smaller
+        // bar, a second frame of the bar (#1302).
+        if shadowPanel != nil {
+            for l in [shadowLayer, shadowCut] { l.add(Self.bounceAnimation(l), forKey: "arc_commandBarBounce") }
+            moved.append("shadow")
+        }
+        // The window's own shadow is the shape the panel shows when it is asked for: asked each frame of the bounce,
+        // it dips with the bar too instead of keeping the bar's full outline.
+        if let window {
+            let until = Date().addingTimeInterval(2 * Self.bounceDuration + 0.05)
+            shadowFollower?.invalidate()
+            shadowFollower = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { [weak self, weak window] t in
+                MainActor.assumeIsolated {
+                    window?.invalidateShadow()
+                    if Date().isAtOrAfter(until) { t.invalidate(); self?.shadowFollower = nil }
+                }
+            }
+            RunLoop.main.add(shadowFollower!, forMode: .common)
+            moved.append("windowShadow")
+        }
+        bounceReadout = moved.joined(separator: ",")
+    }
+
+    private static let bounceDuration = 0.1
+    private var shadowFollower: Timer?
+    /// cra://debug?commandBarBounce (#1302): what the last Tab into a scope (or Backspace out) dipped with the bar.
+    private(set) var bounceReadout = "none"
+
+    /// Arc's arc_commandBarBounce on `layer`, about the layer's centre whatever anchor it has.
+    private static func bounceAnimation(_ layer: CALayer) -> CASpringAnimation {
         let w = layer.bounds.width, h = layer.bounds.height
-        // About the bar's centre, whatever anchor AppKit gave the layer.
         let dx = (0.5 - layer.anchorPoint.x) * w, dy = (0.5 - layer.anchorPoint.y) * h
         let scaled = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0), 0.95, 0.95, 1), -dx, -dy, 0)
         let a = CASpringAnimation(keyPath: "transform")
@@ -544,8 +576,8 @@ final class CommandBarView: NSView {
         a.autoreverses = true
         a.repeatCount = 1
         a.fillMode = .forwards
-        a.duration = 0.1
-        layer.add(a, forKey: "arc_commandBarBounce")
+        a.duration = bounceDuration
+        return a
     }
 
     /// The site's colour as a 12 pt rounded rectangle under the bar, blurring to 150 and fading

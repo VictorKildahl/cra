@@ -64,6 +64,12 @@ extension AppDelegate {
             NSLog("Cra command bar shadow %@: %@", label, main.debugCommandBarShadow ?? "none")
             return true
         }
+        // commandBarBounce=<label> (#1302): what the open bar's last Tab into a scope dipped with the bar: the bar, the
+        // shadow panel's shadow and cut-out, the window's own shadow.
+        if let label = dict["commandBarBounce"] {
+            NSLog("Cra command bar bounce %@: %@", label, main.debugCommandBarBounce)
+            return true
+        }
         // commandBarDeleteKey=1 (#779): ⌥⌘⌫ pressed in the open bar, through the app as a key press goes (the menus'
         // key equivalents first). A debug readout, so the browser window isn't raised over the bar first.
         if dict["commandBarDeleteKey"] != nil {
