@@ -38,14 +38,12 @@ fi
 
 APP="$(cd "${1:?usage: check-load-paths.sh <App.app> | --strip <file>…}" && pwd)"
 bad=0
-while IFS=$'\t' read -r f desc; do
-  case "$desc" in *Mach-O*) ;; *) continue ;; esac
-  [ -f "$f" ] || continue  # a universal binary's "<path> (for architecture …):" lines
+while IFS= read -r -d '' f; do
   while IFS= read -r p; do
     case "$p" in
       ''|@*|/usr/lib/*|/System/*) ;;
       *) echo "${f#"$APP"/} points outside the app: $p" >&2; bad=1 ;;
     esac
   done < <(paths "$f" all)
-done < <(find "$APP" -type f \( -perm -u+x -o -name '*.dylib' \) -print0 | xargs -0 file --separator $'\t' 2>/dev/null)
+done < <("$(dirname "$0")/macho-files.sh" "$APP" \( -perm -u+x -o -name '*.dylib' \))
 [ "$bad" = 0 ] || { echo "Load paths outside $APP (GitHub #720)" >&2; exit 1; }

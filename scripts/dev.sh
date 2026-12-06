@@ -150,21 +150,14 @@ build() {
     fi
   done
   cp "$bin/Cra" "$APP/Contents/MacOS/$NAME" || return 1
-  if ! cmp -s "$bin/CraPluginHost" "$APP/Contents/MacOS/CraPluginHost"; then
-    cp "$bin/CraPluginHost" "$APP/Contents/MacOS/CraPluginHost" || return 1
-    codesign --force --sign - "$APP/Contents/MacOS/CraPluginHost" || return 1
-  fi
+  cp "$bin/CraPluginHost" "$APP/Contents/MacOS/CraPluginHost" || return 1
+  codesign --force --sign - "$APP/Contents/MacOS/CraPluginHost" || return 1
   # The Dock tile plug-in Info.plist names (NSDockTilePlugIn), as scripts/build.sh puts it together.
   local dock="$APP/Contents/PlugIns/CraDockTile.docktileplugin"
   mkdir -p "$dock/Contents/MacOS"
-  local plist
-  plist="$(sed -e "s/__VERSION__/0.0.0-dev/" -e "s/__BUILD__/0/" resources/DockTile-Info.plist)"
-  if ! cmp -s "$bin/libCraDockTile.dylib" "$dock/Contents/MacOS/CraDockTile" || \
-     [ "$plist" != "$(cat "$dock/Contents/Info.plist" 2>/dev/null)" ]; then
-    cp "$bin/libCraDockTile.dylib" "$dock/Contents/MacOS/CraDockTile" || return 1
-    printf '%s\n' "$plist" > "$dock/Contents/Info.plist"
-    codesign --force --sign - "$dock" || return 1
-  fi
+  cp "$bin/libCraDockTile.dylib" "$dock/Contents/MacOS/CraDockTile" || return 1
+  sed -e "s/__VERSION__/0.0.0-dev/" -e "s/__BUILD__/0/" resources/DockTile-Info.plist > "$dock/Contents/Info.plist"
+  codesign --force --sign - "$dock" || return 1
   [ -f resources/Cra.sdef ] && cp resources/Cra.sdef "$APP/Contents/Resources/Cra.sdef"
   for d in web brand blocklist browsers app-icons licenses fonts live-folder-plugins; do
     if [ -d "resources/$d" ]; then
