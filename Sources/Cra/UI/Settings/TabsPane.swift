@@ -103,6 +103,11 @@ struct TabsPane: View {
                                   detail: "Show the space’s name at the top and its icon at the bottom of the sidebar, even while you have only one space.",
                                   isOn: $store.settings.showSpaceHeaderOnSingleSpace) { SettingsArt.spaceHeader }
                 SettingsCardDivider()
+                // GitHub #1229, not in Arc (Zen's): Arc's hidden sidebar waits 0.1 s at the edge (FloatingSidebarGeometry.revealWait).
+                SettingsToggleRow("Show the hidden sidebar without waiting",
+                                  detail: "With the sidebar hidden, it slides out as soon as the pointer reaches the window’s edge. Off, as in Arc, it waits a tenth of a second there, so brushing past the edge doesn’t bring it out.",
+                                  isOn: $store.settings.revealHiddenSidebarAtOnce)
+                SettingsCardDivider()
                 // GitHub #464, not in Arc: the window's layout in a mirror (SidebarSide).
                 SettingsSwitchRow("Sidebar on the right",
                                   detail: "The sidebar, with the window’s close, minimize and zoom buttons, sits on the right of the window. Hidden, it slides in from the right edge.",
@@ -113,6 +118,11 @@ struct TabsPane: View {
                 SettingsSwitchRow("Translucent sidebar",
                                   detail: "The sidebar and the window around your pages turn to glass, so what’s behind the window shows through, darkened on a dark theme. The floating sidebar lets the page under it show through, and the now-playing player turns to glass with it.",
                                   isOn: $store.settings.translucentSidebar) { SettingsArt.translucentSidebar }
+                SettingsCardDivider()
+                // GitHub #1277, not in Arc: opt out of the line drawn by default for #1219.
+                SettingsSwitchRow("Floating sidebar outline",
+                                  detail: "Draw a thin white line just inside the floating sidebar’s rounded edge in dark mode, as in Arc. Off, the dark panel has no line around it.",
+                                  isOn: $store.settings.floatingSidebarOutline) { SettingsArt.floatingSidebarOutline }
                 SettingsCardDivider()
                 // Ideas #366, not in Arc: the now-playing cards in the sidebar's colour (NowPlayingTint).
                 SettingsSwitchRow("Player in the space’s colour",
@@ -194,6 +204,11 @@ struct TabsPane: View {
                 SettingsToggleRow("Reset pinned tabs when Cra opens",
                                   detail: "Every pinned tab and Favorite starts on its pinned page each time you open Cra, wherever you had browsed to in it. Off, as in Arc, each opens on the page you left it on.",
                                   isOn: $store.settings.resetPinnedTabsOnLaunch)
+                SettingsCardDivider()
+                // Not in Arc (asked by a Zen user, GitHub #1283): Arc loads a pinned tab when it's first opened (PinnedLaunchLoad).
+                SettingsToggleRow("Load pinned tabs when Cra opens",
+                                  detail: "Every pinned tab and Favorite loads in the background as soon as you open Cra, so its page is ready when you go to it. Off, as in Arc, each loads the first time you open it.",
+                                  isOn: $store.settings.loadPinnedTabsOnLaunch)
             }
 
             SettingsHeader("Memory").padding(.top, 20)

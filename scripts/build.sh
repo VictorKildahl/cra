@@ -81,7 +81,8 @@ SWIFT_ARGS+=(--disable-index-store "${SWIFT_SDK_ARGS[@]}")
 swift build "${SWIFT_ARGS[@]}"
 # Asked, never guessed: with --arch, SwiftPM's products are in <scratch>/out/Products/<Config>, and an older
 # <arch>-apple-macosx folder from an earlier toolchain still holds an old Cra (scripts/lint.py swiftpm-bin-guess).
-BIN="$(swift build "${SWIFT_ARGS[@]}" --show-bin-path)"
+source scripts/swift-bin-path.sh
+BIN="$(swift_bin_path "${SWIFT_ARGS[@]}")"
 
 # APFS clone when on the same volume, falling back to ditto across volumes.
 clone_tree() { cp -cRp "$1" "$2" 2>/dev/null || ditto "$1" "$2"; }
@@ -233,17 +234,22 @@ for exe in "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" "$APP"
   [ -e "$exe" ] || continue
   lipo "$exe" -verify_arch "$ARCH" || { echo "$exe has no $ARCH code: $(lipo -archs "$exe")" >&2; exit 1; }
 done
+# Three checks that only read Cra's own binaries, at once; the build fails after all three if any failed.
+CHECK_PIDS=()
 # Cra's own binaries carry the SDK they were built with, so AppKit gives them this macOS's windows (#876).
 scripts/check-sdk-version.sh "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" \
-  "$DOCK_TILE/Contents/MacOS/CraDockTile"
+  "$DOCK_TILE/Contents/MacOS/CraDockTile" & CHECK_PIDS+=($!)
 # No call to a symbol a beta of the newest macOS can lack: 0.1.59's Date <= crashed on a macOS 27.2 beta.
 scripts/check-weak-imports.sh "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" \
-  "$DOCK_TILE/Contents/MacOS/CraDockTile"
+  "$DOCK_TILE/Contents/MacOS/CraDockTile" & CHECK_PIDS+=($!)
 # Agents run `Cra --mcp` in their own sandbox, where nothing from Cra.app may be mapped (crash-mcp-bridge-sandboxed-launch).
 # A binary that already passed isn't launched again (about 2 s of a build with nothing changed); a release always launches it.
 MCP_STAMP=()
 [ "${CRA_RELEASE:-}" = 1 ] || MCP_STAMP=(--stamp "$ROOT/build/.mcp-bridge-launch-passed")
-scripts/check-mcp-bridge-launch.sh ${MCP_STAMP[@]+"${MCP_STAMP[@]}"} "$APP/Contents/MacOS/$EXE"
+scripts/check-mcp-bridge-launch.sh ${MCP_STAMP[@]+"${MCP_STAMP[@]}"} "$APP/Contents/MacOS/$EXE" & CHECK_PIDS+=($!)
+CHECKS_FAILED=0
+for pid in "${CHECK_PIDS[@]}"; do wait "$pid" || CHECKS_FAILED=1; done
+[ "$CHECKS_FAILED" = 0 ] || exit 1
 
 # SwiftPM links Cra's own binaries with an rpath into the toolchain that built them
 # (/Applications/Xcode….app/…/usr/lib/swift-6.2/macosx, for back-deployed Swift libraries Cra doesn't load).

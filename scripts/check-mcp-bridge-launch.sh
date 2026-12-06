@@ -50,14 +50,18 @@ if [ "$status" -eq 1 ] && grep -q "Cra MCP is unavailable" <<<"$out"; then
 fi
 # The abort leaves a crash report named after the binary, which an installed Cra would offer to send: this run's goes.
 reports="$HOME/Library/Logs/DiagnosticReports"
-for _ in $(seq 20); do
-  found="$(grep -l "\"pid\" : $pid," "$reports/$(basename "$1")"-*.ips 2>/dev/null || true)"
-  if [ -n "$found" ]; then
-    while IFS= read -r report; do rm -f "$report"; done <<<"$found"
-    break
-  fi
-  sleep 0.5
-done
+# The report, when macOS writes one, lands seconds later (and often never does): it is tidied away in the background, with
+# nothing of the caller's held open, so a failed check answers at once instead of after 10 s of looking.
+(
+  for _ in $(seq 20); do
+    found="$(grep -l "\"pid\" : $pid," "$reports/$(basename "$1")"-*.ips 2>/dev/null || true)"
+    if [ -n "$found" ]; then
+      while IFS= read -r report; do rm -f "$report"; done <<<"$found"
+      break
+    fi
+    sleep 0.5
+  done
+) </dev/null >/dev/null 2>&1 &
 echo "check-mcp-bridge-launch: $(basename "$1") --mcp didn't reach main in an agent's sandbox (exit $status):" >&2
 head -3 <<<"$out" | cut -c1-300 >&2
 echo "check-mcp-bridge-launch: link frameworks from Cra.app weakly (Package.swift), the bridge needs none" >&2

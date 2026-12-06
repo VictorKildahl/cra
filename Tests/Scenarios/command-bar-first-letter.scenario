@@ -1,0 +1,28 @@
+# promise: #1244
+# ⌘T, one letter, Return opens the site you go to, as in Arc: "y" leads with youtube.com and the search for "y" sits
+# right below it. Cra waited for a second letter, so Return searched for "y". A single letter only completes to a
+# site that two letters would complete to as well (a visited page strong enough, a tab), so typing on never drops
+# it, and never to a preset site you haven't been to.
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":false}
+seed history.json [{"url":"https://www.youtube.com/","title":"Video site","lastVisit":"2025-01-01T00:00:00Z","visitCount":20},{"url":"https://vimeo.com/","title":"Other video site","lastVisit":"2025-01-01T00:00:00Z","visitCount":1}]
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1
+cra://commandbar?query=y
+wait 1
+cra://debug?commandBarRows=visited
+expect-log Cra command bar rows visited: open=1 mode=newTab selected=0 history:https://www\.youtube\.com/ \| other:\S*q=y.* completion=youtube\.com$
+# The second letter keeps it.
+cra://commandbar?query=yo
+wait 1
+cra://debug?commandBarRows=second
+expect-log Cra command bar rows second: open=1 mode=newTab selected=0 history:https://www\.youtube\.com/ \| other:\S*q=yo.* completion=youtube\.com$
+# A page visited once long ago completes from neither one letter nor two: search stays first.
+cra://commandbar?query=v
+wait 1
+cra://debug?commandBarRows=once
+expect-log Cra command bar rows once: open=1 mode=newTab selected=0 other:\S*q=v&.* completion=-$
+# Neither the www. on YouTube nor an unvisited preset like wikipedia.org takes over "w".
+cra://commandbar?query=w
+wait 1
+cra://debug?commandBarRows=unvisited
+expect-log Cra command bar rows unvisited: open=1 mode=newTab selected=0 other:\S*q=w&.* completion=-$

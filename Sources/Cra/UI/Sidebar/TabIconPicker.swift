@@ -3,14 +3,18 @@ import SwiftUI
 
 /// Change Icon… on a favorite or a tab's row (GitHub #640): Arc's Emoji | Icon picker, the one a space's
 /// icon uses, with Cra's picture choice kept in it. What is picked becomes the tab's custom icon
-/// (TabCustomIcon); Remove goes back to the site's icon.
+/// (TabCustomIcon); Remove goes back to the site's icon. On Open folders on cards a group's Change Icon…
+/// opens it too, in place of the folder symbols: what is picked becomes the group's icon (GroupIcon), and Remove goes
+/// back to its first tab's logo.
 @MainActor
 enum TabIconPicker {
     /// The picker on screen, for scenarios.
     private(set) static weak var shown: NSPopover?
 
     static func show(for id: UUID, store: SidebarStore, favicons: FaviconCache, anchor: NSView, rect: NSRect) {
-        guard store.item(id)?.tab != nil, let content = anchor.window?.contentView else { return }
+        guard let item = store.item(id), let content = anchor.window?.contentView,
+              item.tab != nil || GroupIcon.shown(item, item: { store.item($0) }, cards: store.settings.folderCards) != .folder
+        else { return }
         let popover = NSPopover()
         popover.behavior = .transient
         let set: (SpaceIcon) -> Void = { [weak popover] icon in
@@ -30,14 +34,16 @@ enum TabIconPicker {
         shown = popover
     }
 
-    /// A pick: the tab's custom icon, the one it had before thrown away.
+    /// A pick: the tab's custom icon, or the group's, the one it had before thrown away.
     static func apply(_ icon: SpaceIcon, to id: UUID, store: SidebarStore, favicons: FaviconCache) {
-        let old = store.item(id)?.tab?.customIconKey
+        guard let item = store.item(id) else { return }
+        let old = item.isFolder ? item.groupIconKey : item.tab?.customIconKey
+        let set = { (key: String?) in item.isFolder ? store.setGroupIcon(key, for: id) : store.setCustomIcon(key, for: id) }
         if case .none = icon {
-            store.setCustomIcon(nil, for: id)
+            set(nil)
         } else {
             guard let key = favicons.importCustomIcon(icon) else { NSSound.beep(); return }
-            store.setCustomIcon(key, for: id)
+            set(key)
         }
         if let old { favicons.removeCustomIcon(old) }
     }

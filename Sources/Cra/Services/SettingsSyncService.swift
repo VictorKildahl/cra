@@ -650,6 +650,9 @@ final class SettingsSyncService {
     /// Test hooks (#615): how often this Mac's bundle was encoded, and a folder's sidebar decoded.
     private(set) var localEncodes = 0
     private(set) var folderDecodes = 0
+    /// How often sync claimed the bundle's top files from the file coordinator: each claim is a round trip to
+    /// filecoordinationd, about a millisecond.
+    private(set) var coordinatedReads = 0
     /// The folder's sidebar and settings last decoded, by their hashes: the same bytes decode the same.
     private var lastDecoded: (sidebar: String, settings: String, document: SidebarDocument, appSettings: AppSettings)?
 
@@ -1063,6 +1066,20 @@ final class SettingsSyncService {
         return data
     }
 
+    /// Files read under one claim on all of them, each nil when it isn't there; nil when the coordinator refused the claim.
+    nonisolated static func coordinatedRead(_ urls: [URL]) -> [Data?]? {
+        guard !urls.isEmpty else { return [] }
+        final class Read: @unchecked Sendable { var files: [Data?]? }
+        let intents = urls.map { NSFileAccessIntent.readingIntent(with: $0, options: .withoutChanges) }
+        let read = Read(), done = DispatchSemaphore(value: 0)
+        NSFileCoordinator(filePresenter: nil).coordinate(with: intents, queue: OperationQueue()) { error in
+            if error == nil { read.files = intents.map { try? Data(contentsOf: $0.url) } }
+            done.signal()
+        }
+        done.wait()
+        return read.files
+    }
+
     /// An easel file or picture at a bundle path, read through a `BundleDirectory`: nil for a link, a FIFO or a device.
     /// `ready` runs once the coordinator lets it read: a test swaps one in there.
     nonisolated static func coordinatedRead(_ path: String, in folder: URL, ready: () -> Void = {}) -> Data? {
@@ -1079,8 +1096,21 @@ final class SettingsSyncService {
     private func look(at folder: URL) -> Look {
         var states: [String: SyncFileState] = [:]
         var data: [String: Data] = [:]
-        for name in [SettingsSync.manifestName] + SettingsSync.fileNames {
-            (states[name], data[name]) = fileState(folder.appendingPathComponent(name))
+        let names = [SettingsSync.manifestName] + SettingsSync.fileNames
+        let present = names.filter { name in
+            guard isArriving(folder.appendingPathComponent(name)) else { return true }
+            states[name] = .downloading
+            return false
+        }
+        // One claim on all of them at once, a round trip to the coordinator where a claim a file took one each.
+        coordinatedReads += 1
+        if let read = Self.coordinatedRead(present.map { folder.appendingPathComponent($0) }) {
+            for (name, bytes) in zip(present, read) {
+                (states[name], data[name]) = bytes.map { (.present(hash: Self.hash($0)), $0) } ?? (.missing, nil)
+            }
+        } else {
+            // The coordinator refused the claim: each file is claimed alone, as a missing one must not read as the bundle gone.
+            for name in present { (states[name], data[name]) = fileState(folder.appendingPathComponent(name)) }
         }
         let manifestData = data.removeValue(forKey: SettingsSync.manifestName)
         let manifest = manifestData.flatMap { try? Self.decoder.decode(SyncManifest.self, from: $0) }
@@ -1125,6 +1155,7 @@ final class SettingsSyncService {
     /// One of a bundle's top files as a look finds it, with its bytes when it is there. One on its way is asked for, not read.
     private func fileState(_ url: URL) -> (SyncFileState, Data?) {
         if isArriving(url) { return (.downloading, nil) }
+        coordinatedReads += 1
         guard let data = Self.coordinatedRead(url) else { return (.missing, nil) }
         return (.present(hash: Self.hash(data)), data)
     }

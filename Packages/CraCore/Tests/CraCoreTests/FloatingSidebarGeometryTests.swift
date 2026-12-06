@@ -147,7 +147,40 @@ struct FloatingSidebarGeometryTests {
         #expect(!again)
     }
 
-    // MARK: Past the edge (#350)
+    /// The wait says when it ends, so the sidebar can look then and not at its timer's next look, up to ~43 ms
+    /// later for a pointer resting in the strip; a look at that very time ends it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1229"))
+    func theStripsWaitSaysWhenItEnds() {
+        var dwell = FloatingSidebarRevealDwell()
+        #expect(dwell.due == nil, "no wait before the pointer reaches the strip")
+        let arrived = dwell.sample(inStrip: true, at: 10.03)
+        #expect(!arrived)
+        let due = dwell.due
+        #expect(due == 10.03 + FloatingSidebarGeometry.revealDwell)
+        let later = dwell.sample(inStrip: true, at: 10.08)
+        #expect(!later)
+        #expect(dwell.due == due, "samples in the strip don't move the end")
+        let onTime = dwell.sample(inStrip: true, at: due!)
+        #expect(onTime, "a look at the time it gave ends the wait")
+        _ = dwell.sample(inStrip: false, at: 10.2)
+        #expect(dwell.due == nil, "leaving the strip ends the wait")
+    }
+
+    /// Settings ▸ General ▸ "Show the hidden sidebar without waiting" (not in Arc, off by default): no wait in the strip, so
+    /// the first look there brings the sidebar out; off keeps Arc's 0.1 s.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1229"))
+    func theSettingTakesAwayTheStripsWait() {
+        #expect(FloatingSidebarGeometry.revealWait(atOnce: false) == FloatingSidebarGeometry.revealDwell)
+        #expect(FloatingSidebarGeometry.revealWait(atOnce: true) == 0)
+        #expect(AppSettings().revealHiddenSidebarAtOnce == false, "off by default, as in Arc")
+        var dwell = FloatingSidebarRevealDwell()
+        dwell.wait = FloatingSidebarGeometry.revealWait(atOnce: true)
+        let away = dwell.sample(inStrip: false, at: 10)
+        #expect(!away, "nothing comes out away from the strip")
+        let arrived = dwell.sample(inStrip: true, at: 10.03)
+        #expect(arrived, "the first look in the strip brings it out")
+    }
+
 
     private func run(_ samples: [(x: CGFloat, y: CGFloat, t: Double)], sidebarWidth: CGFloat = 264) -> [FloatingSidebarOffEdge.Step] {
         var off = FloatingSidebarOffEdge()

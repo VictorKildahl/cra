@@ -107,10 +107,11 @@ Settings ▸ Agents has three more choices from Discussion #1123, each off until
 - **Agent card in the sidebar.** A card at the bottom of the sidebar, in the player's stack, for each
   tab an agent works in while that tab isn't on screen: the agent's face, what it last did there and a
   small turning ring (still with Reduce Motion). A click on it opens that page.
-- **Mark in the sidebar.** Besides the face on the row: a ring in Dia's gradient round the tab's icon
-  (Ring around the icon), a tint of it over the row and a gradient rim on a favorite (Tinted row), or a
-  face on the icon of each space an agent works in, its tip naming the agent and its tabs (Face on the
-  space). With Reduce Motion the ring's light and the row's shimmer stay still.
+- **Mark in the sidebar.** Besides the face on the row: a soft glow in Dia's gradient round the row and
+  a favorite's tile, slowly pulsing (Glow around the row, which replaced Ring around the icon; a saved ring
+  loads as the glow), a tint of it over the row and a gradient rim on a favorite (Tinted row), or a face on
+  the icon of each space an agent works in, its tip naming the agent and its tabs (Face on the space).
+  With Reduce Motion the glow's pulse and the row's shimmer stay still.
 
 The same face sits at the end of the sidebar row of every tab an agent works in, reading too.
 The pill, the row's face and the cursor stay 10 seconds after the agent's last step, so they don't
@@ -185,12 +186,13 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_press` | A named key or any one character with modifiers, so ⌘K, ⌘A, ⇧Tab |
 | `page_select` | Choose an option by value or label: a `<select>`, a typeahead combobox, or a button that opens a listbox |
 | `page_batch` | Up to 50 page tool calls on one tab in one request; the first failure stops the rest |
-| `page_network` | Requests since capture started: method, URL with tokens hidden, type, status |
+| `page_network` | Requests since capture started: method, redacted URL, type, status; pass `id` for redacted headers, redirects, timing and initiator, and `body=true` for bounded redacted text bodies |
 | `site_notes` | Plain-text notes the agent keeps per site, shown at the top of that site's snapshots |
 | `history_search` | Your history, newest first, only with **Let agents read your history** on (off by default) |
 | `tab_move`, `tab_update`, `folder_create` | Organize the sidebar (see above) |
 | `page_dialog` | Accept or dismiss an alert, confirm, prompt or Leave Site? |
 | `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; pass `id` for full text, stack trace and deeper object details |
+| `page_styles` | Computed styles and matched CSS cascade rules for an element (`ref` or `selector`) without running JavaScript in the page |
 | `page_drag`, `page_upload` | Native HTML or pointer drags, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
 | `page_pdf` | Print to a new private PDF in the profile's `mcp-exports` folder |
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
@@ -300,9 +302,19 @@ lists its controls, and the site's notes when it's another site. `changes=false`
 
 - `page_batch` runs up to 50 page tool calls on one tab in order, each checked and run as if
   alone; the first failure stops the rest, which are reported as not run.
-- `page_network` starts capturing on its first call (Cra's own DevTools session; pages can't see
-  it) and returns the last 100 of up to 1,000 requests: method, redacted URL, type, status or
-  failure. Headers and bodies are never read. `writesOnly` and `clear` narrow and reset it.
+- `page_network` starts capturing on its first list call (Cra's own DevTools session; pages
+  can't see it) and returns the last 100 of up to 1,000 requests: monotonic `id`, method, redacted
+  URL, type, status or failure, and `hasMore` when details exist (headers and bodies stay off
+  the list). `writesOnly`, `resourceTypes` (case-insensitive CDP `ResourceType`), and `clear`
+  narrow and reset it. Pass `id` alone for redacted headers (sensitive and non-allowlisted
+  headers keep their lowercase name with value `…`; URL-bearing headers and credentials are
+  scrubbed), redirect chain, timing (`durationMs`, `ttfbMs`), and redacted initiator; opt in with
+  `body=true` for bounded (16 KB), credential-redacted UTF-8 text request/response bodies, only
+  while Settings ▸ Agents ▸ Let agents run JavaScript in pages is on: redaction goes by field name and
+  can't know every field that holds something private, so with it off `body=true` is refused.
+  Binary, XML, streaming `text/event-stream`, in-progress, `204`/`304`/`HEAD`/`WebSocket`,
+  `multipart/form-data` and over-1 MiB bodies are skipped, and passing `id` before capture starts
+  is refused.
 - `site_notes` keeps plain text per site (`host[:port]`) in `Notes/` in the data folder (0700
   folder, 0600 files, 8 KB a site) for the agent's next visit. `page_snapshot` shows them first.
   While only some profiles are open to agents, each profile keeps its own in `Notes/<profile>/`
@@ -318,7 +330,9 @@ lists its controls, and the site's notes when it's another site. `changes=false`
 
 `tab_open` with `windowless=true` makes a 1280×800 page outside the sidebar, in the profile of
 the space named by `space`, else of the space in front (HttpOnly cookies included). It belongs to its connection, closes when that connection
-does (at most eight at once) and is needed only for `page_download`. It has no extensions, no
+does (at most eight at once for each connection, so one agent's pages never refuse another's, and 24 for all
+connections together) and
+is needed only for `page_download`. It has no extensions, no
 native browser UI and no permission prompts: new media and permission requests, external app
 links and popups are refused and file pickers cancelled (use `page_upload`). A JavaScript
 dialog waits for `page_dialog`, as in any tab (see **Dialogs** above). A refused permission request settles at once (the page reads `default`) and
@@ -373,6 +387,23 @@ so this works with `page_evaluate` off and never invokes getters or `Proxy` trap
 navigation, context destruction or live-handle eviction it falls back to the recorded preview.
 Capture turns on DevTools' Runtime domain, which some pages look for, so it stays off until the
 first list call (passing `id` before then is refused).
+
+### Styles
+
+`page_styles` inspects one element's computed styles and matched CSS cascade rules (highest
+priority first), using DevTools' DOM and CSS domains without running JavaScript in the page, so it
+works with `page_evaluate` off and can inspect cross-origin stylesheets that page scripts cannot
+read. Give exactly one of `ref` (including open shadow roots and same-site iframes) or `selector`
+(must match one element in the main document).
+
+Optional `properties` filters to up to 50 CSS property names (including `--*` custom properties);
+omitted, `computed` returns key layout, box-model, typography, colour and stacking properties plus
+those declared in matched rules. Each rule includes its redacted stylesheet URL, 1-based line
+number, `@layer`/`@media`/`@supports`/`@container` context, `resolved` values for `var(...)`
+expressions, and `"overridden": true` on declarations beaten by higher-priority or `!important`
+rules. `includeInherited` and `includeUserAgent` default to `false`; `offset` and `limit` (default
+30, max 100) paginate matched rules. Both domains are disabled as soon as the call finishes, and
+responses stay inline under the 200 KB UTF-8 limit with `contentTrust: "untrusted"`.
 
 ## Access and limits
 

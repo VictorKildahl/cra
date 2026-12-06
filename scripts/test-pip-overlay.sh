@@ -6,10 +6,9 @@ TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-pip-overlay.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
 source scripts/harness-cracore.sh
 xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraCEF \
-  Tests/PictureInPictureSupport/CraCEF.swift -o "$TEST_DIR/libCraCEF.dylib" \
+  Tests/PictureInPictureSupport/CraCEF.swift -o "$TEST_DIR/libCraCEF.dylib" -Xlinker -install_name -Xlinker @rpath/libCraCEF.dylib \
   -emit-module-path "$TEST_DIR/CraCEF.swiftmodule"
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} "${CRACORE[@]}" -I "$TEST_DIR" -L "$TEST_DIR" -lCraCEF \
-  -Xlinker -rpath -Xlinker "$TEST_DIR" \
   Sources/Cra/UI/PictureInPicture/PictureInPictureChrome.swift Sources/Cra/UI/PictureInPicture/PictureInPictureControls.swift \
   Sources/Cra/UI/PictureInPicture/ChromiumPictureInPictureSeal.swift Sources/Cra/Services/TestGesture.swift \
   Tests/PictureInPictureSupport/AppServices.swift Tests/PictureInPictureOverlayTests.swift \

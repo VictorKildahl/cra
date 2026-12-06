@@ -53,6 +53,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ notification: Notification) { bootstrapIfNeeded() }
 
+    /// Settings ▸ General ▸ "Load pinned tabs when Cra opens" (#1283, not in Arc): once the windows are up, every Favorite
+    /// and pinned tab loads behind the open tab in the window in front (PinnedLaunchLoad), one every 0.2 s from a second
+    /// after launch, so the open tab loads first and the launch doesn't stall on making many pages at once. A tab some
+    /// window has loaded by then is left alone.
+    private func loadPinnedTabsAtLaunch() {
+        guard store.settings.loadPinnedTabsOnLaunch else { return }
+        let containers = store.orderedSpaces.flatMap { [$0.favoritesContainerID, $0.pinnedContainerID] }
+        let ids = PinnedLaunchLoad.tabs(in: containers) { [store] in store.item($0) }
+        CraLog.note("pinned launch load: \(ids.count) tabs")
+        for (i, id) in ids.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1 + Double(i) * 0.2) { [weak self] in
+                guard let self, self.store.settings.loadPinnedTabsOnLaunch,
+                      !self.mainWindows.contains(where: { $0.browsers.runtime(for: id) != nil }) else { return }
+                self.main?.browsers.loadInBackground(id)
+            }
+        }
+    }
+
     func bootstrapIfNeeded() {
         guard !bootstrapped else { return }
         bootstrapped = true
@@ -116,11 +134,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         TidyTabsService.shared.titlesUnavailable = {
             TidyTitlesService.shared.cancelAll()
             TidyGroupNamesService.shared.cancelAll()
+            GroupAutoColorService.shared.cancelAll()
         }
         TidyTabsService.shared.notifyMeUnavailable = { PageWatchService.shared.cancelAll() }
         // Max ▸ Tidy Group Names: a ⌘-click link group named from its tabs (LinkGroupNames).
         store.linkGroupChanged = { [unowned self] in TidyGroupNamesService.shared.groupChanged($0, store: self.store) }
         store.tidyGroupNamesChanged = { enabled in if !enabled { TidyGroupNamesService.shared.cancelAll() } }
+        // Max ▸ Add color to new tab groups looks at the groups after every change to the sidebar or the settings, and
+        // when a tab goes to another site; this first look only takes note of the groups there are (GroupAutoColor).
+        let groupAutoColor = { [unowned self] in
+            GroupAutoColorService.shared.sidebarChanged(store: self.store, favicons: self.favicons,
+                                                        runtime: { [unowned self] in self.runtime(for: $0) })
+        }
+        store.onChange.append(groupAutoColor)
+        groupAutoColor()
+        // Max ▸ Add emoji to new tab groups looks at the groups at the same times, and its first look only takes note too
+        // (GroupEmoji).
+        let groupEmoji = { [unowned self] in GroupEmojiService.shared.sidebarChanged(store: self.store, favicons: self.favicons) }
+        store.onChange.append(groupEmoji)
+        groupEmoji()
+        store.tabChangedSite = { _ in groupAutoColor(); groupEmoji() }
         // A tip takes the tones of the space its browser window is in (the sidebar may be a
         // floating panel, a child of that window).
         ArcTooltipController.shared.tones = { [unowned self] window in
@@ -186,6 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // The window in use last comes up in front.
             for w in mainWindows.reversed() { w.showWindow(nil) }
             for w in mainWindows { w.enterSavedFullScreen() }
+            loadPinnedTabsAtLaunch()
             // As ⌘T: the command bar makes the new tab, Esc leaves the window empty.
             if startOnNewTab { DispatchQueue.main.async { [weak self] in self?.main.openCommandBar(.newTab) } }
         }
@@ -664,6 +698,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         // Someone brought Cra forward: they're here to read what was archived while they were away.
         showAutoArchiveNotice(becameActive: true)
+        // Read now: a press on a Picture in Picture window brings Cra forward with the pointer down (#1275).
+        let pointerDown = NSEvent.pressedMouseButtons != 0
+        DispatchQueue.main.async { [self] in raiseBrowserWindowOnAnotherSpace(pointerDown: pointerDown) }
+    }
+
+    /// ⌘⇥ back to Cra in full screen on another Space (a second display's, #1280) with a video in Picture in Picture:
+    /// that window is on every Space, so macOS counted it as Cra's window on the Space on screen and stayed there, Cra in
+    /// front with its browser window out of sight and the video still out. The browser window comes forward then, which
+    /// takes the user to its Space as macOS does for an app with no window on screen; its tab's video comes home as the
+    /// window takes the keyboard. Decided by PictureInPictureFront.
+    private func raiseBrowserWindowOnAnotherSpace(pointerDown: Bool) {
+        guard NSApp.isActive else { return }
+        let elsewhere = mainWindows.filter { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
+        let videoOut = mainWindows.contains { $0.browsers?.hasVideoInPictureInPicture == true }
+        let onScreen = NSApp.windows.first {
+            $0.isVisible && $0.isOnActiveSpace && !($0 is NSPanel) && $0.canBecomeMain && !PictureInPictureChrome.shared.isVideoWindow($0)
+        }
+        guard PictureInPictureChrome.shared.raisesBrowserWindowComingForward(
+            videoOut: videoOut, pointerDown: pointerDown, craWindowOnScreen: onScreen != nil, browserWindowElsewhere: !elsewhere.isEmpty
+        ) else {
+            if videoOut, !elsewhere.isEmpty {
+                CraLog.note("coming forward: browser window on another Space stays (pointer \(pointerDown ? "down" : "up"), on screen \(onScreen.map { NSStringFromClass(type(of: $0)) } ?? "-"))")
+            }
+            return
+        }
+        let target = elsewhere.first { $0.browsers?.hasVideoInPictureInPicture == true }
+            ?? elsewhere.first { $0.windowID == store.lastNormalWindowID } ?? elsewhere[0]
+        CraLog.note("coming forward: browser window on another Space comes forward, its video out (#1280)")
+        target.window?.makeKeyAndOrderFront(nil)
     }
 
     /// The window order and the browser window in use as Cra comes forward, before AppKit raises its key and main
@@ -1897,7 +1960,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // yieldTo=<pid>: Cra hands the front to that app, as when the user picks it: a scenario's `cover`, which
             // then brings Cra forward as for a link clicked in it (#607). macOS lets only the app in front do either.
-            if let pid = dict["yieldTo"].flatMap({ Int32($0) }), let other = NSRunningApplication(processIdentifier: pid) {
+            // yieldTo=<pid>, or an app's bundle id (com.apple.finder: an app in ⌘⇥'s list, #1280).
+            if let v = dict["yieldTo"], let other = Int32(v).flatMap(NSRunningApplication.init(processIdentifier:))
+                ?? NSRunningApplication.runningApplications(withBundleIdentifier: v).first {
                 NSApp.yieldActivation(to: other)
                 other.activate(from: .current, options: [])
                 return
@@ -1952,6 +2017,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let v = dict["fadeUnloadedPinnedTabs"] { store.settings.fadeUnloadedPinnedTabs = v == "on"; return }
             // fadeUnloadedTodayTabs=on|off: Settings ▸ General ▸ "Fade Today tabs that aren’t loaded" switched.
             if let v = dict["fadeUnloadedTodayTabs"] { store.settings.fadeUnloadedTodayTabs = v == "on"; return }
+            // loadPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Load pinned tabs when Cra opens" switched (#1283).
+            if let v = dict["loadPinnedTabsOnLaunch"] { store.settings.loadPinnedTabsOnLaunch = v == "on"; return }
             // resetPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Reset pinned tabs when Cra opens" switched.
             if let v = dict["resetPinnedTabsOnLaunch"] { store.settings.resetPinnedTabsOnLaunch = v == "on"; return }
             // suggestionsUnderToolbarAddress=on|off: Settings ▸ General ▸ "Show suggestions under the toolbar’s address" switched.
@@ -2102,6 +2169,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // box under the pointer, and a grouped tab's title tone (Open folders on cards, GroupColor).
             if let label = dict["groupColors"] {
                 CraLog.note("group colors \(label): \(SpaceListView.debugGroupColors(ui: main.sidebarUI) ?? "no list")")
+                return
+            }
+            // groupIcons=<label>: "group icons <label>: Trip=tab:Alpha, Project=folder, Inbox=empty, Notes=picked:emoji, …",
+            // each folder header with a view and the picture its row draws (Open folders on cards, GroupIcon,
+            // GroupIconReadout). groupIcon=<title>&pick=picker|emoji:<e>|symbol:<name>|none: Change Icon… on that
+            // group, see testGroupIcon.
+            if let label = dict["groupIcons"] {
+                CraLog.note("group icons \(label): \(SpaceListView.debugGroupIcons(ui: main.sidebarUI) ?? "no list")")
+                return
+            }
+            if let title = dict["groupIcon"] { main.testGroupIcon(title, pick: dict["pick"] ?? "picker"); return }
+            // groupAutoColor=<label>: "group auto color <label>: Group 1 candidates=blue,red pick=model color=red, …", each
+            // group Max ▸ Add color to new tab groups looked at in this run, oldest first: the colors its pages gave, how one
+            // was picked (none, one, pending, model, fallback) and the color written; "none" before any (GroupAutoColor).
+            if let label = dict["groupAutoColor"] {
+                CraLog.note("group auto color \(label): \(GroupAutoColorService.shared.readout(store: store))")
                 return
             }
             // groupColorPicker=<label>[&enter=<hex>][&type=<hex>][&recent=<n>][&back=1]: "group color picker <label>:
@@ -2526,7 +2609,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("agent card hits \(label): \((main.shell.sidebarHost as? SidebarView)?.debugAgentCardHits ?? "none")")
                 return
             }
-            // mcpPillPerPage=on|off, mcpAgentCard=on|off, mcpSidebarMark=none|ring|tint|spaceFace: Settings ▸ Agents' marks of
+            // mcpPillPerPage=on|off, mcpAgentCard=on|off, mcpSidebarMark=none|glow|tint|spaceFace (ring: a saved ring, which is the glow now): Settings ▸ Agents' marks of
             // Discussion #1123 ("Show the pill only on pages the agent works in", "Agent card in the sidebar", "Mark in the
             // sidebar").
             if let v = dict["mcpPillPerPage"] { MCPServer.shared.pillPerPage = v == "on"; CraLog.note("mcp pill per page: \(v)"); return }
@@ -3829,8 +3912,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // libraryShown=<label> (#649): the Library's page on screen, or "closed".
-            // tabIcon=picker|emoji:<e>|symbol:<name>|none (#640): Change Icon… on the selected tab, see testTabIcon.
-            if let step = dict["tabIcon"] { main.testTabIcon(step); return }
+            // tabIcon=picker|emoji:<e>|symbol:<name>|none[&tab=<tab id, or text in its address>] (#640): Change Icon…
+            // on the selected tab, or on that tab without selecting it, see testTabIcon.
+            if let step = dict["tabIcon"] { main.testTabIcon(step, tab: dict["tab"]); return }
             if let label = dict["libraryShown"] {
                 CraLog.note("library shown \(label): \(main.sidebarUI.libraryPage?.rawValue ?? "closed")")
                 return
@@ -3845,13 +3929,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // commandBarRows=<label>: the open command bar's rows, top to bottom, each as kind:address
             // (the title when it has none), so a scenario reads which tabs ⌘T found (#307), with its
             // mode and the selected row (#379, #382). An open Little Window's or Peek's bar gets a line
-            // of its own ("<label> peek:").
+            // of its own ("<label> peek:"). icons=1: each row with the icon it draws after it, "{picture}" for its
+            // favicon on hand, else "{<symbol>}", as CommandBarView draws a row (a group's icon, GroupIcon).
             // commandBarField=<label> (#1074): what the open bar's field shows, the highlighted row's fill or what was typed.
             if let label = dict["commandBarField"] {
                 CraLog.note("command bar field \(label): \(main.commandBar.previewText ?? main.commandBar.query)")
                 return
             }
             if let label = dict["commandBarRows"] {
+                let icons = dict["icons"] == "1"
                 func line(_ name: String, _ bar: CommandBarController) {
                     let rows = bar.result.items.map { row -> String in
                         let kind: String
@@ -3861,7 +3947,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                         case .history: kind = "history"
                         default: kind = "other"
                         }
-                        return "\(kind):\(row.url ?? row.title)"
+                        let picture = row.faviconKey.flatMap { favicons.image(forKey: $0) } != nil
+                        let icon = !icons ? "" : picture ? "{picture}" : "{\(row.symbol ?? "globe")}"
+                        return "\(kind):\(row.url ?? row.title)\(icon)"
                     }
                     // completion=: the grey text the bar completes to, "-" for none (#667).
                     NSLog("Cra command bar rows %@: open=%d mode=%@ selected=%d %@ completion=%@", name, bar.isOpen ? 1 : 0,
@@ -4419,6 +4507,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // What a running download's menu does (pause, resume, cancel), to the newest one in
             // progress; `downloadState` logs how the rows read (#272).
             if let v = dict["download"] {
+                // hide: Hide from Arc on the newest download still listed as live, cancelled or failed ones too (#1172).
+                if v == "hide" {
+                    if let l = DownloadHistory.shared.live.last { DownloadHistory.shared.hide(.live(l)) }
+                    return
+                }
                 let actions: [String: CraDownloadControl] = ["pause": .pause, "resume": .resume, "cancel": .cancel]
                 if let action = actions[v], let l = DownloadHistory.shared.live.last(where: \.running) {
                     DownloadHistory.shared.control(l.id, action)
@@ -4683,6 +4776,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     main.showSpaceStyleEditor(space: store.focusedSpace, click: NSPoint(x: w.frame.minX + 20, y: w.frame.maxY - y))
                     return
                 }
+                // themeEditor=controls:<label>: "theme editor controls <label>: on|off slider=… dial=… ticks=…", where the
+                // slider and the dial stand (#1214).
+                if parts.count == 2, parts[0] == "controls" {
+                    NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["controls": parts[1]])
+                    return
+                }
                 // themeEditor=appearance:light|dark|auto: the sun, the moon or Auto pressed (#1144).
                 if parts.count == 2, parts[0] == "appearance" {
                     NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["appearance": parts[1]])
@@ -4808,9 +4907,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // themePadPoint=<dx>,<dy>: "theme pad point: <x> <y>", top-left screen points <dx>, <dy> from the open theme
             // editor pad's centre, where scenario.sh's `drag theme-pad` presses and lets go (#1196).
+            // slider:<dx>,<dy> and dial:<dx>,<dy> measure from the slider's or the dial's centre instead (#1214).
             if let v = dict["themePadPoint"] {
-                let d = v.split(separator: ",").compactMap { Double($0) }
-                guard d.count == 2, let f = SpaceStyleTick.padFrame, let top = NSScreen.screens.first?.frame.maxY,
+                let control = v.hasPrefix("slider:") ? "slider" : v.hasPrefix("dial:") ? "dial" : "pad"
+                let frame = control == "slider" ? SpaceStyleTick.sliderFrame : control == "dial" ? SpaceStyleTick.dialFrame : SpaceStyleTick.padFrame
+                let d = (control == "pad" ? Substring(v) : v.drop { $0 != ":" }.dropFirst()).split(separator: ",").compactMap { Double($0) }
+                guard d.count == 2, let f = frame, let top = NSScreen.screens.first?.frame.maxY,
                       let panel = main.window?.childWindows?.first(where: { $0 is StyleEditorPanel && $0.isVisible }),
                       let content = panel.contentView else { CraLog.note("theme pad point: none"); return }
                 let inWindow = NSPoint(x: f.midX + d[0], y: content.frame.maxY - (f.midY + d[1]))
@@ -5115,6 +5217,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("floating sidebar rest pointer: \(main.floatingSidebar == nil ? "no controller" : "over the page")")
                 return
             }
+            // restPointerEdge (#1229): the pointer arrives in the edge strip and rests there, whatever the Mac's mouse does.
+            if dict["floatingSidebar"] == "restPointerEdge" {
+                let uncovered = main.floatingSidebar?.debugRestAtEdge()
+                CraLog.note("floating sidebar rest pointer: \(uncovered.map { "at the edge (uncovered=\($0 ? 1 : 0))" } ?? "no controller")")
+                return
+            }
             if dict["floatingSidebar"] == "stillreset" { main.floatingSidebar?.debugPointerMoved(); return }
             if let f = dict["floatingSidebar"], f.hasPrefix("still") {
                 CraLog.note("floating sidebar \(f): waits=\(main.floatingSidebar?.stillPointer == nil ? 0 : 1)")
@@ -5414,6 +5522,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // kagiToken=<link or token> sets Kagi's private session link on that profile's Kagi engine, as its key button
+            // does; empty clears it (#1284). profile=<id> as above.
+            if let pasted = dict["kagiToken"] {
+                let profile = dict["profile"].flatMap(UUID.init(uuidString:))
+                let token = pasted.isEmpty ? nil : KagiSessionLink.token(in: pasted)
+                if !pasted.isEmpty, token == nil { CraLog.note("search engine: not a Kagi session link"); return }
+                if !SearchEngines.shared.setKagiToken(token, profileID: profile, store: store) {
+                    CraLog.note("search engine: the profile doesn't search Kagi")
+                }
+                return
+            }
             // The focused space's own engine by keyword, as its Search Engine menu sets it (#306); empty is Default.
             if let keyword = dict["spaceSearchEngine"] {
                 store.setSearchEngine(keyword, forSpace: store.focusedSpaceID)
@@ -5479,10 +5598,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // install prompt, as the engine's dictionary, offered over the front window as the engine's is (#998); logs the
             // sheet at once, or that Chromium keeps the prompt, and later its answer. extensionInstall=<label>: the sheet now.
             if let name = dict["extensionInstallAsk"] {
-                typealias Key = ExtensionInstallAsk.Key
-                var bridge: [String: Any] = [Key.name: name, Key.type: dict["type"] ?? ExtensionInstallAsk.Kind.install.rawValue]
-                if let lines = dict["lines"] { bridge[Key.permissions] = lines.split(separator: "|").map { [Key.line: String($0)] } }
-                if let extras = dict["extras"] { bridge[Key.extras] = extras.split(separator: ",").map(String.init) }
+                // Spelled out: a local typealias here made every build type-check all of this function (scripts/lint.py
+                // local-type-in-long-function).
+                var bridge: [String: Any] = [ExtensionInstallAsk.Key.name: name,
+                                             ExtensionInstallAsk.Key.type: dict["type"] ?? ExtensionInstallAsk.Kind.install.rawValue]
+                if let lines = dict["lines"] {
+                    bridge[ExtensionInstallAsk.Key.permissions] = lines.split(separator: "|").map { [ExtensionInstallAsk.Key.line: String($0)] }
+                }
+                if let extras = dict["extras"] { bridge[ExtensionInstallAsk.Key.extras] = extras.split(separator: ",").map(String.init) }
                 guard let window = main.window else {
                     CraLog.note("extension install asked \(name): left to Chromium")
                     return
@@ -6395,7 +6518,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "editURL": main.openCommandBar(.editURL)
         case "newFolder":
             guard !main.isBlank else { break }
-            let f = store.createFolder(named: "New Folder", in: store.focusedSpace.pinnedContainerID, index: 0)
+            // On cards the group it makes is New Group (TabGroupEdits.newName).
+            let f = store.createFolder(named: TabGroupEdits.newName(cards: store.settings.folderCards),
+                                       in: store.focusedSpace.pinnedContainerID, index: 0)
             main.sidebarUI.renamingID = f.id
         case "newSpace": main.beginSpaceCreation()
         case "newProfile": if !main.isIncognito, let w = main.window { main.showNewProfileDialog(over: w) }

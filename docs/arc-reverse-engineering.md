@@ -5307,6 +5307,10 @@ ScreenCaptureKit region recorder that also drives the pointer and logs each move
   during the wait; it used to delay the first frame), and the spring starts 25 ms late so its first frames reach
   the screen (they appeared 25–55 % out). Cra measured after (120 fps, built-in display): first frame ~165–185 ms
   after the pointer arrives, at 16 %, then Arc's curve a frame ahead; the 86 ms brush shows nothing.
+  #1229 (reporter, 60 fps, same Mac: Arc ~0.25 s, Cra ~0.38 s from the edge to the first move): a pointer resting
+  in the strip sends no events, so the wait ended at the poll's next look, 0–43 ms after the 0.1 s with its 10 ms
+  tolerance (~20 ms on average). `FloatingSidebarRevealDwell.due` now says when it ends and the controller looks
+  once then, with no tolerance (`lookWhenTheWaitEnds`).
 - [O 120 fps] Reveal motion (right edge per frame, jump-in): 2, 64, 99, 132, 162, 188, 209, 227, 241, ·, 260, 265,
   269, 271, 273 (peak ~117 ms), back to 269 by ~230 ms. Fitted spring (mass 1): stiffness 759, damping 46.3,
   initial velocity 23.3 (ζ 0.84), every frame within 9 pt.

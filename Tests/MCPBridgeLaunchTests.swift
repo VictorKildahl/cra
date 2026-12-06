@@ -7,9 +7,10 @@ enum MCPBridgeLaunchTests {
     static let root = URL(fileURLWithPath: CommandLine.arguments[1])
 
     static func main() {
-        let results = [bundledFrameworksLinkWeakly(), checkCatchesAStrongLink(), stampSkipsOnlyABinaryThatPassed()]
+        let results = [bundledFrameworksLinkWeakly(), checkCatchesAStrongLink(), stampSkipsOnlyABinaryThatPassed(),
+                       failedCheckAnswersAtOnceAndTidiesItsReport()]
         guard results.allSatisfy({ $0 }) else { exit(1) }
-        print("MCP bridge launch: 3 checks passed")
+        print("MCP bridge launch: 4 checks passed")
     }
 
     // promise: crash-mcp-bridge-sandboxed-launch
@@ -20,7 +21,7 @@ enum MCPBridgeLaunchTests {
         guard let package = try? String(contentsOf: root.appendingPathComponent("Package.swift"), encoding: .utf8) else {
             print("FAIL: Package.swift can't be read"); return false
         }
-        let weak = [#""-weak_framework", "Sparkle""#, #""-weak_framework", "-Xlinker", "Cra Framework""#]
+        let weak = [#""-weak_framework", "-Xlinker", "Sparkle""#, #""-weak_framework", "-Xlinker", "Cra Framework""#]
         let strong = [#""-framework", "Sparkle""#, #""-needed_framework", "-Xlinker", "Cra Framework""#]
         for flag in weak where !package.contains(flag) {
             print("FAIL: Cra links \(flag.split(separator: "\"").last!) weakly (\(flag) in Package.swift)"); return false
@@ -121,6 +122,55 @@ enum MCPBridgeLaunchTests {
                 print("FAIL: --stamp: \(what), but it \(result.status == 0 ? "passed" : "failed")\(wasSkipped ? " without a launch" : ""): \(result.output)")
                 return false
             }
+        }
+        return true
+    }
+
+    /// A failed check answers once the bridge has failed: the crash report it then removes comes later, or never (no
+    /// probe's ever came), and waiting for it was 10 s of every failure, 30 s of this suite. It is still removed.
+    static func failedCheckAnswersAtOnceAndTidiesItsReport() -> Bool {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-mcp-report-\(getpid())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let reports = dir.appendingPathComponent("home/Library/Logs/DiagnosticReports")
+        try? FileManager.default.createDirectory(at: reports, withIntermediateDirectories: true)
+        let main = dir.appendingPathComponent("main.c"), exe = dir.appendingPathComponent("CraMCPReportProbe").path
+        // Fails as the bridge would; with PROBE_REPORT set, after leaving a report as macOS names one: after the binary,
+        // with its pid inside.
+        try? """
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <unistd.h>
+        int main(void) {
+            if (!getenv("PROBE_REPORT")) return 2;
+            char path[4096];
+            snprintf(path, sizeof path, "%s/Library/Logs/DiagnosticReports/CraMCPReportProbe-2026-12-06-000000.ips", getenv("HOME"));
+            FILE *f = fopen(path, "w");
+            if (!f) return 3;
+            fprintf(f, "{\\"pid\\" : %d, \\"procName\\" : \\"CraMCPReportProbe\\"}\\n", getpid());
+            fclose(f);
+            return 2;
+        }
+        """.write(to: main, atomically: true, encoding: .utf8)
+        guard run("/usr/bin/xcrun", ["clang", main.path, "-o", exe]).status == 0 else {
+            print("FAIL: the report probe didn't build"); return false
+        }
+        let check = root.appendingPathComponent("scripts/check-mcp-bridge-launch.sh").path
+        // No report, as from every probe here: the check answers at once all the same.
+        let started = Date()
+        let result = run("/usr/bin/env", ["HOME=\(dir.path)/home", check, exe])
+        let took = Date().timeIntervalSince(started)
+        guard result.status != 0 else { print("FAIL: a bridge that exits 2 passed the check: \(result.output)"); return false }
+        // The old wait was 20 looks half a second apart: 10 s and more.
+        guard took < 8 else { print("FAIL: a failed check took \(Int(took)) s to answer, waiting for a crash report"); return false }
+        // A report: removed.
+        guard run("/usr/bin/env", ["HOME=\(dir.path)/home", "PROBE_REPORT=1", check, exe]).status != 0 else {
+            print("FAIL: a bridge that exits 2 passed the check"); return false
+        }
+        let report = reports.appendingPathComponent("CraMCPReportProbe-2026-12-06-000000.ips").path
+        let deadline = Date().addingTimeInterval(15)
+        while FileManager.default.fileExists(atPath: report) && Date() < deadline { usleep(100_000) }
+        guard !FileManager.default.fileExists(atPath: report) else {
+            print("FAIL: the failed bridge's crash report wasn't removed: an installed Cra would offer to send it"); return false
         }
         return true
     }

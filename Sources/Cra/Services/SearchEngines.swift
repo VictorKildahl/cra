@@ -55,6 +55,19 @@ final class SearchEngines {
         }
     }
 
+    /// Kagi's private session link on the profile's Kagi engine, or off it when `token` is nil (#1284). Chromium takes
+    /// the engine's own row back with the new address (same GUID), so the token stays with Kagi when another engine is
+    /// picked for a while, and lives only in the profile's Chromium files. False when the profile doesn't search Kagi.
+    @discardableResult
+    func setKagiToken(_ token: String?, profileID: UUID?, store: SidebarStore) -> Bool {
+        let path = store.profilePath(profile: profileID)
+        let current = defaultEngine(profilePath: path, legacy: store.settings.searchEngine)
+        guard KagiSessionLink.offers(current) else { return false }
+        setProfileDefault(KagiSessionLink.engine(current, token: token), profilePath: path)
+        CraLog.note("search engine: Kagi session link \(token == nil ? "cleared" : "set")")
+        return true
+    }
+
     /// Picks on profiles' cards waiting for the profile to load, by profile folder ("" is Default).
     private var pending: [String: ChromiumSearchEngine] = [:]
 

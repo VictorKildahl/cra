@@ -51,6 +51,11 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       asking `swift build … --show-bin-path`. With --arch, as build.sh builds, Xcode 27's SwiftPM puts
       products in <scratch>/out/Products/<Config>, and a checkout that built before keeps its old
       <arch>-apple-macosx folder: build.sh packaged an 11-day-old Cra from it (6 Dec 2026, after #1264).
+  local-type-in-long-function
+      A type declared inside a function body (struct, class, enum, actor, protocol, typealias) more than
+      LONG_FUNCTION lines long. The compiler can't skip such a body when it emits the module, which every
+      build does, even for one changed line: a typealias in AppDelegate.handleInternalURL (4,238 lines)
+      cost each build about 4 s (6 Dec 2026). Declare the type outside the function, or spell its name out.
   perf-boundary
       The performance recorder stays removable (#91, docs/performance.md): outside its two folders
       only the files in PERF_CALLERS reach it, and inside Sources/Cra/Perf only PerfCEF.swift sees
@@ -78,6 +83,59 @@ PERF_NAME = re.compile(r"\b(?:Perf(?:[A-Z]\w*)?|PerformancePane)\b")
 NETWORK = re.compile(r"\bURLSession\b|\bCFNetwork\b|\bNWConnection\b|\bNWPathMonitor\b|^\s*import\s+Network\b|\bCFSocket\w*|\bCFStream\w*|\bsocket\(")
 CLOCK_FILES = {"Services/SidebarStore.swift", "Services/BrowserManager.swift", "Services/LiveFolderManager.swift",
                "Services/SidebarIntegrity.swift", "App/AppComposition.swift"}
+
+
+LONG_FUNCTION = 200
+LOCAL_FUNC = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|fileprivate|internal|public|override|static|final|class|"
+                        r"nonisolated|convenience|required|mutating)\s+)*(?:func\s|init[(?!<]|deinit\b)")
+LOCAL_TYPE = re.compile(r"^\s*(?:(?:private|fileprivate|final|indirect)\s+)*(?:struct|class|enum|actor|typealias|protocol)\s+\w")
+
+
+def brace_delta(line, state):
+    """{ minus } outside string literals and // comments; state["multi"] carries an open \"\"\" string across lines."""
+    n, i = 0, 0
+    while i < len(line):
+        if state["multi"]:
+            j = line.find('"""', i)
+            if j < 0:
+                return n
+            state["multi"], i = False, j + 3
+            continue
+        if line.startswith('"""', i):
+            state["multi"], i = True, i + 3
+            continue
+        c = line[i]
+        if c == '"':
+            j = i + 1
+            while j < len(line) and line[j] != '"':
+                j += 2 if line[j] == "\\" else 1
+            i = j + 1
+            continue
+        if line.startswith("//", i):
+            return n
+        n += (c == "{") - (c == "}")
+        i += 1
+    return n
+
+
+def long_functions_with_local_types(lines, limit=LONG_FUNCTION):
+    """(first line, length) of each function body longer than `limit` lines that declares a type inside it."""
+    out = []
+    for i, line in enumerate(lines):
+        if not LOCAL_FUNC.match(line):
+            continue
+        state, depth, opened, has_type, j = {"multi": False}, 0, False, False, i
+        while j < len(lines):
+            if j > i and depth >= 1 and LOCAL_TYPE.match(lines[j]):
+                has_type = True
+            depth += brace_delta(lines[j], state)
+            opened = opened or depth > 0
+            if (opened and depth <= 0) or (not opened and j > i + 5):  # the end, or a requirement with no body
+                break
+            j += 1
+        if opened and has_type and j - i + 1 > limit:
+            out.append((i + 1, j - i + 1))
+    return out
 
 
 def swift_files():
@@ -109,6 +167,8 @@ def findings():
         # Layers with the animation turned off for good: fillLayer.actions = ["backgroundColor": NSNull(), …]
         quiet = {(name, prop) for name, body in re.findall(r"\b(\w+)\.actions\s*=\s*\[([^\]]*)\]", "".join(lines))
                  for prop in re.findall(r'"(\w+)"\s*:\s*NSNull\(\)', body)}
+        for start, _ in long_functions_with_local_types(lines):
+            hit("local-type-in-long-function", rel, start)
         for i, raw in enumerate(lines, 1):
             line = code(raw)
             m = FUNC_START.match(line)
@@ -152,11 +212,14 @@ def findings():
             if n.endswith(".swift"):
                 full = os.path.join(dirpath, n)
                 with open(full, encoding="utf-8") as f:
-                    for i, line in enumerate(f, 1):
-                        if CORE_IMPORT.match(code(line)):
-                            hit("core-platform-import", os.path.relpath(full, ROOT), i)
-                        if os.path.relpath(full, ROOT).startswith(PERF_CORE) and NETWORK.search(code(line)):
-                            hit("perf-no-network", os.path.relpath(full, ROOT), i)
+                    core_lines = f.readlines()
+                for start, _ in long_functions_with_local_types(core_lines):
+                    hit("local-type-in-long-function", os.path.relpath(full, ROOT), start)
+                for i, line in enumerate(core_lines, 1):
+                    if CORE_IMPORT.match(code(line)):
+                        hit("core-platform-import", os.path.relpath(full, ROOT), i)
+                    if os.path.relpath(full, ROOT).startswith(PERF_CORE) and NETWORK.search(code(line)):
+                        hit("perf-no-network", os.path.relpath(full, ROOT), i)
     for folder in ("scripts", "Tests"):
         for n in sorted(os.listdir(os.path.join(ROOT, folder))):
             if n.endswith(".sh"):

@@ -99,7 +99,8 @@ final class FolderPreviewController {
         extended = false
         let panel = self.panel ?? FolderPreviewPanel()
         self.panel = panel
-        panel.preview.show(title: folder.title ?? "Folder", items: items, adds: adds)
+        let untitled = TabGroupEdits.containerName(cards: list.store.settings.folderCards)
+        panel.preview.show(title: folder.title ?? untitled, items: items, adds: adds)
         // Right of the sidebar (left of one on the right, #464), centred on the folder, kept 18 pt inside the window.
         let size = NSSize(width: FolderPreviewMetrics.width, height: FolderPreviewMetrics.height(rows: items.count + (adds ? 1 : 0)))
         let rowRect = host.convertToScreen(row.convert(row.bounds, to: nil))

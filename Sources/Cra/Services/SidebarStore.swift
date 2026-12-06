@@ -92,6 +92,9 @@ final class SidebarStore {
     /// A link group got a tab, or a tab in one its title: Max ▸ Tidy Group Names may name it (LinkGroupNames).
     @ObservationIgnored var linkGroupChanged: (UUID) -> Void = { _ in }
     @ObservationIgnored var tidyGroupNamesChanged: (Bool) -> Void = { _ in }
+    /// A tab's page went to another host, with no change to the sidebar's tree: the group the tab is in may now hold tabs
+    /// from two sites (GroupAutoColorService, GroupEmojiService).
+    @ObservationIgnored var tabChangedSite: (UUID) -> Void = { _ in }
     /// Max ▸ Notify Me turned on or off: checks start, or the one under way stops (PageWatchService).
     @ObservationIgnored var notifyMeChanged: (Bool) -> Void = { _ in }
     /// A page Chrome keeps out of incognito was opened from an incognito window and went to this
@@ -284,6 +287,14 @@ final class SidebarStore {
         settingsStore.saveNow(settings)
         historyFile.saveNow(Array(history.values))
         rankingFile.saveNow(ranking)
+    }
+
+    /// Writes every save still waiting out its delay now, as the delay would have: a test that reads the files next,
+    /// as a relaunch would, waits for nothing.
+    func flushSaves() {
+        for file in [sidebarFile.flush, archiveFile.flush, prefsStore.flush, settingsStore.flush, historyFile.flush, rankingFile.flush] {
+            file()
+        }
     }
 
     private func touch() {
@@ -946,6 +957,8 @@ final class SidebarStore {
         // `items` re-renders the sidebar's lists: only real changes are written.
         guard it != was else { return }
         let retitled = title != nil && it.tab?.savedTitle != was.tab?.savedTitle
+        let otherSite = it.tab?.url != was.tab?.url
+            && it.tab.flatMap { URL(string: $0.url)?.host } != was.tab.flatMap { URL(string: $0.url)?.host }
         items[id] = it
         if retitled, let p = it.parentID, items[p]?.isLinkGroup == true { linkGroupChanged(p) }
         // The window's layout (refresh) only depends on a tab becoming or ceasing to be an
@@ -953,6 +966,7 @@ final class SidebarStore {
         if it.isEmptyTab != was.isEmptyTab { revision &+= 1 }
         // The document leaves incognito windows' tabs out, and the error page's title isn't saved.
         if it.data != was.data { sidebarFile.save(document, delay: 2) }
+        if otherSite { tabChangedSite(id) }
     }
 
     /// The tab's error page is gone (ErrorPageTitle.committed): its row shows the saved title until the next page sets
@@ -1418,7 +1432,8 @@ final class SidebarStore {
 
     /// Move an item (tab or folder) under `newParent` at `index`. Folders may
     /// only live in pinned sections or favorites; dropping a folder into the
-    /// today list unpacks it.
+    /// today list unpacks it. On Open folders on cards a group in Today stays
+    /// a group (TabGroupEdits.unpacksIntoToday).
     func moveItem(_ id: UUID, to newParent: UUID, index: Int?) {
         guard var it = items[id], items[newParent] != nil, id != newParent, !isDescendant(newParent, of: id) else { return }
         // A page can't change profile: nothing moves into or out of an incognito window.
@@ -1452,7 +1467,7 @@ final class SidebarStore {
         let previousProfiles = Dictionary(uniqueKeysWithValues: movingLiveFolders.map { ($0.id, profileDirectoryName(item: $0.id)) })
         // A tab group lives at the top of Today and holds tabs and splits only (Arc's tabGroup items).
         if it.isTabGroup, items[newParent]?.container != .today(spaceID: spaceID(ofItem: id) ?? UUID()) { return }
-        if items[newParent]?.isTabGroup == true, !(it.isTab || it.isSplit) { return }
+        if let group = items[newParent], group.isFolder, !GroupNesting.holds(it, in: group) { return }
         // A live folder fills itself: nothing is dropped into it, and it never unpacks into Today.
         if liveFolder(containing: newParent) != nil, fromParent != newParent { return }
         if it.isLiveFolder, case .today? = rootContainerKind(newParent) { return }
@@ -1461,8 +1476,9 @@ final class SidebarStore {
         let wasPinned = fromParent.map { if case .pinned? = rootContainerKind($0) { return true } else { return false } } ?? false
         let previousAskProfiles = askProfileOwnership(of: it.isTab ? [id] : tabs(under: id).map(\.id))
         defer { notifyAskProfileChanges(previousAskProfiles) }
-        // A link group lives in Today as Dia's do (LinkGroupFolder); any other folder dropped there unpacks.
-        if it.isFolder, !it.isTabGroup, !it.isLinkGroup, case .today? = rootContainerKind(newParent) {
+        // A link group lives in Today as Dia's do (LinkGroupFolder); any other folder dropped there unpacks, unless
+        // cards keep every group there.
+        if TabGroupEdits.unpacksIntoToday(it, cards: settings.folderCards), case .today? = rootContainerKind(newParent) {
             // Unpack: move the folder's tabs instead.
             let kids = it.children
             detach(id)
@@ -1482,7 +1498,8 @@ final class SidebarStore {
         if fromParent == newParent, let old = oldIndex, old < at { at -= 1 }
         at = min(max(0, at), parent.children.count)
         parent.children.insert(id, at: at)
-        items[newParent] = parent
+        // On cards a ⌘-click group that a group is dropped into is the person's, and stays (LinkGroupFolder.taking).
+        items[newParent] = LinkGroupFolder.taking(it, into: parent, cards: settings.folderCards)
         it.parentID = newParent
         if var t = it.tab {
             // Moving into a pinned section makes the current page the home.
@@ -2135,7 +2152,8 @@ final class SidebarStore {
         items[folder.id] = folder
         var p = items[parent]!
         p.children.insert(folder.id, at: min(index ?? p.children.count, p.children.count))
-        items[parent] = p
+        // On cards a ⌘-click group that gets a group inside it is the person's, and stays (LinkGroupFolder.taking).
+        items[parent] = LinkGroupFolder.taking(folder, into: p, cards: settings.folderCards)
         prefs.expandedFolders.insert(folder.id)
         // A collapsed pinned list would hide the new folder (and its rename field).
         if case .pinned(let sid)? = rootContainer(of: parent) { prefs.collapsedPinnedSpaces.remove(sid) }
@@ -2143,22 +2161,53 @@ final class SidebarStore {
         return folder
     }
 
+    /// The icon picked in a group's Change Icon… on Open folders on cards, in Today or Pinned (GroupIcon): a favicon cache
+    /// key saved only when set, nil for its first tab's logo again. A live folder keeps its own glyph and takes none,
+    /// and so does a Tidy Tabs group, whose menu has no Change Icon….
+    func setGroupIcon(_ key: String?, for id: UUID) {
+        guard var it = items[id], it.isFolder, !it.isLiveFolder, !it.isTabGroup, it.groupIconKey != key else { return }
+        it.groupIconKey = key
+        items[id] = it
+        touch()
+    }
+
+    /// Where New Group in `group`'s menu puts its group on Open folders on cards (GroupNesting.newGroup(inside:)): nil
+    /// with cards off, and in a Tidy Tabs group, a live folder or a group in favorites.
+    func newGroupPlace(inside group: UUID) -> GroupNesting.Place? {
+        guard settings.folderCards, let sid = spaceID(ofItem: group) else { return nil }
+        let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
+        return GroupNesting.newGroup(inside: group, item: { self.items[$0] }, folderTitles: titles)
+    }
+
+    /// Dia's New Group in a group's menu, on Open folders on cards: an empty group named Group N at the group's top,
+    /// open, where Arc's New Folder Inside puts a folder, in Today too. Each closed group around it opens, so its row is
+    /// there for the name to be typed. It is a plain folder, so it stays. Returns the new group.
+    @discardableResult
+    func newGroup(inside group: UUID) -> UUID? {
+        guard let place = newGroupPlace(inside: group) else { return nil }
+        let made = createFolder(named: place.name, in: place.parent, index: place.index)
+        for f in folderChain(of: made.id) where !isExpanded(f) { setExpanded(f, true) }
+        return made.id
+    }
+
     /// Drop a tab onto another: both go into a new folder at the target's
     /// place. Folders only live in pinned sections, so a Today target puts
-    /// the folder at the end of its space's pinned list.
+    /// the folder at the end of its space's pinned list. Without a name it is New Folder, New Group on cards
+    /// (TabGroupEdits.newName).
     @discardableResult
-    func createFolder(combining targetID: UUID, with tabID: UUID, named name: String = "New Folder") -> SidebarItem? {
+    func createFolder(combining targetID: UUID, with tabID: UUID, named name: String? = nil) -> SidebarItem? {
         createFolder(combining: targetID, with: [tabID], named: name)
     }
 
     @discardableResult
-    func createFolder(combining targetID: UUID, with tabIDs: [UUID], named name: String = "New Folder") -> SidebarItem? {
+    func createFolder(combining targetID: UUID, with tabIDs: [UUID], named name: String? = nil) -> SidebarItem? {
         let tabIDs = tabIDs.filter { $0 != targetID && items[$0]?.isTab == true }
         guard !tabIDs.isEmpty, items[targetID]?.isTab == true,
               let parent = items[targetID]?.parentID, let sid = spaceID(ofItem: targetID), let space = spaces[sid] else { return nil }
         guard liveFolder(containing: parent) == nil else { return nil }
         let inPinned = rootContainer(of: targetID) == .pinned(spaceID: sid)
-        let folder = createFolder(named: name, in: inPinned ? parent : space.pinnedContainerID,
+        let folder = createFolder(named: name ?? TabGroupEdits.newName(cards: settings.folderCards),
+                                  in: inPinned ? parent : space.pinnedContainerID,
                                   index: inPinned ? items[parent]?.children.firstIndex(of: targetID) : nil)
         moveItems([targetID] + tabIDs, to: folder.id, index: nil)
         return items[folder.id]
@@ -2204,10 +2253,12 @@ final class SidebarStore {
         touch()
     }
 
-    /// A new folder at the top of the space's pinned list holding these tabs.
+    /// A new folder at the top of the space's pinned list holding these tabs. Without a name it is New Folder, New Group
+    /// on cards (TabGroupEdits.newName).
     @discardableResult
-    func createFolder(with tabIDs: [UUID], named name: String = "New Folder") -> SidebarItem {
-        let folder = createFolder(named: name, in: focusedSpace.pinnedContainerID, index: 0)
+    func createFolder(with tabIDs: [UUID], named name: String? = nil) -> SidebarItem {
+        let folder = createFolder(named: name ?? TabGroupEdits.newName(cards: settings.folderCards),
+                                  in: focusedSpace.pinnedContainerID, index: 0)
         moveItems(tabIDs, to: folder.id, index: nil)
         return items[folder.id] ?? folder
     }
@@ -3204,7 +3255,8 @@ final class SidebarStore {
     func folderFromGroup(_ id: UUID) -> SidebarItem? {
         guard let g = items[id], g.isTabGroup, let sid = spaceID(ofItem: id), let space = spaces[sid] else { return nil }
         lastTidy = nil
-        let f = createFolder(named: g.title ?? "Folder", in: space.pinnedContainerID, index: 0)
+        let f = createFolder(named: g.title ?? TabGroupEdits.containerName(cards: settings.folderCards),
+                             in: space.pinnedContainerID, index: 0)
         // The folder keeps the group's color (GroupColor), so on cards it looks as the group did.
         items[f.id]?.groupColor = g.groupColor
         moveItems(g.children, to: f.id, index: nil)

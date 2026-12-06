@@ -174,21 +174,22 @@ enum AgentsArt {
         }
     }
 
-    /// Mark in the sidebar: a tab's row with its site icon ringed in Dia's gradient, and the agent's face at its end.
+    /// Mark in the sidebar: a tab's row in a soft glow of Dia's gradient (Glow around the row, Discussion #1227), and the
+    /// agent's face at its end.
     static var sidebarMark: some View {
         let dia = MCPAgentPresence.PageGlow.colours.map { Color(.sRGB, red: $0.red, green: $0.green, blue: $0.blue) }
+        let across = LinearGradient(colors: dia, startPoint: .leading, endPoint: .trailing)
         return ArtCanvas(tint: .mint) {
             ArtCard(width: 66, height: 16, corner: 4) {
                 HStack(spacing: 4) {
                     RoundedRectangle(cornerRadius: 1.5).fill(ArtTint.mint.ink.opacity(0.8)).frame(width: 7, height: 7)
-                        .padding(1.5)
-                        .overlay(RoundedRectangle(cornerRadius: 2.5)
-                            .strokeBorder(AngularGradient(colors: dia + [dia[0]], center: .center), lineWidth: 1.2))
-                    Capsule().fill(ArtTint.mint.ink.opacity(0.5)).frame(width: 30, height: 2.2)
+                    Capsule().fill(ArtTint.mint.ink.opacity(0.5)).frame(width: 33, height: 2.2)
                     ArtAgentFace(size: 7)
                 }
                 .frame(width: 66, height: 16)
             }
+            .background(RoundedRectangle(cornerRadius: 4.5).stroke(across, lineWidth: 1.5).blur(radius: 1.6))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(across, lineWidth: 0.6))
             .at(11, 22)
         }
     }

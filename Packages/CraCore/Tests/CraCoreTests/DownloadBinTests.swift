@@ -1,3 +1,4 @@
+import Foundation
 import CraCore
 import Testing
 
@@ -31,5 +32,22 @@ struct DownloadBinTests {
         #expect(DownloadRow.speedText(nil) == nil)
         #expect(DownloadRow.speedText(0) == nil)
         #expect(DownloadRow.speedText(.infinity) == nil)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1172"))
+    func hidingTheBinsDownloadTakesTheBinAway() {
+        let now = Date()
+        var cancelled = DownloadList.Live(id: 7, name: "big.zip", path: "/d/big.zip", started: now, received: 1, total: 9, percent: 0, updated: now)
+        cancelled.cancelled = true
+        // Cancelled, then Hide from Arc: the bin over the Library button goes with the row.
+        #expect(DownloadBin.hidingTakesBin(.live(cancelled), binID: 7, binPath: "/d/big.zip"))
+        #expect(DownloadBin.hidingTakesBin(.live(cancelled), binID: 7, binPath: ""))
+        // A finished file hidden: its bin goes too.
+        let file = DownloadList.Entry(id: UUID(), path: "/d/a.pdf", date: now)
+        #expect(DownloadBin.hidingTakesBin(.finished(file), binID: 3, binPath: "/d/a.pdf"))
+        // Another row hidden: the bin's download is still listed, so it stays.
+        #expect(!DownloadBin.hidingTakesBin(.live(cancelled), binID: 8, binPath: "/d/other.zip"))
+        #expect(!DownloadBin.hidingTakesBin(.finished(file), binID: 3, binPath: "/d/b.pdf"))
+        #expect(!DownloadBin.hidingTakesBin(.finished(DownloadList.Entry(id: UUID(), path: "", date: now)), binID: 3, binPath: ""))
     }
 }

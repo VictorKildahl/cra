@@ -241,6 +241,31 @@ extension SettingsArt {
         }
     }
 
+    /// The dark floating sidebar out over the page, with Arc's thin white line just inside its rounded edge (#1219, #1277).
+    static var floatingSidebarOutline: some View {
+        let t = ArtTint.slate
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, sidebar: false) {
+                ArtLines(count: 5, width: 36).padding(.leading, 24).padding(.top, 4)
+            }
+            .at(9, 5)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color(white: 0.16))
+                ArtLights().at(3, 3.5)
+                ForEach(0..<4, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1, style: .continuous)
+                        .fill(Color.white.opacity(i == 1 ? 0.32 : 0.14))
+                        .frame(width: 15, height: 3.2)
+                        .at(2.5, 10 + CGFloat(i) * 5.2)
+                }
+                RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(Color.white.opacity(0.9), lineWidth: 0.8)
+            }
+            .frame(width: 20, height: 42, alignment: .topLeading)
+            .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+            .at(11, 7)
+        }
+    }
+
     /// The now-playing card at the bottom of the sidebar in the space's own colour, a selected tab's
     /// white over it, with its play controls (#366).
     static var nowPlayingTint: some View {

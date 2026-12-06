@@ -24,6 +24,11 @@ final class TabRuntime {
     /// The page finished a load that hasn't been read for the toolbar yet: it loaded behind,
     /// where it paints nothing, so it is read when it comes on screen (#629).
     var toolbarSamplePending = false
+    /// The page's loads so far, and the one whose reading stored `themeColor`: until a reading of the load the page is
+    /// on comes back, that color can be a site the tab has left (GroupAutoColor.swatch). Both 0 before the first load,
+    /// while the color is the one the tab saved with its page.
+    var loads = 0
+    var toolbarReadLoad = 0
     /// Chrome's bars over the page (the Chromium engine's; CEF draws its own): Cra's card draws them.
     var infoBars: [PageInfoBar] = []
     /// What the page paints behind its content ("#RRGGBB", "" until reported).
@@ -231,6 +236,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     let container: NSView
     weak var delegate: BrowserManagerDelegate?
     private(set) var runtimes: [UUID: TabRuntime] = [:]
+    /// A tab of this window has its video in Picture in Picture (Chromium's window or WebKit's system one).
+    var hasVideoInPictureInPicture: Bool { runtimes.values.contains { $0.browser.isInPictureInPicture } }
     /// The focused pane's tab (the one toolbar actions and DevTools apply to).
     private(set) var visibleTabID: UUID?
     /// Stops an Ask snapshot from surviving a focus switch away and back to the same document.
@@ -793,6 +800,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         return ensureRuntime(for: tabID)
     }
 
+    /// Settings ▸ General ▸ "Load pinned tabs when Cra opens" (#1283): a pinned tab or Favorite loads behind the open tab.
+    func loadInBackground(_ tabID: UUID) { loadBehind(tabID) }
+
     /// Only a page `loadBehind` makes starts hidden. Every other page starts shown, as Chromium makes it:
     /// a tab in front or selected later, an agent's tab that is never shown, a spare (the tab that takes it
     /// asks again, as it takes it).
@@ -1301,10 +1311,18 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                     self.log(tabID, "asks the page for Picture in Picture (Chrome's setting: \(answer["chromeSetting"] as? String ?? "-"))")
                     rt.sessionPictureInPictureAt = asked
                     // What became of the call's window, for Export Diagnostics: Chrome doesn't say, and a window that
-                    // never opened, closed again or opened out of sight all read the same to the user (#1044).
+                    // never opened, closed again or opened out of sight all read the same to the user (#1044). Looked
+                    // at every 50 ms, so a window Chrome closed within the second reads apart from one never opened.
+                    var watch = CallWindowWatch()
+                    for step in 1...19 {
+                        self.clock.after(Double(step) * 0.05) {
+                            watch.look(at: step * 50, windows: DocumentPictureInPictureSpring.windows().count)
+                        }
+                    }
                     self.clock.after(1) { [weak self, weak rt] in
                         guard let self, let rt, self.runtimes[tabID] === rt, rt.sessionPictureInPictureAt == asked else { return }
-                        self.log(tabID, "its Picture in Picture a second on: \(DocumentPictureInPictureSpring.shared.readout())")
+                        watch.look(at: 1000, windows: DocumentPictureInPictureSpring.windows().count)
+                        self.log(tabID, "its Picture in Picture a second on: \(DocumentPictureInPictureSpring.shared.readout()); \(watch.summary)")
                     }
                     // Back on the tab before Chromium answered.
                     if !rt.pendingAutoPictureInPicture { self.returnToTab(rt) }
@@ -2069,6 +2087,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if loading { runtimes[id]?.historyTitle.started() } else { runtimes[id]?.historyTitle.stopped() }
         if loading {
             runtimes[id]?.navigationRevision &+= 1
+            runtimes[id]?.loads += 1
             invalidateAskOnPageDocument(for: id)
         }
         HitchMonitor.mark(loading ? "load-start" : "load-end")
@@ -2420,6 +2439,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // The blank document a discard leaves answers the load end's probe with white (#237).
         guard let id = tabID(of: browser), runtimes[id]?.discarded != true else { return }
         runtimes[id]?.themeColor = hex
+        // A reading lands only on the load it started on (sampleToolbarColor), so the color is now that load's.
+        if let rt = runtimes[id] { rt.toolbarReadLoad = rt.loads }
         store.setThemeColor(id, hex)
         delegate?.browserManagerDidUpdate(id)
     }

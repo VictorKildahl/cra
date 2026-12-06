@@ -1,0 +1,43 @@
+# promise: #1214
+# With no colour on the pad Arc's intensity slider and grain dial are off, and so are Cra's (#1214, 0.1.65): faint, no
+# thumb, no knob. A real drag on them still moved them: the wave's lit part followed the pointer and the dial's dots lit
+# round, with Arc's ticks, though the theme kept its one tint ("the controls are disabled, but they still allow
+# interaction", man on street on GitHub #1214). Real drags through the window server on both, which take nothing, then a
+# colour back on the pad, where the same drags move them again.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=800 stalls50=20
+pace 0.5
+wait 2
+cra://debug?mainFrame=0,0,1100,800
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?themeEditor=1
+wait 1.5
+cra://debug?themeEditor=appearance:light
+wait 0.5
+cra://debug?themeEditor=swatch:0
+wait 0.5
+cra://debug?themeEditor=remove:1
+wait 0.5
+# Off: a drag along the slider to its right end and round the dial to three o'clock moves neither (they keep the pad's
+# own values, under the right end and short of a quarter turn), and ticks nothing. Before the fix: slider=1.00 dial=0.25
+# and a tick at each tenth and fifth.
+drag theme-slider -100,0 100,0
+wait 0.5
+drag theme-dial 0,-30 30,0
+wait 0.5
+cra://debug?themeEditor=controls:off
+expect-log theme editor controls off: off slider=0\.[0-8][0-9] dial=0\.[01][0-9] ticks=0$
+# A colour back: drags move both, the slider to its left part and the dial round to six o'clock.
+cra://debug?themeEditor=swatch:0
+wait 0.5
+drag theme-slider 100,0 -60,0
+wait 0.5
+drag theme-dial 30,0 0,30
+wait 0.5
+cra://debug?themeEditor=controls:on
+expect-log theme editor controls on: on slider=0\.[0-3][0-9] dial=0\.(4[5-9]|5[0-5]) ticks=[1-9]
+cra://dismiss
+reject-log fault:

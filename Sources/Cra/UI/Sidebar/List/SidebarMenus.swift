@@ -189,11 +189,12 @@ enum SidebarMenus {
 
     /// Move to Folder ▸ on a tab (discussion #987, Victor's call, 1 Dec 2026; Arc's tab menu only had Move to for
     /// spaces, Zen's has this): the folders of the tab's space, each nested one indented under its parent
-    /// (FolderMoveTarget.menu), the one it's in ticked, then New Folder with the tab in it, named in place.
+    /// (FolderMoveTarget.menu), the one it's in ticked, then New Folder with the tab in it, named in place. On cards the
+    /// submenu is Move to Group ▸ and its last row New Group, with the same folders and actions (TabGroupEdits.moveToRow).
     private static func moveToFolderItems(_ menu: NSMenu, _ id: UUID, list: SpaceListView) {
-        let store = list.store, ui = list.ui
+        let store = list.store, ui = list.ui, cards = store.settings.folderCards
         guard let space = store.spaceID(ofItem: id).flatMap(store.space) else { return }
-        let sub = submenu(menu, "Move to Folder")
+        let sub = submenu(menu, TabGroupEdits.moveToRow(cards: cards))
         let moving = store.splitContaining(id)?.id ?? id
         let current = store.item(moving)?.parentID
         for target in FolderMoveTarget.menu(in: space, children: { store.children(of: $0) }) {
@@ -204,11 +205,12 @@ enum SidebarMenus {
             row.indentationLevel = target.depth
         }
         if !sub.items.isEmpty { sub.addItem(.separator()) }
-        add(sub, "New Folder") { ui.renamingID = store.createFolder(with: [moving]).id }
+        add(sub, TabGroupEdits.moveToNewRow(cards: cards)) { ui.renamingID = store.createFolder(with: [moving]).id }
     }
 
     /// The menu on a tab that is one of several picked with ⌘/⇧-click (#356): Arc's rows for every
-    /// pick at once, from PickedTabsMenu. `ids` are the picks in sidebar order, `clicked` the row.
+    /// pick at once, from PickedTabsMenu. `ids` are the picks in sidebar order, `clicked` the row. On cards New Folder
+    /// with N Items is New Group with N Items (TabGroupEdits.pickedNewRow), and the group it makes is New Group.
     static func picked(_ ids: [UUID], clicked: UUID, list: SpaceListView) -> NSMenu {
         let store = list.store, ui = list.ui, actions = list.actions
         let menu = menu()
@@ -218,7 +220,7 @@ enum SidebarMenus {
                                          allMuted: !tabs.isEmpty && tabs.allSatisfy { $0.1.muted },
                                          anySound: tabs.contains { $0.1.muted || ui.audibleTabIDs.contains($0.0) },
                                          anyInSplit: ids.contains { store.splitContaining($0) != nil },
-                                         paneLimit: store.splitPaneLimit)
+                                         paneLimit: store.splitPaneLimit, cards: store.settings.folderCards)
         for (i, section) in PickedTabsMenu.shown(for: picks).enumerated() {
             if i > 0 { menu.addItem(.separator()) }
             for row in section {
@@ -329,35 +331,49 @@ enum SidebarMenus {
         menu.addItem(.separator())
     }
 
-    /// Arc's folder menu. On Open folders on cards, Dia's color swatches above it (colorRow).
+    /// Arc's folder menu. On Open folders on cards, Dia's color swatches above it (colorRow), and Dia's New Group in
+    /// place of New Folder Inside, in Pinned and Today alike: an empty group named Group N at the group's top, its name
+    /// ready to type (SidebarStore.newGroup(inside:)). On cards a group shows a site's logo or an icon picked for it
+    /// (GroupIcon): its Change Icon… opens a tab's Emoji | Icon picker, not the folder symbols, and Icon Color ▸, which
+    /// tints the folder glyph, goes. Share Folder… is Share Group… on cards (TabGroupEdits.shareRow), and Delete Folder
+    /// (archives tabs) is Delete Group (archives tabs) (TabGroupEdits.removeRow).
     static func folder(_ item: SidebarItem, list: SpaceListView) -> NSMenu {
         let store = list.store, ui = list.ui
-        let id = item.id
+        let id = item.id, cards = store.settings.folderCards
         let menu = menu()
         colorRow(menu, item, list: list)
-        add(menu, "Change Icon…") { list.showFolderIconPicker(id) }
+        let showsIcon = GroupIcon.shown(item, item: { store.item($0) }, cards: cards) != .folder
+        add(menu, "Change Icon…") { if showsIcon { list.showGroupIconPicker(id) } else { list.showFolderIconPicker(id) } }
         add(menu, "Rename…") { ui.renamingID = id }
-        add(menu, "New Folder Inside") {
-            let f = store.createFolder(named: "New Folder", in: id, index: 0)
-            store.setExpanded(id, true)
-            ui.renamingID = f.id
+        if cards {
+            add(menu, "New Group", enabled: store.newGroupPlace(inside: id) != nil) {
+                if let made = store.newGroup(inside: id) { ui.renamingID = made }
+            }
+        } else {
+            add(menu, "New Folder Inside") {
+                let f = store.createFolder(named: "New Folder", in: id, index: 0)
+                store.setExpanded(id, true)
+                ui.renamingID = f.id
+            }
         }
-        iconColor(menu, item, list: list)
+        if !showsIcon { iconColor(menu, item, list: list) }
         menu.addItem(.separator())
         // Arc's Share Folder… copied an arc.net link ("Copied Folder URL"); Cra's link carries the
-        // folder after its #, so nothing is stored anywhere (FolderShareLink, #357).
+        // folder after its #, so nothing is stored anywhere (FolderShareLink, #357). On cards the row, its question and its
+        // toast say Group (TabGroupEdits.shareRow).
         let link = FolderShareLink.url(for: FolderShareLink.folder(item) { store.children(of: $0) })
         let toast = list.actions.showToast
-        add(menu, "Share Folder…", enabled: link != nil) {
+        let kind = TabGroupEdits.containerName(cards: cards)
+        add(menu, TabGroupEdits.shareRow(cards: cards), enabled: link != nil) {
             guard let link else { return }
-            confirmShare(over: list.window) {
+            confirmShare(over: list.window, kind: kind) {
                 copy(link)
-                toast("Copied Folder URL")
+                toast("Copied \(kind) URL")
             }
         }
         moveToItems(menu, [id], list: list)
         menu.addItem(.separator())
-        add(menu, "Delete Folder (archives tabs)") { store.deleteFolder(id) }
+        add(menu, TabGroupEdits.removeRow(cards: cards)) { store.deleteFolder(id) }
         return menu
     }
 

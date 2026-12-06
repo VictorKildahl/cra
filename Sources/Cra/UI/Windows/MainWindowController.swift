@@ -75,6 +75,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     private var shownLightMaterial: Bool?
     /// macOS's own Dark, which picks an inactive window's grey under the sidebar (#876).
     private var shownMacOSDark: Bool?
+    /// Settings ▸ General ▸ "Floating sidebar outline" as the panel last drew it (#1277).
+    private var shownFloatingSidebarOutline: Bool?
     private var lastSidebarWidth: CGFloat = 0
     private var commandBarOpenedAt = Date.distantPast
     /// The sidebar address the open bar hangs from (#663), nil while it is the centred bar.
@@ -405,6 +407,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
         shell.activeAppearance.onChange = { [weak self] in self?.refreshMaterialActive() }
+        NotificationCenter.default.addObserver(forName: DownloadHistory.hidRow, object: nil, queue: .main) { [weak self] note in
+            guard let row = note.object as? DownloadHistory.Listed else { return }
+            MainActor.assumeIsolated { self?.takeBinIfHidden(row) }
+        }
         // Any window: key and main move between this window, its page windows and other windows.
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didBecomeMainNotification,
                      NSWindow.didResignMainNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
@@ -730,6 +736,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let space = focusedSpace
         // Every palette reads the setting; the store's change reaches the windows here (SidebarGlassSetting).
         if SidebarGlassSetting.shared.isOn != store.settings.translucentSidebar { SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar }
+        // The panel's edge follows its switch where it is out (#1277).
+        if shownFloatingSidebarOutline != store.settings.floatingSidebarOutline {
+            shownFloatingSidebarOutline = store.settings.floatingSidebarOutline
+            floatingSidebar?.refreshBackdrop()
+        }
         if SidebarDensitySetting.current != store.settings.tabSize {
             SidebarDensitySetting.current = store.settings.tabSize
             SpaceListView.densityChanged()
@@ -897,9 +908,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// `cra://debug?tabIcon=` (#640): "picker" opens Change Icon…'s picker over the selected tab's row, as the
     /// menu row does; "emoji:<e>", "symbol:<name>" or "none" picks that, as the picker does. Then logs the tab's
-    /// custom icon ("tab icon <step>: key=custom-emoji- dark=-" or "key=none").
-    func testTabIcon(_ step: String) {
-        guard let id = selectedTabID else { return CraLog.note("tab icon \(step): no tab") }
+    /// custom icon ("tab icon <step>: key=custom-emoji- dark=-" or "key=none"). `tab`, a tab's id or text in its
+    /// address, does it on that tab and leaves the selection, as that row's menu does, so its page is not opened.
+    func testTabIcon(_ step: String, tab: String? = nil) {
+        let named = tab.flatMap { v in
+            UUID(uuidString: v) ?? store.allTabs().first { $0.tab?.url.contains(v) == true }?.id
+        }
+        guard let id = tab == nil ? selectedTabID : named else { return CraLog.note("tab icon \(step): no tab") }
         if step == "picker" {
             func list(in v: NSView) -> SpaceListView? {
                 if let l = v as? SpaceListView, l.spaceID == focusedSpaceID { return l }
@@ -921,6 +936,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let dark = app.favicons.glyphIsDark(forKey: key).map { $0 ? "1" : "0" } ?? "-"
         let image = key.flatMap { app.favicons.image(forKey: $0) } != nil ? 1 : 0
         CraLog.note("tab icon \(step): key=\(prefix) dark=\(dark) image=\(image)")
+    }
+
+    /// `cra://debug?groupIcon=<title>&pick=` (Open folders on cards, GroupIcon): Change Icon… on the group of that name
+    /// in the window's space. "picker" logs whether a tab's Emoji | Icon picker is on screen, as the group menu's
+    /// Change Icon… opens it; "emoji:<e>", "symbol:<name>" or "none" picks that, as the picker does, and logs the icon
+    /// saved on the group ("group icon <title> emoji:🍝: key=custom-emoji- image=1", or "key=none").
+    func testGroupIcon(_ title: String, pick: String) {
+        if pick == "picker" {
+            return CraLog.note("group icon \(title) picker: \(TabIconPicker.shown?.isShown == true ? "shown" : "not shown")")
+        }
+        let space = focusedSpace
+        func find(in parent: UUID, depth: Int) -> SidebarItem? {
+            guard depth < 64 else { return nil }
+            for c in store.children(of: parent) where c.isFolder {
+                if c.title == title { return c }
+                if let f = find(in: c.id, depth: depth + 1) { return f }
+            }
+            return nil
+        }
+        guard let group = find(in: space.pinnedContainerID, depth: 0) ?? find(in: space.todayContainerID, depth: 0) else {
+            return CraLog.note("group icon \(title) \(pick): no group")
+        }
+        let parts = pick.split(separator: ":", maxSplits: 1).map(String.init)
+        let icon: SpaceIcon = parts.first == "emoji" && parts.count == 2 ? .emoji(parts[1])
+            : parts.first == "symbol" && parts.count == 2 ? .symbol(parts[1]) : .none
+        TabIconPicker.apply(icon, to: group.id, store: store, favicons: app.favicons)
+        let key = store.item(group.id)?.groupIconKey
+        let prefix = key.map { k in ["custom-emoji-", "custom-symbol-", "custom-"].first { k.hasPrefix($0) } ?? k } ?? "none"
+        let image = key.flatMap { app.favicons.image(forKey: $0) } != nil ? 1 : 0
+        CraLog.note("group icon \(title) \(pick): key=\(prefix) image=\(image)")
     }
 
     /// `cra://debug?dragEnd`: a drag of a row of this window's list let go at a screen point
@@ -1037,11 +1082,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// `cra://debug?tabMenu=<n>`: logs the menu a right-click on the focused space's n-th listed tab
     /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page, Move to and Move to
-    /// Folder submenus, and a live folder's Single Sign-On with ✓). `run` picks a row by title, in a submenu too (top-level rows
-    /// first), and logs the space's pinned and Today
-    /// rows (page queries) and the open tab (#600). `group`: the n-th Tidy Tabs header's menu. `run=Color <name>`
-    /// picks a color from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses
-    /// the ring after them, which opens its picker beside the group.
+    /// Folder submenus, Move to Group on cards, and a live folder's Single Sign-On with ✓). `run` picks a row by title, in a
+    /// submenu too (top-level rows first), and logs the space's pinned and Today rows (page queries) and the open tab
+    /// (#600). `group`: the n-th Tidy Tabs header's menu. `run=Color <name>` picks a color from a group's swatches (Open
+    /// folders on cards), as a click on it does; `run=Color custom` presses the ring after them, which opens its picker
+    /// beside the group.
     func testTabMenu(_ n: Int, label: String, run: String?, split: Bool = false, folder: Bool = false, group: Bool = false) {
         let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {
@@ -1090,9 +1135,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             CraLog.note("\(kind) \(label) \(item.title): " + item.submenu!.items.map { $0.isSeparatorItem ? "──" : $0.title + ($0.state == .on ? " ✓" : "") }
                 .joined(separator: "|"))
         }
-        for item in menu.items where item.submenu != nil && (["Edit Pinned Page", "Move to", "Move to Folder"].contains(item.title) || split) {
-            // Move to Folder's rows with their depth ("› " each) and the folder the tab is in (✓), discussion #987.
-            let rows = item.title == "Move to Folder"
+        for item in menu.items where item.submenu != nil
+            && (["Edit Pinned Page", "Move to", "Move to Folder", "Move to Group"].contains(item.title) || split) {
+            // Move to Folder's rows with their depth ("› " each) and the folder the tab is in (✓), discussion #987; on
+            // Open folders on cards it is Move to Group (TabGroupEdits.moveToRow).
+            let rows = ["Move to Folder", "Move to Group"].contains(item.title)
                 ? item.submenu!.items.map { $0.isSeparatorItem ? "──" : String(repeating: "› ", count: $0.indentationLevel) + $0.title + ($0.state == .on ? " ✓" : "") }
                     .joined(separator: "|")
                 : Self.menuReadout(item.submenu!)
@@ -1811,6 +1858,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
             withAnimation(.easeOut(duration: 0.15)) { self.sidebarUI.recentDownload = nil }
         }
+    }
+
+    /// Hide from Arc on the bin's download takes the bin away now, not 30 s after it ended (#1172).
+    private func takeBinIfHidden(_ row: DownloadHistory.Listed) {
+        guard let recent = sidebarUI.recentDownload,
+              DownloadBin.hidingTakesBin(row, binID: recent.id, binPath: recent.path) else { return }
+        withAnimation(.easeOut(duration: 0.15)) { sidebarUI.recentDownload = nil }
     }
 
     private var finishedDownloads: Set<UInt32> = []
@@ -4143,6 +4197,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let f = FloatingSidebarController(shell: shell, window: window, palette: { [weak self] in
             self?.focusedSpace.theme.palette ?? SpaceTheme.presets[0].palette
         })
+        // GitHub #1277: the line around a dark floating panel can be turned off.
+        f.outline = { [weak self] in self?.store.settings.floatingSidebarOutline ?? true }
+        // Settings ▸ General ▸ "Show the hidden sidebar without waiting" (#1229): no wait at the edge.
+        f.revealWait = { [weak self] in
+            FloatingSidebarGeometry.revealWait(atOnce: self?.app.store.settings.revealHiddenSidebarAtOnce == true)
+        }
         // Also over a page in full screen, where the sidebar is out of sight (#315).
         f.sidebarHidden = { [weak self] in
             self.map { FloatingSidebarGeometry.mayReveal(sidebarShown: $0.sidebarVisible, pageFullscreen: $0.shell.contentFullscreen) } ?? false
@@ -7803,15 +7863,33 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// `then` runs once the window is on its full-screen Space (a new window's command bar, #528),
     /// or right away when it doesn't go there.
     func enterSavedFullScreen(then: (() -> Void)? = nil) {
-        guard let window, window.isVisible, store.window(windowID).fullScreen,
-              !window.styleMask.contains(.fullScreen) else { then?(); return }
-        afterFullScreen = then
-        window.toggleFullScreen(nil)
+        guard let window else { then?(); return }
+        let inFullScreen = window.styleMask.contains(.fullScreen)
+        switch fullScreenEntry.ask(visible: window.isVisible, wantsFullScreen: store.window(windowID).fullScreen,
+                                   inFullScreen: inFullScreen) {
+        case .skip:
+            then?()
+        case .wait:
+            // ⌘N asks with its command bar and the window asks again as it shows; toggling again mid-move left the
+            // window window-sized in a black Space on macOS 27 (#1289). What this ask wanted joins the first one's.
+            CraLog.note("full screen ask: waits, an entry is under way (style says \(inFullScreen ? "full screen" : "windowed"))")
+            if let then {
+                let earlier = afterFullScreen
+                afterFullScreen = { earlier?(); then() }
+            }
+        case .toggle:
+            CraLog.note("full screen ask: entering")
+            afterFullScreen = then
+            window.toggleFullScreen(nil)
+        }
     }
 
     private var afterFullScreen: (() -> Void)?
+    /// Cra's own way into full screen, one at a time (#1289).
+    private var fullScreenEntry = FullScreenEntry()
 
     private func runAfterFullScreen() {
+        fullScreenEntry.ended()
         let then = afterFullScreen
         afterFullScreen = nil
         then?()

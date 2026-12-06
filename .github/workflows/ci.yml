@@ -48,6 +48,17 @@ jobs:
             !build/harness-cracore/.building.*
           key: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ hashFiles('Packages/CraCore/Sources/CraCore/*.swift', 'Packages/CraCore/Sources/CraCore/Perf/*.swift', 'Packages/CraCore/Sources/CraCore/Mobile/*.swift', 'scripts/harness-cracore.sh') }}
 
+      # The harnesses' binaries from the last run (scripts/harness-cache/xcrun keys each on its compiler, arguments and
+      # every input's bytes, so one whose inputs changed is compiled again), and each suite's time, for the order.
+      - name: Restore the harness binaries
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/harness-bin
+            build/test-times.tsv
+          key: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
+          restore-keys: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-
+
       # Every test once, compiled with coverage; a failing test fails this step with its output.
       # Gates: changed lines under test >= 70 %, CraCore >= 85 % (docs/testing.md).
       - name: CraCore, harnesses and coverage
@@ -70,6 +81,23 @@ jobs:
             build/harness-cracore
             !build/harness-cracore/.building.*
           key: ${{ steps.cracore.outputs.cache-primary-key }}
+
+      # Only what this run used (a hit touches its entry), so the cache doesn't grow with every change.
+      - name: Keep the harness binaries
+        if: always()
+        run: |
+          [ -d build/harness-bin ] || exit 0
+          find build/harness-bin -mindepth 2 -maxdepth 2 -type d -mmin +240 -exec rm -rf {} +
+          du -sh build/harness-bin
+
+      - name: Save the harness binaries
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/harness-bin
+            build/test-times.tsv
+          key: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
 
       # Fork pull requests get a read-only token: the job summary has the same table.
       - name: Coverage comment

@@ -105,8 +105,12 @@ final class DownloadHistory {
         CraLog.note("download control: \(["pause", "resume", "cancel"][action.rawValue])")
     }
 
+    /// Posted with the hidden row (`object`), for the bin over each window's Library button (#1172).
+    static let hidRow = Notification.Name("CraDownloadRowHidden")
+
     /// Arc's Hide from Arc: the row leaves both lists, the file stays where it is.
     func hide(_ row: Listed) {
+        defer { NotificationCenter.default.post(name: Self.hidRow, object: row) }
         switch row {
         case .finished(let e) where isScreenshot(e):
             screenshots.removeAll { $0.id == e.id }

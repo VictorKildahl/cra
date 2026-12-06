@@ -140,6 +140,7 @@ enum FloatingSidebarTests {
         expect(sidebar.isPolling, "becoming active starts the pointer timer")
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         expect(!sidebar.isPolling, "leaving the app stops it")
+        theWaitEndsOnTime(window: window, sidebar: sidebar)
 
         // With the sidebar anchored there is nothing to float: no timer, so an idle Cra in front
         // doesn't wake 30 times a second for it.
@@ -311,6 +312,49 @@ enum FloatingSidebarTests {
         window.removeChildWindow(page)
         page.close()
         front.close()
+    }
+
+    // promise: #1229
+    /// The edge's wait ends on time: in front, the sidebar comes out 0.1 s after the pointer reached the strip and
+    /// rested there, not at the 30 Hz timer's next look after that, which came up to ~43 ms late with its tolerance.
+    /// The reporter measured Cra ~0.13 s behind Arc from the edge to the first move on the same Mac.
+    @MainActor
+    private static func theWaitEndsOnTime(window: NSWindow, sidebar: FloatingSidebarController) {
+        let bounds = sidebar.shell.bounds
+        let edge = CGPoint(x: bounds.minX + 2, y: bounds.midY), middle = CGPoint(x: bounds.midX, y: bounds.midY)
+        let onScreen = { (p: CGPoint) in window.convertPoint(toScreen: sidebar.shell.convert(p, to: nil)) }
+        sidebar.shell.sidebarSide = .left
+        sidebar.pointerOverWindow = { _ in true }
+        // This harness has no Dock icon, so macOS treats it as a background app and lets its timers fire late.
+        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "timing")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        expect(sidebar.isPolling, "in front the timer looks at the pointer")
+        var late: [TimeInterval] = []
+        for run in 0..<8 {
+            sidebar.debugRestingPointer = onScreen(middle)
+            sidebar.pointerSample(at: middle)
+            // Each run starts at a different point of the timer's beat.
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.011 * Double(run + 1)))
+            sidebar.debugRestingPointer = onScreen(edge)
+            let start = ProcessInfo.processInfo.systemUptime
+            sidebar.pointerSample(at: edge)
+            expect(!sidebar.isShown, "arriving at the edge starts the wait")
+            while !sidebar.isShown, ProcessInfo.processInfo.systemUptime - start < 0.5 {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.0005))
+            }
+            late.append(ProcessInfo.processInfo.systemUptime - start - FloatingSidebarGeometry.revealDwell)
+            sidebar.hide(animated: false)
+        }
+        if ProcessInfo.processInfo.environment["CRA_SIDEBAR_TIMING"] != nil { print("reveal late by \(late)") }
+        expect(late.allSatisfy { $0 >= 0 }, "the wait is never cut short: \(late)")
+        // The timer's next look comes ~20 ms after the wait on average (half its beat, plus its tolerance); the look at
+        // the wait's end a few ms, timers in this background harness included.
+        let mean = late.reduce(0, +) / Double(late.count)
+        expect(mean < 0.015, "the sidebar comes out when the wait ends, not at the timer's next look: \(late)")
+        sidebar.debugRestingPointer = nil
+        sidebar.pointerOverWindow = nil
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
     }
 
     // promise: #82

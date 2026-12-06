@@ -1,5 +1,6 @@
 # Settings ▸ Agents ▸ Mark in the sidebar (Discussion #1123, Toni Biočić), off ("Face only") until chosen: with an agent at
-# work in a tab, Ring around the icon puts a ring in Dia's gradient round the row's site icon and round a favorite's icon,
+# work in a tab, Glow around the row (Toni's E, Discussion #1227, which replaced Ring around the icon) puts a soft glow in
+# Dia's gradient round the row and round a favorite's tile, pulsing,
 # Tinted row a tint of it over the row and a gradient rim on the favorite, and Face on the space the agent's face on
 # the icon of each space an agent works in, its tip naming the agent and its tabs. The face on the row stays every way.
 # The agent is marked through cra://debug?agentWorking, the state an MCP call that names a tab sets.
@@ -27,14 +28,15 @@ expect-log row agent mark off: none$
 cra://debug?rowControls=off&row=n=work
 expect-log row controls off: agent@\d+$
 
-# Ring around the icon: the row's icon ringed, the face still at the end.
+# Glow around the row: a glow round the whole row, pulsing, the face still at the end. Ring around the icon, as a saved
+# choice, is the glow now.
 cra://debug?mcpSidebarMark=ring
-expect-log mcp sidebar mark: ring
+expect-log mcp sidebar mark: glow
 wait 0.5
-cra://debug?rowAgentMark=ring&row=n=work
-expect-log row agent mark ring: ring around=1$
-cra://debug?rowControls=ring&row=n=work
-expect-log row controls ring: agent@\d+$
+cra://debug?rowAgentMark=glow&row=n=work
+expect-log row agent mark glow: glow around=1 r=[3-6]\.\d o=(0\.[6-9]\d|1\.00) pulse=1$
+cra://debug?rowControls=glow&row=n=work
+expect-log row controls glow: agent@\d+$
 
 # Tinted row.
 cra://debug?mcpSidebarMark=tint
@@ -42,15 +44,15 @@ wait 0.5
 cra://debug?rowAgentMark=tint&row=n=work
 expect-log row agent mark tint: tint$
 
-# The favorite: its tile ringed, then rimmed, while the agent works in its tab.
+# The favorite: its tile rimmed, then glowing (past its edges: the tile doesn't clip), while the agent works in its tab.
 cra://debug?agentWorking=n=fav
 wait 0.5
 cra://debug?favoriteAgentFaces=tint
 expect-log Cra favorite agent faces tint: tile1 .* hit=tile mark=rim$
-cra://debug?mcpSidebarMark=ring
+cra://debug?mcpSidebarMark=glow
 wait 0.5
-cra://debug?favoriteAgentFaces=ring
-expect-log Cra favorite agent faces ring: tile1 .* hit=tile mark=ring$
+cra://debug?favoriteAgentFaces=glow
+expect-log Cra favorite agent faces glow: tile1 .* hit=tile mark=glow$
 
 # Face on the space: from Home, Work's icon in the dock wears the face; Home's doesn't.
 cra://debug?mcpSidebarMark=spaceFace

@@ -77,17 +77,61 @@ def eventually(predicate, timeout=15):
 
 class Fixture(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        name = self.path.split("?")[0].lstrip("/") or "agent.html"
+        path = self.path.split("?")[0]
+        if path == "/api/binary":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("X-Custom-Secret", "bin_hdr_secret")
+            self.end_headers()
+            self.wfile.write(b"\x89PNG\r\n\x1a\n\x00\x01\x02\xff")
+            return
+        name = path.lstrip("/") or "agent.html"
         page = fixtures / name
         if not page.is_file():
             self.send_response(404); self.end_headers(); return
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        ctype = "text/css; charset=utf-8" if name.endswith(".css") else "text/html; charset=utf-8"
+        self.send_header("Content-Type", ctype)
         self.end_headers()
         self.wfile.write(page.read_bytes())
     def do_POST(self):
+        path = self.path.split("?")[0]
         length = int(self.headers.get("Content-Length") or 0)
-        self.rfile.read(length)
+        body = self.rfile.read(length)
+        if path == "/prg-submit":
+            self.send_response(302)
+            self.send_header("Location", "/index.html?prg=done&code=oauthsecret&page=1")
+            self.send_header("Set-Cookie", "sid=prg_cookie_secret; HttpOnly")
+            self.end_headers()
+            return
+        if path == "/api/detail":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Set-Cookie", "sid=server_cookie_secret; HttpOnly")
+            self.send_header("X-Custom-Secret", "resp_hdr_secret")
+            self.send_header("Link", f'<{url}/items?page=3&token=link_secret>; rel="next"')
+            self.end_headers()
+            self.wfile.write(json.dumps({
+                "statusCode": 200,
+                "primaryKey": "pk_resp",
+                "state": "active",
+                "password": "resp_pw_secret",
+                "accessToken": "resp_access_tok",
+                "echoBytes": len(body),
+            }).encode())
+            return
+        if path == "/api/large-post":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({
+                "received": len(body),
+                "ok": True,
+                "token": "resp_large_tok_secret",
+            }).encode())
+            return
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -230,12 +274,12 @@ try:
     check("dismissing the re-prompted agent closes its connection", eventually(lambda: auto.proc.poll() is not None))
 
     advertised = client.call("tools/list")["result"]["tools"]
-    check("33 tools advertised (history off)", len(advertised) == 33, [tool["name"] for tool in advertised])
+    check("34 tools advertised (history off)", len(advertised) == 34, [tool["name"] for tool in advertised])
     command("cra://debug?mcpScripts=off")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 32)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 33)
     check("page_evaluate is off unless the user turns it on", "page_evaluate is off" in failure(client.tool("page_evaluate", tabId="x", expression="1")))
     command("cra://debug?mcpScripts=on")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 33)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 34)
     def js(tab, expression):
         return value(client.tool("page_evaluate", tabId=tab, expression=expression))["result"].get("value")
     def events(tab):
@@ -494,6 +538,50 @@ try:
           {"cleared_count": cleared["count"], "empty": empty_console, "missing": cleared_missing})
     value(client.tool("tab_close", tabId=console_tab))
 
+    # CSS styles & cascade inspection: works with page_evaluate off, reads cross-origin stylesheets,
+    # resolves var(), marks overridden declarations, and supports refs in shadow DOM and same-site iframes.
+    styles_tool = next(t for t in client.call("tools/list")["result"]["tools"] if t["name"] == "page_styles")
+    check("page_styles is marked read-only", styles_tool["annotations"]["readOnlyHint"] and not styles_tool["annotations"]["destructiveHint"])
+    command("cra://debug?mcpScripts=off")
+    eventually(lambda: not any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    styles = eventually(lambda: (lambda r: r if any("styles.css" in (rule.get("source") or "") for rule in r.get("rules", [])) else None)(
+        value(client.tool("page_styles", tabId=tab, selector="#style-box", includeInherited=True))
+    ))
+    shadow_styles = value(client.tool("page_styles", tabId=tab, ref=ref("Shadow button"), properties=["letter-spacing"]))
+    frame_styles = value(client.tool("page_styles", tabId=tab, ref=ref("Frame button"), properties=["border-top-left-radius"]))
+    invalid_sel = failure(client.tool("page_styles", tabId=tab, selector="[="))
+    command("cra://debug?mcpScripts=on")
+    eventually(lambda: any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    theme_rule = next((r for r in styles["rules"] if ".style-target.primary" in r["selector"]), {})
+    base_rule = next((r for r in styles["rules"] if r["selector"] == ".style-target"), {})
+    theme_decls = {d["name"]: d for d in theme_rule.get("declarations", [])}
+    base_decls = {d["name"]: d for d in base_rule.get("declarations", [])}
+    inline_decls = {d["name"]: d for d in styles.get("inline", [])}
+    check("page_styles reads cross-origin cascade with page_evaluate off, redacted source, lines, at-rules, var() and overridden flags",
+          styles.get("contentTrust") == "untrusted"
+          and styles.get("element", {}).get("id") == "style-box"
+          and styles.get("computed", {}).get("background-color") == "rgb(16, 128, 64)"
+          and "styles.css?token=…" in (theme_rule.get("source") or "")
+          and "secretcss" not in json.dumps(styles)
+          and theme_rule.get("line") == 13 and base_rule.get("line") == 4
+          and "@layer theme" in theme_rule.get("atRules", [])
+          and any(a.startswith("@media") for a in theme_rule.get("atRules", []))
+          and theme_decls.get("background-color", {}).get("resolved") == "rgb(16, 128, 64)"
+          and theme_decls.get("color", {}).get("important") is True
+          and theme_decls.get("color", {}).get("value") == "rgb(255, 255, 255)"
+          and "overridden" not in theme_decls.get("color", {})
+          and inline_decls.get("color", {}).get("overridden") is True
+          and base_decls.get("background-color", {}).get("overridden") is True
+          and bool(styles.get("inherited")),
+          {"theme": theme_rule, "base": base_rule, "inline": styles.get("inline")})
+    check("page_styles reaches open shadow root and same-site iframe by ref",
+          shadow_styles.get("computed", {}).get("letter-spacing") == "2px"
+          and any(r["selector"] == "#sb" for r in shadow_styles.get("rules", []))
+          and frame_styles.get("computed", {}).get("border-top-left-radius") == "6px"
+          and any(r["selector"] == "#fb" for r in frame_styles.get("rules", [])),
+          {"shadow": shadow_styles, "frame": frame_styles})
+    check("page_styles reports invalid CSS selector cleanly", "Invalid CSS selector" in invalid_sel, invalid_sel)
+
     # Instant input by default; paced like a person only when asked.
     # (changes=false: the report's wait for the page to settle isn't input time.)
     fast = client.tool("page_fill", tabId=tab, selector="#long", text="The quick brown fox jumps over the lazy dog, again and again.", changes=False)
@@ -520,6 +608,9 @@ try:
     value(client.tool("page_click", tabId=tab, selector="#redraw"))
     stale = failure(client.tool("page_click", tabId=tab, ref=old_ref))
     check("a stale ref names its redrawn element", "redrew it" in stale and "e-" in stale.split("redrew it")[1], stale)
+    stale_styles = failure(client.tool("page_styles", tabId=tab, ref=old_ref))
+    check("page_styles refuses a detached stale ref and names its redrawn element",
+          "Stale" in stale_styles and "redrew it" in stale_styles, stale_styles)
 
     # Date, time, colour and range take their value directly.
     value(client.tool("page_fill", tabId=tab, selector="#date", text="2026-11-09"))
@@ -545,11 +636,122 @@ try:
     check("page_batch runs steps in order and stops at a failure", batch["result"]["isError"] and texts[0].startswith("1. page_fill: ")
           and texts[1].startswith("2. page_click failed") and texts[2] == "3. page_read: not run" and js(tab, "document.getElementById('kb').value") == "batched", texts)
 
-    # The network log: writes only, token hidden, no headers.
+    # The network log: writes only, token hidden, monotonic id, detail headers/redirects/timing/bodies, and redaction.
     started = value(client.tool("page_network", tabId=tab))
     value(client.tool("page_click", tabId=tab, selector="#post", changes=False))
     writes = eventually(lambda: value(client.tool("page_network", tabId=tab, writesOnly=True))["requests"])
-    check("page_network logs requests with tokens hidden", "Capture started" in started.get("note", "") and writes[-1]["method"] == "POST" and "token=…" in writes[-1]["url"], writes)
+    check("page_network logs requests with tokens hidden",
+          "Capture started" in started.get("note", "") and writes[-1]["method"] == "POST"
+          and "token=…" in writes[-1]["url"] and isinstance(writes[-1].get("id"), int) and writes[-1].get("hasMore") is True,
+          writes)
+
+    net_tab = value(client.tool("tab_open", url=url + "/agent.html?network-details"))["tabId"]
+    value(client.tool("page_wait", tabId=net_tab, selector="#net-small", state="visible"))
+    value(client.tool("page_network", tabId=net_tab))
+    check("page_network refuses invalid id/body combinations",
+          "id doesn't go with writesOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, writesOnly=True))
+          and "id doesn't go with writesOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, clear=True))
+          and "id doesn't go with writesOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, resourceTypes=["Fetch"]))
+          and "body needs id" in failure(client.tool("page_network", tabId=net_tab, body=True)))
+    value(client.tool("page_click", tabId=net_tab, selector="#net-small", changes=False))
+    value(client.tool("page_click", tabId=net_tab, selector="#net-large", changes=False))
+    value(client.tool("page_click", tabId=net_tab, selector="#net-binary", changes=False))
+    eventually(lambda: (lambda ev: all(x in ev for x in ("net-small 200", "net-large 200", "net-binary 200")))(events(net_tab)))
+    fetch_list = eventually(lambda: (lambda reqs: reqs if len(reqs) >= 3 and all(r.get("state") is None for r in reqs[-3:]) else None)(
+        value(client.tool("page_network", tabId=net_tab, resourceTypes=["fetch"]))["requests"]))
+    check("page_network resourceTypes filters case-insensitively",
+          all(r["type"].lower() == "fetch" for r in fetch_list)
+          and any("/api/detail" in r["url"] for r in fetch_list)
+          and any("/api/large-post" in r["url"] for r in fetch_list)
+          and any("/api/binary" in r["url"] for r in fetch_list),
+          fetch_list)
+    small_req = next(r for r in fetch_list if "/api/detail" in r["url"])
+    large_req = next(r for r in fetch_list if "/api/large-post" in r["url"])
+    bin_req = next(r for r in fetch_list if "/api/binary" in r["url"])
+
+    small_detail = eventually(lambda: (lambda d: d if d.get("timing", {}).get("durationMs", -1) >= 0 else None)(
+        value(client.tool("page_network", tabId=net_tab, id=small_req["id"]))))
+    small_serialized = json.dumps(small_detail)
+    check("page_network(id:) returns redacted headers, timing and initiator without bodies by default",
+          "requestBody" not in small_detail and "responseBody" not in small_detail
+          and small_detail.get("hasRequestBody") is True and small_detail.get("hasResponseBody") is True
+          and small_detail.get("requestHeaders", {}).get("authorization") == "…"
+          and small_detail.get("requestHeaders", {}).get("x-custom-secret") == "…"
+          and small_detail.get("requestHeaders", {}).get("x-request-id") == "req-small-1"
+          and small_detail.get("responseHeaders", {}).get("access-control-allow-credentials") == "true"
+          and small_detail.get("responseHeaders", {}).get("set-cookie") in (None, "…")
+          and small_detail.get("responseHeaders", {}).get("x-custom-secret") == "…"
+          and "token=…" in small_detail.get("responseHeaders", {}).get("link", "")
+          and '; rel="next"' in small_detail.get("responseHeaders", {}).get("link", "")
+          and small_detail.get("timing", {}).get("durationMs", -1) >= 0
+          and small_detail.get("initiator", {}).get("type") in ("script", "other")
+          and all(s not in small_serialized for s in ("client_bearer_secret", "custom_hdr_secret", "resp_hdr_secret", "server_cookie_secret", "url_secret", "link_secret")),
+          small_detail)
+
+    # With page_evaluate on: a Fetch POST body is redacted (also over 16 KB, via Network.getRequestPostData) and a binary
+    # response body is skipped.
+    small_bodies = value(client.tool("page_network", tabId=net_tab, id=small_req["id"], body=True))
+    small_req_body = small_bodies.get("requestBody", "")
+    small_resp_body = small_bodies.get("responseBody", "")
+    check("page_network(id:, body=true) redacts Fetch bodies when page_evaluate is on",
+          all(k in small_req_body for k in ("statusCode", "errorCode", "primaryKey", "state"))
+          and all(s not in small_req_body for s in ("req_pw_secret", "req_api_secret", "req_auth_code", "req_hmac_sig", "embedded_tok_secret"))
+          and "token=…" in small_req_body
+          and all(k in small_resp_body for k in ("statusCode", "primaryKey", "state"))
+          and all(s not in small_resp_body for s in ("resp_pw_secret", "resp_access_tok")),
+          small_bodies)
+
+    large_bodies = value(client.tool("page_network", tabId=net_tab, id=large_req["id"], body=True))
+    large_req_body = large_bodies.get("requestBody", "")
+    large_resp_body = large_bodies.get("responseBody", "")
+    check("page_network fetches >16KB POST via Network.getRequestPostData, redacts, and truncates to 16KB",
+          large_bodies.get("requestBodyTruncated") is True and len(large_req_body.encode("utf-8")) <= 16384
+          and "statusCode" in large_req_body and "large_pw_secret" not in large_req_body
+          and "received" in large_resp_body and "resp_large_tok_secret" not in large_resp_body,
+          {"req_len": len(large_req_body), "resp": large_resp_body, "trunc": large_bodies.get("requestBodyTruncated")})
+
+    bin_bodies = value(client.tool("page_network", tabId=net_tab, id=bin_req["id"], body=True))
+    check("page_network skips binary response body without emitting base64",
+          "responseBody" not in bin_bodies and bin_bodies.get("responseBodySkipped") == "binary",
+          bin_bodies)
+
+    # With page_evaluate off a body is refused: redaction goes by field name and can't know every private field. id
+    # alone still gives headers, redirects and timing.
+    command("cra://debug?mcpScripts=off")
+    eventually(lambda: not any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    check("page_network(id:, body=true) is refused while page_evaluate is off",
+          "Let agents run JavaScript in pages" in failure(client.tool("page_network", tabId=net_tab, id=small_req["id"], body=True)))
+    prg_click = value(client.tool("page_click", tabId=net_tab, selector="#net-prg-submit"))
+    value(client.tool("page_wait", tabId=net_tab, url=url + "/index.html?prg=done&code=oauthsecret&page=1"))
+    prg_changes = prg_click.get("changes", {}).get("network", []) if isinstance(prg_click.get("changes"), dict) else []
+    prg_list = eventually(lambda: (lambda reqs: reqs if reqs and reqs[-1].get("status") == "302 → 200" else None)(
+        value(client.tool("page_network", tabId=net_tab, writesOnly=True, resourceTypes=["Document"]))["requests"]))
+    prg_detail = value(client.tool("page_network", tabId=net_tab, id=prg_list[-1]["id"]))
+    command("cra://debug?mcpScripts=on")
+    eventually(lambda: any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    check("PRG POST -> 302 -> GET preserves POST and scrubs Location with page_evaluate off",
+          (not prg_changes or any(n["method"] == "POST" and n.get("status") == "302 → 200" and "code=…" in n["url"] and "oauthsecret" not in n["url"] for n in prg_changes))
+          and prg_list[-1]["method"] == "POST" and prg_list[-1]["status"] == "302 → 200"
+          and prg_detail.get("method") == "POST" and prg_detail.get("finalMethod") == "GET"
+          and len(prg_detail.get("redirects", [])) == 1 and prg_detail["redirects"][0].get("status") == 302
+          and "code=…" in prg_detail["redirects"][0].get("toUrl", "") and "oauthsecret" not in json.dumps(prg_detail)
+          and "requestBody" not in prg_detail and "responseBody" not in prg_detail,
+          {"changes": prg_changes, "detail": prg_detail})
+
+    value(client.tool("page_navigate", tabId=net_tab, url=url + "/index.html?after-net"))
+    value(client.tool("page_wait", tabId=net_tab, url=url + "/index.html?after-net"))
+    after_net_nav = value(client.tool("page_network", tabId=net_tab, id=small_req["id"], body=True))
+    check("page_network detail falls back gracefully after navigation",
+          after_net_nav.get("responseBodySkipped") == "unavailable" and "navigated" in after_net_nav.get("note", "").lower(),
+          after_net_nav)
+    cleared_net = value(client.tool("page_network", tabId=net_tab, clear=True))
+    empty_net = value(client.tool("page_network", tabId=net_tab))
+    cleared_net_missing = failure(client.tool("page_network", tabId=net_tab, id=small_req["id"]))
+    check("page_network clear empties entries and querying a cleared id returns an error",
+          cleared_net["count"] >= 4 and empty_net["count"] == 0 and empty_net["requests"] == []
+          and "no longer in the buffer" in cleared_net_missing,
+          {"cleared": cleared_net["count"], "empty": empty_net, "missing": cleared_net_missing})
+    value(client.tool("tab_close", tabId=net_tab))
 
     # Site notes: kept per site, shown at the top of snapshots.
     value(client.tool("site_notes", action="set", tabId=tab, text="The fixture's search form submits on Enter."))
@@ -599,12 +801,15 @@ try:
     value(client.tool("page_click", tabId=probe, selector="#button"))
     value(client.tool("page_fill", tabId=probe, selector="#field", text="hello"))
     value(client.tool("page_read", tabId=probe))
+    value(client.tool("page_styles", tabId=probe, selector="#button", properties=["display"]))
     assert not client.tool("page_screenshot", tabId=probe)["result"]["isError"]
     before_capture_1 = failure(client.tool("page_console", tabId=probe, id=1))
     before_capture_2 = failure(client.tool("page_console", tabId=probe, id=1))
-    check("page_console with id before capture refuses without starting Runtime",
-          "hasn't started" in before_capture_1 and "hasn't started" in before_capture_2,
-          [before_capture_1, before_capture_2])
+    net_before_capture = failure(client.tool("page_network", tabId=probe, id=1))
+    check("page_console and page_network with id before capture refuse without starting domains",
+          "hasn't started" in before_capture_1 and "hasn't started" in before_capture_2
+          and "hasn't started" in net_before_capture,
+          [before_capture_1, before_capture_2, net_before_capture])
     time.sleep(.5)
     seen = js(probe, "({webdriver: probe.webdriver, mutations: probe.mutations, globals: probe.newGlobals(), clicks: probe.clicks})")
     check("pages see no automation: webdriver, globals or DOM changes", seen["webdriver"] is False and seen["mutations"] == loaded

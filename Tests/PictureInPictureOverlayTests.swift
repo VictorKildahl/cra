@@ -26,6 +26,7 @@ enum PictureInPictureOverlayTests {
         anAttachThatThrowsIsTriedAgain()
         anAttachThatKeepsThrowingGivesChromiumItsWindowBack()
         aButtonEventIsQueuedForTheWindow()
+        clicksAndKeysCanFollowTheFrontWindow()
         print("Picture in Picture overlay: \(checks) checks passed")
     }
 
@@ -339,6 +340,31 @@ enum PictureInPictureOverlayTests {
             // The press is known as a test's, so #1015's rule never takes it for the click that brought Cra forward.
             expect(e.map(TestGesture.posted) == (type == .leftMouseDown), "posted here: \(e.map(TestGesture.posted) ?? false)")
         }
+    }
+
+    @MainActor
+    private static func clicksAndKeysCanFollowTheFrontWindow() {
+        let frame = NSRect(x: 0, y: 0, width: 200, height: 120)
+        let browser = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        let settings = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        for window in [browser, settings] {
+            window.isReleasedWhenClosed = false
+            window.alphaValue = 0
+            window.orderFrontRegardless()
+        }
+        defer { settings.close(); browser.close() }
+
+        for followFront in [false, true] {
+            if followFront { setenv("CRA_TEST_INPUT_WINDOW", "front", 1) } else { unsetenv("CRA_TEST_INPUT_WINDOW") }
+            let expected = followFront ? settings : browser
+            TestGesture.click(at: NSPoint(x: 20, y: 30), in: browser)
+            TestGesture.key("f", keyCode: 3, modifiers: .command, in: browser)
+            for mask: NSEvent.EventTypeMask in [.leftMouseDown, .leftMouseUp, .keyDown, .keyUp] {
+                let event = NSApp.nextEvent(matching: mask, until: Date(timeIntervalSinceNow: 1), inMode: .default, dequeue: true)
+                expect(event?.windowNumber == expected.windowNumber, "scripted input goes to the requested window")
+            }
+        }
+        unsetenv("CRA_TEST_INPUT_WINDOW")
     }
 
     private static func forget() {

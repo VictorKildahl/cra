@@ -1,0 +1,36 @@
+# promise: #1283
+# Settings ▸ General ▸ "Load pinned tabs when Cra opens" (Cra's own, not in Arc; asked by @NandiyaLive, a Zen user).
+# Off, as in Arc, a pinned tab loads only when it's first opened after a relaunch: with Today's tab open, both pinned
+# tabs come back faded (no page). On, both load behind the open tab once the window is up. The decision is
+# PinnedLaunchLoad (CraCore, PinnedLaunchLoadTests); this is the wiring: the setting read at launch, the pages made.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "fadeUnloadedPinnedTabs": true}
+
+cra://open?url=${PAGE}?n=mail
+expect-log n=mail HTTP
+cra://action/pinTab
+wait 1
+cra://open?url=${PAGE}?n=docs
+expect-log n=docs HTTP
+cra://action/pinTab
+wait 1
+cra://open?url=${PAGE}?n=today
+expect-log n=today HTTP
+wait 2
+
+# Off: the pinned tabs wait to be opened.
+relaunch
+wait 4
+cra://debug?fadedRows=off
+expect-log faded rows off: .*n=mail 1 .*n=docs 1|faded rows off: .*n=docs 1 .*n=mail 1
+reject-log pinned launch load
+
+# On: both load behind Today's open tab.
+cra://debug?loadPinnedTabsOnLaunch=on
+wait 1
+relaunch
+expect-log pinned launch load: 2 tabs
+wait 4
+cra://debug?fadedRows=on
+expect-log faded rows on: .*n=mail 0 .*n=docs 0|faded rows on: .*n=docs 0 .*n=mail 0
+expect-log faded rows on: .*n=today 0
