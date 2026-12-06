@@ -1,11 +1,11 @@
 import Foundation
 
-/// The Suggested row of "More folder icons" (Discussion #915): with Apple Intelligence on, a folder's or a group's Icon
-/// tab shows a few SF Symbols that fit its name and its tabs above the grid. The Mac's model never names a symbol of its
-/// own: it turns the folder's name and tab titles into a few English keywords, Cra searches the SF Symbols catalog for
-/// them (`SFSymbolCatalog`, the picker's own search), and the model then picks from those candidates, in a schema that
-/// holds only their names. So every suggestion is a symbol this Mac draws, and the few candidates fit the model's small
-/// window. Asking the model is the app's (FolderIconSuggestionService).
+/// The Apple Intelligence row of "More folder icons" (Discussion #915): with Apple Intelligence on, a folder's or a
+/// group's Icon tab shows a few SF Symbols that fit its name and its tabs above the grid. The Mac's model never names a
+/// symbol of its own: it turns the folder's name and tab titles into a few English keywords, Cra searches the SF
+/// Symbols catalog for them (`SFSymbolCatalog`, the picker's own search), and the model then picks from those
+/// candidates, in a schema that holds only their names. So every suggestion is a symbol this Mac draws, and the few
+/// candidates fit the model's small window. Asking the model is the app's (FolderIconSuggestionService).
 public enum FolderIconSuggestion {
     public static let maximumKeywords = 5
     public static let maximumCandidates = 12

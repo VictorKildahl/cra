@@ -4,7 +4,7 @@ import Observation
 import FoundationModels
 #endif
 
-/// The Suggested row of one open picker: asking while the model thinks, then the symbols it picked, or none.
+/// The Apple Intelligence row of one open picker: asking while the model thinks, then the symbols it picked, or none.
 @MainActor
 @Observable
 final class FolderIconSuggestions {
@@ -26,12 +26,12 @@ final class FolderIconSuggestions {
     }
 }
 
-/// More folder icons' Suggested row (FolderIconSuggestion decides): asked for when a folder's or a group's icon picker
-/// opens, with the switch on and Apple Intelligence there. Two short calls to the Mac's own model, each in a fresh
-/// session: the folder's name and tab titles become keywords, the SF Symbols search turns them into candidates, and the
-/// model picks among those only. A folder asked about keeps its row while its name and titles stay the same, so opening
-/// the picker again asks nothing; a failure, a timeout or no candidate gives no row, and the next opening asks again.
-/// Folders in an incognito window are left alone, as Tidy Tabs leaves them. Nothing leaves the Mac.
+/// More folder icons' Apple Intelligence row (FolderIconSuggestion decides): asked for when a folder's or a group's
+/// icon picker opens, with the switch on and Apple Intelligence there. Two short calls to the Mac's own model, each in
+/// a fresh session: the folder's name and tab titles become keywords, the SF Symbols search turns them into candidates,
+/// and the model picks among those only. A folder asked about keeps its row while its name and titles stay the same, so
+/// opening the picker again asks nothing; a failure, a timeout or no candidate gives no row, and the next opening asks
+/// again. Folders in an incognito window are left alone, as Tidy Tabs leaves them. Nothing leaves the Mac.
 @MainActor
 final class FolderIconSuggestionService {
     static let shared = FolderIconSuggestionService()

@@ -21,7 +21,8 @@ struct SpaceIconPicker: View {
     /// Arc's folder glyphs (FolderIconPick.pickerSuggestions), as Arc's folder picker does.
     var symbolSuggestions: [String] = SpaceSymbolGrid.symbols
     var symbolArtwork: (String) -> (image: NSImage, title: String)? = { _ in nil }
-    /// More folder icons' Suggested row over the Icon tab's grid, for a folder or a group (FolderIconSuggestionService).
+    /// More folder icons' Apple Intelligence row over the Icon tab's grid, for a folder or a group
+    /// (FolderIconSuggestionService).
     var suggested: FolderIconSuggestions? = nil
     /// Under both tabs: a folder's Inside Folder | Replace Folder (More folder icons).
     var footer: AnyView? = nil
@@ -250,7 +251,7 @@ struct SpaceSymbolGrid: View {
     let suggestions: [String]
     /// What draws a suggestion that isn't an SF Symbol (Arc's folder glyphs), and its name.
     let artwork: (String) -> (image: NSImage, title: String)?
-    /// More folder icons' Suggested row, at the top while nothing is typed (FolderIconSuggestionService).
+    /// More folder icons' Apple Intelligence row, at the top while nothing is typed (FolderIconSuggestionService).
     let suggested: FolderIconSuggestions?
     let onPick: (String) -> Void
     @State private var scope: SFSymbolCatalog.Scope
@@ -261,10 +262,11 @@ struct SpaceSymbolGrid: View {
     /// `cra://debug?symbolPicker=`: what the grid shows while the Icon tab is on screen, nil when no
     /// picker is. A popover's onDisappear comes late, after its window has closed or even after the
     /// next picker's grid has appeared, so the open window decides, and a grid only clears its own. A grid with More
-    /// folder icons' Suggested row ends in "suggested=<asking|none|symbols>", read when asked, as the model answers later.
+    /// folder icons' Apple Intelligence row ends in "intelligence=<asking|none|symbols>", read when asked, as the model
+    /// answers later.
     static var readout: String? {
         guard IconPickerEscapeView.shownWindow != nil, let shown else { return nil }
-        return shown.text + (shown.suggested.map { " suggested=" + $0.readout } ?? "")
+        return shown.text + (shown.suggested.map { " intelligence=" + $0.readout } ?? "")
     }
     private static var shown: (grid: UUID, text: String, suggested: FolderIconSuggestions?)?
     @State private var id = UUID()
@@ -310,7 +312,7 @@ struct SpaceSymbolGrid: View {
                                     SpaceSymbolCell(name: name, artwork: nil, isCurrent: name == current) { onPick(name) }
                                 }
                             } header: {
-                                SuggestedSymbolsHeader(asking: suggested?.state == .asking)
+                                AppleIntelligenceSymbolsHeader(asking: suggested?.state == .asking)
                             } footer: {
                                 Divider().padding(.vertical, 5)
                             }
@@ -344,7 +346,7 @@ struct SpaceSymbolGrid: View {
 
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    /// The Suggested row's symbols while nothing is typed: empty while the model thinks, nil with no row.
+    /// The Apple Intelligence row's symbols while nothing is typed: empty while the model thinks, nil with no row.
     private var suggestedRow: [String]? {
         guard !searching, let state = suggested?.state else { return nil }
         switch state {
@@ -398,22 +400,22 @@ struct SpaceSymbolGrid: View {
     }
 }
 
-/// The Suggested row's title, with Apple Intelligence's sparkles and a spinner while the model thinks (Discussion #915's
-/// mockup).
-private struct SuggestedSymbolsHeader: View {
+/// The Apple Intelligence row's title, with its sparkles and a spinner while the model thinks (Discussion #915's
+/// mockup). Not "Suggested": that is the scope menu's default, with its star, in the same tab.
+private struct AppleIntelligenceSymbolsHeader: View {
     let asking: Bool
 
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "sparkles").font(.system(size: 10, weight: .semibold)).foregroundStyle(.purple)
-            Text("Suggested").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            Text("Apple Intelligence").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
             if asking { ProgressView().controlSize(.mini) }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 4)
         .frame(height: 22)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(asking ? "Suggested, loading" : "Suggested")
+        .accessibilityLabel(asking ? "Apple Intelligence, loading" : "Apple Intelligence")
     }
 }
 

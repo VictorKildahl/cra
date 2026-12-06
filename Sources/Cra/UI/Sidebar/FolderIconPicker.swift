@@ -80,7 +80,7 @@ extension FolderIconPicker {
     /// Change Icon… on a folder under Settings ▸ Tabs ▸ "More folder icons" (FolderIconLook): a tab's Emoji | Icon picker,
     /// as a group's on Open folders on cards opens (#1260). It opens on the Emoji tab while the folder has no icon or an
     /// emoji, as that one does. Its Icon tab is this picker's grid, Arc's 24 glyphs first and the search over every SF
-    /// Symbol, with Apple Intelligence's Suggested row over it (FolderIconSuggestionService), and Inside Folder | Replace
+    /// Symbol, with the Apple Intelligence row over it (FolderIconSuggestionService), and Inside Folder | Replace
     /// Folder sits under both tabs. A pick is the folder's icon and closes the picker; the place changes at once and keeps
     /// it open; Remove goes back to the plain folder.
     @MainActor

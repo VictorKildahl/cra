@@ -730,8 +730,8 @@ public struct AppSettings: Codable, Equatable {
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
     /// Settings ▸ Tabs ▸ "More folder icons", Cra's own, not in Arc (Discussion #915), off by default: a folder's Change
-    /// Icon… offers emoji, Inside Folder or Replace Folder, and with Apple Intelligence on a Suggested row of symbols
-    /// (`FolderIconLook`, `FolderIconSuggestion`). Off, a folder looks as in Arc.
+    /// Icon… offers emoji, Inside Folder or Replace Folder, and with Apple Intelligence on a row of the symbols it
+    /// suggests (`FolderIconLook`, `FolderIconSuggestion`). Off, a folder looks as in Arc.
     public var moreFolderIcons: Bool = false
     /// On Open folders on cards, the custom colors last picked in the picker the ring after Dia's 8 swatches opens,
     /// newest first, at most 3 (`GroupColor.recents`). Empty until one is picked.

@@ -2,8 +2,8 @@
 import Foundation
 import Testing
 
-/// More folder icons' Suggested row (Discussion #915): the model turns a folder's name and tabs into keywords, the SF
-/// Symbols search turns those into candidates, and the model picks only among them.
+/// More folder icons' Apple Intelligence row (Discussion #915): the model turns a folder's name and tabs into keywords,
+/// the SF Symbols search turns those into candidates, and the model picks only among them.
 struct FolderIconSuggestionTests {
     private let catalog = SFSymbolCatalog(platform: .macOS, version: OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0))
 

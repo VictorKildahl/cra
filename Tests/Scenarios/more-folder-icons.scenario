@@ -2,11 +2,11 @@
 # as in Arc: an emoji saved on it isn't drawn, an icon sits inside the folder, and Change Icon… is Arc's folder picker with
 # the search. On, the emoji shows, Replace Folder puts the icon alone in the glyph's place, and Change Icon… opens a tab's
 # Emoji | Icon picker with Inside Folder | Replace Folder under it, as a group's on Open folders on cards does (#1260).
-# Its Icon tab is the folder picker's grid with Apple Intelligence's Suggested row over it (FolderIconSuggestion); the fake
+# Its Icon tab is the folder picker's grid with the Apple Intelligence row over it (FolderIconSuggestion); the fake
 # model (CRA_TIDY_FAKE_MODEL=1) answers the folder's name as its keywords and the first three candidates as its pick, so
 # "Music" gets three of the symbols a search for "music" finds. A group's picker on cards asks for the row too.
-# cra://debug?folderGlyphs= reads each folder's glyph as drawn, ?symbolPicker= the Icon tab and its Suggested row,
-# ?folderIconSuggestions= what the model was asked, and ?folderIconSet= picks as the picker does.
+# cra://debug?folderGlyphs= reads each folder's glyph as drawn, ?symbolPicker= the Icon tab and its Apple Intelligence
+# row, ?folderIconSuggestions= what the model was asked, and ?folderIconSet= picks as the picker does.
 budget rss=800 stalls50=20
 env CRA_TIDY_FAKE_MODEL=1
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
@@ -18,7 +18,7 @@ wait 1
 # Off: Arc's look. Food's emoji and its Replace Folder stay saved but aren't drawn; Music's star sits inside its folder.
 cra://debug?folderGlyphs=off
 expect-log folder glyphs off: Music=inside:folder:star, Food=folder$
-# Off, Change Icon… is Arc's folder picker with the search, and no Suggested row.
+# Off, Change Icon… is Arc's folder picker with the search, and no Apple Intelligence row.
 cra://debug?folderMenu=1&label=off&run=Change%20Icon%E2%80%A6
 wait 1
 cra://debug?symbolPicker=off
@@ -34,14 +34,14 @@ wait 0.5
 cra://debug?folderGlyphs=on
 expect-log folder glyphs on: Music=inside:folder:star, Food=replaced:emoji:🍕$
 
-# Music's picker opens on its Icon tab, as it has a symbol: Arc's glyphs first, and over them the Suggested row the fake
-# model picked from a search for "music".
+# Music's picker opens on its Icon tab, as it has a symbol: Arc's glyphs first, and over them the Apple Intelligence row
+# the fake model picked from a search for "music".
 cra://debug?folderMenu=1&label=music&run=Change%20Icon%E2%80%A6
 wait 1.5
 cra://debug?iconPicker=music
 expect-log icon picker music: shown search=$
 cra://debug?symbolPicker=music
-expect-log symbol picker music: scope=suggested search= count=141 first=folder:star suggested=music[a-z0-9.]*,[a-z0-9.]+,[a-z0-9.]+ space=none$
+expect-log symbol picker music: scope=suggested search= count=141 first=folder:star intelligence=music[a-z0-9.]*,[a-z0-9.]+,[a-z0-9.]+ space=none$
 cra://debug?folderIconSuggestions=music
 expect-log folder icon suggestions music: Music keywords=music candidates=[1-9][0-9]* symbols=music[a-z0-9.]*,[a-z0-9.]+,[a-z0-9.]+$
 

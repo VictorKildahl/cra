@@ -3836,8 +3836,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // folderIconSuggestions=<label>: "folder icon suggestions <label>: Music keywords=music candidates=4
-            // symbols=music.note,…", each folder whose picker asked for More folder icons' Suggested row in this run,
-            // oldest first: the model's keywords, how many candidates the search gave, and the row ("asking", "none").
+            // symbols=music.note,…", each folder whose picker asked for More folder icons' Apple Intelligence row in
+            // this run, oldest first: the model's keywords, how many candidates the search gave, and the row ("asking",
+            // "none").
             if let label = dict["folderIconSuggestions"] {
                 CraLog.note("folder icon suggestions \(label): \(FolderIconSuggestionService.shared.readout(store: store))")
                 return
