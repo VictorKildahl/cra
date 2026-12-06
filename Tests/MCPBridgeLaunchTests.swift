@@ -20,7 +20,7 @@ enum MCPBridgeLaunchTests {
         guard let package = try? String(contentsOf: root.appendingPathComponent("Package.swift"), encoding: .utf8) else {
             print("FAIL: Package.swift can't be read"); return false
         }
-        let weak = [#""-weak_framework", "Sparkle""#, #""-weak_framework", "-Xlinker", "Cra Framework""#]
+        let weak = [#""-weak_framework", "-Xlinker", "Sparkle""#, #""-weak_framework", "-Xlinker", "Cra Framework""#]
         let strong = [#""-framework", "Sparkle""#, #""-needed_framework", "-Xlinker", "Cra Framework""#]
         for flag in weak where !package.contains(flag) {
             print("FAIL: Cra links \(flag.split(separator: "\"").last!) weakly (\(flag) in Package.swift)"); return false
