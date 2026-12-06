@@ -4683,6 +4683,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     main.showSpaceStyleEditor(space: store.focusedSpace, click: NSPoint(x: w.frame.minX + 20, y: w.frame.maxY - y))
                     return
                 }
+                // themeEditor=controls:<label>: "theme editor controls <label>: on|off slider=… dial=… ticks=…", where the
+                // slider and the dial stand (#1214).
+                if parts.count == 2, parts[0] == "controls" {
+                    NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["controls": parts[1]])
+                    return
+                }
                 // themeEditor=appearance:light|dark|auto: the sun, the moon or Auto pressed (#1144).
                 if parts.count == 2, parts[0] == "appearance" {
                     NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["appearance": parts[1]])
@@ -4808,9 +4814,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // themePadPoint=<dx>,<dy>: "theme pad point: <x> <y>", top-left screen points <dx>, <dy> from the open theme
             // editor pad's centre, where scenario.sh's `drag theme-pad` presses and lets go (#1196).
+            // slider:<dx>,<dy> and dial:<dx>,<dy> measure from the slider's or the dial's centre instead (#1214).
             if let v = dict["themePadPoint"] {
-                let d = v.split(separator: ",").compactMap { Double($0) }
-                guard d.count == 2, let f = SpaceStyleTick.padFrame, let top = NSScreen.screens.first?.frame.maxY,
+                let control = v.hasPrefix("slider:") ? "slider" : v.hasPrefix("dial:") ? "dial" : "pad"
+                let frame = control == "slider" ? SpaceStyleTick.sliderFrame : control == "dial" ? SpaceStyleTick.dialFrame : SpaceStyleTick.padFrame
+                let d = (control == "pad" ? Substring(v) : v.drop { $0 != ":" }.dropFirst()).split(separator: ",").compactMap { Double($0) }
+                guard d.count == 2, let f = frame, let top = NSScreen.screens.first?.frame.maxY,
                       let panel = main.window?.childWindows?.first(where: { $0 is StyleEditorPanel && $0.isVisible }),
                       let content = panel.contentView else { CraLog.note("theme pad point: none"); return }
                 let inWindow = NSPoint(x: f.midX + d[0], y: content.frame.maxY - (f.midY + d[1]))

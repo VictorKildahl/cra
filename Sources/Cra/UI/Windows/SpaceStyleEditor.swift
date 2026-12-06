@@ -80,8 +80,10 @@ struct SpaceStyleEditor: View {
             let controls = SpaceStyleControls.enabled(key: pad.key)
             HStack(spacing: 0) {
                 WaveSlider(value: $pad.intensity, enabled: controls).frame(width: 224, height: 50)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { SpaceStyleTick.sliderFrame = $0 }
                 Spacer(minLength: 0)
                 GrainDial(value: $pad.noise, enabled: controls).frame(width: 70, height: 70)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { SpaceStyleTick.dialFrame = $0 }
             }
             .frame(height: 70)
             .padding(.leading, 17)
@@ -128,6 +130,11 @@ struct SpaceStyleEditor: View {
                 pad.key = page.swatches[Int(v) % 10]
                 pad.wheel = page.wheel
                 pressed = true
+            }
+            // …or says where the slider and the dial stand and whether they're on, after a real drag on them (#1214).
+            if let label = note.userInfo?["controls"] as? String {
+                CraLog.note(String(format: "theme editor controls %@: %@ slider=%.2f dial=%.2f ticks=%d", label, controls ? "on" : "off",
+                                   pad.intensity, pad.noise, SpaceStyleTick.count))
             }
             // …or presses the sun, the moon or Auto, as a click does (#1144).
             if let a = note.userInfo?["appearance"] as? String, ["light", "dark", "auto"].contains(a) {
@@ -432,15 +439,17 @@ private struct WaveSlider: View {
                 }
             }
             .opacity(enabled ? 1 : SpaceStyleControls.disabledOpacity)
-            .allowsHitTesting(enabled)
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { g in
+                    guard enabled else { return }
                     dragging = true
                     value = min(max((g.location.x - inset) / (w - 2 * inset), 0), 1)
                 }
                 .onEnded { _ in dragging = false })
+            // Last, over the content shape and the drag: before them, the shape made the slider take a drag again (#1214).
+            .allowsHitTesting(enabled)
         }
         .onChange(of: value) { old, new in
             if SpaceStyleControls.ticks(from: old, to: new, step: SpaceStyleControls.intensityStep) { SpaceStyleTick.play() }
@@ -458,6 +467,9 @@ enum SpaceStyleTick {
     /// The open pad's frame in its window (SwiftUI's global space, top-left), where scenario.sh's
     /// `drag theme-pad` aims a real drag (cra://debug?themePadPoint=<dx>,<dy>, #1196).
     static var padFrame: CGRect?
+    /// The slider's and the dial's frames the same way, where `drag theme-slider` and `drag theme-dial` aim (#1214).
+    static var sliderFrame: CGRect?
+    static var dialFrame: CGRect?
     static let debugSet = Notification.Name("CraDebugThemeEditorSet")
     /// Whether the slider and the dial are on and the intensity and grain of the theme the editor shows, for
     /// "theme editor <control> <v>: … controls=on|off intensity=… noise=…" (#1214).
@@ -508,13 +520,15 @@ private struct GrainDial: View {
                 }
             }
             .opacity(enabled ? 1 : SpaceStyleControls.disabledOpacity)
-            .allowsHitTesting(enabled)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                guard enabled else { return }
                 var a = atan2(g.location.y - c.y, g.location.x - c.x) + .pi / 2
                 if a < 0 { a += 2 * .pi }
                 value = a / (2 * .pi)
             })
+            // Last, as on the slider: before the shape and the drag it let the dial turn (#1214).
+            .allowsHitTesting(enabled)
         }
         // Arc's dial ticks as the grain crosses each fifth.
         .onChange(of: value) { old, new in

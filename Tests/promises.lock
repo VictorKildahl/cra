@@ -2649,6 +2649,7 @@
 #1213  iOS/CraUITests/BrowserTests.swift::testAPrivateTabDoesNotHideTheSamePagesClosedTab  cc390d22451d
 #1214  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::noColourDisablesTheSliderAndTheDial  0b4abe842cd6
 #1214  Tests/Scenarios/theme-editor-no-colour-controls.scenario  35be6c35bc60
+#1214  Tests/Scenarios/theme-editor-no-colour-drag.scenario  1fe5d31c5358
 #1215  Packages/CraCore/Tests/CraCoreTests/SiteControlCenterTonesTests.swift::aLightPopoversCirclesAreTheSpacesColour  b87a0244d83d
 #1215  Tests/Scenarios/site-controls-action-hover.scenario  52f70b4ddfec
 #1215  Tests/Scenarios/site-controls-space-colour.scenario  55a2b2407c0f
