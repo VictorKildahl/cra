@@ -170,7 +170,11 @@ change in a typical file builds in about half the time. A big file's own compile
 cra://debug's commands, 4,000 lines that once sat in `AppDelegate.handleInternalURL`, live in
 `App/AppDelegate+DebugURL1.swift` to `…6.swift`, which the case runs in order (lint's `debug-url-part-not-called` keeps
 each one called): an edit there compiles about a quarter of what it did, and one elsewhere in `AppDelegate.swift` less
-than half. A new command goes in any part; split one that grows past about 1,000 lines. `CRA_FULL_MODULE=1` builds the whole module, for LLDB's
+than half. A new command goes in any part; split one that grows past about 1,000 lines.
+`MainWindowController`'s sections are files of their own for the same reason (`UI/Windows/MainWindowController+PageWindows.swift`,
+`+Tabs`, `+Library`, `+Extensions`, `+CommandBar`, `+AgentPills`, `+Observation`, `+WindowDelegate`, and `CraWindow.swift`):
+an edit compiles about a third of what the 8,300-line file did. Stored properties stay in the class, in
+`MainWindowController.swift`; a section that grows past about 1,500 lines gets a file of its own. `CRA_FULL_MODULE=1` builds the whole module, for LLDB's
 `po` on Cra's own types. Release builds don't change.
 
 A test waits for what it waits on, not for time: a save is flushed (`SidebarStore.flushSaves()`, `JSONStore.flush()`)

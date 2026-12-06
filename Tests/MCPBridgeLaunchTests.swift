@@ -155,13 +155,22 @@ enum MCPBridgeLaunchTests {
             print("FAIL: the report probe didn't build"); return false
         }
         let check = root.appendingPathComponent("scripts/check-mcp-bridge-launch.sh").path
-        // No report, as from every probe here: the check answers at once all the same.
+        // No report, as from every probe here: the check answers at once all the same. Its look for a report sleeps
+        // between tries; here each sleep takes 30 s (until `stop` exists), so a check that waited for the look would take
+        // ten minutes, not the 25 s a loaded Mac may need to answer at all.
+        let bin = dir.appendingPathComponent("bin"), stop = dir.appendingPathComponent("stop").path
+        try? FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let slowSleep = bin.appendingPathComponent("sleep")
+        try? "#!/bin/sh\n[ -e '\(stop)' ] && exit 0\nexec /bin/sleep 30\n".write(to: slowSleep, atomically: true, encoding: .utf8)
+        chmod(slowSleep.path, 0o755)
+        defer { FileManager.default.createFile(atPath: stop, contents: nil) }
+        let path = bin.path + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")
         let started = Date()
-        let result = run("/usr/bin/env", ["HOME=\(dir.path)/home", check, exe])
+        let result = run("/usr/bin/env", ["HOME=\(dir.path)/home", "PATH=\(path)", check, exe])
         let took = Date().timeIntervalSince(started)
         guard result.status != 0 else { print("FAIL: a bridge that exits 2 passed the check: \(result.output)"); return false }
-        // The old wait was 20 looks half a second apart: 10 s and more.
-        guard took < 8 else { print("FAIL: a failed check took \(Int(took)) s to answer, waiting for a crash report"); return false }
+        guard took < 25 else { print("FAIL: a failed check took \(Int(took)) s to answer, waiting for a crash report"); return false }
+        FileManager.default.createFile(atPath: stop, contents: nil)
         // A report: removed.
         guard run("/usr/bin/env", ["HOME=\(dir.path)/home", "PROBE_REPORT=1", check, exe]).status != 0 else {
             print("FAIL: a bridge that exits 2 passed the check"); return false
