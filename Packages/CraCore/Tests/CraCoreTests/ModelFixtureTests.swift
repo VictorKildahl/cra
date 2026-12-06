@@ -49,7 +49,8 @@ struct ModelFixtureTests {
     }
 
     @Test(arguments: ["sidebar.json", "sidebar-legacy.json", "sidebar-stacked-icon.json", "sidebar-auto-theme.json",
-                     "sidebar-plugin-folder.json", "sidebar-image-icon.json", "sidebar-folder-system-symbol.json"])
+                     "sidebar-plugin-folder.json", "sidebar-image-icon.json", "sidebar-folder-system-symbol.json",
+                     "sidebar-folder-emoji.json"])
     func sidebarLoadsAsRecorded(name: String) throws {
         let (loaded, recorded) = try Self.load(name, as: SidebarDocument.self)
         #expect(loaded == recorded)
@@ -107,6 +108,40 @@ struct ModelFixtureTests {
         let symbol = { (n: Int) in older.items.first { $0.id == UUID(uuidString: "D0000000-0000-0000-0000-00000000000\(n)")! }?.folderSymbol }
         #expect(symbol(1) == .some(nil))
         #expect(symbol(2) == .code)
+    }
+
+    /// sidebar.json as a Cra from before More folder icons reads a folder's icon: Arc's glyph and the SF Symbol, and
+    /// nothing of `folderEmoji` or `folderIconReplaces`.
+    private struct SidebarBeforeMoreFolderIcons: Decodable {
+        struct Item: Decodable {
+            var id: UUID
+            var folderSymbol: FolderSymbol?
+            var folderSystemSymbol: String?
+        }
+        var items: [Item]
+    }
+
+    /// A folder's emoji and Replace Folder (More folder icons) load, and save under keys of their own only when set, so a
+    /// Cra from before them still opens the sidebar: a folder with only an emoji shows no icon there, and one with an
+    /// emoji over Arc's glyph shows the glyph.
+    @Test func folderEmojisAndReplaceStayReadableByOlderCra() throws {
+        let (loaded, _) = try Self.load("sidebar-folder-emoji.json", as: SidebarDocument.self)
+        let folder = { (n: Int) in loaded.items.first { $0.id == UUID(uuidString: "D0000000-0000-0000-0000-00000000000\(n)")! } }
+        #expect(folder(1)?.folderIconPick == .emoji("🍕"))
+        #expect(folder(1)?.folderIconReplaces == true)
+        #expect(folder(2)?.folderIconPick == .system("house.fill"))
+        #expect(folder(2)?.folderIconReplaces == true)
+        #expect(folder(3)?.folderIconPick == .emoji("🌿"))
+        #expect(folder(3)?.folderIconReplaces == nil)
+        let saved = try Self.encoder.encode(loaded)
+        let items = try #require((JSONSerialization.jsonObject(with: saved) as? [String: Any])?["items"] as? [[String: Any]])
+        #expect(items.filter { $0["folderEmoji"] != nil }.count == 2, "saved only when set")
+        #expect(items.filter { $0["folderIconReplaces"] != nil }.count == 2, "saved only when set")
+        let older = try Self.decoder.decode(SidebarBeforeMoreFolderIcons.self, from: saved)
+        let item = { (n: Int) in older.items.first { $0.id == UUID(uuidString: "D0000000-0000-0000-0000-00000000000\(n)")! } }
+        #expect(item(1).map { $0.folderSymbol == nil && $0.folderSystemSymbol == nil } == true)
+        #expect(item(2)?.folderSystemSymbol == "house.fill")
+        #expect(item(3)?.folderSymbol == .star)
     }
 
     /// sidebar.json as a Cra without group colors or icons reads an item: the keys it names, and nothing of `groupColor`
