@@ -1,0 +1,19 @@
+@layer base, theme;
+
+@layer base {
+  .style-target {
+    color: rgb(153, 0, 0);
+    background-color: rgb(200, 200, 200);
+    padding: 4px 8px;
+  }
+}
+
+@layer theme {
+  @media (min-width: 1px) {
+    .style-target.primary {
+      --style-accent: rgb(16, 128, 64);
+      background-color: var(--style-accent);
+      color: rgb(255, 255, 255) !important;
+    }
+  }
+}

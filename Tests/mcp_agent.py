@@ -82,7 +82,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         if not page.is_file():
             self.send_response(404); self.end_headers(); return
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        ctype = "text/css; charset=utf-8" if name.endswith(".css") else "text/html; charset=utf-8"
+        self.send_header("Content-Type", ctype)
         self.end_headers()
         self.wfile.write(page.read_bytes())
     def do_POST(self):
@@ -230,12 +231,12 @@ try:
     check("dismissing the re-prompted agent closes its connection", eventually(lambda: auto.proc.poll() is not None))
 
     advertised = client.call("tools/list")["result"]["tools"]
-    check("33 tools advertised (history off)", len(advertised) == 33, [tool["name"] for tool in advertised])
+    check("34 tools advertised (history off)", len(advertised) == 34, [tool["name"] for tool in advertised])
     command("cra://debug?mcpScripts=off")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 32)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 33)
     check("page_evaluate is off unless the user turns it on", "page_evaluate is off" in failure(client.tool("page_evaluate", tabId="x", expression="1")))
     command("cra://debug?mcpScripts=on")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 33)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 34)
     def js(tab, expression):
         return value(client.tool("page_evaluate", tabId=tab, expression=expression))["result"].get("value")
     def events(tab):
@@ -494,6 +495,50 @@ try:
           {"cleared_count": cleared["count"], "empty": empty_console, "missing": cleared_missing})
     value(client.tool("tab_close", tabId=console_tab))
 
+    # CSS styles & cascade inspection: works with page_evaluate off, reads cross-origin stylesheets,
+    # resolves var(), marks overridden declarations, and supports refs in shadow DOM and same-site iframes.
+    styles_tool = next(t for t in client.call("tools/list")["result"]["tools"] if t["name"] == "page_styles")
+    check("page_styles is marked read-only", styles_tool["annotations"]["readOnlyHint"] and not styles_tool["annotations"]["destructiveHint"])
+    command("cra://debug?mcpScripts=off")
+    eventually(lambda: not any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    styles = eventually(lambda: (lambda r: r if any("styles.css" in (rule.get("source") or "") for rule in r.get("rules", [])) else None)(
+        value(client.tool("page_styles", tabId=tab, selector="#style-box", includeInherited=True))
+    ))
+    shadow_styles = value(client.tool("page_styles", tabId=tab, ref=ref("Shadow button"), properties=["letter-spacing"]))
+    frame_styles = value(client.tool("page_styles", tabId=tab, ref=ref("Frame button"), properties=["border-top-left-radius"]))
+    invalid_sel = failure(client.tool("page_styles", tabId=tab, selector="[="))
+    command("cra://debug?mcpScripts=on")
+    eventually(lambda: any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    theme_rule = next((r for r in styles["rules"] if ".style-target.primary" in r["selector"]), {})
+    base_rule = next((r for r in styles["rules"] if r["selector"] == ".style-target"), {})
+    theme_decls = {d["name"]: d for d in theme_rule.get("declarations", [])}
+    base_decls = {d["name"]: d for d in base_rule.get("declarations", [])}
+    inline_decls = {d["name"]: d for d in styles.get("inline", [])}
+    check("page_styles reads cross-origin cascade with page_evaluate off, redacted source, lines, at-rules, var() and overridden flags",
+          styles.get("contentTrust") == "untrusted"
+          and styles.get("element", {}).get("id") == "style-box"
+          and styles.get("computed", {}).get("background-color") == "rgb(16, 128, 64)"
+          and "styles.css?token=…" in (theme_rule.get("source") or "")
+          and "secretcss" not in json.dumps(styles)
+          and theme_rule.get("line") == 13 and base_rule.get("line") == 4
+          and "@layer theme" in theme_rule.get("atRules", [])
+          and any(a.startswith("@media") for a in theme_rule.get("atRules", []))
+          and theme_decls.get("background-color", {}).get("resolved") == "rgb(16, 128, 64)"
+          and theme_decls.get("color", {}).get("important") is True
+          and theme_decls.get("color", {}).get("value") == "rgb(255, 255, 255)"
+          and "overridden" not in theme_decls.get("color", {})
+          and inline_decls.get("color", {}).get("overridden") is True
+          and base_decls.get("background-color", {}).get("overridden") is True
+          and bool(styles.get("inherited")),
+          {"theme": theme_rule, "base": base_rule, "inline": styles.get("inline")})
+    check("page_styles reaches open shadow root and same-site iframe by ref",
+          shadow_styles.get("computed", {}).get("letter-spacing") == "2px"
+          and any(r["selector"] == "#sb" for r in shadow_styles.get("rules", []))
+          and frame_styles.get("computed", {}).get("border-top-left-radius") == "6px"
+          and any(r["selector"] == "#fb" for r in frame_styles.get("rules", [])),
+          {"shadow": shadow_styles, "frame": frame_styles})
+    check("page_styles reports invalid CSS selector cleanly", "Invalid CSS selector" in invalid_sel, invalid_sel)
+
     # Instant input by default; paced like a person only when asked.
     # (changes=false: the report's wait for the page to settle isn't input time.)
     fast = client.tool("page_fill", tabId=tab, selector="#long", text="The quick brown fox jumps over the lazy dog, again and again.", changes=False)
@@ -520,6 +565,9 @@ try:
     value(client.tool("page_click", tabId=tab, selector="#redraw"))
     stale = failure(client.tool("page_click", tabId=tab, ref=old_ref))
     check("a stale ref names its redrawn element", "redrew it" in stale and "e-" in stale.split("redrew it")[1], stale)
+    stale_styles = failure(client.tool("page_styles", tabId=tab, ref=old_ref))
+    check("page_styles refuses a detached stale ref and names its redrawn element",
+          "Stale" in stale_styles and "redrew it" in stale_styles, stale_styles)
 
     # Date, time, colour and range take their value directly.
     value(client.tool("page_fill", tabId=tab, selector="#date", text="2026-11-09"))
@@ -599,6 +647,7 @@ try:
     value(client.tool("page_click", tabId=probe, selector="#button"))
     value(client.tool("page_fill", tabId=probe, selector="#field", text="hello"))
     value(client.tool("page_read", tabId=probe))
+    value(client.tool("page_styles", tabId=probe, selector="#button", properties=["display"]))
     assert not client.tool("page_screenshot", tabId=probe)["result"]["isError"]
     before_capture_1 = failure(client.tool("page_console", tabId=probe, id=1))
     before_capture_2 = failure(client.tool("page_console", tabId=probe, id=1))
