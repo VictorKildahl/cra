@@ -636,10 +636,14 @@ enum StoreTests {
         let composition = AppComposition(clock: clock)
         let result = composition.store.apply(plan, includeArchive: false, includeSettings: false)
         expect(result.spaces == 2 && result.folders == 3, "applying adds both spaces and their folders")
-        let homeSpace = composition.store.orderedSpaces.first { $0.title == "Home" }
+        // The space this import made, not the first one called Home: CI once found a space by that name it didn't expect.
+        let homeSpace = result.spaceIDs.first.flatMap(composition.store.space)
         let open = homeSpace.map { composition.store.tabs(under: $0.todayContainerID) } ?? []
-        expect(open.count == 6 && open.allSatisfy { $0.tab?.timeLastActiveAt == clock.now },
-               "open tabs count as active at the import, so auto-archive doesn't take weeks-old Dia tabs at once")
+        let active = open.filter { $0.tab?.timeLastActiveAt == clock.now }.count
+        expect(open.count == 6 && active == 6,
+               "open tabs count as active at the import, so auto-archive doesn't take weeks-old Dia tabs at once "
+                   + "(\(open.count) open in \(homeSpace?.title ?? "no space"), \(active) active at the import; spaces: "
+                   + "\(composition.store.orderedSpaces.map { $0.title ?? "" }))")
         expect(composition.store.integrityProblems().isEmpty, "the imported sidebar is sound")
     }
 
@@ -1387,9 +1391,12 @@ enum StoreTests {
     /// Icon files come from other browsers' stores and, for unit 2, from sites: a bitmap is shrunk
     /// without being decoded at the size it claims, so a 20000 px PNG of a few KB costs nothing.
     private static func iconFilesAreDecodedSmall() {
-        let start = Date()
-        let bomb = FaviconCache.png(hugePNG(side: 20000))
-        expect(Date().timeIntervalSince(start) < 1, "a PNG claiming 20000 px is handled at once, not decoded at that size")
+        // Measured by memory, not time: decoded at its size it takes 1.6 GB, which no load on the Mac can hide, and the
+        // PNG is made before (deflating its 50 MB of zero rows took over a second of a busy CI runner's time).
+        let huge = hugePNG(side: 20000)
+        let peakBefore = peakFootprint()
+        let bomb = FaviconCache.png(huge)
+        expect(peakFootprint() - peakBefore < 200 << 20, "a PNG claiming 20000 px is handled at once, not decoded at that size")
         expect(bomb.flatMap(NSBitmapImageRep.init(data:)).map { $0.pixelsWide <= 64 } ?? true, "and gives at most a 64 px icon")
 
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 256, pixelsHigh: 128, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
@@ -1399,6 +1406,16 @@ enum StoreTests {
         let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="2000"><rect width="3000" height="2000" fill="orange"/></svg>"#
         let drawn = FaviconCache.png(Data(svg.utf8)).flatMap(NSBitmapImageRep.init(data:))
         expect(drawn != nil && (drawn?.pixelsWide ?? .max) <= 64, "an SVG, which ImageIO can't read, is drawn at 64 px")
+    }
+
+    /// The most memory this process has held at once, in bytes.
+    private static func peakFootprint() -> Int64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return result == KERN_SUCCESS ? info.ledger_phys_footprint_peak : 0
     }
 
     /// A black 1-bit PNG `side` px square, a few KB of zlib: a decoder that trusts its size allocates GBs.
