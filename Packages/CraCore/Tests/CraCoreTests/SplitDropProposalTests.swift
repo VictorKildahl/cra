@@ -96,6 +96,21 @@ import Testing
         .init(name: "no panes", point: CGPoint(x: 500, y: 300), ids: [], frames: [:], expected: nil),
     ]
 
+    /// A link let go on a window that shows no page opens in a new tab there, as in Arc: there is no pane to split, so
+    /// `propose` has nothing to offer. A tab from the sidebar, a window with a page, and a point off the page area don't.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1296"))
+    func aLinkOnAWindowWithNoPageOpensANewTab() {
+        let area = CGRect(x: 0, y: 0, width: 900, height: 700)
+        let middle = CGPoint(x: 450, y: 350)
+        #expect(SplitDropProposal.propose(at: middle, ids: [], frames: [:], orientation: .horizontal, area: area, region: nil,
+                                          current: nil, sidebarSide: false, link: true) == nil)
+        #expect(SplitDropProposal.opensLinkInNewTab(at: middle, ids: [], area: area, link: true))
+        #expect(SplitDropProposal.opensLinkInNewTab(at: CGPoint(x: 5, y: 5), ids: [], area: area, link: true))
+        #expect(!SplitDropProposal.opensLinkInNewTab(at: middle, ids: [], area: area, link: false), "a sidebar tab")
+        #expect(!SplitDropProposal.opensLinkInNewTab(at: middle, ids: [UUID()], area: area, link: true), "a page takes its own")
+        #expect(!SplitDropProposal.opensLinkInNewTab(at: CGPoint(x: 950, y: 350), ids: [], area: area, link: true), "off the page area")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/419"), arguments: cases.indices)
     func whereADropGoes(_ i: Int) {
         let t = Self.cases[i]

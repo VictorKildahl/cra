@@ -16,6 +16,8 @@ final class PageSplitDrop: PageDropTarget {
     }
 
     private var current: SplitDropProposal.Target?
+    /// The drag is a link over a window with no page, which opens it in a new tab there (#1296).
+    private var opensNewTab = false
     /// The dragged tab the press switched to, while the window shows the tab from before the
     /// press in its place (Arc does: the split is made with the page you were on).
     private var swapped: (dragged: UUID, shown: UUID)?
@@ -41,6 +43,13 @@ final class PageSplitDrop: PageDropTarget {
         exitPending += 1
         guard let owner, let shell = owner.shell, let payload = Self.payload(on: info.draggingPasteboard) else { return clear(info) }
         let store = owner.store
+        let point = shell.contentContainer.convert(info.draggingLocation, from: nil)
+        let layout = shell.dropLayout
+        if SplitDropProposal.opensLinkInNewTab(at: point, ids: layout.ids, area: layout.area, link: payload.isLink) {
+            opensNewTab = true
+            return .copy
+        }
+        opensNewTab = false
         // The press switched to the dragged tab: where the drag offers a split, Arc shows the
         // tab from before the press again and splits with it.
         var swapTo: (dragged: UUID, shown: UUID)?
@@ -52,8 +61,6 @@ final class PageSplitDrop: PageDropTarget {
                 swapTo = (id, before)
             }
         }
-        let point = shell.contentContainer.convert(info.draggingLocation, from: nil)
-        let layout = shell.dropLayout
         guard let proposal = SplitDropProposal.propose(at: point, ids: layout.ids, frames: shell.dropBaseFrames, orientation: layout.orientation,
                                                        area: layout.area, region: layout.frames[ShellView.dropRegionID], current: current,
                                                        sidebarSide: owner.sidebarDocked, sidebarOn: shell.sidebarSide, link: payload.isLink,
@@ -86,7 +93,12 @@ final class PageSplitDrop: PageDropTarget {
 
     func pageDragPerform(_ info: NSDraggingInfo) -> Bool {
         CraLog.note("splitDrop: perform \(current.map(Self.describe) ?? "nothing")")
-        defer { savedImages = [:]; savedFrames = [:]; cardDrag = nil }
+        defer { savedImages = [:]; savedFrames = [:]; cardDrag = nil; opensNewTab = false }
+        if opensNewTab, let owner, case .link(let link)? = Self.payload(on: info.draggingPasteboard) {
+            Self.openInNewTab(link, store: owner.store, window: owner.windowID)
+            owner.refresh()
+            return true
+        }
         guard let owner, let target = current, let payload = Self.payload(on: info.draggingPasteboard) else { return false }
         let layout = owner.shell.dropLayout
         let orientation = owner.shell.splitOrientation
@@ -161,6 +173,13 @@ final class PageSplitDrop: PageDropTarget {
         return pane
     }
 
+    /// A link let go on a window with no page: a new tab in that window's space, open (Arc, #1296).
+    @discardableResult
+    static func openInNewTab(_ link: SidebarLinkDrop.Tab, store: SidebarStore, window: UUID?) -> SidebarItem {
+        CraLog.note("splitDrop: new tab for a link on a window with no page")
+        return store.createTab(url: link.url, title: link.title, select: true, window: window)
+    }
+
     /// The region for a new pane, or the ring on the pane a drop would replace.
     private func show(_ target: SplitDropProposal.Target) {
         guard target != current, let shell = owner?.shell else { return }
@@ -210,6 +229,15 @@ final class PageSplitDrop: PageDropTarget {
         }
         let layout = shell.dropLayout
         let point = CGPoint(x: layout.area.minX + layout.area.width * x, y: layout.area.maxY - layout.area.height * y)
+        if SplitDropProposal.opensLinkInNewTab(at: point, ids: layout.ids, area: layout.area, link: payload.isLink), case .link(let l) = payload {
+            let tab = Self.openInNewTab(l, store: store, window: owner.windowID)
+            owner.refresh()
+            let shown = store.selectedTab(window: owner.windowID)?.tab?.url.split(separator: "?").last.map(String.init) ?? "none"
+            let space = owner.focusedSpaceID
+            let today = store.spaces[space].flatMap { store.item($0.todayContainerID)?.children.count } ?? 0
+            CraLog.note("dropSplit: new tab \(tab.tab?.url.split(separator: "?").last.map(String.init) ?? "-") open=\(shown) today=\(today)")
+            return
+        }
         let onScreen: Bool = { if case .tab(let id) = payload { return layout.ids.contains(id) } else { return false } }()
         let proposal = onScreen ? nil : SplitDropProposal.propose(at: point, ids: layout.ids, frames: shell.dropBaseFrames, orientation: layout.orientation,
                                                                     area: layout.area, region: nil, current: nil, sidebarSide: owner.sidebarDocked, sidebarOn: shell.sidebarSide, link: payload.isLink,
@@ -245,6 +273,7 @@ final class PageSplitDrop: PageDropTarget {
     /// Takes the region and the card away and shows the dragged tab again; nil, for the page.
     @discardableResult
     private func clear(_ info: NSDraggingInfo?) -> NSDragOperation? {
+        opensNewTab = false
         guard let owner else { return nil }
         if current != nil {
             current = nil
