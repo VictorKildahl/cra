@@ -8,7 +8,8 @@
 # window with only a blank page stays, unseen, as on the CEF bridge, and works as in Chrome until the extension
 # closes it. A normal window on a page becomes a Cra tab (`back` reads it as the selected tab). Its window used to
 # close (adopted-closed), so an extension that found its tab by the window's id (Trezor Connect's) found none (#1269).
-# Now the window stays, unseen, and lists that tab, whose id is the page's own, until the tab closes.
+# Now the window stays, unseen, and lists that tab, whose id is the page's own, until the tab closes. The page leaves
+# that window's view before Cra shows it, so its tab draws.
 budget rss=700 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 extension ${FIXTURES}/NormalWindowExtension
@@ -18,6 +19,11 @@ expect-log GET /page\.html\?n=in-window
 expect-log GET /page\.html\?n=normal-window-get-ok-listed-true-tab-ok-query-2-remove-ok-removed-true-adopted-open-tabs-1-url-ok-same-true
 cra://debug?back=adopted
 expect-log back adopted: selected=.*page\.html\?n=adopted
+# The adopted page draws in its Cra tab. It was the window's active tab, attached to its never-shown window, so on
+# 0.1.66 the tab stayed blank: hidden, no frames (#1269, 0xJeu's Trezor Connect retest).
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{let n=0;const t0=performance.now();const f=()=>{n++;if(performance.now()-t0<1000)requestAnimationFrame(f);else r('adopted draws '+document.visibilityState+' frames:'+n)};requestAnimationFrame(f);setTimeout(()=>r('adopted draws '+document.visibilityState+' frames:0'),3000)})","awaitPromise":true}
+expect-log adopted draws visible frames:[1-9]
 cra://action/closeTab
 expect-log GET /page\.html\?n=adopted-window-removed
 reject-log fault:

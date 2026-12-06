@@ -189,6 +189,7 @@
 #include "chrome/browser/extensions/extension_install_prompt_show_params.h"
 #include "extensions/common/mojom/view_type.mojom.h"
 #include "ui/views/controls/webview/cra_hosted_page.h"
+#include "ui/views/controls/webview/webview.h"
 #include "ui/compositor/compositor.h"
 #include "ui/views/widget/widget.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
@@ -196,6 +197,7 @@
 #include "ui/base/interaction/element_tracker.h"
 #include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
+#include "ui/views/view_utils.h"
 #include "ui/base/page_transition_types.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -1640,6 +1642,31 @@ void AttachNoPages(BrowserWindowInterface* browser) {
   }
 }
 
+// A window that becomes a host with pages already in it (StrayWindows::TakePages): the one Chrome had in front is
+// attached to the window's view, and AttachNoPages only stops the next one. It stayed there, in a window that is
+// never shown, so its Cra tab never drew: hidden, no frames (GitHub #1269, 0.1.66). Its WebViews let go of the
+// window's pages before Cra takes them; they attach none again.
+void DetachPages(BrowserWindowInterface* browser) {
+  views::Widget* widget = views::Widget::GetWidgetForNativeWindow(browser->GetWindow()->GetNativeWindow());
+  TabStripModel* tabs = browser->GetTabStripModel();
+  std::vector<views::View*> queue = {widget ? widget->GetRootView() : nullptr};
+  while (!queue.empty()) {
+    views::View* view = queue.back();
+    queue.pop_back();
+    if (!view) {
+      continue;
+    }
+    if (auto* web = views::AsViewClass<views::WebView>(view);
+        web && web->web_contents() &&
+        tabs->GetIndexOfWebContents(web->web_contents()) != TabStripModel::kNoTab) {
+      web->SetWebContents(nullptr);
+    }
+    for (views::View* child : view->children()) {
+      queue.push_back(child);
+    }
+  }
+}
+
 // The profile's host, or nullptr while Chrome shuts down. A page added to a host that was closing stayed in its tab
 // strip when Chrome deleted it, after its window's features had gone: ExclusiveAccessManager::OnTabClosing on a null
 // manager from ~Browser (0.1.44 crash reports). A closing host is left to close; a new one takes the page.
@@ -1857,6 +1884,7 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
       chrome::CloseWebContents(browser.get(), empty, false);
     }
     AttachNoPages(browser.get());
+    DetachPages(browser.get());
     auto* host = new PageHost(browser.get(), /*own_window=*/true);
     WindowHosts().push_back(host);
     for (content::WebContents* page : pages) {

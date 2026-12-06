@@ -1256,7 +1256,7 @@
 #575   Tests/Scenarios/downloads-tray-reach.scenario  1f62cea3ed78
 #577   Packages/CraCore/Tests/CraCoreTests/FindCommandTests.swift::findCommandsAreTheBarsToAnswer  cf4d50b13e64
 #577   Tests/Scenarios/little-window-find.scenario  c625f6c437bb
-#578   Tests/Scenarios/extension-normal-window.scenario  058513136102
+#578   Tests/Scenarios/extension-normal-window.scenario  4fe85f664eb2
 #580   Packages/CraCore/Tests/CraCoreTests/EaselCanvasTests.swift::growsWhileScrollingAndShrinksAfter  917b7b997483
 #580   Packages/CraCore/Tests/CraCoreTests/EaselCanvasTests.swift::itemsAnywhereAreOnTheCanvas  94f708954e7b
 #580   Packages/CraCore/Tests/CraCoreTests/EaselCanvasTests.swift::thereIsAlwaysRoomOnEverySide  bc6a52aa1d96
@@ -2725,7 +2725,7 @@
 #1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarsURLFieldHasItToo  7432cb32c764
 #1253  Tests/Scenarios/reader-mode.scenario  f2b2db3eae23
 #1266  Tests/Scenarios/sidebar-resize-folder-cards.scenario  09900206641b
-#1269  Tests/Scenarios/extension-normal-window.scenario  058513136102
+#1269  Tests/Scenarios/extension-normal-window.scenario  4fe85f664eb2
 #1275  Packages/CraCore/Tests/CraCoreTests/PictureInPictureFrontTests.swift::aPressWithABrowserWindowOnAnotherSpaceLeavesCraBehind  46a74e33038b
 #1275  Tests/Scenarios/pip-press-space-elsewhere.scenario  54fa457660a2
 #1276  Tests/Scenarios/player-floating-card-ground.scenario  8c2bab3d24d9
