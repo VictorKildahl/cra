@@ -336,6 +336,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         layoutRows()
         placeViews(animated: false, fresh: [], gone: [])
         materialize()
+        // The cards take the rows' new width too, or they keep the last apply's frames (#971).
+        updateFolderCards(animated: false, recolor: false)
     }
 
     // MARK: Model
