@@ -130,8 +130,9 @@ picked result opens its tab scrolled to the row, lit for a moment. The index is 
 Cra's own, not in Arc (GitHub #999, after Dia 1.58.1's "⌘-clicking links creates tab groups", Victor 30 Nov 2026):
 Settings ▸ Links ▸ "Group links you ⌘-click", off by default. A link ⌘-clicked (or middle-clicked) in a loose Today tab
 makes an open folder "Group N" in that tab's place with the tab and then the link's in it; further links from a tab in
-it go to its end. Down to one tab it goes away and that tab is back in its place; renamed, it stays. Unlike other
-folders it lives in Today, as Dia's do (`LinkGroupFolder`, `SidebarItem.linkGroup`, scenario link-group-command-click).
+it go to its end. Down to one tab it goes away and that tab is back in its place; renamed, or given a folder inside it
+by New Folder Inside or a drag (`LinkGroupFolder.taking`), it stays. Unlike other folders it lives in Today, as Dia's do
+(`LinkGroupFolder`, `SidebarItem.linkGroup`, scenario link-group-command-click).
 Links ⌘-clicked in a pinned tab or a favorite (brady-sewall on #999, Dia 1.58.2 measured 30 Nov 2026, the same for both):
 the pinned tab or favorite stays where it is. Its first link opens loose where new tabs go; the second makes "Group N" in
 that tab's place with both; later ones go to the group's end. The group goes at one tab like the others, and the tab
