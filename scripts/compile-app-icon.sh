@@ -43,6 +43,10 @@ EOF
   ICON="$TMP/AppIcon.icon"
 fi
 
+# The macOS drawing of the icon (below) runs while actool compiles the catalog.
+scripts/render-icon-as-macos.sh "$ICON" "$TMP/grid.png" 1024 2> "$TMP/render.log" &
+RENDER=$!
+
 # Both tools resolve relative paths against their own server's folder, not this one, and report a file they can't
 # open on stdout with a zero exit: the outputs are checked instead.
 mkdir -p "$TMP/actool"
@@ -56,7 +60,7 @@ cp "$TMP/actool/Assets.car" "$OUT/Assets.car"
 # The pictures are the icon as macOS draws it in the Dock, glass shine included, already on Apple's grid (the tile 824
 # of 1024 px, centred; 412 of 512 for the picker's tiles). ictool draws it flatter; it's only the fallback for a Mac
 # that can't draw app icons here (no login session), with a warning.
-if ! scripts/render-icon-as-macos.sh "$ICON" "$TMP/grid.png" 1024 2> "$TMP/render.log"; then
+if ! wait "$RENDER"; then
   echo "compile-app-icon.sh: macOS couldn't draw the icon ($(tr '\n' ' ' < "$TMP/render.log")); its pictures come from ictool, flatter than the Dock" >&2
   "$ICTOOL" "$ICON" --export-image --output-file "$TMP/full.png" --platform macOS --rendition Default \
     --width 1024 --height 1024 --scale 1 > /dev/null
@@ -79,10 +83,10 @@ import struct, sys, zlib
 
 # pHYs too: it holds the DPI, which sets the size NSImage and Finder give the picture.
 KEEP = {b"IHDR", b"PLTE", b"tRNS", b"iCCP", b"sRGB", b"gAMA", b"cHRM", b"pHYs", b"IEND"}
-for path in sys.argv[1:]:
+def recompress(path):
     raw = open(path, "rb").read()
     if raw[:8] != b"\x89PNG\r\n\x1a\n":
-        continue
+        return
     pos, idat, chunks = 8, bytearray(), []
     while pos < len(raw):
         length, ctype = struct.unpack(">I4s", raw[pos:pos+8])
@@ -102,6 +106,11 @@ for path in sys.argv[1:]:
         out.extend(struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xffffffff))
     if len(out) < len(raw):
         open(path, "wb").write(out)
+
+# One file per thread: zlib lets go of the interpreter while it compresses.
+from concurrent.futures import ThreadPoolExecutor
+with ThreadPoolExecutor() as pool:
+    list(pool.map(recompress, sys.argv[1:]))
 EOF
 fi
 iconutil -c icns "$TMP/AppIcon.iconset" -o "$OUT/AppIcon.icns"
