@@ -142,6 +142,16 @@ from its tabs by the Mac's Apple Intelligence model once two of them have titles
 name is Cra's, so the folder stays a link group (it still gathers links and goes at one tab); a group someone renamed is a
 plain folder and never asked about (`LinkGroupNames`, `TidyGroupNamesService`, scripts/test-tidy-group-names.sh,
 scenario tidy-group-names).
+Max ▸ Add emoji to new tab groups (Cra's own, after Dia, whose cloud AI picks a group's emoji), off by default, beside
+Tidy Group Names and dimmed while Apple Intelligence can't run: on Open folders on cards a group in Today that first
+holds tabs from two or more sites gets one emoji, once, that the Mac's Apple Intelligence model picks from its tab
+titles, two seconds after, so the pages have their titles. The model gets the titles and nothing else, and nothing
+leaves the Mac. Tabs that join or leave later do not change it, an icon the person picks in Change Icon… replaces it,
+and a group that held two sites when Cra started, or when the switch came on, is not new. A ⌘-click group, a Tidy Tabs
+group and a live folder get none: they show the tab clicked from or keep their glyph. A folder in Pinned gets none
+there, where it shows its first tab's logo; let go in Today it is a new group there, and so is a ⌘-click group that
+becomes the person's, by a name typed or a group put inside it. Without Apple Intelligence a group shows its first
+tab's logo (`GroupEmoji`, `GroupEmojiService`, scenarios tab-group-emoji and tab-group-emoji-off).
 Max ▸ Add color to new tab groups (Cra's own, after Dia's colors), off by default: on Open folders on cards, a group at
 the top of its list (a person's, a ⌘-click group, a Tidy Tabs group) that first holds tabs from two or more sites gets one
 of Dia's colors once. Each tab's toolbar color, or else its icon's main color, maps to the nearest of Dia's 7 in OKLCH's
