@@ -34,12 +34,16 @@ class SuitesTests(unittest.TestCase):
         return time.monotonic() - start, failures, times, out.getvalue()
 
     def test_a_free_job_takes_the_next_suite_without_waiting_for_the_oldest(self):
-        # Two jobs: the long one holds one, the three short ones follow each other on the other: 2 s, not 2.5 s
-        # (test.sh waited for the oldest suite before starting another).
-        tasks = [("long", sleeper(2), None)] + [(f"short {i}", sleeper(0.5), None) for i in range(3)]
-        wall, failures, _, _ = self.run_parallel(tasks, 2)
+        # Two jobs: the long one holds one, and the three short ones follow each other on the other, all done before it
+        # (test.sh waited for the oldest suite before starting another: the second short one started after the long one).
+        # By the order they end, not the time taken, which a busy Mac stretches.
+        long, short = os.path.join(self.dir, "long"), os.path.join(self.dir, "short")
+        tasks = [("long", sleeper(3, long), None)] + [(f"short {i}", sleeper(0.2, short), None) for i in range(3)]
+        _, failures, _, _ = self.run_parallel(tasks, 2)
         self.assertEqual(failures, [])
-        self.assertLess(wall, 2.35, "the short suites waited for the long one")
+        ends = [float(t) for t in Path(short).read_text().split()]
+        self.assertEqual(len(ends), 3)
+        self.assertLess(max(ends), float(Path(long).read_text().split()[0]), "the short suites waited for the long one")
 
     def test_the_longest_go_first_and_a_new_suite_before_them(self):
         tasks = [("short", ["true"], None), ("long", ["true"], None), ("new", ["true"], None)]
