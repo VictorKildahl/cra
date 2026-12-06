@@ -125,7 +125,7 @@ the save panel.
 
 ## Tests
 
-    scripts/test.sh                  # everything below except the smoke test, in seconds
+    scripts/test.sh                  # everything below except the smoke test, about a minute
     scripts/test.sh core             # only Packages/CraCore
     scripts/test-scenario-files.sh   # snapshot and crash-report filenames with spaces and newlines
     scripts/test-folder-glyph.sh      # folder emblems: layer projection, colors and Retina resolution
@@ -148,6 +148,22 @@ its `swiftc` line instead of CraCore's files. CraCore is then built once as a li
 harness's `CRA_TEST_SWIFTC_FLAGS`, and kept in `build/harness-cracore/` until its sources, those
 flags or the compiler change. Compiling CraCore's 370 files inside each harness took most of CI's
 time, on one core.
+
+`scripts/test.sh` lists the suites and `scripts/suites.py` runs them, `CRA_TEST_JOBS` at once (one per core, at most
+8): a free job takes the next suite as soon as any ends, the longest first by their times on this Mac's last run
+(`build/test-times.tsv`), and only the harnesses that link CraCore's library wait for it. Most suites wait more than
+they compute, so 8 at once beat 4 by a third.
+
+Harnesses compile through `scripts/harness-cache/xcrun`, first on their `PATH`, which gives back the binary an
+identical compile made before (`build/harness-bin/`, kept between CI runs too): the same compiler and arguments, and
+the same bytes in every file and search folder they name. Most of a harness's time was compiling what it compiled last
+run. A compile that names a temporary folder its binary would keep is compiled every time, so a stand-in library
+(the harnesses' `CraCEF`) gets `-Xlinker -install_name -Xlinker @rpath/libCraCEF.dylib` and the binary
+`-Xlinker -rpath -Xlinker @executable_path`, not its `mktemp` folder. `CRA_HARNESS_CACHE=0` compiles everything.
+
+A test waits for what it waits on, not for time: a save is flushed (`SidebarStore.flushSaves()`, `JSONStore.flush()`)
+rather than slept past, and a manual clock runs days in a second. Sync's look runs every 30 seconds of such a clock, so
+what one look costs (one claim on the file coordinator, about a millisecond) is multiplied by thousands.
 
 - `Packages/CraCore` (`swift test --package-path Packages/CraCore`): a package of its own, so
   its tests build without `vendor/cef`. Code that decides something without a window or a

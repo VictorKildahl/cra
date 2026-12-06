@@ -289,6 +289,14 @@ final class SidebarStore {
         rankingFile.saveNow(ranking)
     }
 
+    /// Writes every save still waiting out its delay now, as the delay would have: a test that reads the files next,
+    /// as a relaunch would, waits for nothing.
+    func flushSaves() {
+        for file in [sidebarFile.flush, archiveFile.flush, prefsStore.flush, settingsStore.flush, historyFile.flush, rankingFile.flush] {
+            file()
+        }
+    }
+
     private func touch() {
         dissolveLinkGroups()
         pruneEmptyGroups()
