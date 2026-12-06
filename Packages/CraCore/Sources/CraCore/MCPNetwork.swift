@@ -848,6 +848,9 @@ public struct MCPNetworkLog: Sendable {
                     sanitized = redactLinkHeader(rawValue)
                 } else if rawName == "hx-location" {
                     sanitized = redactHXLocationHeader(rawValue)
+                } else if rawName.hasPrefix("hx-trigger"),
+                          rawValue.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{") {
+                    sanitized = redactBody(rawValue, mimeType: "application/json")
                 } else if urlBearingHeaders.contains(rawName) {
                     sanitized = redactURLHeaderValue(rawValue)
                 } else {
@@ -1082,6 +1085,7 @@ public struct MCPNetworkLog: Sendable {
             result = redactFormURLEncoded(text)
         } else if mime == "text/html" || mime == "application/xhtml+xml" || mime == "application/xml" || mime.hasSuffix("+xml") || mime == "image/svg+xml" {
             result = redactHTMLTokens(text)
+            result = redactXMLElements(result)
             result = redactJSONRegexFallback(result)
             result = redactEmbeddedURLs(result)
             result = redactKeyValueText(result)
@@ -1247,6 +1251,78 @@ public struct MCPNetworkLog: Sendable {
                     || name.map(isSecretKey) == true || id.map(isSecretKey) == true
                 guard secret else { return tag }
                 return replaceHTMLAttribute("value", with: "…", in: tag)
+            }
+        }
+        return working
+    }
+
+    private static let xmlSecretElementRegex = try? NSRegularExpression(
+        pattern: #"<([A-Za-z_][A-Za-z0-9_.:-]*)(\s[^>]*)?>((?:<!\[CDATA\[[\s\S]*?\]\]>|[^<])+)</\1\s*>"#
+    )
+    private static let xmlTagWithAttrsRegex = try? NSRegularExpression(
+        pattern: #"<[A-Za-z_][A-Za-z0-9_.:-]*\s+(?:[^>"']|"[^"]*"|'[^']*')+>"#
+    )
+    private static let xmlQuotedAttrRegex = try? NSRegularExpression(
+        pattern: #"(\s)([A-Za-z_][A-Za-z0-9_.:-]*)(\s*=\s*)("([^"]*)"|'([^']*)')"#
+    )
+
+    private static func xmlLocalName(_ qualified: String) -> String {
+        if let colon = qualified.lastIndex(of: ":") {
+            return String(qualified[qualified.index(after: colon)...])
+        }
+        return qualified
+    }
+
+    private static func redactXMLElements(_ text: String) -> String {
+        var working = text
+        if let elemRegex = xmlSecretElementRegex {
+            let ns = working as NSString
+            let matches = elemRegex.matches(in: working, range: NSRange(location: 0, length: ns.length))
+            if !matches.isEmpty {
+                var out = ""
+                var cursor = 0
+                for m in matches {
+                    let tagName = ns.substring(with: m.range(at: 1))
+                    let valRange = m.range(at: 3)
+                    guard isSecretKey(xmlLocalName(tagName)) else { continue }
+                    let inner = ns.substring(with: valRange).trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !inner.isEmpty, inner != "…" else { continue }
+                    if valRange.location > cursor {
+                        out += ns.substring(with: NSRange(location: cursor, length: valRange.location - cursor))
+                    }
+                    out += "…"
+                    cursor = valRange.location + valRange.length
+                }
+                if cursor > 0 {
+                    if cursor < ns.length { out += ns.substring(from: cursor) }
+                    working = out
+                }
+            }
+        }
+        if let tagRegex = xmlTagWithAttrsRegex, let attrRegex = xmlQuotedAttrRegex {
+            working = replaceMatches(in: working, regex: tagRegex) { tag in
+                let ns = tag as NSString
+                let matches = attrRegex.matches(in: tag, range: NSRange(location: 0, length: ns.length))
+                guard !matches.isEmpty else { return tag }
+                var out = ""
+                var cursor = 0
+                for m in matches {
+                    let attrName = ns.substring(with: m.range(at: 2))
+                    let lower = attrName.lowercased()
+                    guard lower != "xmlns", !lower.hasPrefix("xmlns:"),
+                          isSecretKey(xmlLocalName(attrName)) else { continue }
+                    let valRange = m.range(at: 4)
+                    let valStr = ns.substring(with: valRange)
+                    let quote = valStr.hasPrefix("'") ? "'" : "\""
+                    if valRange.location > cursor {
+                        out += ns.substring(with: NSRange(location: cursor, length: valRange.location - cursor))
+                    }
+                    out += "\(quote)…\(quote)"
+                    cursor = valRange.location + valRange.length
+                }
+                if cursor == 0 { return tag }
+                if cursor < ns.length { out += ns.substring(from: cursor) }
+                return out
             }
         }
         return working

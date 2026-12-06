@@ -519,5 +519,24 @@ struct MCPNetworkTests {
         #expect(cappedSide.headers.count < safePool.count)
         let cappedBytes = try JSONSerialization.data(withJSONObject: cappedSide.headers, options: [.sortedKeys]).count
         #expect(cappedBytes <= MCPNetworkLog.maxHeadersBytesPerSide)
+
+        // 7. XML secret element bodies, CDATA, namespaced tags, secret attributes, and HX-Trigger JSON.
+        let xmlPayload = """
+        <authResponse statusCode="200">
+          <password>hunter2</password>
+          <ns:access_token><![CDATA[xml-tok-999]]></ns:access_token>
+          <user apiKey="attr-secret" role="admin">ada</user>
+        </authResponse>
+        """
+        let redactedXML = MCPNetworkLog.redactBody(xmlPayload, mimeType: "application/xml")
+        #expect(!redactedXML.contains("hunter2") && !redactedXML.contains("xml-tok-999") && !redactedXML.contains("attr-secret"))
+        #expect(redactedXML.contains("<password>…</password>") && redactedXML.contains("<ns:access_token>…</ns:access_token>"))
+        #expect(redactedXML.contains(#"apiKey="…""#) && redactedXML.contains(#"statusCode="200""#) && redactedXML.contains(#"role="admin""#))
+
+        let hxTriggerHeaders = MCPNetworkLog.sanitizeHeaders([
+            "HX-Trigger": #"{"itemSaved":{"token":"hx-trig-secret","statusCode":200}}"#
+        ])
+        #expect(hxTriggerHeaders.headers["hx-trigger"]?.contains("hx-trig-secret") == false)
+        #expect(hxTriggerHeaders.headers["hx-trigger"]?.contains("statusCode") == true)
     }
 }
