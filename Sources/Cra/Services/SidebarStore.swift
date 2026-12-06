@@ -955,7 +955,7 @@ final class SidebarStore {
         if it.data != was.data { sidebarFile.save(document, delay: 2) }
     }
 
-    /// The tab's error page is gone (ErrorPageTitle.leaves): its row shows the saved title until the next page sets
+    /// The tab's error page is gone (ErrorPageTitle.committed): its row shows the saved title until the next page sets
     /// one.
     func endErrorPage(_ id: UUID) {
         guard var it = items[id], it.errorPageTitle != nil else { return }

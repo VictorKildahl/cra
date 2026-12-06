@@ -2123,7 +2123,6 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             browser.mainDocumentStarted()
             runtimes[id]?.historyTitle.leaves()
             runtimes[id]?.errorPageTitle.leaves()
-            store.endErrorPage(id)
             // A new document has the page's own words (#1201).
             runtimes[id]?.onDeviceTranslation = nil
             // Another page: Reader showed the one before (#1202).
@@ -2133,6 +2132,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if committed, id == visibleTabID { Perf.phase("firstPageCommitted") }
         if committed {
             if let runtime = runtimes[id] {
+                // Another page committed: the error page is gone (ErrorPageTitle.committed).
+                runtime.errorPageTitle.committed()
+                if runtime.errorPageTitle.namesTab { store.endErrorPage(id) }
                 let wasPlayingVideo = isShowingPlayingVideo
                 runtime.videoPlaying = false
                 runtime.videoDocumentReady = true
@@ -2364,6 +2366,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, didFailLoadingURL url: String, errorCode: Int) {
         guard let id = tabID(of: browser), let rt = runtimes[id] else { return }
         rt.errorPageTitle.failed()
+        // The row shows the error page's title from now on, also when the error page sets none.
+        store.updateTab(id, title: ErrorPageTitle.title(failedURL: url), errorPage: true)
         let profile = store.profileDirectoryName(item: id)
         // Which extension the request went through, if any: a slow or failed first page is then a
         // network wait or a proxy that is down, told apart from a render (#136).

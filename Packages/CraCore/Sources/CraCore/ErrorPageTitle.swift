@@ -8,8 +8,10 @@ import Foundation
 /// title only shows in the row (SidebarItem.notePageTitle). A tab that never loaded a page saves no title, so after a
 /// relaunch its row shows the address's host (SidebarItem.displayTitle), as before.
 public struct ErrorPageTitle: Equatable, Sendable {
-    /// The engine shows its error page: from the failure until another page starts.
+    /// The engine shows its error page: from the failure until another page commits.
     public private(set) var showsErrorPage = false
+    /// Another page started since the failure, so the next commit is that page's.
+    private var startedSinceFailure = false
 
     public init() {}
 
@@ -17,14 +19,33 @@ public struct ErrorPageTitle: Equatable, Sendable {
     /// started and before the error page sets its title.
     public mutating func failed() {
         showsErrorPage = true
+        startedSinceFailure = false
     }
 
-    /// Another page starts (a new document, not the page's own address moving): its titles name the tab again, and
-    /// the row shows the saved title until it sets one (SidebarItem.errorPageTitle goes).
+    /// Another page starts (a new document, not the page's own address moving). The error page stays until that page
+    /// commits: Chrome loads a failed page again 1 s, 5 s and 30 s after its error page shows (NetErrorAutoReloader),
+    /// and gives that load up, with nothing committed, when it fails the same way.
     public mutating func leaves() {
-        showsErrorPage = false
+        startedSinceFailure = true
+    }
+
+    /// A page committed. One that started after the failure ends the error page: its titles name the tab again, and
+    /// the row shows the saved title until it sets one (SidebarItem.errorPageTitle goes). Safari's engine commits its
+    /// error page after the failure with no start of its own (WebKitBrowser.failed), and that commit keeps it.
+    public mutating func committed() {
+        if startedSinceFailure { showsErrorPage = false }
     }
 
     /// Whether a title the page sets now names the tab, rather than showing in the row only.
     public var namesTab: Bool { !showsErrorPage }
+
+    /// The error page's title, as both engines' error pages have it: the failed page's host, or its whole address
+    /// when it has none (Chromium's LocalizedError). The row shows it from the failure on: the engine reports no title
+    /// that is the one it reported last (CraBrowser.pageTitleChanged), so an error page after another one on the same
+    /// host sets none.
+    public static func title(failedURL: String) -> String {
+        guard let url = URL(string: failedURL), let host = url.host, !host.isEmpty,
+              ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return failedURL }
+        return IDNDisplay.host(host)
+    }
 }
