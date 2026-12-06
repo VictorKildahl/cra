@@ -2712,6 +2712,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     return nil
                 }
                 let gradient = main.window?.contentView.flatMap(find)
+                if let appearance = dict["gradientAppearance"], ["light", "dark"].contains(appearance) {
+                    // A detached view has no window appearance or resize to invalidate its layout.
+                    guard let controller = main else { return }
+                    let probe = PagedGradientView(store: controller.store, ui: controller.sidebarUI)
+                    probe.layout()
+                    probe.needsLayout = false
+                    NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        let expected = PagedGradientView.colors([controller.focusedSpace.theme.palette], at: 0)
+                        CraLog.note("space gradient \(label): matchesPalette=\(probe.debugColors == expected ? 1 : 0)")
+                    }
+                    return
+                }
+                if dict["floatingPalette"] == "1" {
+                    guard let panel = main.floatingSidebar?.panelWindow?.contentView,
+                          let floating = find(panel) else {
+                        CraLog.note("space gradient \(label): no floating gradient")
+                        return
+                    }
+                    let expected = PagedGradientView.colors([main.focusedSpace.theme.palette], at: 0)
+                    let appearance = SystemAppearance.shared.isDark ? "dark" : "light"
+                    CraLog.note("space gradient \(label): appearance=\(appearance) matchesPalette=\(floating.debugColors == expected ? 1 : 0)")
+                    return
+                }
                 if let progress = dict["floatingProgress"].flatMap(Double.init) {
                     guard let gradient, let panel = main.floatingSidebar?.panelWindow?.contentView,
                           let floating = find(panel) else {

@@ -436,6 +436,7 @@ final class PagedGradientView: NSView {
         layer?.addSublayer(gradient)
         ui.observeSpaceSwipe { [weak self] in self?.swipeChanged() }
         observe()
+        needsLayout = true
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -445,6 +446,9 @@ final class PagedGradientView: NSView {
     private func observe() {
         withObservationTracking {
             _ = store.pagedSpaces(window: ui.windowID).map(\.theme)
+            // Auto themes resolve their colors against the current appearance.
+            _ = SystemAppearance.shared.isDark
+            _ = SystemAppearance.shared.forcedDark
             _ = store.focusedSpaceID(window: ui.windowID)
             _ = CraTuning.shared.gradientAlphaScale
             _ = CraTuning.shared.gradientAlphaTopScale
@@ -453,9 +457,9 @@ final class PagedGradientView: NSView {
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.observe()
+                self?.update()
             }
         }
-        needsLayout = true
     }
 
     private func swipeChanged() {
