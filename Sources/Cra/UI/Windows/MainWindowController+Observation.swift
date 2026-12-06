@@ -79,11 +79,10 @@ extension MainWindowController {
             // Vibrant themes see through to the desktop like Arc; others are opaque.
             shell.vibrancy.isHidden = !palette.vibrant
             shell.vibrancyLift.isHidden = !palette.vibrant
-            shell.setTheme(vibrantDark: palette.isDark, vibrantLight: palette.vibrant && !palette.isDark, solid: palette.solid,
+            shell.setTheme(vibrantDark: palette.vibrant && palette.isDark, vibrantLight: palette.vibrant && !palette.isDark, solid: palette.solid,
                            lightMaterial: palette.lightMaterial, darkGradient: palette.darkGradient, glass: palette.glass,
                            oneColour: palette.oneColour, macOSDark: palette.macOSDark)
-            window?.isOpaque = !palette.vibrant
-            window?.backgroundColor = palette.vibrant ? .clear : NSColor(palette.gradientColors.first ?? .gray)
+            shell.setSpaceWindowBackground(palette.vibrant ? nil : NSColor(palette.gradientColors.first ?? .gray))
         }
 
         // Advanced ▸ Power saving mode: a see-through window without the system shadow, always or on battery (#1068).

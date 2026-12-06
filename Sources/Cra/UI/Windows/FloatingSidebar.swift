@@ -71,7 +71,8 @@ final class FloatingSidebarController {
     private let slider = NSView()
     private let blur = NSVisualEffectView()
     private let lift = NSView()
-    private var gradientHost: PaletteBackgroundView?
+    private let makeBackground: () -> NSView
+    private var gradientHost: NSView?
     private(set) var trafficLights: FloatingTrafficLights?
     /// The floating sidebar's right edge drags its width, like the anchored sidebar's handle.
     private let resizeHandle = ResizeHandleView()
@@ -94,10 +95,11 @@ final class FloatingSidebarController {
         static let resizeHandleWidth: CGFloat = 6
     }
 
-    init(shell: ShellView, window: NSWindow, palette: @escaping () -> SpacePalette) {
+    init(shell: ShellView, window: NSWindow, palette: @escaping () -> SpacePalette, makeBackground: @escaping () -> NSView) {
         self.shell = shell
         self.window = window
         self.palette = palette
+        self.makeBackground = makeBackground
     }
 
     deinit {
@@ -781,7 +783,7 @@ final class FloatingSidebarController {
         lift.wantsLayer = true
         lift.autoresizingMask = [.width, .height]
         slider.addSubview(lift)
-        let g = PaletteBackgroundView(palette: palette())
+        let g = makeBackground()
         g.autoresizingMask = [.width, .height]
         slider.addSubview(g)
         gradientHost = g
@@ -828,7 +830,6 @@ final class FloatingSidebarController {
         let pal = palette()
         let t = CraTuning.shared
         for v in [blur, lift, gradientHost as NSView?].compactMap({ $0 }) { v.frame = slider.bounds }
-        gradientHost?.palette = pal
         blur.isHidden = !pal.vibrant
         lift.isHidden = !pal.vibrant
         // Translucent sidebar (#366): the HUD material, which lets the page under the panel through;

@@ -1,0 +1,34 @@
+# Dark editor and imported Space themes share a single backdrop throughout a swipe.
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000003","A0000000-0000-0000-0000-000000000004"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Pad","emoji":"\u26aa","theme":{"colors":["#12151B","#1C1811"],"appearance":"dark","vibrant":true,"intensity":0.25,"noise":0,"key":["#12151B","#1C1811"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000003","title":"Imported","emoji":"\u2600\ufe0f","theme":{"colors":["#654C49","#654C56"],"appearance":"dark","vibrant":true,"intensity":0.8,"noise":0},"favoritesContainerID":"C0000000-0000-0000-0000-000000000031","pinnedContainerID":"C0000000-0000-0000-0000-000000000032","todayContainerID":"C0000000-0000-0000-0000-000000000033","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000004","title":"Opaque","emoji":"\u26aa","theme":{"colors":["#1C242B","#3A3660"],"appearance":"dark","intensity":0.85,"noise":0},"favoritesContainerID":"C0000000-0000-0000-0000-000000000041","pinnedContainerID":"C0000000-0000-0000-0000-000000000042","todayContainerID":"C0000000-0000-0000-0000-000000000043","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000031","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000032","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000033","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000041","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000004"}}}}},{"id":"C0000000-0000-0000-0000-000000000042","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000004"}}}}},{"id":"C0000000-0000-0000-0000-000000000043","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000004"}}}}}]}
+cra://debug?reduceTransparency=off
+wait 1
+cra://debug?spaceGradient=small-forward&backdropProgress=0.02
+expect-log space backdrop small-forward: dim 0\.589 lift 0\.160$
+# The accessibility change must remove the blur without another swipe sample.
+cra://debug?spaceGradient=held&backdropProgress=0.5&hold=1
+expect-log space backdrop source held: blur$
+cra://debug?reduceTransparency=on
+cra://debug?spaceGradient=reduced&backdropState=1&release=1
+expect-log space backdrop source reduced: flat$
+expect-log space backdrop reduced: dim 1\.000 lift
+cra://debug?reduceTransparency=off
+cra://debug?swipe=-22,10
+expect-log space material settle: 0\.732 to 0\.804$
+wait 1
+cra://debug?currentSpace=imported
+expect-log current space imported: Imported profile=
+cra://debug?spaceGradient=small-back&backdropProgress=-0.02
+expect-log space backdrop small-back: dim 0\.800 lift 0\.284$
+cra://debug?swipe=22,10
+expect-log space material settle: 0\.657 to 0\.585$
+wait 1
+cra://debug?currentSpace=pad
+expect-log current space pad: Pad profile=
+# A dark opaque Space uses its gradient without the backdrop at rest.
+cra://action/space3
+wait 1
+cra://debug?currentSpace=dark-opaque
+expect-log current space dark-opaque: Opaque profile=
+cra://debug?spaceGradient=dark-opaque&backdropProgress=0
+expect-log space backdrop window dark-opaque: material=0 opaque=1$
+cra://debug?reduceTransparency=system

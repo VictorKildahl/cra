@@ -22,7 +22,7 @@ extension MainWindowController {
         let sidebar: LibrarySwipe.ButtonSidebar = shell.contentFullscreen ? .none
             : shell.floatingSidebar || !shell.sidebarVisible ? .hidden : .docked
         let motion = LibrarySwipe.buttonMotion(opening: opening, sidebar: sidebar, swiping: librarySwipeFrom != nil)
-        CraLog.note("library button: \(opening ? "opens" : "leaves") it \(motion)\(libraryShowedSidebar ? " to the hidden sidebar" : "")"
+        CraLog.note("library button: \(opening ? "opens" : "leaves") it \(motion)\(sidebarUI.libraryOpenedFromHidden ? " to the hidden sidebar" : "")"
                     + (sidebar == .hidden ? ", the floating sidebar \(floatingSidebar?.isShown == true ? "out" : "away")" : ""))
         switch motion {
         case .slide(let target): slideLibrary(to: target)
@@ -87,7 +87,7 @@ extension MainWindowController {
             shell.animateSidebar(visible: true, floating: false, fullscreen: shell.contentFullscreen, width: width)
         } else {
             floatingSidebar?.hide(animated: true)
-            libraryShowedSidebar = true
+            sidebarUI.libraryOpenedFromHidden = true
             shell.sidebarWidth = width
             sidebarVisible = true
         }
@@ -110,8 +110,8 @@ extension MainWindowController {
         shell.sidebarResizable = true
         let width = CGFloat(store.prefs.sidebarWidth)
         shell.sidebarWidth = width
-        if libraryShowedSidebar {
-            libraryShowedSidebar = false
+        if sidebarUI.libraryOpenedFromHidden {
+            sidebarUI.libraryOpenedFromHidden = false
             sidebarVisible = false
             // ⇧⌘L and Esc move no pointer either (#635).
             floatingSidebar?.waitForPointerToMove()
@@ -229,6 +229,8 @@ extension MainWindowController {
         guard let window, floatingSidebar == nil else { return }
         let f = FloatingSidebarController(shell: shell, window: window, palette: { [weak self] in
             self?.focusedSpace.theme.palette ?? SpaceTheme.presets[0].palette
+        }, makeBackground: { [store, sidebarUI] in
+            SpaceBackgroundView(store: store, ui: sidebarUI)
         })
         // GitHub #1277: the line around a dark floating panel can be turned off.
         f.outline = { [weak self] in self?.store.settings.floatingSidebarOutline ?? true }
@@ -549,12 +551,50 @@ extension MainWindowController {
 
     // MARK: Swiping into the Library (LibrarySwipe)
 
+
+    private func libraryPageCardOrigin() -> CGFloat? {
+        shell.layoutSubtreeIfNeeded()
+        return shell.paneCards.first.map { $0.convert(NSPoint.zero, to: shell).x }
+    }
+
+    func pinSidebarFromLibrary(_ page: LibraryPage) {
+        // Pinning the sidebar from the Library brings back the tab list in place.
+        let reveal = sidebarUI.libraryReveal ?? 1
+        let drawnWidth = shell.sidebarWidth
+        let before = libraryPageCardOrigin()
+        sidebarUI.libraryOpenedFromHidden = false
+        store.chooseSidebar(visible: true, window: windowID)
+        prepareLibraryReveal(page)
+        let base = sidebarUI.libraryRevealBase
+        let width = sidebarUI.libraryRevealWidth
+        libraryPinStart = .init(reveal: reveal, drawnWidth: drawnWidth, base: base, library: width)
+        stopLibrarySettle()
+        librarySwipeFrom = nil
+        swipeTracking = false
+        setLibraryReveal(reveal)
+        CraLog.note("library pin width: \(Int(drawnWidth.rounded())) to \(Int(shell.sidebarWidth.rounded()))")
+        if let before, let after = libraryPageCardOrigin() {
+            let shift = abs(after - before)
+            CraLog.note("library pin page shift: \(String(format: "%.1f", shift)) pt")
+        }
+        settleLibrary(from: reveal, velocity: 0, to: 0)
+    }
+
+    /// Start a real close settle from the reveal a scenario is holding.
+    func debugSettleLibraryClosed() {
+        guard sidebarUI.libraryOpenedFromHidden, let reveal = sidebarUI.libraryReveal else { return }
+        librarySwipeFrom = nil
+        swipeTracking = false
+        settleLibrary(from: reveal, velocity: 0, to: 0)
+        CraLog.note("library close settle started")
+    }
+
     private func prepareLibraryReveal(_ page: LibraryPage) {
         let page = offeredLibraryPage(page)
         sidebarUI.libraryRevealPage = page
         sidebarUI.libraryRevealWidth = libraryWidth(page)
         // A Library that brought out a hidden sidebar has no tab list beside it to slide back to.
-        sidebarUI.libraryRevealBase = libraryShowedSidebar ? 0 : CGFloat(store.prefs.sidebarWidth)
+        sidebarUI.libraryRevealBase = sidebarUI.libraryOpenedFromHidden ? 0 : CGFloat(store.prefs.sidebarWidth)
     }
 
     // MARK: Into the Library from a hidden sidebar (LibrarySwipe, "From a hidden sidebar")
@@ -582,7 +622,7 @@ extension MainWindowController {
         var instant = Transaction()
         instant.disablesAnimations = true
         floatingSidebar?.hide(animated: false)
-        libraryShowedSidebar = true
+        sidebarUI.libraryOpenedFromHidden = true
         sidebarUI.lastLibraryPage = page
         sidebarUI.downloadsListOpen = false
         commandBar.close()
@@ -672,7 +712,9 @@ extension MainWindowController {
         // Embedded pages keep their size under their cards until the swipe lands.
         if sidebarUI.libraryReveal == nil, EmbeddedPages.isEnabled { shell.freezePages() }
         sidebarUI.libraryReveal = r
-        shell.sidebarWidth = LibrarySwipe.sidebarWidth(reveal: r, base: sidebarUI.libraryRevealBase, library: sidebarUI.libraryRevealWidth)
+        let base = sidebarUI.libraryRevealBase, library = sidebarUI.libraryRevealWidth
+        let correction = libraryPinStart.map { $0.widthCorrection * $0.remaining(at: r) } ?? 0
+        shell.sidebarWidth = LibrarySwipe.sidebarWidth(reveal: r, base: base, library: library) + correction
     }
 
     /// Past the first space the fingers pull the Library in like the page before it; in the
@@ -688,7 +730,7 @@ extension MainWindowController {
                 librarySwipeFrom = 0
                 librarySwipeToward = nil
                 // Out to a hidden sidebar there is no next space on show to go on to.
-                let toHidden = libraryShowedSidebar
+                let toHidden = sidebarUI.libraryOpenedFromHidden
                 finishLibrarySwipe(at: 0)
                 if toHidden {
                     librarySwipeFrom = nil
@@ -768,7 +810,7 @@ extension MainWindowController {
         if LibrarySwipe.isSettled(from: s.from, velocity: s.velocity, to: s.target, at: t, width: sidebarUI.libraryRevealWidth) {
             stopLibrarySettle()
             // A scenario's proof that it moved, not appeared (#726).
-            let hidden = hiddenLibrary != nil || libraryShowedSidebar
+            let hidden = hiddenLibrary != nil || sidebarUI.libraryOpenedFromHidden
             CraLog.note("library slid \(s.target >= 1 ? "in" : "out")\(hidden ? (s.target >= 1 ? " from" : " to") + " the hidden sidebar" : "")"
                         + " on \(librarySettleFrames) frames over \(Int((t * 1000).rounded())) ms")
             finishLibrarySwipe(at: s.target)
@@ -824,11 +866,12 @@ extension MainWindowController {
             }
             width = CGFloat(store.prefs.sidebarWidth)
         }
+        libraryPinStart = nil
         sidebarUI.libraryReveal = nil
         shell.sidebarWidth = width
-        if target < 1, libraryShowedSidebar {
+        if target < 1, sidebarUI.libraryOpenedFromHidden {
             // It came out of a hidden sidebar, and that is where leaving it goes back to (Arc).
-            libraryShowedSidebar = false
+            sidebarUI.libraryOpenedFromHidden = false
             setSidebarVisibleInPlace(false)
             // Two fingers move no pointer: one resting in the edge strip brought the sidebar straight
             // back out over the page (#635).
@@ -943,11 +986,24 @@ extension MainWindowController {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.008 * Double(steps + 1)) { [weak self] in
             self?.endSpaceSwipe()
+            if let settle = self?.shell.debugMaterialSettle { CraLog.note("space material settle: \(settle)") }
             if stall > 0 {
                 self?.shell.layoutSubtreeIfNeeded()
                 Thread.sleep(forTimeInterval: Double(min(stall, 2000)) / 1000)
             }
         }
+    }
+
+    func updateSpaceSwipeBackdrop() {
+        let spaces = store.pagedSpaces(window: windowID)
+        guard let index = spaces.firstIndex(where: { $0.id == focusedSpaceID }) else { return }
+        let swipe = sidebarUI.spaceSwipe
+        let other = min(spaces.count - 1, max(0, index + (swipe < 0 ? -1 : 1)))
+        let progress = other == index ? 0 : min(1, abs(Double(swipe)))
+        let palette = spaces[index].theme.palette
+        shell.followSpaceBackdrop(from: palette, to: progress == 0 ? palette : spaces[other].theme.palette,
+                                  progress: progress, settling: swipe == 0 && !sidebarUI.spaceSwipeTracking,
+                                  velocity: sidebarUI.spaceSettleVelocity)
     }
 
     private func trackSpaceSwipe(by dx: CGFloat, at time: TimeInterval) {

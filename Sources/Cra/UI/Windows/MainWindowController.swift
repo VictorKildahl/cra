@@ -32,7 +32,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     enum SwipeAxis { case undecided, horizontal, vertical }
     var swipeAxis = SwipeAxis.vertical
     /// A space or Library swipe is under the fingers: begun, its release not yet seen.
-    var swipeTracking = false
+    var swipeTracking = false { didSet { sidebarUI.spaceSwipeTracking = swipeTracking } }
     var swipeX: CGFloat = 0
     var swipeY: CGFloat = 0
     /// Points travelled since the space swipe locked, and recent deltas for its release speed.
@@ -191,6 +191,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                                                 self.find(q, forward: fwd)
                                             },
                                             onClose: { [weak self] in self?.hideFindBar() }))
+        sidebarUI.observeSpaceSwipe { [weak self] in self?.updateSpaceSwipeBackdrop() }
         // ⇧ over a link says "in Peek" only where a Shift-click peeks (browserManagerOpensPeek, #689).
         statusBubble.peekOnShiftClick = { [weak self] in
             guard let self else { return false }
@@ -390,7 +391,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Only an embedded page is cut off by the window; one in its own window would show past it.
         shell.pageBesideLibrary = { [weak self] in
             guard let self, EmbeddedPages.isEnabled, sidebarUI.libraryPage != nil || sidebarUI.libraryReveal != nil else { return nil }
-            return .init(tabSidebar: libraryShowedSidebar ? nil : CGFloat(store.prefs.sidebarWidth))
+            let width = CGFloat(store.prefs.sidebarWidth)
+            if let pin = libraryPinStart {
+                let progress = 1 - pin.remaining(at: sidebarUI.libraryReveal ?? pin.reveal)
+                let inset = shell.cardInset
+                return .init(tabSidebar: inset + (width - inset) * progress)
+            }
+            return .init(tabSidebar: sidebarUI.libraryOpenedFromHidden ? nil : width)
         }
         shell.onAnimatePaneFrames = { [weak self] frames, d, timing in self?.animatePageWindows(to: frames, duration: d, timing: timing) }
         // A Peek keeps to the page area while the sidebar slides in or out under it (#402).
@@ -560,8 +567,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// when nothing was archived after it.
     var closedPeek: (url: String, tabID: UUID?, at: Date)?
 
-    /// Set when the Library brought a hidden sidebar out; leaving it hides the sidebar again.
-    var libraryShowedSidebar = false
+    var libraryPinStart: LibrarySwipe.PinStart?
 
     /// The drag of the sidebar's edge in progress (#287), and whether it has hidden the sidebar.
     private var sidebarResize: SidebarResize?
@@ -1498,11 +1504,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     // MARK: Sidebar
 
     func toggleSidebar() {
-        if sidebarUI.libraryPage != nil {
-            // The Library brought the sidebar out: leaving it hides the sidebar again.
-            let showed = libraryShowedSidebar
+        if let page = sidebarUI.libraryPage {
+            if sidebarUI.libraryOpenedFromHidden {
+                pinSidebarFromLibrary(page)
+                return
+            }
             closeLibrary()
-            if showed { return }
         }
         switch sidebarToggle {
         case .slideOver(let out):

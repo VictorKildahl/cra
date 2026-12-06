@@ -482,13 +482,81 @@ extension AppDelegate {
         }
         // spaceGradient=<label>: the window's space gradient axis and colour count (#669).
         if let label = dict["spaceGradient"] {
+            let progress = dict["backdropProgress"].flatMap(Double.init)
+            if progress != nil || dict["backdropState"] == "1" {
+                let swipe = main.sidebarUI.spaceSwipe
+                let wasTracking = main.sidebarUI.spaceSwipeTracking
+                if let progress {
+                    main.sidebarUI.spaceSwipeTracking = true
+                    main.sidebarUI.spaceSwipe = CGFloat(progress)
+                }
+                if let backdrop = main.shell.drawnBackdrop {
+                    CraLog.note("space backdrop \(label): dim \(String(format: "%.3f", backdrop.dim))"
+                                + " lift \(String(format: "%.3f", backdrop.liftTop))")
+                    CraLog.note("space backdrop source \(label): \(backdrop.source.rawValue)")
+                }
+                CraLog.note("space backdrop window \(label): material=\(main.shell.drawnBackdrop == nil ? 0 : 1)"
+                            + " opaque=\(main.window?.isOpaque == true ? 1 : 0)")
+                if progress != nil, dict["hold"] != "1" {
+                    main.sidebarUI.spaceSwipe = swipe
+                    main.sidebarUI.spaceSwipeTracking = wasTracking
+                } else if dict["release"] == "1" {
+                    main.sidebarUI.spaceSwipe = 0
+                    main.sidebarUI.spaceSwipeTracking = false
+                }
+                return true
+            }
             func find(_ v: NSView) -> PagedGradientView? {
                 if let g = v as? PagedGradientView { return g }
                 for c in v.subviews { if let g = find(c) { return g } }
                 return nil
             }
-            let g = main.window?.contentView.flatMap(find)
-            CraLog.note("space gradient \(label): " + (g?.debugReadout ?? "none"))
+            let gradient = main.window?.contentView.flatMap(find)
+            if let appearance = dict["gradientAppearance"], ["light", "dark"].contains(appearance) {
+                // A detached view has no window appearance or resize to invalidate its layout.
+                guard let controller = main else { return true }
+                let probe = PagedGradientView(store: controller.store, ui: controller.sidebarUI)
+                probe.layout()
+                probe.needsLayout = false
+                NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    let expected = PagedGradientView.colors([controller.focusedSpace.theme.palette], at: 0)
+                    CraLog.note("space gradient \(label): matchesPalette=\(probe.debugColors == expected ? 1 : 0)")
+                }
+                return true
+            }
+            if dict["floatingPalette"] == "1" {
+                guard let panel = main.floatingSidebar?.panelWindow?.contentView,
+                      let floating = find(panel) else {
+                    CraLog.note("space gradient \(label): no floating gradient")
+                    return true
+                }
+                let expected = PagedGradientView.colors([main.focusedSpace.theme.palette], at: 0)
+                let appearance = SystemAppearance.shared.isDark ? "dark" : "light"
+                CraLog.note("space gradient \(label): appearance=\(appearance) matchesPalette=\(floating.debugColors == expected ? 1 : 0)")
+                return true
+            }
+            if let progress = dict["floatingProgress"].flatMap(Double.init) {
+                guard let gradient, let panel = main.floatingSidebar?.panelWindow?.contentView,
+                      let floating = find(panel) else {
+                    CraLog.note("space gradient \(label): no floating gradient")
+                    return true
+                }
+                panel.layoutSubtreeIfNeeded()
+                let original = floating.debugColors
+                let swipe = main.sidebarUI.spaceSwipe
+                let wasTracking = main.sidebarUI.spaceSwipeTracking
+                main.sidebarUI.spaceSwipeTracking = true
+                main.sidebarUI.spaceSwipe = CGFloat(progress)
+                let mixed = floating.debugColors != original
+                let matched = floating.debugColors == gradient.debugColors
+                main.sidebarUI.spaceSwipe = swipe
+                let returnedDirectly = floating.debugColors == original && !floating.debugIsSettling
+                main.sidebarUI.spaceSwipeTracking = wasTracking
+                CraLog.note("space gradient \(label): mixed=\(mixed ? 1 : 0) matchesWindow=\(matched ? 1 : 0) directReturn=\(returnedDirectly ? 1 : 0)")
+            } else {
+                CraLog.note("space gradient \(label): " + (gradient?.debugReadout ?? "none"))
+            }
             return true
         }
         // extensionList=<label>[&window=incognito]: the extensions the window's Extensions menu and

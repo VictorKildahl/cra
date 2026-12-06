@@ -5,6 +5,18 @@ import Testing
 
 /// The swipe into the Library moves like a space swipe: the Library is the page before the first space.
 struct LibrarySwipeTests {
+
+    @Test(arguments: [
+        [0.5, 1.0, 208.5], [0.25, 0.5, 268.25], [0.0, 0.0, 328.0],
+        [0.75, 0.5, 312.75], [1.0, 0.0, 417.0], [1.1, 0.0, 425.9],
+    ])
+    func pinKeepsWidthAndLetsReleaseSettleOrReverse(_ test: [Double]) {
+        let start = LibrarySwipe.PinStart(reveal: 0.5, drawnWidth: 208.5, base: 328, library: 417)
+        let remaining = start.remaining(at: test[0])
+        let width = LibrarySwipe.sidebarWidth(reveal: test[0], base: 328, library: 417) + start.widthCorrection * remaining
+        #expect(abs(remaining - test[1]) < 0.001)
+        #expect(abs(width - test[2]) < 0.001)
+    }
     /// The Library's right edge moves with the fingers, point for point.
     @Test func followsTheFingersOneToOne() {
         #expect(LibrarySwipe.reveal(from: 0, travel: 208.5, width: 417) == 0.5)

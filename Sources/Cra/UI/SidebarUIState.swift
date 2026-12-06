@@ -118,6 +118,9 @@ final class SidebarUIState {
     /// Library per window and reopens it on the page last shown).
     var libraryPage: LibraryPage?
 
+    /// A Library opened from a hidden sidebar keeps the toolbar’s option to dock the tab list.
+    var libraryOpenedFromHidden = false
+
     @ObservationIgnored var lastLibraryPage: LibraryPage = .downloads
 
     /// A two-finger swipe pulling the Library in from the left of the first space, or back out
@@ -158,6 +161,7 @@ final class SidebarUIState {
 
     /// Live space swipe, in pages away from the focused space (+ toward the next one);
     /// 0 at rest. The sidebar pages and the window tint follow it (Dia: PageSwipeController).
+    @ObservationIgnored var spaceSwipeTracking = false
     var spaceSwipe: CGFloat = 0 { didSet { for f in spaceSwipeObservers { f() } } }
 
     /// The space pager and the window tint follow the swipe directly in AppKit, not through SwiftUI.
