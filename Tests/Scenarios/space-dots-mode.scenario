@@ -14,10 +14,14 @@ cra://action/space2
 wait 1
 cra://debug?spaceDock=switched
 expect-log space dock switched: dot6@16 dot9@16 dot6@16 dot6@16 buttons=11
-cra://debug?hover=SpaceCellView,2
-expect-log space dock: hovered 3, wide 3: dot6@16 dot9@16 📚@28 dot6@16
+cra://debug?swipe=-30,25
+wait 1
+cra://debug?spaceDock=swiped
+expect-log space dock swiped: dot6@16 dot6@16 dot9@16 dot6@16 buttons=11
+cra://debug?hover=SpaceCellView,1
+expect-log space dock: hovered 2, wide 2: dot6@16 💼@28 dot9@16 dot6@16
 cra://debug?hover=SpaceCellView,3
-expect-log space dock: hovered 4, wide 4: dot6@16 dot9@16 dot6@16 dot10@16
+expect-log space dock: hovered 4, wide 4: dot6@16 dot6@16 dot9@16 dot10@16
 cra://debug?spaceDots=off
 wait 1
 cra://debug?spaceDock=icons
