@@ -4,8 +4,9 @@ import Foundation
 /// Settings ▸ Privacy ▸ Data, and onboarding's "Help improve Cra" row (CraCore Sharing): the
 /// daily usage stats and the crash reports, posted to crabrowser.app. Neither goes out unless the
 /// user turned it on, except a crash report they chose to send from the dialog. Apart from those,
-/// the daily check-in (CraCore InstallCheckIn: the install id, version and chip) always goes, so
-/// crabrowser.app can count users. Only the released app reports (Sharing.mayReport);
+/// the daily check-in (CraCore InstallCheckIn: the install id, version and chip) goes so
+/// crabrowser.app can count users. "Send anonymous data to Cra" off stops all three
+/// (Discussion #1282). Only the released app reports (Sharing.mayReport);
 /// CRA_SHARING_ENDPOINT=http://127.0.0.1:<port> points a test copy at a local server.
 /// docs/sharing.md lists every field.
 @MainActor
@@ -42,6 +43,7 @@ final class SharingService {
         self.clock = clock
         guard mayReport else { return }
         CraLog.note("sharing: stats \(store.settings.shareUsageStats ? "on" : "off"), crash reports \(store.settings.crashReports.rawValue)")
+        if !store.settings.sendAnonymousData { CraLog.note("sharing: sending off, nothing goes") }
         // After the windows and pages have settled, and again every few hours for a Mac left running.
         clock.after(30) { [weak self] in
             self?.sendCheckInIfDue()
@@ -61,6 +63,14 @@ final class SharingService {
             if on, store?.settings.askedToShare == false { store?.settings.askedToShare = true }
             if launched, on { self?.sendStatsIfDue() }
         }
+        // "Send anonymous data to Cra" turned back on: today's check-in and stats now.
+        var sendingLaunched = false
+        observeChanges(of: { [store] in store.settings.sendAnonymousData }) { [weak self] on in
+            defer { sendingLaunched = true }
+            guard sendingLaunched, on else { return }
+            self?.sendCheckInIfDue()
+            self?.sendStatsIfDue()
+        }
     }
 
     // MARK: - Install count
@@ -75,10 +85,16 @@ final class SharingService {
 
     private static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?" }
 
-    /// Once per UTC day, whatever the sharing settings: the install id (made on the first check-in
-    /// and kept in sharing.json), the version and the chip.
+    /// Once per UTC day unless "Send anonymous data to Cra" is off, whatever the usage stats and
+    /// crash report settings: the install id (made on the first check-in and kept in
+    /// sharing.json), the version and the chip. Off sends nothing, forced or not.
     func sendCheckInIfDue(force: Bool = false) {
-        guard mayReport, force || InstallCheckIn.isDue(lastSent: state.checkInSentAt, now: clock.now) else { return }
+        guard mayReport, let store else { return }
+        guard store.settings.sendsCheckIn else {
+            if force { CraLog.note("sharing: sending off, no check-in") }
+            return
+        }
+        guard force || InstallCheckIn.isDue(lastSent: state.checkInSentAt, now: clock.now) else { return }
         let id = InstallCheckIn.installID(in: &state)
         file.save(state)
         let checkIn = InstallCheckIn(id: id, version: Self.version, arch: Self.arch)
@@ -108,7 +124,7 @@ final class SharingService {
 
     func sendStatsIfDue(force: Bool = false) {
         guard mayReport, let store else { return }
-        guard store.settings.shareUsageStats else {
+        guard store.settings.sendsUsageStats else {
             if force { CraLog.note("sharing: usage stats off, nothing sent") }
             return
         }
@@ -133,7 +149,7 @@ final class SharingService {
     /// user's choice. The first look only marks where to start.
     func checkCrashReports() {
         guard mayReport, let store, !asking else { return }
-        let choice = store.settings.crashReports
+        let choice = store.settings.crashReportsInEffect
         let seen = state.crashesSeenUntil
         let now = clock.now
         let home = NSHomeDirectory()
@@ -212,6 +228,13 @@ final class SharingService {
         guard (try? Data(text.utf8).write(to: file)) != nil else { return }
         let textEdit = URL(fileURLWithPath: "/System/Applications/TextEdit.app")
         NSWorkspace.shared.open([file], withApplicationAt: textEdit, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    /// Settings ▸ Privacy ▸ "Send anonymous data to Cra" ▸ "Show What’s Sent": the check-in,
+    /// exactly (before the first one, without an id yet).
+    func showCheckIn() {
+        let checkIn = InstallCheckIn(id: state.installID ?? "(made on the first check-in)", version: Self.version, arch: Self.arch)
+        show([checkIn.json()], name: "Cra Daily Check-In")
     }
 
     /// Settings ▸ Privacy ▸ "Show What’s Sent": the next usage report, exactly.

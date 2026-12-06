@@ -1,0 +1,82 @@
+#!/bin/bash
+# scripts/harness-cache/xcrun, the compiler the harnesses get from scripts/suites.py: a compile identical to one before
+# (compiler, arguments, the bytes of every file and search folder) gives back that binary; anything else compiles.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+SHIM="$PWD/scripts/harness-cache/xcrun"
+T="$(mktemp -d)"
+trap 'rm -rf "$T"' EXIT
+export CRA_HARNESS_CACHE_DIR="$T/cache" CRA_HARNESS_CACHE_LOG="$T/log"
+# A run with the cache off (CRA_HARNESS_CACHE=0 scripts/test.sh) still tests it.
+unset CRA_HARNESS_CACHE
+fail() { echo "harness cache: $*" >&2; [ -f "$T/log" ] && sed 's/^/  log: /' "$T/log" >&2; exit 1; }
+last() { tail -1 "$T/log" | cut -d' ' -f1; }
+mkdir -p "$T/src/inc" "$T/a" "$T/b" "$T/c"
+printf '#include <stdio.h>\n#include "v.h"\nint main(void) { printf("%%d\\n", V + W); return 0; }\n' > "$T/src/main.c"
+echo '#define V 1' > "$T/src/inc/v.h"
+cc() { "$SHIM" clang -DW=0 -I "$T/src/inc" "$T/src/main.c" -o "$1"; }
+
+cc "$T/a/p"; [ "$(last)" = miss ] || fail "the first compile wasn't a miss"
+[ "$("$T/a/p")" = 1 ] || fail "the first binary printed $("$T/a/p")"
+# Another output folder (each harness has its own mktemp) is the same compile.
+cc "$T/b/p"; [ "$(last)" = hit ] || fail "the same compile into another folder wasn't a hit"
+[ "$("$T/b/p")" = 1 ] || fail "the cached binary printed $("$T/b/p")"
+# A header in a search folder changes: compiles again.
+echo '#define V 2' > "$T/src/inc/v.h"
+cc "$T/c/p"; [ "$(last)" = miss ] || fail "a changed header in -I wasn't a miss"
+[ "$("$T/c/p")" = 2 ] || fail "after the header changed, the binary printed $("$T/c/p")"
+# The source changes: compiles again.
+printf '#include <stdio.h>\n#include "v.h"\nint main(void) { printf("%%d\\n", V * 10 + W); return 0; }\n' > "$T/src/main.c"
+cc "$T/a/p"; [ "$(last)" = miss ] && [ "$("$T/a/p")" = 20 ] || fail "a changed source wasn't compiled again"
+# Another flag: compiles again.
+"$SHIM" clang -DW=5 -I "$T/src/inc" "$T/src/main.c" -o "$T/a/q"
+[ "$(last)" = miss ] && [ "$("$T/a/q")" = 25 ] || fail "another -D wasn't compiled again"
+# A temporary folder the binary keeps (an rpath) or more outputs than -o: compiled, never cached.
+"$SHIM" clang -I "$T/src/inc" -DW=0 "$T/src/main.c" -Xlinker -rpath -Xlinker "$T/a" -o "$T/b/r"
+[ "$(last)" = skip ] && [ "$("$T/b/r")" = 20 ] || fail "an rpath into a temporary folder was cached"
+# clang -c writes its one object; swiftc -c can write one a source.
+"$SHIM" clang -I "$T/src/inc" -DW=0 -c "$T/src/main.c" -o "$T/b/main.o"
+[ "$(last)" = miss ] && [ -s "$T/b/main.o" ] || fail "clang -c wasn't cached"
+"$SHIM" clang -I "$T/src/inc" -DW=0 -c "$T/src/main.c" -o "$T/c/main.o"
+[ "$(last)" = hit ] && cmp -s "$T/b/main.o" "$T/c/main.o" || fail "the same clang -c wasn't a hit"
+echo 'let x = 1' > "$T/src/c.swift"
+"$SHIM" swiftc -c "$T/src/c.swift" -o "$T/b/c.o"
+[ "$(last)" = skip ] && [ -s "$T/b/c.o" ] || fail "swiftc -c was cached"
+# An rpath into the repo's own build folder is fine, even when the checkout itself is under /tmp.
+mkdir -p "$PWD/build/harness-cache-test.$$"
+trap 'rm -rf "$T" "$PWD/build/harness-cache-test.$$"' EXIT
+"$SHIM" clang -I "$T/src/inc" -DW=0 "$T/src/main.c" -Xlinker -rpath -Xlinker "$PWD/build/harness-cache-test.$$" -o "$T/a/r"
+[ "$(last)" = miss ] || fail "an rpath into the repo's build folder wasn't cached ($(tail -1 "$T/log"))"
+# Swift too.
+echo 'print("swift", CommandLine.arguments.count)' > "$T/src/s.swift"
+"$SHIM" swiftc "$T/src/s.swift" -o "$T/a/s"; [ "$(last)" = miss ] || fail "the first swiftc wasn't a miss"
+"$SHIM" swiftc "$T/src/s.swift" -o "$T/b/s"; [ "$(last)" = hit ] || fail "the same swiftc wasn't a hit"
+# Clang's module cache is scratch: another one is the same compile.
+"$SHIM" swiftc -module-cache-path "$T/a/mc" "$T/src/s.swift" -o "$T/a/s2"; [ "$(last)" = miss ] || fail "-module-cache-path wasn't cached"
+"$SHIM" swiftc -module-cache-path "$T/b/mc" "$T/src/s.swift" -o "$T/b/s2"; [ "$(last)" = hit ] || fail "another -module-cache-path wasn't a hit"
+[ "$("$T/b/s")" = "swift 1" ] || fail "the cached Swift binary printed $("$T/b/s")"
+# A stand-in library with its module (the harnesses' CraCEF): the module's files come back beside -emit-module-path, and
+# a program linked to it, loading it from beside itself, is the same compile in any harness's folder.
+mkdir -p "$T/m1" "$T/m2"
+echo 'public func stub() -> Int { 7 }' > "$T/src/Stub.swift"
+echo 'import Stub; print("stub", stub())' > "$T/src/use.swift"
+stub() { "$SHIM" swiftc -emit-module -emit-library -module-name Stub "$T/src/Stub.swift" -o "$1/libStub.dylib" \
+  -Xlinker -install_name -Xlinker @rpath/libStub.dylib -emit-module-path "$1/Stub.swiftmodule"; }
+use() { "$SHIM" swiftc -I "$1" -L "$1" -lStub -Xlinker -rpath -Xlinker @executable_path "$T/src/use.swift" -o "$1/use"; }
+stub "$T/m1"; [ "$(last)" = miss ] || fail "the first module compile wasn't a miss ($(tail -1 "$T/log"))"
+use "$T/m1"; [ "$(last)" = miss ] && [ "$("$T/m1/use")" = "stub 7" ] || fail "the program on the stand-in didn't build"
+stub "$T/m2"; [ "$(last)" = hit ] || fail "the same module compile into another folder wasn't a hit"
+for f in libStub.dylib Stub.swiftmodule Stub.swiftdoc; do [ -s "$T/m2/$f" ] || fail "a hit left out $f"; done
+use "$T/m2"; [ "$(last)" = hit ] || fail "the program on the restored module wasn't a hit ($(tail -1 "$T/log"))"
+rm -rf "$T/m1"
+[ "$("$T/m2/use")" = "stub 7" ] || fail "the cached program didn't load the library beside it"
+"$SHIM" swiftc -emit-module -emit-library -module-name Stub "$T/src/Stub.swift" -o "$T/m2/libStub2.dylib"
+[ "$(last)" = skip ] || fail "-emit-module with no -emit-module-path, which writes beside -o, was cached"
+# Switched off: compiles, stores nothing.
+before="$(find "$T/cache" -type f | wc -l)"
+CRA_HARNESS_CACHE=0 "$SHIM" swiftc "$T/src/s.swift" -o "$T/c/s"
+[ "$(find "$T/cache" -type f | wc -l)" = "$before" ] && [ "$("$T/c/s")" = "swift 1" ] || fail "CRA_HARNESS_CACHE=0 still used the cache"
+# Every other xcrun call is xcrun's.
+[ "$("$SHIM" --sdk macosx --show-sdk-version)" = "$(/usr/bin/xcrun --sdk macosx --show-sdk-version)" ] ||
+  fail "xcrun --show-sdk-version didn't pass through"
+echo "harness cache: hits on the same compile, a module's too, misses on a changed source, header or flag, skips temporary rpaths and swiftc -c"

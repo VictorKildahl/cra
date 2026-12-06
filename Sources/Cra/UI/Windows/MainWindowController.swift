@@ -75,6 +75,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     private var shownLightMaterial: Bool?
     /// macOS's own Dark, which picks an inactive window's grey under the sidebar (#876).
     private var shownMacOSDark: Bool?
+    /// Settings ▸ General ▸ "Floating sidebar outline" as the panel last drew it (#1277).
+    private var shownFloatingSidebarOutline: Bool?
     private var lastSidebarWidth: CGFloat = 0
     private var commandBarOpenedAt = Date.distantPast
     /// The sidebar address the open bar hangs from (#663), nil while it is the centred bar.
@@ -412,6 +414,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
         shell.activeAppearance.onChange = { [weak self] in self?.refreshMaterialActive() }
+        NotificationCenter.default.addObserver(forName: DownloadHistory.hidRow, object: nil, queue: .main) { [weak self] note in
+            guard let row = note.object as? DownloadHistory.Listed else { return }
+            MainActor.assumeIsolated { self?.takeBinIfHidden(row) }
+        }
         // Any window: key and main move between this window, its page windows and other windows.
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didBecomeMainNotification,
                      NSWindow.didResignMainNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
@@ -461,8 +467,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if mode == .editURL, let peek = self?.sidebarPeek { peek.openCommandBar() } else { self?.openCommandBar(mode, fromSidebarAddress: true) }
         }
         sidebarActions.closeTab = { [weak self] id in self?.closeTab(id, asking: true) }
+        sidebarActions.closeTabAsCommandW = { [weak self] id in self?.closeTab(id, asking: true, commandW: true) }
         sidebarActions.closeTabFromItsMenu = { [weak self] id in self?.closeTab(id, fromItsMenu: true, asking: true) }
         sidebarActions.archiveTab = { [weak self] id in self?.archiveTabAsking(id) }
+        sidebarActions.closeGroup = { [weak self] id, closing in self?.closeGroupAsking(id, closing: closing) }
         sidebarActions.moveBlankWindow = { [weak self] space in
             guard let self else { return }
             self.app.moveBlankWindow(self, toSpace: space)
@@ -680,6 +688,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.performAction = { [weak self] id in
             if id.hasPrefix("openInSplit:"), let uuid = UUID(uuidString: String(id.dropFirst(12))) {
                 self?.openTabInSplit(uuid)
+            } else if id.hasPrefix("addSplitView:"), let uuid = UUID(uuidString: String(id.dropFirst(13))) {
+                self?.addSplitPane(beside: uuid)
+            } else if id.hasPrefix("find:"), let uuid = UUID(uuidString: String(id.dropFirst(5))) {
+                self?.showFindBar(on: uuid)
             } else if id.hasPrefix("castTab:"), let uuid = UUID(uuidString: String(id.dropFirst(8))) {
                 self?.castTab(uuid)
             } else if id.hasPrefix("notifyMe:"), let uuid = UUID(uuidString: String(id.dropFirst(9))) {
@@ -733,6 +745,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let space = focusedSpace
         // Every palette reads the setting; the store's change reaches the windows here (SidebarGlassSetting).
         if SidebarGlassSetting.shared.isOn != store.settings.translucentSidebar { SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar }
+        // The panel's edge follows its switch where it is out (#1277).
+        if shownFloatingSidebarOutline != store.settings.floatingSidebarOutline {
+            shownFloatingSidebarOutline = store.settings.floatingSidebarOutline
+            floatingSidebar?.refreshBackdrop()
+        }
         if SidebarDensitySetting.current != store.settings.tabSize {
             SidebarDensitySetting.current = store.settings.tabSize
             SpaceListView.densityChanged()
@@ -899,9 +916,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// `cra://debug?tabIcon=` (#640): "picker" opens Change Icon…'s picker over the selected tab's row, as the
     /// menu row does; "emoji:<e>", "symbol:<name>" or "none" picks that, as the picker does. Then logs the tab's
-    /// custom icon ("tab icon <step>: key=custom-emoji- dark=-" or "key=none").
-    func testTabIcon(_ step: String) {
-        guard let id = selectedTabID else { return CraLog.note("tab icon \(step): no tab") }
+    /// custom icon ("tab icon <step>: key=custom-emoji- dark=-" or "key=none"). `tab`, a tab's id or text in its
+    /// address, does it on that tab and leaves the selection, as that row's menu does, so its page is not opened.
+    func testTabIcon(_ step: String, tab: String? = nil) {
+        let named = tab.flatMap { v in
+            UUID(uuidString: v) ?? store.allTabs().first { $0.tab?.url.contains(v) == true }?.id
+        }
+        guard let id = tab == nil ? selectedTabID : named else { return CraLog.note("tab icon \(step): no tab") }
         if step == "picker" {
             func list(in v: NSView) -> SpaceListView? {
                 if let l = v as? SpaceListView, l.spaceID == focusedSpaceID { return l }
@@ -923,6 +944,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let dark = app.favicons.glyphIsDark(forKey: key).map { $0 ? "1" : "0" } ?? "-"
         let image = key.flatMap { app.favicons.image(forKey: $0) } != nil ? 1 : 0
         CraLog.note("tab icon \(step): key=\(prefix) dark=\(dark) image=\(image)")
+    }
+
+    /// `cra://debug?groupIcon=<title>&pick=` (Open folders on cards, GroupIcon): Change Icon… on the group of that name
+    /// in the window's space. "picker" logs whether a tab's Emoji | Icon picker is on screen, as the group menu's
+    /// Change Icon… opens it; "emoji:<e>", "symbol:<name>" or "none" picks that, as the picker does, and logs the icon
+    /// saved on the group ("group icon <title> emoji:🍝: key=custom-emoji- image=1", or "key=none").
+    func testGroupIcon(_ title: String, pick: String) {
+        if pick == "picker" {
+            return CraLog.note("group icon \(title) picker: \(TabIconPicker.shown?.isShown == true ? "shown" : "not shown")")
+        }
+        let space = focusedSpace
+        func find(in parent: UUID, depth: Int) -> SidebarItem? {
+            guard depth < 64 else { return nil }
+            for c in store.children(of: parent) where c.isFolder {
+                if c.title == title { return c }
+                if let f = find(in: c.id, depth: depth + 1) { return f }
+            }
+            return nil
+        }
+        guard let group = find(in: space.pinnedContainerID, depth: 0) ?? find(in: space.todayContainerID, depth: 0) else {
+            return CraLog.note("group icon \(title) \(pick): no group")
+        }
+        let parts = pick.split(separator: ":", maxSplits: 1).map(String.init)
+        let icon: SpaceIcon = parts.first == "emoji" && parts.count == 2 ? .emoji(parts[1])
+            : parts.first == "symbol" && parts.count == 2 ? .symbol(parts[1]) : .none
+        TabIconPicker.apply(icon, to: group.id, store: store, favicons: app.favicons)
+        let key = store.item(group.id)?.groupIconKey
+        let prefix = key.map { k in ["custom-emoji-", "custom-symbol-", "custom-"].first { k.hasPrefix($0) } ?? k } ?? "none"
+        let image = key.flatMap { app.favicons.image(forKey: $0) } != nil ? 1 : 0
+        CraLog.note("group icon \(title) \(pick): key=\(prefix) image=\(image)")
     }
 
     /// `cra://debug?dragEnd`: a drag of a row of this window's list let go at a screen point
@@ -1038,12 +1089,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// `cra://debug?tabMenu=<n>`: logs the menu a right-click on the focused space's n-th listed tab
-    /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page, Move to and Move to
-    /// Folder submenus, and a live folder's Single Sign-On with ✓). `run` picks a row by title, in a submenu too (top-level rows
-    /// first), and logs the space's pinned and Today
-    /// rows (page queries) and the open tab (#600). `group`: the n-th Tidy Tabs header's menu. `run=Color <name>`
-    /// picks a color from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses
-    /// the ring after them, which opens its picker beside the group.
+    /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page, Move to, Move to Folder and
+    /// Move to Group submenus, and a live folder's Single Sign-On with ✓). `run` picks a row by title, in a submenu too
+    /// (top-level rows first), and logs the space's pinned and Today rows (page queries) and the open tab (#600), then the
+    /// name in edit if the row opened one. `group`: the n-th Tidy Tabs header's menu. `run=Color <name>` picks a color
+    /// from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses the ring after
+    /// them, which opens its picker beside the group.
     func testTabMenu(_ n: Int, label: String, run: String?, split: Bool = false, folder: Bool = false, group: Bool = false) {
         let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {
@@ -1092,7 +1143,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             CraLog.note("\(kind) \(label) \(item.title): " + item.submenu!.items.map { $0.isSeparatorItem ? "──" : $0.title + ($0.state == .on ? " ✓" : "") }
                 .joined(separator: "|"))
         }
-        for item in menu.items where item.submenu != nil && (["Edit Pinned Page", "Move to", "Move to Folder"].contains(item.title) || split) {
+        for item in menu.items where item.submenu != nil
+            && (["Edit Pinned Page", "Move to", "Move to Folder", "Move to Group"].contains(item.title) || split) {
             // Move to Folder's rows with their depth ("› " each) and the folder the tab is in (✓), discussion #987.
             let rows = item.title == "Move to Folder"
                 ? item.submenu!.items.map { $0.isSeparatorItem ? "──" : String(repeating: "› ", count: $0.indentationLevel) + $0.title + ($0.state == .on ? " ✓" : "") }
@@ -1106,7 +1158,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if !swatches.debugPick(String(run.dropFirst("Color ".count))) { CraLog.note("\(kind) \(label): no swatch \(run)") }
         } else {
             guard let item = all.first(where: { $0.title == run }), let owner = item.menu else { return }
-            owner.performActionForItem(at: owner.index(of: item))
+            // A folder's or a group's row that copies (Copy All Links) logs what it copied; the clipboard is put back.
+            let copied = Self.probeClipboard { owner.performActionForItem(at: owner.index(of: item)) }
+            if copied != "-" { CraLog.note("\(kind) \(label) copied: \(copied)") }
         }
         guard let space = store.space(focusedSpaceID) else { return }
         let query = { (id: UUID) in self.store.item(id)?.tab.flatMap { URL(string: $0.url)?.query } ?? "-" }
@@ -1115,6 +1169,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         let open = store.selectedTabID(window: windowID).map(query) ?? "-"
         CraLog.note("\(kind) \(label) ran \(run): pinned: \(list(space.pinnedContainerID)) today: \(list(space.todayContainerID)) open: \(open)")
+        // New Group with Tab opens its group's name for typing (Open folders on cards).
+        if let editing = sidebarUI.renamingID, let item = store.item(editing), item.isFolder {
+            CraLog.note("\(kind) \(label) renaming: \(item.title ?? "Folder")")
+        }
     }
 
     /// `cra://debug?spaceMenu=<label>`: logs the menu a right-click on the open space's header
@@ -1485,10 +1543,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             showToast("Cannot Add New Pane")
             return
         }
-        // At the end of the split, whichever pane has focus, as in Arc (#1112).
-        guard store.addEmptyPane(nextTo: current, placement: .end) != nil else { return }
+        // At the end of the split, whichever pane has focus, as in Arc (#1112). The new pane is this window's open one,
+        // also while another window is in use (a sidebar tab's card, addSplitPane(beside:)).
+        guard store.addEmptyPane(nextTo: current, placement: .end, window: windowID) != nil else { return }
         refresh()
         openCommandBar(.editURL)
+    }
+
+    /// A sidebar tab card's Add Split View (TabHoverCardController): the pane joins that tab in this window, as Open in
+    /// Split View acts in its own, also while the window is behind the one in use.
+    func addSplitPane(beside id: UUID) {
+        if selectedTabID != id { store.selectTab(id, window: windowID) }
+        addSplitPane()
+    }
+
+    /// A sidebar tab card's Ask on Page (TabHoverCardController): the tab shows in this window with ⌘F's bar over it, which
+    /// asks while the setting is on, also while the window is behind the one in use. Kept out of the find bar's own methods,
+    /// which scripts/test-ask-on-page-service.sh compiles on their own.
+    func showFindBar(on id: UUID) {
+        store.selectTab(id, window: windowID)
+        showFindBar()
     }
 
     /// A sidebar tab's Cast… (Cra's row, not Arc's): the tab shows, then Chrome's Cast dialog opens for its
@@ -1805,6 +1879,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
             withAnimation(.easeOut(duration: 0.15)) { self.sidebarUI.recentDownload = nil }
         }
+    }
+
+    /// Hide from Arc on the bin's download takes the bin away now, not 30 s after it ended (#1172).
+    private func takeBinIfHidden(_ row: DownloadHistory.Listed) {
+        guard let recent = sidebarUI.recentDownload,
+              DownloadBin.hidingTakesBin(row, binID: recent.id, binPath: recent.path) else { return }
+        withAnimation(.easeOut(duration: 0.15)) { sidebarUI.recentDownload = nil }
     }
 
     private var finishedDownloads: Set<UInt32> = []
@@ -3349,7 +3430,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let open = selectedTabID
         for id in ids.filter({ $0 != open }) + ids.filter({ $0 == open }) {
             if action == .keep || !store.isPinned(id) {
-                closeTab(id, asking: true)
+                closeTab(id, asking: true, commandW: true)
             } else {
                 // A pinned split goes as one, as it closes as one.
                 for p in store.paneTabIDs(for: id) { store.archiveTab(p, reason: .manual) }
@@ -3531,10 +3612,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Cancel keeps it and shows it (#944). Its beforeunload, pagehide and unload run either way, so a site that
     /// writes its sign-in back as it goes stays signed in (#705). A page with nothing to ask closes at once.
     /// Archiving, auto-archive, a space or window closing, quitting, agents and AppleScript never ask.
-    func closeTab(_ id: UUID, fromItsMenu: Bool = false, asking: Bool = false) {
+    ///
+    /// `commandW` (the user's ⌘W, or on cards Archive Tab in a Today tab's menu, which shows ⌘W's key): on Open folders on
+    /// cards a Today tab takes the groups whose last tab it was, as in Dia (SidebarStore.archiveTabClosedWithCommandW).
+    func closeTab(_ id: UUID, fromItsMenu: Bool = false, asking: Bool = false, commandW: Bool = false) {
         guard let item = store.item(id), item.isTab else { return }
         if asking, askPagesBeforeClosing(pagesClosing(id, fromItsMenu: fromItsMenu), then: { [weak self] in
-            self?.closeTab(id, fromItsMenu: fromItsMenu)
+            self?.closeTab(id, fromItsMenu: fromItsMenu, commandW: commandW)
         }) { return }
         if store.isPinned(id) {
             let panes = store.paneTabIDs(for: id)
@@ -3569,6 +3653,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             // otherwise shows nothing (CloseSuccessor). The panes were just unloaded, so they
             // don't count.
             if wasSelected { store.selectTab(store.closeSuccessor(ofPinned: id, window: windowID), window: windowID) }
+        } else if commandW {
+            store.archiveTabClosedWithCommandW(id)
         } else {
             store.archiveTab(id, reason: .manual)
         }
@@ -3584,6 +3670,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let unloads = pinned && CloseSuccessor.pinnedClose(isFavorite: store.isFavorite(id), fromItsMenu: fromItsMenu,
                                                            audible: audible, awayFromPinnedPage: away) == .unloadToPinnedPage
         return TabCloseQuestion.pages(tab: id, pinned: pinned, unloads: unloads, panes: panes, loaded: { self.app.runtime(for: $0) != nil })
+    }
+
+    /// A group's ✕ or Close/Delete on cards: every loaded page in it is asked first, as for ⌘W (#944), then the group
+    /// and its tabs go (SidebarStore.deleteFolder). Cancel on one keeps the group and all its tabs.
+    func closeGroupAsking(_ id: UUID, closing: Bool) {
+        let pages = store.tabs(under: id).map(\.id).filter { app.runtime(for: $0) != nil }
+        if askPagesBeforeClosing(pages, then: { [weak self] in self?.store.deleteFolder(id, closing: closing) }) { return }
+        store.deleteFolder(id, closing: closing)
     }
 
     /// The row's ✕ on a tab it archives (#944): its page is asked first, as for ⌘W.
@@ -4157,6 +4251,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }, makeBackground: { [store, sidebarUI] in
             SpaceBackgroundView(store: store, ui: sidebarUI)
         })
+        // GitHub #1277: the line around a dark floating panel can be turned off.
+        f.outline = { [weak self] in self?.store.settings.floatingSidebarOutline ?? true }
+        // Settings ▸ General ▸ "Show the hidden sidebar without waiting" (#1229): no wait at the edge.
+        f.revealWait = { [weak self] in
+            FloatingSidebarGeometry.revealWait(atOnce: self?.app.store.settings.revealHiddenSidebarAtOnce == true)
+        }
         // Also over a page in full screen, where the sidebar is out of sight (#315).
         f.sidebarHidden = { [weak self] in
             self.map { FloatingSidebarGeometry.mayReveal(sidebarShown: $0.sidebarVisible, pageFullscreen: $0.shell.contentFullscreen) } ?? false
@@ -4172,7 +4272,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             // Its address being edited keeps it too: Arc's panel hanging from it (#691), or in place (#692).
             let addressOpen = (self?.commandBar.isOpen == true && self?.commandBar.compact == true)
                 || (self?.shell.sidebarHost as? SidebarView)?.isEditingAddress == true
-            let keep = FloatingSidebarKeepOut(folderPreviewOpen: FolderPreviewController.shared.isOpen,
+            // A tab's card on hover (TabHoverCard) lies beside it as a folder's preview does.
+            let keep = FloatingSidebarKeepOut(folderPreviewOpen: FolderPreviewController.shared.isOpen || TabHoverCardController.shared.isShown,
                                               siteControlsOpen: self?.siteControlCenter.isShown == true, addressOpen: addressOpen,
                                               popupAnchor: ExtensionPopupWindow.shownAnchor, panelFrame: f?.panelWindow?.frame,
                                               popupAwaitedUntil: self?.floatingSidebarPopupHold,
@@ -6190,7 +6291,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                               clearableToday: store.todayHasClearable(playing: sidebarUI.audibleTabIDs),
                               resettablePinned: !pinnedTabsAway.isEmpty,
                               window: isBlank ? .blank : isIncognito ? .incognito : .normal,
-                              littleWindowInFront: littleWindowInFront, makingSpace: sidebarUI.spaceCreation != nil)
+                              littleWindowInFront: littleWindowInFront, makingSpace: sidebarUI.spaceCreation != nil,
+                              cards: store.settings.folderCards)
     }
 
     /// Arc's Edit ▸ Copy URL as Quote, Save Page As and the page captures, on the open tab (PageCommands).
@@ -7841,15 +7943,33 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// `then` runs once the window is on its full-screen Space (a new window's command bar, #528),
     /// or right away when it doesn't go there.
     func enterSavedFullScreen(then: (() -> Void)? = nil) {
-        guard let window, window.isVisible, store.window(windowID).fullScreen,
-              !window.styleMask.contains(.fullScreen) else { then?(); return }
-        afterFullScreen = then
-        window.toggleFullScreen(nil)
+        guard let window else { then?(); return }
+        let inFullScreen = window.styleMask.contains(.fullScreen)
+        switch fullScreenEntry.ask(visible: window.isVisible, wantsFullScreen: store.window(windowID).fullScreen,
+                                   inFullScreen: inFullScreen) {
+        case .skip:
+            then?()
+        case .wait:
+            // ⌘N asks with its command bar and the window asks again as it shows; toggling again mid-move left the
+            // window window-sized in a black Space on macOS 27 (#1289). What this ask wanted joins the first one's.
+            CraLog.note("full screen ask: waits, an entry is under way (style says \(inFullScreen ? "full screen" : "windowed"))")
+            if let then {
+                let earlier = afterFullScreen
+                afterFullScreen = { earlier?(); then() }
+            }
+        case .toggle:
+            CraLog.note("full screen ask: entering")
+            afterFullScreen = then
+            window.toggleFullScreen(nil)
+        }
     }
 
     private var afterFullScreen: (() -> Void)?
+    /// Cra's own way into full screen, one at a time (#1289).
+    private var fullScreenEntry = FullScreenEntry()
 
     private func runAfterFullScreen() {
+        fullScreenEntry.ended()
         let then = afterFullScreen
         afterFullScreen = nil
         then?()

@@ -1,0 +1,50 @@
+# promise: #1284
+# Settings ▸ Profiles: with Kagi as the profile's engine, the key beside it takes Kagi's private session link, and the
+# profile's searches carry its token, its incognito windows' too, so they search signed in without Kagi's extension
+# (as Orion does; not in Arc). Remove takes it off again, and something that isn't a session link changes nothing
+# (GitHub #1284, fraluc06).
+budget rss=800 stalls50=10
+# Kagi from Cra's older engine setting, as people who search Kagi have it.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchEngine": "kagi"}
+pace 0.5
+cra://open?url=${PAGE}?n=home
+expect-log GET /page\.html\?n=home
+wait 2
+
+cra://debug?suggest=cra%20before
+expect-log Cra suggest cra before .*search=https://kagi\.com/search\?q=cra%20before
+
+# The link as Kagi's Account page copies it.
+cra://debug?kagiToken=https%3A%2F%2Fkagi.com%2Fsearch%3Ftoken%3DCraTest1284abc
+expect-log search engine: Kagi session link set
+wait 1
+cra://debug?suggest=cra%20signed
+expect-log Cra suggest cra signed .*search=https://kagi\.com/search\?token=CraTest1284abc&q=cra%20signed
+
+# An incognito window of the profile searches with it as well.
+cra://debug?incognitoWindow=${PAGE}?n=private
+expect-log GET /page\.html\?n=private
+wait 2
+cra://debug?suggest=cra%20private
+expect-log Cra suggest cra private .*search=https://kagi\.com/search\?token=CraTest1284abc&q=cra%20private
+cra://action/closeWindow
+wait 2
+
+# Not a session link: nothing changes.
+cra://debug?kagiToken=https%3A%2F%2Fexample.com%2Fsearch%3Ftoken%3DCraTest1284abc
+expect-log search engine: not a Kagi session link
+cra://debug?suggest=cra%20kept
+expect-log Cra suggest cra kept .*search=https://kagi\.com/search\?token=CraTest1284abc&q=cra%20kept
+
+# Remove.
+cra://debug?kagiToken=
+expect-log search engine: Kagi session link cleared
+wait 1
+cra://debug?suggest=cra%20after
+expect-log Cra suggest cra after .*search=https://kagi\.com/search\?q=cra%20after
+
+# Another engine has no session link to take.
+cra://debug?searchEngine=google.com
+wait 1
+cra://debug?kagiToken=https%3A%2F%2Fkagi.com%2Fsearch%3Ftoken%3DCraTest1284abc
+expect-log search engine: the profile doesn't search Kagi

@@ -7,6 +7,8 @@ struct FolderEmblem: Equatable {
     var image: NSImage
     var coloring: Coloring = .original
     var relativeSize: CGFloat? = nil
+    /// Alone in the glyph's place, the folder not drawn (More folder icons' Replace Folder, FolderIconLook).
+    var replacesFolder = false
 
     fileprivate func sourceImage() -> CGImage? {
         guard image.size.width > 0, image.size.height > 0 else { return nil }
@@ -18,7 +20,8 @@ struct FolderEmblem: Equatable {
 /// Arc's folder glyph (FolderIconView, read from Arc 1.171's binary): a back panel with the tab
 /// and a front panel, both hinged at the bottom-left corner. Opening turns them toward you in
 /// perspective, the front tipping forward and the back leaning away, each shaded darker as it
-/// turns, with Core Animation's implicit 0.25 s transition. An optional emblem turns with the front.
+/// turns, with Core Animation's implicit 0.25 s transition. An optional emblem turns with the front, or stands alone in
+/// the glyph's 16 pt square in place of the folder (`FolderEmblem.replacesFolder`).
 final class FolderGlyphView: NSView {
     /// Arc fixes the glyph at 16 × 16 pt.
     static let side: CGFloat = 16
@@ -39,6 +42,9 @@ final class FolderGlyphView: NSView {
     private let frontHole = CAShapeLayer()
     private let mark = CALayer()
     private let markMask = CALayer()
+    /// The emblem in place of the folder.
+    private let alone = CALayer()
+    private let aloneMask = CALayer()
     private var emblem: FolderEmblem?
     private var emblemTint = NSColor.labelColor
     private var renderedImage: NSImage?
@@ -74,11 +80,12 @@ final class FolderGlyphView: NSView {
         backHolder.addSublayer(back)
         backHolder.mask = frontHole
         icon.addSublayer(backHolder)
+        // Under the panels, which Replace Folder hides: the front panel stays the icon's last layer.
+        icon.insertSublayer(alone, at: 0)
         icon.addSublayer(front)
         layer?.addSublayer(icon)
         layer?.addSublayer(dots)
-        mark.contentsGravity = .resizeAspect
-        markMask.contentsGravity = .resizeAspect
+        for l in [mark, markMask, alone, aloneMask] { l.contentsGravity = .resizeAspect }
         apply(animated: false)
     }
 
@@ -90,6 +97,14 @@ final class FolderGlyphView: NSView {
     /// cra://debug?groupHeaders=: Arc's three dots show.
     var showsDots: Bool { !dots.isHidden }
 
+    /// cra://debug?folderGlyphs=: "folder" with nothing on its front, "inside" with an emblem printed on the front, or
+    /// "replaced" for an emblem alone in the folder's place, read from the layers as drawn.
+    var debugEmblem: String {
+        func drawn(_ l: CALayer) -> Bool { !l.isHidden && (l.contents != nil || l.mask?.contents != nil) }
+        if drawn(alone), backHolder.isHidden, front.isHidden { return "replaced" }
+        return !front.isHidden && drawn(mark) ? "inside" : "folder"
+    }
+
     func show(expanded: Bool, peeked: Bool = false, emblem: FolderEmblem? = nil, tint: NSColor,
               fillColor: NSColor, backColor: NSColor? = nil, animated: Bool = false) {
         CATransaction.begin()
@@ -99,7 +114,11 @@ final class FolderGlyphView: NSView {
         for l in [back, frontPanel] { l.strokeColor = tint.cgColor }
         self.emblem = emblem
         emblemTint = tint
-        mark.isHidden = emblem == nil
+        let replaced = emblem?.replacesFolder == true
+        backHolder.isHidden = replaced
+        front.isHidden = replaced
+        alone.isHidden = !replaced
+        mark.isHidden = emblem == nil || replaced
         dots.isHidden = !peeked || expanded || emblem != nil
         dots.fillColor = tint.cgColor
         CATransaction.commit()
@@ -140,7 +159,7 @@ final class FolderGlyphView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for imageLayer in [icon, backHolder, back, backShade, backShadeMask, front, frontPanel,
-                           frontShade, frontShadeMask, frontHole, mark, markMask, dots] {
+                           frontShade, frontShadeMask, frontHole, mark, markMask, alone, aloneMask, dots] {
             imageLayer.contentsScale = scale
         }
         icon.frame = CGRect(x: px((bounds.width - w) / 2), y: px((bounds.height - h) / 2), width: w, height: h)
@@ -203,40 +222,50 @@ final class FolderGlyphView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
+        let replaced = emblem?.replacesFolder == true
         let shorterSide = min(front.bounds.width, front.bounds.height)
         let side: CGFloat
-        if let relativeSize = emblem?.relativeSize {
+        if replaced {
+            side = Self.side
+        } else if let relativeSize = emblem?.relativeSize {
             side = shorterSide * min(1, max(0, relativeSize))
         } else {
             side = max(0, shorterSide - 2.5)
         }
+        func clear(_ l: CALayer, _ mask: CALayer) {
+            l.contents = nil
+            l.mask = nil
+            mask.contents = nil
+            l.backgroundColor = nil
+        }
         guard let emblem, side > 0 else {
-            mark.contents = nil
-            mark.mask = nil
-            markMask.contents = nil
-            mark.backgroundColor = nil
+            clear(mark, markMask)
+            clear(alone, aloneMask)
             emblemContents = nil
             renderedImage = nil
             return
         }
-        mark.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-        mark.position = CGPoint(x: front.bounds.midX, y: front.bounds.midY)
-        markMask.frame = mark.bounds
+        // Printed on the front panel, in its coordinates so it turns with it; or alone in the icon's square.
+        let (shown, shownMask) = replaced ? (alone, aloneMask) : (mark, markMask)
+        replaced ? clear(mark, markMask) : clear(alone, aloneMask)
+        shown.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        shown.position = replaced ? CGPoint(x: Self.side / 2, y: Self.side / 2) : CGPoint(x: front.bounds.midX, y: front.bounds.midY)
+        shownMask.frame = shown.bounds
         if emblem.image != renderedImage {
             emblemContents = emblem.sourceImage()
             renderedImage = emblem.image
         }
         switch emblem.coloring {
         case .template:
-            mark.contents = nil
-            markMask.contents = emblemContents
-            mark.mask = markMask
-            mark.backgroundColor = emblemContents == nil ? nil : emblemTint.cgColor
+            shown.contents = nil
+            shownMask.contents = emblemContents
+            shown.mask = shownMask
+            shown.backgroundColor = emblemContents == nil ? nil : emblemTint.cgColor
         case .original:
-            mark.mask = nil
-            markMask.contents = nil
-            mark.backgroundColor = nil
-            mark.contents = emblemContents
+            shown.mask = nil
+            shownMask.contents = nil
+            shown.backgroundColor = nil
+            shown.contents = emblemContents
         }
     }
 }

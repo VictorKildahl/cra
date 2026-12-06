@@ -36,7 +36,7 @@ struct SpaceStyleEditor: View {
         // The sun or moon lit is what the sidebar shows: View ▸ Appearance while it is Light or Dark (#1144).
         let appearance = SpaceTheme.themeEditorAppearance(theme.appearance, forcedDark: SystemAppearance.shared.forcedDark)
         _pad = State(initialValue: PadState(key: key, wheel: theme.wheel ?? SpaceColorPresets.wheel(of: key),
-                                            intensity: theme.intensity, noise: theme.noise, appearance: appearance))
+                                            intensity: theme.intensity, noise: theme.noise, texture: theme.texture, appearance: appearance))
         // The page with the space's colour, else the one shown last (Arc: currentThemeEditorPresetPage).
         let last = UserDefaults.standard.integer(forKey: Self.pageKey)
         _swatchPage = State(initialValue: SpaceColorPresets.page(of: key)
@@ -80,8 +80,10 @@ struct SpaceStyleEditor: View {
             let controls = SpaceStyleControls.enabled(key: pad.key)
             HStack(spacing: 0) {
                 WaveSlider(value: $pad.intensity, enabled: controls).frame(width: 224, height: 50)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { SpaceStyleTick.sliderFrame = $0 }
                 Spacer(minLength: 0)
-                GrainDial(value: $pad.noise, enabled: controls).frame(width: 70, height: 70)
+                GrainDial(value: $pad.noise, texture: $pad.texture, enabled: controls).frame(width: 70, height: 70)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { SpaceStyleTick.dialFrame = $0 }
             }
             .frame(height: 70)
             .padding(.leading, 17)
@@ -110,6 +112,7 @@ struct SpaceStyleEditor: View {
         // Opening the editor leaves the theme as it is; the first change rebuilds it from the pad.
         .onChange(of: pad) { _, p in
             theme = SpaceThemeVariants.theme(key: p.key, intensity: p.intensity, noise: p.noise, appearance: p.appearance, wheel: p.wheel)
+            theme.texture = p.texture
             SpaceStyleTick.shown(theme, controls: SpaceStyleControls.enabled(key: p.key))
             onChange(theme)
         }
@@ -119,6 +122,11 @@ struct SpaceStyleEditor: View {
             let controls = SpaceStyleControls.enabled(key: pad.key)
             if controls, let v = note.userInfo?["intensity"] as? Double { pad.intensity = min(max(v, 0), 1) }
             if controls, let v = note.userInfo?["noise"] as? Double { pad.noise = min(max(v, 0), 1) }
+            // …or clicks the dial's centre, which goes on to the next texture (#1293).
+            if note.userInfo?["texture"] != nil {
+                if controls { pad.texture = pad.texture.next }
+                CraLog.note("theme editor texture: \(pad.texture.rawValue) controls=\(controls ? "on" : "off")")
+            }
             // …or presses swatch <page><index> (swatch:13 is page 2's fourth), + or −, and reads the pad (#632).
             var pressed = false
             if let v = note.userInfo?["swatch"] as? Double, v >= 0, v < 100,
@@ -128,6 +136,11 @@ struct SpaceStyleEditor: View {
                 pad.key = page.swatches[Int(v) % 10]
                 pad.wheel = page.wheel
                 pressed = true
+            }
+            // …or says where the slider and the dial stand and whether they're on, after a real drag on them (#1214).
+            if let label = note.userInfo?["controls"] as? String {
+                CraLog.note(String(format: "theme editor controls %@: %@ slider=%.2f dial=%.2f ticks=%d", label, controls ? "on" : "off",
+                                   pad.intensity, pad.noise, SpaceStyleTick.count))
             }
             // …or presses the sun, the moon or Auto, as a click does (#1144).
             if let a = note.userInfo?["appearance"] as? String, ["light", "dark", "auto"].contains(a) {
@@ -196,6 +209,8 @@ struct PadState: Equatable {
     var wheel: SpaceColorWheel.Wheel
     var intensity: Double
     var noise: Double
+    /// The grain's texture, which a click on the dial's centre changes (Arc's overlay, #1293).
+    var texture: ThemeOverlay = .grain
     /// "auto", "light" or "dark".
     var appearance: String
     /// Where the pointer last put the first colour (P3 hue, saturation, brightness). The knobs, + and −
@@ -432,15 +447,17 @@ private struct WaveSlider: View {
                 }
             }
             .opacity(enabled ? 1 : SpaceStyleControls.disabledOpacity)
-            .allowsHitTesting(enabled)
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { g in
+                    guard enabled else { return }
                     dragging = true
                     value = min(max((g.location.x - inset) / (w - 2 * inset), 0), 1)
                 }
                 .onEnded { _ in dragging = false })
+            // Last, over the content shape and the drag: before them, the shape made the slider take a drag again (#1214).
+            .allowsHitTesting(enabled)
         }
         .onChange(of: value) { old, new in
             if SpaceStyleControls.ticks(from: old, to: new, step: SpaceStyleControls.intensityStep) { SpaceStyleTick.play() }
@@ -458,6 +475,9 @@ enum SpaceStyleTick {
     /// The open pad's frame in its window (SwiftUI's global space, top-left), where scenario.sh's
     /// `drag theme-pad` aims a real drag (cra://debug?themePadPoint=<dx>,<dy>, #1196).
     static var padFrame: CGRect?
+    /// The slider's and the dial's frames the same way, where `drag theme-slider` and `drag theme-dial` aim (#1214).
+    static var sliderFrame: CGRect?
+    static var dialFrame: CGRect?
     static let debugSet = Notification.Name("CraDebugThemeEditorSet")
     /// Whether the slider and the dial are on and the intensity and grain of the theme the editor shows, for
     /// "theme editor <control> <v>: … controls=on|off intensity=… noise=…" (#1214).
@@ -482,9 +502,14 @@ enum SpaceStyleTick {
 private struct GrainDial: View {
     @Environment(\.editorInk) private var ink
     @Binding var value: Double
+    /// Arc's dial centre: it shows the texture, and a click on it goes on to the next one (#1293).
+    @Binding var texture: ThemeOverlay
     /// Off with no colour on the pad, as Arc has it: the dots and the disc faint, no knob, no turn (#1214).
     var enabled = true
     private let count = 24
+
+    /// Inside the dial's 41 pt centre.
+    static func onCentre(_ p: CGPoint, _ c: CGPoint) -> Bool { hypot(p.x - c.x, p.y - c.y) <= 20.5 }
 
     var body: some View {
         GeometryReader { geo in
@@ -498,7 +523,7 @@ private struct GrainDial: View {
                         .frame(width: 3.5, height: 3.5)
                         .position(x: c.x + 34 * cos(a), y: c.y + 34 * sin(a))
                 }
-                Circle().fill(.black.opacity(0.12)).overlay(NoiseDisc(amount: value)).clipShape(Circle())
+                Circle().fill(.black.opacity(0.12)).overlay(NoiseDisc(amount: value, texture: texture)).clipShape(Circle())
                     .overlay(Circle().strokeBorder(ink.opacity(0.12), lineWidth: 1))
                     .frame(width: 41, height: 41)
                 if enabled {
@@ -508,13 +533,20 @@ private struct GrainDial: View {
                 }
             }
             .opacity(enabled ? 1 : SpaceStyleControls.disabledOpacity)
-            .allowsHitTesting(enabled)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                // A press on the centre is a click on it, not a turn (#1293).
+                guard enabled, !Self.onCentre(g.startLocation, c) else { return }
                 var a = atan2(g.location.y - c.y, g.location.x - c.x) + .pi / 2
                 if a < 0 { a += 2 * .pi }
                 value = a / (2 * .pi)
+            }.onEnded { g in
+                guard enabled, Self.onCentre(g.startLocation, c), Self.onCentre(g.location, c) else { return }
+                texture = texture.next
+                SpaceStyleTick.play()
             })
+            // Last, as on the slider: before the shape and the drag it let the dial turn (#1214).
+            .allowsHitTesting(enabled)
         }
         // Arc's dial ticks as the grain crosses each fifth.
         .onChange(of: value) { old, new in
@@ -523,11 +555,12 @@ private struct GrainDial: View {
     }
 }
 
-/// The dial's face: the theme's grain texture at the chosen strength.
+/// The dial's face: the theme's texture at the chosen strength.
 private struct NoiseDisc: View {
     let amount: Double
+    var texture: ThemeOverlay = .grain
     var body: some View {
-        Rectangle().fill(ImagePaint(image: Image(nsImage: NoiseTexture.image), scale: 0.5)).opacity(0.15 + 0.6 * amount)
+        Rectangle().fill(ImagePaint(image: Image(nsImage: NoiseTexture.knob(texture)), scale: NoiseTexture.knobScale(texture))).opacity(0.15 + 0.6 * amount)
     }
 }
 

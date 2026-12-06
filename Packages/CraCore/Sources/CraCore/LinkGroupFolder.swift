@@ -76,4 +76,17 @@ public enum LinkGroupFolder {
 
     /// A link group with one tab or none left goes away.
     public static func dissolves(_ folder: SidebarItem) -> Bool { folder.isLinkGroup && folder.children.count <= 1 }
+
+    /// `group` once `child` is in it. On Open folders on cards (`cards`) a link group that gets a group inside it, by New
+    /// Group or by a drag, is the person's from then on, as a renamed one is: it is no link group any more, so it stays.
+    /// Left one, `dissolves` would count the inner group as a row, so the link group would stay at one tab beside it, or
+    /// go while it still held it. With cards off the rule does not act, so a ⌘-click group is as on main. Any other
+    /// child, or any other group, leaves `group` as it is.
+    public static func taking(_ child: SidebarItem, into group: SidebarItem, cards: Bool) -> SidebarItem {
+        guard cards, group.isLinkGroup, child.isFolder else { return group }
+        var kept = group
+        kept.linkGroup = nil
+        kept.linkGroupSource = nil
+        return kept
+    }
 }

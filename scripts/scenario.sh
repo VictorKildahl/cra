@@ -74,6 +74,8 @@
 #   click little-puzzle         a real click the same way on the newest Little Window's puzzle piece (#1157)
 #   space previous              a real ⌃← through the window server (scripts/hid-key/key.m), as a swipe does: from the copy's
 #                               full-screen Space to the desktop beside it; needs a screen (requires screen) (#1275)
+#   app previous                a real ⌘⇥ the same way, back to the app before the one in front: the copy, after `cover`
+#                               took the front from it (requires screen) (#1280)
 #   click toolbar-empty double  a real double click the same way on the focused page's toolbar where no button is (#685)
 #   click page-top double       the same 5 pt into the focused page's top (#685)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
@@ -85,6 +87,8 @@
 #   drag row <id> <target> [dy]  a real drag the same way of that item's sidebar row onto the middle of <target>'s row, dy
 #                               points lower (negative: higher), held there and let go, as a hand drags a row (#831)
 #   drag theme-pad <dx,dy> <dx,dy>  a real drag the same way on the open theme editor's pad, from the first point to the
+#   drag theme-slider|theme-dial <dx,dy> <dx,dy>  the same on its intensity slider or grain dial, from that control's
+#                               centre (#1214)
 #                               second, each that many points right of and below the pad's centre (#1196)
 #   click bar-delete <text>     a real click the same way on the ✕ of the open command bar's row whose address holds
 #                               <text>, after selecting that row (#779)
@@ -692,13 +696,13 @@ while IFS= read -r raw || [ -n "$raw" ]; do
           problem "no bystander window: $(cat "$OUT/bystander.log")"
         fi
       fi ;;
-    space)
-      [ "${2:-}" = previous ] || { problem "space: unknown move ${2:-}"; continue; }
-      grep -q '^requires screen' "$FILE" || { problem "space: needs a scenario that requires the screen"; continue; }
+    space|app)
+      [ "${2:-}" = previous ] || { problem "$1: unknown move ${2:-}"; continue; }
+      grep -q '^requires screen' "$FILE" || { problem "$1: needs a scenario that requires the screen"; continue; }
       [ -x "$OUT/key" ] || clang -fobjc-arc -framework AppKit -framework ApplicationServices "$ROOT/scripts/hid-key/key.m" \
         -o "$OUT/key" 2>"$OUT/key-build.log"
       [ -x "$OUT/key" ] || { problem "the key helper did not build (key-build.log)"; continue; }
-      out=$("$OUT/key" previous-space "$PID") || problem "space previous: $out"
+      out=$("$OUT/key" "previous-$1" "$PID") || problem "$1 previous: $out"
       echo "  $out" ;;
     click)
       case "${2:-}" in
@@ -733,14 +737,16 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         *) problem "click $2: nowhere to click (${xy:-no answer})" ;;
       esac ;;
     drag)
-      [ "${2:-}" = row ] || [ "${2:-}" = theme-pad ] || { problem "drag: unknown target ${2:-}"; continue; }
+      case "${2:-}" in row|theme-pad|theme-slider|theme-dial) ;; *) problem "drag: unknown target ${2:-}"; continue ;; esac
       [ -x "$OUT/click" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/hid-click/click.m" -o "$OUT/click" 2>"$OUT/click-build.log"
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
-      if [ "${2:-}" = theme-pad ]; then
+      if [ "${2:-}" != row ]; then
+        # theme-slider and theme-dial: their offsets measure from that control's centre (#1214).
+        control=""; [ "${2:-}" = theme-pad ] || control="${2#theme-}:"
         ends=()
         for offset in "${3:-}" "${4:-}"; do
           seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "theme pad point:")
-          send "cra://debug?themePadPoint=$offset"
+          send "cra://debug?themePadPoint=$control$offset"
           xy=""
           for _ in $(seq 1 50); do
             [ "$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "theme pad point:")" -gt "$seen" ] && \
@@ -753,9 +759,9 @@ while IFS= read -r raw || [ -n "$raw" ]; do
           [0-9]*" "[0-9]*"|"[0-9]*" "[0-9]*)
             read -r -a from <<< "${ends[0]}"
             read -r -a to <<< "${ends[1]}"
-            out=$("$OUT/click" "$PID" "${from[@]}" drag "${to[@]}") || problem "drag theme-pad: $out"
+            out=$("$OUT/click" "$PID" "${from[@]}" drag "${to[@]}") || problem "drag $2: $out"
             echo "  $out" ;;
-          *) problem "drag theme-pad: nowhere to drag (${ends[0]:-no answer} to ${ends[1]:-no answer})" ;;
+          *) problem "drag $2: nowhere to drag (${ends[0]:-no answer} to ${ends[1]:-no answer})" ;;
         esac
         continue
       fi

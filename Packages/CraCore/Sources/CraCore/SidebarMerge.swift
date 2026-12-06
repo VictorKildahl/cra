@@ -114,9 +114,11 @@ public enum SidebarMerge {
             keepLocal(\.folderIcon)
             // Both keys as one: an SF Symbol here and Arc's glyph there would otherwise both survive.
             keepLocal(\.folderIconPick)
+            keepLocal(\.folderIconReplaces)
             keepLocal(\.liveFolder)
             keepLocal(\.tabGroup)
             keepLocal(\.groupColor)
+            keepLocal(\.groupIconKey)
             m.children = mergeList(base: b.children, local: l.children, remote: r.children)
             m.data = mergeData(base: b.data, local: l.data, remote: r.data)
             return m

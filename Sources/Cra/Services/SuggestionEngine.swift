@@ -130,22 +130,30 @@ final class SuggestionEngine {
         // then what you typed, then everything else.
         var completion = incognito ? inlineCompletion(q, candidates: items)
             : typedCompletion(q, items: &items) ?? inlineCompletion(q, candidates: items)
-        if let completion, let idx = items.firstIndex(where: { $0.id == completion.candidateID }) {
-            let c = items.remove(at: idx)
-            items.insert(c, at: 0)
-            items.insert(typed, at: 1)
-        } else if let top = items.first, case .command = top.kind, top.score >= 68 {
-            // Arc 1.171 lists a command the text names above it too: "sett" → Settings,
-            // "clear" → Clear Cache and Refresh, "clear cook" → Clear Cookies and Refresh.
-            items.insert(typed, at: 1)
-        } else if let lead = CommandBarRanking.leadingSpace(q, in: items, spaceTitle: { row in
+        // Arc 1.171 lists a command the text names above it too: "sett" → Settings,
+        // "clear" → Clear Cache and Refresh, "clear cook" → Clear Cookies and Refresh.
+        let namedCommand: Bool
+        if let top = items.first, case .command = top.kind, top.score >= 68 { namedCommand = true } else { namedCommand = false }
+        // A space the text names, from wherever it ranked: "finan" → Focus on FINANCE (CraCore CommandBarRanking.firstRow).
+        func spaceTitle(_ row: Suggestion) -> String? {
             if case .switchSpace(let id) = row.kind { return store.space(id)?.title }
             return nil
-        }) {
-            // And a space whose name starts with the text, from wherever it ranked: "finan" → Focus on FINANCE.
-            items.insert(items.remove(at: lead), at: 0)
+        }
+        let space = CommandBarRanking.leadingSpace(q, endsInSpace: rawQuery.hasSuffix(" "), in: items, spaceTitle: spaceTitle).flatMap { i in spaceTitle(items[i]).map { (index: i, name: $0) } }
+        switch CommandBarRanking.firstRow(rawQuery, space: space, completion: completion.flatMap { c in items.firstIndex { $0.id == c.candidateID } },
+                                          command: namedCommand) {
+        case .space(let lead):
+            // The row that completed the text goes one row down, and the field completes nothing: Return goes to the space.
+            let focus = items.remove(at: lead)
+            let completing = completion.flatMap { c in items.firstIndex { $0.id == c.candidateID } }.map { items.remove(at: $0) }
+            items.insert(contentsOf: [focus, completing, typed].compactMap { $0 }, at: 0)
+            completion = nil
+        case .completion(let idx):
+            items.insert(items.remove(at: idx), at: 0)
             items.insert(typed, at: 1)
-        } else {
+        case .command:
+            items.insert(typed, at: 1)
+        case .typed:
             items.insert(typed, at: 0)
         }
         if case .newTab = mode, let folderSpace, let space = store.space(folderSpace) {
@@ -256,22 +264,28 @@ final class SuggestionEngine {
         var typedEntries: [String: HistoryEntry] = [:]
     }
 
-    private var folderRows: (space: UUID, rows: [Suggestion])?
+    /// A space's Show in Sidebar rows, made once per opening, and again when Open folders on cards is turned on or off
+    /// while the bar is open, as it changes the icon of every group (`cards`).
+    private var folderRows: (space: UUID, cards: Bool, rows: [Suggestion])?
 
     private func searchableFolders(in space: Space) -> [Suggestion] {
-        if let folderRows, folderRows.space == space.id { return folderRows.rows }
+        let cards = store.settings.folderCards
+        if let folderRows, folderRows.space == space.id, folderRows.cards == cards { return folderRows.rows }
         var rows: [Suggestion] = []
         func collect(in parent: UUID) {
             for folder in store.children(of: parent) where folder.isFolder && !folder.isTabGroup {
+                // The icon its sidebar row draws (GroupIcon): on cards a group's logo or picked icon, and Group under it.
+                let icon = GroupIcon.shown(folder, item: store.item, cards: cards).commandBar
                 rows.append(Suggestion(id: "reveal:\(folder.id)", kind: .revealFolder(folder.id),
-                                       title: folder.displayTitle, subtitle: "Folder", url: nil, symbol: "folder",
-                                       trailing: "Show in Sidebar", score: 0))
+                                       title: folder.displayTitle, subtitle: TabGroupEdits.containerName(cards: cards),
+                                       url: nil, faviconKey: icon.key,
+                                       symbol: icon.symbol, trailing: "Show in Sidebar", score: 0))
                 collect(in: folder.id)
             }
         }
         collect(in: space.pinnedContainerID)
         collect(in: space.todayContainerID)
-        folderRows = (space.id, rows)
+        folderRows = (space.id, cards, rows)
         return rows
     }
 
@@ -604,12 +618,16 @@ final class SuggestionEngine {
             if n.contains(q) { return 50 }
             return 0
         }
+        // The commands of cards only while Open folders on cards is on (TabGroupEdits.offers).
+        let cards = store.settings.folderCards
         let pageURL = currentTabID.flatMap { store.item($0)?.tab?.url }
-        for a in bindings.actions where a.inCommandBar {
+        for a in bindings.actions where a.inCommandBar && TabGroupEdits.offers(action: a.id, cards: cards) {
             if a.id == PageWatchCommand.id, !PageWatchCommand.offered(url: pageURL, incognito: incognito) { continue }
-            let s = nameScore(a.name, triggers: a.triggers)
+            // On cards New Folder is New Group (TabGroupEdits.commandName).
+            let name = TabGroupEdits.commandName(a.id, name: a.name, cards: cards)
+            let s = nameScore(name, triggers: a.triggers)
             guard s > 0 else { continue }
-            out.append((Suggestion(id: "cmd:\(a.id)", kind: .command(a.id), title: a.name, subtitle: "Command",
+            out.append((Suggestion(id: "cmd:\(a.id)", kind: .command(a.id), title: name, subtitle: "Command",
                                    url: nil, faviconKey: nil, symbol: a.symbol ?? "command", trailing: a.primary?.display, score: s),
                         store.ranking.commandUsage[a.id] ?? 0))
         }
@@ -636,7 +654,8 @@ final class SuggestionEngine {
         for space in incognito ? [] : store.orderedSpaces {
             // Arc's "Focus on <space>", the space in a pill (CommandBarSpaceRow).
             let title = CommandBarSpaceRow.title(space: space.title)
-            let s = nameScore(title, triggers: [space.title.lowercased()])
+            // Typed words that start the name's words ("lo s", LONG SPACE NEME) find the row as a word of its title does.
+            let s = max(nameScore(title, triggers: [space.title.lowercased()]), CommandBarRanking.namesSpace(q, name: space.title) ? 68 : 0)
             if s > 0 && space.id != (spaceShown ?? store.focusedSpaceID) {
                 var row = Suggestion(id: "space:\(space.id)", kind: .switchSpace(space.id), title: title,
                                      subtitle: "Space", url: nil, faviconKey: nil, symbol: nil, trailing: space.emoji, score: s)
@@ -652,8 +671,9 @@ final class SuggestionEngine {
             }
         }
         // Arc's "Pin to <space> / <folder path>" (#1040): every folder of every space, nested ones too, found by the start
-        // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it).
+        // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it). Group on cards.
         if currentTabID != nil {
+            let kind = TabGroupEdits.containerName(cards: store.settings.folderCards)
             let spaces = incognito ? [] : store.orderedSpaces
             for target in FolderMoveTarget.all(in: spaces, children: { self.store.children(of: $0) }) {
                 let name = target.name.lowercased()
@@ -661,7 +681,7 @@ final class SuggestionEngine {
                     : name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(q) } ? 68 : 0
                 if m > 0 {
                     out.append((Suggestion(id: "folder:\(target.folderID)", kind: .moveToFolder(target.folderID), title: target.title,
-                                           subtitle: "Folder", url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5), 0))
+                                           subtitle: kind, url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5), 0))
                 }
             }
         }
@@ -795,12 +815,17 @@ final class SuggestionEngine {
     }
 
     private func inlineCompletion(_ q: String, candidates: [Suggestion]) -> (text: String, candidateID: String)? {
-        guard !q.contains(" "), q.count >= 2, !Self.looksLikeURL(q) || !q.contains("/") else { return nil }
+        guard !q.isEmpty, !q.contains(" "), !Self.looksLikeURL(q) || !q.contains("/") else { return nil }
+        let firstCharacter = q.count == 1
         func completion(_ c: Suggestion) -> String? {
-            guard let url = c.url, c.score >= 90 || c.kind == .topDomain, let host = URL(string: url)?.host?.lowercased() else { return nil }
+            // A single letter recalls a known site (a tab, an archived tab, a visited page), never a preset the user
+            // may not have been to, and only one strong enough to complete from two letters as well, so typing on
+            // doesn't drop it (#1244).
+            guard firstCharacter ? c.score >= 90 && !c.isPresetSite : c.score >= 90 || c.kind == .topDomain,
+                  let url = c.url, let host = URL(string: url)?.host?.lowercased() else { return nil }
             let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
             if bare.hasPrefix(q) && bare != q { return bare }
-            if host.hasPrefix(q) && host != q { return host }
+            if !firstCharacter && host.hasPrefix(q) && host != q { return host }
             return nil
         }
         guard let best = candidates.lazy.compactMap({ c in completion(c).map { (text: $0, candidateID: c.id) } }).first else { return nil }

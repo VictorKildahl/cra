@@ -35,16 +35,16 @@ cra://debug?groupColors=light
 expect-log group colors light: Project card=blue name=blue chevron=blue, Design card=blue name=blue chevron=blue, Sketches card=blue name=blue chevron=blue, Reading card=neutral name=neutral chevron=neutral, Trip card=neutral name=neutral chevron=neutral \| tab Overview name=own$
 
 # Each menu opens with the 8 swatches, the ring for a color of its own (scenario tab-group-custom-color) and a
-# separator, then Arc's rows. Project's rings its own blue, with the ×; Design's rings the blue it inherits, with none;
-# Trip's and Reading's ring neutral.
+# separator, then the group's rows (scenario tab-group-menu). Project's rings its own blue, with the ×; Design's rings
+# the blue it inherits, with none; Trip's and Reading's ring neutral.
 cra://debug?folderMenu=1&label=project
-expect-log folder menu project: Colors 8\+custom ring=blue x=blue\|──\|Change Icon…\|Rename…
+expect-log folder menu project: Colors 8\+custom ring=blue x=blue\|──\|Rename…\|Change Icon…
 cra://debug?folderMenu=2&label=design
-expect-log folder menu design: Colors 8\+custom ring=blue\|──\|Change Icon…
+expect-log folder menu design: Colors 8\+custom ring=blue\|──\|Rename…
 cra://debug?folderMenu=4&label=trip
-expect-log folder menu trip: Colors 8\+custom ring=neutral\|──\|Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──\|Share Folder…[^|]*\|Move to ▸\|──\|Delete Folder \(archives tabs\)$
+expect-log folder menu trip: Colors 8\+custom ring=neutral\|──\|Rename…\|Change Icon…\|──\|Pin\|──\|New Tab in Group\|New Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Close$
 cra://debug?groupMenu=1&label=reading
-expect-log group menu reading: Colors 8\+custom ring=neutral\|──\|Remove header$
+expect-log group menu reading: Colors 8\+custom ring=neutral\|──\|Pin\|──\|New Tab in Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|──\|Close$
 
 # Green on Trip and orange on Reading, picked from their swatches.
 cra://debug?folderMenu=4&label=trip-green&run=Color green

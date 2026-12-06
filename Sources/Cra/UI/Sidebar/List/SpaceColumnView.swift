@@ -629,6 +629,13 @@ enum SpaceMenu {
             MenuItems.add(profiles, "New Profile…") { actions.newProfile(id) }
         case .searchEngine:
             addSearchEngines(to: MenuItems.submenu(m, "Search Engine"), space: space, store: store)
+        case .newFolder where store.settings.folderCards:
+            // On Open folders on cards Dia's New Group: an empty Group N at the top of the space's Today.
+            MenuItems.add(m, action: "newFolder", title: TabGroupEdits.commandName("newFolder", name: "New Folder", cards: true),
+                          enabled: store.newGroupPlace(inSpace: id) != nil) {
+                open()
+                if let group = store.newGroup(inSpace: id) { ui.renamingID = group }
+            }
         case .newFolder:
             MenuItems.add(m, action: "newFolder") {
                 open()
@@ -637,7 +644,8 @@ enum SpaceMenu {
         case .liveFolders:
             SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, "Live Folders"), space: id, store: store, window: anchor.window)
         case .export:
-            let title = SpaceMenuTitle.named(space.title, prefix: "Export “", suffix: "” into Folder")
+            let into = TabGroupEdits.containerName(cards: store.settings.folderCards)
+            let title = SpaceMenuTitle.named(space.title, prefix: "Export “", suffix: "” into \(into)")
             let export = MenuItems.submenu(m, title)
             for s in store.orderedSpaces {
                 MenuItems.add(export, SpaceMenuTitle.plain(s.title), enabled: s.id != id) {
@@ -1776,8 +1784,8 @@ struct FavoriteTileModel: Equatable {
     /// An MCP agent works in the favorite's tab or one of its panes: the tile wears the face a row would
     /// (MCPAgentPresence.tileShowsFace).
     var agent = false
-    /// Settings ▸ Agents ▸ Mark in the sidebar (Discussion #1123): with an agent at work, a ring round the tile's icons
-    /// (Ring around the icon) or a rim in Dia's gradient (Tinted row).
+    /// Settings ▸ Agents ▸ Mark in the sidebar (Discussion #1123): with an agent at work, a glow round the tile (Glow
+    /// around the row, Discussion #1227) or a rim in Dia's gradient (Tinted row).
     var agentMark: MCPAgentPresence.SidebarMark = .none
 }
 
@@ -1911,24 +1919,27 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     private let unreadDot = CALayer()
     /// The face of an agent at work in the favorite's tab, made the first time one is.
     private var agentFace: AgentFaceView?
-    /// Mark in the sidebar ▸ Ring around the icon: a ring round each of the tile's icons while an agent works there.
-    private var agentRings: [AgentRingLayer] = []
+    /// Mark in the sidebar ▸ Glow around the row: a glow round the tile while an agent works there (Discussion #1227).
+    private var agentGlow: AgentRowGlowLayer?
 
-    private func syncAgentRings(_ on: Bool) {
-        let wanted = on ? favicons.count : 0
-        while agentRings.count > wanted { agentRings.removeLast().removeFromSuperlayer() }
-        while agentRings.count < wanted {
-            let ring = AgentRingLayer()
-            ring.zPosition = 6
-            layer?.addSublayer(ring)
-            agentRings.append(ring)
+    private func syncAgentGlow(_ on: Bool) {
+        if on, agentGlow == nil {
+            // Under the tile's own layers: its fill covers the glow's middle.
+            let glow = AgentRowGlowLayer()
+            glow.zPosition = -1
+            layer?.insertSublayer(glow, at: 0)
+            agentGlow = glow
+        }
+        if !on, let glow = agentGlow {
+            glow.removeFromSuperlayer()
+            agentGlow = nil
         }
         if on { needsLayout = true }
     }
 
-    /// Scenarios (cra://debug?favoriteAgentFaces=): the tile's mark besides the face, " mark=ring", " mark=rim" or "".
+    /// Scenarios (cra://debug?favoriteAgentFaces=): the tile's mark besides the face, " mark=glow", " mark=rim" or "".
     var agentMarkReadout: String {
-        if !agentRings.isEmpty { return " mark=ring" }
+        if agentGlow != nil { return " mark=glow" + (clipsToBounds ? " clipped" : "") }
         if model?.agent == true, model?.agentMark == .tint, !rim.isHidden { return " mark=rim" }
         return ""
     }
@@ -2123,8 +2134,10 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         shadowCaster.shadowOffset = CGSize(width: 0, height: (shadow?.offsetDown ?? 0) * (shadowCaster.contentsAreFlipped() ? 1 : -1))
         // It falls past the tile's edges, so the open tile doesn't clip (its contents stay inside it); the others keep
         // their clipping. While a Peek badge is on (or leaving), the badge puts this back when it goes.
-        if peekBadge != nil || clipsWithoutBadge != nil { clipsWithoutBadge = shadow == nil } else { clipsToBounds = shadow == nil }
-        syncAgentRings(m.agent && m.agentMark == .ring)
+        // The glow falls past the tile's edges too (Discussion #1227).
+        let glows = m.agent && m.agentMark == .glow
+        if peekBadge != nil || clipsWithoutBadge != nil { clipsWithoutBadge = shadow == nil && !glows } else { clipsToBounds = shadow == nil && !glows }
+        syncAgentGlow(glows)
         var faviconColors = colors
         faviconColors.isDark = dark
         for (f, c) in zip(favicons, m.cells) { f.show(c.icon, flip: c.icon != nil && c.glyphDark == dark, colors: faviconColors) }
@@ -2200,7 +2213,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         unreadDot.frame = CGRect(x: bounds.width - 5 - 6, y: 5, width: 6, height: 6)
         // Clear of every pane's icon on a split favorite (MCPAgentPresence.tileFaceFrame).
         agentFace?.frame = MCPAgentPresence.tileFaceFrame(tile: bounds.size, icons: favicons.map(\.frame))
-        for (ring, icon) in zip(agentRings, favicons) { ring.place(around: icon.frame, radius: 3) }
+        agentGlow?.place(around: bounds, radius: FavoriteTileMetrics.corner)
         countdown.frame = CGRect(x: 4, y: 3, width: bounds.width - 9, height: 12)
         focusRing?.frame = bounds
         CATransaction.commit()

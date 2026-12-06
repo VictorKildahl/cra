@@ -4,7 +4,8 @@ import SwiftUI
 /// Arc 1.171's space icon picker (SpaceIconPickerState): a popover under the header's icon with
 /// Emoji / Icon tabs and a trash button, a search field, an 8-wide grid that opens on the current
 /// emoji's row, and a category bar. Measured from 2x captures (1 Nov): content 272 × 272 pt,
-/// cells on a 31 pt pitch, the current emoji on a 27.5 pt rounded tile.
+/// cells on a 31 pt pitch, the current emoji on a 27.5 pt rounded tile. A folder's under More folder icons is the same
+/// picker with its Icon tab on the folder's list and a footer (FolderIconPicker.showMore).
 struct SpaceIconPicker: View {
     let current: String
     let currentSymbol: String?
@@ -16,6 +17,19 @@ struct SpaceIconPicker: View {
     let onPickSymbol: (String) -> Void
     var onPickImage: (Data) -> Void = { _ in }
     let onRemove: () -> Void
+    /// The Icon tab's grid before anything is typed, and what draws a cell that isn't an SF Symbol: a folder's opens on
+    /// Arc's folder glyphs (FolderIconPick.pickerSuggestions), as Arc's folder picker does.
+    var symbolSuggestions: [String] = SpaceSymbolGrid.symbols
+    var symbolArtwork: (String) -> (image: NSImage, title: String)? = { _ in nil }
+    /// More folder icons' Apple Intelligence row over the Icon tab's grid, for a folder or a group
+    /// (FolderIconSuggestionService).
+    var suggested: FolderIconSuggestions? = nil
+    /// Under both tabs: a folder's Inside Folder | Replace Folder (More folder icons).
+    var footer: AnyView? = nil
+
+    static let size = NSSize(width: 272, height: 272)
+    /// The picker's height with a footer under it.
+    static let footerHeight: CGFloat = 40
 
     @State private var tab = 0
     @State private var query = ""
@@ -48,12 +62,17 @@ struct SpaceIconPicker: View {
                 IconPickerSearchField(text: $query, focused: $searchFocused).padding(.horizontal, 8).padding(.top, 9.5)
                 emojiGrid
             } else if tab == 1 {
-                SpaceSymbolGrid(current: currentSymbol, query: $symbolQuery, searchFocused: $searchFocused, onPick: onPickSymbol)
+                SpaceSymbolGrid(current: currentSymbol, query: $symbolQuery, searchFocused: $searchFocused,
+                                suggestions: symbolSuggestions, artwork: symbolArtwork, suggested: suggested, onPick: onPickSymbol)
             } else {
                 SpaceImageTab(current: currentImage, onPick: onPickImage)
             }
+            if let footer {
+                Divider()
+                footer.frame(height: Self.footerHeight - 1)
+            }
         }
-        .frame(width: 272, height: 272)
+        .frame(width: Self.size.width, height: Self.size.height + (footer == nil ? 0 : Self.footerHeight))
         .background(IconPickerEscapeWatch(searchText: tab == 0 ? query : tab == 1 ? symbolQuery : "") {
             query = ""
             symbolQuery = ""
@@ -232,6 +251,8 @@ struct SpaceSymbolGrid: View {
     let suggestions: [String]
     /// What draws a suggestion that isn't an SF Symbol (Arc's folder glyphs), and its name.
     let artwork: (String) -> (image: NSImage, title: String)?
+    /// More folder icons' Apple Intelligence row, at the top while nothing is typed (FolderIconSuggestionService).
+    let suggested: FolderIconSuggestions?
     let onPick: (String) -> Void
     @State private var scope: SFSymbolCatalog.Scope
 
@@ -240,21 +261,27 @@ struct SpaceSymbolGrid: View {
 
     /// `cra://debug?symbolPicker=`: what the grid shows while the Icon tab is on screen, nil when no
     /// picker is. A popover's onDisappear comes late, after its window has closed or even after the
-    /// next picker's grid has appeared, so the open window decides, and a grid only clears its own.
-    static var readout: String? { IconPickerEscapeView.shownWindow == nil ? nil : shown?.text }
-    private static var shown: (grid: UUID, text: String)?
+    /// next picker's grid has appeared, so the open window decides, and a grid only clears its own. A grid with More
+    /// folder icons' Apple Intelligence row ends in "intelligence=<asking|none|symbols>", read when asked, as the model
+    /// answers later.
+    static var readout: String? {
+        guard IconPickerEscapeView.shownWindow != nil, let shown else { return nil }
+        return shown.text + (shown.suggested.map { " intelligence=" + $0.readout } ?? "")
+    }
+    private static var shown: (grid: UUID, text: String, suggested: FolderIconSuggestions?)?
     @State private var id = UUID()
 
     private var catalog: SFSymbolCatalog { .mac }
 
     init(current: String?, query: Binding<String>, searchFocused: FocusState<Bool>.Binding,
          suggestions: [String] = SpaceSymbolGrid.symbols, artwork: @escaping (String) -> (image: NSImage, title: String)? = { _ in nil },
-         onPick: @escaping (String) -> Void) {
+         suggested: FolderIconSuggestions? = nil, onPick: @escaping (String) -> Void) {
         self.current = current
         _query = query
         self.searchFocused = searchFocused
         self.suggestions = suggestions
         self.artwork = artwork
+        self.suggested = suggested
         self.onPick = onPick
         // Set here, not in onAppear: a scope set after the first frame counts as a change, and a
         // change scrolls the grid to the top, away from the current symbol.
@@ -278,6 +305,18 @@ struct SpaceSymbolGrid: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(31), spacing: 0), count: 8), spacing: 0) {
+                        if let row = suggestedRow {
+                            Section {
+                                // Ids of their own, so scrolling to the current symbol finds its cell in the grid.
+                                ForEach(Array(row.enumerated()), id: \.offset) { _, name in
+                                    SpaceSymbolCell(name: name, artwork: nil, isCurrent: name == current) { onPick(name) }
+                                }
+                            } header: {
+                                AppleIntelligenceSymbolsHeader(asking: suggested?.state == .asking)
+                            } footer: {
+                                Divider().padding(.vertical, 5)
+                            }
+                        }
                         ForEach(results, id: \.self) { name in
                             SpaceSymbolCell(name: name, artwork: artwork(name), isCurrent: name == current) { onPick(name) }
                         }
@@ -292,16 +331,33 @@ struct SpaceSymbolGrid: View {
                 .overlay {
                     if results.isEmpty { Text("No Symbols").font(.system(size: 13)).foregroundStyle(.secondary) }
                 }
-                .onAppear { if let current { proxy.scrollTo(current, anchor: .center) } }
+                .onAppear {
+                    if let symbol = FolderIconSuggestion.gridOpensOn(current: current, rowShown: suggestedRow != nil) {
+                        proxy.scrollTo(symbol, anchor: .center)
+                    }
+                }
                 .onChange(of: query) { scrollToTop(proxy, of: results) }
                 .onChange(of: scope) { scrollToTop(proxy, of: results) }
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .onChange(of: results, initial: true) {
-            Self.shown = (id, "scope=\(scopeName) search=\(query) count=\(results.count) first=\(results.first ?? "none")")
+            Self.shown = (id, "scope=\(scopeName) search=\(query) count=\(results.count) first=\(results.first ?? "none")",
+                          searching ? nil : suggested)
         }
         .onDisappear { if Self.shown?.grid == id { Self.shown = nil } }
+    }
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// The Apple Intelligence row's symbols while nothing is typed: empty while the model thinks, nil with no row.
+    private var suggestedRow: [String]? {
+        guard !searching, let state = suggested?.state else { return nil }
+        switch state {
+        case .asking: return []
+        case .ready(let symbols): return symbols
+        case .none: return nil
+        }
     }
 
     private var scopeMenu: some View {
@@ -345,6 +401,25 @@ struct SpaceSymbolGrid: View {
 
     private func scrollToTop(_ proxy: ScrollViewProxy, of results: [String]) {
         if let first = results.first { proxy.scrollTo(first, anchor: .top) }
+    }
+}
+
+/// The Apple Intelligence row's title, with its sparkles and a spinner while the model thinks (Discussion #915's
+/// mockup). Not "Suggested": that is the scope menu's default, with its star, in the same tab.
+private struct AppleIntelligenceSymbolsHeader: View {
+    let asking: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "sparkles").font(.system(size: 10, weight: .semibold)).foregroundStyle(.purple)
+            Text("Apple Intelligence").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            if asking { ProgressView().controlSize(.mini) }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 22)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(asking ? "Apple Intelligence, loading" : "Apple Intelligence")
     }
 }
 

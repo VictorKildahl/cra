@@ -98,19 +98,27 @@ final class NowPlayingFillView: NSView {
     }
 
     /// Anchored at the card's bottom left and well past its top and right, which the card's corners clip.
+    private var groundFrame: NSRect {
+        NSRect(x: 0, y: 0, width: max(bounds.width, 1) + 400, height: max(bounds.height, 1) + 800)
+    }
+
     private func placeGround() {
-        let frame = NSRect(x: 0, y: 0, width: max(bounds.width, 1) + 400, height: max(bounds.height, 1) + 800)
+        let frame = groundFrame
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for l in [capture, tint].compactMap({ $0 }) where l.frame != frame { l.frame = frame }
         CATransaction.commit()
+        // The material moves only once the card has outgrown it (a far wider sidebar), never as it opens or folds.
+        if let material, !material.frame.contains(bounds) { material.frame = frame }
     }
 
-    /// The auto-hiding sidebar's material, made the first time the card is glass in its panel; under everything.
+    /// The auto-hiding sidebar's material, made the first time the card is glass in its panel; under everything. Kept
+    /// far larger than the card, which clips it, as the capture is (placeGround): sized with the card, it was resized on
+    /// every frame of the open animation, and on macOS 27 an open card could keep a strip across its top without it,
+    /// the tab rows behind showing through (GitHub #1276).
     private func makeMaterial() -> NSVisualEffectView {
         if let material { return material }
-        let m = NSVisualEffectView(frame: bounds)
-        m.autoresizingMask = [.width, .height]
+        let m = NSVisualEffectView(frame: groundFrame)
         m.blendingMode = .behindWindow
         m.state = .active
         addSubview(m, positioned: .below, relativeTo: overlay)
@@ -149,6 +157,20 @@ final class NowPlayingFillView: NSView {
             tint.opacity = ground == .desktopTint ? 1 : 0.05
         }
         CATransaction.commit()
+    }
+
+    /// cra://debug: "full" while every ground view in use covers the whole card, else which one doesn't and its size
+    /// against the card's, then the floating material's size when the card stands on it (GitHub #1276: a strip across
+    /// the open card's top showed the rows behind it; the material must not change size as the card opens or folds).
+    var coverReadout: String {
+        let size = { (r: NSRect) in "\(Int(r.width.rounded()))x\(Int(r.height.rounded()))" }
+        let short = [("overlay", overlay), ("material", material)].compactMap { name, view -> String? in
+            guard let view, !view.isHidden, !view.frame.contains(bounds) else { return nil }
+            return "\(name):\(size(view.frame))@\(Int(view.frame.minY.rounded()))"
+        }
+        let cover = short.isEmpty ? "full" : short.joined(separator: ",") + "/\(size(bounds))"
+        guard let material, !material.isHidden else { return cover }
+        return cover + " material=\(size(material.frame))"
     }
 
     override func layout() {

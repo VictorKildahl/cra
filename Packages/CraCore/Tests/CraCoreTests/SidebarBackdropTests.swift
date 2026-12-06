@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 /// The sidebar's backdrop layer through activation, fullscreen and Reduce Transparency (GitHub #156).
@@ -275,6 +276,25 @@ struct FloatingSidebarEdgeTests {
     /// Arc's light floating sidebar isn't measured yet, so the light one stays as it was.
     @Test func lightFloatingSidebarKeepsNoOutline() {
         #expect(SidebarBackdrop.floatingEdgeAlpha(dark: false) == 0)
+    }
+
+    /// GitHub #1277: the line is now on by default, but it is a line some people do not want around their sidebar.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1277"))
+    func theOutlineCanBeTurnedOff() {
+        #expect(SidebarBackdrop.floatingEdgeAlpha(dark: true, enabled: false) == 0)
+        #expect(SidebarBackdrop.floatingEdgeAlpha(dark: false, enabled: false) == 0)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1277"))
+    func theSwitchIsOnByDefaultAndOlderSettingsKeepTheLine() throws {
+        #expect(AppSettings().floatingSidebarOutline)
+        let older = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(older.floatingSidebarOutline)
+
+        var settings = AppSettings()
+        settings.floatingSidebarOutline = false
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.floatingSidebarOutline == false)
     }
 }
 

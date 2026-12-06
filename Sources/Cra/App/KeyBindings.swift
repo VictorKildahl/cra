@@ -142,11 +142,17 @@ final class KeyBindingRegistry {
         NotificationCenter.default.post(name: .craKeyBindingsChanged, object: nil)
     }
 
-    /// The action a key press runs: the first one whose shortcut it types, else the first one
-    /// whose key sits where the press's does (KeyChord.first).
+    /// Whether a command is offered now: the commands of Open folders on cards only while cards are on
+    /// (TabGroupEdits.offers). AppDelegate asks the settings; until it does, every command is.
+    @ObservationIgnored var offers: (String) -> Bool = { _ in true }
+
+    /// The action a key press runs: the first one offered whose shortcut it types, else the first one
+    /// whose key sits where the press's does (KeyChord.first). A command not offered leaves its keys
+    /// to the page and to the other commands.
     func action(for event: NSEvent) -> KeyAction? {
         guard let press = Shortcut.press(event) else { return nil }
-        return KeyChord.first(in: actions, chords: \.shortcuts, press: press, typable: KeyboardLayoutCharacters.types)
+        return KeyChord.first(in: actions, chords: { self.offers($0.id) ? $0.shortcuts : [] }, press: press,
+                              typable: KeyboardLayoutCharacters.types)
     }
 
     func actions(in section: MenuSection) -> [KeyAction] { actions.filter { $0.section == section } }
@@ -307,6 +313,13 @@ final class KeyBindingRegistry {
                       triggers: ["join", "meeting", "video call", "join next video conference"]),
             KeyAction(id: "renameTab", name: "Rename Tab…", section: .tabs, shortcuts: [], triggers: ["rename"]),
             KeyAction(id: "duplicateTab", name: "Duplicate Tab", section: .tabs, shortcuts: [], triggers: ["duplicate"]),
+            // Dia's New Group with Tab (Open folders on cards, TabGroupEdits), listed only while cards are on. No key: Dia's
+            // ⌃⌘N is Arc's Blank Window here, so a person gives it one in Settings ▸ Shortcuts.
+            KeyAction(id: "newGroupWithTab", name: "New Group with Tab", section: .none, shortcuts: [], triggers: ["new group", "group tab"]),
+            // Dia's New Tab in Group ⌥⌘T (Open folders on cards): ⌘T's bar for the open tab's group. Only while cards are on,
+            // its key included (offers).
+            KeyAction(id: "newTabInGroup", name: "New Tab in Group", section: .none, shortcuts: [Shortcut("t", cmdOpt)],
+                      triggers: ["tab in group"]),
             KeyAction(id: "resetTab", name: "Reset Pinned Tab", section: .tabs, shortcuts: [], triggers: ["reset", "home"]),
             KeyAction(id: "muteTab", name: "Mute / Unmute Tab", section: .tabs, shortcuts: [], triggers: ["mute"]),
             // Not in Arc (Zen's Unload Tab; asked on X, Victor 5 Dec 2026): the open tab's page closes now (TabUnload).

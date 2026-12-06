@@ -280,7 +280,7 @@ try:
     normal=eventually(lambda: next((t['id'] for t in tabs(client) if t['url']==url+'/normal'),None))
     ready(client,normal)
     baseline=live_count()
-    check('33 tools advertised (history off)',len(client.call('tools/list')['result']['tools'])==33)
+    check('34 tools advertised (history off)',len(client.call('tools/list')['result']['tools'])==34)
     agent=value(client.tool('tab_open',{'url':url+'/agent','windowless':True}))['tabId']
     ready(client,agent)
     eventually(lambda:live_count()==baseline+1)
@@ -715,6 +715,15 @@ try:
     time.sleep(.6)
     check('late download callbacks never escape to user Downloads',set((Path.home()/'Downloads').glob('*'))==downloads_before)
     check('closing pending downloads leaves no CEF browsers',live_count()==baseline)
+    # Eight windowless pages are each connection's own: another agent's eight don't refuse this one's first.
+    held=[value(client.tool('tab_open',{'url':url+'/agent','windowless':True}))['tabId'] for _ in range(8)]
+    fail('a ninth windowless page of one connection is refused',client.tool('tab_open',{'url':url+'/agent','windowless':True}))
+    other=Client()
+    beside=value(other.tool('tab_open',{'url':url+'/agent','windowless':True}))['tabId']
+    check("another connection's windowless page opens beside the first one's eight",any(t['id']==beside for t in tabs(other)))
+    other.close()
+    for tab in held: value(client.tool('tab_close',{'tabId':tab}))
+    eventually(lambda:live_count()==baseline)
     abandoned=value(client.tool('tab_open',{'url':url+'/abandoned','windowless':True}))['tabId'];ready(client,abandoned)
     client.close()
     eventually(lambda:live_count()==baseline)

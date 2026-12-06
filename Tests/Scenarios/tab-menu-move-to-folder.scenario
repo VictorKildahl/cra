@@ -26,3 +26,16 @@ expect-log Cra: item parent n=new: Home / New Folder$
 # The open tab stays in sight in its new folder; its menu ticks that folder, the new one at the top of Pinned.
 cra://debug?tabMenu=1&label=ticked
 expect-log tab menu ticked Move to Folder: New Folder ✓\|Blandet\|› Release\|──\|New Folder$
+
+# Open folders on cards: Move to Group ▸ takes the place of Move to Folder ▸, after New Group with Tab, and lists the
+# same folders with no New row (tab-group-new-group). With cards off it is Move to Folder ▸ again.
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?tabMenu=1&label=cards
+expect-log tab menu cards: .*\|Duplicate\|New Group with Tab( \(off\))?\|Move to Group ▸\|Move to ▸\|──
+reject-log tab menu cards: .*Move to Folder
+expect-log tab menu cards Move to Group: New Folder\|Blandet\|Release$
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?tabMenu=1&label=off
+expect-log tab menu off Move to Folder: New Folder ✓\|Blandet\|› Release\|──\|New Folder$

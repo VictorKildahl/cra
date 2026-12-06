@@ -481,7 +481,9 @@ final class MCPServer {
                 guard splitWithID == nil else {
                     completion(MCPProtocol.content("splitWith cannot be combined with windowless=true.", failed: true)); return
                 }
-                guard agentTabs.count < 8 else { completion(MCPProtocol.content("Eight agent tabs are retained. Use tabs_list and tab_close to release open or timed-out tabs.", failed: true)); return }
+                if let refusal = MCPProtocol.windowlessRefusal(owner: owner, owners: agentTabs.values.map(\.owner)) {
+                    completion(MCPProtocol.content(refusal, failed: true)); return
+                }
                 // In the named space's profile, else the one in front (or, with only some profiles open to agents, the
                 // first space whose profile is).
                 let found = space(named: arguments["space"] as? String, window: window.windowID)
@@ -736,7 +738,7 @@ final class MCPServer {
                     let value = try await cdp.call("Runtime.evaluate", ["expression": expression, "returnByValue": true, "awaitPromise": true, "timeout": 10000], timeout: 15, cleanup: true)
                     result = try MCPCDP.content(value)
                 } else {
-                    result = try await page.run(name, arguments: arguments, cdp: cdp)
+                    result = try await page.run(name, arguments: arguments, cdp: cdp, allowsScripts: allowsScripts)
                 }
                 completion(result)
             } catch {
@@ -1121,7 +1123,8 @@ final class MCPServer {
             completion(MCPProtocol.content("tabIds must be tabs from tabs_list that aren't in a split.", failed: true)); return
         }
         let name = String((arguments["name"] as! String).trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
-        let folder = app.store.createFolder(named: name.isEmpty ? "New Folder" : name, in: space.pinnedContainerID)
+        let folder = app.store.createFolder(named: name.isEmpty ? TabGroupEdits.newName(cards: app.store.settings.folderCards) : name,
+                                            in: space.pinnedContainerID)
         for id in ids {
             if app.store.spaceID(ofItem: id) != found.id { app.store.moveTab(id, toSpace: found.id) }
             app.store.moveItem(id, to: folder.id, index: nil)

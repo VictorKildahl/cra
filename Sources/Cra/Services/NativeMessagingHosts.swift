@@ -57,7 +57,7 @@ enum NativeMessagingHosts {
             }
         }
 
-        // Apps that install their manifest only into browsers they know (1Password, Bitwarden, AdGuard, Claude Code):
+        // Apps that install their manifest only into browsers they know (1Password, Bitwarden, AdGuard, Proton Pass, Claude Code):
         // with the app installed and no browser's manifest linked above, Cra writes it into its own folder and links
         // that (KnownNativeHosts, #847). Claude Code's helper is looked for in this user's home folder, and only while
         // Settings ▸ Agents ▸ Allow local agents to control Cra is on (MCPServer saves it on only while its listener

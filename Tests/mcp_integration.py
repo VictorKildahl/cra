@@ -229,7 +229,7 @@ try:
     quit_browser()
     launch(True)
     client = Client()
-    check("33 tools advertised (history off)", len(client.call("tools/list")["result"]["tools"]) == 33)
+    check("34 tools advertised (history off)", len(client.call("tools/list")["result"]["tools"]) == 34)
     check("socket mode 0600", socket_path.stat().st_mode & 0o777 == 0o600)
     command("cra://open?url=" + quote(url + "/regression", safe=""))
     tab = eventually(lambda: next((t["id"] for t in tabs(client) if t["url"] == url + "/regression"), None))

@@ -1,0 +1,56 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (after Dia 1.58): the menu of tabs
+# picked with ⌘/⇧-click (#356) says New Group with N Tabs where Arc's says New Folder with N Items, and the row puts a
+# group named Group N in the place of the first pick in Today, holding the picks in sidebar order; with every pick
+# pinned the group stands in Pinned. Docs and Mail, both pinned, become Group 1 in Pinned. Docs, Mail and
+# Alpha, the first Today pick, become Group 2 in Alpha's place, below the closed group Trip. With cards off the row
+# is Arc's again and puts New Folder at the top of Pinned, as on main. The decision is CraCore's
+# (TabGroupEditsTests.pickedTabsGetAGroupInTheFirstTodayPicksPlace, PickedTabsMenuTests.onCardsTheRowMakesAGroup),
+# the store's half StoreTests.pickedTabsBecomeAGroupOnCards.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed windows.json {"expandedFolders":[]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=docs","savedTitle":"Docs"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=mail","savedTitle":"Mail"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Trip","children":["E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=hotel","savedTitle":"Hotel"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}}]}
+wait 3
+cra://debug?windowSize=1280x800
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?selectTab=n=gamma
+wait 1
+cra://debug?todayOrder=before
+expect-log today order before: Trip\{http://127\.0\.0\.1:9/\?n=hotel\} \| http://127\.0\.0\.1:9/\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma$
+
+# Docs and Mail picked, both pinned: the row says Group, and the group stands in Pinned in Docs' place.
+cra://debug?pickedMenu=2&label=pinned
+expect-log picked menu pinned: .*\|Move to ▸\|New Group with 2 Tabs\|──\|Archive Tabs$
+cra://debug?pickedMenu=2&label=pinned-run&run=New Group with 2 Tabs
+expect-log picked menu pinned-run ran New Group with 2 Tabs:
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?todayOrder=pinned-group&section=pinned
+expect-log today order pinned-group: Group 1\{http://127\.0\.0\.1:9/\?n=docs , http://127\.0\.0\.1:9/\?n=mail\}$
+cra://debug?todayOrder=pinned-group-today
+expect-log today order pinned-group-today: Trip\{http://127\.0\.0\.1:9/\?n=hotel\} \| http://127\.0\.0\.1:9/\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma$
+
+# Docs, Mail and Alpha picked: Alpha is the first pick in Today, so Group 2 stands in Today in its place, below Trip,
+# holding the three in sidebar order. Group 1 stays in Pinned, empty, as a group a person made does.
+cra://debug?pickedMenu=3&label=mixed-run&run=New Group with 3 Tabs
+expect-log picked menu mixed-run ran New Group with 3 Tabs:
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?todayOrder=mixed
+expect-log today order mixed: Trip\{http://127\.0\.0\.1:9/\?n=hotel\} \| Group 2\{http://127\.0\.0\.1:9/\?n=docs , http://127\.0\.0\.1:9/\?n=mail , http://127\.0\.0\.1:9/\?n=alpha\} \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma$
+cra://debug?todayOrder=mixed-pinned&section=pinned
+expect-log today order mixed-pinned: Group 1\{\}$
+
+# With cards off the row is Arc's: Docs and Mail, now in Group 2 in Today, go into New Folder at the top of Pinned.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?pickedMenu=2&label=off
+expect-log picked menu off: .*\|Move to ▸\|New Folder with 2 Items\|──\|Archive Tabs\|Archive Tabs Below \(off\)$
+cra://debug?pickedMenu=2&label=off-run&run=New Folder with 2 Items
+expect-log picked menu off-run ran New Folder with 2 Items:
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?todayOrder=off&section=pinned
+expect-log today order off: New Folder\{http://127\.0\.0\.1:9/\?n=docs , http://127\.0\.0\.1:9/\?n=mail\} \| Group 1\{\}$
+cra://debug?checkStore=1

@@ -1767,6 +1767,49 @@ struct MobileSummaryTests {
         #expect(MobileSummary.Answer(overview: " ", sections: []).cleaned == nil)
         #expect(MobileSummary.fakeAnswer(title: "T", text: "One. Two. Three.").sections.map(\.body) == ["Two.", "Three."])
     }
+
+    /// The model refused a CNN Lite politics story ("May contain sensitive content"); asked again for plain
+    /// text under Apple's permissive guardrails it wrote one. Its overview and sections are read back from it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1294")) func aPlainTextSummaryIsReadBackIntoItsSections() {
+        #expect(MobileSummary.plainInstructions.contains("## "))
+        let plain = """
+        Schumer will retire in 2028.
+        He spoke in New York.
+
+        ## The Decision
+        He chose his own time.
+
+        **Who Comes Next**
+        Schatz is seen as his successor.
+        More may run.
+
+        ### Empty
+
+        """
+        #expect(MobileSummary.answer(fromPlainText: plain) == MobileSummary.Answer(overview: "Schumer will retire in 2028. He spoke in New York.", sections: [
+            .init(title: "The Decision", body: "He chose his own time."),
+            .init(title: "Who Comes Next", body: "Schatz is seen as his successor. More may run."),
+        ]))
+        // No titles at all (measured: the permissive model wrote three paragraphs): the text is the overview.
+        #expect(MobileSummary.answer(fromPlainText: "First part.\n\nSecond part.") == MobileSummary.Answer(overview: "First part.\n\nSecond part.", sections: []))
+        #expect(MobileSummary.answer(fromPlainText: " \n ") == nil)
+        // A title over the opening paragraph too (measured on the CNN story): that paragraph is the overview.
+        #expect(MobileSummary.answer(fromPlainText: "## Schumer to retire\n\nHe retires in 2028.\n\n## Legacy\nMany laws.")
+            == MobileSummary.Answer(overview: "He retires in 2028.", sections: [.init(title: "Legacy", body: "Many laws.")]))
+        // The fake model's plain answer reads back as its typed one, for the UI test.
+        let page = "About Pizza. Dough rests. Ovens are hot. Naples has rules."
+        #expect(MobileSummary.answer(fromPlainText: MobileSummary.fakePlainText(title: "About Pizza", text: page))
+            == MobileSummary.fakeAnswer(title: "About Pizza", text: page).cleaned)
+    }
+
+    /// "Too little text" only when the page has too little text: a refusal said it on a 6,762-character article.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1294")) func onlyAShortPageIsCalledTooShort() {
+        let article = String(repeating: "Words about a thing. ", count: 20)
+        #expect(MobileSummary.Failure(text: "Sign in") == .tooLittleText)
+        #expect(MobileSummary.Failure(text: article) == .notWritten)
+        #expect(MobileSummary.Failure.tooLittleText.message == "This page has too little text to summarize.")
+        #expect(MobileSummary.Failure.notWritten.message == "Apple Intelligence couldn't summarize this page.")
+    }
 }
 
 struct MobileBrowseForMeTests {

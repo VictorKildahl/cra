@@ -117,11 +117,16 @@ MainActor.assumeIsolated {
         // Only now: the "another Cra is running" and failed-start exits above leave no session marker.
         Perf.phase("chromiumStarted")
         let info = Bundle.main.infoDictionary
+        // Spelled out with their types: as one interpolated expression this line took the compiler about a second, on
+        // every build (main.swift's top-level code is type-checked whenever the module is).
+        let shortVersion: String = info?["CFBundleShortVersionString"] as? String ?? "dev"
+        let bundleVersion: String = info?["CFBundleVersion"] as? String ?? "?"
+        let recording: Bool = PerfSessionRules.recording(setting: delegate.store.settings.perfRecording,
+                                                         environment: ProcessInfo.processInfo.environment)
         PerfRecorder.configure(owner: profileIsFree && noOtherCra,
-                               recording: PerfSessionRules.recording(setting: delegate.store.settings.perfRecording,
-                                                                     environment: ProcessInfo.processInfo.environment),
+                               recording: recording,
                                config: .init(folder: AppPaths.file("Perf"), chromiumFolder: AppPaths.chromiumCache),
-                               craVersion: "\(info?["CFBundleShortVersionString"] as? String ?? "dev") (\(info?["CFBundleVersion"] as? String ?? "?"))",
+                               craVersion: "\(shortVersion) (\(bundleVersion))",
                                chromiumVersion: CraCEFRuntime.chromiumVersion(), onboarding: delegate.needsOnboarding)
 
         // Belt and braces: Chromium's run loop drives NSApplication and should call

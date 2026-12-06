@@ -82,6 +82,24 @@ extension SettingsArt {
         }
     }
 
+    /// Discussion #915: two folders, each with its tabs one level in under it, whose icons take the folder's place
+    /// (FolderIconLook): an emoji in its own colors, and a symbol in the folder's black, with Apple Intelligence's
+    /// sparkles beside it for the symbols it suggests.
+    static var moreFolderIcons: some View {
+        let t = ArtTint.rose
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(favicon: blue, title: 0.55, height: 7)
+                ArtTabRow(title: 0.45, emoji: "🍕", height: 7)
+                ArtTabRow(favicon: yellow, width: 41, title: 0.6, height: 7).padding(.leading, 5)
+                ArtTabRow(title: 0.5, symbol: "music.note", height: 7)
+                ArtTabRow(favicon: green, width: 41, title: 0.5, selected: true, height: 7).padding(.leading, 5)
+            }
+            .at(18, 3)
+            ArtSymbol(name: "sparkles", size: 8, color: t.ink, weight: .bold).at(73, 29)
+        }
+    }
+
     /// The sidebar's rows drawn at the Tab height and Text size the sliders set (Discussions #637, TabSize): Arc's
     /// 40 pt row is 9 of the picture's points, its 14 pt title a 2.2 pt line, so lower rows fit more of them.
     static func tabSize(_ size: TabSize) -> some View {
@@ -137,6 +155,35 @@ extension SettingsArt {
                 .frame(width: 34)
             }
             .at(24, 3)
+        }
+    }
+
+    /// Not in Arc, after Dia: the pointer rests on a tab, and a card beside the sidebar shows its name over Pin, Add to
+    /// Favorites, Split View and Ask on Page (TabHoverCard).
+    static var tabHoverCard: some View {
+        let t = ArtTint.peach
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t, width: 40) {
+                ArtTabRow(favicon: blue, width: 34, title: 0.6, selected: true, height: 7)
+                ArtTabRow(favicon: red, width: 34, title: 0.5, height: 7)
+                ArtTabRow(favicon: green, width: 34, title: 0.8, height: 7)
+                ArtTabRow(favicon: yellow, width: 34, title: 0.45, height: 7)
+                ArtTabRow(favicon: purple, width: 34, title: 0.65, height: 7)
+            }
+            .at(6, 3)
+            ArtCard(width: 36, height: 22) {
+                VStack(alignment: .leading, spacing: 3.5) {
+                    ArtLines(count: 2, width: 28, height: 2, spacing: 2, color: Color(white: 0.6)).padding(.leading, 3.5)
+                    HStack(spacing: 0) {
+                        ForEach(["pin", "star", "rectangle.split.2x1", "bubble.left"], id: \.self) { name in
+                            ArtSymbol(name: name, size: 4.5, color: Color(white: 0.45), weight: .medium).frame(width: 9)
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
+            .at(48, 14.5)
+            ArtCursor(size: 8).at(28, 23)
         }
     }
 
@@ -209,6 +256,31 @@ extension SettingsArt {
                 ArtLines(count: 5, width: 36).padding(.leading, 4).padding(.top, 4)
             }
             .at(9, 5)
+        }
+    }
+
+    /// The dark floating sidebar out over the page, with Arc's thin white line just inside its rounded edge (#1219, #1277).
+    static var floatingSidebarOutline: some View {
+        let t = ArtTint.slate
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, sidebar: false) {
+                ArtLines(count: 5, width: 36).padding(.leading, 24).padding(.top, 4)
+            }
+            .at(9, 5)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color(white: 0.16))
+                ArtLights().at(3, 3.5)
+                ForEach(0..<4, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1, style: .continuous)
+                        .fill(Color.white.opacity(i == 1 ? 0.32 : 0.14))
+                        .frame(width: 15, height: 3.2)
+                        .at(2.5, 10 + CGFloat(i) * 5.2)
+                }
+                RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(Color.white.opacity(0.9), lineWidth: 0.8)
+            }
+            .frame(width: 20, height: 42, alignment: .topLeading)
+            .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+            .at(11, 7)
         }
     }
 

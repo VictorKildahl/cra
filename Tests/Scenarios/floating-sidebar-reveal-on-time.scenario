@@ -1,0 +1,26 @@
+# promise: #1229
+# A pointer pushed to the edge of a window whose sidebar is hidden, and left there, brings the sidebar out when the strip's
+# 0.1 s wait ends, as Arc does. The wait used to end at the 30 Hz timer's next look after that, up to ~43 ms later (the
+# reporter measured Cra ~0.13 s behind Arc from the edge to the first move). Three arrivals, each at a different point
+# of the timer's beat.
+budget rss=900 stalls50=30
+pace 0.5
+cra://open?url=${PAGE}?n=reveal
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/toggleSidebar
+wait 1.5
+cra://debug?floatingSidebar=state-before
+expect-log floating sidebar before: in$
+cra://debug?floatingSidebar=restPointerEdge
+expect-log floating sidebar out: the edge strip, pointer at [0-9]+,[0-9]+, waited 10[0-4] ms
+cra://debug?floatingSidebar=restPointerPage
+cra://debug?floatingSidebar=0
+wait 0.71
+cra://debug?floatingSidebar=restPointerEdge
+expect-log floating sidebar out: the edge strip, pointer at [0-9]+,[0-9]+, waited 10[0-4] ms
+cra://debug?floatingSidebar=restPointerPage
+cra://debug?floatingSidebar=0
+wait 0.53
+cra://debug?floatingSidebar=restPointerEdge
+expect-log floating sidebar out: the edge strip, pointer at [0-9]+,[0-9]+, waited 10[0-4] ms
+reject-log waited 1[1-9][0-9] ms
