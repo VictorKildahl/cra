@@ -11,11 +11,22 @@ wait 1
 cra://debug?savedTitle=loaded
 expect-log saved title loaded: "Fixture first"$
 
-# Port 9 is one Chromium never connects to (net error -312). Its error page is titled 127.0.0.1: the row shows it, and
-# the saved title stays the last page's.
+# Nothing listens on port 47199 (net error -102, connection refused), as in Arc's check. Its error page is titled
+# 127.0.0.1: the row shows it, and the saved title stays the last page's. Chrome loads the page again 1 s after the
+# error page shows, and gives that load up when it fails the same way: the row keeps the host through it.
+cra://navigate?url=http://127.0.0.1:47199/?n=refused
+expect-log failed to load: net error -102
+wait 2.5
+cra://debug?tabTitle=refused
+expect-log tab title refused: 127\.0\.0\.1$
+cra://debug?savedTitle=refused
+expect-log saved title refused: "Fixture first"$
+
+# Port 9 is one Chromium never connects to (net error -312). Its error page has the title the row shows already, so
+# the engine reports none: the row shows the host from the failure.
 cra://navigate?url=http://127.0.0.1:9/?n=gone
 expect-log failed to load: net error -312
-wait 1.5
+wait 2.5
 cra://debug?tabTitle=failed
 expect-log tab title failed: 127\.0\.0\.1$
 cra://debug?savedTitle=failed
