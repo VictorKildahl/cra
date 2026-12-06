@@ -2639,6 +2639,7 @@
 #1214  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::noColourDisablesTheSliderAndTheDial  0b4abe842cd6
 #1214  Tests/Scenarios/theme-editor-no-colour-controls.scenario  35be6c35bc60
 #1215  Packages/CraCore/Tests/CraCoreTests/SiteControlCenterTonesTests.swift::aLightPopoversCirclesAreTheSpacesColour  b87a0244d83d
+#1215  Tests/Scenarios/site-controls-action-hover.scenario  52f70b4ddfec
 #1215  Tests/Scenarios/site-controls-space-colour.scenario  55a2b2407c0f
 #1217  Packages/CraCore/Tests/CraCoreTests/PasteAndGoTests.swift::aPagesTextFieldGetsTheKeyFirst  85a7a11deb32
 #1217  Tests/Scenarios/paste-and-go.scenario  1f692254aca3
