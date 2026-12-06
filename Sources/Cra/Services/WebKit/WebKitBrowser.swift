@@ -484,8 +484,12 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         if e.domain == "WebKitErrorDomain" && (e.code == 102 || e.code == 204) { return }
         let url = (e.userInfo[NSURLErrorFailingURLStringErrorKey] as? String) ?? webView.url?.absoluteString ?? pendingURL
+        let failing = !closed && e.domain == NSURLErrorDomain ? URL(string: url) : nil
+        // The error page's own load starts no page of its own. A page that had committed ends before the failure is
+        // told, as from Chromium, so the error page's title is not taken for the tab's name (ErrorPageTitle).
+        if failing != nil { setCommitted(false) }
         delegate?.browser?(self, didFailLoadingURL: url, errorCode: Self.netError(e))
-        guard !closed, e.domain == NSURLErrorDomain, let failing = URL(string: url) else { return }
+        guard !closed, let failing else { return }
         // Chrome's error page shows the address that failed; Reload tries it again (reload()).
         failedURL = url
         webView.loadSimulatedRequest(URLRequest(url: failing), responseHTML: Self.errorPage(host: failing.host ?? url, message: e.localizedDescription))
