@@ -7843,15 +7843,33 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// `then` runs once the window is on its full-screen Space (a new window's command bar, #528),
     /// or right away when it doesn't go there.
     func enterSavedFullScreen(then: (() -> Void)? = nil) {
-        guard let window, window.isVisible, store.window(windowID).fullScreen,
-              !window.styleMask.contains(.fullScreen) else { then?(); return }
-        afterFullScreen = then
-        window.toggleFullScreen(nil)
+        guard let window else { then?(); return }
+        let inFullScreen = window.styleMask.contains(.fullScreen)
+        switch fullScreenEntry.ask(visible: window.isVisible, wantsFullScreen: store.window(windowID).fullScreen,
+                                   inFullScreen: inFullScreen) {
+        case .skip:
+            then?()
+        case .wait:
+            // ⌘N asks with its command bar and the window asks again as it shows; toggling again mid-move left the
+            // window window-sized in a black Space on macOS 27 (#1289). What this ask wanted joins the first one's.
+            CraLog.note("full screen ask: waits, an entry is under way (style says \(inFullScreen ? "full screen" : "windowed"))")
+            if let then {
+                let earlier = afterFullScreen
+                afterFullScreen = { earlier?(); then() }
+            }
+        case .toggle:
+            CraLog.note("full screen ask: entering")
+            afterFullScreen = then
+            window.toggleFullScreen(nil)
+        }
     }
 
     private var afterFullScreen: (() -> Void)?
+    /// Cra's own way into full screen, one at a time (#1289).
+    private var fullScreenEntry = FullScreenEntry()
 
     private func runAfterFullScreen() {
+        fullScreenEntry.ended()
         let then = afterFullScreen
         afterFullScreen = nil
         then?()

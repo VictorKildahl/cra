@@ -2740,6 +2740,9 @@
 #1283  Packages/CraCore/Tests/CraCoreTests/PinnedLaunchLoadTests.swift::favoritesThenPinnedTabsInSidebarOrder  38f0cc4ac204
 #1283  Tests/Scenarios/load-pinned-tabs-on-launch.scenario  c9486c4e269d
 #1285  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::protonPassInstalledGetsItsManifestWithoutAnImport  b4020b22fba8
+#1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aSecondAskWhileTheWindowIsOnItsWayInIsLeftAlone  e73caf93e629
+#1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aWindowNotMeantForFullScreenOrNotShownIsLeftAsItIs  d1b20ce37f8f
+#1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::anEntryAppKitNeverAnswersStopsHoldingLaterAsks  bed2c5446f93
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
