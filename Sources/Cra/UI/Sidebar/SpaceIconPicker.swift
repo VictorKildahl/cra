@@ -331,7 +331,11 @@ struct SpaceSymbolGrid: View {
                 .overlay {
                     if results.isEmpty { Text("No Symbols").font(.system(size: 13)).foregroundStyle(.secondary) }
                 }
-                .onAppear { if let current { proxy.scrollTo(current, anchor: .center) } }
+                .onAppear {
+                    if let symbol = FolderIconSuggestion.gridOpensOn(current: current, rowShown: suggestedRow != nil) {
+                        proxy.scrollTo(symbol, anchor: .center)
+                    }
+                }
                 .onChange(of: query) { scrollToTop(proxy, of: results) }
                 .onChange(of: scope) { scrollToTop(proxy, of: results) }
             }

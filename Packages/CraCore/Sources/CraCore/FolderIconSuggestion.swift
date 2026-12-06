@@ -16,6 +16,11 @@ public enum FolderIconSuggestion {
     /// The row shows only with the switch on and the model there, as every Apple Intelligence feature hides without it.
     public static func offered(enabled: Bool, available: Bool) -> Bool { enabled && available }
 
+    /// The symbol the Icon tab's grid opens on, centred: the folder's own, as a space's Icon tab opens on its symbol,
+    /// unless the row shows. The row sits at the top of the grid, so a grid that opened on a symbol further down would
+    /// hide it; the grid then opens at its top, and the folder's symbol keeps its marked cell below.
+    public static func gridOpensOn(current: String?, rowShown: Bool) -> String? { rowShown ? nil : current }
+
     /// What the model reads about a folder: its name and its tabs' titles (`GroupAutoColor.titles`).
     public struct Input: Equatable, Sendable {
         public let name: String

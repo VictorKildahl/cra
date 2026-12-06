@@ -13,6 +13,13 @@ struct FolderIconSuggestionTests {
         #expect(!FolderIconSuggestion.offered(enabled: true, available: false))
     }
 
+    /// The row sits at the top of the grid, so a grid that opened on a symbol far down would hide it.
+    @Test func theGridOpensAtItsTopWhileTheRowShows() {
+        #expect(FolderIconSuggestion.gridOpensOn(current: "music.note", rowShown: true) == nil)
+        #expect(FolderIconSuggestion.gridOpensOn(current: "music.note", rowShown: false) == "music.note")
+        #expect(FolderIconSuggestion.gridOpensOn(current: nil, rowShown: false) == nil)
+    }
+
     @Test func aFolderWithNoNameAndNoTitlesGivesNothingToAsk() {
         #expect(FolderIconSuggestion.Input(name: nil, titles: []) == nil)
         #expect(FolderIconSuggestion.Input(name: "  \n ", titles: []) == nil)
