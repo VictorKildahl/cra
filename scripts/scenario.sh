@@ -74,6 +74,8 @@
 #   click little-puzzle         a real click the same way on the newest Little Window's puzzle piece (#1157)
 #   space previous              a real ⌃← through the window server (scripts/hid-key/key.m), as a swipe does: from the copy's
 #                               full-screen Space to the desktop beside it; needs a screen (requires screen) (#1275)
+#   app previous                a real ⌘⇥ the same way, back to the app before the one in front: the copy, after `cover`
+#                               took the front from it (requires screen) (#1280)
 #   click toolbar-empty double  a real double click the same way on the focused page's toolbar where no button is (#685)
 #   click page-top double       the same 5 pt into the focused page's top (#685)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
@@ -692,13 +694,13 @@ while IFS= read -r raw || [ -n "$raw" ]; do
           problem "no bystander window: $(cat "$OUT/bystander.log")"
         fi
       fi ;;
-    space)
-      [ "${2:-}" = previous ] || { problem "space: unknown move ${2:-}"; continue; }
-      grep -q '^requires screen' "$FILE" || { problem "space: needs a scenario that requires the screen"; continue; }
+    space|app)
+      [ "${2:-}" = previous ] || { problem "$1: unknown move ${2:-}"; continue; }
+      grep -q '^requires screen' "$FILE" || { problem "$1: needs a scenario that requires the screen"; continue; }
       [ -x "$OUT/key" ] || clang -fobjc-arc -framework AppKit -framework ApplicationServices "$ROOT/scripts/hid-key/key.m" \
         -o "$OUT/key" 2>"$OUT/key-build.log"
       [ -x "$OUT/key" ] || { problem "the key helper did not build (key-build.log)"; continue; }
-      out=$("$OUT/key" previous-space "$PID") || problem "space previous: $out"
+      out=$("$OUT/key" "previous-$1" "$PID") || problem "$1 previous: $out"
       echo "  $out" ;;
     click)
       case "${2:-}" in

@@ -671,6 +671,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         // Someone brought Cra forward: they're here to read what was archived while they were away.
         showAutoArchiveNotice(becameActive: true)
+        // Read now: a press on a Picture in Picture window brings Cra forward with the pointer down (#1275).
+        let pointerDown = NSEvent.pressedMouseButtons != 0
+        DispatchQueue.main.async { [self] in raiseBrowserWindowOnAnotherSpace(pointerDown: pointerDown) }
+    }
+
+    /// ⌘⇥ back to Cra in full screen on another Space (a second display's, #1280) with a video in Picture in Picture:
+    /// that window is on every Space, so macOS counted it as Cra's window on the Space on screen and stayed there, Cra in
+    /// front with its browser window out of sight and the video still out. The browser window comes forward then, which
+    /// takes the user to its Space as macOS does for an app with no window on screen; its tab's video comes home as the
+    /// window takes the keyboard. Decided by PictureInPictureFront.
+    private func raiseBrowserWindowOnAnotherSpace(pointerDown: Bool) {
+        guard NSApp.isActive else { return }
+        let elsewhere = mainWindows.filter { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
+        let videoOut = mainWindows.contains { $0.browsers?.hasVideoInPictureInPicture == true }
+        let onScreen = NSApp.windows.first {
+            $0.isVisible && $0.isOnActiveSpace && !($0 is NSPanel) && $0.canBecomeMain && !PictureInPictureChrome.shared.isVideoWindow($0)
+        }
+        guard PictureInPictureChrome.shared.raisesBrowserWindowComingForward(
+            videoOut: videoOut, pointerDown: pointerDown, craWindowOnScreen: onScreen != nil, browserWindowElsewhere: !elsewhere.isEmpty
+        ) else {
+            if videoOut, !elsewhere.isEmpty {
+                CraLog.note("coming forward: browser window on another Space stays (pointer \(pointerDown ? "down" : "up"), on screen \(onScreen.map { NSStringFromClass(type(of: $0)) } ?? "-"))")
+            }
+            return
+        }
+        let target = elsewhere.first { $0.browsers?.hasVideoInPictureInPicture == true }
+            ?? elsewhere.first { $0.windowID == store.lastNormalWindowID } ?? elsewhere[0]
+        CraLog.note("coming forward: browser window on another Space comes forward, its video out (#1280)")
+        target.window?.makeKeyAndOrderFront(nil)
     }
 
     /// The window order and the browser window in use as Cra comes forward, before AppKit raises its key and main
@@ -1903,7 +1932,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // yieldTo=<pid>: Cra hands the front to that app, as when the user picks it: a scenario's `cover`, which
             // then brings Cra forward as for a link clicked in it (#607). macOS lets only the app in front do either.
-            if let pid = dict["yieldTo"].flatMap({ Int32($0) }), let other = NSRunningApplication(processIdentifier: pid) {
+            // yieldTo=<pid>, or an app's bundle id (com.apple.finder: an app in ⌘⇥'s list, #1280).
+            if let v = dict["yieldTo"], let other = Int32(v).flatMap(NSRunningApplication.init(processIdentifier:))
+                ?? NSRunningApplication.runningApplications(withBundleIdentifier: v).first {
                 NSApp.yieldActivation(to: other)
                 other.activate(from: .current, options: [])
                 return

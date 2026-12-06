@@ -231,6 +231,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     let container: NSView
     weak var delegate: BrowserManagerDelegate?
     private(set) var runtimes: [UUID: TabRuntime] = [:]
+    /// A tab of this window has its video in Picture in Picture (Chromium's window or WebKit's system one).
+    var hasVideoInPictureInPicture: Bool { runtimes.values.contains { $0.browser.isInPictureInPicture } }
     /// The focused pane's tab (the one toolbar actions and DevTools apply to).
     private(set) var visibleTabID: UUID?
     /// Stops an Ask snapshot from surviving a focus switch away and back to the same document.

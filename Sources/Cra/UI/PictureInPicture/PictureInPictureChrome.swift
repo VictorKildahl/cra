@@ -75,6 +75,13 @@ final class PictureInPictureChrome {
     /// user there (#1275).
     var browserWindowElsewhere: (() -> Bool)?
 
+    /// Cra came forward another way than a press on the window (⌘⇥, the Dock), with a video out and a browser window on
+    /// another Space: whether that window comes forward too (PictureInPictureFront, #1280).
+    func raisesBrowserWindowComingForward(videoOut: Bool, pointerDown: Bool, craWindowOnScreen: Bool, browserWindowElsewhere: Bool) -> Bool {
+        front.raisesBrowserWindowComingForward(videoOut: videoOut, pointerDown: pointerDown, craWindowOnScreen: craWindowOnScreen,
+                                               browserWindowElsewhere: browserWindowElsewhere)
+    }
+
     /// A press on `overlay` (its video or its controls), before the press does what it does. With Cra in front the
     /// press only gives the overlay the keyboard, for the playback keys (#886).
     func pressed(on overlay: PictureInPictureOverlay, craActive: Bool? = nil) {
