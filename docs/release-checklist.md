@@ -620,6 +620,12 @@ built release app with a test profile. Note anything that fails in the release's
   mic runs the app's Voice Search intent (`openAppWhenRun`, performed in the app), not a `cra://voice` link, which iOS
   hands over with no source app; `scripts/lint.py` (`widget-voice-intent`) keeps it so. Widget buttons do nothing in
   the iOS 26 simulator. Then open `cra://voice` from a note or Safari: Cra opens on the search sheet, not listening.
+- **#1294, Summarize after a refusal:** on a TestFlight build on a real iPhone with iOS 26 and Apple Intelligence on,
+  open a long politics story (https://lite.cnn.com/2026/12/06/politics/chuck-schumer-retires-senator was the report's)
+  and Summarize: a summary shows, with the sparkle on its sections when it came from the plain text retry, not "too
+  little text". macOS 26.7's model refuses that story's typed summary ("May contain sensitive content") and writes the
+  plain one; the iOS 27.2 simulator's model wrote the typed one, so `testARefusedSummaryIsWrittenAsPlainTextAndADeclinedOneSaysSo`
+  checks the retry with the fake model's refusal.
 - **#1241, a page's location:** on a TestFlight build on a real iPhone, open a store finder or weather site that asks
   for the location: iOS asks for Cra, then the page gets the position. `LocationTests` checks it on the simulator's
   simulated location.

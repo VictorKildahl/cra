@@ -1564,6 +1564,33 @@ final class ReadingTests: BrowserTestCase {
         XCTAssertFalse(app.staticTexts["summary-overview"].waitForExistence(timeout: 1))
     }
 
+    // promise: #1294
+    /// A refused summary is asked for again as plain text and shows its sections; a page the model declines
+    /// altogether says so, not that it has too little text.
+    func testARefusedSummaryIsWrittenAsPlainTextAndADeclinedOneSaysSo() {
+        launch(["-CraOpenURL", Self.article, "-CraSearch", "NO", "-CraFakeModel", "REFUSES"])
+        waitForPage("About Pizza")
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(app.buttons["menu-tile-summarize"].waitForExistence(timeout: 5))
+        app.buttons["menu-tile-summarize"].tap()
+        let overview = app.staticTexts["summary-overview"]
+        XCTAssertTrue(overview.waitForExistence(timeout: 10))
+        XCTAssertEqual(overview.label, "About Pizza.")
+        XCTAssertTrue(app.staticTexts["Point 1"].exists)
+        XCTAssertFalse(app.staticTexts["summary-failed"].exists)
+
+        app.terminate()
+        launch(["-CraOpenURL", Self.article, "-CraSearch", "NO", "-CraFakeModel", "DECLINES"])
+        waitForPage("About Pizza")
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(app.buttons["menu-tile-summarize"].waitForExistence(timeout: 5))
+        app.buttons["menu-tile-summarize"].tap()
+        let failed = app.staticTexts["summary-failed"]
+        XCTAssertTrue(failed.waitForExistence(timeout: 10))
+        XCTAssertEqual(failed.label, "Apple Intelligence couldn't summarize this page.")
+        keep("summary-declined")
+    }
+
     /// Reader shows the article without the page's navigation and footer, and the tile closes it again.
     func testReaderShowsTheArticleAlone() {
         launch(["-CraOpenURL", Self.article, "-CraSearch", "NO"])

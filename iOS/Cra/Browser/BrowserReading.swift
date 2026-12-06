@@ -95,11 +95,14 @@ extension BrowserViewController {
             }
             Article.extract(from: page.webView) { article in
                 Task { @MainActor in
-                    let answer = await Summarizer.summarize(title: article?.title ?? model.title, text: article?.text ?? "")
+                    let result = await Summarizer.summarize(title: article?.title ?? model.title, text: article?.text ?? "")
                     withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
-                        model.state = answer.map(SummaryModel.State.done) ?? .failed
+                        switch result {
+                        case .success(let answer): model.state = .done(answer)
+                        case .failure(let failure): model.state = .failed(failure)
+                        }
                     }
-                    if answer != nil { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                    if case .success = result { UINotificationFeedbackGenerator().notificationOccurred(.success) }
                 }
             }
         }

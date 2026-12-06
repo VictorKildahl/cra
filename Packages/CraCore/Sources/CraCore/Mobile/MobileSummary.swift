@@ -65,6 +65,74 @@ public enum MobileSummary {
     Keep the writer's point of view. Do not mention that you are summarizing.
     """
 
+    /// The instructions when the model refused the typed answer (#1294). Apple's permissive guardrails,
+    /// made for summarizing text the user brings, apply only to plain text answers, so the sections come
+    /// back as lines that start with "## ", read by `answer(fromPlainText:)`.
+    public static let plainInstructions = """
+    You summarize a web page for someone who has not read it. Write one short paragraph that says what the page is about. \
+    Then write three to five sections. Start each section with its title, two to five words, on a line of its own after "## ", \
+    and put two or three sentences under it. Stay with what the page says. Keep the writer's point of view. \
+    Do not mention that you are summarizing.
+    """
+
+    /// A plain text summary read into its overview and sections: lines starting with "#" or written all
+    /// in bold are titles, the text before the first title is the overview. Without any title the whole
+    /// text is the overview; with nothing before the first title, that section's text is (measured: the
+    /// model titled its opening paragraph with the page's headline). Nil when nothing usable is left.
+    public static func answer(fromPlainText text: String) -> Answer? {
+        var overview: [String] = []
+        var sections: [(title: String, lines: [String])] = []
+        for raw in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if let title = title(of: line) {
+                sections.append((title, []))
+            } else if sections.isEmpty {
+                overview.append(line)
+            } else {
+                sections[sections.count - 1].lines.append(line)
+            }
+        }
+        let joined = { (lines: [String]) in lines.filter { !$0.isEmpty }.joined(separator: " ") }
+        if joined(overview).isEmpty, sections.count > 1 {
+            overview = sections.removeFirst().lines
+        }
+        let opening = sections.isEmpty
+            ? overview.split(separator: "", omittingEmptySubsequences: true).map { joined(Array($0)) }.joined(separator: "\n\n")
+            : joined(overview)
+        return Answer(overview: opening, sections: sections.map { Section(title: $0.title, body: joined($0.lines)) }).cleaned
+    }
+
+    /// The title on a line ("## Title", "**Title**"), or nil for an ordinary line.
+    private static func title(of line: String) -> String? {
+        if line.hasPrefix("#") {
+            return String(line.drop(while: { $0 == "#" })).trimmingCharacters(in: .whitespaces)
+        }
+        if line.count > 4, line.hasPrefix("**"), line.hasSuffix("**") {
+            let inner = line.dropFirst(2).dropLast(2)
+            return inner.contains("**") ? nil : inner.trimmingCharacters(in: .whitespaces)
+        }
+        return nil
+    }
+
+    /// Why there is no summary: the page has too little text, or the model wrote none (it refused even
+    /// the plain text summary, or failed). Only the first says the page is too short (#1294).
+    public enum Failure: Error, Equatable, Sendable {
+        case tooLittleText
+        case notWritten
+
+        /// The failure for a page with `text` once the model has given up on it.
+        public init(text: String) {
+            self = MobileSummary.canSummarize(text: text) ? .notWritten : .tooLittleText
+        }
+
+        public var message: String {
+            switch self {
+            case .tooLittleText: "This page has too little text to summarize."
+            case .notWritten: "Apple Intelligence couldn't summarize this page."
+            }
+        }
+    }
+
     /// The page as handed to the model: its title, then its text cut at a sentence where it can be.
     public static func prompt(title: String, text: String, language: String) -> String {
         "Answer in \(language).\n\nWEB PAGE:\n<webpage>\nTitle: \(title)\n\(clipped(text))\n</webpage>"
@@ -96,5 +164,11 @@ public enum MobileSummary {
         let overview = sentences.first.map { $0 + "." } ?? title
         let sections = sentences.dropFirst().prefix(3).enumerated().map { Section(title: "Point \($0.offset + 1)", body: $0.element + ".") }
         return Answer(overview: overview, sections: sections)
+    }
+
+    /// `fakeAnswer` as the plain text the permissive model writes after a refusal, for tests.
+    public static func fakePlainText(title: String, text: String) -> String {
+        let answer = fakeAnswer(title: title, text: text)
+        return ([answer.overview] + answer.sections.map { "## \($0.title)\n\($0.body)" }).joined(separator: "\n\n")
     }
 }

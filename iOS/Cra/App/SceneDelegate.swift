@@ -87,7 +87,15 @@ enum LaunchOptions {
     static var openURL: String? { LaunchOptions.value("CraOpenURL") }
     static var typedText: String? { LaunchOptions.value("CraType") }
     static var skipsSearch: Bool { LaunchOptions.value("CraSearch") == "NO" }
-    static var fakeModel: Bool { LaunchOptions.value("CraFakeModel") == "YES" }
+    static var fakeModel: Bool { fakeModelMode != nil }
+    /// `-CraFakeModel YES` answers from the page's own sentences; `REFUSES` refuses Summarize's typed
+    /// answer and writes the plain one (#1294); `DECLINES` refuses both.
+    static var fakeModelMode: FakeModel? { LaunchOptions.value("CraFakeModel").flatMap(FakeModel.init(rawValue:)) }
+    enum FakeModel: String {
+        case answers = "YES"
+        case refusesTyped = "REFUSES"
+        case declines = "DECLINES"
+    }
     /// First launch shows onboarding; a test's own data folder skips it unless `-CraOnboarding YES`.
     static func showsOnboarding(seen: Bool) -> Bool {
         if let asked = LaunchOptions.value("CraOnboarding") { return asked == "YES" }
