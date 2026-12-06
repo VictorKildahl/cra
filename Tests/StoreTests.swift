@@ -6529,6 +6529,10 @@ enum StoreTests {
         expect(FileManager.default.fileExists(atPath: bundle.appendingPathComponent(SettingsSync.manifestName).path),
                "a Cra folder deleted from the provider is written again on the next look")
 
+        // The second Mac starts with no sidebar of its own. Both stores share this process's data folder, and the first
+        // one's save lands 0.4 s after its change: on a slow CI runner that was before this store read the folder.
+        a.flushSaves()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
         let b = SidebarStore(clock: clockB)
         b.settings.setDownloadLocation(DownloadLocation(askWhereToSave: true), profileID: nil)
         let syncB = SettingsSyncService(store: b, clock: clockB, device: "MacBook", deviceID: "macbook")
