@@ -49,6 +49,33 @@ struct MCPProtocolTests {
         #expect(properties["offset"]?["type"] as? String == "integer")
     }
 
+    /// Two agents, each with windowless pages: a page is its connection's alone (only it lists and closes it), so
+    /// one agent's eight refused the other's first, and the refusal's advice (tabs_list, tab_close) found nothing to free.
+    @Test func eachConnectionHasItsOwnEightWindowlessPages() {
+        let first = UUID(), second = UUID()
+        let eight = Array(repeating: first, count: MCPProtocol.windowlessLimit)
+        #expect(MCPProtocol.windowlessRefusal(owner: second, owners: eight) == nil, "one agent's pages must not refuse another's")
+        #expect(MCPProtocol.windowlessRefusal(owner: first, owners: eight)?.contains("tab_close") == true)
+        #expect(MCPProtocol.windowlessRefusal(owner: first, owners: eight.dropLast()) == nil)
+        // The second agent's pages count for it alone: seven of its own still leave it one.
+        let both = eight + Array(repeating: second, count: MCPProtocol.windowlessLimit - 1)
+        #expect(MCPProtocol.windowlessRefusal(owner: second, owners: both) == nil)
+        #expect(MCPProtocol.windowlessRefusal(owner: second, owners: both + [second]) != nil)
+        #expect(MCPProtocol.windowlessRefusal(owner: first, owners: []) == nil)
+    }
+
+    @Test func windowlessPagesStopAtTwentyFourAcrossConnections() {
+        // Three agents with eight each fill Cra's 24: a fourth is refused, and told the pages aren't its own.
+        let full = (0..<3).flatMap { _ in Array(repeating: UUID(), count: MCPProtocol.windowlessLimit) }
+        #expect(full.count == MCPProtocol.windowlessTotalLimit)
+        let refusal = MCPProtocol.windowlessRefusal(owner: UUID(), owners: full)
+        #expect(refusal?.contains("Other agents") == true, "the 25th page is refused")
+        #expect(MCPProtocol.windowlessRefusal(owner: UUID(), owners: full.dropLast()) == nil, "the 24th is not")
+        // Its own eighth page still gets the per-connection reason, which it can act on.
+        let mine = UUID()
+        #expect(MCPProtocol.windowlessRefusal(owner: mine, owners: Array(repeating: mine, count: 8))?.contains("tab_close") == true)
+    }
+
     @Test func backgroundAndTransferArguments() {
         #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://example.com", "windowless": true]))
         #expect(!MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://example.com", "windowless": 1]))

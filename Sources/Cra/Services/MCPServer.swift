@@ -481,7 +481,9 @@ final class MCPServer {
                 guard splitWithID == nil else {
                     completion(MCPProtocol.content("splitWith cannot be combined with windowless=true.", failed: true)); return
                 }
-                guard agentTabs.count < 8 else { completion(MCPProtocol.content("Eight agent tabs are retained. Use tabs_list and tab_close to release open or timed-out tabs.", failed: true)); return }
+                if let refusal = MCPProtocol.windowlessRefusal(owner: owner, owners: agentTabs.values.map(\.owner)) {
+                    completion(MCPProtocol.content(refusal, failed: true)); return
+                }
                 // In the named space's profile, else the one in front (or, with only some profiles open to agents, the
                 // first space whose profile is).
                 let found = space(named: arguments["space"] as? String, window: window.windowID)

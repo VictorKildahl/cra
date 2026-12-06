@@ -318,7 +318,9 @@ lists its controls, and the site's notes when it's another site. `changes=false`
 
 `tab_open` with `windowless=true` makes a 1280×800 page outside the sidebar, in the profile of
 the space named by `space`, else of the space in front (HttpOnly cookies included). It belongs to its connection, closes when that connection
-does (at most eight at once) and is needed only for `page_download`. It has no extensions, no
+does (at most eight at once for each connection, so one agent's pages never refuse another's, and 24 for all
+connections together) and
+is needed only for `page_download`. It has no extensions, no
 native browser UI and no permission prompts: new media and permission requests, external app
 links and popups are refused and file pickers cancelled (use `page_upload`). A JavaScript
 dialog waits for `page_dialog`, as in any tab (see **Dialogs** above). A refused permission request settles at once (the page reads `default`) and
