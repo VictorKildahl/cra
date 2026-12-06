@@ -11,7 +11,7 @@
 # library is kept next to the test binaries, for coverage.py's llvm-cov.
 
 cracore_build() {
-  local root jobs build_jobs flags tag key cache dir tmp
+  local root jobs build_jobs flags tag key cache dir tmp live f
   root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   jobs="${CRA_SWIFTC_JOBS:-$(sysctl -n hw.ncpu)}"
   build_jobs="${CRA_CRACORE_BUILD_JOBS:-$jobs}"
@@ -40,10 +40,22 @@ cracore_build() {
     # Another harness got there first: keep its copy (mv onto a folder would move this one inside it).
     if [ -d "$dir" ]; then rm -rf "$tmp"; else mv "$tmp" "$dir" 2>/dev/null || rm -rf "$tmp"; fi
   fi
-  CRACORE=(-j "$jobs" -I "$dir" -L "$dir" -lCraCore
-           -Xlinker -rpath -Xlinker "$dir" -Xlinker -rpath -Xlinker @executable_path
+  # Harnesses compile against live-<flags>, which holds this library under one path whatever CraCore's sources are.
+  # scripts/harness-cache/xcrun keys a Swift library by its module, so a harness compiled before is used again when
+  # only the insides of CraCore's functions changed (most changes to it), and it loads this library when it runs.
+  # Each file is renamed into place: a harness still running keeps the copy it opened.
+  live="$cache/live-$tag"
+  mkdir -p "$live"
+  for f in libCraCore.dylib CraCore.swiftmodule CraCore.swiftdoc CraCore.abi.json CraCore.swiftsourceinfo; do
+    if [ -f "$dir/$f" ] && ! cmp -s "$dir/$f" "$live/$f"; then
+      cp "$dir/$f" "$live/.$f.$$"
+      mv -f "$live/.$f.$$" "$live/$f"
+    fi
+  done
+  CRACORE=(-j "$jobs" -I "$live" -L "$live" -lCraCore
+           -Xlinker -rpath -Xlinker "$live" -Xlinker -rpath -Xlinker @executable_path
            "$root/Sources/Cra/App/CraCoreExports.swift")
-  [ -z "${CRA_TEST_KEEP:-}" ] || cp "$dir/libCraCore.dylib" "$CRA_TEST_KEEP/"
+  [ -z "${CRA_TEST_KEEP:-}" ] || cp "$live/libCraCore.dylib" "$CRA_TEST_KEEP/"
 }
 
 cracore_build

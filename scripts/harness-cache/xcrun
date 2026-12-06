@@ -3,7 +3,8 @@
 ... -o <file>` gives back the file an identical compile made before, from build/harness-bin, instead of compiling again.
 Most of a harness's time was compiling the same sources as last run.
 
-Identical means the same compiler and arguments, and the same bytes in every file and search folder they name. A compile
+Identical means the same compiler and arguments, and the same bytes in every file and search folder they name (a Swift
+library beside its module counts by its module: the program loads it when it runs). A compile
 it can't key that way runs as before: one that writes more than its -o file (and its -emit-module-path module, with the
 files swiftc writes beside it), or that names a temporary folder anywhere the binary could keep it (an rpath, a library
 to load). Every other xcrun call goes straight to /usr/bin/xcrun.
@@ -60,12 +61,27 @@ def file_digest(path, h):
             h.update(block)
 
 
+def loaded_at_run_time(name, names):
+    """A Swift library beside its module (lib<X>.dylib next to X.swiftmodule), or the module's source locations: what a
+    program compiled against that module is depends on the module alone, and the program loads the library when it runs,
+    whichever is there then. So the harnesses' CraCore is keyed by its interface, and a change inside its functions
+    compiles no harness again (scripts/harness-cracore.sh)."""
+    if name.startswith("lib") and name.endswith(".dylib"):
+        return name[3:-len(".dylib")] + ".swiftmodule" in names
+    if name.endswith(".swiftsourceinfo"):
+        return name[:-len(".swiftsourceinfo")] + ".swiftmodule" in names
+    return False
+
+
 def folder_digest(path, h):
     """Every file under a search folder, by name and bytes. False when it's too big to be worth it."""
     total = 0
     for dirpath, dirnames, filenames in os.walk(path):
         dirnames.sort()
+        names = set(filenames)
         for name in sorted(filenames):
+            if loaded_at_run_time(name, names):
+                continue
             full = os.path.join(dirpath, name)
             try:
                 total += os.path.getsize(full)
