@@ -803,6 +803,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // creates a new browser, and late callbacks cannot mutate its replacement.
         guard let rt = release(tabID) else { return }
         redirectStates[tabID] = nil
+        // No page, no error page: the row shows the saved title of the last page that loaded (ErrorPageTitle).
+        store.endErrorPage(tabID)
         log(tabID, "closes its page")
         Perf.cancel(.pageLoad, tabID.uuidString)
         Perf.cancel(.tabWake, tabID.uuidString)
@@ -957,6 +959,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 rt.discarded = true
                 rt.soundPlaying = false
                 rt.sleepRefusal = nil
+                // The error page went with the page: a sleeping row shows the saved title (ErrorPageTitle).
+                rt.errorPageTitle = ErrorPageTitle()
+                self.store.endErrorPage(id)
                 // Its page is gone, as a closed one's is: the card would play nothing (#275).
                 self.nowPlaying?.remove(id)
                 if rt.freezeVoted { self.setFreezingVote(rt, false) }
