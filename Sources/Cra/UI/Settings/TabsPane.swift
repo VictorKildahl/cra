@@ -93,6 +93,12 @@ struct TabsPane: View {
                                   detail: "Show the space’s name at the top and its icon at the bottom of the sidebar, even while you have only one space.",
                                   isOn: $store.settings.showSpaceHeaderOnSingleSpace) { SettingsArt.spaceHeader }
                 SettingsCardDivider()
+                // Yab style, not in Arc: spaces in the bottom dock render as circular theme-colored dots
+                // and expand into their icons on hover.
+                SettingsSwitchRow("Show spaces as dots",
+                                  detail: "Spaces at the bottom of the sidebar appear as colored circular dots matching each space’s theme, expanding into their icons on hover, as in Yab.",
+                                  isOn: $store.settings.spaceDots) { SettingsArt.spaceDots }
+                SettingsCardDivider()
                 // GitHub #464, not in Arc: the window's layout in a mirror (SidebarSide).
                 SettingsSwitchRow("Sidebar on the right",
                                   detail: "The sidebar, with the window’s close, minimize and zoom buttons, sits on the right of the window. Hidden, it slides in from the right edge.",

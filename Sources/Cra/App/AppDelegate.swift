@@ -1956,6 +1956,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // showSpaceHeader=on|off: Settings ▸ Tabs ▸ "Space header" switched. spaceHeader=<label>: "space header <label>:
             // header=shown|hidden icons=<n>", the shown list's header and the dock's space icons.
             if let v = dict["showSpaceHeader"] { store.settings.showSpaceHeader = v == "on"; return }
+            // spaceDots=on|off: Settings ▸ General ▸ Sidebar ▸ "Show spaces as dots" switched.
+            if let v = dict["spaceDots"] { store.settings.spaceDots = v == "on"; return }
             // renameSpaceFromDock=1: Rename Space… on the focused space icon's menu, as SpaceDockView's menu asks for it:
             // Arc's dialog, also with the header hidden (dialogField= reads it).
             if dict["renameSpaceFromDock"] != nil {

@@ -1693,7 +1693,7 @@
 #717   Tests/Scenarios/library-click-next-space-hidden.scenario  a9075cb356d2
 #721   Tests/Scenarios/command-bar-follows-space.scenario  2356431abd10
 #722   Tests/Scenarios/command-bar-sidebar-click.scenario  5ff21f32bb6b
-#723   Tests/Scenarios/site-controls-arrow.scenario  86bfdf79ec75
+#723   Tests/Scenarios/site-controls-arrow.scenario  00368fb2dd57
 #724   Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::anIconAnEarlierCraPutOnTheAppComesOff  6f7da080e196
 #724   Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::anythingOfAFinderIconCounts  fe4242760f79
 #724   Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::theAppNeverPutsAnIconOnItself  2b74fc6f15fa
@@ -2129,7 +2129,7 @@
 #942   Tests/Scenarios/sidebar-hover-field-buttons.scenario  d573414eb6b9
 #942   Tests/Scenarios/sidebar-split-hold.scenario  35baae9da1b8
 #942   Tests/Scenarios/sidebar-top-menus.scenario  8da86e6f6722
-#942   Tests/Scenarios/site-controls-arrow.scenario  86bfdf79ec75
+#942   Tests/Scenarios/site-controls-arrow.scenario  00368fb2dd57
 #942   Tests/Scenarios/theme-editor-reveal.scenario  c639938b00cd
 #942   Tests/Scenarios/translate-zh-page.scenario  49d5c74f38da
 #943   Packages/CraCore/Tests/CraCoreTests/PermissionPromptTests.swift::thePopoverAsksArcsQuestion  a44d95cbe707

@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 /// The Site Control Center on a light popover, against the reporter's Arc screenshot (4 Dec 2026, Arc's default theme
@@ -19,5 +20,40 @@ struct SiteControlCenterTonesTests {
         #expect(abs(SiteControlCenterTones.lightOffOpacity - 0.3) < 0.05)
         // The action buttons' hairline: #ADB0B8 round a #FBFBFB button.
         #expect(abs(SiteControlCenterTones.lightOutlineOpacity - 0.31) < 0.03)
+    }
+
+    @Test("Scrim stays translucent while guaranteeing readable contrast over bright or dark pages")
+    func scrimPreservesBlurAndContrast() {
+        let darkAlpha = SiteControlCenterTones.scrimOpacity(dark: true)
+        let lightAlpha = SiteControlCenterTones.scrimOpacity(dark: false)
+        // Translucent (< 1) so the popover's blurred backdrop still shows through, yet strong enough to anchor contrast.
+        #expect(darkAlpha >= 0.78 && darkAlpha < 0.92)
+        #expect(lightAlpha >= 0.78 && lightAlpha < 0.92)
+
+        func srgbLuminance(_ r: Double, _ g: Double, _ b: Double) -> Double {
+            func lin(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+            return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+        }
+        func contrast(_ l1: Double, _ l2: Double) -> Double {
+            (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+        }
+
+        // Worst-case dark popover over bright white page (glass ~0.58): #272728 scrim with #B2B2B7 secondary text.
+        let darkBg = srgbLuminance(
+            darkAlpha * (0x27 / 255.0) + (1 - darkAlpha) * 0.58,
+            darkAlpha * (0x27 / 255.0) + (1 - darkAlpha) * 0.58,
+            darkAlpha * (0x28 / 255.0) + (1 - darkAlpha) * 0.58
+        )
+        let darkSecondary = srgbLuminance(0xB2 / 255.0, 0xB2 / 255.0, 0xB7 / 255.0)
+        #expect(contrast(darkSecondary, darkBg) >= 4.5)
+
+        // Worst-case light popover over pure black page (glass ~0.38): #F4F4F5 scrim with #5A5A5F secondary text.
+        let lightBg = srgbLuminance(
+            lightAlpha * (0xF4 / 255.0) + (1 - lightAlpha) * 0.38,
+            lightAlpha * (0xF4 / 255.0) + (1 - lightAlpha) * 0.38,
+            lightAlpha * (0xF5 / 255.0) + (1 - lightAlpha) * 0.38
+        )
+        let lightSecondary = srgbLuminance(0x5A / 255.0, 0x5A / 255.0, 0x5F / 255.0)
+        #expect(contrast(lightBg, lightSecondary) >= 4.5)
     }
 }

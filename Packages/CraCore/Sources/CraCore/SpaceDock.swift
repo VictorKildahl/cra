@@ -39,6 +39,76 @@ public enum SpaceDock {
     /// An icon's size in Arc's cells, 22 pt and wider.
     public static let iconPointSize: CGFloat = 13
 
+    // MARK: Dots-only mode (Yab style: circular space-colored dots, hover reveals icon)
+
+    public static let dotOnlyDiameter: CGFloat = 6
+    public static let dotOnlyActiveDiameter: CGFloat = 8.5
+    public static let dotOnlyHoverDiameter: CGFloat = 9.5
+    public static let dotOnlyCellWidth: CGFloat = 16
+    public static let dotOnlyExpandedCellWidth: CGFloat = 28
+    public static let dotOnlyMinCellWidth: CGFloat = 8
+
+    /// Continuous active weight in `[0, 1]` for `index` during a trackpad swipe (`swipe` in `[-1, 1]`).
+    /// At rest (`swipe == 0`), the open space has weight `1` and every other space `0`.
+    public static func activeWeight(index: Int, open: Int?, swipe: CGFloat, count: Int) -> CGFloat {
+        guard let open, count > 0 else { return 0 }
+        let continuous = min(max(CGFloat(open) + swipe, 0), CGFloat(count - 1))
+        return max(0, 1 - abs(CGFloat(index) - continuous))
+    }
+
+    /// Cell widths in dots-only mode: compact circular dot cells, with the hovered space smoothly
+    /// expanding to reveal its icon when it has one. Scales down proportionally if total exceeds `room`
+    /// while guaranteeing the final sum never exceeds `room`.
+    public static func dotOnlyWidths(count: Int, expanded: Int?, room: CGFloat) -> [CGFloat] {
+        guard count > 0 else { return [] }
+        let clampedRoom = max(0, room)
+        let raw = (0..<count).map { i in
+            i == expanded ? dotOnlyExpandedCellWidth : dotOnlyCellWidth
+        }
+        let total = raw.reduce(0, +)
+        guard total > clampedRoom, total > 0 else { return raw }
+        if let expanded, expanded >= 0, expanded < count, count > 1 {
+            let otherMin = min(dotOnlyMinCellWidth, clampedRoom / CGFloat(count))
+            let maxExpanded = max(otherMin, clampedRoom - CGFloat(count - 1) * otherMin)
+            let scaledExpanded = dotOnlyExpandedCellWidth * (clampedRoom / total)
+            let expandedW = min(dotOnlyExpandedCellWidth, max(otherMin, min(scaledExpanded, maxExpanded)))
+            let rest = max(0, clampedRoom - expandedW) / CGFloat(count - 1)
+            return (0..<count).map { $0 == expanded ? expandedW : rest }
+        }
+        return Array(repeating: clampedRoom / CGFloat(count), count: count)
+    }
+
+    /// What a cell draws in dots-only mode: hovering (or dragging a tab onto) a space with an icon
+    /// reveals its icon; otherwise it draws a circular dot sized smoothly by `activeWeight`.
+    public static func dotOnlyMark(for icon: SpaceIcon, activeWeight: CGFloat, hovered: Bool,
+                                   pressed: Bool, targeted: Bool, cellWidth: CGFloat) -> SpaceDockMark {
+        if hovered || targeted {
+            switch icon {
+            case .emoji(let e): return .emoji(e)
+            case .symbol(let s): return .symbol(s)
+            case .image(let d): return .image(d)
+            case .none: break
+            }
+        }
+        let fit = min(1, max(0.5, cellWidth / dotOnlyCellWidth))
+        let pressScale: CGFloat = pressed ? 0.9 : 1
+        let base = dotOnlyDiameter + (dotOnlyActiveDiameter - dotOnlyDiameter) * activeWeight
+        let d = (hovered || targeted ? max(base, dotOnlyHoverDiameter) : base) * fit * pressScale
+        return .dot(diameter: d)
+    }
+
+    /// The space's own theme color tuned for a crisp circular dot on the current sidebar.
+    public static func dotColor(themeHex: String?, onDarkSidebar: Bool) -> RGB? {
+        guard let themeHex, !themeHex.isEmpty else { return nil }
+        return onDarkSidebar ? SpaceTheme.midTone(themeHex) : SpaceTheme.shaded(themeHex)
+    }
+
+    /// Ink alpha for a colored dot in dots-only mode: inactive dots stay soft so the active space stands out.
+    public static func dotOnlyAlpha(activeWeight: CGFloat, hovered: Bool, pressed: Bool, targeted: Bool) -> CGFloat {
+        if hovered || pressed || targeted { return 1.0 }
+        return 0.52 + 0.48 * activeWeight
+    }
+
     /// An emoji's or symbol's size in a cell this wide: Arc's 13 pt from 18 pt of width, then three quarters
     /// of the width, never under 8 pt (a narrow sidebar's dock, Discussions #988).
     public static func iconSize(cellWidth w: CGFloat) -> CGFloat {

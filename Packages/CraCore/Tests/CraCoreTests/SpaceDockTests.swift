@@ -85,4 +85,37 @@ struct SpaceDockTests {
         #expect(SpaceDock.mark(for: .image(png), isOpen: true, squeezed: true) == .image(png))
         #expect(SpaceDock.mark(for: .image(png), isOpen: false, squeezed: true) == .dot(diameter: SpaceDock.squeezedDotDiameter))
     }
+
+    @Test("Dots-only mode uses circular space-colored dots, expands hovered dots to icons, and interpolates on swipe")
+    func dotsOnlyCircularColoredDotsAndHover() {
+        // At rest: compact equal cells; hovering an icon space expands only that cell.
+        let restWidths = SpaceDock.dotOnlyWidths(count: 4, expanded: nil, room: 200)
+        #expect(restWidths == [16, 16, 16, 16])
+        let hoverWidths = SpaceDock.dotOnlyWidths(count: 4, expanded: 2, room: 200)
+        #expect(hoverWidths == [16, 16, 28, 16])
+
+        // Active vs inactive circular dot diameters (no pill).
+        let activeMark = SpaceDock.dotOnlyMark(for: .emoji("🌿"), activeWeight: 1, hovered: false, pressed: false, targeted: false, cellWidth: 16)
+        let idleMark = SpaceDock.dotOnlyMark(for: .emoji("💼"), activeWeight: 0, hovered: false, pressed: false, targeted: false, cellWidth: 16)
+        #expect(activeMark == .dot(diameter: SpaceDock.dotOnlyActiveDiameter))
+        #expect(idleMark == .dot(diameter: SpaceDock.dotOnlyDiameter))
+
+        // Hovering a dot with an icon reveals the icon; hovering an iconless dot swells the dot.
+        let hoverIcon = SpaceDock.dotOnlyMark(for: .emoji("💼"), activeWeight: 0, hovered: true, pressed: false, targeted: false, cellWidth: 28)
+        let hoverNone = SpaceDock.dotOnlyMark(for: .none, activeWeight: 0, hovered: true, pressed: false, targeted: false, cellWidth: 16)
+        #expect(hoverIcon == .emoji("💼"))
+        #expect(hoverNone == .dot(diameter: SpaceDock.dotOnlyHoverDiameter))
+
+        // Continuous swipe weight smoothly interpolates between neighboring spaces.
+        #expect(abs(SpaceDock.activeWeight(index: 1, open: 1, swipe: 0.4, count: 4) - 0.6) < 0.001)
+        #expect(abs(SpaceDock.activeWeight(index: 2, open: 1, swipe: 0.4, count: 4) - 0.4) < 0.001)
+
+        // Each space's theme hex resolves to a readable colored dot on light and dark sidebars.
+        #expect(SpaceDock.dotColor(themeHex: "#C0D3C3", onDarkSidebar: false) != nil)
+        #expect(SpaceDock.dotColor(themeHex: "#1E2538", onDarkSidebar: true) != nil)
+
+        // Many spaces in a tight room scale down to fit without overflowing.
+        let crowded = SpaceDock.dotOnlyWidths(count: 20, expanded: 0, room: 120)
+        #expect(crowded.reduce(0, +) <= 120.5)
+    }
 }

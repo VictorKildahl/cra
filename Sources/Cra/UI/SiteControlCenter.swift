@@ -88,8 +88,8 @@ final class SiteControlCenterView: NSView {
         self.store = store
         super.init(frame: NSRect(x: 0, y: 0, width: M.width, height: 100))
         wantsLayer = true
-        // The popover's own material shows through, blurred over what is behind it, as Arc's panel is (#942); the
-        // arrow is drawn in that material too, so arrow and panel stay one shape (#723).
+        // The popover's own blurred material shows through, tinted by a translucent scrim in `viewDidMoveToWindow`
+        // across both body and arrow so they stay one seamless, readable surface over bright or dark pages.
         layer?.backgroundColor = NSColor.clear.cgColor
         observe()
         // An extension changing its icon redraws only its tile, so the one under the pointer
@@ -103,10 +103,22 @@ final class SiteControlCenterView: NSView {
 
     override var isFlipped: Bool { true }
 
-    /// The popover's frame draws its arrow in the popover's own material. With the panel painted over it, the
-    /// arrow read as a separate shape (GitHub #723), so a fill behind the frame matched them; now the panel is
-    /// the material too (#942), and nothing sits behind the frame.
+    /// Translucent scrim over the popover frame's blurred material (covering both body and arrow as one shape)
+    /// so text stays legible over opposite-brightness pages on macOS 26 glass without losing the frosted blur.
     private(set) var arrowFill: NSView?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let contentView = window?.contentView, let frame = contentView.superview,
+              arrowFill?.superview !== frame else { return }
+        arrowFill?.removeFromSuperview()
+        let fill = NSView(frame: frame.bounds)
+        fill.wantsLayer = true
+        fill.layer?.backgroundColor = colors.scrim.cgColor
+        fill.autoresizingMask = [.width, .height]
+        frame.addSubview(fill, positioned: .below, relativeTo: contentView)
+        arrowFill = fill
+    }
 
 
     var onResize: (NSSize) -> Void = { _ in }
@@ -316,12 +328,13 @@ struct SiteControlCenterColors {
         return NSColor(colorSpace: .extendedSRGB, components: &components, count: 4)
     }
     var background: NSColor { dark ? NSColor(hex: "#272728") : NSColor(hex: "#F4F4F5") }
-    var tile: NSColor { dark ? .white.withAlphaComponent(0.07) : .black.withAlphaComponent(0.05) }
-    var tileHover: NSColor { dark ? .white.withAlphaComponent(0.09) : .black.withAlphaComponent(0.08) }
-    var text: NSColor { dark ? NSColor(hex: "#DCDCDC") : NSColor(hex: "#232325") }
-    var header: NSColor { dark ? NSColor(hex: "#D4D4D5") : NSColor(hex: "#2A2A2C") }
-    var secondary: NSColor { dark ? NSColor(hex: "#979798") : NSColor(hex: "#6E6E73") }
-    var divider: NSColor { dark ? .white.withAlphaComponent(0.1) : .black.withAlphaComponent(0.1) }
+    var scrim: NSColor { background.withAlphaComponent(SiteControlCenterTones.scrimOpacity(dark: dark)) }
+    var tile: NSColor { dark ? .white.withAlphaComponent(0.11) : .black.withAlphaComponent(0.06) }
+    var tileHover: NSColor { dark ? .white.withAlphaComponent(0.16) : .black.withAlphaComponent(0.10) }
+    var text: NSColor { dark ? NSColor(hex: "#ECECEE") : NSColor(hex: "#1D1D1F") }
+    var header: NSColor { dark ? NSColor(hex: "#E5E5E7") : NSColor(hex: "#232325") }
+    var secondary: NSColor { dark ? NSColor(hex: "#B2B2B7") : NSColor(hex: "#5A5A5F") }
+    var divider: NSColor { dark ? .white.withAlphaComponent(0.15) : .black.withAlphaComponent(0.12) }
     var footerFill: NSColor { dark ? NSColor(hex: "#363536") : .black.withAlphaComponent(0.05) }
     var moreFill: NSColor { dark ? NSColor(hex: "#403F40") : .black.withAlphaComponent(0.08) }
     /// Pinned badge and active setting circles.
@@ -1140,17 +1153,24 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         }
         helpOf(root)
         CraLog.note("site controls engine help: \(help)")
-        // The arrow's fill (#723): the colour behind the popover's frame, which draws the arrow, against the body's.
+        // The translucent scrim over the popover frame's blurred material (#723, #942): sits directly beneath
+        // `contentView` inside `_NSPopoverFrame`, covering both body and arrow uniformly while body stays clear.
         let view = root as? SiteControlCenterView
-        let hex = { (c: CGColor?) -> String in
+        let hexAlpha = { (c: CGColor?) -> String in
             guard let rgb = c.flatMap({ NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }) else { return "none" }
             let byte = { (v: CGFloat) -> Int in Int((v * 255).rounded()) }
-            return String(format: "#%02X%02X%02X", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent))
+            let hex = String(format: "#%02X%02X%02X", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent))
+            return rgb.alphaComponent < 0.999 ? String(format: "%@@%.2f", hex, rgb.alphaComponent) : hex
         }
         let frame = view?.arrowFill?.superview
-        let body = (root.layer?.backgroundColor).flatMap { $0.alpha == 0 ? "material" : nil } ?? hex(root.layer?.backgroundColor)
-        CraLog.note("site controls arrow \(label): fill=\(view?.arrowFill == nil ? "material" : hex(view?.arrowFill?.layer?.backgroundColor)) body=\(body)"
-                    + " behindFrame=\(frame != nil && frame === root.window?.contentView?.superview && frame?.subviews.first === view?.arrowFill ? 1 : 0)"
+        let contentView = root.window?.contentView
+        let body = (root.layer?.backgroundColor).flatMap { $0.alpha == 0 ? "material" : nil } ?? hexAlpha(root.layer?.backgroundColor)
+        let underContent = frame != nil && contentView != nil && frame === contentView?.superview
+            && view?.arrowFill.flatMap({ frame?.subviews.firstIndex(of: $0) }).flatMap({ fi in
+                contentView.flatMap({ frame?.subviews.firstIndex(of: $0) }).map { fi < $0 }
+            }) == true
+        CraLog.note("site controls arrow \(label): fill=\(view?.arrowFill == nil ? "material" : hexAlpha(view?.arrowFill?.layer?.backgroundColor)) body=\(body)"
+                    + " underContent=\(underContent ? 1 : 0)"
                     + " window=\(root.window?.windowNumber ?? 0)")
     }
 

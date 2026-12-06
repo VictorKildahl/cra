@@ -16,4 +16,10 @@ public enum SiteControlCenterTones {
 
     /// The raised action buttons' hairline: black at this opacity (#ADB0B8 round a #FBFBFB button, half a point).
     public static let lightOutlineOpacity: Double = 0.31
+
+    /// Translucent scrim over the popover's blurred glass so text stays readable over opposite-brightness
+    /// pages (e.g. a dark popover over a bright white page on macOS 26 glass) while keeping the blur visible.
+    public static func scrimOpacity(dark: Bool) -> Double {
+        dark ? 0.82 : 0.84
+    }
 }

@@ -1,0 +1,28 @@
+# Settings ▸ General ▸ Sidebar ▸ "Show spaces as dots" (Yab style): spaces in the bottom dock render as
+# circular theme-colored dots (8.5 pt active -> dot9, 6 pt inactive -> dot6), hovering a space with an icon
+# smoothly expands its cell to 28 pt and reveals its icon, hovering an iconless space swells its dot to 9.5 pt
+# (-> dot10), and switching spaces moves the active dot cleanly.
+budget rss=600 stalls50=10
+seed sidebar.json {"version":1,"spaceOrder":["D0750000-0000-0000-0001-000000000001","D0750000-0000-0000-0001-000000000002","D0750000-0000-0000-0001-000000000003","D0750000-0000-0000-0001-000000000004"],"spaces":[{"id":"D0750000-0000-0000-0001-000000000001","title":"Personal","emoji":"🌿","theme":{"colors":["#C0D3C3"],"intensity":0.9,"noise":0,"appearance":"light","solid":false},"favoritesContainerID":"E0750000-0000-0001-1000-000000000001","pinnedContainerID":"E0750000-0000-0001-2000-000000000001","todayContainerID":"E0750000-0000-0001-3000-000000000001","createdAt":"2026-12-06T06:00:00Z"},{"id":"D0750000-0000-0000-0001-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#C6D7EF"],"intensity":0.9,"noise":0,"appearance":"light","solid":false},"favoritesContainerID":"E0750000-0000-0001-1000-000000000002","pinnedContainerID":"E0750000-0000-0001-2000-000000000002","todayContainerID":"E0750000-0000-0001-3000-000000000002","createdAt":"2026-12-06T06:00:00Z"},{"id":"D0750000-0000-0000-0001-000000000003","title":"School","emoji":"📚","theme":{"colors":["#E8D5C4"],"intensity":0.9,"noise":0,"appearance":"light","solid":false},"favoritesContainerID":"E0750000-0000-0001-1000-000000000003","pinnedContainerID":"E0750000-0000-0001-2000-000000000003","todayContainerID":"E0750000-0000-0001-3000-000000000003","createdAt":"2026-12-06T06:00:00Z"},{"id":"D0750000-0000-0000-0001-000000000004","title":"Dot","emoji":"","theme":{"colors":["#1E2538"],"intensity":0.9,"noise":0,"appearance":"dark","solid":false},"favoritesContainerID":"E0750000-0000-0001-1000-000000000004","pinnedContainerID":"E0750000-0000-0001-2000-000000000004","todayContainerID":"E0750000-0000-0001-3000-000000000004","createdAt":"2026-12-06T06:00:00Z"}],"items":[{"id":"E0750000-0000-0001-1000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-06T06:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"D0750000-0000-0000-0001-000000000001"}}}}},{"id":"E0750000-0000-0001-2000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-06T06:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"D0750000-0000-0000-0001-000000000001"}}}}},{"id":"E0750000-0000-0001-3000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-06T06:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"D0750000-0000-0000-0001-000000000001"}}}}},{"id":"E0750000-0000-0001-1000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-06T06:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"D0750000-0000-0000-0001-000000000002"}}}}},{"id":"E0750000-0000-0001-2000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-06T06:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"D0750000-0000-0000-0001-000000000002"}}}}},{"id":"E0750000-0000-0001-3000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-06T06:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"D0750000-0000-0000-0001-000000000002"}}}}},{"id":"E0750000-0000-0001-1000-000000000003","children":[],"isUnread":false,"createdAt":"2026-12-06T06:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"D0750000-0000-0000-0001-000000000003"}}}}},{"id":"E0750000-0000-0001-2000-000000000003","children":[],"isUnread":false,"createdAt":"2026-12-06T06:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"D0750000-0000-0000-0001-000000000003"}}}}},{"id":"E0750000-0000-0001-3000-000000000003","children":[],"isUnread":false,"createdAt":"2026-12-06T06:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"D0750000-0000-0000-0001-000000000003"}}}}},{"id":"E0750000-0000-0001-1000-000000000004","children":[],"isUnread":false,"createdAt":"2026-12-06T06:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"D0750000-0000-0000-0001-000000000004"}}}}},{"id":"E0750000-0000-0001-2000-000000000004","children":[],"isUnread":false,"createdAt":"2026-12-06T06:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"D0750000-0000-0000-0001-000000000004"}}}}},{"id":"E0750000-0000-0001-3000-000000000004","children":[],"isUnread":false,"createdAt":"2026-12-06T06:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"D0750000-0000-0000-0001-000000000004"}}}}}]}
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?spaceDots=on
+wait 1
+cra://debug?spaceDock=rest
+expect-log space dock rest: dot9@16 dot6@16 dot6@16 dot6@16 buttons=11
+cra://action/space2
+wait 1
+cra://debug?spaceDock=switched
+expect-log space dock switched: dot6@16 dot9@16 dot6@16 dot6@16 buttons=11
+cra://debug?swipe=-30,25
+wait 1
+cra://debug?spaceDock=swiped
+expect-log space dock swiped: dot6@16 dot6@16 dot9@16 dot6@16 buttons=11
+cra://debug?hover=SpaceCellView,1
+expect-log space dock: hovered 2, wide 2: dot6@16 💼@28 dot9@16 dot6@16
+cra://debug?hover=SpaceCellView,3
+expect-log space dock: hovered 4, wide 4: dot6@16 dot6@16 dot9@16 dot10@16
+cra://debug?spaceDots=off
+wait 1
+cra://debug?spaceDock=icons
+expect-log space dock icons: 🌿@34 💼@34 📚@34 dot8@34 buttons=11
