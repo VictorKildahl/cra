@@ -106,6 +106,24 @@ public enum LibrarySwipe {
         return CGPoint(x: anchor.x + (p.x - anchor.x) * s, y: anchor.y + (p.y - anchor.y) * s)
     }
 
+    /// The docked sidebar's window controls recede with the outgoing Space. Then the
+    /// incoming row rides the Library in from the edge, with no second set over Search.
+    public static func dockedWindowControls(reveal r: CGFloat, base: CGFloat, library: CGFloat,
+                                            side: SidebarSide, windowWidth: CGFloat) -> (offset: CGFloat, opacity: CGFloat) {
+        let leading = CGFloat(TrafficLightLayout.leading)
+        let width = sidebarWidth(reveal: r, base: base, library: library)
+        let origin = side == .left ? 0 : windowWidth - width
+        if r < contentFade.upperBound {
+            let anchor = contentAnchor(library: library, height: 0)
+            let x = contentPoint(CGPoint(x: leading, y: 0), reveal: r, anchor: anchor).x
+            return (origin + x - leading, contentAlpha(reveal: r))
+        }
+        let x = libraryX(reveal: r, base: base, library: library)
+        // The window clips the incoming row on the left. On the right keep it from
+        // appearing over the web page before the row enters the sidebar column.
+        return (origin + x, side == .left ? 1 : min(1, max(0, 1 + x / leading)))
+    }
+
     /// How far the Library's rail stretches back toward the column's leading edge at reveal `r`. Past the Library
     /// (the rubber band) Arc's rail flexes: its buttons go with the pages, but its panel stays against the window's
     /// edge and widens, where Cra's went along with them and left a gap (#942, the reporter's second recording: 48 pt

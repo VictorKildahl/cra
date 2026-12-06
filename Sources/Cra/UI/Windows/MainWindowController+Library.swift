@@ -715,6 +715,14 @@ extension MainWindowController {
         let base = sidebarUI.libraryRevealBase, library = sidebarUI.libraryRevealWidth
         let correction = libraryPinStart.map { $0.widthCorrection * $0.remaining(at: r) } ?? 0
         shell.sidebarWidth = LibrarySwipe.sidebarWidth(reveal: r, base: base, library: library) + correction
+        let chrome = window as? CraWindow
+        if base > 0, libraryPinStart == nil, !shell.floatingSidebar, !shell.contentFullscreen {
+            let controls = LibrarySwipe.dockedWindowControls(reveal: r, base: base, library: library,
+                                                           side: shell.sidebarSide, windowWidth: shell.bounds.width)
+            chrome?.dockedLibraryControls = .init(offset: controls.offset, opacity: controls.opacity)
+        } else {
+            chrome?.dockedLibraryControls = nil
+        }
     }
 
     /// Past the first space the fingers pull the Library in like the page before it; in the
@@ -742,6 +750,7 @@ extension MainWindowController {
             } else if sidebarUI.libraryReveal != nil {
                 setLibraryReveal(0)
                 sidebarUI.libraryReveal = nil
+                (window as? CraWindow)?.dockedLibraryControls = nil
                 shell.thawPages()
             }
             return false
@@ -869,6 +878,7 @@ extension MainWindowController {
         libraryPinStart = nil
         sidebarUI.libraryReveal = nil
         shell.sidebarWidth = width
+        (window as? CraWindow)?.dockedLibraryControls = nil
         if target < 1, sidebarUI.libraryOpenedFromHidden {
             // It came out of a hidden sidebar, and that is where leaving it goes back to (Arc).
             sidebarUI.libraryOpenedFromHidden = false
