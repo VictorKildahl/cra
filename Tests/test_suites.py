@@ -34,16 +34,18 @@ class SuitesTests(unittest.TestCase):
         return time.monotonic() - start, failures, times, out.getvalue()
 
     def test_a_free_job_takes_the_next_suite_without_waiting_for_the_oldest(self):
-        # Two jobs: the long one holds one, and the three short ones follow each other on the other, all done before it
+        # Two jobs: the long one holds one, and the three short ones follow each other on the other
         # (test.sh waited for the oldest suite before starting another: the second short one started after the long one).
-        # By the order they end, not the time taken, which a busy Mac stretches.
+        # By events, not time, which a busy Mac stretches: the long suite runs until all three short ones have ended,
+        # and gives up after 20 s, which only happens when they wait for it.
         long, short = os.path.join(self.dir, "long"), os.path.join(self.dir, "short")
-        tasks = [("long", sleeper(3, long), None)] + [(f"short {i}", sleeper(0.2, short), None) for i in range(3)]
+        wait = (f'for i in $(seq 200); do [ "$(wc -l 2>/dev/null < {short} || echo 0)" -ge 3 ] && '
+                f'{{ echo all > {long}; exit 0; }}; sleep 0.1; done; echo "gave up" > {long}')
+        tasks = [("long", ["bash", "-c", wait], None)] + [(f"short {i}", sleeper(0.2, short), None) for i in range(3)]
         _, failures, _, _ = self.run_parallel(tasks, 2)
         self.assertEqual(failures, [])
-        ends = [float(t) for t in Path(short).read_text().split()]
-        self.assertEqual(len(ends), 3)
-        self.assertLess(max(ends), float(Path(long).read_text().split()[0]), "the short suites waited for the long one")
+        self.assertEqual(len(Path(short).read_text().split()), 3)
+        self.assertEqual(Path(long).read_text().strip(), "all", "the short suites waited for the long one")
 
     def test_the_longest_go_first_and_a_new_suite_before_them(self):
         tasks = [("short", ["true"], None), ("long", ["true"], None), ("new", ["true"], None)]
