@@ -348,6 +348,28 @@ extension SettingsArt {
             .at(18, 3)
         }
     }
+
+    static var spaceDots: some View {
+        let t = ArtTint.mint
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(favicon: blue, title: 0.7, selected: true)
+                ArtTabRow(favicon: green, title: 0.55)
+                ArtTabRow(favicon: purple, title: 0.45)
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    Spacer()
+                    Circle().fill(green).frame(width: 4.5, height: 4.5)
+                    Circle().fill(blue.opacity(0.55)).frame(width: 3.2, height: 3.2)
+                    Circle().fill(yellow.opacity(0.65)).frame(width: 3.2, height: 3.2)
+                    Circle().fill(purple.opacity(0.55)).frame(width: 3.2, height: 3.2)
+                    Spacer()
+                }
+                .padding(.bottom, 1)
+            }
+            .at(18, 3)
+        }
+    }
 }
 
 // MARK: - Command bar

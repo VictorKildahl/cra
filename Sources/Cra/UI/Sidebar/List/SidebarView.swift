@@ -1498,6 +1498,8 @@ final class SpaceDockView: NSView {
     private var order: [UUID] = []
     private var focused: UUID?
     private var incognito = false
+    private var dotsOnly = false
+    private var syncedOnce = false
     private var colors = SidebarColors()
     private var hovered: UUID? { didSet { if hovered != oldValue { hoverChanged() } } }
     private var reorder: (id: UUID, from: Int, to: Int, start: NSPoint, moved: Bool)?
@@ -1525,6 +1527,7 @@ final class SpaceDockView: NSView {
         plus.action = { [weak self] in self?.toggleCreationMenu() }
         addSubview(library)
         addSubview(plus)
+        ui.observeSpaceSwipe { [weak self] in self?.swipeChanged() }
         sync()
     }
 
@@ -1585,6 +1588,10 @@ final class SpaceDockView: NSView {
         var agentTabs: Set<UUID> = []
         var agentNames: [UUID: String] = [:]
         var spaceFaces = false
+        var newDotsOnly = false
+        let previousFocused = focused
+        let previousDotsOnly = dotsOnly
+        let previousOrder = order
         withObservationTracking {
             // Settings ▸ Agents ▸ Mark in the sidebar ▸ Face on the space (Discussion #1123): a face on each space an agent
             // works in.
@@ -1593,6 +1600,7 @@ final class SpaceDockView: NSView {
                 agentTabs = ui.agentTabIDs
                 agentNames = ui.agentNames
             }
+            newDotsOnly = store.settings.spaceDots
             colors = SidebarColors(store.focusedSpace(window: ui.windowID).theme.palette)
             incognito = store.window(ui.windowID).isIncognito
             let f = store.focusedSpaceID(window: ui.windowID)
@@ -1634,7 +1642,8 @@ final class SpaceDockView: NSView {
                 return c
             }()
             // A dot until a theme is chosen, then the picked icon (SpaceCreationDraft.dockMark).
-            c.show(icon: pending.themeChosen ? pending.icon : .none, title: "Create Space")
+            c.show(icon: pending.themeChosen ? pending.icon : .none, title: "Create Space",
+                   themeColor: pending.theme.shown.accent ?? pending.theme.shown.colors.first)
         }
         for s in spaces {
             let c = cells[s.id] ?? {
@@ -1643,7 +1652,7 @@ final class SpaceDockView: NSView {
                 addSubview(c)
                 return c
             }()
-            c.show(icon: s.icon, title: s.title)
+            c.show(icon: s.icon, title: s.title, themeColor: s.theme.shown.accent ?? s.theme.shown.colors.first)
         }
         // The spaces an agent works in wear its face, its tip naming the agents and how many of the space's tabs.
         let withAgents = MCPAgentPresence.spacesWithAgents(agentTabs, spaceOf: { store.spaceID(ofItem: $0) })
@@ -1654,8 +1663,38 @@ final class SpaceDockView: NSView {
             cells[s.id]?.showAgent(tip)
         }
         order = ids
-        refreshCells()
-        needsLayout = true
+        dotsOnly = newDotsOnly
+        let focusChanged = syncedOnce && previousFocused != nil && previousFocused != focused && previousOrder == ids && !creating
+        let modeChanged = syncedOnce && previousDotsOnly != newDotsOnly
+        syncedOnce = true
+        if (dotsOnly || modeChanged) && (focusChanged || modeChanged) && ui.spaceSwipe == 0 && window != nil && bounds.width > 0 {
+            animateDock(duration: 0.28)
+        } else {
+            refreshCells()
+            needsLayout = true
+        }
+    }
+
+    /// Smoothly animates pill/dot morphs and cell slides in dots-only mode (space switch, hover, mode toggle).
+    private func animateDock(duration: TimeInterval) {
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = duration
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+            ctx.allowsImplicitAnimation = true
+            refreshCells(animated: true)
+            placeCells(animated: true)
+        }
+    }
+
+    /// Continuously morphs the active pill and neighboring dot during trackpad swipes between spaces.
+    private func swipeChanged() {
+        guard dotsOnly, !creating, reorder == nil, bounds.width > 0 else { return }
+        if ui.spaceSwipe != 0 {
+            refreshCells(animated: false)
+            placeCells(animated: false)
+        } else {
+            animateDock(duration: 0.22)
+        }
     }
 
     /// What each cell draws and how wide, and whether the Library and "+" buttons show, for a scenario.
@@ -1678,8 +1717,19 @@ final class SpaceDockView: NSView {
     }
 
     /// A squeezed dock hands its wide cell to the hovered space (#252): the cells slide over
-    /// Arc's ~0.2 s while the icons trade places.
+    /// Arc's ~0.2 s while the icons trade places. In dots-only mode, hovering a dot smoothly expands
+    /// its cell and reveals the space's icon (or swells the dot if iconless).
     private func hoverChanged() {
+        if dotsOnly && reorder == nil {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.22
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                ctx.allowsImplicitAnimation = true
+                refreshCells(animated: true)
+                placeCells(animated: true)
+            }
+            return
+        }
         guard SpaceDock.isSqueezed(count: order.count, room: room, narrow: narrow), reorder == nil else { return refreshCells() }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
@@ -1697,6 +1747,19 @@ final class SpaceDockView: NSView {
     }
 
     private func refreshCells(animated: Bool = false) {
+        if dotsOnly && !creating {
+            let openIndex = focused.flatMap { order.firstIndex(of: $0) }
+            let swipe: CGFloat = reorder == nil ? ui.spaceSwipe : 0
+            let ws = cellWidths
+            for (i, id) in order.enumerated() {
+                guard let c = cells[id] else { continue }
+                let weight = SpaceDock.activeWeight(index: i, open: openIndex, swipe: swipe, count: order.count)
+                c.setDotOnlyState(activeWeight: weight, hovered: hovered == id && reorder == nil,
+                                  pressed: reorder?.id == id, cellWidth: i < ws.count ? ws[i] : SpaceDock.dotOnlyCellWidth,
+                                  colors: colors, animated: animated)
+            }
+            return
+        }
         let squeezed = SpaceDock.isSqueezed(count: order.count, room: room, narrow: narrow)
         let wide = wide
         for (id, c) in cells {
@@ -1724,8 +1787,17 @@ final class SpaceDockView: NSView {
     /// SpaceDock's widths, Arc's: 34 pt each until the share drops under 22, then the open space
     /// (or the hovered one, #252) keeps 22 and the others split the rest. The strip stays centred,
     /// so it never runs past the buttons.
+    /// The hovered cell's index when in dots-only mode and that space has an icon to reveal.
+    private var dotOnlyExpandedIndex: Int? {
+        guard dotsOnly, reorder == nil, let h = hovered, let cell = cells[h], cell.hasIcon else { return nil }
+        return order.firstIndex(of: h)
+    }
+
     private var cellWidths: [CGFloat] {
         if creating { return SpaceDock.widthsWhileCreating(count: order.count - 1, room: max(0, bounds.width - 20)) }
+        if dotsOnly {
+            return SpaceDock.dotOnlyWidths(count: order.count, expanded: dotOnlyExpandedIndex, room: room)
+        }
         return SpaceDock.widths(count: order.count, open: wide.flatMap { order.firstIndex(of: $0) }, room: room, narrow: narrow)
     }
 
@@ -1818,7 +1890,15 @@ final class SpaceDockView: NSView {
             return
         }
         reorder = (order[i], i, i, p, false)
-        refreshCells()
+        if dotsOnly {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.12
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                refreshCells(animated: true)
+            }
+        } else {
+            refreshCells()
+        }
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -1910,6 +1990,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     /// Arc's dot, outside `emojiHolder` so its own ink sets how faint it is.
     private let dot = CALayer()
     private var icon = SpaceIcon.none
+    private var spaceThemeColor: String?
+    var hasIcon: Bool { icon != .none }
     private var mark = SpaceDockMark.dot(diameter: SpaceDock.dotDiameter)
     /// What the cell draws, for the dock's debug readout: the emoji, the symbol's name or `dot8`.
     var markLabel: String {
@@ -1918,7 +2000,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         // Arc's Ionicons glyph drawn for its stand-in (#944): "globe.americas.fill=planet".
         case .symbol(let s): return ArcSpaceIcon.ionicon(forSymbol: s).map { "\(s)=\(symbol.image?.accessibilityDescription == $0 ? $0 : "missing")" } ?? s
         case .image: return "image"
-        case .dot(let d): return "dot\(Int(d))"
+        case .dot(let d): return "dot\(Int(d.rounded()))"
         }
     }
     private var title = ""
@@ -1931,7 +2013,21 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private var selected = false
     private var colors = SidebarColors()
     private var state: (Bool, Bool, Bool)?
-    private var targeted = false { didSet { if targeted != oldValue { refreshFill() } } }
+    private var dotOnly = false
+    private var dotOnlyWeight: CGFloat = 0
+    private var dotOnlyHovered = false
+    private var dotOnlyPressed = false
+    private var dotOnlyCellWidth: CGFloat = SpaceDock.dotOnlyCellWidth
+    private var targeted = false {
+        didSet {
+            guard targeted != oldValue else { return }
+            if dotOnly {
+                applyDotOnlyVisuals(animated: true)
+            } else {
+                refreshFill()
+            }
+        }
+    }
     private var lit = false
 
     init(spaceID: UUID, store: SidebarStore, ui: SidebarUIState) {
@@ -1957,9 +2053,10 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func show(icon: SpaceIcon, title: String) {
+    func show(icon: SpaceIcon, title: String, themeColor: String? = nil) {
         self.icon = icon
         self.title = title
+        self.spaceThemeColor = themeColor
         setAccessibilityLabel(title)
         needsLayout = true
     }
@@ -1969,11 +2066,13 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     /// as the cells slide.
     func setState(selected: Bool, hovered: Bool, pressed: Bool, wide: Bool, squeezed: Bool, colors: SidebarColors,
                   animated: Bool = false) {
+        let leavingDotOnly = dotOnly
+        dotOnly = false
         self.selected = selected
         self.colors = colors
         lit = SpaceDock.isLit(isOpen: selected, hovered: hovered, pressed: pressed, isWide: wide, squeezed: squeezed)
         let mark = SpaceDock.mark(for: icon, isOpen: wide, squeezed: squeezed)
-        if mark != self.mark {
+        if mark != self.mark || leavingDotOnly {
             self.mark = mark
             needsLayout = true
             if animated {
@@ -2003,6 +2102,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         }
         emojiHolder.isHidden = { if case .dot = mark { return true } else { return false } }()
         dot.isHidden = !emojiHolder.isHidden
+        dot.removeAllAnimations()
         dot.backgroundColor = (colors.isDark ? NSColor.white : NSColor.black)
             .withAlphaComponent(SpaceDock.dotAlpha(dark: colors.isDark, lit: lit)).cgColor
         emojiHolder.alphaValue = lit ? 1 : 0.45
@@ -2010,6 +2110,129 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         emojiHolder.layer?.filters = lit ? nil : [CIFilter(name: "CIColorControls", parameters: ["inputSaturation": 0.2])!]
         // Arc fills a hovered cell only when the dock has room; a squeezed one shows the icon instead.
         refreshFill(pressed || (hovered && !squeezed))
+    }
+
+    /// Dots-only mode (Yab style): spaces render as circular colored dots matching each space's theme,
+    /// smoothly sizing up for the active space (and during trackpad swipes) and expanding into the
+    /// space's icon on hover.
+    func setDotOnlyState(activeWeight: CGFloat, hovered: Bool, pressed: Bool, cellWidth: CGFloat,
+                         colors: SidebarColors, animated: Bool = false) {
+        let enteringDotOnly = !dotOnly
+        dotOnly = true
+        dotOnlyWeight = activeWeight
+        dotOnlyHovered = hovered
+        dotOnlyPressed = pressed
+        dotOnlyCellWidth = cellWidth
+        self.selected = activeWeight > 0.5
+        self.colors = colors
+        lit = activeWeight > 0.5 || hovered || pressed
+        applyDotOnlyVisuals(animated: animated, crossFadeOverride: enteringDotOnly && animated)
+    }
+
+    private func dotTintColor() -> NSColor {
+        if let rgb = SpaceDock.dotColor(themeHex: spaceThemeColor, onDarkSidebar: colors.isDark) {
+            var comps: [CGFloat] = [rgb.r, rgb.g, rgb.b, 1]
+            if let c = NSColor(colorSpace: .extendedSRGB, components: &comps, count: 4) as NSColor? {
+                return c
+            }
+        }
+        return colors.isDark ? .white : .black
+    }
+
+    private func applyDotOnlyVisuals(animated: Bool, crossFadeOverride: Bool = false) {
+        let previousMark = mark
+        let newMark = SpaceDock.dotOnlyMark(for: icon, activeWeight: dotOnlyWeight, hovered: dotOnlyHovered,
+                                            pressed: dotOnlyPressed, targeted: targeted, cellWidth: dotOnlyCellWidth)
+        mark = newMark
+        let wasDot: Bool = { if case .dot = previousMark { return true } else { return false } }()
+        let isDot: Bool = { if case .dot = newMark { return true } else { return false } }()
+        let switchedKind = wasDot != isDot || crossFadeOverride
+        if animated && switchedKind {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = 0.18
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer?.add(fade, forKey: "mark")
+        }
+        switch newMark {
+        case .emoji(let e):
+            emoji.stringValue = e
+            showSymbol(nil)
+            showPicture(nil)
+            emojiHolder.isHidden = false
+            dot.isHidden = true
+            emojiHolder.alphaValue = 1
+            emojiHolder.layer?.filters = nil
+            symbol.contentTintColor = colors.textPrimary
+        case .symbol(let name):
+            emoji.stringValue = ""
+            showSymbol(name)
+            showPicture(nil)
+            emojiHolder.isHidden = false
+            dot.isHidden = true
+            emojiHolder.alphaValue = 1
+            emojiHolder.layer?.filters = nil
+            symbol.contentTintColor = colors.textPrimary
+        case .image(let data):
+            emoji.stringValue = ""
+            showSymbol(nil)
+            showPicture(data)
+            emojiHolder.isHidden = false
+            dot.isHidden = true
+            emojiHolder.alphaValue = 1
+            emojiHolder.layer?.filters = nil
+        case .dot(let d):
+            emoji.stringValue = ""
+            showSymbol(nil)
+            showPicture(nil)
+            emojiHolder.isHidden = true
+            dot.isHidden = false
+            let targetBounds = CGRect(x: 0, y: 0, width: d, height: d)
+            let targetRadius = d / 2
+            let alpha = SpaceDock.dotOnlyAlpha(activeWeight: dotOnlyWeight, hovered: dotOnlyHovered,
+                                               pressed: dotOnlyPressed, targeted: targeted)
+            let targetColor = dotTintColor().withAlphaComponent(alpha).cgColor
+            if animated && !switchedKind {
+                let fromBounds = dot.presentation()?.bounds ?? dot.bounds
+                let fromRadius = dot.presentation()?.cornerRadius ?? dot.cornerRadius
+                let fromColor = dot.presentation()?.backgroundColor ?? dot.backgroundColor
+                if fromBounds != targetBounds {
+                    let spring = CASpringAnimation(keyPath: "bounds")
+                    spring.fromValue = NSValue(rect: fromBounds)
+                    spring.toValue = NSValue(rect: targetBounds)
+                    spring.mass = 1
+                    spring.stiffness = 340
+                    spring.damping = 26
+                    spring.duration = spring.settlingDuration
+                    dot.add(spring, forKey: "dotBounds")
+                }
+                if fromRadius != targetRadius {
+                    let spring = CASpringAnimation(keyPath: "cornerRadius")
+                    spring.fromValue = fromRadius
+                    spring.toValue = targetRadius
+                    spring.mass = 1
+                    spring.stiffness = 340
+                    spring.damping = 26
+                    spring.duration = spring.settlingDuration
+                    dot.add(spring, forKey: "dotRadius")
+                }
+                if let fromColor, fromColor != targetColor {
+                    let colorAnim = CABasicAnimation(keyPath: "backgroundColor")
+                    colorAnim.fromValue = fromColor
+                    colorAnim.toValue = targetColor
+                    colorAnim.duration = 0.2
+                    colorAnim.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    dot.add(colorAnim, forKey: "dotColor")
+                }
+            } else {
+                dot.removeAllAnimations()
+            }
+            dot.bounds = targetBounds
+            dot.cornerRadius = targetRadius
+            dot.backgroundColor = targetColor
+            dot.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        }
+        refreshFill(targeted)
     }
 
     private func showSymbol(_ name: String?) {
@@ -2054,7 +2277,19 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         if case .dot(let d) = mark {
             dot.bounds = CGRect(x: 0, y: 0, width: d, height: d)
             dot.cornerRadius = d / 2
-            dot.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            let targetPos = CGPoint(x: bounds.midX, y: bounds.midY)
+            if dotOnly, NSAnimationContext.current.duration > 0 {
+                let fromPos = dot.presentation()?.position ?? dot.position
+                if fromPos != targetPos {
+                    let posAnim = CABasicAnimation(keyPath: "position")
+                    posAnim.fromValue = NSValue(point: fromPos)
+                    posAnim.toValue = NSValue(point: targetPos)
+                    posAnim.duration = NSAnimationContext.current.duration
+                    posAnim.timingFunction = NSAnimationContext.current.timingFunction
+                    dot.add(posAnim, forKey: "dotPosition")
+                }
+            }
+            dot.position = targetPos
         }
         // The agent's face on the space's icon, at its top right (Face on the space).
         if let face = agentFace, !face.isHidden {

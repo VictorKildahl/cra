@@ -36,12 +36,17 @@ struct SpaceIconPicker: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(width: showsImage ? 160 : 108)
+                let isDot = current.isEmpty && currentSymbol == nil && currentImage == nil
                 Button(action: onRemove) {
-                    Image(systemName: "trash").font(.system(size: 14, weight: .regular))
+                    Image(systemName: "circle.fill")
+                        .font(.system(size: 8, weight: .regular))
+                        .frame(width: 24, height: 24)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(isDot ? Color.primary.opacity(0.14) : Color.clear))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.primary)
-                .help("Remove Icon")
+                .foregroundStyle(isDot ? .primary : .secondary)
+                .help("Use Dot (Remove Icon)")
             }
             .padding(.top, 13.5)
             if tab == 0 {
