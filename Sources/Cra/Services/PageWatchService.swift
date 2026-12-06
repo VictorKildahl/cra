@@ -13,47 +13,38 @@ import Observation
 /// page-watches.json, and runs the checks. The app's wiring is `PageWatchService.shared` (PageWatchLive.swift).
 @MainActor @Observable
 final class PageWatchService {
-    typealias Load = @MainActor (_ url: String, _ profilePath: String?) async -> PageWatchContent.Page?
-    typealias Notify = @MainActor (PageWatch, PageWatchAnswer) -> Void
-    typealias TellBroken = @MainActor (PageWatch, PageWatchNotification.Content) -> Void
-
-    /// How often the clock looks for a watch owed a check. The shortest interval is an hour, so a minute's delay is
-    /// noise, and a Mac waking from sleep catches up within one.
-    static let tickInterval: TimeInterval = 60
-    /// A check that hasn't ended by then (a model that never answers; the page has its own limit) counts as failed,
-    /// so one stuck page can't hold up the others.
-    static let checkTimeout: TimeInterval = 180
-
     /// Every watch, in the order added. The list in Settings shows these.
     private(set) var watches: PageWatches
+
     /// The watch whose check is running, for a list's progress.
     private(set) var checkingID: UUID?
 
-    /// The setting is on and the Mac's model is available: checks run, and the command and menu rows show.
-    var isOn: Bool { enabled() && modelAvailable() }
-
-    private struct Check {
-        let token = UUID()
-        let id: UUID
-        /// What the model is judging against: an edit of the sentence mid-check makes the answer stale.
-        let lookFor: String
-        var task: Task<Void, Never>?
-        var deadline: ScheduledWork?
-    }
-
     @ObservationIgnored private let clock: Scheduler
+
     @ObservationIgnored private let file: JSONStore<PageWatches>
+
     @ObservationIgnored private let load: Load
+
     @ObservationIgnored private let model: PageWatchModelCalls
+
     @ObservationIgnored private let notify: Notify
+
     @ObservationIgnored private let tellBroken: TellBroken
+
     @ObservationIgnored private let watchAdded: @MainActor () -> Void
+
     @ObservationIgnored private let modelAvailable: @MainActor () -> Bool
+
     @ObservationIgnored private let enabled: @MainActor () -> Bool
+
     @ObservationIgnored private let profilePath: @MainActor (UUID?) -> String?
+
     @ObservationIgnored private let language: @MainActor () -> String
+
     @ObservationIgnored private var ticking: ScheduledWork?
+
     @ObservationIgnored private var check: Check?
+
     /// Check Now, in the order asked, ahead of whatever is due.
     @ObservationIgnored private var requested: [UUID] = []
 
@@ -80,6 +71,34 @@ final class PageWatchService {
         self.profilePath = profilePath
         self.language = language
         watches = file.load(or: { PageWatches() })
+    }
+}
+
+extension PageWatchService {
+    typealias Load = @MainActor (_ url: String, _ profilePath: String?) async -> PageWatchContent.Page?
+
+    typealias Notify = @MainActor (PageWatch, PageWatchAnswer) -> Void
+
+    typealias TellBroken = @MainActor (PageWatch, PageWatchNotification.Content) -> Void
+
+    /// How often the clock looks for a watch owed a check. The shortest interval is an hour, so a minute's delay is
+    /// noise, and a Mac waking from sleep catches up within one.
+    static let tickInterval: TimeInterval = 60
+
+    /// A check that hasn't ended by then (a model that never answers; the page has its own limit) counts as failed,
+    /// so one stuck page can't hold up the others.
+    static let checkTimeout: TimeInterval = 180
+
+    /// The setting is on and the Mac's model is available: checks run, and the command and menu rows show.
+    var isOn: Bool { enabled() && modelAvailable() }
+
+    private struct Check {
+        let token = UUID()
+        let id: UUID
+        /// What the model is judging against: an edit of the sentence mid-check makes the answer stale.
+        let lookFor: String
+        var task: Task<Void, Never>?
+        var deadline: ScheduledWork?
     }
 
     /// The model's language for the summary, as Tidy Group Names names it.

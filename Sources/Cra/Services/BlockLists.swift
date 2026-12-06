@@ -9,47 +9,70 @@ import Observation
 @MainActor
 @Observable
 final class BlockLists {
-    static let shared = BlockLists()
-
     /// Fetched copies, by address.
     private(set) var cached: [String: CachedBlocklist] = [:]
+
     /// Addresses being fetched now.
     private(set) var fetching: Set<String> = []
+
     /// Why the last fetch of an address failed; a good fetch clears it.
     private(set) var failures: [String: String] = [:]
 
     @ObservationIgnored private var addresses: [String] = []
+
     @ObservationIgnored private var started = false
+
     @ObservationIgnored private var loaded = false
+
     private(set) var networkFailure: String?
+
     /// The rules in use and how many lists they come from (Settings ▸ Privacy ▸ Block lists); nil until
     /// the first set is built, and while a selection over Chromium's limit leaves the previous one active.
     private(set) var inUse: (rules: Int, lists: Int)?
+
     /// Each built-in list's rules ("adaway", "anudeep"), switched on or not.
     private(set) var builtInCounts: [String: BlockListCount] = [:]
+
     @ObservationIgnored private var refreshTimer: ScheduledWork?
+
     @ObservationIgnored private var clock: Scheduler = LiveScheduler.shared
+
     /// What the engine was last given: each address with its fetch date.
     @ObservationIgnored private var publishedKey: [String]?
+
     /// Reads and writes the folder and builds the engine's set, one job at a time.
     @ObservationIgnored private let queue = DispatchQueue(label: "dk.kildahl.cra.blocklists", qos: .utility)
+
+    @ObservationIgnored var hidingChanged: (() -> Void)?
+
+    @ObservationIgnored private var hiding = DesktopHidingRules(lines: [])
+
+    /// The lists' procedural hiding (#845), by host; their scriptlets go to FilterPageScripts.
+    @ObservationIgnored private var procedural = ProceduralTable()
+
+    @ObservationIgnored private let styles = NSCache<NSString, NSString>()
+
+    @ObservationIgnored private var personal = ""
+
+    @ObservationIgnored private var bundledSources: [String] = []
+
+    @ObservationIgnored private var pausedHosts: Set<String> = []
+
+    private init() {
+        styles.totalCostLimit = 4 << 20
+        styles.countLimit = 32
+    }
+}
+
+extension BlockLists {
+    static let shared = BlockLists()
 
     /// A list bigger than this isn't a block list.
     private static let maxBytes = 64 << 20
 
-    @ObservationIgnored var hidingChanged: (() -> Void)?
-    @ObservationIgnored private var hiding = DesktopHidingRules(lines: [])
-    /// The lists' procedural hiding (#845), by host; their scriptlets go to FilterPageScripts.
-    @ObservationIgnored private var procedural = ProceduralTable()
-    @ObservationIgnored private let styles = NSCache<NSString, NSString>()
-    @ObservationIgnored private var personal = ""
-    @ObservationIgnored private var bundledSources: [String] = []
-
     nonisolated(unsafe) private static var lastDomains: [String]? // only accessed on queue
 
     nonisolated(unsafe) private static var chromiumOwnsDomains = false // accessed on queue
-
-    @ObservationIgnored private var pausedHosts: Set<String> = []
 
     /// The last accepted inputs survive a restart with an oversized pending selection.
     private struct AcceptedFilters: Codable {
@@ -75,11 +98,6 @@ final class BlockLists {
     func isPaused(url: String) -> Bool {
         guard let host = AppSettings.filterHost(url) else { return false }
         return pausedHosts.contains(host)
-    }
-
-    private init() {
-        styles.totalCostLimit = 4 << 20
-        styles.countLimit = 32
     }
 
     func setPersonal(_ text: String?) {
@@ -374,6 +392,7 @@ final class BlockLists {
 
     /// Cra's own lists in resources/blocklist, which the Privacy pane switches one by one.
     nonisolated static let builtInSources = ["adaway", "anudeep"]
+
     nonisolated(unsafe) private static var builtInCounts: [String: BlockListCount]? // only accessed on queue
 
     /// A built-in list's domains. Only called on the publication queue.

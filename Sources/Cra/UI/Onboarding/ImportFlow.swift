@@ -56,91 +56,117 @@ struct PinCandidate: Identifiable, Hashable {
 final class ImportFlowModel {
     /// Browsers with something to bring over; only these can be picked.
     let sources = ImportSource.allCases.filter(\.isAvailable)
-    /// What the browser step shows: every browser Cra imports from, the available ones first
-    /// and the rest dimmed (ImportSourceList).
-    var listedSources: [ImportSource] {
-        let available = Set(sources.map(\.id))
-        let byID = Dictionary(uniqueKeysWithValues: ImportSource.allCases.map { ($0.id, $0) })
-        return ImportSourceList.ordered(ImportSource.allCases.map(\.id), available: available).compactMap { byID[$0] }
-    }
+
     var step: ImportStep
+
     /// Direction of the last step change, for the slide transition.
     var forward = true
+
     private(set) var source: ImportSource?
+
     private(set) var plan: ImportPlan?
+
     private(set) var loadError: String?
+
     /// Reads the picked browser's plan; a later pick drops an earlier one's.
     private let planLoader = ImportPlanLoader()
+
     /// macOS won't let Cra read the picked browser's folder until Cra has Full Disk Access.
     private(set) var needsFullDiskAccess = false
 
     var selectedSpaces: Set<Int> = []
+
     var includeFavorites = true
+
     var includeArchive = true
+
     var includeSettings = true
+
     /// The space the preview shows: the last one hovered or toggled.
     var previewSpace: Int?
 
     private(set) var extensions: [ImportableExtension] = []
+
     var selectedExtensions: Set<String> = []
 
     private(set) var categories: [ImportCategory] = []
+
     private(set) var failures: [String] = []
+
     private(set) var finished = false
+
     private(set) var importedExtensionCount = 0
+
     private var importedSpaceID: UUID?
+
     /// The Cra profiles the import put the source's profiles on (Arc, GitHub #131).
     private var importedProfiles = ImportProfileMap()
 
     // Default browser step: Dia's NewDefaultBrowserViewModel options.
     var setAsDefault = true
+
     var addToDock = true
+
     var launchAtLogin = false
+
     private(set) var applyingSystemOptions = false
+
     private(set) var systemError: String?
+
     let system = SystemIntegration.shared
 
     // Unlock step (Dia's ImportProfilePickerView): profiles whose passwords and cookies come over.
     private(set) var credentialProfiles: [ChromiumProfile] = []
+
     var selectedProfiles: Set<String> = []
+
     private(set) var unlocking = false
+
     /// Read and decrypted, staged for the next launch once the import runs.
     private(set) var credentials = ImportedCredentials()
+
     private(set) var credentialError: String?
+
     /// Dia's sidebar could not be unlocked or read; the unlock step says so and offers a retry.
     private(set) var unlockError: String?
+
     private(set) var credentialsAttempted = false
+
     private(set) var credentialsStaged = false
 
     // Safari export / Firefox passwords file.
     private(set) var exportFileName: String?
+
     private(set) var exportError: String?
+
     private(set) var readingExport = false
+
     private var exportTopSites: [TopSite] = []
 
     // Pinned tabs step.
     private(set) var pinCandidates: [PinCandidate] = []
+
     private(set) var pinIcons: [String: NSImage] = [:]
+
     var selectedPins: Set<String> = []
+
     private var pinsLoaded = false
 
     // Personalization step.
     private(set) var chosenTheme: Int?
 
     private var faviconCache: [String: NSImage] = [:]
+
     private let store: SidebarStore
+
     private let favicons: FaviconCache
+
     /// First launch: the flow is the onboarding, so it cannot be closed, only skipped or finished.
     let firstRun: Bool
-    let onClose: () -> Void
-    private let onFinish: (ImportOutcome) -> Void
 
-    /// Nothing to offer once Cra already opens links and sits in the Dock.
-    static var offersDefaultBrowserStep: Bool {
-        let s = SystemIntegration.shared
-        s.refresh()
-        return !(s.isDefaultBrowser && s.isInDock)
-    }
+    let onClose: () -> Void
+
+    private let onFinish: (ImportOutcome) -> Void
 
     init(store: SidebarStore, favicons: FaviconCache, firstRun: Bool, onClose: @escaping () -> Void,
          onFinish: @escaping (ImportOutcome) -> Void) {
@@ -153,6 +179,23 @@ final class ImportFlowModel {
         setAsDefault = !system.isDefaultBrowser
         addToDock = !system.isInDock
         launchAtLogin = system.launchesAtLogin
+    }
+}
+
+extension ImportFlowModel {
+    /// What the browser step shows: every browser Cra imports from, the available ones first
+    /// and the rest dimmed (ImportSourceList).
+    var listedSources: [ImportSource] {
+        let available = Set(sources.map(\.id))
+        let byID = Dictionary(uniqueKeysWithValues: ImportSource.allCases.map { ($0.id, $0) })
+        return ImportSourceList.ordered(ImportSource.allCases.map(\.id), available: available).compactMap { byID[$0] }
+    }
+
+    /// Nothing to offer once Cra already opens links and sits in the Dock.
+    static var offersDefaultBrowserStep: Bool {
+        let s = SystemIntegration.shared
+        s.refresh()
+        return !(s.isDefaultBrowser && s.isInDock)
     }
 
     func finish() {

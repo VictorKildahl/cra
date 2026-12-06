@@ -56,6 +56,12 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       LONG_FUNCTION lines long. The compiler can't skip such a body when it emits the module, which every
       build does, even for one changed line: a typealias in AppDelegate.handleInternalURL (4,238 lines)
       cost each build about 4 s (6 Dec 2026). Declare the type outside the function, or spell its name out.
+  observable-long-body
+      An @Observable class whose body is more than OBSERVABLE_BODY lines. The macro's expansion reads the whole body,
+      and every compile job of a file that looks up one of the class's members expands it again: SidebarStore's
+      4,000-line body cost each such job about 10 G instructions, a second (6 Dec 2026). Keep stored properties and
+      initializers in the body and move methods and computed properties into an extension in the same file, which
+      sees its private members just the same.
   debug-url-part-not-called
       An AppDelegate+DebugURL<n>.swift part that AppDelegate.handleInternalURL's cra://debug case doesn't call, or
       calls out of order. The case was split into parts so that an edit compiles one of them, not 4,000 lines; a part
@@ -91,6 +97,9 @@ CLOCK_FILES = {"Services/SidebarStore.swift", "Services/BrowserManager.swift", "
 
 
 LONG_FUNCTION = 200
+OBSERVABLE_BODY = 300
+OBSERVABLE = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*@Observable\b")
+OBSERVABLE_TYPE = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|fileprivate|internal|public|final)\s+)*(?:class|struct)\s+\w")
 LOCAL_FUNC = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|fileprivate|internal|public|override|static|final|class|"
                         r"nonisolated|convenience|required|mutating)\s+)*(?:func\s|init[(?!<]|deinit\b)")
 LOCAL_TYPE = re.compile(r"^\s*(?:(?:private|fileprivate|final|indirect)\s+)*(?:struct|class|enum|actor|typealias|protocol)\s+\w")
@@ -143,6 +152,29 @@ def long_functions_with_local_types(lines, limit=LONG_FUNCTION):
     return out
 
 
+def observable_long_bodies(lines, limit=OBSERVABLE_BODY):
+    """(line of the type, body length) of each @Observable class or struct whose body is longer than `limit` lines."""
+    out = []
+    for i, line in enumerate(lines):
+        if not OBSERVABLE.match(code(line)):
+            continue
+        j = i
+        while j < len(lines) and j < i + 3 and not OBSERVABLE_TYPE.match(code(lines[j])):
+            j += 1
+        if j >= len(lines) or not OBSERVABLE_TYPE.match(code(lines[j])):
+            continue
+        state, depth, opened, k = {"multi": False}, 0, False, j
+        while k < len(lines):
+            depth += brace_delta(lines[k], state)
+            opened = opened or depth > 0
+            if opened and depth <= 0:
+                break
+            k += 1
+        if k - j - 1 > limit:
+            out.append((j + 1, k - j - 1))
+    return out
+
+
 def debug_url_parts_not_called(parts, app):
     """The debugURL<n> functions of `parts` ({file name: text}) that `app` (AppDelegate.swift) doesn't call, in order."""
     declared = sorted((int(n), name) for text in parts.values() for name, n in re.findall(r"\bfunc (debugURL(\d+))\(", text))
@@ -183,6 +215,8 @@ def findings():
                  for prop in re.findall(r'"(\w+)"\s*:\s*NSNull\(\)', body)}
         for start, _ in long_functions_with_local_types(lines):
             hit("local-type-in-long-function", rel, start)
+        for start, _ in observable_long_bodies(lines):
+            hit("observable-long-body", rel, start)
         for i, raw in enumerate(lines, 1):
             line = code(raw)
             m = FUNC_START.match(line)
@@ -237,6 +271,8 @@ def findings():
                     core_lines = f.readlines()
                 for start, _ in long_functions_with_local_types(core_lines):
                     hit("local-type-in-long-function", os.path.relpath(full, ROOT), start)
+                for start, _ in observable_long_bodies(core_lines):
+                    hit("observable-long-body", os.path.relpath(full, ROOT), start)
                 for i, line in enumerate(core_lines, 1):
                     if CORE_IMPORT.match(code(line)):
                         hit("core-platform-import", os.path.relpath(full, ROOT), i)

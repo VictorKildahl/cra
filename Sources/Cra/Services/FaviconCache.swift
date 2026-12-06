@@ -8,9 +8,21 @@ import Observation
 @MainActor
 @Observable
 final class FaviconCache {
-    private static let persistenceQueue = DispatchQueue(label: "dk.kildahl.cra.favicons", qos: .utility)
     private(set) var images: [String: NSImage] = [:]
+
     private var attemptedDiskLoad: Set<String> = []
+
+    private var dominant: [String: String] = [:]
+
+    private var selectionPalettes: [String: [String]] = [:]
+
+    private var mainColors: [String: String] = [:]
+
+    private var glyphTone: [String: Bool?] = [:]
+}
+
+extension FaviconCache {
+    private static let persistenceQueue = DispatchQueue(label: "dk.kildahl.cra.favicons", qos: .utility)
 
     /// FaviconKey.key(for:), for code written before it moved to CraCore (#51).
     static func key(for urlString: String) -> String? { FaviconKey.key(for: urlString) }
@@ -41,9 +53,6 @@ final class FaviconCache {
 
     func image(for urlString: String) -> NSImage? { image(forKey: FaviconKey.sectionKey(for: urlString)) }
 
-    private var dominant: [String: String] = [:]
-    private var selectionPalettes: [String: [String]] = [:]
-
     /// Spatial logo colors for the selected favorite's outline, cached until the icon changes.
     func selectionColors(forKey key: String?) -> [String]? {
         guard let key else { return nil }
@@ -61,8 +70,6 @@ final class FaviconCache {
         selectionPalettes[key] = colors
         return colors
     }
-
-    private var mainColors: [String: String] = [:]
 
     /// The icon's main colour for the open favorite's rim (Arc's FaviconDominantColorFetcher, #1048),
     /// cached until the icon changes; nil for an icon without colour of its own.
@@ -105,8 +112,6 @@ final class FaviconCache {
         dominant[key] = hex
         return hex
     }
-
-    private var glyphTone: [String: Bool?] = [:]
 
     /// For a one-color gray glyph on a transparent background (GitHub's
     /// octocat, black or white depending on the page's color scheme): true when

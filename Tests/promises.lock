@@ -2757,6 +2757,9 @@
 #1294  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aPlainTextSummaryIsReadBackIntoItsSections  2af4d702a361
 #1294  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::onlyAShortPageIsCalledTooShort  2ca4206faa54
 #1294  iOS/CraUITests/BrowserTests.swift::testARefusedSummaryIsWrittenAsPlainTextAndADeclinedOneSaysSo  43a8079a376e
+#1296  Packages/CraCore/Tests/CraCoreTests/SplitDropProposalTests.swift::aLinkOnAWindowWithNoPageOpensANewTab  e56e2aac94d2
+#1296  Tests/Scenarios/empty-window-link-drop.scenario  0d226a2c905a
+#1298  Tests/Scenarios/start-on-new-tab.scenario  96551e027544
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

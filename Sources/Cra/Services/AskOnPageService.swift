@@ -9,60 +9,44 @@ import FoundationModels
 /// level-triggered Observation can coalesce a same-turn off/on pair and cannot preserve that edge.
 @MainActor @Observable
 final class AskOnPageService {
-    enum Failure: Error, Equatable {
-        case unreadablePage, inputTooLong, unavailable, contextOverflow, refused, generationFailed, incompleteAnswer, invalidAnswer, timedOut
-    }
-    enum Phase: Equatable { case idle, reading, answering, failed(Failure) }
-    struct Message: Identifiable {
-        let id: UUID
-        let question: String
-        var answer: AskOnPage.Answer?
-        var isPartialPage = false
-        var fractionRead: Double?
-        var olderMessagesHidden = false
-    }
-    enum QuoteStatus: String { case loading, found, notFound }
-    struct QuoteNavigation {
-        let messageID: UUID
-        let index: Int
-        let request: AskOnPage.FindRequest
-        var status: QuoteStatus
-    }
     private(set) var quoteNavigation: QuoteNavigation?
-    typealias Generate = @MainActor (AskOnPagePrompt.Fitted, @escaping @MainActor (AskOnPage.Draft) -> Void) async throws -> AskOnPage.Draft
-    static let requestTimeout: TimeInterval = 90
 
     private(set) var phase: Phase = .idle
+
     private(set) var messages: [Message] = []
+
     private(set) var current: Message?
+
     private(set) var olderMessagesHidden = false
-    var isLoading: Bool { phase == .reading || phase == .answering }
-    var failureText: String? {
-        guard case .failed(let failure) = phase else { return nil }
-        switch failure {
-        case .unreadablePage: return AskOnPagePrompt.unreadable
-        case .inputTooLong: return "This question is too long. Try a shorter question."
-        case .unavailable: return "Apple Intelligence isn’t available right now."
-        case .timedOut: return "Sorry, the answer took too long. Try again."
-        default: return AskOnPagePrompt.failed
-        }
-    }
 
     /// The window's page: a browser window's BrowserManager, or a Peek's page (#1097).
     @ObservationIgnored private let browsers: any AskOnPagePageSource
+
     @ObservationIgnored private let enabled: @MainActor () -> Bool
+
     @ObservationIgnored private let available: @MainActor () -> Bool
+
     @ObservationIgnored private let generate: Generate
+
     @ObservationIgnored private let countTokens: AskOnPagePrompt.TokenCount
+
     @ObservationIgnored private let estimatedTokenCount: Bool
+
     @ObservationIgnored private let clock: Scheduler
+
     @ObservationIgnored private var context: AskOnPageContext?
+
     @ObservationIgnored private var task: Task<Void, Never>?
+
     @ObservationIgnored private var deadline: ScheduledWork?
+
     @ObservationIgnored private var invalidationObservers: [NSObjectProtocol] = []
+
     /// The streamed answer reaches `current` at most ten times a second (#417).
     @ObservationIgnored private var pacing = AskOnPageStreamPacing()
+
     @ObservationIgnored private var pendingSnapshot: AskOnPage.Answer?
+
     @ObservationIgnored private var snapshotFlush: ScheduledWork?
 
     init(browsers: any AskOnPagePageSource, settingsStore: SidebarStore? = nil, enabled: @escaping @MainActor () -> Bool,
@@ -107,6 +91,49 @@ final class AskOnPageService {
         invalidationObservers.forEach(NotificationCenter.default.removeObserver)
         task?.cancel()
         Task { @MainActor [deadline] in deadline?.cancel() }
+    }
+}
+
+extension AskOnPageService {
+    enum Failure: Error, Equatable {
+        case unreadablePage, inputTooLong, unavailable, contextOverflow, refused, generationFailed, incompleteAnswer, invalidAnswer, timedOut
+    }
+
+    enum Phase: Equatable { case idle, reading, answering, failed(Failure) }
+
+    struct Message: Identifiable {
+        let id: UUID
+        let question: String
+        var answer: AskOnPage.Answer?
+        var isPartialPage = false
+        var fractionRead: Double?
+        var olderMessagesHidden = false
+    }
+
+    enum QuoteStatus: String { case loading, found, notFound }
+
+    struct QuoteNavigation {
+        let messageID: UUID
+        let index: Int
+        let request: AskOnPage.FindRequest
+        var status: QuoteStatus
+    }
+
+    typealias Generate = @MainActor (AskOnPagePrompt.Fitted, @escaping @MainActor (AskOnPage.Draft) -> Void) async throws -> AskOnPage.Draft
+
+    static let requestTimeout: TimeInterval = 90
+
+    var isLoading: Bool { phase == .reading || phase == .answering }
+
+    var failureText: String? {
+        guard case .failed(let failure) = phase else { return nil }
+        switch failure {
+        case .unreadablePage: return AskOnPagePrompt.unreadable
+        case .inputTooLong: return "This question is too long. Try a shorter question."
+        case .unavailable: return "Apple Intelligence isn’t available right now."
+        case .timedOut: return "Sorry, the answer took too long. Try again."
+        default: return AskOnPagePrompt.failed
+        }
     }
 
     /// Closing the panel/window clears page text and history and invalidates even a cancellation-ignoring provider.

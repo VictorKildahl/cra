@@ -14,6 +14,202 @@ import Observation
 @MainActor
 @Observable
 final class SettingsSyncService {
+    private(set) var location: Location?
+
+    /// The folder the bundle is in: `<container>/Documents/Cra` for iCloud, `<chosen>/Cra` for a folder.
+    private(set) var folder: URL?
+
+    private(set) var lastSync: Date?
+
+    /// The other Macs whose bundles were seen, by computer name.
+    private(set) var otherDevices: [String] = []
+
+    private(set) var error: String?
+
+    /// The bundle waiting for the user's choice after sync was turned on.
+    private(set) var pendingChoice: SyncBundleSummary?
+
+    /// iCloud is signed in and this build may use Cra's container (a signed build with the
+    /// entitlement, or CRA_SYNC_ICLOUD_DIR for a test).
+    private(set) var iCloudAvailable = false
+
+    /// A bundle in iCloud is still downloading; the look repeats until it is whole.
+    private(set) var awaitingDownload = false
+
+    /// What the last look at the folder found (the `cra://debug?sync=` readout).
+    private(set) var folderState: SyncFolderState?
+
+    /// How long the folder has held files from different writes (#378).
+    private var mixWait = SyncMixWait()
+
+    /// The bundle a Use That Sidebar could not apply: not asked about again, so its error shows until a new one comes.
+    private var failedChoice: SyncManifest?
+
+    /// Reads keybindings.json again after a bundle wrote it (KeyBindingRegistry.reloadOverrides).
+    var keybindingsChanged: @MainActor () -> Void = {}
+
+    /// An easel open in a tab changes on its canvas, which is up to 0.4 s ahead of its file: `change` gets
+    /// the canvas's easel and returns what it becomes, nil when the other Mac deleted it. False: no tab has it open.
+    var changeOpenEasel: @MainActor (UUID, (Easel) -> Easel?) -> Bool = { _, _ in false }
+
+    /// Runs between a look that found a whole bundle and its apply: a test changes the folder there, as the other Mac
+    /// writing its next bundle can.
+    var lookedAtBundle: @MainActor () -> Void = {}
+
+    /// Library ▸ Easels lists the easels again after a bundle changed them; `removed` are the ones it deleted.
+    var easelsChanged: @MainActor (_ removed: Set<UUID>) -> Void = { _ in }
+
+    /// This Mac's computer name, which the question on another Mac shows.
+    let device: String
+
+    /// This Mac in a manifest (`SyncManifest.deviceID`): a hash of its hardware UUID and the macOS user
+    /// (`SettingsSync.deviceSeed`), which is the same after a reinstall, differs on a Mac Migration Assistant set
+    /// up from this one, and differs between two users of one Mac, who each sync their own Cra.
+    let deviceID: String
+
+    /// What an older Cra named this Mac, the hardware alone: its last bundle in the folder is still this Mac's own.
+    let legacyDeviceID: String?
+
+    /// Whether iCloud (or a provider's File Provider) has a file on disk. Since macOS 14 a file
+    /// it has not downloaded keeps its name and reading it waits for the download, so a look
+    /// asks for it and comes back instead of reading it on the main thread.
+    var downloadStatus: (URL) -> URLUbiquitousItemDownloadingStatus? = { url in
+        (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus
+    }
+
+    /// Runs picture reads, hashes and copies off the main thread and hands what they did back on it (#4). A test runs
+    /// them when it chooses.
+    var runPictures: @MainActor (PictureWork, @escaping @MainActor @Sendable (PictureWork.Result) -> Void) -> Void = { work, done in
+        Task.detached(priority: .utility) {
+            let result = work.run()
+            await MainActor.run { done(result) }
+        }
+    }
+
+    /// The picture task running, one at a time: a look waits for it, and it looks again when done.
+    private var picturesRunning: UUID?
+
+    /// Files a picture task couldn't read, by path, with the time their attributes changed: read again once a write or
+    /// a permission fix changes it.
+    private var unreadableFiles: [String: Date] = [:]
+
+    private let store: SidebarStore
+
+    private let clock: Scheduler
+
+    private let stateFile = JSONStore<State>("sync.json")
+
+    private var state: State
+
+    /// The last few bundles written or applied here, so a bundle the other Mac wrote from one of
+    /// them is merged with what changed here since, not applied whole (SidebarMerge).
+    /// Loaded on first use, not at launch: eight sidebars to decode.
+    private let historyFile = JSONStore<SyncHistory>("sync-history.json")
+
+    @ObservationIgnored private lazy var history: SyncHistory = historyFile.load(or: { SyncHistory() })
+
+    private var iCloudContainer: URL?
+
+    private var poller: ScheduledWork?
+
+    private var watcher: DispatchSourceFileSystemObject?
+
+    private var easelWatcher: DispatchSourceFileSystemObject?
+
+    private var metadataQuery: NSMetadataQuery?
+
+    private var identityObserver: NSObjectProtocol?
+
+    private var queryObservers: [NSObjectProtocol] = []
+
+    private var watcherDebounce: ScheduledWork?
+
+    /// A change here, written `SettingsSync.writeSoonDelay` after the last one (#598).
+    private var writeSoon: ScheduledWork?
+
+    /// Use That Sidebar again once the other Mac's next bundle has landed (BundleChanged).
+    private var useRemoteSoon: ScheduledWork?
+
+    /// The bundle last written or applied, without last-active times: a change to those alone waits
+    /// for the 30-second look. Kept as values and compared with ==, never encoded: at 5,000 tabs an
+    /// encode of the sidebar is a 2 MB main-thread job (#615).
+    private var writtenShape: Shape?
+
+    /// This Mac's easel folder: `<id>.json` and the pictures in `<id>/`.
+    private let easelFolder: URL
+
+    init(store: SidebarStore, clock: Scheduler, device: String? = nil, deviceID: String? = nil, hardware: (uuid: String, user: UInt32)? = nil,
+         easels: URL = AppPaths.file(SettingsSync.easelsName)) {
+        self.store = store
+        easelFolder = easels
+        self.clock = clock
+        waitsForFolderOffMain = clock is LiveScheduler
+        // CRA_SYNC_DEVICE names a test instance (two on one Mac share a computer name and hardware).
+        let testDevice = ProcessInfo.processInfo.environment["CRA_SYNC_DEVICE"]
+        self.device = device ?? testDevice ?? Host.current().localizedName ?? "Mac"
+        let machine = hardware ?? (deviceID ?? testDevice == nil ? (Self.hardwareUUID(), getuid()) : nil)
+        self.deviceID = deviceID ?? testDevice ?? machine.map { Self.deviceID(seed: SettingsSync.deviceSeed(hardwareUUID: $0.uuid, user: $0.user)) } ?? ""
+        legacyDeviceID = machine.map { Self.deviceID(seed: SettingsSync.legacyDeviceSeed(hardwareUUID: $0.uuid)) }
+        state = stateFile.load(or: { State() })
+        location = state.location
+        if case .folder(let path)? = state.location { folder = Self.bundleFolder(in: URL(fileURLWithPath: path, isDirectory: true)) }
+        otherDevices = state.devices
+        lastSync = state.lastWritten?.writtenAt
+        // A test host: the folder stands in for the container, no entitlement needed.
+        if let dir = ProcessInfo.processInfo.environment["CRA_SYNC_ICLOUD_DIR"] {
+            iCloudContainer = URL(fileURLWithPath: dir, isDirectory: true)
+            iCloudAvailable = true
+            if case .iCloud? = state.location { folder = Self.bundleFolder(inContainer: iCloudContainer!) }
+        }
+        store.onChange.append { [weak self] in self?.changedHere() }
+    }
+
+    /// A look first waits off the main thread until the folder is free (#957). Another process's claim on it
+    /// (iCloud's file provider while it syncs, a write in progress) made a coordinated read on the main thread
+    /// wait for it: three launch hangs of up to 7.8 s on 0.1.59. The app waits on a utility task, then looks;
+    /// a test host's manual clock looks at once, in step with it.
+    @ObservationIgnored var waitsForFolderOffMain = false
+
+    @ObservationIgnored private var waitingForFolder: URL?
+
+    @ObservationIgnored private var afterFolderWait: [@MainActor () -> Void] = []
+
+    // MARK: Export and import (the same bundle, in a folder the user picks)
+
+    // Their pictures are read and copied on picture tasks beside sync's, and Settings gets the answer when they are done.
+
+    /// Export…, its summary or Import… runs: Settings turns Export… and Import… off until it answers.
+    private(set) var transferring = false
+
+    private var local: Local?
+
+    /// Test hooks (#615): how often this Mac's bundle was encoded, and a folder's sidebar decoded.
+    private(set) var localEncodes = 0
+
+    private(set) var folderDecodes = 0
+
+    /// How often sync claimed the bundle's top files from the file coordinator: each claim is a round trip to
+    /// filecoordinationd, about a millisecond.
+    private(set) var coordinatedReads = 0
+
+    /// The folder's sidebar and settings last decoded, by their hashes: the same bytes decode the same.
+    private var lastDecoded: (sidebar: String, settings: String, document: SidebarDocument, appSettings: AppSettings)?
+
+    private var localEaselsMade: LocalEasels?
+
+    /// Test hooks (#615): how often an easel file or picture was read, and an easel decoded.
+    private(set) var easelReads = 0
+
+    private(set) var easelDecodes = 0
+
+    /// Easel files and pictures, here and in the folder, by path: one whose size and date are the same is not read again.
+    private var fileHashes: [String: Hashed] = [:]
+
+    /// The folder's easels last decoded, by hash: the same bytes decode the same.
+    private var folderEasels: [String: Easel] = [:]
+}
+
+extension SettingsSyncService {
     /// Where the bundle lives.
     enum Location: Codable, Equatable {
         case iCloud
@@ -51,130 +247,18 @@ final class SettingsSyncService {
         case failed(String)
     }
 
-    private(set) var location: Location?
-    /// The folder the bundle is in: `<container>/Documents/Cra` for iCloud, `<chosen>/Cra` for a folder.
-    private(set) var folder: URL?
-    private(set) var lastSync: Date?
-    /// The other Macs whose bundles were seen, by computer name.
-    private(set) var otherDevices: [String] = []
-    private(set) var error: String?
-    /// The bundle waiting for the user's choice after sync was turned on.
-    private(set) var pendingChoice: SyncBundleSummary?
-    /// iCloud is signed in and this build may use Cra's container (a signed build with the
-    /// entitlement, or CRA_SYNC_ICLOUD_DIR for a test).
-    private(set) var iCloudAvailable = false
-    /// A bundle in iCloud is still downloading; the look repeats until it is whole.
-    private(set) var awaitingDownload = false
-    /// What the last look at the folder found (the `cra://debug?sync=` readout).
-    private(set) var folderState: SyncFolderState?
-    /// How long the folder has held files from different writes (#378).
-    private var mixWait = SyncMixWait()
-    /// The bundle a Use That Sidebar could not apply: not asked about again, so its error shows until a new one comes.
-    private var failedChoice: SyncManifest?
-
     static let newerCraError = "Your other Mac syncs with a newer version of Cra. Update Cra on this Mac to keep syncing."
-
-    /// Reads keybindings.json again after a bundle wrote it (KeyBindingRegistry.reloadOverrides).
-    var keybindingsChanged: @MainActor () -> Void = {}
-    /// An easel open in a tab changes on its canvas, which is up to 0.4 s ahead of its file: `change` gets
-    /// the canvas's easel and returns what it becomes, nil when the other Mac deleted it. False: no tab has it open.
-    var changeOpenEasel: @MainActor (UUID, (Easel) -> Easel?) -> Bool = { _, _ in false }
-    /// Runs between a look that found a whole bundle and its apply: a test changes the folder there, as the other Mac
-    /// writing its next bundle can.
-    var lookedAtBundle: @MainActor () -> Void = {}
-    /// Library ▸ Easels lists the easels again after a bundle changed them; `removed` are the ones it deleted.
-    var easelsChanged: @MainActor (_ removed: Set<UUID>) -> Void = { _ in }
 
     /// How often the folder is looked at besides when a watcher fires: a provider may change
     /// a file without a directory event, and the timer is what a test host drives.
     static let pollInterval: TimeInterval = 30
 
-    /// This Mac's computer name, which the question on another Mac shows.
-    let device: String
-    /// This Mac in a manifest (`SyncManifest.deviceID`): a hash of its hardware UUID and the macOS user
-    /// (`SettingsSync.deviceSeed`), which is the same after a reinstall, differs on a Mac Migration Assistant set
-    /// up from this one, and differs between two users of one Mac, who each sync their own Cra.
-    let deviceID: String
-    /// What an older Cra named this Mac, the hardware alone: its last bundle in the folder is still this Mac's own.
-    let legacyDeviceID: String?
-    /// Whether iCloud (or a provider's File Provider) has a file on disk. Since macOS 14 a file
-    /// it has not downloaded keeps its name and reading it waits for the download, so a look
-    /// asks for it and comes back instead of reading it on the main thread.
-    var downloadStatus: (URL) -> URLUbiquitousItemDownloadingStatus? = { url in
-        (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus
-    }
-    /// Runs picture reads, hashes and copies off the main thread and hands what they did back on it (#4). A test runs
-    /// them when it chooses.
-    var runPictures: @MainActor (PictureWork, @escaping @MainActor @Sendable (PictureWork.Result) -> Void) -> Void = { work, done in
-        Task.detached(priority: .utility) {
-            let result = work.run()
-            await MainActor.run { done(result) }
-        }
-    }
-    /// The picture task running, one at a time: a look waits for it, and it looks again when done.
-    private var picturesRunning: UUID?
-    /// Files a picture task couldn't read, by path, with the time their attributes changed: read again once a write or
-    /// a permission fix changes it.
-    private var unreadableFiles: [String: Date] = [:]
-    private let store: SidebarStore
-    private let clock: Scheduler
-    private let stateFile = JSONStore<State>("sync.json")
-    private var state: State
-    /// The last few bundles written or applied here, so a bundle the other Mac wrote from one of
-    /// them is merged with what changed here since, not applied whole (SidebarMerge).
-    /// Loaded on first use, not at launch: eight sidebars to decode.
-    private let historyFile = JSONStore<SyncHistory>("sync-history.json")
-    @ObservationIgnored private lazy var history: SyncHistory = historyFile.load(or: { SyncHistory() })
-    private var iCloudContainer: URL?
-    private var poller: ScheduledWork?
-    private var watcher: DispatchSourceFileSystemObject?
-    private var easelWatcher: DispatchSourceFileSystemObject?
-    private var metadataQuery: NSMetadataQuery?
-    private var identityObserver: NSObjectProtocol?
-    private var queryObservers: [NSObjectProtocol] = []
-    private var watcherDebounce: ScheduledWork?
-    /// A change here, written `SettingsSync.writeSoonDelay` after the last one (#598).
-    private var writeSoon: ScheduledWork?
-    /// Use That Sidebar again once the other Mac's next bundle has landed (BundleChanged).
-    private var useRemoteSoon: ScheduledWork?
-    /// The bundle last written or applied, without last-active times: a change to those alone waits
-    /// for the 30-second look. Kept as values and compared with ==, never encoded: at 5,000 tabs an
-    /// encode of the sidebar is a 2 MB main-thread job (#615).
-    private var writtenShape: Shape?
     private struct Shape: Equatable {
         var document: SidebarDocument
         var settings: AppSettings
         var keybindings: Data
         var easels: [String: String]
         var pictures: Set<String>
-    }
-    /// This Mac's easel folder: `<id>.json` and the pictures in `<id>/`.
-    private let easelFolder: URL
-
-    init(store: SidebarStore, clock: Scheduler, device: String? = nil, deviceID: String? = nil, hardware: (uuid: String, user: UInt32)? = nil,
-         easels: URL = AppPaths.file(SettingsSync.easelsName)) {
-        self.store = store
-        easelFolder = easels
-        self.clock = clock
-        waitsForFolderOffMain = clock is LiveScheduler
-        // CRA_SYNC_DEVICE names a test instance (two on one Mac share a computer name and hardware).
-        let testDevice = ProcessInfo.processInfo.environment["CRA_SYNC_DEVICE"]
-        self.device = device ?? testDevice ?? Host.current().localizedName ?? "Mac"
-        let machine = hardware ?? (deviceID ?? testDevice == nil ? (Self.hardwareUUID(), getuid()) : nil)
-        self.deviceID = deviceID ?? testDevice ?? machine.map { Self.deviceID(seed: SettingsSync.deviceSeed(hardwareUUID: $0.uuid, user: $0.user)) } ?? ""
-        legacyDeviceID = machine.map { Self.deviceID(seed: SettingsSync.legacyDeviceSeed(hardwareUUID: $0.uuid)) }
-        state = stateFile.load(or: { State() })
-        location = state.location
-        if case .folder(let path)? = state.location { folder = Self.bundleFolder(in: URL(fileURLWithPath: path, isDirectory: true)) }
-        otherDevices = state.devices
-        lastSync = state.lastWritten?.writtenAt
-        // A test host: the folder stands in for the container, no entitlement needed.
-        if let dir = ProcessInfo.processInfo.environment["CRA_SYNC_ICLOUD_DIR"] {
-            iCloudContainer = URL(fileURLWithPath: dir, isDirectory: true)
-            iCloudAvailable = true
-            if case .iCloud? = state.location { folder = Self.bundleFolder(inContainer: iCloudContainer!) }
-        }
-        store.onChange.append { [weak self] in self?.changedHere() }
     }
 
     /// The sidebar, the settings or an easel changed: a look (and a write) a few seconds after the last change,
@@ -427,14 +511,6 @@ final class SettingsSyncService {
         }
     }
 
-    /// A look first waits off the main thread until the folder is free (#957). Another process's claim on it
-    /// (iCloud's file provider while it syncs, a write in progress) made a coordinated read on the main thread
-    /// wait for it: three launch hangs of up to 7.8 s on 0.1.59. The app waits on a utility task, then looks;
-    /// a test host's manual clock looks at once, in step with it.
-    @ObservationIgnored var waitsForFolderOffMain = false
-    @ObservationIgnored private var waitingForFolder: URL?
-    @ObservationIgnored private var afterFolderWait: [@MainActor () -> Void] = []
-
     /// Returns once no other process writes the folder or any file in it. Another process's claim on a file
     /// doesn't hold a claim on its folder, so each file is claimed too, all at once. Metadata only: a file iCloud
     /// hasn't downloaded is waited for by its writer, not downloaded here (the look asks for it).
@@ -514,12 +590,6 @@ final class SettingsSyncService {
         }
         if gone || localHashes() != state.lastWritten?.files || !localEasels().matches(state.lastWritten?.easels) { writeBundle() }
     }
-
-    // MARK: Export and import (the same bundle, in a folder the user picks)
-    // Their pictures are read and copied on picture tasks beside sync's, and Settings gets the answer when they are done.
-
-    /// Export…, its summary or Import… runs: Settings turns Export… and Import… off until it answers.
-    private(set) var transferring = false
 
     /// `done` gets nil when exported, else why not.
     func export(to picked: URL, done: @escaping @MainActor (String?) -> Void) {
@@ -626,6 +696,7 @@ final class SettingsSyncService {
         e.dateEncodingStrategy = .iso8601
         return e
     }()
+
     private static let decoder: JSONDecoder = {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
@@ -646,15 +717,6 @@ final class SettingsSyncService {
         var files: [String: Data]
         var hashes: [String: String]
     }
-    private var local: Local?
-    /// Test hooks (#615): how often this Mac's bundle was encoded, and a folder's sidebar decoded.
-    private(set) var localEncodes = 0
-    private(set) var folderDecodes = 0
-    /// How often sync claimed the bundle's top files from the file coordinator: each claim is a round trip to
-    /// filecoordinationd, about a millisecond.
-    private(set) var coordinatedReads = 0
-    /// The folder's sidebar and settings last decoded, by their hashes: the same bytes decode the same.
-    private var lastDecoded: (sidebar: String, settings: String, document: SidebarDocument, appSettings: AppSettings)?
 
     private func localFiles() throws -> Local {
         let keys = (try? Data(contentsOf: AppPaths.file(SettingsSync.keybindingsName))) ?? Data("{}".utf8)
@@ -716,16 +778,9 @@ final class SettingsSyncService {
             return named.filter { !isPicture($0.key) } == files && Set(named.keys.filter(isPicture)) == pictures
         }
     }
-    private var localEaselsMade: LocalEasels?
-    /// Test hooks (#615): how often an easel file or picture was read, and an easel decoded.
-    private(set) var easelReads = 0
-    private(set) var easelDecodes = 0
+
     /// A file's size and date when it was hashed, and its hash.
     typealias Hashed = (size: UInt64, modified: Date, hash: String)
-    /// Easel files and pictures, here and in the folder, by path: one whose size and date are the same is not read again.
-    private var fileHashes: [String: Hashed] = [:]
-    /// The folder's easels last decoded, by hash: the same bytes decode the same.
-    private var folderEasels: [String: Easel] = [:]
 
     private func localEasels() -> LocalEasels {
         let fm = FileManager.default
