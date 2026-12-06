@@ -318,7 +318,8 @@ the group and puts each tab back where it was, also from the group's name field 
 order (`TabGroupEdits.menu`, scenario tab-group-menu): the swatches, Rename… and Change Icon…; Pin; New Tab in Group and
 New Group; Separate Tabs and Duplicate; Copy All Links, Share Group… and Move to ▸; Close, and Unpin and Delete on a
 pinned group. A Tidy Tabs group's has no Rename…, Change Icon…, New Group or Move to ▸, as it has no name field or icon
-of its own, holds no group and stays in Today. Dia's Chat With is cloud AI, and its Move to Window ▸, Move to Profile ▸
+of its own, holds no group and moves to no other Space; its Pin makes a plain group of it at the top of Pinned, as the
+Create Group button on its header does. Dia's Chat With is cloud AI, and its Move to Window ▸, Move to Profile ▸
 and Move to Bookmark Bar have nothing to go to in Cra, so they stay out. New Tab in Group has Dia's ⌥⌘T, which opens
 ⌘T's bar for the open tab's group (`TabGroupEdits.group`); with cards off ⌥⌘T goes to the page, as before. Off, every
 row is Arc's.
