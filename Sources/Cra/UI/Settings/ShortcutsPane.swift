@@ -9,6 +9,7 @@ struct ShortcutsPane: View {
     let nav: SettingsNavigation
     let actions: SettingsActions
     @Environment(KeyBindingRegistry.self) private var bindings
+    @Environment(SidebarStore.self) private var store
     @State private var query = ""
     @State private var selectedID: String?
 
@@ -62,7 +63,12 @@ struct ShortcutsPane: View {
 
     /// Every action but Help's, by name; the ones the user changed first, as Arc's "Customized Shortcuts".
     private var visible: [(title: String, actions: [KeyAction])] {
-        let all = bindings.actions.filter { $0.section != .help && ShortcutSearch.matches(query, name: $0.name, shortcuts: $0.shortcuts) }
+        // The commands of cards only while Open folders on cards is on (TabGroupEdits.offers).
+        let cards = store.settings.folderCards
+        let all = bindings.actions.filter {
+            $0.section != .help && TabGroupEdits.offers(action: $0.id, cards: cards)
+                && ShortcutSearch.matches(query, name: $0.name, shortcuts: $0.shortcuts)
+        }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         let customized = all.filter { bindings.isOverridden($0.id) }
         let rest = all.filter { !bindings.isOverridden($0.id) }
@@ -71,7 +77,9 @@ struct ShortcutsPane: View {
 
     private func conflicts(of a: KeyAction) -> [KeyAction] {
         guard let s = a.primary else { return [] }
-        return bindings.actions.filter { $0.id != a.id && $0.shortcuts.contains(s) }
+        // A key shared with a command cards hide while they are off is no conflict (TabGroupEdits.offers).
+        let cards = store.settings.folderCards
+        return bindings.actions.filter { $0.id != a.id && $0.shortcuts.contains(s) && TabGroupEdits.offers(action: $0.id, cards: cards) }
     }
 
     private var list: some View {
@@ -359,6 +367,8 @@ enum ShortcutDescriptions {
         "favoriteTab": "Add the tab to the favorites grid.",
         "renameTab": "Give the tab a name of your own.",
         "duplicateTab": "Open a copy of the tab.",
+        "newGroupWithTab": "Put the current tab in a new group in its place, with the group’s name ready to type.",
+        "newTabInGroup": "Open a new tab at the end of the current tab’s group.",
         "resetTab": "Return a pinned tab to its original URL.",
         "unloadTab": "Close the open tab’s page to free memory. The tab stays, and loads again when you open it.",
         "muteTab": "Mute or unmute the tab.",

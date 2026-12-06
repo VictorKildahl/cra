@@ -1,0 +1,68 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (after Dia 1.58): Arc's New Folder, in
+# the + menu, the Tabs menu, the space's menu and the command bar, reads New Group and makes an empty group named Group N
+# at the top of Today, its name ready to type, where it made a folder at the top of Pinned. The space's
+# menu also says Export “Home” into Group. With cards off every row is Arc's again and New Folder goes to the top of
+# Pinned, as on main. The decision is CraCore's (TabGroupEditsTests.newFolderIsNewGroupInTodayOnCards,
+# TabsMenuStateTests.onCardsNewFolderIsNewGroup), the store's half StoreTests.newFolderMakesAnEmptyGroupInTodayOnCards.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed windows.json {"expandedFolders":[]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=docs","savedTitle":"Docs"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}}]}
+wait 3
+cra://debug?windowSize=1280x800
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?selectTab=n=beta
+wait 1
+
+# The Tabs menu and the space's menu say New Group, and Export says Group.
+cra://debug?menuRows=Tabs&label=on
+expect-log menu rows on: .*New Group…
+reject-log menu rows on: .*New Folder
+cra://debug?spaceMenu=on
+expect-log space menu on: .*\|New Group\|Live Folders ▸\|──\|Export “Home” into Group ▸
+reject-log space menu on: .*New Folder
+
+# The command, which the + menu's row and the Tabs menu's row run: Group 1 at the top of Today, its name in the field.
+cra://action/newFolder
+wait 1
+cra://debug?todayOrder=made
+expect-log today order made: Group 1\{\} \| http://127\.0\.0\.1:9/\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta$
+cra://debug?todayOrder=made-pinned&section=pinned
+expect-log today order made-pinned: http://127\.0\.0\.1:9/\?n=docs$
+cra://debug?renameSelection=made
+expect-log rename selection made:
+reject-log rename selection made: no field editor
+cra://debug?key=%1B,53,0
+wait 1
+
+# The command bar lists it as New Group. The command again: Group 2 above Group 1.
+cra://commandbar?query=new%20gro
+wait 1
+cra://debug?commandBarRows=bar
+expect-log Cra command bar rows bar: open=1 .*other:New Group( \| | completion=)
+reject-log Cra command bar rows bar: .*other:New Folder
+cra://dismiss
+wait 1
+cra://action/newFolder
+wait 1
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?todayOrder=second
+expect-log today order second: Group 2\{\} \| Group 1\{\} \| http://127\.0\.0\.1:9/\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta$
+
+# Cards off: Arc's rows again, and New Folder at the top of Pinned.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?menuRows=Tabs&label=off
+expect-log menu rows off: .*New Folder…
+cra://debug?spaceMenu=off
+expect-log space menu off: .*\|New Folder\|Live Folders ▸\|──\|Export “Home” into Folder ▸
+cra://action/newFolder
+wait 1
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?todayOrder=off&section=pinned
+expect-log today order off: New Folder\{\} \| http://127\.0\.0\.1:9/\?n=docs$
+reject-log fault:
+cra://debug?checkStore=1

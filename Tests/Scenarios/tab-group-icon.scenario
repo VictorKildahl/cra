@@ -38,14 +38,15 @@ cra://debug?folderCardsOn=1
 wait 1
 cra://debug?groupIcons=on
 expect-log group icons on: Project=globe, Trip=tab:Alpha, Design=globe, Archive=globe, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
+# Trip and Empty are below the line, so the pointer shows their ✕ (TabGroupCards.header), and the box on the closed Empty.
 cra://debug?groupHeaders=on
-expect-log group headers on: .*Trip\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=none\]
-expect-log group headers on: .*Empty\[dia icon=1 semibold 12 h32 chevron=closed\+4 count=0 hover=box\]
+expect-log group headers on: .*Trip\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=xmark\]
+expect-log group headers on: .*Empty\[dia icon=1 semibold 12 h32 chevron=closed\+4 count=0 hover=box,xmark\]
 
 # Change Icon… in Trip's menu opens a tab's Emoji | Icon picker, and the menu has no Icon Color ▸. 🍝 picked for Trip,
 # a star for the closed Archive.
 cra://debug?folderMenu=2&label=trip&run=Change Icon…
-expect-log folder menu trip: Colors 8\+custom ring=neutral\|──\|Change Icon…\|Rename…\|New Group\|──\|
+expect-log folder menu trip: Colors 8\+custom ring=neutral\|──\|Rename…\|Change Icon…\|──\|Pin\|──\|New Tab in Group\|New Group\|──\|
 reject-log folder menu trip: .*Icon Color
 wait 1
 cra://debug?groupIcon=Trip&pick=picker
@@ -60,6 +61,7 @@ expect-log group icons picked: Project=globe, Trip=picked:emoji, Design=globe, A
 
 # The command bar's Show in Sidebar rows show the icon each sidebar row shows: Empty's dashed square, Archive's star,
 # and the pinned Project's globe. Turned off with the bar open, cards give Archive Arc's folder again at the next letter typed.
+# A group's rows, Show in Sidebar and the pinned Project's Pin to, say Group on cards and Folder off (commandBarDetail).
 cra://commandbar?query=empty
 wait 1
 cra://debug?commandBarRows=empty&icons=1
@@ -72,12 +74,19 @@ cra://commandbar?query=projec
 wait 1
 cra://debug?commandBarRows=project&icons=1
 expect-log Cra command bar rows project: open=1 .*other:Project\{globe\}
+expect-log Cra command bar rows project: open=1 .*other:Pin to [^|]*Project\{folder\}
+cra://debug?commandBarDetail=project
+expect-log command bar detail project: .*other:Group \|.*other:Group( |$)
+reject-log command bar detail project: .*other:Folder
 cra://debug?folderCardsOn=0
 wait 1
 cra://commandbar?query=archive
 wait 1
 cra://debug?commandBarRows=archive-off&icons=1
 expect-log Cra command bar rows archive-off: open=1 .*other:Archive\{folder\}
+cra://debug?commandBarDetail=archive-off
+expect-log command bar detail archive-off: .*other:Folder( |$)
+reject-log command bar detail archive-off: .*other:Group
 cra://dismiss
 cra://debug?folderCardsOn=1
 wait 1
@@ -91,7 +100,7 @@ wait 1
 cra://debug?groupIcons=relaunched
 expect-log group icons relaunched: Project=globe, Trip=picked:emoji, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
 cra://debug?folderMenu=1&label=project&run=Change Icon…
-expect-log folder menu project: Colors 8\+custom ring=neutral\|──\|Change Icon…\|Rename…\|New Group\|──\|Share Group…
+expect-log folder menu project: Colors 8\+custom ring=neutral\|──\|Rename…\|Change Icon…\|──\|Unpin\|──\|New Tab in Group\|New Group\|──\|.*\|Share Group…
 reject-log folder menu project: .*Icon Color
 wait 1
 cra://debug?groupIcon=Project&pick=picker

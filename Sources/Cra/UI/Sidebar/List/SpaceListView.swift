@@ -510,6 +510,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 let expanded = store.isExpanded(item.id)
                 let peeked = expanded ? [] : peekedOrLoaded(in: item.id)
                 row.kind = .folder
+                row.pinned = pinned
                 row.color = GroupColor.drawn(item.id, cards: cards, item: store.item)
                 row.expanded = expanded
                 row.folderPeeks = !peeked.isEmpty
@@ -557,7 +558,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     id: item.id, depth: row.depth, title: item.title ?? TabGroupEdits.containerName(cards: cards),
                     renameText: item.title ?? "",
                     editing: renaming == item.id, expanded: row.expanded, peeked: row.folderPeeks, live: item.isLiveFolder,
-                    linkGroup: item.isLinkGroup,
+                    linkGroup: item.isLinkGroup, belowLine: !row.pinned,
                     tint: NSColor(glyph.tint), fill: NSColor(glyph.fill), back: NSColor(glyph.back),
                     tabCount: row.folderTabCount,
                     liveBusy: refreshing.contains(item.id), liveWarning: item.liveFolder.flatMap(LiveFolderText.warning),

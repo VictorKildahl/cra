@@ -454,6 +454,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if mode == .editURL, let peek = self?.sidebarPeek { peek.openCommandBar() } else { self?.openCommandBar(mode, fromSidebarAddress: true) }
         }
         sidebarActions.closeTab = { [weak self] id in self?.closeTab(id, asking: true) }
+        sidebarActions.closeTabAsCommandW = { [weak self] id in self?.closeTab(id, asking: true, commandW: true) }
         sidebarActions.closeTabFromItsMenu = { [weak self] id in self?.closeTab(id, fromItsMenu: true, asking: true) }
         sidebarActions.archiveTab = { [weak self] id in self?.archiveTabAsking(id) }
         sidebarActions.moveBlankWindow = { [weak self] space in
@@ -1066,12 +1067,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// `cra://debug?tabMenu=<n>`: logs the menu a right-click on the focused space's n-th listed tab
-    /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page, Move to and Move to
-    /// Folder submenus, Move to Group on cards, and a live folder's Single Sign-On with ✓). `run` picks a row by title, in a
-    /// submenu too (top-level rows first), and logs the space's pinned and Today rows (page queries) and the open tab
-    /// (#600). `group`: the n-th Tidy Tabs header's menu. `run=Color <name>` picks a color from a group's swatches (Open
-    /// folders on cards), as a click on it does; `run=Color custom` presses the ring after them, which opens its picker
-    /// beside the group.
+    /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page, Move to, Move to Folder and
+    /// Move to Group submenus, and a live folder's Single Sign-On with ✓). `run` picks a row by title, in a submenu too
+    /// (top-level rows first), and logs the space's pinned and Today rows (page queries) and the open tab (#600), then the
+    /// name in edit if the row opened one. `group`: the n-th Tidy Tabs header's menu. `run=Color <name>` picks a color
+    /// from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses the ring after
+    /// them, which opens its picker beside the group.
     func testTabMenu(_ n: Int, label: String, run: String?, split: Bool = false, folder: Bool = false, group: Bool = false) {
         let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {
@@ -1122,9 +1123,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         for item in menu.items where item.submenu != nil
             && (["Edit Pinned Page", "Move to", "Move to Folder", "Move to Group"].contains(item.title) || split) {
-            // Move to Folder's rows with their depth ("› " each) and the folder the tab is in (✓), discussion #987; on
-            // Open folders on cards it is Move to Group (TabGroupEdits.moveToRow).
-            let rows = ["Move to Folder", "Move to Group"].contains(item.title)
+            // Move to Folder's rows with their depth ("› " each) and the folder the tab is in (✓), discussion #987.
+            let rows = item.title == "Move to Folder"
                 ? item.submenu!.items.map { $0.isSeparatorItem ? "──" : String(repeating: "› ", count: $0.indentationLevel) + $0.title + ($0.state == .on ? " ✓" : "") }
                     .joined(separator: "|")
                 : Self.menuReadout(item.submenu!)
@@ -1136,7 +1136,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if !swatches.debugPick(String(run.dropFirst("Color ".count))) { CraLog.note("\(kind) \(label): no swatch \(run)") }
         } else {
             guard let item = all.first(where: { $0.title == run }), let owner = item.menu else { return }
-            owner.performActionForItem(at: owner.index(of: item))
+            // A folder's or a group's row that copies (Copy All Links) logs what it copied; the clipboard is put back.
+            let copied = Self.probeClipboard { owner.performActionForItem(at: owner.index(of: item)) }
+            if copied != "-" { CraLog.note("\(kind) \(label) copied: \(copied)") }
         }
         guard let space = store.space(focusedSpaceID) else { return }
         let query = { (id: UUID) in self.store.item(id)?.tab.flatMap { URL(string: $0.url)?.query } ?? "-" }
@@ -1145,6 +1147,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         let open = store.selectedTabID(window: windowID).map(query) ?? "-"
         CraLog.note("\(kind) \(label) ran \(run): pinned: \(list(space.pinnedContainerID)) today: \(list(space.todayContainerID)) open: \(open)")
+        // New Group with Tab opens its group's name for typing (Open folders on cards).
+        if let editing = sidebarUI.renamingID, let item = store.item(editing), item.isFolder {
+            CraLog.note("\(kind) \(label) renaming: \(item.title ?? "Folder")")
+        }
     }
 
     /// `cra://debug?spaceMenu=<label>`: logs the menu a right-click on the open space's header
@@ -3379,7 +3385,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let open = selectedTabID
         for id in ids.filter({ $0 != open }) + ids.filter({ $0 == open }) {
             if action == .keep || !store.isPinned(id) {
-                closeTab(id, asking: true)
+                closeTab(id, asking: true, commandW: true)
             } else {
                 // A pinned split goes as one, as it closes as one.
                 for p in store.paneTabIDs(for: id) { store.archiveTab(p, reason: .manual) }
@@ -3561,10 +3567,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Cancel keeps it and shows it (#944). Its beforeunload, pagehide and unload run either way, so a site that
     /// writes its sign-in back as it goes stays signed in (#705). A page with nothing to ask closes at once.
     /// Archiving, auto-archive, a space or window closing, quitting, agents and AppleScript never ask.
-    func closeTab(_ id: UUID, fromItsMenu: Bool = false, asking: Bool = false) {
+    ///
+    /// `commandW` (the user's ⌘W, or on cards Archive Tab in a Today tab's menu, which shows ⌘W's key): on Open folders on
+    /// cards a Today tab takes the groups whose last tab it was, as in Dia (SidebarStore.archiveTabClosedWithCommandW).
+    func closeTab(_ id: UUID, fromItsMenu: Bool = false, asking: Bool = false, commandW: Bool = false) {
         guard let item = store.item(id), item.isTab else { return }
         if asking, askPagesBeforeClosing(pagesClosing(id, fromItsMenu: fromItsMenu), then: { [weak self] in
-            self?.closeTab(id, fromItsMenu: fromItsMenu)
+            self?.closeTab(id, fromItsMenu: fromItsMenu, commandW: commandW)
         }) { return }
         if store.isPinned(id) {
             let panes = store.paneTabIDs(for: id)
@@ -3599,6 +3608,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             // otherwise shows nothing (CloseSuccessor). The panes were just unloaded, so they
             // don't count.
             if wasSelected { store.selectTab(store.closeSuccessor(ofPinned: id, window: windowID), window: windowID) }
+        } else if commandW {
+            store.archiveTabClosedWithCommandW(id)
         } else {
             store.archiveTab(id, reason: .manual)
         }
@@ -6168,7 +6179,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                               clearableToday: store.todayHasClearable(playing: sidebarUI.audibleTabIDs),
                               resettablePinned: !pinnedTabsAway.isEmpty,
                               window: isBlank ? .blank : isIncognito ? .incognito : .normal,
-                              littleWindowInFront: littleWindowInFront, makingSpace: sidebarUI.spaceCreation != nil)
+                              littleWindowInFront: littleWindowInFront, makingSpace: sidebarUI.spaceCreation != nil,
+                              cards: store.settings.folderCards)
     }
 
     /// Arc's Edit ▸ Copy URL as Quote, Save Page As and the page captures, on the open tab (PageCommands).
