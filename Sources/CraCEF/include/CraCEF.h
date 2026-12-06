@@ -805,6 +805,9 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 + (BOOL)launchApp:(NSString *)appID profilePath:(nullable NSString *)profilePath;
 /// Called on the main queue with a profile's path once it has loaded (not Default, which loads first).
 + (void)setProfileLoadedHandler:(nullable void (^)(NSString *profilePath))handler;
+/// Scenarios: loads Chrome's System profile, as its profile picker does (Manage profiles, a locked profile); the
+/// completion gets "system" once it has loaded and every observer of new profiles has run.
++ (void)loadSystemProfile:(void (^)(NSString *answer))completion;
 /// Called on the main queue after a loaded profile's `extensions.settings` changed: an
 /// extension installed, enabled, disabled or removed.
 + (void)setExtensionSettingsChangeHandler:(nullable void (^)(void))handler;

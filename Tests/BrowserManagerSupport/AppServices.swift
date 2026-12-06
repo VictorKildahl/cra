@@ -176,10 +176,14 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         tabGroupSlotRequests.append(source)
         return tabGroupSlot
     }
-    func updateTab(_ id: UUID, url: String? = nil, title: String? = nil) {
+    /// The error page's title a tab's row shows while it shows one (SidebarItem.errorPageTitle), never saved.
+    var errorPageTitles: [UUID: String] = [:]
+    func updateTab(_ id: UUID, url: String? = nil, title: String? = nil, errorPage: Bool = false) {
         if let url { items[id]?.tab?.url = url }
-        if let title { items[id]?.tab?.savedTitle = title }
+        guard let title else { return }
+        if errorPage { errorPageTitles[id] = title } else { errorPageTitles[id] = nil; items[id]?.tab?.savedTitle = title }
     }
+    func endErrorPage(_ id: UUID) { errorPageTitles[id] = nil }
     func setThemeColor(_ id: UUID, _ hex: String) { items[id]?.tab?.themeColor = hex }
     func setFaviconKey(_ id: UUID, _ key: String) { items[id]?.tab?.faviconKey = key }
     /// The URLs a finished load counted as visits, in order.

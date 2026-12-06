@@ -8,7 +8,8 @@ import os.path
 
 app = defines["app"]  # noqa: F821 (injected by dmgbuild)
 
-format = "UDZO"
+# ULMO (LZMA, macOS 10.15+; Cra requires macOS 14+) compresses the Chromium bundle ~30-40% smaller than UDZO (zlib).
+format = "ULMO"
 filesystem = "HFS+"
 files = [app]
 symlinks = {"Applications": "/Applications"}

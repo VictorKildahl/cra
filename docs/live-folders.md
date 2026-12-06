@@ -145,6 +145,11 @@ session permissions and the provider API are documented in [Live folder plugins]
   layout's `sso.sso_organizations[].login` (what Arc reads) and the search JSON in `protected_org_logins`. The
   plugin read only those two keys from the JSON answers, so a folder with pull requests from elsewhere showed
   no key (#521). It now reads the `/pulls` page once per refresh when no answer named them.
+- Single Sign-On switch (#1279, 6 Dec 2026): Arc 1.17x's binary has `githubLiveFolderSSOPreferences`,
+  `requireSSO` and `toggleSSO` beside the menu strings "Single Sign-On", "Required" and "SSO ensures all of
+  your organizations' PRs appear". Cra's **Pull Requests ▸ Single Sign-On ▸ Required** is per folder
+  (`settings.signInRequired`), ticked by default, and shown while an organisation waits for SSO or while
+  it's unticked. Unticked, the folder reads what it can without the key, the SSO rows or the pulls-page read.
 
 ## GitLab live folders (Cra only; contributed by STRENCH0, #223)
 

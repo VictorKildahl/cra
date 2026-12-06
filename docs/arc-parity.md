@@ -167,7 +167,8 @@ Max ▸ Notify Me (Cra's own, not in Arc; Safari has one), off by default: "Noti
 command bar and a tab's context menu asks what to look for and how often (every hour,
 day or week). Cra loads the page unseen in the tab's profile (so a page behind a sign-in works), compares its text with the
 last snapshot in plain code, and only a changed page goes to the Mac's Apple Intelligence model. A sentence about a price or
-another number crossing an amount or moving one way is decided by comparing the number the model copies from the change; for
+another number crossing an amount or moving one way is decided by comparing the number the model copies from the change (a
+discount by its size, since a shop writes "-40 %" as often as "Save 40%"; any other number with the page's sign); for
 any other sentence the model picks the changed line that shows it and is asked about that line alone; with nothing in particular
 to look for it tells new content from noise. A limit the page already meets when the watch begins ("below $300" at $280) is said
 at once, and so is one the sentence is edited to. The price and availability a shop states for machines (schema.org offers in JSON-LD or microdata, OpenGraph product
@@ -241,7 +242,9 @@ as on the 8 (`GroupColor.ringRemoves`); a second click on it under Recent remove
 group, as Dia opens it (2 Dec 2026), from a group a person made, a group in it, a ⌘-click group and a Tidy Tabs group
 alike: to its top with "New tabs at the top" on, to its end with it off. A link opened in front still goes right below its source (#1106), and with
 "Open background tabs below the current tab" on so does one behind the page; a pinned group's links keep #999's rule
-(`LinkTabPlacement.inGroup`, scenario tab-group-link-end). Off, folders stay Arc's flat rows and a Tidy Tabs group
+(`LinkTabPlacement.inGroup`, scenario tab-group-link-end). A page on Safari's engine places every link it opens in a
+new tab as a Chromium page does, these too (`LinkTabPlacement.linkTabSlots`, scenario tab-group-link-end-webkit). Off,
+folders stay Arc's flat rows and a Tidy Tabs group
 Arc's name over its tabs, always open, with no preview and in no color; a color saved stays for when cards are back,
 and only a Tidy Tabs group keeps a link from its tab, where new tabs go in it.
 On cards a drag in the sidebar is Dia 1.60.1's (measured 5 Dec 2026): the dragged row leaves the list, the rows behind

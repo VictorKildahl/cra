@@ -21,9 +21,11 @@ EOF
 echo 'import AppKit; print(NSApplication.shared.isActive)' > "$T/pkg/Sources/Probe/main.swift"
 
 source scripts/swift-sdk-args.sh
-(cd "$T/pkg" && swift build -c release --scratch-path "$T/build" "${SWIFT_SDK_ARGS[@]}" >"$T/build.log" 2>&1) ||
+SCRATCH="$ROOT/build/probe-sdk-version"
+mkdir -p "$SCRATCH"
+(cd "$T/pkg" && swift build -c release --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" >"$T/build.log" 2>&1) ||
   { tail -20 "$T/build.log" >&2; fail "the probe package didn't build"; }
-PROBE="$(cd "$T/pkg" && swift build -c release --scratch-path "$T/build" "${SWIFT_SDK_ARGS[@]}" --show-bin-path)/Probe"
+PROBE="$(cd "$T/pkg" && swift build -c release --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" --show-bin-path)/Probe"
 recorded="$(vtool -show-build "$PROBE" | awk '$1 == "sdk" { print $2; exit }')"
 [ "$recorded" = "$SDK_VERSION" ] || fail "built like Cra, the probe records SDK $recorded, not this Mac's $SDK_VERSION"
 "$ROOT/scripts/check-sdk-version.sh" "$PROBE" >/dev/null || fail "check-sdk-version.sh failed a binary on this Mac's SDK"

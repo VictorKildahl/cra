@@ -419,7 +419,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         let mods = action.modifierFlags
         // ⌘-click and middle-click: a new tab, in the background unless ⇧ is down too (Chrome).
         if mods.contains(.command) || action.buttonNumber == 2 {
-            delegate?.browser(self, requestsNewTabWithURL: s, inBackground: !mods.contains(.shift))
+            openLinkTab(s, inBackground: !mods.contains(.shift))
             return decisionHandler(.cancel, preferences)
         }
         guard mainFrame else { return allow() }
@@ -428,7 +428,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             return decisionHandler(.cancel, preferences)
         }
         if mods.contains(.shift) {
-            delegate?.browser(self, requestsNewTabWithURL: s, inBackground: false)
+            openLinkTab(s, inBackground: false)
             return decisionHandler(.cancel, preferences)
         }
         allow()
@@ -484,8 +484,12 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         if e.domain == "WebKitErrorDomain" && (e.code == 102 || e.code == 204) { return }
         let url = (e.userInfo[NSURLErrorFailingURLStringErrorKey] as? String) ?? webView.url?.absoluteString ?? pendingURL
+        let failing = !closed && e.domain == NSURLErrorDomain ? URL(string: url) : nil
+        // The error page's own load starts no page of its own. A page that had committed ends before the failure is
+        // told, as from Chromium, so the error page's title is not taken for the tab's name (ErrorPageTitle).
+        if failing != nil { setCommitted(false) }
         delegate?.browser?(self, didFailLoadingURL: url, errorCode: Self.netError(e))
-        guard !closed, e.domain == NSURLErrorDomain, let failing = URL(string: url) else { return }
+        guard !closed, let failing else { return }
         // Chrome's error page shows the address that failed; Reload tries it again (reload()).
         failedURL = url
         webView.loadSimulatedRequest(URLRequest(url: failing), responseHTML: Self.errorPage(host: failing.host ?? url, message: e.localizedDescription))
@@ -534,15 +538,25 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             if opensLittleWindow(action) || opensSplit(action) { return nil }
             let mods = action.modifierFlags
             if mods.contains(.command) || action.buttonNumber == 2 {
-                delegate?.browser(self, requestsNewTabWithURL: url, inBackground: !mods.contains(.shift))
+                openLinkTab(url, inBackground: !mods.contains(.shift))
             } else if delegate?.browser?(self, opensPeekForURL: url, shiftClick: mods.contains(.shift), newTab: true) != true {
-                delegate?.browser(self, requestsNewTabWithURL: url, inBackground: false)
+                openLinkTab(url, inBackground: false)
             }
             return nil
         }
         // window.open: a popup that keeps its opener (sign-in windows).
         guard let host = delegate?.browser(self, popupHostForURL: url, inBackground: false) as? WebKitBrowser else { return nil }
         return host.adoptPopup(configuration: configuration)
+    }
+
+    /// A link this page opens in a new tab: where a Chromium page's new tab goes, when the delegate places one
+    /// (WebKitPageDelegate, a tab's page); else the delegate's new tab (a Peek's page).
+    private func openLinkTab(_ url: String, inBackground background: Bool) {
+        if let pages = delegate as? WebKitPageDelegate {
+            pages.webKitPage(self, opensLinkTabWithURL: url, inBackground: background)
+        } else {
+            delegate?.browser(self, requestsNewTabWithURL: url, inBackground: background)
+        }
     }
 
     /// window.close(): the tab goes, like Chrome.

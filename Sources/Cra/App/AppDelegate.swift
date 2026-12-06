@@ -65,6 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PowerSource.shared.start()
         ReduceTransparency.shared.start()
         DocumentPictureInPictureSpring.shared.start()
+        // A browser window on another Space (in full screen there): coming forward would take the user to it (#1275).
+        PictureInPictureChrome.shared.browserWindowElsewhere = { [unowned self] in
+            mainWindows.contains { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
+        }
         // Coming forward for a press on Picture in Picture's window (#741), AppKit raised a browser window over the app
         // the user was in for a moment, even one that couldn't take the keyboard (Victor, 24 Nov 2026): those behind
         // another window are out of sight while the activation lands and come back where they were, and meanwhile no
@@ -1689,6 +1693,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // recordingDot=<label>: each shown tab row's recording dot (RecordingDot), by the tab's URL.
             if let label = dict["recordingDot"] {
                 CraLog.note("recording dot \(label): " + main.recordingDotReadout()); return
+            }
+            // pageMarks=<label>: "page marks <label>: main0 capturing=<url>,… audible=<url>,… sound=<url>,… | main1 …", the
+            // tabs each browser window's sidebar (oldest first) holds as using the camera or microphone (the recording
+            // dot), audible (the speaker) and playing sound (a favorite's notes), by their page's address.
+            if let label = dict["pageMarks"] {
+                func urls(_ ids: Set<UUID>) -> String {
+                    ids.map { runtime(for: $0)?.browser.currentURL ?? $0.uuidString }.sorted().joined(separator: ",")
+                }
+                let windows = mainWindows.enumerated().map { i, w in
+                    "main\(i) capturing=\(urls(w.sidebarUI.capturingTabIDs)) audible=\(urls(w.sidebarUI.audibleTabIDs))"
+                        + " sound=\(urls(w.sidebarUI.soundPlayingTabIDs))"
+                }
+                CraLog.note("page marks \(label): " + windows.joined(separator: " | "))
+                return
             }
             if let label = dict["fadedRows"] { CraLog.note(main.fadedRowsReadout(label)); return }
             // rowAgentMark=<label>&row=<text in its address>: the ring or tint on an agent tab's row (Mark in the sidebar).
@@ -3598,6 +3616,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // mcpStroke=<label>: MCP's page_drag with a path (a stroke from 100,100 to 300,100 in five points) on the shown
+            // tab: "<status>; <event>=<count> …", the trusted events it counted, sorted. pointerdown went uncounted (#1251).
+            if let label = dict["mcpStroke"] {
+                guard let rt = main.browsers.visibleRuntime else { CraLog.note("mcp stroke \(label): no page"); return }
+                let browser = rt.browser, page = MCPPage(browser), cdp = MCPCDP(browser) { true }
+                Task { @MainActor in
+                    await page.attach(cdp)
+                    let input = MCPInput(browser: browser, position: CGPoint(x: 8, y: 8), canContinue: { true })
+                    let path = (0..<5).map { ["x": 100 + 50 * $0, "y": 100] }
+                    let reply = await input.run(name: "page_drag", arguments: ["path": path])
+                    let text = (reply["content"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+                    let info = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
+                    let counts = (info["trustedEvents"] as? [String: Int] ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+                    page.detach()
+                    CraLog.note("mcp stroke \(label): \(info["status"] as? String ?? "failed: " + text); \(counts.joined(separator: " "))")
+                }
+                return
+            }
             // themeShown=<label>: which half each window draws now (the space's theme, the window content
             // and the sidebar), without redrawing first, so a missed macOS switch shows (#155).
             if let label = dict["themeShown"] {
@@ -4242,6 +4278,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // tabTitle=<label>: the front tab's title as its sidebar row shows it.
             if let label = dict["tabTitle"] {
                 CraLog.note("tab title \(label): \(main.selectedTab?.displayTitle ?? "-")")
+                return
+            }
+            // savedTitle=<label>: the front tab's title as sidebar.json saves it, "" for none (the row shows the host).
+            if let label = dict["savedTitle"] {
+                CraLog.note("saved title \(label): \(main.selectedTab?.tab.map { "\"\($0.savedTitle)\"" } ?? "-")")
                 return
             }
             // todayOrder=<label>[&section=pinned]: the front space's Today (or Pinned) top to bottom, each tab by
@@ -5152,6 +5193,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 return
             }
+            // systemProfile=load: Chrome's System profile loads, as its profile picker loads it (crash-system-profile-downloads).
+            if dict["systemProfile"] == "load" {
+                CraCEFRuntime.loadSystemProfile { CraLog.note("Cra system profile loaded: \($0)") }
+                return
+            }
             // linkHandlers=<label>: the sites each profile let open a kind of link, as Settings ▸ Links ▸ Websites… lists
             // them (#1103): "link handlers <label>: <profile> <host> <scheme> <detail> | …", or "none".
             // removeLinkHandler=<scheme>: Default's first site for that scheme removed, as that sheet's minus button.
@@ -5230,9 +5276,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             if let method = dict["cdp"] {
-                // target=little: the newest Little Window's (or Peek's) page; tab=<id>: that tab's page.
-                let tab = dict["tab"].flatMap(UUID.init(uuidString:)).flatMap { main.browsers.runtime(for: $0)?.browser }
-                let b = dict["target"] == "little" ? littleWindows.last?.browser : tab ?? main.currentBrowser
+                // target=little: the newest Little Window's (or Peek's) page; tab=<id>: that tab's page; window=<n>: that
+                // browser window (oldest first) instead of the one in use, as for a page in a window behind.
+                let target: MainWindowController = dict["window"].flatMap(Int.init).flatMap { mainWindows.indices.contains($0) ? mainWindows[$0] : nil } ?? main
+                let tab = dict["tab"].flatMap(UUID.init(uuidString:)).flatMap { target.browsers.runtime(for: $0)?.browser }
+                let b = dict["target"] == "little" ? littleWindows.last?.browser : tab ?? target.currentBrowser
                 b?.sendDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
                     CraLog.note("Cra cdp \(method) → \(result ?? "error: \(error ?? "?")")")
                 }

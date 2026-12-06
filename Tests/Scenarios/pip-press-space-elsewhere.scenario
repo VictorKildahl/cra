@@ -1,0 +1,39 @@
+# promise: #1275
+# Cra in full screen, a video playing, a swipe to the desktop: the video goes into Picture in Picture there. A click on
+# that window brought Cra forward (#741), and macOS took the user back to Cra's full-screen Space with it, to the video's
+# tab with the video still out. With a browser window on another Space the press leaves Cra behind: the desktop stays
+# on screen. macOS takes an app that comes forward to its window's Space whatever has the keyboard by then, so the
+# decision (CraCore PictureInPictureFront) is not to come forward. Leaves the screen to a full-screen Space and back, so
+# it needs the screen.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=60
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/sound-video.html
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"unmute()","userGesture":true,"awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=full
+expect-log window state full: main0 fullscreen=1 visible=1 onSpace=1
+
+# The swipe to the desktop: the playing video goes into Picture in Picture, Cra's window stays on its own Space.
+space previous
+wait 3
+expect-log enters Picture in Picture
+cra://debug?windowState=desktop
+expect-log window state desktop: main0 fullscreen=1 visible=1 onSpace=0
+
+# A click on the window: Cra stays behind, the desktop stays on screen.
+cra://debug?pipClick=1
+expect-log pip: a press on the window leaves Cra behind: a browser window is on another Space \(#1275\)
+wait 2
+cra://debug?windowState=clicked
+expect-log window state clicked: main0 fullscreen=1 visible=1 onSpace=0
+reject-log pip: a press on the window brings Cra forward

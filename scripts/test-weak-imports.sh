@@ -13,29 +13,35 @@ trap 'rm -rf "$T"' EXIT
 fail() { echo "Date operators: $*" >&2; exit 1; }
 source scripts/swift-sdk-args.sh
 
-probe() { # <name> <main.swift body>
-  mkdir -p "$T/$1/Sources/Probe"
-  cat > "$T/$1/Package.swift" <<'PKG'
+# Build both probes as two targets in one SwiftPM package (one manifest evaluation and one build invocation).
+mkdir -p "$T/pkg/Sources/Ops" "$T/pkg/Sources/Safe"
+cat > "$T/pkg/Package.swift" <<'PKG'
 // swift-tools-version:5.9
 import PackageDescription
-let package = Package(name: "Probe", platforms: [.macOS(.v14)], targets: [.executableTarget(name: "Probe")])
+let package = Package(name: "Probe", platforms: [.macOS(.v14)], targets: [
+    .executableTarget(name: "Ops"),
+    .executableTarget(name: "Safe"),
+])
 PKG
-  printf 'import Foundation\nlet a = Date(), b = Date(timeIntervalSinceNow: Double(CommandLine.arguments.count))\n%s\n' "$2" \
-    > "$T/$1/Sources/Probe/main.swift"
-  (cd "$T/$1" && swift build -c release --scratch-path "$T/$1/build" "${SWIFT_SDK_ARGS[@]}" >"$T/$1.log" 2>&1) ||
-    { tail -20 "$T/$1.log" >&2; fail "the $1 probe didn't build"; }
-  echo "$(cd "$T/$1" && swift build -c release --scratch-path "$T/$1/build" "${SWIFT_SDK_ARGS[@]}" --show-bin-path)/Probe"
-}
+printf 'import Foundation\nlet a = Date(), b = Date(timeIntervalSinceNow: Double(CommandLine.arguments.count))\nprint(a <= b, a >= b)\n' \
+  > "$T/pkg/Sources/Ops/main.swift"
+printf 'import Foundation\nlet a = Date(), b = Date(timeIntervalSinceNow: Double(CommandLine.arguments.count))\nprint(!(b < a), !(a < b))\n' \
+  > "$T/pkg/Sources/Safe/main.swift"
 
-OPS="$(probe operators 'print(a <= b, a >= b)')"
-SAFE="$(probe safe 'print(!(b < a), !(a < b))')"
+SCRATCH="$ROOT/build/probe-weak-imports"
+mkdir -p "$SCRATCH"
+(cd "$T/pkg" && swift build -c release --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" >"$T/build.log" 2>&1) ||
+  { tail -20 "$T/build.log" >&2; fail "the probes didn't build"; }
+BIN="$(cd "$T/pkg" && swift build -c release --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" --show-bin-path)"
+OPS="$BIN/Ops"
+SAFE="$BIN/Safe"
 [ "$("$OPS")" = "$("$SAFE")" ] || fail "the probes disagree: $("$OPS") vs $("$SAFE")"
 
 "$ROOT/scripts/check-weak-imports.sh" "$SAFE" >/dev/null || fail "a probe comparing Dates through < failed the check"
 SDK="$(xcrun --sdk macosx --show-sdk-version)"
 if dyld_info -imports "$OPS" | grep -q 'DateV2leoiy'; then
   out="$("$ROOT/scripts/check-weak-imports.sh" "$OPS" 2>&1)" && fail "a probe calling Foundation's Date <= passed the check"
-  grep -q 'Probe (Date <=) Probe (Date >=)' <<<"$out" || fail "the check didn't name both operators: $out"
+  grep -q 'Ops (Date <=) Ops (Date >=)' <<<"$out" || fail "the check didn't name both operators: $out"
   echo "Date operators: on SDK $SDK, a Date <= / >= is caught and comparing through < passes"
 else
   echo "Date operators: SDK $SDK doesn't back-deploy Date <= / >=; comparing through < passes"

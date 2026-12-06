@@ -2697,6 +2697,13 @@
 #1248  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::localhostPrefixesReachTypedDestinations  ead6e55f3264
 #1248  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::onlyLocalhostItselfOpensOverHTTP  b065fdd9d41a
 #1248  iOS/CraUITests/CertificateTests.swift::testTypedLocalhostPrefixedHostOpensOverHTTPS  71a09ccf2f8f
+#1251  Tests/Scenarios/mcp-stroke-counts-pointerdown.scenario  0c45c569dfe9
+#1266  Tests/Scenarios/sidebar-resize-folder-cards.scenario  09900206641b
+#1275  Packages/CraCore/Tests/CraCoreTests/PictureInPictureFrontTests.swift::aPressWithABrowserWindowOnAnotherSpaceLeavesCraBehind  46a74e33038b
+#1275  Tests/Scenarios/pip-press-space-elsewhere.scenario  54fa457660a2
+#1279  Packages/CraCore/Tests/CraCoreTests/LiveFolderModelTests.swift::singleSignOnSwitchedOffStopsHoldingTheFolderBack  b8adc1710fbc
+#1279  Tests/LiveFolderProviderTests.swift::gitHubSSOSwitchedOff  336737f34cca
+#1279  Tests/Scenarios/live-folder-sso-switch.scenario  e0b581ebf4d2
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
@@ -2733,6 +2740,8 @@ crash-first-responder-after-resigning Tests/Scenarios/appkit-first-responder-exc
 crash-floating-lights-window-gone Tests/FloatingSidebarTests.swift::buttonsOutliveTheirWindow  4bfd0761418c
 crash-hidden-page-closed-in-callback Tests/Scenarios/hidden-page-closes-in-callback.scenario  3e9967b994ed
 crash-mcp-bridge-closed-stderr Tests/MCPTransportTests.swift::bridgeWithoutStderr  28bfe7ac9a93
+crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::bundledFrameworksLinkWeakly  4de8814b85d3
+crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::checkCatchesAStrongLink  e20973648378
 crash-page-closed-while-loading Tests/Scenarios/page-closes-while-loading.scenario  315477abf178
 crash-page-dialog-pending-closed Tests/Scenarios/page-alert-pending-sleep.scenario  aae9c24a9781
 crash-page-enable-no-host Tests/Scenarios/page-session-host-disconnected.scenario  d626043c78bc
@@ -2747,6 +2756,7 @@ crash-readdir-name-overread Packages/CraCore/Tests/CraCoreTests/DirectoryEntryTe
 crash-readdir-name-overread Packages/CraCore/Tests/CraCoreTests/DirectoryEntryTests.swift::aShortEntryAtTheEndOfTheBufferIsReadOnlyAsFarAsItsName  86b75bf5608b
 crash-sign-in-dialog-tab-closed Tests/Scenarios/page-dialog-sign-in-tab-closed.scenario  d3ee757e488c
 crash-sw-postmessage-bfcache Tests/Scenarios/sw-postmessage-bfcache.scenario  fa628b4399d5
+crash-system-profile-downloads Tests/Scenarios/system-profile-downloads.scenario  a8ec794b1a21
 crash-tab-close-animation Tests/Scenarios/tabs-close-together.scenario  82e6d5bc01b4
 crash-tab-group-closed-window Tests/Scenarios/engine-tab-group-closed-window.scenario  14b438f2b3b0
 crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aCardLeavesTheRowByItsIDWhateverLandedBeforeIt  a0adfcb94778

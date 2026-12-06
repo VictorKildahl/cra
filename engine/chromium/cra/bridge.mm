@@ -5183,6 +5183,18 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 + (void)setProfileLoadedHandler:(void (^)(NSString*))handler {
   cra::SetProfileLoadedHandler(handler);
 }
++ (void)loadSystemProfile:(void (^)(NSString*))completion {
+  void (^done)(NSString*) = [completion copy];
+  if (!g_ready || g_quitting) {
+    done(@"not ready");
+    return;
+  }
+  // As ProfilePickerView loads it: a profile with no windows, downloads or history of its own.
+  g_browser_process->profile_manager()->CreateProfileAsync(
+      ProfileManager::GetSystemProfilePath(), base::BindOnce(^(Profile* loaded) {
+        done(!loaded ? @"none" : loaded->IsSystemProfile() ? @"system" : @"not system");
+      }));
+}
 + (void)setExtensionSettingsChangeHandler:(void (^)(void))handler {
   cra::SetExtensionSettingsHandler(handler);
 }

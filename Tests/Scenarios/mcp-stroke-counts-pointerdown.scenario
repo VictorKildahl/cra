@@ -1,0 +1,11 @@
+# promise: #1251
+# MCP's page_drag with a path reports the trusted events the page received, and the press counts as pointerdown as well as
+# mousedown. The counter watched pointermove and pointerup but not pointerdown, so a stroke's result read as if the pointer
+# had moved and lifted without ever being pressed, which sent an agent looking for a missing press when a drawing tool
+# ignored its stroke.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=file://${FIXTURES}/Pages/page.html?n=stroke
+expect-log loaded file:
+wait 2
+cra://debug?mcpStroke=page
+expect-log mcp stroke page: completed; click=1 mousedown=1 mousemove=[0-9]+ mouseup=1 pointerdown=1 pointermove=[0-9]+ pointerup=1$

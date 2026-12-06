@@ -265,4 +265,61 @@ struct LinkTabPlacementTests {
                 == [.belowSource(afterEarlierLinks: true)])
         #expect(P.popupSlots(background: true, backgroundTabsBelowCurrent: false, standalone: true) == [])
     }
+
+    /// A link that a page on Safari's engine opens in a new tab tries the slots a Chromium page's new tab tries, so it lands
+    /// where a Chromium page puts it. From Louvre in Museums with "Open folders on cards" on, a ⌘-click goes to Museums' top
+    /// with new tabs at the top and to its end with them at the bottom (PR #1223 left Safari's engine out); from a loose
+    /// tab it goes where new tabs go, or right below it with "Open background tabs below the current tab" on. Before, it went
+    /// right below its source, as the page menu's Open Link in New Tab, which keeps its order.
+    @Test func aLinkOnSafarisEngineGoesWhereAChromiumPagePutsIt() {
+        typealias P = LinkTabPlacement
+        let g = Groups()
+        // The first of `kinds` that gives `source` a slot, asked in order as BrowserManager asks them, with cards on and
+        // "Group links you ⌘-click" off.
+        func place(_ kinds: [P.PopupSlot], from source: UUID, atTop: Bool = true) -> P.Slot? {
+            for kind in kinds {
+                let slot: P.Slot?
+                switch kind {
+                case .linkGroup: slot = nil
+                case .belowSource(let afterEarlierLinks): slot = P.belowSource(source, afterEarlierLinks: afterEarlierLinks) { g.s.items[$0] }
+                case .sourcesTabGroup: slot = P.inGroup(of: source, atTop: atTop, cards: true) { g.s.items[$0] }
+                }
+                if let slot { return slot }
+            }
+            return nil
+        }
+        func safari(background: Bool, belowCurrent: Bool = false) -> [P.PopupSlot] {
+            P.linkTabSlots(pagesNewTab: true, background: background, backgroundTabsBelowCurrent: belowCurrent, standalone: false)
+        }
+        #expect(place(safari(background: true), from: g.louvre) == .init(parent: g.museums, index: 0), "⌘-click: Museums' top")
+        #expect(place(safari(background: true), from: g.louvre, atTop: false) == .init(parent: g.museums, index: 3), "its end")
+        #expect(place(safari(background: true), from: g.museumsPane) == .init(parent: g.museums, index: 0), "a pane of a split in it")
+        #expect(place(safari(background: true), from: g.venus) == .init(parent: g.tidy, index: 0))
+        #expect(place(safari(background: true), from: g.loose) == nil, "from a loose tab: where new tabs go")
+        #expect(place(safari(background: true, belowCurrent: true), from: g.loose) == .init(parent: g.s.today, index: 1))
+        #expect(place(safari(background: false), from: g.louvre) == .init(parent: g.museums, index: 1), "⇧⌘-click: right below")
+        for background in [false, true] {
+            for belowCurrent in [false, true] {
+                for standalone in [false, true] {
+                    #expect(P.linkTabSlots(pagesNewTab: true, background: background, backgroundTabsBelowCurrent: belowCurrent,
+                                           standalone: standalone)
+                            == P.popupSlots(background: background, backgroundTabsBelowCurrent: belowCurrent, standalone: standalone))
+                }
+            }
+        }
+        // The page menu's Open Link in New Tab, a Peek's link and a blocked pop-up: the ⌘-click group behind the page, then
+        // right below the source.
+        #expect(P.linkTabSlots(pagesNewTab: false, background: true, backgroundTabsBelowCurrent: false, standalone: false)
+                == [.linkGroup, .belowSource(afterEarlierLinks: false)])
+        #expect(P.linkTabSlots(pagesNewTab: false, background: true, backgroundTabsBelowCurrent: true, standalone: false)
+                == [.linkGroup, .belowSource(afterEarlierLinks: true)])
+        #expect(P.linkTabSlots(pagesNewTab: false, background: true, backgroundTabsBelowCurrent: false, standalone: true)
+                == [.belowSource(afterEarlierLinks: false)])
+        #expect(P.linkTabSlots(pagesNewTab: false, background: false, backgroundTabsBelowCurrent: true, standalone: false)
+                == [.belowSource(afterEarlierLinks: false)])
+        #expect(P.linkTabSlots(pagesNewTab: false, background: false, backgroundTabsBelowCurrent: false, standalone: false,
+                               afterEarlierLinks: true) == [.belowSource(afterEarlierLinks: true)])
+        #expect(place(P.linkTabSlots(pagesNewTab: false, background: true, backgroundTabsBelowCurrent: false, standalone: false),
+                      from: g.louvre) == .init(parent: g.museums, index: 1))
+    }
 }

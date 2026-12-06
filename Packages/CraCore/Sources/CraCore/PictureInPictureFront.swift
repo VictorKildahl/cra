@@ -10,11 +10,19 @@ import Foundation
 /// on the window brings Cra forward, as Arc's does, without its browser windows: they stay behind the app the user
 /// was in, and one that AppKit gives the keyboard as Cra comes forward isn't the user in it, so an automatic Picture
 /// in Picture's video stays out. That holds until the user uses another of Cra's windows or Cra goes behind again.
+///
+/// Except with a browser window on another Space (Cra in full screen there, the desktop on screen, #1275): macOS takes
+/// an app that comes forward to the Space of its window, whatever window has the keyboard or main by then (probe, 6 Dec
+/// 2026: the overlay key and main within a turn of the activation, the switch still came 0.3 s later), so the press
+/// took the user back to the video's tab with the video still in Picture in Picture. There the press leaves Cra behind.
 public struct PictureInPictureFront: Equatable, Sendable {
     public enum Step: Equatable, Sendable {
         /// Bring Cra forward now, for the window.
         case comeForward
+        /// Cra is in front already: the press only gives the window the keyboard, for the playback keys (#886).
         case none
+        /// Cra stays behind: coming forward would take the user to a browser window's Space (#1275).
+        case stayBehind
     }
 
     /// Cra is in front for the window only: none of its other windows is in use.
@@ -22,9 +30,11 @@ public struct PictureInPictureFront: Equatable, Sendable {
 
     public init() {}
 
-    /// A press on the window (its video or its controls).
-    public mutating func pressed(craActive: Bool) -> Step {
+    /// A press on the window (its video or its controls). `browserWindowElsewhere`: one of Cra's browser windows is open
+    /// on another Space.
+    public mutating func pressed(craActive: Bool, browserWindowElsewhere: Bool = false) -> Step {
         guard !craActive else { return .none }
+        guard !browserWindowElsewhere else { return .stayBehind }
         inFrontForWindow = true
         return .comeForward
     }

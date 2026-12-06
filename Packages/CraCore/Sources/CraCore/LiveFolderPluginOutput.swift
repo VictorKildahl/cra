@@ -24,6 +24,17 @@ public struct LiveFolderPluginPresentation: Codable, Equatable {
         public var description: String
     }
 
+    /// A switch for a snapshot's `warning`: on (the default), items that wait for a sign-in elsewhere
+    /// hold the folder back with a key and sign-in rows; off, they don't. GitHub: Arc's Pull Requests ▸
+    /// Single Sign-On ▸ Required (requireSSO, toggleSSO, #1279).
+    public struct SignInSwitch: Codable, Equatable {
+        public var title: String
+        public var item: String
+        public var note: String?
+
+        public init(title: String, item: String, note: String? = nil) { self.title = title; self.item = item; self.note = note }
+    }
+
     public struct Setup: Codable, Equatable {
         public var key: String
         public var title: String
@@ -43,6 +54,7 @@ public struct LiveFolderPluginPresentation: Codable, Equatable {
     public var defaultRefreshInterval: TimeInterval?
     public var refreshIntervals: [TimeInterval]?
     public var groups: Groups?
+    public var signInSwitch: SignInSwitch?
     public var setup: Setup?
     public var statusMessages: [String: String]
 
@@ -63,6 +75,9 @@ public struct LiveFolderPluginPresentation: Codable, Equatable {
                     throw LiveFolderPluginError.invalidManifest("Invalid option group")
                 }
             }
+        }
+        if let signInSwitch, signInSwitch.title.isEmpty || signInSwitch.item.isEmpty {
+            throw LiveFolderPluginError.invalidManifest("Invalid sign-in switch")
         }
         if let defaultRefreshInterval, (!defaultRefreshInterval.isFinite || defaultRefreshInterval <= 0) {
             throw LiveFolderPluginError.invalidManifest("Invalid default refresh interval")

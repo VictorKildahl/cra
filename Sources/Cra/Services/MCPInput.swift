@@ -523,7 +523,7 @@ final class MCPInput {
             throw Error('Stale or unsupported target; take a new snapshot.');
           }
           const state = {node, counts:{}, downKeys:new Set()};
-          const types = ['mousemove','mousedown','mouseup','click','dblclick','auxclick','contextmenu','keydown','keyup','beforeinput','input','wheel','change','dragstart','dragover','drop','pointermove','pointerup'];
+          const types = ['mousemove','mousedown','mouseup','click','dblclick','auxclick','contextmenu','keydown','keyup','beforeinput','input','wheel','change','dragstart','dragover','drop','pointerdown','pointermove','pointerup'];
           // An event that isn't composed (change) stops at the shadow root it started in, so the
           // target's root is watched too; an event both see counts once.
           const seen = new WeakSet(), roots = new Set();

@@ -358,6 +358,13 @@ are the controls. Details and Arc's original are in `docs/arc-reverse-engineerin
   `CRA_UPDATE_FEED=http://127.0.0.1:8889/appcast.xml` (and `CRA_UPDATE_IDLE_SECONDS=0` for
   the automatic restart) against a local appcast made with `CRA_UPDATE_URL=… scripts/appcast.sh`.
 - Copies from before the updater (0.1.0, 0.1.1) update once by hand: rerun the install line.
+- **Deltas (opt-in, off).** With `CRA_DELTA_PREV_APPS` (earlier `Cra.app` copies, one path a line) `appcast.sh`
+  writes a signed Sparkle binary delta from each to this build beside the zip and lists them in the item's
+  `<sparkle:deltas>`. No release sets it yet: the `.delta` files would have to be uploaded with the release too
+  (`appcast-feeds.py` copies items as they are, deltas included). `scripts/test-appcast-deltas.sh` covers both feeds.
+- **Fetching Sparkle** takes a kernel lock (`lockf` on `vendor/.sparkle.lock`), so the test suites `scripts/test.sh`
+  runs side by side don't replace the folder under each other, and a killed fetch leaves no lock behind
+  (`scripts/test-fetch-sparkle.sh`).
 
 ### Channels: New and Stable
 
