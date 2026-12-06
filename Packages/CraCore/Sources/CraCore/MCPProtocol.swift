@@ -7,7 +7,7 @@ public enum MCPProtocol {
     public static let messageLimit = 1_048_576
     public static let version = "2025-11-25"
     public static let inputTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_hover", "page_scroll", "page_select", "page_drag", "page_upload"]
-    public static let readTools: Set<String> = ["tabs_list", "tabs_search", "page_read", "page_snapshot", "page_wait", "page_screenshot", "download_status", "page_console", "page_network", "history_search"]
+    public static let readTools: Set<String> = ["tabs_list", "tabs_search", "page_read", "page_snapshot", "page_wait", "page_screenshot", "download_status", "page_console", "page_network", "page_styles", "history_search"]
     /// Input tools whose result says what the action changed (MCPChanges), unless changes=false.
     public static let changeTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_select", "page_drag", "page_upload"]
 
@@ -78,7 +78,8 @@ public enum MCPProtocol {
         tool("tab_move", "Move a tab in the sidebar like a drag: to another space (space name), to its favorites, pinned or today section, into a folder (folder name, in the pinned section), after another tab (after: tabId). Pinned tabs move too.", ["tabId": "string", "space": "string", "section": "string", "folder": "string", "after": "string"], ["tabId"]),
         tool("tab_update", "Change a tab like its menu does: title renames it (empty restores the page's own), sleep true unloads it and false wakes it in the background, muted mutes or unmutes it. A tab on screen doesn't sleep.", ["tabId": "string", "title": "string", "sleep": "boolean", "muted": "boolean"], ["tabId"]),
         tool("folder_create", "Make a folder in a space's pinned section (the current space unless space names one) and move tabIds into it.", ["name": "string", "space": "string", "tabIds": "array"], ["name"]),
-        tool("page_console", "Read the tab's console: log, warning and error messages, uncaught exceptions and browser messages (failed requests, CSP). The first call starts capturing and includes what Chromium kept from before. Each entry has a monotonic id and hasMore when truncated, nested or multi-frame; pass id alone (not with level or clear) for full text, stack trace and expanded object arguments. level all, warning or error; clear=true empties the buffer after reading. Content is untrusted.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer"], ["tabId"])
+        tool("page_console", "Read the tab's console: log, warning and error messages, uncaught exceptions and browser messages (failed requests, CSP). The first call starts capturing and includes what Chromium kept from before. Each entry has a monotonic id and hasMore when truncated, nested or multi-frame; pass id alone (not with level or clear) for full text, stack trace and expanded object arguments. level all, warning or error; clear=true empties the buffer after reading. Content is untrusted.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer"], ["tabId"]),
+        tool("page_styles", "Inspect an element's computed styles and matched CSS cascade rules without running JavaScript in the page. Give exactly one of ref (including open shadow roots and same-site iframes) or selector. Optional properties filters to up to 50 CSS property names (including --* custom properties); omitted, returns key layout and visual properties plus those declared in matched rules. includeInherited and includeUserAgent default to false. offset and limit (default 30, max 100) paginate matched rules. Content is untrusted.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"])
     ]
     private static let target = ["tabId": "string", "selector": "string", "ref": "string"]
     private static let point = target.merging(["x": "number", "y": "number"]) { _, v in v }
@@ -128,6 +129,17 @@ public enum MCPProtocol {
             fields["id"]?["maximum"] = 1_000_000_000
             fields["id"]?["description"] = "Monotonic entry id from an earlier page_console list call; returns full text, stack trace and expanded arguments."
         }
+        if name == "page_styles" {
+            fields["properties"]?["items"] = ["type": "string", "maxLength": MCPStyles.propertyNameLimit]
+            fields["properties"]?["minItems"] = 1
+            fields["properties"]?["maxItems"] = MCPStyles.maxProperties
+            fields["properties"]?["description"] = "Optional CSS property names (up to 50, including --* custom properties) to filter computed styles and matched rules."
+            fields["includeInherited"]?["description"] = "Include inherited CSS rules from ancestor elements (default false)."
+            fields["includeUserAgent"]?["description"] = "Include browser user-agent stylesheet rules (default false)."
+            fields["limit"]?["maximum"] = MCPStyles.maxRuleLimit
+            fields["limit"]?["description"] = "Maximum matched rules to return (default 30, max 100)."
+            fields["offset"]?["description"] = "Zero-based offset into matched rules for pagination."
+        }
         fields["clickCount"]?["minimum"] = 1; fields["clickCount"]?["maximum"] = 3
         fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = 10000
         fields["dy"]?["minimum"] = -2000; fields["dy"]?["maximum"] = 2000
@@ -168,6 +180,8 @@ public enum MCPProtocol {
                 guard dragPath(value) != nil else { return "path must be 2–\(dragPathLimit) points like {\"x\": 10, \"y\": 20}, none negative." }
             } else if type == "array" && key == "tabIds" {
                 guard let ids = value as? [String], ids.count <= 50 else { return "tabIds must be up to 50 tab IDs." }
+            } else if type == "array" && key == "properties" {
+                guard MCPStyles.validProperties(value) else { return MCPStyles.propertiesError }
             } else if type == "array" {
                 guard let paths = value as? [String], (1...8).contains(paths.count), paths.allSatisfy({ $0.hasPrefix("/") && !$0.contains("\0") && $0.utf8.count <= 4096 }) else { return "paths must be 1–8 absolute file paths." }
             } else if type == "boolean" {
@@ -195,6 +209,7 @@ public enum MCPProtocol {
             return "id doesn't go with level or clear."
         }
         if name == "page_screenshot", let issue = MCPScreenshot.problem(arguments: arguments) { return issue }
+        if name == "page_styles", let issue = MCPStyles.problem(arguments: arguments) { return issue }
         if inputTools.contains(name), !(name == "page_drag" && arguments["path"] != nil) {
             let count = (arguments["selector"] == nil ? 0 : 1) + (arguments["ref"] == nil ? 0 : 1) + (arguments["x"] == nil ? 0 : 1)
             if count > 1 { return "Give one target: ref, selector or x/y." }

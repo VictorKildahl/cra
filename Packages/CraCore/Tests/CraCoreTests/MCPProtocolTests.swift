@@ -150,8 +150,8 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "interactive": true, "query": "search"]))
         #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://a.b", "space": "Work", "select": true, "activate": false]))
         #expect(MCPProtocol.validate(name: "tab_show", arguments: ["tabId": "id", "activate": true]))
-        #expect(MCPProtocol.readTools.contains("page_console") && MCPProtocol.readTools.contains("tabs_search") && !MCPProtocol.readTools.contains("page_dialog"))
-        #expect(MCPProtocol.tools.count == 34)
+        #expect(MCPProtocol.readTools.contains("page_console") && MCPProtocol.readTools.contains("page_styles") && MCPProtocol.readTools.contains("tabs_search") && !MCPProtocol.readTools.contains("page_dialog"))
+        #expect(MCPProtocol.tools.count == 35)
         let searchTool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "tabs_search" })
         let annotations = try #require(searchTool["annotations"] as? [String: Bool])
         #expect(annotations["readOnlyHint"] == true && annotations["destructiveHint"] == false)
@@ -244,5 +244,27 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "format": "webp"]) == "format must be one of jpeg, png.")
         #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": 1]) == "fullPage must be true or false.")
         #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "export": true]) == "page_screenshot has no argument export.")
+    }
+
+    @Test func stylesArgumentsAndSchema() throws {
+        #expect(MCPProtocol.readTools.contains("page_styles"))
+        let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_styles" })
+        let annotations = try #require(tool["annotations"] as? [String: Bool])
+        #expect(annotations["readOnlyHint"] == true && annotations["destructiveHint"] == false)
+        let schema = try #require(tool["inputSchema"] as? [String: Any])
+        #expect(schema["required"] as? [String] == ["tabId"])
+        let properties = try #require(schema["properties"] as? [String: [String: Any]])
+        #expect(properties["properties"]?["type"] as? String == "array")
+        #expect(properties["properties"]?["maxItems"] as? Int == MCPStyles.maxProperties)
+        #expect(properties["limit"]?["maximum"] as? Int == MCPStyles.maxRuleLimit)
+        #expect(properties["includeInherited"]?["type"] as? String == "boolean")
+        #expect(properties["includeUserAgent"]?["type"] as? String == "boolean")
+
+        #expect(MCPProtocol.validate(name: "page_styles", arguments: ["tabId": "id", "ref": "e-1"]))
+        #expect(MCPProtocol.validate(name: "page_styles", arguments: ["tabId": "id", "selector": "#hero", "properties": ["color", "--accent"], "includeInherited": true, "includeUserAgent": false, "offset": 0, "limit": 20]))
+        #expect(MCPProtocol.problem(name: "page_styles", arguments: ["tabId": "id"]) == "page_styles needs a target: ref or selector.")
+        #expect(MCPProtocol.problem(name: "page_styles", arguments: ["tabId": "id", "ref": "e-1", "selector": "#hero"]) == "Give one target: ref or selector.")
+        #expect(MCPProtocol.problem(name: "page_styles", arguments: ["tabId": "id", "selector": "#hero", "properties": []]) == MCPStyles.propertiesError)
+        #expect(MCPProtocol.problem(name: "page_styles", arguments: ["tabId": "id", "selector": "#hero", "limit": 101]) == "limit must be at most 100.")
     }
 }

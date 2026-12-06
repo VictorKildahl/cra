@@ -191,6 +191,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `tab_move`, `tab_update`, `folder_create` | Organize the sidebar (see above) |
 | `page_dialog` | Accept or dismiss an alert, confirm, prompt or Leave Site? |
 | `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; pass `id` for full text, stack trace and deeper object details |
+| `page_styles` | Computed styles and matched CSS cascade rules for an element (`ref` or `selector`) without running JavaScript in the page |
 | `page_drag`, `page_upload` | Native HTML or pointer drags, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
 | `page_pdf` | Print to a new private PDF in the profile's `mcp-exports` folder |
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
@@ -375,6 +376,23 @@ so this works with `page_evaluate` off and never invokes getters or `Proxy` trap
 navigation, context destruction or live-handle eviction it falls back to the recorded preview.
 Capture turns on DevTools' Runtime domain, which some pages look for, so it stays off until the
 first list call (passing `id` before then is refused).
+
+### Styles
+
+`page_styles` inspects one element's computed styles and matched CSS cascade rules (highest
+priority first), using DevTools' DOM and CSS domains without running JavaScript in the page, so it
+works with `page_evaluate` off and can inspect cross-origin stylesheets that page scripts cannot
+read. Give exactly one of `ref` (including open shadow roots and same-site iframes) or `selector`
+(must match one element in the main document).
+
+Optional `properties` filters to up to 50 CSS property names (including `--*` custom properties);
+omitted, `computed` returns key layout, box-model, typography, colour and stacking properties plus
+those declared in matched rules. Each rule includes its redacted stylesheet URL, 1-based line
+number, `@layer`/`@media`/`@supports`/`@container` context, `resolved` values for `var(...)`
+expressions, and `"overridden": true` on declarations beaten by higher-priority or `!important`
+rules. `includeInherited` and `includeUserAgent` default to `false`; `offset` and `limit` (default
+30, max 100) paginate matched rules. Both domains are disabled as soon as the call finishes, and
+responses stay inline under the 200 KB UTF-8 limit with `contentTrust: "untrusted"`.
 
 ## Access and limits
 

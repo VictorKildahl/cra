@@ -127,6 +127,10 @@ final class MCPPage {
     private var attached = false
     private var capturingConsole = false
     private var console = MCPConsoleLog()
+    private var inspectingStyles = false
+    private var styleDOMEnabled = false
+    private var styleCSSEnabled = false
+    private var styleSheets: [String: MCPStyles.StyleSheetMeta] = [:]
     /// Image pixels per CSS pixel of the last inline viewport page_screenshot; x/y arguments use the same pixels.
     var screenshotScale = 1.0
     init(_ browser: CraBrowser) { self.browser = browser }
@@ -192,6 +196,32 @@ final class MCPPage {
             browser.sendDevToolsMethod("Runtime.disable", params: "{}") { _, _ in }
             browser.sendDevToolsMethod("Log.disable", params: "{}") { _, _ in }
         }
+        if inspectingStyles || styleCSSEnabled || styleDOMEnabled {
+            inspectingStyles = false
+            styleSheets.removeAll()
+            if styleCSSEnabled {
+                styleCSSEnabled = false
+                browser.sendDevToolsMethod("CSS.disable", params: "{}") { _, _ in }
+            }
+            if styleDOMEnabled {
+                styleDOMEnabled = false
+                browser.sendDevToolsMethod("DOM.disable", params: "{}") { _, _ in }
+            }
+        }
+    }
+
+    /// Sends deferred CSS.disable / DOM.disable calls if a previous teardown was blocked by an
+    /// open JavaScript dialog (MCPCDP rejects domain calls while a dialog blocks the renderer).
+    private func disablePendingStyleDomains() {
+        guard !inspectingStyles, !browser.isClosed else { return }
+        if styleCSSEnabled {
+            styleCSSEnabled = false
+            browser.sendDevToolsMethod("CSS.disable", params: "{}") { _, _ in }
+        }
+        if styleDOMEnabled {
+            styleDOMEnabled = false
+            browser.sendDevToolsMethod("DOM.disable", params: "{}") { _, _ in }
+        }
     }
 
     private func event(_ method: String, _ params: String, id: ObjectIdentifier) {
@@ -206,6 +236,7 @@ final class MCPPage {
             for fire in waiters.values { fire() }
         case "Page.javascriptDialogClosed":
             Self.dialogs.removeValue(forKey: id)
+            disablePendingStyleDomains()
         case "Page.fileChooserOpened":
             guard let object = Self.json(params), let node = object["backendNodeId"] as? Int else { return }
             Self.fileChoosers[id] = (node, object["mode"] as? String == "selectMultiple")
@@ -230,6 +261,16 @@ final class MCPPage {
                   let frame = object["frame"] as? [String: Any],
                   frame["parentId"] == nil || frame["parentId"] is NSNull else { return }
             console.didNavigate()
+        case "CSS.styleSheetAdded" where inspectingStyles:
+            if let object = Self.json(params),
+               let header = object["header"] as? [String: Any],
+               let meta = MCPStyles.StyleSheetMeta.parse(header: header) {
+                styleSheets[meta.styleSheetId] = meta
+            }
+        case "CSS.styleSheetRemoved" where inspectingStyles:
+            if let object = Self.json(params), let sheetID = object["styleSheetId"] as? String {
+                styleSheets.removeValue(forKey: sheetID)
+            }
         default: break
         }
     }
@@ -402,11 +443,14 @@ final class MCPPage {
             do { _ = try await cdp.call("Page.handleJavaScriptDialog", params, timeout: 5) }
             catch { throw MCPCDP.Failure(message: dialog == nil ? "No JavaScript dialog is open in this tab." : error.localizedDescription) }
             Self.dialogs.removeValue(forKey: ObjectIdentifier(browser))
+            disablePendingStyleDomains()
             var result: [String: Any] = ["status": accept ? "accepted" : "dismissed"]
             if let dialog { result["dialog"] = dialog }
             return try MCPCDP.content(result)
         case "page_network":
             return try MCPCDP.content(await networkLog(writesOnly: arguments["writesOnly"] as? Bool == true, clear: arguments["clear"] as? Bool == true, cdp: cdp))
+        case "page_styles":
+            return try await styles(arguments, cdp: cdp)
         case "page_console":
             if let id = (arguments["id"] as? NSNumber)?.intValue {
                 guard capturingConsole else {
@@ -511,6 +555,133 @@ final class MCPPage {
             } catch { pendingNavigation = nil; throw error }
             return try MCPCDP.content(["status": "navigation_requested"])
         default: throw MCPCDP.Failure(message: "Unsupported page operation.")
+        }
+    }
+
+    // MARK: Styles
+
+    /// Inspects computed styles and matched CSS cascade rules using CDP's DOM and CSS domains only,
+    /// without running JavaScript in the page. Enables DOM/CSS per call and disables both before
+    /// returning (never touching Page.enable on the shared PageSession).
+    private func styles(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
+        guard let options = MCPStyles.parse(arguments) else {
+            throw MCPCDP.Failure(message: MCPStyles.problem(arguments: arguments) ?? "Invalid style inspection options.")
+        }
+        let document: String
+        let backendNodeID: Int?
+        switch options.target {
+        case .ref(let ref):
+            let reference = try await resolve(ref, cdp: cdp)
+            document = reference.document
+            backendNodeID = reference.node
+        case .selector:
+            let before = try await cdp.frame()
+            guard let loader = before["loaderId"] as? String else {
+                throw MCPCDP.Failure(message: "No document identity.")
+            }
+            document = loader
+            backendNodeID = nil
+        }
+
+        inspectingStyles = true
+        styleSheets.removeAll()
+        func teardown() async {
+            inspectingStyles = false
+            styleSheets.removeAll()
+            guard !browser.isClosed else {
+                styleCSSEnabled = false
+                styleDOMEnabled = false
+                return
+            }
+            if styleCSSEnabled, (try? await cdp.call("CSS.disable", cleanup: true)) != nil {
+                styleCSSEnabled = false
+            }
+            if styleDOMEnabled, (try? await cdp.call("DOM.disable", cleanup: true)) != nil {
+                styleDOMEnabled = false
+            }
+        }
+
+        do {
+            if !styleDOMEnabled {
+                _ = try await cdp.call("DOM.enable", timeout: 5)
+                styleDOMEnabled = true
+            }
+            if styleCSSEnabled {
+                // Re-enable CSS cleanly if a prior teardown stayed pending across a dialog so
+                // Chromium replays CSS.styleSheetAdded headers for the fresh call.
+                _ = try? await cdp.call("CSS.disable", cleanup: true)
+                styleCSSEnabled = false
+            }
+            _ = try await cdp.call("CSS.enable", timeout: 5)
+            styleCSSEnabled = true
+
+            let doc = try await cdp.call("DOM.getDocument", ["depth": 0], timeout: 5)
+            guard let rootNodeID = (doc["root"] as? [String: Any])?["nodeId"] as? Int else {
+                throw MCPCDP.Failure(message: "Main document unavailable.")
+            }
+
+            let nodeID: Int
+            switch options.target {
+            case .ref:
+                guard let backend = backendNodeID else {
+                    throw MCPCDP.Failure(message: "Stale or unknown element ref. Run page_snapshot again; refs never retarget another node.")
+                }
+                let pushed: [String: Any]
+                do {
+                    pushed = try await cdp.call("DOM.pushNodesByBackendIdsToFrontend", ["backendNodeIds": [backend]], timeout: 5)
+                } catch let failure as MCPCDP.Failure where failure.dialog == nil {
+                    try cdp.check()
+                    throw MCPCDP.Failure(message: "Stale or unknown element ref. Run page_snapshot again; refs never retarget another node.")
+                }
+                guard let id = (pushed["nodeIds"] as? [Int])?.first, id > 0 else {
+                    throw MCPCDP.Failure(message: "Stale or unknown element ref. Run page_snapshot again; refs never retarget another node.")
+                }
+                nodeID = id
+            case .selector(let selector):
+                let queried: [String: Any]
+                do {
+                    queried = try await cdp.call("DOM.querySelectorAll", ["nodeId": rootNodeID, "selector": selector], timeout: 5)
+                } catch let failure as MCPCDP.Failure where failure.dialog == nil {
+                    try cdp.check()
+                    throw MCPCDP.Failure(message: "Invalid CSS selector \"\(selector.prefix(120))\". Check the selector syntax and try again.")
+                }
+                let ids = queried["nodeIds"] as? [Int] ?? []
+                guard ids.count == 1, let first = ids.first, first > 0 else {
+                    throw MCPCDP.Failure(message: "Selector must match exactly one element; found \(ids.count).")
+                }
+                nodeID = first
+            }
+
+            let described = try await cdp.call("DOM.describeNode", ["nodeId": nodeID, "depth": 0], timeout: 5)
+            guard let element = MCPStyles.ElementSummary.parse(describeNode: described) else {
+                throw MCPCDP.Failure(message: "Target is not an HTML element.")
+            }
+
+            let computed = try await cdp.call("CSS.getComputedStyleForNode", ["nodeId": nodeID], timeout: 5)
+            if case .ref = options.target, MCPStyles.isDetached(computed: computed) {
+                throw MCPCDP.Failure(message: "Stale or unknown element ref. Run page_snapshot again; refs never retarget another node.")
+            }
+            let matched = try await cdp.call("CSS.getMatchedStylesForNode", ["nodeId": nodeID], timeout: 5)
+
+            let after = try await cdp.frame()
+            guard after["loaderId"] as? String == document else {
+                throw MCPCDP.Failure(message: "Document changed while inspecting styles. Try again.")
+            }
+
+            let sheets = styleSheets
+            await teardown()
+            let payload = MCPStyles.format(
+                computed: computed,
+                matched: matched,
+                styleSheets: sheets,
+                options: options,
+                element: element,
+                redactURL: MCPRedaction.url
+            )
+            return try MCPCDP.content(payload)
+        } catch {
+            await teardown()
+            throw error
         }
     }
 
