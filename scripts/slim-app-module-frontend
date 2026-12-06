@@ -1,0 +1,27 @@
+#!/bin/bash
+# swift-frontend of build/slim-module.xctoolchain (scripts/slim-app-module.sh says why): the Cra executable's own
+# emit-module job writes its module without internal declarations or function bodies; every other job, CraCore's
+# module included, runs exactly as it came.
+REAL=/usr/bin/false  # set by slim_app_module_toolchain
+
+# The driver's separate emit-module job: -frontend -emit-module, with the body-skipping flag it adds to that job only.
+if [ "${1:-}" = -frontend ] && [ "${2:-}" = -emit-module ]; then
+  module="" skips=0 prev=""
+  for a in "$@"; do
+    [ "$prev" = -module-name ] && module="$a"
+    [ "$a" = -experimental-skip-non-inlinable-function-bodies-without-types ] && skips=1
+    prev="$a"
+  done
+  if [ "$module" = Cra ] && [ "$skips" = 1 ]; then
+    args=()
+    for a in "$@"; do
+      case "$a" in
+        -enable-testing|-experimental-skip-non-inlinable-function-bodies-without-types) ;;
+        *) args+=("$a") ;;
+      esac
+    done
+    exec "$REAL" "${args[@]}" -experimental-skip-all-function-bodies -experimental-lazy-typecheck \
+      -experimental-skip-non-exportable-decls
+  fi
+fi
+exec "$REAL" "$@"

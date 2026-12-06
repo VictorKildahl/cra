@@ -161,6 +161,15 @@ run. A compile that names a temporary folder its binary would keep is compiled e
 (the harnesses' `CraCEF`) gets `-Xlinker -install_name -Xlinker @rpath/libCraCEF.dylib` and the binary
 `-Xlinker -rpath -Xlinker @executable_path`, not its `mktemp` folder. `CRA_HARNESS_CACHE=0` compiles everything.
 
+Debug builds (`scripts/build.sh debug`, `scripts/dev.sh`) write a Cra module without its internal declarations or
+function bodies (`scripts/slim-app-module.sh`). Its emit-module job type-checked every declaration in `Sources/Cra` on
+every build, about 10 s on an idle M2 Max and longer than the compile job of almost any one changed file, yet nothing
+imports the executable's module. The binary is the same: only that one job changes, through the swift-frontend of
+`build/slim-module.xctoolchain` (Xcode's toolchain, linked file by file), which `SWIFT_EXEC` points SwiftPM at. A one-file
+change in a typical file builds in about half the time. An edit to `AppDelegate.swift` or `MainWindowController.swift`
+gains little: their own compile jobs are now the long pole. `CRA_FULL_MODULE=1` builds the whole module, for LLDB's
+`po` on Cra's own types. Release builds don't change.
+
 A test waits for what it waits on, not for time: a save is flushed (`SidebarStore.flushSaves()`, `JSONStore.flush()`)
 rather than slept past, and a manual clock runs days in a second. Sync's look runs every 30 seconds of such a clock, so
 what one look costs (one claim on the file coordinator, about a millisecond) is multiplied by thousands.

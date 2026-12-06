@@ -120,6 +120,7 @@ if [ "${1:-}" != core ]; then
   suite "CEF update check" python3 Tests/test_cef_update_check.py
   suite "Sponsors" python3 Tests/test_sponsors.py
   suite "Harness compile cache" scripts/test-harness-cache.sh
+  suite "Slim app module (debug builds)" scripts/test-slim-app-module.sh
   suite "Lint rules" python3 Tests/test_lint.py
   suite "Lint" scripts/lint.py
 fi

@@ -77,6 +77,8 @@ scripts/fetch-sparkle.sh
 source scripts/swift-sdk-args.sh
 SWIFT_ARGS+=(--disable-index-store "${SWIFT_SDK_ARGS[@]}")
 [ -n "${CRA_SWIFT_JOBS:-}" ] && SWIFT_ARGS+=(-j "$CRA_SWIFT_JOBS")
+# Debug builds skip most of the Cra module nothing imports (scripts/slim-app-module.sh).
+if [ "$CONFIG" = debug ]; then source scripts/slim-app-module.sh; slim_app_module; fi
 
 swift build "${SWIFT_ARGS[@]}"
 # Asked, never guessed: with --arch, SwiftPM's products are in <scratch>/out/Products/<Config>, and an older
