@@ -315,7 +315,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             let url = rt.browser.currentURL
             guard !url.isEmpty, url != "about:blank", !url.hasPrefix("data:text/html;base64,") else { continue }
             let title = rt.browser.currentTitle
-            store.updateTab(id, url: url, title: title.isEmpty || !rt.errorPageTitle.namesTab ? nil : title)
+            store.updateTab(id, url: url, title: title.isEmpty ? nil : title, errorPage: !rt.errorPageTitle.namesTab)
         }
     }
 
@@ -1574,8 +1574,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeTitle title: String) {
         guard let id = tabID(of: browser) else { return }
-        // The error page's title is the failed page's host: the tab keeps the last page's name, as in Arc.
-        if runtimes[id]?.errorPageTitle.namesTab != false { store.updateTab(id, title: title) }
+        // The error page's title is the failed page's host: the row shows it, and the tab keeps the last page's name,
+        // as in Arc.
+        store.updateTab(id, title: title, errorPage: runtimes[id]?.errorPageTitle.namesTab == false)
         // A title set while the page loads or just after (Linear's issue, put in by its script) goes in its visit.
         if !browser.isIncognito, let rt = runtimes[id], rt.historyTitle.takes(at: clock.now) {
             store.retitleVisit(url: rt.historyTitle.visit ?? browser.currentURL, title: title)
@@ -2122,6 +2123,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             browser.mainDocumentStarted()
             runtimes[id]?.historyTitle.leaves()
             runtimes[id]?.errorPageTitle.leaves()
+            store.endErrorPage(id)
             // A new document has the page's own words (#1201).
             runtimes[id]?.onDeviceTranslation = nil
             // Another page: Reader showed the one before (#1202).
