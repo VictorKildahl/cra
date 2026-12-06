@@ -109,7 +109,8 @@ struct ModelFixtureTests {
         #expect(symbol(2) == .code)
     }
 
-    /// sidebar.json as a Cra without group colors reads an item: the keys it names, and nothing of `groupColor`.
+    /// sidebar.json as a Cra without group colors or icons reads an item: the keys it names, and nothing of `groupColor`
+    /// or `groupIconKey`.
     private struct SidebarBeforeGroupColors: Decodable {
         struct Item: Decodable {
             var id: UUID
@@ -141,6 +142,26 @@ struct ModelFixtureTests {
         let newer = #"{"id": "D0000000-0000-0000-0000-000000000002", "children": [], "isUnread": false, "createdAt": "2026-10-03T08:00:00Z", "data": {"folder": {}}, "groupColor": "teal"}"#
         let item = try Self.decoder.decode(SidebarItem.self, from: Data(newer.utf8))
         #expect(item.isFolder && item.groupColor == nil)
+    }
+
+    /// The icon picked for a group in Today on cards (`GroupIcon`) loads, and saves under a key of its own only when set,
+    /// so a Cra without it reads the group as a plain folder with its name and tabs. A sidebar.json from before loads
+    /// with none.
+    @Test func groupIconsStayReadableByOlderCra() throws {
+        let (loaded, _) = try Self.load("sidebar.json", as: SidebarDocument.self)
+        let reading = UUID(uuidString: "D0000000-0000-0000-0000-000000000002")!
+        let key = "custom-emoji-3f2a9c1e-5b7d-4e8a-9c0f-1d2e3f4a5b6c"
+        #expect(loaded.items.first { $0.id == reading }?.groupIconKey == key)
+        let saved = try Self.encoder.encode(loaded)
+        let items = try #require((JSONSerialization.jsonObject(with: saved) as? [String: Any])?["items"] as? [[String: Any]])
+        #expect(items.first { $0["id"] as? String == reading.uuidString }?["groupIconKey"] as? String == key)
+        #expect(items.filter { $0["groupIconKey"] != nil }.count == 1, "saved only when set")
+        let older = try Self.decoder.decode(SidebarBeforeGroupColors.self, from: saved)
+        let folder = try #require(older.items.first { $0.id == reading })
+        #expect(folder.data == .folder && folder.title == "Reading" && folder.children.count == 1)
+
+        let legacy = try Self.load("sidebar-legacy.json", as: SidebarDocument.self).loaded
+        #expect(!legacy.items.isEmpty && legacy.items.allSatisfy { $0.groupIconKey == nil })
     }
 
     /// A custom color from the ring's picker saves under the same key, as its Display P3 hex, and reads back as the same

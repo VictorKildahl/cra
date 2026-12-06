@@ -256,22 +256,28 @@ final class SuggestionEngine {
         var typedEntries: [String: HistoryEntry] = [:]
     }
 
-    private var folderRows: (space: UUID, rows: [Suggestion])?
+    /// A space's Show in Sidebar rows, made once per opening, and again when Open folders on cards is turned on or off
+    /// while the bar is open, as it changes the icon of every group (`cards`).
+    private var folderRows: (space: UUID, cards: Bool, rows: [Suggestion])?
 
     private func searchableFolders(in space: Space) -> [Suggestion] {
-        if let folderRows, folderRows.space == space.id { return folderRows.rows }
+        let cards = store.settings.folderCards
+        if let folderRows, folderRows.space == space.id, folderRows.cards == cards { return folderRows.rows }
         var rows: [Suggestion] = []
         func collect(in parent: UUID) {
             for folder in store.children(of: parent) where folder.isFolder && !folder.isTabGroup {
+                // The icon its sidebar row draws (GroupIcon): on cards a group's logo or picked icon, and Group under it.
+                let icon = GroupIcon.shown(folder, item: store.item, cards: cards).commandBar
                 rows.append(Suggestion(id: "reveal:\(folder.id)", kind: .revealFolder(folder.id),
-                                       title: folder.displayTitle, subtitle: "Folder", url: nil, symbol: "folder",
-                                       trailing: "Show in Sidebar", score: 0))
+                                       title: folder.displayTitle, subtitle: TabGroupEdits.containerName(cards: cards),
+                                       url: nil, faviconKey: icon.key,
+                                       symbol: icon.symbol, trailing: "Show in Sidebar", score: 0))
                 collect(in: folder.id)
             }
         }
         collect(in: space.pinnedContainerID)
         collect(in: space.todayContainerID)
-        folderRows = (space.id, rows)
+        folderRows = (space.id, cards, rows)
         return rows
     }
 
@@ -652,8 +658,9 @@ final class SuggestionEngine {
             }
         }
         // Arc's "Pin to <space> / <folder path>" (#1040): every folder of every space, nested ones too, found by the start
-        // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it).
+        // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it). Group on cards.
         if currentTabID != nil {
+            let kind = TabGroupEdits.containerName(cards: store.settings.folderCards)
             let spaces = incognito ? [] : store.orderedSpaces
             for target in FolderMoveTarget.all(in: spaces, children: { self.store.children(of: $0) }) {
                 let name = target.name.lowercased()
@@ -661,7 +668,7 @@ final class SuggestionEngine {
                     : name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(q) } ? 68 : 0
                 if m > 0 {
                     out.append((Suggestion(id: "folder:\(target.folderID)", kind: .moveToFolder(target.folderID), title: target.title,
-                                           subtitle: "Folder", url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5), 0))
+                                           subtitle: kind, url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5), 0))
                 }
             }
         }

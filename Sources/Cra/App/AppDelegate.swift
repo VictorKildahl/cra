@@ -2101,6 +2101,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("group colors \(label): \(SpaceListView.debugGroupColors(ui: main.sidebarUI) ?? "no list")")
                 return
             }
+            // groupIcons=<label>: "group icons <label>: Trip=tab:Alpha, Project=folder, Inbox=empty, Notes=picked:emoji, …",
+            // each folder header with a view and the picture its row draws (Open folders on cards, GroupIcon,
+            // GroupIconReadout). groupIcon=<title>&pick=picker|emoji:<e>|symbol:<name>|none: Change Icon… on that
+            // group, see testGroupIcon.
+            if let label = dict["groupIcons"] {
+                CraLog.note("group icons \(label): \(SpaceListView.debugGroupIcons(ui: main.sidebarUI) ?? "no list")")
+                return
+            }
+            if let title = dict["groupIcon"] { main.testGroupIcon(title, pick: dict["pick"] ?? "picker"); return }
             // groupColorPicker=<label>[&enter=<hex>][&type=<hex>][&recent=<n>][&back=1]: "group color picker <label>:
             // Project color=#12A5A8 recent=#12A5A8,#A0B020 ring=#12A5A8 x=#12A5A8 focus=none", the ring's picker open
             // beside a group, after a hex entered in it, one typed without Return, or the n-th color under Recent clicked;
@@ -3771,8 +3780,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // libraryShown=<label> (#649): the Library's page on screen, or "closed".
-            // tabIcon=picker|emoji:<e>|symbol:<name>|none (#640): Change Icon… on the selected tab, see testTabIcon.
-            if let step = dict["tabIcon"] { main.testTabIcon(step); return }
+            // tabIcon=picker|emoji:<e>|symbol:<name>|none[&tab=<tab id, or text in its address>] (#640): Change Icon…
+            // on the selected tab, or on that tab without selecting it, see testTabIcon.
+            if let step = dict["tabIcon"] { main.testTabIcon(step, tab: dict["tab"]); return }
             if let label = dict["libraryShown"] {
                 CraLog.note("library shown \(label): \(main.sidebarUI.libraryPage?.rawValue ?? "closed")")
                 return
@@ -3787,13 +3797,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // commandBarRows=<label>: the open command bar's rows, top to bottom, each as kind:address
             // (the title when it has none), so a scenario reads which tabs ⌘T found (#307), with its
             // mode and the selected row (#379, #382). An open Little Window's or Peek's bar gets a line
-            // of its own ("<label> peek:").
+            // of its own ("<label> peek:"). icons=1: each row with the icon it draws after it, "{picture}" for its
+            // favicon on hand, else "{<symbol>}", as CommandBarView draws a row (a group's icon, GroupIcon).
             // commandBarField=<label> (#1074): what the open bar's field shows, the highlighted row's fill or what was typed.
             if let label = dict["commandBarField"] {
                 CraLog.note("command bar field \(label): \(main.commandBar.previewText ?? main.commandBar.query)")
                 return
             }
             if let label = dict["commandBarRows"] {
+                let icons = dict["icons"] == "1"
                 func line(_ name: String, _ bar: CommandBarController) {
                     let rows = bar.result.items.map { row -> String in
                         let kind: String
@@ -3803,7 +3815,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                         case .history: kind = "history"
                         default: kind = "other"
                         }
-                        return "\(kind):\(row.url ?? row.title)"
+                        let picture = row.faviconKey.flatMap { favicons.image(forKey: $0) } != nil
+                        let icon = !icons ? "" : picture ? "{picture}" : "{\(row.symbol ?? "globe")}"
+                        return "\(kind):\(row.url ?? row.title)\(icon)"
                     }
                     // completion=: the grey text the bar completes to, "-" for none (#667).
                     NSLog("Cra command bar rows %@: open=%d mode=%@ selected=%d %@ completion=%@", name, bar.isOpen ? 1 : 0,
@@ -6331,7 +6345,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "editURL": main.openCommandBar(.editURL)
         case "newFolder":
             guard !main.isBlank else { break }
-            let f = store.createFolder(named: "New Folder", in: store.focusedSpace.pinnedContainerID, index: 0)
+            // On cards the group it makes is New Group (TabGroupEdits.newName).
+            let f = store.createFolder(named: TabGroupEdits.newName(cards: store.settings.folderCards),
+                                       in: store.focusedSpace.pinnedContainerID, index: 0)
             main.sidebarUI.renamingID = f.id
         case "newSpace": main.beginSpaceCreation()
         case "newProfile": if !main.isIncognito, let w = main.window { main.showNewProfileDialog(over: w) }

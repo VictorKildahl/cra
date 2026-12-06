@@ -143,6 +143,10 @@ enum StoreTests {
         aTabPickedWhileCardsAreOffIsInSightWhenTheyAreBack()
         aGroupKeepsTheColorPicked()
         aCustomGroupColorIsKeptAndJoinsTheRecentColors()
+        groupsStayInTodayOnCards()
+        aGroupSitsInsideAGroupInToday()
+        aCommandClickGroupThatGetsAGroupStays()
+        aGroupKeepsTheIconPicked()
         pinHook()
         dropOnPinnedTabSplits()
         reopenClosedTabs()
@@ -4619,6 +4623,220 @@ enum StoreTests {
         store.pickGroupColor(nil, for: folder)
         expect(store.item(folder).map { $0.groupColor == nil } == true && store.settings.recentGroupColors == [olive, indigo, plum],
                "none removes the folder's own, and Recent stays")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Arc unpacks a folder dropped into Today: its tabs take its place. On Open folders on cards a group stays a group
+    /// there, as Dia's groups live in Today, also one dropped into a group in Today; with cards off again, Arc's rule holds
+    /// in such a group too.
+    @MainActor
+    private static func groupsStayInTodayOnCards() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = false
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Groups in Today", emoji: "📥").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Groups in Today") }
+        let today = space.todayContainerID
+        let loose = store.createTab(url: "https://loose.example/today", in: sid, select: false)
+        func folder(_ name: String) -> (id: UUID, tabs: [UUID]) {
+            let f = store.createFolder(named: name, in: space.pinnedContainerID)
+            let tabs = (0..<2).map { (i: Int) -> UUID in
+                store.createTab(url: "https://\(name.lowercased()).example/\(i)", in: sid, select: false, parent: f.id, index: i).id
+            }
+            return (f.id, tabs)
+        }
+
+        let arc = folder("Arc")
+        store.moveItem(arc.id, to: today, index: 0)
+        expect(store.item(arc.id) == nil, "with cards off a folder dropped into Today unpacks")
+        expect(Array(store.children(of: today).map(\.id).prefix(3)) == arc.tabs + [loose.id], "and its tabs take its place")
+
+        store.settings.folderCards = true
+        let dia = folder("Dia")
+        store.moveItem(dia.id, to: today, index: 0)
+        expect(store.item(dia.id)?.parentID == today && store.item(dia.id)?.children == dia.tabs,
+               "on cards a group dropped into Today stays a group, with its tabs")
+        let inner = folder("Inner")
+        store.moveItem(inner.id, to: dia.id, index: nil)
+        expect(store.item(inner.id)?.parentID == dia.id && store.item(inner.id)?.children == inner.tabs,
+               "and a group dropped into a group in Today stays a group inside it")
+
+        store.settings.folderCards = false
+        let off = folder("Off")
+        store.moveItem(off.id, to: dia.id, index: nil)
+        expect(store.item(off.id) == nil && Array(store.item(dia.id)?.children.prefix(2) ?? []) == off.tabs,
+               "with cards off again a folder dropped into a group in Today unpacks there")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: a group sits inside a group, a box in a box, in Today as in Pinned. New Group in a group's
+    /// menu puts an empty group named Group N at its top, open, the closed group around it opened so the name can be
+    /// typed, and inside that one too, with no depth limit of its own; it draws its outermost group's color. A group let
+    /// go on a group in Today goes in at its top, a group still, and so does a pinned folder. A Tidy Tabs group holds no
+    /// group, gets no New Group and goes into no group. With cards off New Group makes nothing.
+    @MainActor
+    private static func aGroupSitsInsideAGroupInToday() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Box in a box", emoji: "🗃️").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Box in a box") }
+        let today = space.todayContainerID
+        let trip = store.createFolder(named: "Trip", in: today, index: 0).id
+        let a = store.createTab(url: "https://a.example/box", in: sid, select: false, parent: trip, index: 0)
+        let b = store.createTab(url: "https://b.example/box", in: sid, select: false)
+
+        store.settings.folderCards = false
+        expect(store.newGroupPlace(inside: trip) == nil && store.newGroup(inside: trip) == nil, "with cards off New Group makes nothing")
+        expect(store.item(trip)?.children == [a.id], "and the group is as it was")
+
+        store.settings.folderCards = true
+        store.setExpanded(trip, false)
+        guard let inner = store.newGroup(inside: trip), let made = store.item(inner) else {
+            return expect(false, "on cards New Group makes a group inside a group in Today")
+        }
+        expect(store.item(trip)?.children == [inner, a.id] && store.item(trip)?.parentID == today,
+               "at the top of the group, which stays in Today")
+        expect(made.title == "Group 1" && made.children.isEmpty && !made.isLinkGroup && !made.isTabGroup, "named Group 1, empty, a plain group")
+        expect(store.isExpanded(inner) && store.isExpanded(trip), "open, and the closed group around it opens, so the name can be typed")
+        guard let deeper = store.newGroup(inside: inner) else { return expect(false, "a group inside a group takes one too") }
+        expect(store.item(inner)?.children == [deeper] && store.item(deeper)?.title == "Group 2", "a third level, named Group 2")
+        var levels = 0, around = deeper
+        while levels < 10, let next = store.newGroup(inside: around) { around = next; levels += 1 }
+        expect(levels == 10, "and ten more inside that: nesting sets no depth limit of its own")
+        store.setGroupColor(.blue, for: trip)
+        expect(GroupColor.drawn(around, cards: true, item: { store.item($0) }) == .blue, "the deepest draws its outermost group's color")
+
+        let work = store.createFolder(named: "Work", in: space.pinnedContainerID)
+        let w = store.createTab(url: "https://w.example/box", in: sid, select: false, parent: work.id, index: 0)
+        guard let pinnedInner = store.newGroup(inside: work.id) else { return expect(false, "a pinned group takes a group too") }
+        expect(store.item(work.id)?.children == [pinnedInner, w.id] && store.isPinned(pinnedInner), "above the line too")
+
+        let other = store.createFolder(named: "Other", in: today, index: 0).id
+        store.moveItem(b.id, to: other, index: nil)
+        store.dropIntoFolder([other], folder: trip)
+        expect(store.item(trip)?.children.first == other && store.item(other)?.children == [b.id],
+               "a group let go on a group in Today goes in at its top, a group still, with its tab")
+        store.dropIntoFolder([work.id], folder: trip)
+        expect(store.item(trip)?.children.first == work.id && store.item(work.id)?.children == [pinnedInner, w.id],
+               "and a pinned folder let go there stays a folder, with what it holds")
+
+        if let tidy = tidyGroup(in: store, space: "Box in a box, Tidy") {
+            let tidyToday = store.space(tidy.sid)?.todayContainerID ?? UUID()
+            let loose = store.createFolder(named: "Loose", in: tidyToday, index: nil).id
+            store.moveItem(tidy.loose, to: loose, index: nil)
+            store.dropIntoFolder([loose], folder: tidy.group)
+            expect(store.item(loose)?.parentID == tidyToday && store.item(tidy.group)?.children == tidy.inside,
+                   "a Tidy Tabs group holds no group: one let go on it stays where it was")
+            expect(store.newGroupPlace(inside: tidy.group) == nil && store.newGroup(inside: tidy.group) == nil, "and it gets no New Group")
+            store.dropIntoFolder([tidy.group], folder: loose)
+            expect(store.item(tidy.group)?.parentID == tidyToday && store.item(loose)?.children == [tidy.loose],
+                   "nor does it go into a group: it stays at the top of Today")
+        } else { expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: a ⌘-click group that gets a group inside it, by New Group or by a drag, is the person's
+    /// from then on, as a renamed one is (LinkGroupFolder.taking). It stays when its tabs go, holding the group inside
+    /// it, where a ⌘-click group would go at one row and leave that group in its place. With cards off the rule does not
+    /// act: New Folder Inside leaves a ⌘-click group as it is, as on main.
+    @MainActor
+    private static func aCommandClickGroupThatGetsAGroupStays() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        store.settings.groupCommandClickedLinks = true
+        defer { store.settings.folderCards = false; store.settings.groupCommandClickedLinks = false }
+        let sid = store.createSpace(title: "Links with a group", emoji: "🔗").id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Links with a group") }
+        func click(from source: UUID, _ url: String) -> (group: UUID, tab: UUID)? {
+            guard let slot = store.linkGroupSlot(for: source) else { return nil }
+            return (slot.parent, store.createTab(url: url, in: sid, select: false, parent: slot.parent, index: slot.index, referrer: source).id)
+        }
+
+        let first = store.createTab(url: "https://first.example/links-group", in: sid, select: false)
+        guard let made = click(from: first.id, "https://one.example/links-group") else { return expect(false, "set up: a ⌘-click group of two tabs") }
+        guard let inner = store.newGroup(inside: made.group) else { return expect(false, "New Group makes a group inside a ⌘-click group") }
+        expect(store.item(made.group)?.isLinkGroup == false && store.item(made.group)?.linkGroupSource == nil,
+               "which is then the person's group")
+        store.archiveTab(made.tab, reason: .manual)
+        store.moveItem(first.id, to: today, index: 0)
+        expect(store.item(made.group)?.children == [inner] && store.item(inner)?.parentID == made.group,
+               "it stays when its tabs go, holding the group made inside it")
+
+        let second = store.createTab(url: "https://second.example/links-group", in: sid, select: false)
+        let loose = store.createTab(url: "https://loose.example/links-group", in: sid, select: false)
+        guard let dragged = click(from: second.id, "https://two.example/links-group") else {
+            return expect(false, "set up: a second ⌘-click group")
+        }
+        let other = store.createFolder(named: "Other", in: today, index: 0).id
+        store.moveItem(loose.id, to: other, index: nil)
+        store.dropIntoFolder([other], folder: dragged.group)
+        expect(store.item(dragged.group)?.isLinkGroup == false, "a group let go on a ⌘-click group makes it the person's too")
+        store.archiveTab(dragged.tab, reason: .manual)
+        store.archiveTab(second.id, reason: .manual)
+        expect(store.item(dragged.group)?.children == [other] && store.item(other)?.children == [loose.id],
+               "and it stays when its tabs go, holding the group let go on it")
+
+        store.settings.folderCards = false
+        let third = store.createTab(url: "https://third.example/links-group", in: sid, select: false)
+        guard let off = click(from: third.id, "https://three.example/links-group") else {
+            return expect(false, "set up: a ⌘-click group with cards off")
+        }
+        _ = store.createFolder(named: "New Folder", in: off.group, index: 0)
+        expect(store.item(off.group)?.isLinkGroup == true,
+               "with cards off New Folder Inside leaves it a ⌘-click group, as on main")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: the icon picked in the Change Icon… of a group in Today is saved on the group and reads back
+    /// after a relaunch, and the group shows it in place of its first tab's logo; none picked again shows that logo. A
+    /// tab, a Tidy Tabs group and a live folder take none. Moved to Pinned the group keeps the icon saved and shows it
+    /// there too, as a group in Today does, and back in Today as well; with cards off a folder's glyph, the icon kept.
+    @MainActor
+    private static func aGroupKeepsTheIconPicked() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        guard let made = tidyGroup(in: store, space: "Group icons") else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        let (sid, tidy, inside, loose) = made
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Group icons") }
+        let group = store.createFolder(named: "Trip", in: space.todayContainerID, index: nil).id
+        store.moveItem(loose, to: group, index: nil)
+        func shown(_ id: UUID) -> GroupIcon? {
+            store.item(id).map { GroupIcon.shown($0, item: { store.item($0) }, cards: store.settings.folderCards) }
+        }
+        let logo = GroupIcon.tab(loose, key: store.item(loose)?.tab?.iconKey)
+        expect(shown(group) == logo, "a group in Today shows its first tab's logo")
+
+        store.setGroupIcon("custom-emoji-trip", for: group)
+        expect(store.item(group)?.groupIconKey == "custom-emoji-trip", "the icon picked is saved on the group")
+        expect(shown(group) == .picked("custom-emoji-trip"), "and shown in place of the logo")
+        store.setGroupIcon("custom-emoji-tab", for: inside[0])
+        expect(store.item(inside[0]).map { $0.groupIconKey == nil } == true, "a tab takes none")
+        store.setGroupIcon("custom-emoji-tidy", for: tidy)
+        expect(store.item(tidy).map { $0.groupIconKey == nil } == true && shown(tidy) == .folder,
+               "a Tidy Tabs group takes none and keeps its glyph")
+        if let live = store.createLiveFolder(.github, inSpace: sid) {
+            store.setGroupIcon("custom-emoji-live", for: live.id)
+            expect(store.item(live.id).map { $0.groupIconKey == nil } == true && shown(live.id) == .folder,
+                   "a live folder takes none and keeps its glyph")
+        } else {
+            expect(false, "set up: a live folder")
+        }
+        store.saveAll()
+        expect(AppComposition(clock: ManualScheduler()).store.item(group)?.groupIconKey == "custom-emoji-trip", "and reads back after a relaunch")
+
+        store.moveItem(group, to: space.pinnedContainerID, index: 0)
+        expect(store.item(group)?.groupIconKey == "custom-emoji-trip" && shown(group) == .picked("custom-emoji-trip"),
+               "moved to Pinned it keeps the icon saved and shows it there too")
+        store.moveItem(group, to: space.todayContainerID, index: 0)
+        expect(store.item(group)?.parentID == space.todayContainerID && shown(group) == .picked("custom-emoji-trip"),
+               "and back in Today, the icon")
+        store.settings.folderCards = false
+        expect(shown(group) == .folder && store.item(group)?.groupIconKey == "custom-emoji-trip", "with cards off a folder's glyph, the icon kept")
+        store.settings.folderCards = true
+        store.setGroupIcon(nil, for: group)
+        expect(store.item(group).map { $0.groupIconKey == nil } == true && shown(group) == logo, "none picked shows the logo again")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

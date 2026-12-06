@@ -550,22 +550,27 @@ final class SpaceListView: NSView, NSDraggingSource {
             switch row.kind {
             case .folder:
                 let glyph = palette.folderColors(item.folderIcon)
+                let icon = self.groupIcon(item, cards: cards, palette: palette, incognito: incognito,
+                                          visible: self.placed(row).intersects(self.scrollView.contentView.bounds)
+                                              && store.showsSpace(self.spaceID, in: self, window: window))
                 return .folder(FolderRowModel(
-                    id: item.id, depth: row.depth, title: item.title ?? "Folder", renameText: item.title ?? "",
+                    id: item.id, depth: row.depth, title: item.title ?? TabGroupEdits.containerName(cards: cards),
+                    renameText: item.title ?? "",
                     editing: renaming == item.id, expanded: row.expanded, peeked: row.folderPeeks, live: item.isLiveFolder,
                     linkGroup: item.isLinkGroup,
                     tint: NSColor(glyph.tint), fill: NSColor(glyph.fill), back: NSColor(glyph.back),
                     tabCount: row.folderTabCount,
                     liveBusy: refreshing.contains(item.id), liveWarning: item.liveFolder.flatMap(LiveFolderText.warning),
                     liveHelp: LiveFolderText.refreshHelp(item.liveFolder), liveIcon: item.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon },
-                    symbol: item.folderIconPick, cards: cards, color: row.color))
+                    symbol: item.folderIconPick, cards: cards, color: row.color,
+                    icon: icon.icon, iconImage: icon.image, iconFlip: icon.flip))
             case .tab:
                 guard let tab = item.tab else { return nil }
                 let selected = row.selected, pinned = row.pinned
                 let navigatedAway = pinned && tab.url != tab.savedURL && !tab.savedURL.isEmpty
                 // An easel's row has an easel glyph, not a favicon (Arc's EaselCellView).
                 let (img, flip) = Easel.id(fromURL: tab.url) != nil && tab.customIconKey == nil
-                    ? (NSImage(systemSymbolName: "pencil.and.scribble", accessibilityDescription: "Easel"), false) : icon(tab.iconKey)
+                    ? (Self.easelGlyph, false) : icon(tab.iconKey)
                 if !self.favicons.hasOwnImage(forKey: tab.iconKey) {
                     // A tab that never loaded here, or shows only its host's icon (#909): its site's icon, the rows on screen before those near it
                     // and those of spaces paged out of view.
@@ -677,6 +682,32 @@ final class SpaceListView: NSView, NSDraggingSource {
             break
         }
         return (place ?? SidebarDragGap.ownPlace(lifted: lifted, rows: list)).map { GapPlan(lifted: lifted, place: $0) }
+    }
+
+    /// An easel's glyph, where its row would show a favicon (Arc's EaselCellView): one image for the easel's row and a
+    /// group it heads, so cra://debug?groupIcons= can tell the picture the group draws.
+    static let easelGlyph = NSImage(systemSymbolName: "pencil.and.scribble", accessibilityDescription: "Easel")
+
+    /// On cards, a group's icon as a tab's row draws the same key (GroupIcon). A tab's icon not on hand is
+    /// asked for as that tab's row asks, `visible` the group's row on screen: a closed group lists no row for its first
+    /// tab.
+    private func groupIcon(_ item: SidebarItem, cards: Bool, palette: SpacePalette, incognito: Bool,
+                           visible: @autoclosure () -> Bool) -> (icon: GroupIcon, image: NSImage?, flip: Bool) {
+        let shown = GroupIcon.shown(item, item: store.item, cards: cards)
+        let key: String?
+        switch shown {
+        case .picked(let k): key = k
+        case .tab(let id, let k):
+            key = k
+            if !favicons.hasOwnImage(forKey: k), let tab = store.item(id)?.tab {
+                SiteIconLoader.shared.want(.init(url: tab.url, iconKey: k, visible: visible(), incognito: incognito),
+                                           into: favicons)
+            }
+        case .easel: return (shown, Self.easelGlyph, false)
+        case .folder, .empty: return (shown, nil, false)
+        }
+        guard let image = favicons.image(forKey: key) else { return (shown, nil, false) }
+        return (shown, image, favicons.glyphIsDark(forKey: key) == palette.isDark)
     }
 
     /// A line inside the open live folder when there are no pull requests to show, or GitHub
@@ -1125,6 +1156,15 @@ final class SpaceListView: NSView, NSDraggingSource {
             return "\(title(id)): " + tabs.joined(separator: ", ")
         }
         return closed.isEmpty ? "none" : closed.joined(separator: " | ")
+    }
+
+    /// cra://debug?groupIcons=: each folder header with a view in the shown list, top to bottom, and the icon its row
+    /// draws (GroupIconReadout). Only rows near the screen have views (#618).
+    static func debugGroupIcons(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let icons = list.rows.compactMap { r in (list.views[r.key] as? FolderRowView)?.debugIcon }
+        return icons.isEmpty ? "none" : icons.joined(separator: ", ")
     }
 
     /// cra://debug?groupHeaders=: each folder and Tidy Tabs header with a view in the shown list, top to bottom, as drawn
@@ -1709,6 +1749,13 @@ final class SpaceListView: NSView, NSDraggingSource {
         guard let row = views[.item(id)] else { return }
         let rect = NSRect(x: CraMetrics.rowLeading, y: 0, width: CraMetrics.favicon, height: row.bounds.height)
         TabIconPicker.show(for: id, store: store, favicons: favicons, anchor: row, rect: rect)
+    }
+
+    /// Change Icon… on a group on Open folders on cards: a tab's Emoji | Icon picker under the group's icon, its
+    /// pick the group's icon (GroupIcon).
+    func showGroupIconPicker(_ id: UUID) {
+        guard let row = views[.item(id)] as? FolderRowView else { return }
+        TabIconPicker.show(for: id, store: store, favicons: favicons, anchor: row, rect: row.iconRect)
     }
 
     func showFolderIconPicker(_ id: UUID) {
@@ -2488,6 +2535,15 @@ final class SpaceListView: NSView, NSDraggingSource {
         case .insert(let parent, _)? where store.liveFolder(containing: parent) != nil && store.item(id)?.parentID != parent: target = nil
         case .split(let tab, _)? where store.liveFolder(containing: tab) != nil: target = nil
         default: break
+        }
+        // On cards a Tidy Tabs group is drawn as every group, and a group goes into a group, but a Tidy Tabs group holds
+        // only tabs and splits and goes into no group (GroupNesting.holds): no place the store refuses.
+        if store.settings.folderCards, let dragged = store.item(id) {
+            switch target {
+            case .into(let g)?, .insert(let g, _)?:
+                if let group = store.item(g), group.isFolder, !GroupNesting.holds(dragged, in: group) { target = nil }
+            default: break
+            }
         }
 
         var drop = SidebarListDrop(draggedID: id, target: target)

@@ -50,9 +50,12 @@ public enum PickedTabsMenu {
         public var anyInSplit: Bool
         /// The most panes a split holds (`SplitPaneLimit`).
         public var paneLimit: Int
+        /// Settings ▸ Tabs ▸ "Open folders on cards": New Folder with N Items says Group (`TabGroupEdits.pickedNewRow`).
+        public var cards: Bool
 
         public init(count: Int, anyEasel: Bool = false, clickedInToday: Bool = true, allMuted: Bool = false,
-                    anySound: Bool = false, anyInSplit: Bool = false, paneLimit: Int = PickedTabsMenu.maxPanes) {
+                    anySound: Bool = false, anyInSplit: Bool = false, paneLimit: Int = PickedTabsMenu.maxPanes,
+                    cards: Bool = false) {
             self.count = count
             self.anyEasel = anyEasel
             self.clickedInToday = clickedInToday
@@ -60,6 +63,7 @@ public enum PickedTabsMenu {
             self.anySound = anySound
             self.anyInSplit = anyInSplit
             self.paneLimit = paneLimit
+            self.cards = cards
         }
     }
 
@@ -93,7 +97,7 @@ public enum PickedTabsMenu {
         case "openInSplitView": "Open in Split View"
         case "duplicate": "Duplicate"
         case "moveTo": "Move to"
-        case "newFolder": "New Folder with \(n) Items"
+        case "newFolder": TabGroupEdits.pickedNewRow(count: n, cards: picks.cards)
         case "archive": picks.anyEasel ? "Archive Items" : "Archive Tabs"
         case "archiveBelow": "Archive Tabs Below"
         default: id

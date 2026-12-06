@@ -1,0 +1,58 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" and a group inside a group, a box in a box, in Today as in Pinned
+# (GroupNesting). Project, a pinned folder, let go on the Tidy Tabs group Reading finds no place, as a Tidy Tabs group holds
+# only tabs and splits; let go on Trip, a group in Today, it goes in at its top, a group still, drawn as a card in Trip's
+# card. Reading let go on Trip finds no place either: a Tidy Tabs group sits at the top of Today. New Group in Trip's menu,
+# in place of New Folder Inside, makes Group 1 at its top, and New Group in Group 1's makes Group 2 inside it. It all reads
+# the same after a relaunch. With cards off a folder's menu has Arc's New Folder Inside, as on main.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000003"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"auto","accent":"#8389FF","solid":true,"key":["#8389FF"],"dark":{"colors":["#2B2734","#2B2734"],"intensity":1,"noise":0,"vibrant":false,"accent":"#01021F","solid":false}},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000005","F0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=overview","savedTitle":"Overview"}}}},{"id":"F0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=wiki","savedTitle":"Wiki"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=news","savedTitle":"News"}}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","title":"Trip","children":["E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=loose","savedTitle":"Loose"}}}}]}
+wait 3
+cra://debug?windowSize=1280x800
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?groupRows=start
+expect-log group rows start: Project d0, Overview d1, Reading d0 glyph=open, Wiki d1, News d1, Trip d0, Alpha d1, Beta d1, Loose d0$
+
+# Project over Reading's middle finds no place; over Trip's middle it goes in, and stays a group there.
+cra://debug?reorder=onto-reading&drag=F0000000-0000-0000-0000-000000000001&path=F0000000-0000-0000-0000-000000000005:0.5&hold=0
+expect-log reorder onto-reading: ticks=[0-9]+ places=none$
+cra://debug?reorder=onto-trip&drag=F0000000-0000-0000-0000-000000000001&path=F0000000-0000-0000-0000-000000000003:0.5&hold=0&apply=1
+expect-log reorder onto-trip: ticks=[0-9]+ places=into$
+wait 1
+cra://debug?groupRows=project-in-trip
+expect-log group rows project-in-trip: Reading d0 glyph=open, Wiki d1, News d1, Trip d0, Project d1, Overview d2, Alpha d1, Beta d1, Loose d0$
+cra://debug?folderCards=card-in-card
+expect-log folder cards card-in-card: .*Trip L0 [0-9]+,[0-9]+ [0-9]+x[0-9]+ \| Project L1 [0-9]+,[0-9]+ [0-9]+x[0-9]+
+
+# Reading over Trip's middle finds no place.
+cra://debug?reorder=reading-onto-trip&drag=F0000000-0000-0000-0000-000000000005&path=F0000000-0000-0000-0000-000000000003:0.5&hold=0
+expect-log reorder reading-onto-trip: ticks=[0-9]+ places=none$
+
+# New Group in Trip's menu: Group 1 at its top; New Group in Group 1's: Group 2 inside it.
+cra://debug?folderMenu=1&label=trip&run=New Group
+expect-log folder menu trip: .*\|Rename…\|New Group\|
+reject-log folder menu trip: .*New Folder Inside
+wait 1
+cra://debug?groupRows=group-1
+expect-log group rows group-1: Reading d0 glyph=open, Wiki d1, News d1, Trip d0, Group 1 d1, Project d1, Overview d2, Alpha d1, Beta d1, Loose d0$
+cra://debug?folderMenu=2&label=group-1&run=New Group
+expect-log folder menu group-1: .*\|New Group\|
+wait 1
+cra://debug?groupRows=group-2
+expect-log group rows group-2: Reading d0 glyph=open, Wiki d1, News d1, Trip d0, Group 1 d1, Group 2 d2, Project d1, Overview d2, Alpha d1, Beta d1, Loose d0$
+cra://debug?folderCards=three-levels
+expect-log folder cards three-levels: .*Trip L0 [0-9]+,[0-9]+ [0-9]+x[0-9]+ \| Group 1 L1 [0-9]+,[0-9]+ [0-9]+x[0-9]+
+
+relaunch
+wait 3
+cra://debug?groupRows=relaunched
+expect-log group rows relaunched: Reading d0 glyph=open, Wiki d1, News d1, Trip d0, Group 1 d1, Group 2 d2, Project d1, Overview d2, Alpha d1, Beta d1, Loose d0$
+
+# Cards off: Arc's New Folder Inside.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?folderMenu=1&label=off
+expect-log folder menu off: .*\|Rename…\|New Folder Inside\|
+cra://debug?checkStore=1

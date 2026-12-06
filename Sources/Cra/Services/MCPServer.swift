@@ -1121,7 +1121,8 @@ final class MCPServer {
             completion(MCPProtocol.content("tabIds must be tabs from tabs_list that aren't in a split.", failed: true)); return
         }
         let name = String((arguments["name"] as! String).trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
-        let folder = app.store.createFolder(named: name.isEmpty ? "New Folder" : name, in: space.pinnedContainerID)
+        let folder = app.store.createFolder(named: name.isEmpty ? TabGroupEdits.newName(cards: app.store.settings.folderCards) : name,
+                                            in: space.pinnedContainerID)
         for id in ids {
             if app.store.spaceID(ofItem: id) != found.id { app.store.moveTab(id, toSpace: found.id) }
             app.store.moveItem(id, to: folder.id, index: nil)

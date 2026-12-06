@@ -42,7 +42,7 @@ expect-log folder menu project: Colors 8\+custom ring=blue x=blue\|──\|Chang
 cra://debug?folderMenu=2&label=design
 expect-log folder menu design: Colors 8\+custom ring=blue\|──\|Change Icon…
 cra://debug?folderMenu=4&label=trip
-expect-log folder menu trip: Colors 8\+custom ring=neutral\|──\|Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──\|Share Folder…[^|]*\|Move to ▸\|──\|Delete Folder \(archives tabs\)$
+expect-log folder menu trip: Colors 8\+custom ring=neutral\|──\|Change Icon…\|Rename…\|New Group\|──\|Share Group…[^|]*\|Move to ▸\|──\|Delete Group \(archives tabs\)$
 cra://debug?groupMenu=1&label=reading
 expect-log group menu reading: Colors 8\+custom ring=neutral\|──\|Remove header$
 

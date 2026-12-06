@@ -1,0 +1,26 @@
+# Open folders on cards: the menu on two picked tabs says New Group with 2 Items, not Arc's New Folder with 2 Items
+# (TabGroupEdits.pickedNewRow), and the group it makes at the top of Pinned around the picks is called New Group, its
+# name ready to type (TabGroupEdits.newName). With cards off the row is Arc's again.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=two
+wait 2
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?pickedMenu=2&label=cards
+expect-log picked menu cards: .*\|Move to ▸\|New Group with 2 Items\|──
+reject-log picked menu cards: .*New Folder
+cra://debug?pickedMenu=2&label=cards-new&run=New Group with 2 Items
+wait 1
+cra://debug?itemParent=n=one
+expect-log Cra: item parent n=one: .* / New Group$
+cra://debug?itemParent=n=two
+expect-log Cra: item parent n=two: .* / New Group$
+cra://debug?folderCardsOn=0
+wait 1
+cra://open?url=${PAGE}?n=three
+cra://open?url=${PAGE}?n=four
+wait 2
+cra://debug?pickedMenu=2&label=off
+expect-log picked menu off: .*\|Move to ▸\|New Folder with 2 Items\|──
