@@ -384,8 +384,11 @@ if [ "$IDENTITY" != "-" ]; then
   # "not signed with a valid Developer ID certificate").
   TEAM="$(codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
   unsigned=0
+  # One `file` call: its description follows a tab and padding, and a universal binary adds a
+  # "<path> (for architecture …):" line per slice, which names no file.
   while IFS=$'\t' read -r bin desc; do
-    case "$desc" in Mach-O*) ;; *) continue ;; esac
+    case "$desc" in *Mach-O*) ;; *) continue ;; esac
+    [ -f "$bin" ] || continue
     info="$(codesign -dv --verbose=2 "$bin" 2>&1)"
     if ! grep -q "^TeamIdentifier=$TEAM$" <<<"$info" || ! grep -q '^Timestamp=' <<<"$info"; then
       echo "Not signed for notarization (team $TEAM and a secure timestamp): ${bin#"$APP"/}" >&2

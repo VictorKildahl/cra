@@ -40,6 +40,7 @@ APP="$(cd "${1:?usage: check-load-paths.sh <App.app> | --strip <file>…}" && pw
 bad=0
 while IFS=$'\t' read -r f desc; do
   case "$desc" in *Mach-O*) ;; *) continue ;; esac
+  [ -f "$f" ] || continue  # a universal binary's "<path> (for architecture …):" lines
   while IFS= read -r p; do
     case "$p" in
       ''|@*|/usr/lib/*|/System/*) ;;
