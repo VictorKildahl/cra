@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """scripts/lint.py's local-type-in-long-function: a type declared inside a long function body is found (the compiler
-then type-checks the whole body on every build), and string braces or short functions don't confuse it."""
+then type-checks the whole body on every build), and string braces or short functions don't confuse it. And
+debug-url-part-not-called: every part of cra://debug's case is called, in order."""
 import importlib.util
 from pathlib import Path
 import unittest
@@ -46,6 +47,29 @@ class LocalTypeTests(unittest.TestCase):
         found, where = lint.findings()
         hits = {k: where[k] for k in found if k[0] == "local-type-in-long-function"}
         self.assertEqual(hits, {}, "a long function declares a type inside it (scripts/lint.py local-type-in-long-function)")
+
+
+def part(n):
+    return f"extension AppDelegate {{\n    func debugURL{n}(_ u: URL, _ dict: [String: String]) -> Bool {{\n        return false\n    }}\n}}\n"
+
+
+class DebugURLPartTests(unittest.TestCase):
+    def test_every_part_called_in_order_is_fine(self):
+        app = "        case \"debug\":\n            if debugURL1(u, dict) || debugURL2(u, dict) || debugURL3(u, dict) { return }\n"
+        self.assertEqual(lint.debug_url_parts_not_called({f"p{n}": part(n) for n in (1, 2, 3)}, app), [])
+
+    def test_a_part_the_case_forgets_is_found(self):
+        app = "            if debugURL1(u, dict) || debugURL2(u, dict) { return }\n"
+        self.assertEqual(lint.debug_url_parts_not_called({f"p{n}": part(n) for n in (1, 2, 3)}, app), ["debugURL3"])
+
+    def test_parts_out_of_order_are_found(self):
+        app = "            if debugURL2(u, dict) || debugURL1(u, dict) { return }\n"
+        self.assertEqual(lint.debug_url_parts_not_called({f"p{n}": part(n) for n in (1, 2)}, app), ["debugURL1", "debugURL2"])
+
+    def test_the_app_calls_every_part(self):
+        found, where = lint.findings()
+        hits = {k: where[k] for k in found if k[0] == "debug-url-part-not-called"}
+        self.assertEqual(hits, {}, "a cra://debug part isn't called (scripts/lint.py debug-url-part-not-called)")
 
 
 if __name__ == "__main__":

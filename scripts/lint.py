@@ -56,6 +56,10 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       LONG_FUNCTION lines long. The compiler can't skip such a body when it emits the module, which every
       build does, even for one changed line: a typealias in AppDelegate.handleInternalURL (4,238 lines)
       cost each build about 4 s (6 Dec 2026). Declare the type outside the function, or spell its name out.
+  debug-url-part-not-called
+      An AppDelegate+DebugURL<n>.swift part that AppDelegate.handleInternalURL's cra://debug case doesn't call, or
+      calls out of order. The case was split into parts so that an edit compiles one of them, not 4,000 lines; a part
+      it forgets would compile, and its commands would never run.
   perf-boundary
       The performance recorder stays removable (#91, docs/performance.md): outside its two folders
       only the files in PERF_CALLERS reach it, and inside Sources/Cra/Perf only PerfCEF.swift sees
@@ -76,7 +80,8 @@ FUNC_START = re.compile(r"^\s*(?:@\w+\s+)*(?:(?:private|fileprivate|internal|pub
 CORE_IMPORT = re.compile(r"^\s*(?:@\w+\s+)*import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?(AppKit|Cocoa|SwiftUI|UIKit|CraCEF)\b")
 PERF_DIRS = ("Perf/",)
 PERF_CORE = os.path.join("Packages", "CraCore", "Sources", "CraCore", "Perf") + os.sep
-PERF_CALLERS = {"App/main.swift", "App/AppDelegate.swift", "Services/BrowserManager.swift", "Services/Persistence.swift",
+PERF_CALLERS = {"App/main.swift", "App/AppDelegate.swift", *(f"App/AppDelegate+DebugURL{n}.swift" for n in range(1, 7)),
+                "Services/BrowserManager.swift", "Services/Persistence.swift",
                 "Services/HitchMonitor.swift", "Services/Diagnostics.swift", "Services/ExtensionActions.swift",
                 "UI/Settings/SettingsWindowController.swift"}
 PERF_NAME = re.compile(r"\b(?:Perf(?:[A-Z]\w*)?|PerformancePane)\b")
@@ -136,6 +141,15 @@ def long_functions_with_local_types(lines, limit=LONG_FUNCTION):
         if opened and has_type and j - i + 1 > limit:
             out.append((i + 1, j - i + 1))
     return out
+
+
+def debug_url_parts_not_called(parts, app):
+    """The debugURL<n> functions of `parts` ({file name: text}) that `app` (AppDelegate.swift) doesn't call, in order."""
+    declared = sorted((int(n), name) for text in parts.values() for name, n in re.findall(r"\bfunc (debugURL(\d+))\(", text))
+    chain = re.search(r"if (debugURL\d+\(u, dict\)(?: \|\| debugURL\d+\(u, dict\))*) \{ return \}", app)
+    called = re.findall(r"(debugURL\d+)\(", chain.group(1)) if chain else []
+    want = [name for _, name in declared]
+    return [] if called == want else [name for name in want if name not in called] or want
 
 
 def swift_files():
@@ -200,6 +214,14 @@ def findings():
                 for icon in re.findall(r'\bOption\(id: "([\w-]+)"', line):
                     if not os.path.isfile(os.path.join(ROOT, "resources", "app-icons", f"{icon}.png")):
                         hit("app-icon-without-png", f"{rel}:{icon}", i)
+    app_dir = os.path.join(SOURCES, "App")
+    parts = {n: open(os.path.join(app_dir, n), encoding="utf-8").read()
+             for n in sorted(os.listdir(app_dir)) if re.fullmatch(r"AppDelegate\+DebugURL\d+\.swift", n)}
+    if parts:
+        with open(os.path.join(app_dir, "AppDelegate.swift"), encoding="utf-8") as f:
+            app = f.read()
+        for name in debug_url_parts_not_called(parts, app):
+            hit("debug-url-part-not-called", f"App/AppDelegate.swift:{name}", 1)
     icons = os.path.join(ROOT, "resources", "app-icons")
     for n in sorted(os.listdir(icons)) if os.path.isdir(icons) else []:
         if n.endswith(".png"):
