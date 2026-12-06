@@ -5,9 +5,11 @@ import FoundationModels
 
 /// Max ▸ Add color to new tab groups (GroupAutoColor decides): after each change to the sidebar or the settings, and when
 /// a tab goes to another site, it looks for a group that now first holds tabs from two or more sites. A moment later, so
-/// the new page's toolbar color and icon are in, the group's pages give the candidate colors; with two or more, the Mac's
-/// Apple Intelligence model picks one from the tab titles, in one attempt, and the color is saved as the group's own, as
-/// a swatch saves it. Groups in an incognito window are left alone, as Tidy Tabs leaves them. Nothing leaves the Mac.
+/// the new page's toolbar color and icon are in, the group's pages give the candidate colors: a tab whose page still
+/// loads, or loaded behind and was not read for the toolbar yet, gives its icon's, not its last page's toolbar color.
+/// With two or more, the Mac's Apple Intelligence model picks one from the tab titles, in one attempt, and the color is
+/// saved as the group's own, as a swatch saves it. Groups in an incognito window are left alone, as Tidy Tabs leaves
+/// them. Nothing leaves the Mac.
 @MainActor
 final class GroupAutoColorService {
     static let shared = GroupAutoColorService()
@@ -60,7 +62,8 @@ final class GroupAutoColorService {
         asking.removeAll()
     }
 
-    func sidebarChanged(store: SidebarStore, favicons: FaviconCache) {
+    /// `runtime`: a tab's live page, whichever window holds it (AppDelegate.runtime(for:)).
+    func sidebarChanged(store: SidebarStore, favicons: FaviconCache, runtime: @escaping @MainActor (UUID) -> TabRuntime?) {
         let s = store.settings, available = modelAvailable()
         let on = s.folderCards && s.groupAutoColor && available
         let groups = on ? store.items.values.filter { $0.isFolder && !store.isIncognito(item: $0.id) } : []
@@ -71,15 +74,19 @@ final class GroupAutoColorService {
             waits[id] = store.clock.after(Self.settle) { [weak self, weak store] in
                 guard let self, let store else { return }
                 self.waits[id] = nil
-                self.look(id, store: store, favicons: favicons)
+                self.look(id, store: store, favicons: favicons, runtime: runtime)
             }
         }
     }
 
-    private func look(_ id: UUID, store: SidebarStore, favicons: FaviconCache) {
+    private func look(_ id: UUID, store: SidebarStore, favicons: FaviconCache, runtime: (UUID) -> TabRuntime?) {
         guard let group = store.item(id), writes(group, store: store) else { return }
         let colors = GroupAutoColor.tabs(in: group, item: store.item).map { t in
-            GroupAutoColor.swatch(toolbar: t.tab?.themeColor, icon: favicons.mainColor(forKey: t.tab?.faviconKey))
+            // A tab with no live page saved its toolbar color with the page it shows. A live one keeps its last page's
+            // while the next one loads, and one that loaded behind is read when it comes on screen (BrowserManager).
+            let read = runtime(t.id).map { !$0.browser.isLoading && !$0.toolbarSamplePending } ?? true
+            return GroupAutoColor.swatch(toolbar: t.tab?.themeColor, toolbarRead: read,
+                                         icon: favicons.mainColor(forKey: t.tab?.faviconKey))
         }
         let candidates = GroupAutoColor.candidates(colors)
         guard GroupAutoColor.asksModel(candidates) else {

@@ -2,12 +2,13 @@ import Foundation
 
 /// Settings ▸ Max ▸ "Add color to new tab groups", Cra's own, off by default. While Open folders on cards is on, a group
 /// gets one of Dia's colors (`GroupColor`) once: when it first holds tabs from two or more sites and has no color of its
-/// own. Its pages give the candidates: each tab's toolbar color (`TabData.themeColor`), or else its icon's main color
-/// (`FavoriteSelectionTint.mainColor`), mapped to the nearest of Dia's colors (`swatch`). With one candidate that is the
-/// color; with more, the Mac's Apple Intelligence model picks one of them from the tab titles, and an answer that names
-/// none of them, a failure or no answer in time gives the first. A color the person picks replaces it, and tabs that
-/// join or leave later change nothing. A group inside a group gets none, so it draws the color around it
-/// (`GroupColor.drawn`). Asking the model and saving the color are the app's (GroupAutoColorService).
+/// own. Its pages give the candidates: each tab's toolbar color (`TabData.themeColor`) once read off the page the tab
+/// shows, or else its icon's main color (`FavoriteSelectionTint.mainColor`), mapped to the nearest of Dia's colors
+/// (`swatch`). With one candidate that is the color; with more, the Mac's Apple Intelligence model picks one of them from
+/// the tab titles, and an answer that names none of them, a failure or no answer in time gives the first. A color the
+/// person picks replaces it, and tabs that join or leave later change nothing. A group inside a group gets none, so it
+/// draws the color around it (`GroupColor.drawn`). Asking the model and saving the color are the app's
+/// (GroupAutoColorService).
 public enum GroupAutoColor {
     /// The colors a page can give: Dia's 8 but neutral, which is no color.
     public static let choices: [GroupColor] = GroupColor.dias.filter { $0 != .neutral }
@@ -33,9 +34,12 @@ public enum GroupAutoColor {
     }
 
     /// A tab's color: its toolbar's when that has a hue, else its icon's. Most pages are white at the top, and their icon
-    /// still carries the site's color.
-    public static func swatch(toolbar: String?, icon: String?) -> GroupColor? {
-        toolbar.flatMap(swatch(hex:)) ?? icon.flatMap(swatch(hex:))
+    /// still carries the site's color. The toolbar's counts only when it was read off the page the tab shows now
+    /// (`toolbarRead`): a tab keeps its last page's toolbar color while the next page loads, and a page that loads behind
+    /// is read only once it is on screen, so until then that color can be a site the tab has left. Its icon is kept per
+    /// site (`FaviconKey.key(after:goingTo:)`), so it is the site the tab shows, or none while it has not come in.
+    public static func swatch(toolbar: String?, toolbarRead: Bool, icon: String?) -> GroupColor? {
+        (toolbarRead ? toolbar.flatMap(swatch(hex:)) : nil) ?? icon.flatMap(swatch(hex:))
     }
 
     /// The candidates from the group's tabs' colors in sidebar order (nil for a tab with none): each color once, the one

@@ -124,7 +124,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.tidyGroupNamesChanged = { enabled in if !enabled { TidyGroupNamesService.shared.cancelAll() } }
         // Max ▸ Add color to new tab groups looks at the groups after every change to the sidebar or the settings, and
         // when a tab goes to another site; this first look only takes note of the groups there are (GroupAutoColor).
-        let groupAutoColor = { [unowned self] in GroupAutoColorService.shared.sidebarChanged(store: self.store, favicons: self.favicons) }
+        let groupAutoColor = { [unowned self] in
+            GroupAutoColorService.shared.sidebarChanged(store: self.store, favicons: self.favicons,
+                                                        runtime: { [unowned self] in self.runtime(for: $0) })
+        }
         store.onChange.append(groupAutoColor)
         store.tabChangedSite = { _ in groupAutoColor() }
         groupAutoColor()

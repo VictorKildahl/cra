@@ -55,11 +55,24 @@ struct GroupAutoColorTests {
     /// A tab's color is its toolbar's, and its icon's when the toolbar has none with a hue, as most pages are white at the
     /// top.
     @Test func aTabsColorIsItsToolbarsElseItsIcons() {
-        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", icon: "#FF0033") == .blue)
-        #expect(GroupAutoColor.swatch(toolbar: "#FFFFFF", icon: "#FF0033") == .red)
-        #expect(GroupAutoColor.swatch(toolbar: nil, icon: "#1DB954") == .green)
-        #expect(GroupAutoColor.swatch(toolbar: "#FFFFFF", icon: "#F6F8FA") == nil)
-        #expect(GroupAutoColor.swatch(toolbar: nil, icon: nil) == nil)
+        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", toolbarRead: true, icon: "#FF0033") == .blue)
+        #expect(GroupAutoColor.swatch(toolbar: "#FFFFFF", toolbarRead: true, icon: "#FF0033") == .red)
+        #expect(GroupAutoColor.swatch(toolbar: nil, toolbarRead: true, icon: "#1DB954") == .green)
+        #expect(GroupAutoColor.swatch(toolbar: "#FFFFFF", toolbarRead: true, icon: "#F6F8FA") == nil)
+        #expect(GroupAutoColor.swatch(toolbar: nil, toolbarRead: true, icon: nil) == nil)
+    }
+
+    /// A tab keeps its last page's toolbar color while its next page loads, and a page that loads behind is read only on
+    /// screen. Until its toolbar is read off the page it shows, a tab that left a blue site gives its icon's color, which
+    /// is the site it shows now, or none while that icon has not come in: never the blue of the site it left.
+    @Test func aTabWhoseToolbarIsNotReadOffItsPageGivesItsIconsColor() {
+        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", toolbarRead: false, icon: "#FF0033") == .red)
+        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", toolbarRead: false, icon: nil) == nil)
+        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", toolbarRead: false, icon: "#F6F8FA") == nil)
+        // A group of a red page and a tab that left a blue site for one still loading: red alone, with no model.
+        let tabs = [GroupAutoColor.swatch(toolbar: "#E60023", toolbarRead: true, icon: nil),
+                    GroupAutoColor.swatch(toolbar: "#1877F2", toolbarRead: false, icon: nil)]
+        #expect(GroupAutoColor.candidates(tabs) == [.red])
     }
 
     /// The candidates: each color once, the one most tabs give first, a tie to the earlier tab, tabs with none skipped.
