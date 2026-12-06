@@ -661,6 +661,41 @@ struct TabGroupEditsTests {
                 "a ⌘-click group's copy is a plain group, so it stays with one tab")
     }
 
+    /// The icon picked with a group's Change Icon… on cards (`groupIconKey`) goes with its copy, as its color does, so the
+    /// copy shows the same icon (GroupIcon.shown), not its first tab's.
+    @Test func duplicateKeepsTheIconPickedWithChangeIcon() throws {
+        var today = SidebarItem.container(.today(spaceID: space))
+        var trip = SidebarItem.folder("Trip", parent: today.id)
+        trip.groupIconKey = "emoji:🧳"
+        let tab = SidebarItem.tab("https://a.example", parent: trip.id)
+        trip.children = [tab.id]
+        today.children = [trip.id]
+        let copy = try #require(TabGroupEdits.duplicate(trip.id, item: lookup([today, trip, tab]), opener: nil,
+                                                        now: Date(timeIntervalSince1970: 0)))
+        let group = try #require(copy.items.first { $0.id == copy.group })
+        #expect(group.groupIconKey == "emoji:🧳")
+    }
+
+    /// A grid split's column and row sizes (`SplitData.grid`) go with its copy, as its orientation and widths do, so the
+    /// copy's grid is drawn at the same sizes, as Duplicate on the split itself leaves it (SidebarStore.duplicateSplit).
+    @Test func duplicateKeepsAGridSplitsSizes() throws {
+        var today = SidebarItem.container(.today(spaceID: space))
+        var trip = SidebarItem.folder("Trip", parent: today.id)
+        var split = SidebarItem.split(parent: trip.id)
+        let panes = (0..<4).map { SidebarItem.tab("https://p\($0).example", parent: split.id) }
+        var data = SplitData()
+        data.grid = SplitGridFactors(columns: [0.3, 0.7], rows: [0.6, 0.4])
+        split.data = .split(data)
+        split.children = panes.map(\.id)
+        trip.children = [split.id]
+        today.children = [trip.id]
+        let copy = try #require(TabGroupEdits.duplicate(trip.id, item: lookup([today, trip, split] + panes), opener: nil,
+                                                        now: Date(timeIntervalSince1970: 0)))
+        let group = try #require(copy.items.first { $0.id == copy.group })
+        let splitCopy = try #require(copy.items.first { $0.id == group.children.first })
+        #expect(splitCopy.split?.grid == SplitGridFactors(columns: [0.3, 0.7], rows: [0.6, 0.4]))
+    }
+
     /// A Tidy Tabs group's copy is a plain group of its name; a tab, a live folder and an unknown id give none.
     @Test func duplicateMakesAPlainGroupOfATidyTabsGroup() throws {
         var today = SidebarItem.container(.today(spaceID: space))
