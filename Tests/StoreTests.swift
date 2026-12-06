@@ -3251,7 +3251,7 @@ enum StoreTests {
         let red = SpaceThemeVariants.theme(key: ["#F25E6B"], intensity: 0.8, noise: 0, appearance: "light")
         func savedTheme() -> SpaceTheme? {
             store.save()
-            Thread.sleep(forTimeInterval: 2.5)
+            store.flushSaves()
             let d = JSONDecoder()
             d.dateDecodingStrategy = .iso8601
             let doc = try? d.decode(SidebarDocument.self, from: Data(contentsOf: AppPaths.file("sidebar.json")))
