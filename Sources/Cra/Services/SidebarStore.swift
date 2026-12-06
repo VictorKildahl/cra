@@ -93,7 +93,7 @@ final class SidebarStore {
     @ObservationIgnored var linkGroupChanged: (UUID) -> Void = { _ in }
     @ObservationIgnored var tidyGroupNamesChanged: (Bool) -> Void = { _ in }
     /// A tab's page went to another host, with no change to the sidebar's tree: the group the tab is in may now hold tabs
-    /// from two sites (GroupAutoColorService).
+    /// from two sites (GroupAutoColorService, GroupEmojiService).
     @ObservationIgnored var tabChangedSite: (UUID) -> Void = { _ in }
     /// Max ▸ Notify Me turned on or off: checks start, or the one under way stops (PageWatchService).
     @ObservationIgnored var notifyMeChanged: (Bool) -> Void = { _ in }

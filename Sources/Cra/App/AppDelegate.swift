@@ -147,8 +147,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                                                         runtime: { [unowned self] in self.runtime(for: $0) })
         }
         store.onChange.append(groupAutoColor)
-        store.tabChangedSite = { _ in groupAutoColor() }
         groupAutoColor()
+        // Max ▸ Add emoji to new tab groups looks at the groups at the same times, and its first look only takes note too
+        // (GroupEmoji).
+        let groupEmoji = { [unowned self] in GroupEmojiService.shared.sidebarChanged(store: self.store, favicons: self.favicons) }
+        store.onChange.append(groupEmoji)
+        groupEmoji()
+        store.tabChangedSite = { _ in groupAutoColor(); groupEmoji() }
         // A tip takes the tones of the space its browser window is in (the sidebar may be a
         // floating panel, a child of that window).
         ArcTooltipController.shared.tones = { [unowned self] window in

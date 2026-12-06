@@ -1007,6 +1007,10 @@ public struct AppSettings: Codable, Equatable {
     /// more sites gets one of Dia's colors from its pages' colors, picked with its tab titles by the Mac's Apple
     /// Intelligence model (GroupAutoColor). Off by default, as Max's other features that change the sidebar are.
     public var groupAutoColor: Bool = false
+    /// Settings ▸ Max ▸ "Add emoji to new tab groups", Cra's own, not in Arc (after Dia, whose cloud AI picks a group's
+    /// emoji), off by default: on Open folders on cards, a group in Today that first holds tabs from two or more sites
+    /// gets one emoji that the Mac's Apple Intelligence model picks from its tab titles (`GroupEmoji`).
+    public var groupEmoji: Bool = false
     /// Arc Max's 5-Second Previews (fiveSecondPreviewsEnabled / fiveSecondPreviews): hover or Shift-hover
     /// on a link generates a summary of the webpage using the Mac's Apple Intelligence model.
     /// Off by default, like Arc Max.
@@ -1403,6 +1407,7 @@ extension AppSettings {
         tidyDownloads = try c.decodeIfPresent(Bool.self, forKey: .tidyDownloads) ?? false
         tidyGroupNames = try c.decodeIfPresent(Bool.self, forKey: .tidyGroupNames) ?? false
         groupAutoColor = try c.decodeIfPresent(Bool.self, forKey: .groupAutoColor) ?? false
+        groupEmoji = try c.decodeIfPresent(Bool.self, forKey: .groupEmoji) ?? false
         fiveSecondPreviews = try c.decodeIfPresent(Bool.self, forKey: .fiveSecondPreviews) ?? false
         askOnPage = try c.decodeIfPresent(Bool.self, forKey: .askOnPage) ?? false
         instantLinks = try c.decodeIfPresent(Bool.self, forKey: .instantLinks) ?? false
