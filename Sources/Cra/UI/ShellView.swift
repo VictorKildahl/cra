@@ -495,9 +495,12 @@ final class ShellView: NSView {
 
     private func drawBackdropShade(_ backdrop: SidebarBackdrop) {
         drawnBackdrop = backdrop
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         dimLayer.opacity = Float(backdrop.dim)
         liftLayer.colors = [NSColor(white: 1, alpha: backdrop.liftTop).cgColor,
                             NSColor(white: 1, alpha: backdrop.liftBottom).cgColor]
+        CATransaction.commit()
     }
 
     func refreshLift() {
