@@ -68,6 +68,12 @@ final class FloatingSidebarController {
     private let blur = NSVisualEffectView()
     private let lift = NSView()
     private var gradientHost: PaletteBackgroundView?
+    /// Settings ▸ Tabs ▸ "Darker floating sidebar" (#1153): a black scrim over the panel's dark fill only.
+    private let dimView = NSView()
+    /// The setting, read whenever the panel's backdrop is refreshed.
+    var darker: () -> Bool = { false }
+    /// The black alpha the panel draws now, nil on a light theme or while the setting is off.
+    private var dimAmount: Double?
     private(set) var trafficLights: FloatingTrafficLights?
     /// The floating sidebar's right edge drags its width, like the anchored sidebar's handle.
     private let resizeHandle = ResizeHandleView()
@@ -721,6 +727,12 @@ final class FloatingSidebarController {
         g.autoresizingMask = [.width, .height]
         slider.addSubview(g)
         gradientHost = g
+        // Added last, so the scrim sits above the palette, the lift and the blur. A plain view rather than a
+        // layer, so the panel's own border (the outline) still paints over it.
+        dimView.wantsLayer = true
+        dimView.autoresizingMask = [.width, .height]
+        dimView.isHidden = true
+        slider.addSubview(dimView)
         let lights = FloatingTrafficLights(panel: p, browserWindow: window)
         lights.willAct = { [weak self] in self?.hide(animated: false) }
         trafficLights = lights
@@ -763,7 +775,7 @@ final class FloatingSidebarController {
         guard panel != nil else { return }
         let pal = palette()
         let t = CraTuning.shared
-        for v in [blur, lift, gradientHost as NSView?].compactMap({ $0 }) { v.frame = slider.bounds }
+        for v in [blur, lift, gradientHost as NSView?, dimView].compactMap({ $0 }) { v.frame = slider.bounds }
         gradientHost?.palette = pal
         blur.isHidden = !pal.vibrant
         lift.isHidden = !pal.vibrant
@@ -783,13 +795,23 @@ final class FloatingSidebarController {
         let amount = pal.glass ? Self.glassLift(dark: dark)
             : SidebarBackdrop.floatingLift(dark: dark, reduceTransparency: reduce, lift: t.liftActive)
         lift.layer?.backgroundColor = NSColor(white: 1, alpha: amount).cgColor
+        // Settings ▸ Tabs ▸ "Darker floating sidebar" (#1153): black over the fill when the panel's material
+        // is dark, whether that fill is opaque, lifted or glass, so one alpha works on all three. A Light theme
+        // or View ▸ Appearance ▸ Light draws as before. The panel's border still draws over this view.
+        dimAmount = FloatingSidebarDim.amount(enabled: darker(), isDark: dark)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dimView.isHidden = dimAmount == nil
+        dimView.layer?.backgroundColor = NSColor(white: 0, alpha: dimAmount ?? 0).cgColor
+        CATransaction.commit()
         // Arc's outline just inside the dark panel's edge (#1219). A layer's border draws over its sublayers, so it
         // stays on top of the material, the lift and the theme, and follows the rounded corners.
         let edge = SidebarBackdrop.floatingEdgeAlpha(dark: dark)
         slider.layer?.borderWidth = edge > 0 ? SidebarBackdrop.floatingEdgeWidth : 0
         slider.layer?.borderColor = NSColor(white: 1, alpha: edge).cgColor
+        let dim = dimAmount.map { "dim \(String(format: "%.2f", $0)), " } ?? ""
         let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), "
-            + "text \(pal.isDark ? "light" : "dark"), edge \(outlineReadout)"
+            + "text \(pal.isDark ? "light" : "dark"), " + dim + "edge \(outlineReadout)"
         if line != loggedBackdrop {
             loggedBackdrop = line
             CraLog.note("floating sidebar backdrop: " + line)
