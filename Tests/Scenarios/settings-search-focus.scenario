@@ -1,5 +1,6 @@
 # Opening Settings search by shortcut or by its magnifier puts the first typed letter in the field.
 # Return must take us to the matching setting without a second click.
+# Reproduced on macOS 27.2.1 (26B131): both result checks failed before the focus fix.
 requires screen
 env CRA_TEST_BACKGROUND=0
 env CRA_TEST_INPUT_WINDOW=front
