@@ -8125,6 +8125,18 @@ final class CraWindow: NSWindow {
     }
     private var appliedTrafficLightsHidden = false
 
+    /// Entering or leaving full screen changes whether the lights show (#308), so they are
+    /// recomputed then rather than waiting for a layout pass to reach `layoutIfNeeded`.
+    func fullScreenChanged() {
+        leavingFullScreen = false
+        updateTrafficLights(animated: false, fullScreenChanged: true)
+    }
+
+    /// AppKit announced the way out of full screen: with the sidebar hidden the lights go now, not once it has ended (#1175).
+    func fullScreenWillExit() {
+        leavingFullScreen = true
+        updateTrafficLights(animated: false)
+    }
     private var leavingFullScreen = false
 
     /// Scenarios (#1177): the window's lights shown again as it leaves full screen, as AppKit does on macOS 27 when it
