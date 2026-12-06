@@ -330,7 +330,7 @@ enum FloatingSidebarTests {
         defer { ProcessInfo.processInfo.endActivity(activity) }
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
         expect(sidebar.isPolling, "in front the timer looks at the pointer")
-        var late: [TimeInterval] = []
+        var late: [TimeInterval] = [], behind: [TimeInterval] = []
         for run in 0..<16 {
             sidebar.debugRestingPointer = onScreen(middle)
             sidebar.pointerSample(at: middle)
@@ -347,20 +347,33 @@ enum FloatingSidebarTests {
             expect(look.map { $0.tolerance == 0 && $0.fire >= startDate.addingTimeInterval(dwell - 0.002)
                               && $0.fire <= arrived.addingTimeInterval(dwell + 0.005) } == true,
                    "arriving at the edge schedules a look when the wait ends: \(String(describing: look)), arrived \(arrived)")
-            while !sidebar.isShown, ProcessInfo.processInfo.systemUptime - start < 0.5 {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.0005))
+            // A timer of its own for the same moment, with no tolerance: what this run loop gives any timer due then. A
+            // stalled run loop holds both up alike; the timer's next look would come up to ~43 ms after it.
+            let reference = NSMutableArray()
+            let referenceTimer = Timer(fire: startDate.addingTimeInterval(dwell), interval: 0, repeats: false) { _ in
+                reference.add(ProcessInfo.processInfo.systemUptime)
             }
-            late.append(ProcessInfo.processInfo.systemUptime - start - FloatingSidebarGeometry.revealDwell)
+            referenceTimer.tolerance = 0
+            RunLoop.main.add(referenceTimer, forMode: .common)
+            var shown: TimeInterval?
+            while shown == nil || reference.count == 0, ProcessInfo.processInfo.systemUptime - start < 0.5 {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.0005))
+                if shown == nil, sidebar.isShown { shown = ProcessInfo.processInfo.systemUptime }
+            }
+            referenceTimer.invalidate()
+            let shownAt = shown ?? ProcessInfo.processInfo.systemUptime
+            late.append(shownAt - start - dwell)
+            behind.append(shownAt - ((reference.firstObject as? TimeInterval) ?? shownAt))
             sidebar.hide(animated: false)
         }
-        if ProcessInfo.processInfo.environment["CRA_SIDEBAR_TIMING"] != nil { print("reveal late by \(late)") }
+        if ProcessInfo.processInfo.environment["CRA_SIDEBAR_TIMING"] != nil { print("reveal late by \(late), behind by \(behind)") }
         expect(late.allSatisfy { $0 >= 0 }, "the wait is never cut short: \(late)")
         // The timer's next look comes ~20 ms after the wait in the middle run (half its beat, plus its tolerance); the
-        // look at the wait's end a few ms, timers in this background harness included. The median of sixteen, not the mean
-        // of eight: a CI runner's VM that stalled two runs by 100 ms moved the mean past 15 ms, and eight runs at the
-        // timer's beat came out under it a quarter of the time without the look (6 Dec 2026).
-        let median = late.sorted()[late.count / 2]
-        expect(median < 0.015, "the sidebar comes out when the wait ends, not at the timer's next look: \(late)")
+        // look at the wait's end comes with the timer due then. Measured against that timer, not the clock: CI's coverage
+        // run held every timer ~50 ms (a median of 49 ms late, 6 Dec 2026), and a clock can't tell that from a late look.
+        // The median of sixteen: eight runs at the timer's beat came out early a quarter of the time without the look.
+        let median = behind.sorted()[behind.count / 2]
+        expect(median < 0.010, "the sidebar comes out when the wait ends, not at the timer's next look: \(behind) behind a timer due then, \(late) late")
         sidebar.debugRestingPointer = nil
         sidebar.pointerOverWindow = nil
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
