@@ -1,3 +1,4 @@
+# promise: #1266
 # With "Open folders on cards" (#971) on, a resize of the sidebar moved the rows but left the cards at their old width:
 # narrower, a card ran past the sidebar's right edge; wider, it ended short of its rows. A double click on the edge
 # (#819) takes the sidebar from 328 to 228 pt through the same layout as a drag, and every card follows its rows: the
