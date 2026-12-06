@@ -1,0 +1,727 @@
+import AppKit
+import Carbon.HIToolbox
+import CraCEF
+import SwiftUI
+
+/// cra://debug, part 5 of 6 (AppDelegate.handleInternalURL runs them in order). One long case,
+/// split so that an edit compiles one part, not all of AppDelegate (docs/development.md).
+extension AppDelegate {
+    /// True when one of its commands took the URL, false to go on to the next part.
+    func debugURL5(_ u: URL, _ dict: [String: String]) -> Bool {
+        // selectTab=<tab id, or text in the tab's address>: that tab selected in the front window.
+        if let v = dict["selectTab"] {
+            let t = UUID(uuidString: v) ?? store.allTabs().first { $0.tab?.url.contains(v) == true }?.id
+            if let t { store.selectTab(t, window: main.windowID) } else { CraLog.note("selectTab: no tab \(v)") }
+            return true
+        }
+        // closeRow=<tab id, or text in the tab's address>: what a click on the ✕ of that tab's row in the front
+        // window does, whichever tab is open there ("Reopen tabs without switching to them").
+        if let v = dict["closeRow"] {
+            let t = UUID(uuidString: v) ?? store.allTabs().first { $0.tab?.url.contains(v) == true }?.id
+            if let t { main.sidebarActions.archiveTab(t) } else { CraLog.note("closeRow: no tab \(v)") }
+            return true
+        }
+        // Tab freezing with a short threshold (seconds) from now on, so it can be tried without
+        // waiting: the minute's pass would otherwise take the votes back.
+        if dict["freezingState"] != nil { for w in mainWindows { w.browsers.logFreezingStates() }; return true }
+        if let s = dict["freezeTabs"].flatMap(Double.init) {
+            freezeAfter = s
+            for w in mainWindows { w.browsers.freezeIdleTabs(hiddenLongerThan: s) }
+            return true
+        }
+        // One tab-sleeping pass with a short threshold (seconds), so it can be tried without waiting
+        // or opening 11 tabs: the 10 tabs used last aren't kept.
+        if let s = dict["sleepTabs"].flatMap(Double.init) {
+            for w in mainWindows { w.browsers.sleepIdleTabs(TabSleepPolicy(hiddenFor: s, keepsRecentTabs: false)) }
+            return true
+        }
+        // closeSleptPages=1: the slept-page budget's pass now, not at the next minute (#616).
+        if dict["closeSleptPages"] != nil { for w in mainWindows { w.browsers.closeSleptPages() }; return true }
+        // What waking the Mac does (#275), without sleeping it: the cards re-read, one pass.
+        if dict["sleep"] != nil { systemWillSleep(); return true }
+        if dict["wake"] != nil { systemDidWake(); return true }
+        // One memory-pressure sweep as if macOS reported this level (warning, critical), without
+        // filling memory or waiting out the last sweep. The setting still decides.
+        if let level = dict["memoryPressure"].flatMap(PerfSystemSample.Pressure.init(rawValue:)) {
+            lastPressureSweep = nil
+            sweepForMemoryPressure(level)
+            return true
+        }
+        // Opens what normally needs a pointer or a held key, for screenshots.
+        if let v = dict["downloads"] { main.sidebarUI.downloadsListOpen = v == "1"; return true }
+        // downloadDestination=cancel: the downloads CRA_TEST_HOLD_DOWNLOAD_DESTINATION held answered as
+        // a save panel's Cancel is (#491); =save&path=<file>: as a panel that saved there (#1091).
+        if dict["downloadDestination"] == "cancel" { DownloadDestinations.debugAnswerHeld(nil); return true }
+        if dict["downloadDestination"] == "save", let path = dict["path"] {
+            DownloadDestinations.debugAnswerHeld(URL(fileURLWithPath: path)); return true
+        }
+        // What a running download's menu does (pause, resume, cancel), to the newest one in
+        // progress; `downloadState` logs how the rows read (#272).
+        if let v = dict["download"] {
+            // hide: Hide from Arc on the newest download still listed as live, cancelled or failed ones too (#1172).
+            if v == "hide" {
+                if let l = DownloadHistory.shared.live.last { DownloadHistory.shared.hide(.live(l)) }
+                return true
+            }
+            let actions: [String: CraDownloadControl] = ["pause": .pause, "resume": .resume, "cancel": .cancel]
+            if let action = actions[v], let l = DownloadHistory.shared.live.last(where: \.running) {
+                DownloadHistory.shared.control(l.id, action)
+            }
+            return true
+        }
+        // What the Dock tile and the ⌘-Tab switcher show for Cra (#319).
+        // What the last look at the sync folder found, and whether a mix is being waited out (#378).
+        if let label = dict["sync"] { CraLog.note("sync \(label): \(composition.sync.readout())"); return true }
+        // handoff=<label>: the page Handoff offers the user's iPhone now (#745).
+        if let label = dict["handoff"] { CraLog.note("handoff \(label): \(handoff.offered?.absoluteString ?? "none")"); return true }
+        if let label = dict["dockTile"] { CraLog.note("dock tile \(label): \(AppIconManager.shared.dockTileReadout())"); return true }
+        // appIcon=<id>: picks an icon without remembering it; bundleIcon=<label>: Finder's icon on the app.
+        if let id = dict["appIcon"] { AppIconManager.shared.select(id, remember: false); return true }
+        if let label = dict["bundleIcon"] { AppIconManager.shared.logBundleIcon(label); return true }
+        // bundleIconPut=<id>: that icon on Cra.app as 0.1.54 put it, for a launch to take off (#724).
+        if let id = dict["bundleIconPut"] { AppIconManager.shared.putBundleIconForTest(id); return true }
+        // How far the open downloads list's hover reaches below its rows, and what a press there hits (#575).
+        // fakeScreenshot=<name>: a small picture in ~/Pictures carrying macOS's screen-capture mark, as
+        // ⇧⌘4 leaves one, for Spotlight to find; fakeScreenshot=-<name> deletes it again.
+        if let name = dict["fakeScreenshot"] {
+            ScreenshotWatcher.writeFakeScreenshot(named: name)
+            return true
+        }
+        // libraryDownloads=<label>: Library ▸ Downloads' finished rows, newest first, as "name: line under it" (#898).
+        if let label = dict["libraryDownloads"] {
+            // &incognito=1: an incognito window's list (#899).
+            let rows = DownloadHistory.shared.library(query: "", incognito: dict["incognito"] == "1").compactMap { row -> String? in
+                guard case .finished(let e) = row else { return nil }
+                return e.name + ": " + DownloadRowMenu.libraryDetail(for: e)
+            }
+            CraLog.note("library downloads \(label): \(rows.joined(separator: " | "))")
+            return true
+        }
+        // downloadsList=<label>: the hover list's rows, oldest first, screenshots marked (Arc's Library button).
+        if let label = dict["downloadsList"] {
+            let rows = DownloadHistory.shared.recent().map { row -> String in
+                if case .finished(let e) = row, DownloadHistory.shared.isScreenshot(e) { return "screenshot:" + row.name }
+                return row.name
+            }
+            CraLog.note("downloads list \(label): \(rows.joined(separator: " | "))")
+            return true
+        }
+        if let label = dict["downloadsTray"] {
+            let trayView = main.sidebarUI.downloadsTray as? DownloadsTrayView
+            let tray = trayView?.hoverReadout ?? "none"
+            // &row=hover|press|release|leave (#896): the first row after that pointer event, and its fill.
+            let row = dict["row"].map { " " + (trayView?.debugFirstRow($0) ?? "row=none") } ?? ""
+            CraLog.note("downloads tray \(label): open=\(main.sidebarUI.downloadsListOpen) \(tray)\(row)")
+            return true
+        }
+        if let label = dict["downloadState"] {
+            let rows = DownloadHistory.shared.live.map { DownloadRow.subtitle($0.row, now: Date()) }
+            let progress = DownloadHistory.shared.progress().map { String(format: "%.3f", $0) } ?? "none"
+            // finished: downloads reported finished in this launch, across windows (an old one from the
+            // profile's history must not be one).
+            let finished = mainWindows.reduce(0) { $0 + $1.finishedDownloadCount }
+            // bin: the file over the Library button, and what its edge takes (#491).
+            let bin = (main.sidebarUI.libraryAnchor as? LibraryButtonView)?.binReadout ?? "none"
+            CraLog.note("download state \(label): running=\(DownloadHistory.shared.hasRunningDownloads) progress=\(progress) rows=\(rows) bin=\(bin) finished=\(finished)")
+            return true
+        }
+        // What the guards a running download holds would do now: ⌘Q's question, the automatic update
+        // restart's wait and Install and Relaunch's question (#272). Downloads Cra doesn't list must
+        // hold none of them (#491).
+        // updaterRelaunch=<button>: Install and Relaunch clicked in the updater window and <button> of its
+        // question clicked, see SoftwareUpdater.debugRelaunchClick (X, 17 Nov 2026).
+        if let button = dict["updaterRelaunch"] { SoftwareUpdater.shared.debugRelaunchClick(answer: button); return true }
+        if let label = dict["downloadGuards"] {
+            let quit: String = switch quitPrompt(source: .appMenu) {
+            case .downloadsInProgress: "downloads in progress"
+            case .confirmQuit: "Quit Cra?"
+            case .none: "none"
+            }
+            let relaunch = SoftwareUpdater.shared.relaunchAsksAboutDownloads ? "asks" : "none"
+            CraLog.note("download guards \(label): quit=\(quit) autoUpdate=\(autoUpdateBlocker() ?? "none") installAndRelaunch=\(relaunch)")
+            return true
+        }
+        // The sidebar as if Cra were in front (1) or behind (0), until the app's next activation change:
+        // a background test copy is in either state depending on what it was sent.
+        if let v = dict["appActive"] { main.sidebarUI.appActive = v == "1"; return true }
+        // raise=firstResponderAfterResigning: AppKit's "-_newFirstResponderAfterResigning is not a valid
+        // message outside of …" from the run loop, as a focus change raised it in 0.1.53's crash reports
+        // (crash-first-responder-after-resigning); Cra logs it and keeps running.
+        if dict["raise"] == "firstResponderAfterResigning" {
+            let window = main.window
+            RunLoop.main.perform(inModes: [.common]) {
+                _ = window?.perform(NSSelectorFromString("_newFirstResponderAfterResigning"))
+            }
+            return true
+        }
+        // Settings ▸ Privacy sharing now, not in 30 s or tomorrow (only with CRA_SHARING_ENDPOINT
+        // in a test copy): stats sends the usage report, checkin the daily install check-in,
+        // crash looks for new crash reports, on and off tick and untick onboarding's
+        // "Help improve Cra" row.
+        if let v = dict["sharing"] {
+            if v == "stats" { SharingService.shared.sendStatsIfDue(force: true) }
+            if v == "checkin" { SharingService.shared.sendCheckInIfDue(force: true) }
+            if v == "crash" { SharingService.shared.checkCrashReports() }
+            if v == "on" { store.settings.setSharesToImproveCra(true) }
+            if v == "card-share" { SharingCard.answer(share: true) }
+            if v == "card-close" { SharingCard.answer(share: false) }
+            if v == "off" { store.settings.setSharesToImproveCra(false) }
+            return true
+        }
+        // Settings ▸ Privacy ▸ Fingerprinting protection on or off, as its switch sets it.
+        if let v = dict["fingerprinting"] { store.settings.fingerprintingProtection = v == "on"; return true }
+        // Settings ▸ Privacy without the pointer (#507): blockLists=<address,…>|none sets the added
+        // block lists, blockAds=on|off both offline sources.
+        if let url = dict["toggleSiteFilters"], let host = AppSettings.filterHost(url) {
+            store.settings.toggleFilters(on: host)
+            return true
+        }
+        if let v = dict["blockLists"] { store.settings.customBlocklists = v == "none" ? [] : v.split(separator: ",").map(String.init); return true }
+        if let v = dict["blockAds"] {
+            store.settings.blockAdsAndTrackers = v == "on"
+            CraLog.note("block ads and trackers: \(v == "on" ? "on" : "off")")
+            return true
+        }
+        // personalFilters=<text, \n between lines>|none: Settings ▸ Privacy ▸ Advanced… ▸ My filters, saved and in use.
+        if let v = dict["personalFilters"] {
+            store.settings.personalBlockFilters = v == "none" ? nil : v.replacingOccurrences(of: "\\n", with: "\n")
+            store.settings.personalFiltersEnabled = v != "none"
+            return true
+        }
+        // blockListCounts=<label>: the rule counts the Privacy pane and its Advanced… sheet show, as they read them.
+        if let label = dict["blockListCounts"] {
+            let lists = BlockLists.shared
+            var parts = ["inUse=" + (lists.inUse.map { BlockListCount.inUse(rules: $0.rules, lists: $0.lists) } ?? "-")]
+            for source in BlockLists.builtInSources { parts.append("\(source)=\(lists.builtInCounts[source]?.summary ?? "-")") }
+            for address in store.settings.customBlocklists {
+                parts.append("\(URL(string: address)?.lastPathComponent ?? "?")=\(lists.count(address)?.summary ?? "-")")
+            }
+            parts.append("mine=\(lists.personalCount(store.settings.personalBlockFilters).summary)")
+            CraLog.note("block list counts \(label): " + parts.joined(separator: " | "))
+            return true
+        }
+        if let v = dict["banner"] { SoftwareUpdater.shared.debugUpdated(v == "none" ? nil : v); return true }
+        // updatedCard=<label>: the "Cra updated!" card's rows ("updated card <label>: …"); press=<row>
+        // (whatsNew, star, sponsor) presses one as a click does.
+        if let label = dict["updatedCard"] {
+            let u = SoftwareUpdater.shared
+            if let press = dict["press"] {
+                switch UpdatedCardRow(rawValue: press) {
+                case .whatsNew?: u.openReleaseNotes()
+                case .star?: u.openRepository()
+                case .sponsor?: u.openSponsors()
+                case nil: CraLog.note("updated card \(label): no row \(press)")
+                }
+                return true
+            }
+            let rows = u.updatedTo == nil ? "none" : u.updatedRows.map(\.title).joined(separator: " | ")
+            CraLog.note("updated card \(label): \(rows) (height \(UpdatedCard.height(rows: u.updatedRows.count)))")
+            return true
+        }
+        if let v = dict["bannerReady"] { SoftwareUpdater.shared.debugReady(v == "none" ? nil : v); return true }
+        // updateNotice=<label>: what the update banner says ("update notice <label>: …"); =click clicks it, as
+        // for a Cra.app replaced while it runs (app-replaced-while-running).
+        if let v = dict["updateNotice"] {
+            let u = SoftwareUpdater.shared
+            if v == "click" { if let n = u.notice { u.act(on: n) } else { CraLog.note("update notice click: none") }; return true }
+            CraLog.note("update notice \(v): \(u.notice.map { "\($0.title) \($0.subtitle) (\($0.version))" } ?? "none")")
+            return true
+        }
+        // switcher=held: open as from ⌃Tab with ⌃ held, so keys go to it and letting go switches (#696);
+        // switcher=state logs the selected card.
+        if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
+        if let mode = dict["switcher"] { main.debugTabSwitcher(allSpaces: mode == "all", held: mode == "held" ? .control : []); return true }
+        // modifierFlags=<bits>: keys held or let go, a flagsChanged event through the app's queue.
+        if let bits = dict["modifierFlags"].flatMap(UInt.init), let w = main.window {
+            TestGesture.flags(NSEvent.ModifierFlags(rawValue: bits), in: w)
+            return true
+        }
+        // The Site Control Center's Safari's Engine switch for the focused page, without the pointer.
+        if let v = dict["safariEngine"] { main.debugChooseSafariEngine(v == "on"); return true }
+        // siteEngines=<label> logs Settings ▸ Advanced's list of sites with a chosen engine (#1203), "site engines
+        // <label>: github.com=webkit,netflix.com=chromium"; with forget=<site> its row's remove button first.
+        if let label = dict["siteEngines"] {
+            if let site = dict["forget"] { PageEngines.forget(site) }
+            let rows = PageEngines.choices.siteEngines.map { "\($0.site)=\($0.engine == .webKit ? "webkit" : "chromium")" }
+            CraLog.note("site engines \(label): \(rows.isEmpty ? "none" : rows.joined(separator: ","))")
+            return true
+        }
+        // The protected video prompt of a mixed site's page: state, Once, Always, close, row.
+        if let step = dict["protectedVideo"] { main.debugProtectedVideo(step, label: dict["step"] ?? ""); return true }
+        // Script in Cra's isolated world of the focused page: "Cra isolatedJS → <result>" on stdout.
+        if let js = dict["isolatedJS"] {
+            let params = String(decoding: (try? JSONSerialization.data(withJSONObject: ["expression": js, "returnByValue": true])) ?? Data(), as: UTF8.self)
+            main.currentBrowser?.evaluate(inIsolatedWorld: PageScript.world, params: params) { result, error in
+                NSLog("Cra isolatedJS → %@", result ?? "error: \(error ?? "?")")
+            }
+            return true
+        }
+        // pipBackToTab=1: the ↖ (back to tab) button of the system's Picture in Picture window, as
+        // WebKit reports it for the WebKit page whose video is out (#585).
+        if dict["pipBackToTab"] != nil {
+            for rt in main.browsers.runtimes.values { (rt.browser as? WebKitBrowser)?.debugPressPictureInPictureBackToTab() }
+            return true
+        }
+        // The sidebar player without the pointer: play/pause/next/previous/pip on the newest
+        // card ("state" only logs), then its cards: "Cra nowPlaying[<label>] <host> playing=… prev=… next=… video=… pip=…".
+        if let op = dict["nowPlaying"], let np = main.browsers.nowPlaying {
+            let label = dict["label"].map { "[\($0)]" } ?? ""
+            // mic and camera: the call card's buttons (#1054).
+            let actions: [String: NowPlaying.Action] = ["toggle": .togglePlayback, "next": .next, "previous": .previous,
+                                                       "pip": .pictureInPicture, "dismiss": .dismiss, "mic": .call(.microphone),
+                                                       "camera": .call(.camera)]
+            if let action = actions[op], let id = np.entries.last?.id { main.browsers.performNowPlaying(id, action) }
+            // open and fold: the stack as a hover opens and folds it.
+            if op == "open" || op == "fold" { (main.shell.sidebarHost as? SidebarView)?.debugSetPlayerOpen(op == "open") }
+            // skip=<seconds> and seek=<seconds>: the island's skip buttons and progress bar (Discussion #761).
+            if op == "skip", let s = dict["seconds"].flatMap(Double.init), let id = np.entries.last?.id { main.browsers.performNowPlaying(id, .skip(s)) }
+            if op == "seek", let s = dict["seconds"].flatMap(Double.init), let id = np.entries.last?.id { main.browsers.performNowPlaying(id, .seek(s)) }
+            // What the island read: "Cra nowPlaying[<label>] media <host> title="…" artist="…" pos=… dur=… art=<WxH|loading|failed|none>".
+            for e in np.entries where store.settings.nowPlayingStyle == .island {
+                let host = CraLog.host(main.browsers.runtime(for: e.id)?.browser.currentURL ?? "")
+                let m = e.media
+                let dur = m?.duration.map { $0.isFinite ? String(format: "%.0f", $0) : "live" } ?? "none"
+                let pos = e.clock.map { String(format: "%.0f", $0.position(at: Date().timeIntervalSinceReferenceDate)) } ?? "none"
+                NSLog("Cra nowPlaying%@ media %@ title=\"%@\" artist=\"%@\" pos=%@ dur=%@ art=%@", label, host, m?.title ?? "", m?.artist ?? "",
+                      pos, dur, NowPlayingArtwork.shared.debugState(m?.artworkURL(forPixels: NowPlayingArtwork.pixels)))
+            }
+            // The cards as drawn, front first: "Cra nowPlaying[<label>] card island h=30 open=0 line=… art=… tint=#… …".
+            for c in (main.shell.sidebarHost as? SidebarView)?.debugPlayerCards ?? [] { NSLog("Cra nowPlaying%@ card %@", label, c) }
+            for e in np.entries {
+                let host = CraLog.host(main.browsers.runtime(for: e.id)?.browser.currentURL ?? "")
+                // call=none, or the call's buttons: "call=mic:on,camera:off", "-dimmed" where the page has no handler (#1054).
+                let call = e.call.map { c in PlayerCall.Button.allCases.map { b in
+                    (b == .microphone ? "mic:" + (c.microphoneOn ? "on" : "off") : "camera:" + (c.cameraOn ? "on" : "off"))
+                        + (c.enabled(b) ? "" : "-dimmed")
+                }.joined(separator: ",") } ?? "none"
+                NSLog("Cra nowPlaying%@ %@ playing=%d prev=%d next=%d video=%d pip=%d call=%@", label, host, e.playing ? 1 : 0, e.hasPrevious ? 1 : 0,
+                      e.hasNext ? 1 : 0, e.hasVideo ? 1 : 0, np.pictureInPicture.contains(e.id) ? 1 : 0, call)
+            }
+            if np.entries.isEmpty { NSLog("Cra nowPlaying%@ none", label) }
+            // The cards' colour: "Cra nowPlaying[<label>] tint=<arc|theme> fill=#RRGGBB" (Ideas #366).
+            NSLog("Cra nowPlaying%@ tint=%@ fill=%@", label, store.settings.nowPlayingTint.rawValue,
+                  (main.shell.sidebarHost as? SidebarView)?.debugPlayerFill ?? "none")
+            // Tabs whose speaker shows, card or not: "Cra nowPlaying[<label>] sounding <host> uncontrollable=…" (#411).
+            for rt in main.browsers.runtimes.values where rt.isAudible {
+                NSLog("Cra nowPlaying%@ sounding %@ uncontrollable=%d", label, CraLog.host(rt.browser.currentURL),
+                      rt.browser.hasUncontrollableSound ? 1 : 0)
+            }
+            return true
+        }
+        // pasteAndGo=<text>: ⌥⌘V with that text in place of the clipboard, which a test copy shares with the Mac (#610).
+        if let text = dict["pasteAndGo"] { pasteAndGo(clipboard: text, in: main); return true }
+        // setPasteboard=<text>: what ⌥⌘V reads next, on the CRA_TEST_PASTEBOARD board only (#610).
+        if let text = dict["setPasteboard"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
+            Self.pasteboard.clearContents()
+            Self.pasteboard.setString(text, forType: .string)
+            return true
+        }
+        // themeEditor=1 opens it; themeEditor=intensity:<0…1> or noise:<0…1> moves its slider or
+        // dial as a drag would, and logs how many ticks that played; swatch:<page><index>, add:1 and
+        // remove:1 press a swatch, + or −, press:<pt> presses the pad that far right of its centre (#754), and
+        // log "theme editor pad <n>: wheel=… key=…" (#632).
+        if let step = dict["themeEditor"] {
+            let parts = step.split(separator: ":").map(String.init)
+            // themeEditor=at:<y>: opened by a click <y> pt below the window's top (#942).
+            if parts.count == 2, parts[0] == "at", let y = Double(parts[1]), let w = main.window {
+                main.showSpaceStyleEditor(space: store.focusedSpace, click: NSPoint(x: w.frame.minX + 20, y: w.frame.maxY - y))
+                return true
+            }
+            // themeEditor=controls:<label>: "theme editor controls <label>: on|off slider=… dial=… ticks=…", where the
+            // slider and the dial stand (#1214).
+            if parts.count == 2, parts[0] == "controls" {
+                NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["controls": parts[1]])
+                return true
+            }
+            // themeEditor=appearance:light|dark|auto: the sun, the moon or Auto pressed (#1144).
+            if parts.count == 2, parts[0] == "appearance" {
+                NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["appearance": parts[1]])
+                return true
+            }
+            // themeEditor=hoverToggle:light|dark|auto|none: the pointer on the sun, the moon or Auto, or off them (#1220).
+            if parts.count == 2, parts[0] == "hoverToggle" {
+                NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["hoverToggle": parts[1]])
+                return true
+            }
+            // themeEditor=hoverKnob:<n>: the pointer on the pad's nth knob, -1 off them (#1220).
+            if parts.count == 2, parts[0] == "hoverKnob", let n = Double(parts[1]) {
+                NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["hoverKnob": n])
+                return true
+            }
+            guard parts.count == 2, let v = Double(parts[1]) else { main.showSpaceStyleEditor(space: store.focusedSpace, click: nil); return true }
+            let before = SpaceStyleTick.count
+            NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: [parts[0]: v])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                CraLog.note("theme editor \(parts[0]) \(parts[1]): ticks +\(SpaceStyleTick.count - before) controls=\(SpaceStyleTick.controlsOn ? "on" : "off") "
+                    + String(format: "intensity=%.2f noise=%.2f", SpaceStyleTick.shownIntensity, SpaceStyleTick.shownNoise))
+            }
+            return true
+        }
+        if dict["jumpPill"] != nil { SpaceListView.jumpToSelected(for: main.sidebarUI, space: store.focusedSpaceID); return true }
+        // The open folder preview: the pointer resting on a row, the list scrolled under it, and
+        // "Cra folderPreview <label>: lit=<rows> top=<pt>", the rows with the pointer's highlight and how far
+        // the list is scrolled (#544).
+        if let n = dict["folderPreviewPointer"].flatMap(Int.init) { FolderPreviewController.shared.preview?.debugPointer(onRow: n); return true }
+        if let n = dict["folderPreviewScroll"].flatMap(Int.init) { FolderPreviewController.shared.preview?.debugScroll(rows: n); return true }
+        // folderPreviewRows=<label>: "Cra folderPreview <label>: rows=<title>, …", the open preview's rows as drawn, a
+        // group's + row (Open folders on cards) as "+ New Tab". folderPreviewClick=<n>: a click on the nth row.
+        if let label = dict["folderPreviewRows"] {
+            guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return true }
+            NSLog("Cra folderPreview %@: rows=%@", label, preview.debugRows.joined(separator: ", "))
+            return true
+        }
+        if let n = dict["folderPreviewClick"].flatMap(Int.init) { FolderPreviewController.shared.preview?.debugClick(row: n); return true }
+        if let label = dict["folderPreviewLit"] {
+            guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return true }
+            NSLog("Cra folderPreview %@: lit=%@ top=%.0f", label, preview.debugLit.map(String.init).joined(separator: ","), preview.debugTop)
+            return true
+        }
+        // pressRow=<id>&label=<label>: a press on that item's sidebar row through the event queue, held, then let go:
+        // "press row <label>: held picks=<n> group=<n> open=<url>" and "… released picks=<n> open=<url>".
+        if let r = dict["pressRow"] {
+            let label = dict["label"] ?? r
+            guard let id = UUID(uuidString: r), let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI) else {
+                CraLog.note("press row \(label): none"); return true
+            }
+            let ui = main.sidebarUI, store = store
+            let open = { store.selectedTabID(window: ui.windowID).flatMap { store.item($0)?.tab?.url } ?? "-" }
+            TestGesture.button(.leftMouseDown, at: p, in: w)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                CraLog.note("press row \(label): held picks=\(ui.multiSelection.count) group=\(ui.group(for: id, in: store).count) open=\(open())")
+                TestGesture.button(.leftMouseUp, at: p, in: w)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    CraLog.note("press row \(label): released picks=\(ui.multiSelection.count) open=\(open())")
+                }
+            }
+            return true
+        }
+        // clickRow=<id>&mods=<modifier bits>: a click on the middle of that item's sidebar row through the event
+        // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc).
+        if let r = dict["clickRow"] {
+            guard let id = UUID(uuidString: r), let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI) else {
+                CraLog.note("click row: none"); return true
+            }
+            CraLog.note("click row: \(store.item(id)?.displayTitle ?? "?")")
+            TestGesture.click(at: p, in: w, modifiers: NSEvent.ModifierFlags(rawValue: dict["mods"].flatMap(UInt.init) ?? 0))
+            return true
+        }
+        // pointerCursor=<label>: the real pointer moved from 200 pt to its left onto the middle of the side panel's grab strip, where it is or was
+        // (shown or not), then "pointer cursor <label>: resize|arrow|other strip=shown|hidden", the cursor macOS shows
+        // there (#994: a closed panel's strip kept its resize cursor over the page). Moves the pointer: screen only.
+        if let label = dict["pointerCursor"], let window = main.window, let shell = main.shell {
+            let strip = shell.sidePanelHandle
+            let mid = strip.convert(NSPoint(x: strip.bounds.midX, y: strip.bounds.midY), to: nil)
+            let screen = window.convertPoint(toScreen: mid)
+            let top = NSScreen.screens.first?.frame.maxY ?? 0
+            func move(_ dx: CGFloat) {
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: screen.x + dx, y: top - screen.y),
+                        mouseButton: .left)?.post(tap: .cghidEventTap)
+            }
+            func cursor() -> String {
+                func same(_ a: NSCursor?, _ b: NSCursor) -> Bool { a.map { $0.hotSpot == b.hotSpot && $0.image.size == b.image.size } ?? false }
+                let c = NSCursor.currentSystem
+                return same(c, .resizeLeftRight) ? "resize" : same(c, .arrow) ? "arrow" : "other"
+            }
+            // To 200 pt left of it (the page), a little there, then onto it in steps, as a hand moves it.
+            move(-210)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { move(-200) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                let before = cursor()
+                for (i, dx) in stride(from: -180.0, through: 0, by: 20).enumerated() {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.03 * Double(i + 1)) { move(dx) }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    let n = NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0)
+                    let under = NSApp.window(withWindowNumber: n).map { w in "\(type(of: w))\(w === window ? "(main)" : "")" } ?? "none"
+                    let hit = window.contentView?.hitTest(window.contentView!.convert(mid, from: nil)).map { "\(type(of: $0))" } ?? "none"
+                    CraLog.note("pointer cursor \(label): \(cursor()) strip=\(strip.isHidden ? "hidden" : "shown") left=\(before) window=\(under) hit=\(hit) key=\(NSApp.keyWindow.map { "\(type(of: $0))" } ?? "none")")
+                }
+            }
+            return true
+        }
+        // sectionTabs=<label>: "section tabs <label>: pinned=<a>|<b> today=<c>|…", the focused space's Pinned and Today
+        // tabs in order, each by its address's query (or the address), for ⌘D on picked tabs (#1018).
+        if let label = dict["sectionTabs"] {
+            let space = main.focusedSpace
+            func names(_ c: UUID) -> String {
+                let urls = store.tabs(under: c).compactMap { $0.tab?.savedURL ?? $0.tab?.url }
+                return urls.isEmpty ? "-" : urls.map { URL(string: $0)?.query ?? $0 }.joined(separator: "|")
+            }
+            CraLog.note("section tabs \(label): pinned=\(names(space.pinnedContainerID)) today=\(names(space.todayContainerID))")
+            return true
+        }
+        // rowAx=<id>&label=<l>[&action=Expand|Collapse|Press]: "row ax <l>: role=… selected=… expanded=… actions=… label=…" (#1084 #1085).
+        if let r = dict["rowAx"], let id = UUID(uuidString: r) {
+            let label = dict["label"] ?? r
+            CraLog.note("row ax \(label): " + (SpaceListView.debugRowAccessibility(id, action: dict["action"], ui: main.sidebarUI) ?? "no row"))
+            return true
+        }
+        // themePadPoint=<dx>,<dy>: "theme pad point: <x> <y>", top-left screen points <dx>, <dy> from the open theme
+        // editor pad's centre, where scenario.sh's `drag theme-pad` presses and lets go (#1196).
+        // slider:<dx>,<dy> and dial:<dx>,<dy> measure from the slider's or the dial's centre instead (#1214).
+        if let v = dict["themePadPoint"] {
+            let control = v.hasPrefix("slider:") ? "slider" : v.hasPrefix("dial:") ? "dial" : "pad"
+            let frame = control == "slider" ? SpaceStyleTick.sliderFrame : control == "dial" ? SpaceStyleTick.dialFrame : SpaceStyleTick.padFrame
+            let d = (control == "pad" ? Substring(v) : v.drop { $0 != ":" }.dropFirst()).split(separator: ",").compactMap { Double($0) }
+            guard d.count == 2, let f = frame, let top = NSScreen.screens.first?.frame.maxY,
+                  let panel = main.window?.childWindows?.first(where: { $0 is StyleEditorPanel && $0.isVisible }),
+                  let content = panel.contentView else { CraLog.note("theme pad point: none"); return true }
+            let inWindow = NSPoint(x: f.midX + d[0], y: content.frame.maxY - (f.midY + d[1]))
+            let p = panel.convertPoint(toScreen: inWindow)
+            CraLog.note("theme pad point: \(Int(p.x.rounded())) \(Int((top - p.y).rounded()))")
+            return true
+        }
+        // rowPoint=<id>: "row point: <x> <y>", where scenario.sh's `click row <id> move` rests the real pointer (#743).
+        // rowPoint=open: the focused space's open tab. A favorite's tile when it is one (#1124).
+        if let r = dict["rowPoint"] {
+            let row = r == "open" ? store.selectedTabID(in: store.focusedSpaceID) : UUID(uuidString: r)
+            guard let id = row, let p = SpaceListView.debugRowPoint(id, ui: main.sidebarUI)
+                    ?? FavoritesGridView.debugTilePoint(id, ui: main.sidebarUI) else {
+                CraLog.note("row point: none"); return true
+            }
+            CraLog.note("row point: \(Int(p.x)) \(Int(p.y))")
+            return true
+        }
+        // rowLook=<id>&label=<label> (#831): "row look <label>: fill=<selected|hover|clear|box|other> lifted=<0|1>
+        // panel=<floating|docked>", what that item's sidebar row draws now, or "none" where no row shows it.
+        if let r = dict["rowLook"] {
+            let look = UUID(uuidString: r).flatMap { SpaceListView.debugRowLook($0, ui: main.sidebarUI) }
+            CraLog.note("row look \(dict["label"] ?? r): \(look ?? "none")")
+            return true
+        }
+        // rowShadow=<id>&label=<label> (#831): "row shadow <label>: opacity=<o> radius=<r> drop=<points below the row>"
+        // or "none", the shadow that item's sidebar row casts now; "absent" where no row shows it.
+        if let r = dict["rowShadow"] {
+            let shadow = UUID(uuidString: r).flatMap { SpaceListView.debugRowShadow($0, ui: main.sidebarUI) }
+            CraLog.note("row shadow \(dict["label"] ?? r): \(shadow ?? "absent")")
+            return true
+        }
+        // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
+        // way down, as a drag would, resting `hold` seconds at each (Arc's split wait unless given; 0 passes over
+        // without stopping, #942); "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
+        // option=1 as with ⌥ held, which copies a tab there (#1067). keep=1 holds it over the last place, drawn as a drag
+        // over it is, until dragDrop=<label> lets go there: "drag drop <label>: <place>|none|nothing kept".
+        // dragGap=<label>: "drag gap <label>: gap <pitch> d<depth> after <row> before <row> moved=<row><dy>,…
+        // [box=<folder> <h> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill> [key=row|icon|rows=<drawn>/<rows>
+        // kept=<views>]] line=none" for Dia's gap on Open folders on cards, or "none line=shown|none".
+        if let label = dict["dragDrop"] {
+            CraLog.note("drag drop \(label): \(SpaceListView.debugDropKept(ui: main.sidebarUI))")
+            return true
+        }
+        if let label = dict["dragGap"] {
+            CraLog.note("drag gap \(label): \(SpaceListView.debugDragGap(ui: main.sidebarUI) ?? "no list")")
+            return true
+        }
+        // dragOver=<label>&drag=<id>&path=<row id>:<f>: the kept drag goes on over the shown list of the window in use,
+        // another Space's or another window's, onto that row f of the way down: "drag over <label>: <place>|none|no row".
+        // dragItem=<label>: "drag item <label>: l<left> r<right> h<height> key=<key> space=<title> window=this|other",
+        // the frame the kept drag's item was last given, from the left and right of the list that gave it, or "none".
+        if let label = dict["dragOver"] {
+            let step = (dict["path"] ?? "").split(separator: ":")
+            guard let id = dict["drag"].flatMap(UUID.init(uuidString:)), step.count == 2,
+                  let row = UUID(uuidString: String(step[0])), let f = Double(step[1]),
+                  let place = SpaceListView.debugDragOver(id, row: row, f: CGFloat(f), ui: main.sidebarUI) else {
+                CraLog.note("drag over \(label): no row"); return true
+            }
+            CraLog.note("drag over \(label): \(place)")
+            return true
+        }
+        if let label = dict["dragItem"] {
+            CraLog.note("drag item \(label): \(SpaceListView.debugDragItem(ui: main.sidebarUI))")
+            return true
+        }
+        if let label = dict["reorder"] {
+            let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID, f: CGFloat)? in
+                let parts = step.split(separator: ":")
+                guard parts.count == 2, let id = UUID(uuidString: String(parts[0])), let f = Double(parts[1]) else { return nil }
+                return (id, CGFloat(f))
+            }
+            guard let id = dict["drag"].flatMap(UUID.init(uuidString:)),
+                  let r = SpaceListView.debugReorder(id, path: path, hold: dict["hold"].flatMap(Double.init) ?? SidebarSplitHold.delay,
+                                                     apply: dict["apply"] == "1", option: dict["option"] == "1",
+                                                     keep: dict["keep"] == "1", ui: main.sidebarUI) else {
+                CraLog.note("reorder \(label): no row"); return true
+            }
+            CraLog.note("reorder \(label): ticks=\(r.ticks) places=\(r.places.joined(separator: ","))")
+            return true
+        }
+        // folderPreviewOpen=<label>: "Cra folderPreview <label>: open=<folder id>" or "open=none" (#743).
+        if let label = dict["folderPreviewOpen"] {
+            let open = FolderPreviewController.shared.isOpen ? FolderPreviewController.shared.folderID?.uuidString ?? "none" : "none"
+            NSLog("Cra folderPreview %@: open=%@", label, open)
+            FolderPreviewController.shared.preview?.debugLogTones(label)
+            return true
+        }
+        if let f = dict["folderPreview"] {
+            if let id = UUID(uuidString: f) { SpaceListView.debugFolderPreview(id, ui: main.sidebarUI) } else {
+                FolderPreviewController.shared.preview?.debugPointer(onRow: -1)
+                FolderPreviewController.shared.close()
+            }
+            return true
+        }
+        if let t = dict["expandFolder"] {
+            for item in store.items.values where item.isFolder && item.title == t { store.setExpanded(item.id, true) }
+            return true
+        }
+        if dict["littlePopup"] != nil { littleWindows.first?.togglePopup(); return true }
+        if let c = dict["combine"], let content = main.window?.contentView {
+            let tabs = store.children(of: store.focusedSpace.todayContainerID).filter { $0.tab != nil }
+            guard tabs.count > 1 else { return true }
+            let kind = CombineDropPreview.Kind.split(leading: c == "leading")
+            let pal = store.focusedSpace.theme.palette
+            let v = CombineDropPreview(kind: kind, target: tabs[0], dragged: tabs[1], depth: 0, palette: pal, favicons: favicons)
+            v.frame = NSRect(x: 10, y: content.bounds.height - 420, width: 300, height: CraMetrics.rowHeight)
+            content.addSubview(v)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { v.removeFromSuperview() }
+            return true
+        }
+        if dict["siteControls"] != nil { main.debugSiteControls(); return true }
+        // siteControlsRead=1, siteControlsPress=<label>[&accessory=1]: the open Site Control
+        // Center's action buttons and Boost rows, read or pressed (#478).
+        if let label = dict["siteControlsRead"] { main.debugSiteControlsRead(label: label); return true }
+        if let label = dict["siteControlsPress"] { main.debugSiteControlsPress(label, accessory: dict["accessory"] == "1"); return true }
+        // The sidebar's URL field (toolbar hidden): hovered, and a press on one of its buttons (#226).
+        if let v = dict["urlFieldHover"] { main.debugURLFieldHover(v == "1"); return true }
+        if let v = dict["sidebarHover"] { main.debugSidebarHover(v == "1"); return true }
+        if let name = dict["urlFieldPress"] { main.debugURLFieldPress(name); return true }
+        // The URL field edited in place (#344): a click on it, then typing and Return or Escape.
+        if let step = dict["urlFieldEdit"] { main.debugURLFieldEdit(step); return true }
+        // The toolbar's address edited in place (Settings ▸ Tabs, with the toolbar shown).
+        if let step = dict["toolbarAddressEdit"] { main.debugToolbarAddressEdit(step); return true }
+        // The sidebar header's address row (#648): "sidebar address <label>: url=… back=… forward=…",
+        // and a press on its back, forward or reload.
+        if let label = dict["sidebarAddress"] {
+            CraLog.note("sidebar address \(label): " + ((main.shell.sidebarHost as? SidebarView)?.debugAddressRow ?? "none"))
+            return true
+        }
+        if let key = dict["sidebarAddressPress"] {
+            let pressed = (main.shell.sidebarHost as? SidebarView)?.debugPressAddressRow(key) == true
+            CraLog.note("sidebar address press \(key): \(pressed ? "pressed" : "not pressed")")
+            return true
+        }
+        if let step = dict["commandBarNotice"] { main.debugCommandBarNotice(step); return true }
+        if let step = dict["commandBarScope"] { main.debugCommandBarScope(step); return true }
+        // keywordSpace=<label>[&set=true|false]: the Default profile's "Activate keyword shortcuts with" (Space or Tab is
+        // true), set as the settings page sets it, then as Chromium holds it (#944).
+        if let label = dict["keywordSpace"] {
+            if let v = dict["set"] { CraCEFRuntime.setPreference(SiteSearch.spaceTriggersPref, json: v, forProfile: nil) }
+            CraLog.note("keyword space \(label): \(CraCEFRuntime.preference(SiteSearch.spaceTriggersPref, forProfile: nil) ?? "not loaded")")
+            return true
+        }
+        // Arc's translate UI (#310): what shows, and a press on its parts.
+        if let step = dict["translate"] { main.debugTranslate(step); return true }
+        // Notify Me's popover, checks and what they found (Tests/Scenarios/page-watch.scenario; NotifyMeDebug.swift).
+        if let step = dict["pageWatch"] { main.debugPageWatch(step, label: dict["label"] ?? "now"); return true }
+        // The n-th space icon's tip, without a pointer.
+        if let n = dict["spaceTip"].flatMap({ Int($0) }), let content = main.window?.contentView {
+            ArcTooltipController.shared.debugShowSpaceTip(n, in: content)
+            return true
+        }
+        // tooltipShown=<label>: whether a tip is on screen.
+        // sidebarMenus=<label>: the rows of the right-click menus on the sidebar's top bar and on its URL field (#942).
+        if let label = dict["sidebarMenus"] {
+            let menus = (main.shell.sidebarHost as? SidebarView)?.debugTopMenus
+            CraLog.note("sidebar menus \(label): bar=\(menus?.bar.joined(separator: ";") ?? "-") field=\(menus?.field.joined(separator: ";") ?? "-")")
+            return true
+        }
+        // devRefresh=<label>[&pick=reload|hardReload]: a row picked in Developer Mode's ⌄ menu as a click picks it (it
+        // sticks to the site), then the menu's checked row and the sidebar's ↻ (#942).
+        if let label = dict["devRefresh"] {
+            let a = main.sidebarActions
+            if let pick = dict["pick"] { a.setRefreshIgnoresCache(pick == "hardReload") }
+            let menu = ReloadMenu.make(a, developerMode: true, ignoresCache: a.refreshIgnoresCache(), choose: a.setRefreshIgnoresCache)
+            let checked = menu.items.filter { $0.state == .on }.map(\.title).joined(separator: ",")
+            let sidebar = main.shell.sidebarHost as? SidebarView
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                let glyph = sidebar?.debugReloadGlyph ?? "-"
+                CraLog.note("dev refresh \(label): checked=\(checked) glyph=\(glyph)")
+            }
+            return true
+        }
+        // developerGlyph=<label>: the focused pane's developer bar glyph (lock or "i") clicked, which opens the Site
+        // Control Center as Arc's does (#942, #944).
+        // devExtensions=<label>[&press=1][&pin=<extension id>][&run=<extension id>]: the developer bar's puzzle piece and
+        // Arc's Extensions popover under it (#944): its symbol, the button pressed, a row's pin or the row pressed, then
+        // what the popover shows.
+        if let label = dict["devExtensions"] {
+            let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
+            var did = ""
+            if dict["press"] != nil { did += " pressed=\(bar?.debugPressExtensions() == true ? 1 : 0)" }
+            if let id = dict["pin"] { did += " pin=\(main.developerExtensions.debugPress(id, pin: true) ? 1 : 0)" }
+            if let id = dict["run"] { did += " run=\(main.developerExtensions.debugPress(id, pin: false) ? 1 : 0)" }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak main, did] in
+                let pins = (main?.shell.focusedCard?.toolbarHost as? PaneToolbarView)?.debugPinnedExtensionIDs.joined(separator: ",") ?? "-"
+                CraLog.note("dev extensions \(label):\(did) symbol=\(bar?.debugExtensionsSymbol ?? "no bar") "
+                    + "popover=\(main?.developerExtensions.debugReadout ?? "-") barPins=\(pins.isEmpty ? "none" : pins)")
+            }
+            return true
+        }
+        if let label = dict["developerGlyph"] {
+            let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
+            CraLog.note("developer glyph \(label): \(bar?.debugPressDeveloperGlyph() ?? "no bar")")
+            return true
+        }
+        // tooltipAttachThrows=<n>: the next n tips throw while AppKit orders them in (crash-tooltip-attach-exception).
+        if let count = dict["tooltipAttachThrows"].flatMap(Int.init) { ArcTooltipController.shared.debugAttachThrows(count); return true }
+        if let label = dict["tooltipShown"] {
+            CraLog.note("tooltip \(label): shown=\(ArcTooltipController.shared.debugShown ? 1 : 0) pointing=\(ArcTooltipController.shared.debugPointing)")
+            return true
+        }
+        // tooltipOutline=<label>: whether the shown tip's pointed outline covers all of it ("fits"), or its size
+        // against the tip's; "none" for a tip with every corner round.
+        if let label = dict["tooltipOutline"] {
+            CraLog.note("tooltip outline \(label): \(ArcTooltipController.shared.debugOutline)")
+            return true
+        }
+        // tooltipRow=<url part>: that tab row's tip, as the pointer resting on it shows it (#944).
+        if let part = dict["tooltipRow"] {
+            if let row = main.debugTabRow(part) {
+                _ = ArcTooltipController.shared.debugShow(for: row)
+                // A tab's tip: what it reads, how long it waits and whether it waits after another tip (#944).
+                CraLog.note("tab tip \(part): \(ArcTooltipController.shared.debugText) delay=\(row.idleDelay) waits=\(row.alwaysWaits ? 1 : 0)")
+                CraLog.note("tab tip tones \(part): \(ArcTooltipController.shared.debugTones)")
+            }
+            return true
+        }
+        if let t = dict["tooltip"], let content = main.window?.contentView {
+            ArcTooltipController.shared.debugShow(t, in: content, at: NSRect(x: 380, y: content.bounds.height - 120, width: 28, height: 28))
+            return true
+        }
+        // newSpacePull=<pt>: Arc's "+" with the list overscrolled that far past the last space, and
+        // what it shows; newSpacePull=lift lets go, and &lift=1 lets go in the same breath.
+        if let pull = dict["newSpacePull"] {
+            main.debugNewSpacePull(Double(pull).map { CGFloat($0) }, lift: pull == "lift" || dict["lift"] != nil)
+            return true
+        }
+        // spaceCreation=state|type:<name>|icon:<emoji>|symbol:<name>|theme:<n>|profile:<n>|engine:<keyword>|create|cancel: Arc's
+        // Create a Space page, one step on it, and what it and the dock then show.
+        // plusMenu=<label>: the colours the sidebar's + menu opens with (#822: dark or light with the Mac's appearance).
+        if let label = dict["plusMenu"] {
+            CraLog.note("plus menu \(label): " + ((main.shell.sidebarHost as? SidebarView)?.debugCreationMenuColors() ?? "no sidebar"))
+            return true
+        }
+        // arcMenus=<label>: the colours the capture menu, Back's history menu and the ••• menu open with (#822).
+        if let label = dict["arcMenus"] { CraLog.note(main.debugArcMenuColors(label)); return true }
+        if let step = dict["spaceCreation"] { main.debugSpaceCreation(step); return true }
+        if let g = dict["swipe"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2 {
+            // &releaseStall=<ms>: the main thread held that long after the release, as a busy space switch holds it (#613).
+            main.debugSpaceSwipe(dx: g[0], steps: Int(g[1]), stall: Int(dict["releaseStall"] ?? "") ?? 0)
+            return true
+        }
+        // libraryReveal=<reveal>: the Library held that far in from a docked sidebar, and where it, the space's
+        // content and the rail are; libraryReveal=lift lets go (#942). swipeTicks=<label>: the sidebar swipes'
+        // trackpad ticks so far.
+        if let r = dict["libraryReveal"] {
+            main.debugLibraryReveal(CGFloat(Double(r) ?? 0), lift: r == "lift")
+            return true
+        }
+        // swipePages=<label>: "swipe pages <label>: spacesAndLibrary|libraryOnly|none", what a sideways swipe over the
+        // window's sidebar pages (#1003: none with Settings' Swipe between spaces off).
+        if let label = dict["swipePages"] { CraLog.note("swipe pages \(label): \(main.debugSwipePages)"); return true }
+        // wheelPages=<label>: "wheel pages <label>: <lines>|none", what a mouse's sideways wheel flick pages by over
+        // the window's sidebar (#1003: none with Swipe between spaces off).
+        if let label = dict["wheelPages"] { CraLog.note("wheel pages \(label): \(main.debugWheelPages)"); return true }
+        if let label = dict["swipeTicks"] { CraLog.note("swipe ticks \(label): \(SidebarSwipeTick.count)"); return true }
+        return false
+    }
+}
