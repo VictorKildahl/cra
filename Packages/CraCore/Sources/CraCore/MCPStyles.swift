@@ -684,11 +684,12 @@ public enum MCPStyles {
         claimed: inout Set<String>
     ) {
         // 1. !important pass (highest to lowest):
-        //    UA !important -> author @layer !important (earliest layer first, high specificity first within layer)
-        //    -> inline !important -> unlayered author !important -> attributes !important.
+        //    UA !important -> inline !important -> author @layer !important (earliest layer first,
+        //    high specificity first within layer) -> unlayered author !important -> attributes !important.
         for i in rules.indices where rules[i].origin == "user-agent" {
             markDeclarations(&rules[i].declarations, important: true, claimed: &claimed)
         }
+        markDeclarations(&inline, important: true, claimed: &claimed)
         let layeredImportantIndices = rules.indices
             .filter { rules[$0].origin != "user-agent" && rules[$0].layerRank != nil }
             .sorted { a, b in
@@ -698,7 +699,6 @@ public enum MCPStyles {
         for i in layeredImportantIndices {
             markDeclarations(&rules[i].declarations, important: true, claimed: &claimed)
         }
-        markDeclarations(&inline, important: true, claimed: &claimed)
         for i in rules.indices where rules[i].origin != "user-agent" && rules[i].layerRank == nil {
             markDeclarations(&rules[i].declarations, important: true, claimed: &claimed)
         }
@@ -754,6 +754,7 @@ public enum MCPStyles {
     /// prefix (such as `border` vs. `border-top-left-radius`) never falsely override each other.
     private static let shorthandLonghands: [String: [String]] = [
         "animation": ["animation-duration", "animation-timing-function", "animation-delay", "animation-iteration-count", "animation-direction", "animation-fill-mode", "animation-play-state", "animation-name", "animation-timeline", "animation-range-start", "animation-range-end"],
+        "animation-range": ["animation-range-start", "animation-range-end"],
         "background": ["background-image", "background-position-x", "background-position-y", "background-size", "background-repeat", "background-attachment", "background-origin", "background-clip", "background-color"],
         "background-position": ["background-position-x", "background-position-y"],
         "border": ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat"],
@@ -774,10 +775,14 @@ public enum MCPStyles {
         "border-block-end": ["border-block-end-width", "border-block-end-style", "border-block-end-color"],
         "column-rule": ["column-rule-width", "column-rule-style", "column-rule-color"],
         "columns": ["column-width", "column-count"],
+        "contain-intrinsic-size": ["contain-intrinsic-width", "contain-intrinsic-height"],
+        "container": ["container-name", "container-type"],
         "flex": ["flex-grow", "flex-shrink", "flex-basis"],
         "flex-flow": ["flex-direction", "flex-wrap"],
         "font": ["font-style", "font-variant-ligatures", "font-variant-caps", "font-variant-numeric", "font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji", "font-weight", "font-stretch", "font-size", "line-height", "font-family"],
+        "font-variant": ["font-variant-ligatures", "font-variant-caps", "font-variant-numeric", "font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji"],
         "gap": ["row-gap", "column-gap"],
+        "grid": ["grid-template-rows", "grid-template-columns", "grid-template-areas", "grid-auto-flow", "grid-auto-rows", "grid-auto-columns"],
         "grid-area": ["grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end"],
         "grid-column": ["grid-column-start", "grid-column-end"],
         "grid-row": ["grid-row-start", "grid-row-end"],
@@ -789,8 +794,12 @@ public enum MCPStyles {
         "margin": ["margin-top", "margin-right", "margin-bottom", "margin-left"],
         "margin-block": ["margin-block-start", "margin-block-end"],
         "margin-inline": ["margin-inline-start", "margin-inline-end"],
+        "mask": ["mask-image", "mask-mode", "mask-repeat", "mask-position", "mask-clip", "mask-origin", "mask-size", "mask-composite"],
+        "mask-position": ["mask-position-x", "mask-position-y"],
+        "offset": ["offset-position", "offset-path", "offset-distance", "offset-rotate", "offset-anchor"],
         "outline": ["outline-color", "outline-style", "outline-width"],
         "overflow": ["overflow-x", "overflow-y"],
+        "overscroll-behavior": ["overscroll-behavior-x", "overscroll-behavior-y"],
         "padding": ["padding-top", "padding-right", "padding-bottom", "padding-left"],
         "padding-block": ["padding-block-start", "padding-block-end"],
         "padding-inline": ["padding-inline-start", "padding-inline-end"],
@@ -798,9 +807,18 @@ public enum MCPStyles {
         "place-items": ["align-items", "justify-items"],
         "place-self": ["align-self", "justify-self"],
         "scroll-margin": ["scroll-margin-top", "scroll-margin-right", "scroll-margin-bottom", "scroll-margin-left"],
+        "scroll-margin-block": ["scroll-margin-block-start", "scroll-margin-block-end"],
+        "scroll-margin-inline": ["scroll-margin-inline-start", "scroll-margin-inline-end"],
         "scroll-padding": ["scroll-padding-top", "scroll-padding-right", "scroll-padding-bottom", "scroll-padding-left"],
+        "scroll-padding-block": ["scroll-padding-block-start", "scroll-padding-block-end"],
+        "scroll-padding-inline": ["scroll-padding-inline-start", "scroll-padding-inline-end"],
+        "scroll-timeline": ["scroll-timeline-name", "scroll-timeline-axis"],
         "text-decoration": ["text-decoration-line", "text-decoration-thickness", "text-decoration-style", "text-decoration-color"],
+        "text-emphasis": ["text-emphasis-style", "text-emphasis-color"],
+        "text-wrap": ["text-wrap-mode", "text-wrap-style"],
         "transition": ["transition-behavior", "transition-duration", "transition-timing-function", "transition-delay", "transition-property"],
+        "view-timeline": ["view-timeline-name", "view-timeline-axis"],
+        "white-space": ["white-space-collapse", "text-wrap-mode"],
     ]
 
     private static func shorthandCovers(name: String, expandedSet: Set<String>) -> [String] {

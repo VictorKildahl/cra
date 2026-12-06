@@ -483,11 +483,11 @@ struct MCPStylesTests {
         // Normal: theme beats base.
         #expect(themeDecls["color"]?["overridden"] == nil)
         #expect(baseDecls["color"]?["overridden"] as? Bool == true)
-        // !important: earlier layer (base) beats later layer (theme) and inline !important.
+        // !important: earlier layer (base) beats later layer (theme), while inline !important beats layered !important.
         #expect(baseDecls["background-color"]?["overridden"] == nil)
         #expect(themeDecls["background-color"]?["overridden"] as? Bool == true)
-        #expect(baseDecls["border-color"]?["overridden"] == nil)
-        #expect(inlineDecls["border-color"]?["overridden"] as? Bool == true)
+        #expect(inlineDecls["border-color"]?["overridden"] == nil)
+        #expect(baseDecls["border-color"]?["overridden"] as? Bool == true)
         // UA !important still beats author !important even when includeUserAgent is false.
         #expect(baseDecls["outline-style"]?["overridden"] as? Bool == true)
     }
@@ -597,6 +597,45 @@ struct MCPStylesTests {
         #expect(decls.count == 2)
         #expect(decls[0]["name"] as? String == "border-radius" && decls[0]["overridden"] == nil)
         #expect(decls[1]["name"] as? String == "border" && decls[1]["overridden"] == nil)
+
+        // Shorthands like grid, font-variant and overscroll-behavior match their expanded longhands.
+        let extraMatched: [String: Any] = [
+            "matchedCSSRules": [
+                [
+                    "matchingSelectors": [0],
+                    "rule": [
+                        "origin": "regular",
+                        "selectorList": ["text": ".layout"],
+                        "style": [
+                            "cssProperties": [
+                                ["name": "grid", "value": "1fr / 2fr", "range": ["startLine": 1]],
+                                ["name": "grid-template-rows", "value": "1fr"],
+                                ["name": "grid-template-columns", "value": "2fr"],
+                                ["name": "font-variant", "value": "small-caps", "range": ["startLine": 2]],
+                                ["name": "font-variant-caps", "value": "small-caps"],
+                                ["name": "overscroll-behavior", "value": "contain", "range": ["startLine": 3]],
+                                ["name": "overscroll-behavior-x", "value": "contain"],
+                                ["name": "overscroll-behavior-y", "value": "contain"],
+                            ]
+                        ],
+                    ],
+                ]
+            ]
+        ]
+        for (prop, expectedShorthand) in [
+            ("grid-template-columns", "grid"),
+            ("font-variant-caps", "font-variant"),
+            ("overscroll-behavior-y", "overscroll-behavior"),
+        ] {
+            let filtered = MCPStyles.format(
+                computed: ["computedStyle": [[ "name": prop, "value": "x" ]]],
+                matched: extraMatched,
+                styleSheets: [:],
+                options: MCPStyles.Options(target: .selector(".layout"), properties: [prop])
+            )
+            let fDecls = try #require(((filtered["rules"] as? [[String: Any]])?.first?["declarations"] as? [[String: Any]]))
+            #expect(fDecls.count == 1 && fDecls[0]["name"] as? String == expectedShorthand)
+        }
     }
 
     @Test func varResolutionSkipsStringsCommentsAndIdentifierPrefixes() {
