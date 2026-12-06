@@ -1,0 +1,115 @@
+# Settings ▸ Tabs ▸ "More folder icons" (Cra's own, Discussion #915), off by default (FolderIconLook). Off, a folder looks
+# as in Arc: an emoji saved on it isn't drawn, an icon sits inside the folder, and Change Icon… is Arc's folder picker with
+# the search. On, the emoji shows, Replace Folder puts the icon alone in the glyph's place, and Change Icon… opens a tab's
+# Emoji | Icon picker with Inside Folder | Replace Folder under it, as a group's on Open folders on cards does (#1260).
+# Its Icon tab is the folder picker's grid with the Apple Intelligence row over it (FolderIconSuggestion); the fake
+# model (CRA_TIDY_FAKE_MODEL=1) answers the folder's name as its keywords and the first three candidates as its pick, so
+# "Music" gets three of the symbols a search for "music" finds. A group's picker on cards asks for the row too.
+# cra://debug?folderGlyphs= reads each folder's glyph as drawn, ?symbolPicker= the Icon tab and its Apple Intelligence
+# row, ?folderIconSuggestions= what the model was asked, and ?folderIconSet= picks as the picker does.
+budget rss=800 stalls50=20
+env CRA_TIDY_FAKE_MODEL=1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "🏠", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["F0000000-0000-0000-0000-000000000001", "F0000000-0000-0000-0000-000000000002"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "F0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "title": "Music", "children": ["F0000000-0000-0000-0000-000000000101"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"folder": {}}, "folderSymbol": "star"}, {"id": "F0000000-0000-0000-0000-000000000101", "parentID": "F0000000-0000-0000-0000-000000000001", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=song", "savedURL": "http://127.0.0.1/page.html?n=song", "savedTitle": "song"}}}}, {"id": "F0000000-0000-0000-0000-000000000002", "parentID": "C0000000-0000-0000-0000-000000000012", "title": "Food", "children": ["F0000000-0000-0000-0000-000000000102"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"folder": {}}, "folderEmoji": "🍕", "folderIconReplaces": true}, {"id": "F0000000-0000-0000-0000-000000000102", "parentID": "F0000000-0000-0000-0000-000000000002", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=pizza", "savedURL": "http://127.0.0.1/page.html?n=pizza", "savedTitle": "pizza"}}}}]}
+cra://open?url=${PAGE}?n=more-folder-icons
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# Off: Arc's look. Food's emoji and its Replace Folder stay saved but aren't drawn; Music's star sits inside its folder.
+cra://debug?folderGlyphs=off
+expect-log folder glyphs off: Music=inside:folder:star, Food=folder$
+# Off, Change Icon… is Arc's folder picker with the search, and no Apple Intelligence row.
+cra://debug?folderMenu=1&label=off&run=Change%20Icon%E2%80%A6
+wait 1
+cra://debug?symbolPicker=off
+expect-log symbol picker off: scope=suggested search= count=141 first=folder:star space=none$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?folderIconSuggestions=off
+expect-log folder icon suggestions off: none$
+
+# On: the emoji shows, alone in the folder's place.
+cra://debug?moreFolderIconsOn=1
+wait 0.5
+cra://debug?folderGlyphs=on
+expect-log folder glyphs on: Music=inside:folder:star, Food=replaced:emoji:🍕$
+
+# Music's picker opens on its Icon tab, as it has a symbol: Arc's glyphs first, and over them the Apple Intelligence row
+# the fake model picked from a search for "music".
+cra://debug?folderMenu=1&label=music&run=Change%20Icon%E2%80%A6
+wait 1.5
+cra://debug?iconPicker=music
+expect-log icon picker music: shown search=$
+cra://debug?symbolPicker=music
+expect-log symbol picker music: scope=suggested search= count=141 first=folder:star intelligence=music[a-z0-9.]*,[a-z0-9.]+,[a-z0-9.]+ space=none$
+cra://debug?folderIconSuggestions=music
+expect-log folder icon suggestions music: Music keywords=music candidates=[1-9][0-9]* symbols=music[a-z0-9.]*,[a-z0-9.]+,[a-z0-9.]+$
+
+# Typing searches every SF Symbol and hides the row; Return picks house, inside the folder.
+cra://debug?key=h,4,0&target=iconPicker
+cra://debug?key=o,31,0&target=iconPicker
+cra://debug?key=m,46,0&target=iconPicker
+cra://debug?key=e,14,0&target=iconPicker
+wait 0.5
+cra://debug?symbolPicker=typed
+expect-log symbol picker typed: scope=suggested search=home count=[0-9]+ first=house space=none$
+cra://debug?key=%0D,36,0&target=iconPicker
+wait 1
+cra://debug?iconPicker=picked
+expect-log icon picker picked: closed$
+cra://debug?folderGlyphs=picked
+expect-log folder glyphs picked: Music=inside:house, Food=replaced:emoji:🍕$
+
+# Replace Folder, then an emoji, as the picker's footer and its Emoji tab set them.
+cra://debug?folderIconSet=house&id=F0000000-0000-0000-0000-000000000001&replaces=1
+expect-log folder icon set house: house replaces=1$
+wait 0.5
+cra://debug?folderGlyphs=replaced
+expect-log folder glyphs replaced: Music=replaced:house, Food=replaced:emoji:🍕$
+cra://debug?folderIconSet=emoji:%F0%9F%8E%B8&id=F0000000-0000-0000-0000-000000000001
+expect-log folder icon set emoji:🎸: emoji:🎸 replaces=1$
+wait 0.5
+cra://debug?folderGlyphs=emoji
+expect-log folder glyphs emoji: Music=replaced:emoji:🎸, Food=replaced:emoji:🍕$
+
+# A folder with an emoji opens on the Emoji tab, so no Icon tab is on screen; the model isn't asked again for the same
+# name and tabs.
+cra://debug?folderMenu=1&label=emoji-tab&run=Change%20Icon%E2%80%A6
+wait 1
+cra://debug?iconPicker=emoji-tab
+expect-log icon picker emoji-tab: shown search=$
+cra://debug?symbolPicker=emoji-tab
+expect-log symbol picker emoji-tab: closed space=none$
+cra://debug?key=%1B,53,0
+wait 1
+
+# Inside Folder again, then Remove: the plain folder.
+cra://debug?folderIconSet=emoji:%F0%9F%8E%B8&id=F0000000-0000-0000-0000-000000000001&replaces=0
+expect-log folder icon set emoji:🎸: emoji:🎸 replaces=0$
+wait 0.5
+cra://debug?folderGlyphs=inside
+expect-log folder glyphs inside: Music=inside:emoji:🎸, Food=replaced:emoji:🍕$
+cra://debug?folderIconSet=none&id=F0000000-0000-0000-0000-000000000001
+expect-log folder icon set none: none replaces=0$
+wait 0.5
+cra://debug?folderGlyphs=removed
+expect-log folder glyphs removed: Music=folder, Food=replaced:emoji:🍕$
+
+# On cards a group shows its logo, and its Change Icon… is a tab's Emoji | Icon picker (#1260), which asks for the row too.
+cra://debug?folderCardsOn=1
+wait 0.5
+cra://debug?folderMenu=2&label=cards&run=Change%20Icon%E2%80%A6
+wait 1.5
+cra://debug?folderIconSuggestions=cards
+expect-log folder icon suggestions cards: Music keywords=music candidates=[1-9][0-9]* symbols=\S+, Food keywords=food candidates=[0-9]+ symbols=\S+$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?folderCardsOn=0
+
+# Off again: Arc's look, the emoji kept.
+cra://debug?moreFolderIconsOn=0
+wait 0.5
+cra://debug?folderGlyphs=off-again
+expect-log folder glyphs off-again: Music=folder, Food=folder$
+cra://debug?folderIcon=kept&id=F0000000-0000-0000-0000-000000000002
+expect-log folder icon kept: emoji:🍕 drawn$

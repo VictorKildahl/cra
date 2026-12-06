@@ -1958,8 +1958,10 @@ struct FolderRowModel: Equatable {
     var liveWarning: LiveFolderWarning?
     var liveHelp: String
     var liveIcon: NSImage? = nil
-    /// Change Icon…'s pick: Arc's glyph or an SF Symbol.
+    /// Change Icon…'s pick as drawn (FolderIconLook): Arc's glyph, an SF Symbol, or under More folder icons an emoji.
     var symbol: FolderIconPick? = nil
+    /// Under More folder icons, the pick in the glyph's place instead of on its front (FolderIconLook).
+    var replacesFolder = false
     /// Settings ▸ Tabs ▸ "Open folders on cards": Dia's header (TabGroupCards.header).
     var cards = false
     /// On cards: the color of its card, name and chevron (GroupColor.drawn). Neutral with cards off.
@@ -2016,7 +2018,9 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
                                       belowLine: m.belowLine)
         let emblem: FolderEmblem? = m.live
             ? m.liveIcon.map { FolderEmblem(image: $0, coloring: .template) }
-            : m.symbol?.image.map { FolderEmblem(image: $0, coloring: .template) }
+            : m.symbol.flatMap { pick in
+                pick.image.map { FolderEmblem(image: $0, coloring: pick.coloring, replacesFolder: m.replacesFolder) }
+            }
         glyph.show(expanded: m.expanded, peeked: m.peeked && header.peekDots, emblem: emblem,
                    tint: m.tint, fillColor: m.fill, backColor: m.back, animated: toggled && window != nil)
         showIcon(m)
@@ -2285,6 +2289,15 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         isHovered = resting
         return GroupChevronView.readout(m.title, dia: header.chevron != nil, icon: favicon ?? glyph, label: titleLabel,
                                         chevron: chevron, row: self, count: count, hover: hover)
+    }
+
+    /// cra://debug?folderGlyphs=: "<title>=folder|inside:<pick>|replaced:<pick>", the folder glyph as drawn and the pick it
+    /// draws (FolderIconLook), or "<title>=none" while a group's icon on cards takes its place.
+    var debugGlyph: String? {
+        guard let m = model else { return nil }
+        guard glyph.superview === self, !glyph.isHidden else { return "\(m.title)=none" }
+        let drawn = glyph.debugEmblem
+        return "\(m.title)=\(drawn)" + (drawn == "folder" ? "" : ":" + (m.symbol?.pickerID ?? "?"))
     }
 
     /// cra://debug?groupIcons=: the icon as drawn (GroupIconReadout).

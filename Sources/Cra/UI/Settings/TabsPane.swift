@@ -87,6 +87,11 @@ struct TabsPane: View {
                 SettingsSwitchRow("Tab card on hover",
                                   detail: "Rest the pointer on a tab, and a card beside the sidebar shows its full name with buttons to pin it, add it to Favorites and open it in Split View, as in Dia. With Ask on Page on, a fourth asks about the page.",
                                   isOn: $store.settings.tabHoverCard) { SettingsArt.tabHoverCard }
+                // Discussion #915, not in Arc: emoji, Replace Folder and Apple Intelligence's suggestions in a folder's
+                // Change Icon… (FolderIconLook, FolderIconSuggestion).
+                SettingsSwitchRow("More folder icons",
+                                  detail: "A folder’s Change Icon… offers emoji too, and its icon can take the folder’s place instead of sitting inside it. With Apple Intelligence on, it suggests symbols that fit the folder’s name and tabs.",
+                                  isOn: $store.settings.moreFolderIcons) { SettingsArt.moreFolderIcons }
                 SettingsCardDivider()
                 SettingsSwitchRow("Colorful favorite outline",
                                   detail: "The open favorite’s rim follows every color in its logo, around the tile, instead of its main color.",

@@ -75,3 +75,63 @@ struct FolderIconPicker: View {
                      preferredEdge: content.isFlipped ? .maxY : .minY)
     }
 }
+
+extension FolderIconPicker {
+    /// Change Icon… on a folder under Settings ▸ Tabs ▸ "More folder icons" (FolderIconLook): a tab's Emoji | Icon picker,
+    /// as a group's on Open folders on cards opens (#1260). It opens on the Emoji tab while the folder has no icon or an
+    /// emoji, as that one does. Its Icon tab is this picker's grid, Arc's 24 glyphs first and the search over every SF
+    /// Symbol, with the Apple Intelligence row over it (FolderIconSuggestionService), and Inside Folder | Replace
+    /// Folder sits under both tabs. A pick is the folder's icon and closes the picker; the place changes at once and keeps
+    /// it open; Remove goes back to the plain folder.
+    @MainActor
+    static func showMore(for id: UUID, store: SidebarStore, anchor: NSView, rect: NSRect) {
+        guard let item = store.item(id), let content = anchor.window?.contentView else { return }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        let set: (FolderIconPick?) -> Void = { [weak popover] pick in
+            store.setFolderIconPick(pick, for: id)
+            popover?.performClose(nil)
+        }
+        let current = item.folderIconPick
+        var emoji = "", symbol: String?
+        switch current {
+        case .emoji(let e)?: emoji = e
+        case .arc?, .system?: symbol = current?.pickerID
+        case nil: break
+        }
+        let place = FolderIconPlacePicker(replaces: item.folderIconReplaces == true) { store.setFolderIconReplaces($0, for: id) }
+        let picker = SpaceIconPicker(current: emoji, currentSymbol: symbol, showsImage: false,
+                                     onPick: { set(.emoji($0)) },
+                                     onPickSymbol: { if let pick = FolderIconPick(pickerID: $0) { set(pick) } },
+                                     onRemove: { set(nil) },
+                                     symbolSuggestions: FolderIconPick.pickerSuggestions, symbolArtwork: artwork,
+                                     suggested: FolderIconSuggestionService.shared.suggestions(for: id, store: store),
+                                     footer: AnyView(place))
+        let host = NSHostingController(rootView: picker)
+        host.sizingOptions = []
+        host.preferredContentSize = NSSize(width: SpaceIconPicker.size.width, height: SpaceIconPicker.size.height + SpaceIconPicker.footerHeight)
+        popover.contentViewController = host
+        popover.contentSize = host.preferredContentSize
+        popover.show(relativeTo: anchor.convert(rect, to: content), of: content,
+                     preferredEdge: content.isFlipped ? .maxY : .minY)
+    }
+}
+
+/// Inside Folder | Replace Folder under a folder's picker (More folder icons, Discussion #915's mockup): the icon on the
+/// folder's front, as in Arc, or alone in the folder's place.
+private struct FolderIconPlacePicker: View {
+    @State var replaces: Bool
+    let onChange: (Bool) -> Void
+
+    var body: some View {
+        Picker("", selection: $replaces) {
+            Text("Inside Folder").tag(false)
+            Text("Replace Folder").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(width: 220)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: replaces) { _, on in onChange(on) }
+    }
+}

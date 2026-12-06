@@ -203,6 +203,12 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     /// knows only Arc's 24 glyphs fails the whole file on a `folderSymbol` it can't read, and skips this one (the
     /// folder then has no icon there, and saving drops it).
     public var folderSystemSymbol: String? = nil
+    /// An emoji picked with Change Icon… under Settings ▸ Tabs ▸ "More folder icons" (`FolderIconLook`). A key of its own,
+    /// as `folderSystemSymbol` is: a Cra from before it reads the folder with no icon, and drops the emoji when it saves.
+    public var folderEmoji: String? = nil
+    /// Under "More folder icons", the folder's icon in the glyph's place (Replace Folder), not inside it (Inside Folder,
+    /// Arc's). Saved only when set.
+    public var folderIconReplaces: Bool? = nil
     /// Set on a folder that fills itself (Arc: list.automaticLiveFolderData).
     public var liveFolder: LiveFolderData? = nil
     /// A Today folder shown as a group header, as Tidy Tabs makes them (Arc: SidebarItemData.tabGroup,
@@ -242,8 +248,8 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, folderSystemSymbol, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource,
-             groupColor, groupIconKey
+        case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, folderSystemSymbol, folderEmoji,
+             folderIconReplaces, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource, groupColor, groupIconKey
     }
 
     public init(from decoder: Decoder) throws {
@@ -258,6 +264,8 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         folderIcon = try c.decodeIfPresent(FolderIconStyle.self, forKey: .folderIcon)
         folderSymbol = try c.decodeIfPresent(FolderSymbol.self, forKey: .folderSymbol)
         folderSystemSymbol = try c.decodeIfPresent(String.self, forKey: .folderSystemSymbol)
+        folderEmoji = try c.decodeIfPresent(String.self, forKey: .folderEmoji)
+        folderIconReplaces = try c.decodeIfPresent(Bool.self, forKey: .folderIconReplaces)
         liveFolder = try c.decodeIfPresent(LiveFolderData.self, forKey: .pluginFolder)
             ?? c.decodeIfPresent(LiveFolderData.self, forKey: .liveFolder)
         tabGroup = try c.decodeIfPresent(Bool.self, forKey: .tabGroup)
@@ -283,6 +291,8 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         try c.encodeIfPresent(folderIcon, forKey: .folderIcon)
         try c.encodeIfPresent(folderSymbol, forKey: .folderSymbol)
         try c.encodeIfPresent(folderSystemSymbol, forKey: .folderSystemSymbol)
+        try c.encodeIfPresent(folderEmoji, forKey: .folderEmoji)
+        try c.encodeIfPresent(folderIconReplaces, forKey: .folderIconReplaces)
         try c.encodeIfPresent(liveFolder, forKey: liveFolder?.source == .plugin ? .pluginFolder : .liveFolder)
         try c.encodeIfPresent(tabGroup, forKey: .tabGroup)
         try c.encodeIfPresent(linkGroup, forKey: .linkGroup)
@@ -719,6 +729,10 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
+    /// Settings ▸ Tabs ▸ "More folder icons", Cra's own, not in Arc (Discussion #915), off by default: a folder's Change
+    /// Icon… offers emoji, Inside Folder or Replace Folder, and with Apple Intelligence on a row of the symbols it
+    /// suggests (`FolderIconLook`, `FolderIconSuggestion`). Off, a folder looks as in Arc.
+    public var moreFolderIcons: Bool = false
     /// On Open folders on cards, the custom colors last picked in the picker the ring after Dia's 8 swatches opens,
     /// newest first, at most 3 (`GroupColor.recents`). Empty until one is picked.
     public var recentGroupColors: [GroupColor] = []
@@ -1323,6 +1337,7 @@ extension AppSettings {
         groupCommandClickedLinks = try c.decodeIfPresent(Bool.self, forKey: .groupCommandClickedLinks) ?? false
         optionShiftClickOpensTabInGroup = try c.decodeIfPresent(Bool.self, forKey: .optionShiftClickOpensTabInGroup) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
+        moreFolderIcons = try c.decodeIfPresent(Bool.self, forKey: .moreFolderIcons) ?? false
         // A color this Cra can't read, such as one a newer Cra adds, is left out, not a settings.json that can't be read.
         recentGroupColors = (try? c.decodeIfPresent([String].self, forKey: .recentGroupColors))?
             .compactMap(GroupColor.init(rawValue:)) ?? []

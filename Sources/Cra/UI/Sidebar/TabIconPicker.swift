@@ -5,7 +5,8 @@ import SwiftUI
 /// icon uses, with Cra's picture choice kept in it. What is picked becomes the tab's custom icon
 /// (TabCustomIcon); Remove goes back to the site's icon. On Open folders on cards a group's Change Icon…
 /// opens it too, in place of the folder symbols: what is picked becomes the group's icon (GroupIcon), and Remove goes
-/// back to its first tab's logo.
+/// back to its first tab's logo; under More folder icons its Icon tab has the Apple Intelligence row
+/// (FolderIconSuggestionService).
 @MainActor
 enum TabIconPicker {
     /// The picker on screen, for scenarios.
@@ -23,7 +24,8 @@ enum TabIconPicker {
         }
         let picker = SpaceIconPicker(current: "", currentSymbol: nil,
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) },
-                                     onPickImage: { set(.image($0)) }, onRemove: { set(.none) })
+                                     onPickImage: { set(.image($0)) }, onRemove: { set(.none) },
+                                     suggested: item.isFolder ? FolderIconSuggestionService.shared.suggestions(for: id, store: store) : nil)
         let host = NSHostingController(rootView: picker)
         host.sizingOptions = []
         host.preferredContentSize = NSSize(width: 272, height: 272)
