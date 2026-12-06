@@ -71,12 +71,22 @@ final class PictureInPictureChrome {
     /// final call.
     var browserWindowsComingForward: (() -> (_ last: Bool) -> Void)?
 
+    /// Whether one of Cra's browser windows is open on another Space, set by AppDelegate: coming forward then takes the
+    /// user there (#1275).
+    var browserWindowElsewhere: (() -> Bool)?
+
     /// A press on `overlay` (its video or its controls), before the press does what it does. With Cra in front the
     /// press only gives the overlay the keyboard, for the playback keys (#886).
     func pressed(on overlay: PictureInPictureOverlay, craActive: Bool? = nil) {
-        guard front.pressed(craActive: craActive ?? NSApp.isActive) == .comeForward else {
+        switch front.pressed(craActive: craActive ?? NSApp.isActive, browserWindowElsewhere: browserWindowElsewhere?() ?? false) {
+        case .none:
             overlay.takePlaybackFocus()
             return
+        case .stayBehind:
+            CraLog.note("pip: a press on the window leaves Cra behind: a browser window is on another Space (#1275)")
+            return
+        case .comeForward:
+            break
         }
         CraLog.note("pip: a press on the window brings Cra forward (#741)")
         // A test copy behind the user's apps never takes the front (HitchMonitor.background): it says it would.
