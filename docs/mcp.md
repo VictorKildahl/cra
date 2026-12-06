@@ -107,10 +107,11 @@ Settings ▸ Agents has three more choices from Discussion #1123, each off until
 - **Agent card in the sidebar.** A card at the bottom of the sidebar, in the player's stack, for each
   tab an agent works in while that tab isn't on screen: the agent's face, what it last did there and a
   small turning ring (still with Reduce Motion). A click on it opens that page.
-- **Mark in the sidebar.** Besides the face on the row: a ring in Dia's gradient round the tab's icon
-  (Ring around the icon), a tint of it over the row and a gradient rim on a favorite (Tinted row), or a
-  face on the icon of each space an agent works in, its tip naming the agent and its tabs (Face on the
-  space). With Reduce Motion the ring's light and the row's shimmer stay still.
+- **Mark in the sidebar.** Besides the face on the row: a soft glow in Dia's gradient round the row and
+  a favorite's tile, slowly pulsing (Glow around the row, which replaced Ring around the icon; a saved ring
+  loads as the glow), a tint of it over the row and a gradient rim on a favorite (Tinted row), or a face on
+  the icon of each space an agent works in, its tip naming the agent and its tabs (Face on the space).
+  With Reduce Motion the glow's pulse and the row's shimmer stay still.
 
 The same face sits at the end of the sidebar row of every tab an agent works in, reading too.
 The pill, the row's face and the cursor stay 10 seconds after the agent's last step, so they don't

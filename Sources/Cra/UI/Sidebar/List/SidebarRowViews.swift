@@ -1604,29 +1604,34 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         return shown.isEmpty ? "none" : shown.map { "\($0.1)@\(Int($0.0.frame.minX))" }.joined(separator: " ")
     }
     private lazy var agentFace = AgentFaceView()
-    /// Mark in the sidebar ▸ Ring around the icon, or ▸ Tinted row (Discussion #1123), made the first time it shows.
-    private var agentRing: AgentRingLayer?
+    /// Mark in the sidebar ▸ Glow around the row (Discussion #1227), or ▸ Tinted row (#1123), made the first time it shows.
+    private var agentGlow: AgentRowGlowLayer?
     private var agentTint: AgentTintLayer?
 
     private func syncAgentMark(_ mark: MCPAgentPresence.SidebarMark) {
-        if mark == .ring, agentRing == nil {
-            let ring = AgentRingLayer()
-            layer?.addSublayer(ring)
-            agentRing = ring
+        if mark == .glow, agentGlow == nil {
+            // Under the row's fill: the open row's white covers its middle, as in Toni's mockup.
+            let glow = AgentRowGlowLayer()
+            layer?.insertSublayer(glow, at: 0)
+            agentGlow = glow
         }
         if mark == .tint, agentTint == nil {
             let tint = AgentTintLayer()
             layer?.insertSublayer(tint, at: 1)
             agentTint = tint
         }
-        agentRing?.isHidden = mark != .ring
+        agentGlow?.isHidden = mark != .glow
         agentTint?.isHidden = mark != .tint
-        if mark == .ring || mark == .tint { needsLayout = true }
+        if mark == .glow || mark == .tint { needsLayout = true }
     }
 
-    /// Scenarios (cra://debug?rowAgentMark=<row>): what marks the row besides the face: "ring", "tint" or "none".
+    /// Scenarios (cra://debug?rowAgentMark=<row>): what marks the row besides the face: "glow around=<0|1> r=… o=…
+    /// pulse=<0|1>" (around: the glow's layer reaches past the row's fill on every side), "tint" or "none".
     var agentMarkReadout: String {
-        if let r = agentRing, !r.isHidden { return "ring around=\(favicon.frame.contains(r.frame) ? 0 : 1)" }
+        if let g = agentGlow, !g.isHidden {
+            let around = g.frame.contains(fillRect) && g.frame.width > fillRect.width && g.frame.height > fillRect.height
+            return "glow around=\(around ? 1 : 0) " + g.readout.dropFirst("glow ".count)
+        }
         if let t = agentTint, !t.isHidden { return "tint" }
         return "none"
     }
@@ -1735,7 +1740,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         }
         var x = CGFloat(lead.iconX)
         favicon.frame = NSRect(x: x, y: (h - CraMetrics.favicon) / 2, width: CraMetrics.favicon, height: CraMetrics.favicon)
-        if let ring = agentRing, !ring.isHidden { ring.place(around: favicon.frame, radius: 3) }
+        if let glow = agentGlow, !glow.isHidden { glow.place(around: fillRect, radius: CraMetrics.rowCorner) }
         if let tint = agentTint, !tint.isHidden { tint.place(over: fillRect, radius: CraMetrics.rowCorner) }
         if m.navigatedAway {
             // Arc: 4 pt, the slash, then the name 5 pt on (2 pt later than without it).

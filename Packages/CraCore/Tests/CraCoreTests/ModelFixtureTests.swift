@@ -517,6 +517,16 @@ struct ModelFixtureTests {
         #expect(loaded.profileAccess.isLimited == (name == "mcp-profiles.json"))
     }
 
+    /// mcp.json saved with Ring around the icon (0.1.64, 0.1.65) loads with Glow around the row, which replaced it, and
+    /// saves it as "glow" (Discussion #1227).
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1227"))
+    func mcpSettingsWithTheRingLoadWithTheGlow() throws {
+        let (loaded, recorded) = try Self.load("mcp-ring.json", as: MCPSettings.self)
+        #expect(loaded == recorded)
+        #expect(loaded.sidebarMark == .glow)
+        #expect(try loaded.encoded() == Self.data("recorded", "mcp-ring.json").dropLast())
+    }
+
     // MARK: What the old shapes turn into
 
     @Test func legacySidebarGetsWhatTheStoreRepairsFrom() throws {
