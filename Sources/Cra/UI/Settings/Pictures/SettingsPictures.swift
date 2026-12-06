@@ -82,6 +82,24 @@ extension SettingsArt {
         }
     }
 
+    /// Discussion #915: two folders, each with its tabs one level in under it, whose icons take the folder's place
+    /// (FolderIconLook): an emoji in its own colors, and a symbol in the folder's black, with Apple Intelligence's
+    /// sparkles beside it for the symbols it suggests.
+    static var moreFolderIcons: some View {
+        let t = ArtTint.rose
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(favicon: blue, title: 0.55, height: 7)
+                ArtTabRow(title: 0.45, emoji: "🍕", height: 7)
+                ArtTabRow(favicon: yellow, width: 41, title: 0.6, height: 7).padding(.leading, 5)
+                ArtTabRow(title: 0.5, symbol: "music.note", height: 7)
+                ArtTabRow(favicon: green, width: 41, title: 0.5, selected: true, height: 7).padding(.leading, 5)
+            }
+            .at(18, 3)
+            ArtSymbol(name: "sparkles", size: 8, color: t.ink, weight: .bold).at(73, 29)
+        }
+    }
+
     /// The sidebar's rows drawn at the Tab height and Text size the sliders set (Discussions #637, TabSize): Arc's
     /// 40 pt row is 9 of the picture's points, its 14 pt title a 2.2 pt line, so lower rows fit more of them.
     static func tabSize(_ size: TabSize) -> some View {

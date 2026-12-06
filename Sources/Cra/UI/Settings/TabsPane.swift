@@ -87,7 +87,7 @@ struct TabsPane: View {
                 // Change Icon… (FolderIconLook, FolderIconSuggestion).
                 SettingsSwitchRow("More folder icons",
                                   detail: "A folder’s Change Icon… offers emoji too, and its icon can take the folder’s place instead of sitting inside it. With Apple Intelligence on, it suggests symbols that fit the folder’s name and tabs.",
-                                  isOn: $store.settings.moreFolderIcons) { EmptyView() }
+                                  isOn: $store.settings.moreFolderIcons) { SettingsArt.moreFolderIcons }
                 SettingsCardDivider()
                 SettingsSwitchRow("Colorful favorite outline",
                                   detail: "The open favorite’s rim follows every color in its logo, around the tile, instead of its main color.",
