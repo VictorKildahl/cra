@@ -1,0 +1,120 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (after Dia 1.58): a group's menu has Dia's rows in Dia's order. Off, a folder's
+# menu and a Tidy Tabs header's are Arc's. On, a group's menu is the color swatches, Rename…, Change Icon… | Pin | New Tab
+# in Group, New Group | Separate Tabs, Duplicate | Copy All Links, Share Group…, Move to ▸ | Close, and a pinned group's
+# has Unpin and Delete, and a ⌘-click group's is a folder's; a Tidy Tabs group's has only the rows it can take, so no New
+# Group. Copy All Links copies each address without trackers, one per
+# line. New Tab in Group opens ⌘T's bar for the group, and the address typed there opens at its end, and so does ⌥⌘T
+# for the open tab's group, only on cards. Separate Tabs leaves a group's tabs loose in its place, a Tidy Tabs group's
+# too. Pin moves a group to the top of Pinned, where a
+# ⌘-click group stays at one tab; Unpin moves a pinned group to the top of Today; Pin on a Tidy Tabs group makes a pinned
+# folder of it. Duplicate puts a copy of a group and its tabs below it.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000003","F0000000-0000-0000-0000-000000000004"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000005","F0000000-0000-0000-0000-000000000006","F0000000-0000-0000-0000-000000000003","F0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=overview","savedTitle":"Overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=mock","savedTitle":"Mock"}}}},{"id":"F0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=wiki","savedTitle":"Wiki"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=news","savedTitle":"News"}}}},{"id":"F0000000-0000-0000-0000-000000000006","parentID":"C0000000-0000-0000-0000-000000000013","title":"Videos","children":["E0000000-0000-0000-0000-000000000011"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000011","parentID":"F0000000-0000-0000-0000-000000000006","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=video","savedTitle":"Video"}}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","title":"Trip","children":["E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta&utm_source=menu","savedTitle":"Beta"}}}},{"id":"F0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","title":"Group 1","children":["E0000000-0000-0000-0000-000000000009","E0000000-0000-0000-0000-000000000010"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"linkGroup":true},{"id":"E0000000-0000-0000-0000-000000000009","parentID":"F0000000-0000-0000-0000-000000000004","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}},{"id":"E0000000-0000-0000-0000-000000000010","parentID":"F0000000-0000-0000-0000-000000000004","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=delta","savedTitle":"Delta"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=loose","savedTitle":"Loose"}}}}]}
+wait 3
+cra://debug?windowSize=1280x800
+
+# Cards off: Arc's menus, as before. Folders from the top: Project (pinned), Trip and Group 1 (Today); Tidy Tabs
+# headers: Reading, then Videos.
+cra://debug?folderMenu=2&label=off
+expect-log folder menu off: Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──\|Share Folder…[^|]*\|Move to ▸\|──\|Delete Folder \(archives tabs\)$
+cra://debug?groupMenu=1&label=off
+expect-log group menu off: Remove header$
+
+cra://debug?folderCardsOn=1
+wait 1
+
+# Cards on: Dia's rows, Pin and Close below the line, Unpin and Delete on the pinned group, the same rows on the ⌘-click
+# group Group 1, and a Tidy Tabs group's rows, with no New Group.
+cra://debug?folderMenu=2&label=below
+expect-log folder menu below: Colors [^|]*\|──\|Rename…\|Change Icon…\|──\|Pin\|──\|New Tab in Group\|New Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Close$
+cra://debug?folderMenu=1&label=pinned
+expect-log folder menu pinned: Colors [^|]*\|──\|Rename…\|Change Icon…\|──\|Unpin\|──\|New Tab in Group\|New Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Delete$
+cra://debug?folderMenu=3&label=link
+expect-log folder menu link: Colors [^|]*\|──\|Rename…\|Change Icon…\|──\|Pin\|──\|New Tab in Group\|New Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Close$
+cra://debug?groupMenu=1&label=tidy
+expect-log group menu tidy: Colors [^|]*\|──\|Pin\|──\|New Tab in Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|──\|Close$
+
+# Copy All Links on Trip: each address without its tracker, one per line.
+cra://debug?folderMenu=2&label=links&run=Copy All Links
+expect-log folder menu links copied: http://127\.0\.0\.1:9/\?n=alpha⏎http://127\.0\.0\.1:9/\?n=beta$
+
+# New Tab in Group on Trip opens ⌘T's bar for it, and the address typed there opens at Trip's end.
+cra://debug?folderMenu=2&label=newtab&run=New Tab in Group
+wait 1
+cra://commandbar?query=${PAGE}?n=added
+cra://debug?commandBarReturn=added
+expect-log n=added HTTP
+wait 2
+cra://debug?todayOrder=added
+expect-log today order added: Reading\{\S+n=wiki , \S+n=news\} \| Videos\{\S+n=video\} \| Trip\{\S+n=alpha , \S+n=beta&utm_source=menu , \S+n=added\} \| Group 1\{\S+n=gamma , \S+n=delta\} \| \S+n=loose$
+
+# ⌥⌘T opens ⌘T's bar for the open tab's group: n=added is open, in Trip, so the address typed there opens at Trip's end.
+cra://debug?key=t,17,1572864
+wait 1
+cra://debug?commandBarRows=keyed
+expect-log command bar rows keyed: open=1 mode=newTab
+cra://commandbar?query=${PAGE}?n=keyed
+cra://debug?commandBarReturn=keyed
+expect-log n=keyed HTTP
+wait 2
+cra://debug?todayOrder=keyed
+expect-log today order keyed: .* \| Trip\{\S+n=alpha , \S+n=beta&utm_source=menu , \S+n=added , \S+n=keyed\} \| Group 1
+
+# With cards off ⌥⌘T opens no bar: there is no group to open one for.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?key=t,17,1572864
+wait 1
+cra://debug?commandBarRows=off
+expect-log command bar rows off: open=0
+cra://debug?folderCardsOn=1
+wait 1
+
+# Separate Tabs on Trip leaves its tabs loose in its place, in their order; on Videos, a Tidy Tabs group, its tab.
+cra://debug?folderMenu=2&label=separate&run=Separate Tabs
+wait 1
+cra://debug?todayOrder=separated
+expect-log today order separated: Reading\{\S+n=wiki , \S+n=news\} \| Videos\{\S+n=video\} \| \S+n=alpha \| \S+n=beta&utm_source=menu \| \S+n=added \| \S+n=keyed \| Group 1\{\S+n=gamma , \S+n=delta\} \| \S+n=loose$
+cra://debug?groupMenu=2&label=videos&run=Separate Tabs
+wait 1
+cra://debug?todayOrder=videos
+expect-log today order videos: Reading\{\S+n=wiki , \S+n=news\} \| \S+n=video \| \S+n=alpha \|
+
+# Pin on Group 1, a ⌘-click group, moves it to the top of Pinned, open. Remove Pin on its second tab leaves it with
+# one tab, and it stays: pinned, it is the person's.
+cra://debug?folderMenu=2&label=pin&run=Pin
+wait 1
+cra://debug?groupRows=pinned
+expect-log group rows pinned: Group 1 d0, Gamma d1, Delta d1, Project d0, Overview d1, Mock d1, .*Reading d0
+cra://debug?tabMenu=2&label=remove&run=Remove Pin
+wait 1
+cra://debug?groupRows=one
+expect-log group rows one: Group 1 d0, Gamma d1, Project d0,
+
+# Unpin on Project moves it to the top of Today, a group still.
+cra://debug?folderMenu=2&label=unpin&run=Unpin
+wait 1
+cra://debug?todayOrder=unpinned
+expect-log today order unpinned: Project\{\S+n=overview , \S+n=mock\} \| Reading\{\S+n=wiki , \S+n=news\} \| \S+n=video \|
+
+# Pin on Reading, a Tidy Tabs group, makes a pinned folder of it at the top of Pinned, as Create Folder did.
+cra://debug?groupMenu=1&label=tidy-pin&run=Pin
+wait 1
+cra://debug?groupRows=tidy-pinned
+expect-log group rows tidy-pinned: Reading d0, Wiki d1, News d1, Group 1 d0, Gamma d1,
+cra://debug?todayOrder=tidy-pinned
+expect-log today order tidy-pinned: Project\{\S+n=overview , \S+n=mock\} \| \S+n=video \|
+
+# Duplicate on Project, now in Today, puts a copy of it and its tabs right below it; on Group 1, pinned, a copy below it
+# in Pinned, open as Group 1 is.
+cra://debug?folderMenu=3&label=duplicate&run=Duplicate
+wait 1
+cra://debug?todayOrder=duplicated
+expect-log today order duplicated: Project\{\S+n=overview , \S+n=mock\} \| Project\{\S+n=overview , \S+n=mock\} \| \S+n=video \|
+cra://debug?folderMenu=2&label=duplicate-pinned&run=Duplicate
+wait 1
+cra://debug?groupRows=duplicated
+expect-log group rows duplicated: Reading d0, Wiki d1, News d1, Group 1 d0, Gamma d1, Group 1 d0, Gamma d1,
+cra://debug?checkStore=1

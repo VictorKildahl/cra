@@ -173,4 +173,16 @@ struct LinkGroupFolderTests {
         still.children = [inner.id]
         #expect(LinkGroupFolder.dissolves(still))
     }
+
+    /// A name from Max ▸ Tidy Group Names is not a rename: the name is Cra's, the folder stays a link group, and it still
+    /// goes at one tab. Only a name the person types makes it a plain folder (SidebarStore.rename), which stays.
+    @Test func aNameFromTidyGroupNamesIsNoRename() {
+        var group = SidebarItem.folder("Group 1", parent: nil)
+        group.linkGroup = true
+        group.children = [UUID()]
+        group.title = "Lisbon Trip"
+        #expect(LinkGroupFolder.dissolves(group), "named by Tidy Group Names, it goes at one tab")
+        group.linkGroup = nil
+        #expect(!LinkGroupFolder.dissolves(group), "renamed by the person, it stays")
+    }
 }

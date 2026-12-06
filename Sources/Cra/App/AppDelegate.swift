@@ -115,6 +115,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         buildMenus()
         store.hasPage = { [unowned self] in self.runtime(for: $0).map { !$0.discarded } ?? false }
         store.tabPinned = { [unowned self] in TidyTitlesService.shared.tabPinned($0, store: self.store) }
+        // The commands of Open folders on cards and their keys only while cards are on (⌥⌘T goes to the page with them off).
+        bindings.offers = { [unowned self] in TabGroupEdits.offers(action: $0, cards: self.store.settings.folderCards) }
         // On the next turn: the incognito window's own caller may still bring itself forward (#412).
         store.pageLeftIncognito = { [unowned self] id in
             DispatchQueue.main.async {
@@ -6368,15 +6370,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Arc: ⌘Z brings back the tab you closed last (closing registers an undo, GitHub #21), undoes
     /// the last Tidy, or puts back a favorite taken off with Remove Favorite (#806), unless the keyboard
     /// is in something with text to undo: a text field, or an editable element in a page (Chromium's
-    /// page view reports its ui::TextInputType, 0 = none). On an Easel, ⌘Z undoes canvas edits instead.
+    /// page view reports its ui::TextInputType, 0 = none). On an Easel, ⌘Z undoes canvas edits instead. On Open folders on
+    /// cards, ⌘Z right after New Group with Tab or New Group with N Tabs takes the group back, also from the group's name
+    /// field while nothing is typed there (TabGroupEdits.undoesFromNameField).
     private func undoClosedTab(_ event: NSEvent) -> Bool {
-        guard Shortcut("z", .command).matches(event), !textFieldHasKey(event), !easelHasKey(event) else { return false }
-        // The last thing to undo may be a tidy (Arc's "Undo Tidy Tabs"); a tab closed since comes first.
-        if store.undoTidy() || undoRemoveFavorite() { return true }
+        guard Shortcut("z", .command).matches(event), !easelHasKey(event) else { return false }
+        if textFieldHasKey(event) { return undoNewGroupFromNameField(event) }
+        // The last thing to undo may be a new group or a tidy (Arc's "Undo Tidy Tabs"); a tab closed since comes first.
+        if undoNewGroup() || store.undoTidy() || undoRemoveFavorite() { return true }
         // ⇧⌘T's reopen, counted as its use, but with ⌘Z's own step after Delete Folder (#1207).
         store.recordCommandUse("reopenClosedTab")
         reopenClosedTab(undo: true)
         return true
+    }
+
+    /// ⌘Z's undo of New Group with Tab or New Group with N Tabs in the front window, unless a Peek closed since comes back
+    /// first. A name field still open on the group closes as Escape closes it, whether or not it has the keyboard.
+    private func undoNewGroup() -> Bool {
+        guard keyLittleWindow == nil else { return false }
+        let group = store.groupToUndo
+        let peek = main.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
+        guard store.undoNewGroup(peek: peek) else { return false }
+        if main.sidebarUI.renamingID == group { main.sidebarUI.renamingID = nil }
+        return true
+    }
+
+    /// ⌘Z typed in the name field New Group opens, before a name is typed there: the group goes. Any other ⌘Z in a text
+    /// field is the field's.
+    private func undoNewGroupFromNameField(_ event: NSEvent) -> Bool {
+        let typed = ((event.window ?? NSApp.keyWindow)?.firstResponder as? NSText)?.string ?? ""
+        let group = store.groupToUndo
+        return TabGroupEdits.undoesFromNameField(renaming: main.sidebarUI.renamingID, typed: typed, made: group,
+                                                 name: group.flatMap { store.item($0)?.title }) && undoNewGroup()
     }
 
     /// ⌘Z's Remove Favorite undo in the front window, unless something closed since comes back first.
@@ -6454,9 +6479,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "editURL": main.openCommandBar(.editURL)
         case "newFolder":
             guard !main.isBlank else { break }
-            // On cards the group it makes is New Group (TabGroupEdits.newName).
-            let f = store.createFolder(named: TabGroupEdits.newName(cards: store.settings.folderCards),
-                                       in: store.focusedSpace.pinnedContainerID, index: 0)
+            // On Open folders on cards Dia's New Group: an empty Group N at the top of Today, its name ready to type.
+            if store.settings.folderCards {
+                if let group = store.newGroup(inSpace: store.focusedSpace.id) { main.sidebarUI.renamingID = group } else { NSSound.beep() }
+                break
+            }
+            let f = store.createFolder(named: "New Folder", in: store.focusedSpace.pinnedContainerID, index: 0)
             main.sidebarUI.renamingID = f.id
         case "newSpace": main.beginSpaceCreation()
         case "newProfile": if !main.isIncognito, let w = main.window { main.showNewProfileDialog(over: w) }
@@ -6622,6 +6650,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "renameTab": main.sidebarUI.renamingID = current.map { store.splitContaining($0)?.id ?? $0 }
         // Arc's Duplicate Current Tab (command bar) leaves the copy in the background too (#600).
         case "duplicateTab": if let c = current { store.duplicateTab(c, window: main.windowID) }
+        // Dia's New Group with Tab on the open tab, with its name ready to type, as the tab's menu does (Open folders on cards).
+        case "newGroupWithTab":
+            if let group = current.flatMap({ store.newGroup(with: $0) }) { main.sidebarUI.renamingID = group } else { NSSound.beep() }
+        // Dia's New Tab in Group (⌥⌘T): ⌘T's bar for the open tab's group, as the group's menu opens it; the address typed
+        // there opens at the group's end.
+        case "newTabInGroup":
+            if let group = current.flatMap({ store.groupForNewTab(of: $0) }) { main.openCommandBar(.newTab, group: group) } else { NSSound.beep() }
         case "resetTab": if let c = current { main.resetPinnedTab(c) }
         case "unloadTab": if let c = current { main.unloadTab(c) }
         case "muteTab":

@@ -133,4 +133,15 @@ struct TabsMenuStateTests {
         #expect(!TabsMenu.decides("duplicateTab"))
         #expect(TabsMenu.decides("clearToday"))
     }
+
+    /// Settings ▸ Tabs ▸ "Open folders on cards": the row reads New Group… and makes an empty group at the top of Today,
+    /// which an incognito window gets none of, as it gets no New Group with Tab. With cards off it is Arc's New Folder…, in
+    /// an incognito window too.
+    @Test func onCardsNewFolderIsNewGroup() {
+        #expect(TabsMenu.state(of: "newFolder", F()) == .init(enabled: true, title: "New Folder…"))
+        #expect(TabsMenu.state(of: "newFolder", F(cards: true)) == .init(enabled: true, title: "New Group…"))
+        #expect(TabsMenu.state(of: "newFolder", F(window: .incognito)).enabled)
+        #expect(!TabsMenu.state(of: "newFolder", F(window: .incognito, cards: true)).enabled)
+        #expect(!TabsMenu.state(of: "newFolder", F(window: .blank, cards: true)).enabled)
+    }
 }

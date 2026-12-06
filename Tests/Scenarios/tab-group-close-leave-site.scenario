@@ -1,0 +1,52 @@
+# On "Open folders on cards", the ✕ of a group a person made and Close in its menu archive its tabs and remove it
+# (TabGroupEdits.closesWhole). A page in it with unsaved work is asked first, as ⌘W and a tab's ✕ ask (#944): Cancel
+# keeps the group and every tab in it, the page as it was; Leave closes them all. Chrome asks only once the page has
+# had a click (sent as DevTools input to the page alone).
+budget rss=700 stalls50=20
+pace 0.5
+port 47613
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47613/page.html?n=keep","savedTitle":"Fixture keep"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Trip","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47613/page.html?n=cart&beforeunload=1","savedTitle":"Fixture cart"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47613/page.html?n=plain","savedTitle":"Fixture plain"}}}}]}
+wait 3
+
+# Trip's plain tab and its cart are loaded, the cart open, with a click on it.
+cra://debug?selectTab=n=plain
+wait 2
+cra://debug?selectTab=n=cart
+wait 2
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}
+wait 0.5
+
+# The ✕: the cart asks, and Trip stays whole while it does. Cancel keeps it.
+cra://debug?pressGroupClose=Trip
+expect-log group close Trip: pressed$
+wait 1.5
+cra://debug?pageDialogs=ask
+expect-log page dialog ask: alert .*text=Leave site\?.*buttons=Cancel\|Leave
+cra://debug?pageDialogs=stay&press=Cancel
+expect-log page dialogs stay: pressed Cancel
+expect-log close tab: the page asked, Cancel keeps the tab
+wait 1
+cra://debug?groupRows=stayed
+expect-log group rows stayed: Fixture keep d0, Trip d0, Fixture cart d1, Fixture plain d1$
+cra://debug?selectedTab=stayed
+expect-log selected tab stayed: .*n=cart
+
+# Close in its menu asks the same way (the page needs another click); Leave takes Trip and both tabs.
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}
+wait 0.5
+cra://debug?folderMenu=1&label=close&run=Close
+expect-log folder menu close: .*\|──\|Close$
+wait 1.5
+cra://debug?pageDialogs=leave&press=Leave
+expect-log page dialogs leave: pressed Leave
+wait 1.5
+cra://debug?groupRows=left
+expect-log group rows left: Fixture keep d0$
+cra://debug?selectedTab=left
+expect-log selected tab left: .*n=keep
+cra://debug?checkStore=1
+reject-log fault:

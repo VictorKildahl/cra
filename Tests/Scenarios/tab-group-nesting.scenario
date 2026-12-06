@@ -32,7 +32,7 @@ expect-log reorder reading-onto-trip: ticks=[0-9]+ places=none$
 
 # New Group in Trip's menu: Group 1 at its top; New Group in Group 1's: Group 2 inside it.
 cra://debug?folderMenu=1&label=trip&run=New Group
-expect-log folder menu trip: .*\|Rename…\|New Group\|
+expect-log folder menu trip: .*\|New Tab in Group\|New Group\|
 reject-log folder menu trip: .*New Folder Inside
 wait 1
 cra://debug?groupRows=group-1

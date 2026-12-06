@@ -56,6 +56,23 @@ struct TabGroupHeaderTests {
         #expect(TabGroupCards.header(.linkGroup, expanded: expanded, cards: cards) == header)
     }
 
+    /// On cards a group a person made below the line, in Today, shows Dia's ✕ under the pointer, as a ⌘-click group's and a
+    /// Tidy Tabs group's do; a pinned one shows none, as in Dia, where it goes by Delete in its menu. A live folder shows
+    /// none. With cards off a folder is Arc's, with its tab count and no ✕, below the line too.
+    @Test func aGroupBelowTheLineOffersTheCloseButtonOnCards() {
+        for expanded in [true, false] {
+            #expect(TabGroupCards.header(.folder, expanded: expanded, cards: true, belowLine: true).close)
+            #expect(!TabGroupCards.header(.folder, expanded: expanded, cards: true, belowLine: false).close)
+            #expect(!TabGroupCards.header(.liveFolder, expanded: expanded, cards: true, belowLine: true).close)
+            #expect(TabGroupCards.header(.folder, expanded: expanded, cards: false, belowLine: true)
+                == TabGroupCards.header(.folder, expanded: expanded, cards: false))
+            for group in [TabGroupCards.Group.linkGroup, .tidyTabs] {
+                #expect(TabGroupCards.header(group, expanded: expanded, cards: true, belowLine: true)
+                    == TabGroupCards.header(group, expanded: expanded, cards: true))
+            }
+        }
+    }
+
     @Test(arguments: headerCases)
     func headers(group: TabGroupCards.Group, expanded: Bool, cards: Bool, header: Header) {
         #expect(TabGroupCards.header(group, expanded: expanded, cards: cards) == header)

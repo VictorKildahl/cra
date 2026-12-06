@@ -300,9 +300,28 @@ final class SidebarStore {
     private func touch() {
         dissolveLinkGroups()
         pruneEmptyGroups()
+        // Inside asOneChange each step still tidies the tree; the change is counted, saved and told once, at its end.
+        if holdingChange { changeHeld = true; return }
         revision &+= 1
         save()
         changedHere()
+    }
+
+    /// Whether asOneChange is running, and whether a touch() came while it ran.
+    @ObservationIgnored private var holdingChange = false
+    @ObservationIgnored private var changeHeld = false
+
+    /// Runs `steps` as one change to the sidebar, as archiveTabs is one for its lot (#614): the revision, the save and the
+    /// change notice come once, at the end, when a step changed something. A nested call joins the outer one.
+    private func asOneChange(_ steps: () -> Void) {
+        guard !holdingChange else { return steps() }
+        holdingChange = true
+        steps()
+        holdingChange = false
+        if changeHeld {
+            changeHeld = false
+            touch()
+        }
     }
 
     /// Told, at once, of every change to the sidebar or the settings: sync writes its bundle a few
@@ -2264,8 +2283,10 @@ final class SidebarStore {
     }
 
     /// Delete Folder archives the folder's tabs. ⇧⌘T then brings the folder back in its place first and its tabs one per
-    /// press, as Arc 1.176.1 does, and ⌘Z all at once (keepClosedGroup, ReopenClosedGroup.next).
-    func deleteFolder(_ id: UUID) {
+    /// press, as Arc 1.176.1 does, and ⌘Z all at once (keepClosedGroup, ReopenClosedGroup.next). `closing` is a group's ✕,
+    /// Close or ⌘W on cards (TabGroupEdits.closesWhole): it writes a header ✕'s record, so one ⇧⌘T brings the group back
+    /// whole with its tabs.
+    func deleteFolder(_ id: UUID, closing: Bool = false) {
         guard let f = items[id], f.isFolder else { return }
         // A live folder's tabs are the service's items, not the user's: they go with it.
         if f.isLiveFolder {
@@ -2273,7 +2294,7 @@ final class SidebarStore {
             touch()
             return
         }
-        keepClosedGroup(id, deleting: true)
+        keepClosedGroup(id, deleting: !closing)
         archiveTabs(tabs(under: id).map(\.id), reason: .manual)
         // Nested folders left behind (now empty) go too.
         for c in children(of: id) where c.isFolder { deleteFolder(c.id) }
@@ -2282,6 +2303,200 @@ final class SidebarStore {
         items[id] = nil
         forgetClosedPinnedTab(id)
         touch()
+    }
+
+    // MARK: Groups a person makes (Open folders on cards)
+
+    /// Where New Group with Tab on `tab` puts its group (TabGroupEdits.newGroup): nil with cards off, in an incognito or
+    /// Blank Window space, as a ⌘-click group is, and wherever a group can't go.
+    func newGroupPlace(with tab: UUID) -> TabGroupEdits.NewGroup? {
+        guard settings.folderCards, let sid = spaceID(ofItem: tab), !isIncognito(space: sid), !isBlank(space: sid) else { return nil }
+        let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
+        return TabGroupEdits.newGroup(with: tab, item: { self.items[$0] }, folderTitles: titles)
+    }
+
+    /// Dia's New Group with Tab: a group named Group N in the tab's place, open, holding the tab. It is a plain folder,
+    /// not a ⌘-click group, so it stays with one tab. A closed group around it opens, so its row is there for the name to
+    /// be typed. Returns the new group.
+    @discardableResult
+    func newGroup(with tab: UUID) -> UUID? {
+        guard let place = newGroupPlace(with: tab) else { return nil }
+        return makeGroup(at: place, holding: [tab])
+    }
+
+    /// New Group with Tab's and New Group with N Tabs' group at `place`, open, holding `tabs` in their order; a closed group
+    /// around it opens. ⌘Z right after takes it back (undoNewGroup), so what the tabs' lists were is kept first.
+    private func makeGroup(at place: TabGroupEdits.NewGroup, holding tabs: [UUID]) -> UUID {
+        let before = TabGroupEdits.beforeGroup(of: tabs, item: { self.items[$0] }, isOpen: { self.isExpanded($0) })
+        // createFolder opens a collapsed Pinned for the name field; ⌘Z collapses it again.
+        let collapsed = spaceID(ofItem: place.parent).flatMap { sid in
+            rootContainer(of: place.parent) == .pinned(spaceID: sid) && isPinnedCollapsed(sid) ? sid : nil
+        }
+        let group = createFolder(named: place.name, in: place.parent, index: place.index)
+        moveItems(tabs, to: group.id, index: nil)
+        for f in folderChain(of: group.id) where !isExpanded(f) { setExpanded(f, true) }
+        lastMadeGroup = TabGroupEdits.made(group.id, before: before, item: { self.items[$0] }).map { ($0, clock.now, collapsed) }
+        return group.id
+    }
+
+    /// What ⌘Z takes back right after New Group with Tab or New Group with N Tabs (TabGroupEdits.MadeGroup), when the group
+    /// was made, and the space whose collapsed Pinned it opened. Until a tab closes, a tidy runs or a favorite is removed,
+    /// each of which ⌘Z takes back first, as for lastTidy. In memory only.
+    @ObservationIgnored private var lastMadeGroup: (made: TabGroupEdits.MadeGroup, at: Date, collapsedPinned: UUID?)?
+
+    /// The group ⌘Z would take back, for ⌘Z typed in its name field (TabGroupEdits.undoesFromNameField).
+    var groupToUndo: UUID? { lastMadeGroup?.made.group }
+
+    /// ⌘Z right after New Group with Tab or New Group with N Tabs, on Open folders on cards: the group goes, and each tab
+    /// goes back to its place in its list as it was (TabGroupEdits.unmade), the groups around it open or closed as before.
+    /// Not once anything else changed those lists, and not while a Peek closed since waits, which ⌘Z brings back first.
+    func undoNewGroup(peek: ReopenClosedTab.ClosedPeek? = nil) -> Bool {
+        guard settings.folderCards, let last = lastMadeGroup, (peek?.closedAt).map({ $0.isAtOrBefore(last.at) }) ?? true else { return false }
+        lastMadeGroup = nil
+        guard let back = TabGroupEdits.unmade(last.made, item: { self.items[$0] }) else { return false }
+        let group = last.made.group
+        for (id, it) in back { items[id] = it }
+        items[group] = nil
+        var p = prefs
+        p.expandedFolders.remove(group)
+        p.peekedFolders[group] = nil
+        if let sid = last.collapsedPinned { p.collapsedPinnedSpaces.insert(sid) }
+        if p != prefs { prefs = p }
+        for f in last.made.before.items where f.isFolder && items[f.id] != nil {
+            let open = last.made.before.open.contains(f.id)
+            if isExpanded(f.id) != open { setExpanded(f.id, open) }
+        }
+        touch()
+        return true
+    }
+
+    /// Where New Group with N Tabs puts its group for tabs picked with ⌘/⇧-click (TabGroupEdits.newGroup(with:)): nil
+    /// with cards off, and in an incognito or Blank Window space, as for New Group with Tab.
+    func newGroupPlace(with picks: [UUID]) -> TabGroupEdits.NewGroup? {
+        guard settings.folderCards, let sid = picks.first.flatMap({ spaceID(ofItem: $0) }), !isIncognito(space: sid),
+              !isBlank(space: sid) else { return nil }
+        let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
+        return TabGroupEdits.newGroup(with: picks, item: { self.items[$0] }, folderTitles: titles)
+    }
+
+    /// On Open folders on cards, New Group with N Tabs on tabs picked with ⌘/⇧-click, `picks` in sidebar order: a group
+    /// named Group N in the place of the first pick in Today, or in Pinned when every pick is pinned, open, holding the
+    /// picks in their order. With cards off New Folder puts a folder at the top of Pinned (createFolder(with:)). The group
+    /// is a plain folder, so it stays, and a closed group around it opens, so its row is there for the name to be typed.
+    /// Returns the new group.
+    @discardableResult
+    func newGroup(with picks: [UUID]) -> UUID? {
+        guard let place = newGroupPlace(with: picks) else { return nil }
+        return makeGroup(at: place, holding: picks)
+    }
+
+    /// Where New Group puts its empty group in the space `sid`, where Arc's New Folder is (TabGroupEdits.newGroup(inToday:)):
+    /// nil with cards off, and in an incognito or Blank Window space, as for New Group with Tab.
+    func newGroupPlace(inSpace sid: UUID) -> TabGroupEdits.NewGroup? {
+        guard settings.folderCards, let space = spaces[sid], !isIncognito(space: sid), !isBlank(space: sid) else { return nil }
+        let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
+        return TabGroupEdits.newGroup(inToday: space.todayContainerID, folderTitles: titles)
+    }
+
+    /// On Open folders on cards, New Group in the + menu, the Tabs menu, a space's menu and the command bar: an empty group
+    /// named Group N at the top of the space's Today, open, for its name to be typed. With cards off New Folder puts a
+    /// folder at the top of Pinned (createFolder(named:in:index:)). It is a plain folder, so it stays. Returns the new group.
+    @discardableResult
+    func newGroup(inSpace sid: UUID) -> UUID? {
+        guard let place = newGroupPlace(inSpace: sid) else { return nil }
+        return createFolder(named: place.name, in: place.parent, index: place.index).id
+    }
+
+    /// Dia's Separate Tabs in a group's menu: what the group holds stays where it is, loose in the group's place and in
+    /// its order, and the group goes, as Arc's Remove header does to a Tidy Tabs group. One save for the whole group.
+    func separateTabs(_ id: UUID) {
+        guard let g = items[id], g.isFolder, !g.isLiveFolder else { return }
+        if g.isTabGroup {
+            removeGroupHeader(id)
+            return
+        }
+        guard let p = g.parentID, var parent = items[p], let at = parent.children.firstIndex(of: id) else { return }
+        parent.children.replaceSubrange(at...at, with: g.children)
+        items[p] = parent
+        for c in g.children { items[c]?.parentID = p }
+        items[id] = nil
+        // Its open or closed state and the tab it kept in sight closed go with it: that tab is in sight loose.
+        var after = prefs
+        after.expandedFolders.remove(id)
+        after.peekedFolders[id] = nil
+        if after != prefs { prefs = after }
+        touch()
+    }
+
+    /// Dia's Pin in a group's menu: the group goes to the top of Pinned with what it holds, each tab's page its pinned
+    /// page, as when a tab is pinned on its own. A ⌘-click group pinned is the person's from then on, so it stays with one
+    /// tab. A Tidy Tabs group lives in Today, so Pin makes a pinned folder of it, as Arc's Create Folder on its header
+    /// does. Nil with cards off, for a group pinned already, and in a Blank Window, which has no Pinned. Returns the
+    /// pinned group.
+    @discardableResult
+    func pinGroup(_ id: UUID) -> UUID? {
+        guard settings.folderCards, let g = items[id], g.isFolder, !g.isLiveFolder, !isPinned(id), let sid = spaceID(ofItem: id),
+              let space = spaces[sid], !isBlank(space: sid) else { return nil }
+        if g.isTabGroup { return folderFromGroup(id)?.id }
+        moveItem(id, to: space.pinnedContainerID, index: 0)
+        guard isPinned(id) else { return nil }
+        let pinnedTabs = tabs(under: id)
+        for tab in pinnedTabs {
+            guard var it = items[tab.id], var t = it.tab else { continue }
+            t.makeCurrentPageHome()
+            it.data = .tab(t)
+            items[tab.id] = it
+        }
+        items[id]?.linkGroup = nil
+        touch()
+        if !isIncognito(space: sid) { for tab in pinnedTabs where tab.title == nil { tabPinned(tab.id) } }
+        return id
+    }
+
+    /// Dia's Unpin in a pinned group's menu: the group goes to the top of Today with what it holds, a group still
+    /// (TabGroupEdits.unpacksIntoToday). Nothing with cards off, where a folder moved into Today unpacks.
+    func unpinGroup(_ id: UUID) {
+        guard settings.folderCards, let g = items[id], g.isFolder, !g.isLiveFolder, isPinned(id),
+              let space = spaceID(ofItem: id).flatMap({ spaces[$0] }) else { return }
+        moveItem(id, to: space.todayContainerID, index: 0)
+    }
+
+    /// Dia's Duplicate in a group's menu: a copy of the group and of what it holds right below it (TabGroupEdits.duplicate),
+    /// each group in it open or closed as its original, in one save. Returns the copy.
+    @discardableResult
+    func duplicateGroup(_ id: UUID, window: UUID? = nil) -> UUID? {
+        guard let parent = items[id]?.parentID, let at = items[parent]?.children.firstIndex(of: id),
+              let copy = TabGroupEdits.duplicate(id, item: { self.items[$0] }, opener: selectedTabID(window: window), now: clock.now)
+        else { return nil }
+        for c in copy.items { items[c.id] = c }
+        items[parent]?.children.insert(copy.group, at: at + 1)
+        var after = prefs
+        for (made, original) in copy.originals where items[made]?.isFolder == true && isExpanded(original) {
+            after.expandedFolders.insert(made)
+        }
+        if after != prefs { prefs = after }
+        touch()
+        return copy.group
+    }
+
+    /// The group Dia's New Tab in Group (⌥⌘T) opens a tab at the end of, for the open `tab` (TabGroupEdits.group): nil
+    /// with cards off.
+    func groupForNewTab(of tab: UUID) -> UUID? {
+        guard settings.folderCards else { return nil }
+        return TabGroupEdits.group(of: tab, item: { self.items[$0] })
+    }
+
+    /// The groups Dia's Move to Group ▸ lists for `tab`: its space's, in sidebar order (TabGroupEdits.moveTargets).
+    func groupsToMoveTo(_ tab: UUID) -> [UUID] {
+        guard let space = spaceID(ofItem: tab).flatMap({ spaces[$0] }) else { return [] }
+        return TabGroupEdits.moveTargets(in: [space.pinnedContainerID, space.todayContainerID], item: { self.items[$0] })
+    }
+
+    /// Move to Group ▸: the tab goes to the group's end, and a closed group keeps it in sight while it is the open tab, as
+    /// a closed folder keeps an open tab dropped on it.
+    func moveTabToGroup(_ tab: UUID, group: UUID) {
+        moveItem(tab, to: group, index: nil)
+        peekOpenTabs(in: [tab])
     }
 
     // Rows read their own expansion, collapse and selection through these. They depend on
@@ -2700,6 +2915,17 @@ final class SidebarStore {
         if let going, archive.first?.id == id { closedGroups.keep(going) }
     }
 
+    /// ⌘W on a Today tab, or Archive Tab in its menu on cards, which shows ⌘W's key (MainWindowController.closeTab): the
+    /// tab goes as archiveTab sends it. On Open folders on cards the groups whose last tab it was go too, as Close removes
+    /// a group, as in Dia (TabGroupEdits.goneWithCommandW). The outermost group that goes holds the others, so its ✕
+    /// record, read before the tab goes, lets one ⇧⌘T bring back all of them with the tab (TabGroupEdits.closesWhole).
+    func archiveTabClosedWithCommandW(_ id: UUID) {
+        let emptied = settings.folderCards ? TabGroupEdits.goneWithCommandW(id, item: { self.items[$0] }) : []
+        if let outer = emptied.last { keepClosedGroup(outer) }
+        archiveTab(id, reason: .manual)
+        for group in emptied where items[group] != nil { deleteFolder(group, closing: true) }
+    }
+
     /// Archives `ids` in order, as archiveTab one by one would, with one save and one change for the
     /// lot. Clear Today, auto-archive, deleting a space and Archive Tabs Above/Below archive thousands
     /// at 5,000 tabs; a full touch() per tab (the document copied, empty groups pruned, a save) made
@@ -2713,8 +2939,9 @@ final class SidebarStore {
     /// One tab out to the archive, without the touch() that saves: archiveTabs does that once.
     private func archiveOne(_ id: UUID, reason: ArchiveReason) -> Bool {
         guard let it = items[id], it.isTab else { return false }
-        // ⌘Z now brings this tab back, not the tidy before it (Arc's undo stack).
+        // ⌘Z now brings this tab back, not the tidy or the new group before it (Arc's undo stack).
         lastTidy = nil
+        lastMadeGroup = nil
         let sid = spaceID(ofItem: id)
         // Each window and space that has it open, every space sharing it for a favorite.
         let shownIn = spaceIDs(ofItem: id)
@@ -2928,6 +3155,7 @@ final class SidebarStore {
         at date: Date? = nil
     ) {
         lastTidy = nil
+        lastMadeGroup = nil
         closedPinnedTabs.removeAll { $0.id == id }
         closedPinnedTabs.insert(
             ReopenClosedTab.ClosedPinnedTab(id: id, url: url, title: title, paneStates: paneStates, closedAt: date ?? clock.now),
@@ -2991,6 +3219,7 @@ final class SidebarStore {
             if let t = w.selectedTabPerSpace.values.first(where: tabs.contains) { selected[w.id] = t }
         }
         if profileList(ofItem: id) != nil { removeFromFavorites(id) } else { archiveTabs(tabs, reason: .manual) }
+        lastMadeGroup = nil
         lastRemovedFavorite = RemovedFavorite(id: id, items: subtree, container: container, index: index,
                                               removedAt: clock.now, selected: selected)
     }
@@ -3205,6 +3434,7 @@ final class SidebarStore {
             items[today] = t
         }
         lastTidy = moved.isEmpty ? nil : (sid, before, moved)
+        if !moved.isEmpty { lastMadeGroup = nil }
         markTidied(sid, tabIDs: tabIDs)
         touch()
     }
@@ -3282,10 +3512,10 @@ final class SidebarStore {
         guard let item = items[id], let parent = item.parentID, let sid = spaceID(ofItem: id),
               spaces[sid]?.todayContainerID == parent,
               let rows = items[parent]?.children, let i = rows.firstIndex(of: id) else { return }
-        archiveTabs(rows[(i + 1)...].flatMap { row -> [UUID] in
+        archiveTodayTabs(rows[(i + 1)...].flatMap { row -> [UUID] in
             guard let r = items[row] else { return [] }
             return (r.isTab ? [r] : tabs(under: row)).map(\.id)
-        }, reason: .manual)
+        }, today: parent, reason: .manual)
     }
 
     /// Arc 1.173.1's ⌥ row under Archive Tabs Below: every Today row over this one (#600).
@@ -3312,17 +3542,20 @@ final class SidebarStore {
         return (rows, i)
     }
 
+    /// `rows` are rows of one Today list (todayRows), so the first one's parent is that list.
     private func archiveRows<C: Collection>(_ rows: C) where C.Element == UUID {
-        archiveTabs(Array(rows).flatMap { row -> [UUID] in
+        guard let today = rows.first.flatMap({ items[$0]?.parentID }) else { return }
+        archiveTodayTabs(Array(rows).flatMap { row -> [UUID] in
             guard let r = items[row] else { return [] }
             return (r.isTab ? [r] : tabs(under: row)).map(\.id)
-        }, reason: .manual)
+        }, today: today, reason: .manual)
     }
 
     /// Arc's Clear on Today (`TodayClear`): the tab each window has on screen in this space and
     /// the tabs in `playing` (the speaker's audible set) stay, with the split or group they're in.
     func clearToday(_ sid: UUID? = nil, playing: Set<UUID>) {
-        archiveTabs(todayClearing(sid, playing: playing), reason: .clear)
+        guard let space = spaces[sid ?? focusedSpaceID] else { return }
+        archiveTodayTabs(todayClearing(space.id, playing: playing), today: space.todayContainerID, reason: .clear)
     }
 
     /// Whether Clear on Today would archive anything now: the Tabs menu dims Clear Today when not
@@ -3349,7 +3582,8 @@ final class SidebarStore {
     /// Today tabs idle longer than their space's profile's timer are archived (Arc:
     /// ArchiveState+AutoArchive, autoArchiveTimeThreshold; per profile, #693). Returns how many went to the
     /// Archive, for Arc's "Auto archived N tabs" toast (AutoArchiveNotice): an empty or incognito tab leaves no
-    /// entry there, so it isn't counted.
+    /// entry there, so it isn't counted. On Open folders on cards a group whose every tab the pass takes goes too
+    /// (archiveTodayTabs).
     @discardableResult
     func runAutoArchive() -> Int {
         var count = 0
@@ -3358,9 +3592,24 @@ final class SidebarStore {
             let today = tabs(under: space.todayContainerID).map { AutoArchive.Tab(id: $0.id, lastActive: $0.tab?.timeLastActiveAt ?? $0.createdAt) }
             let due = AutoArchive.due(today, selected: selected, choice: settings.autoArchive(profileID: space.profileID), now: clock.now)
             if !isIncognito(space: space.id) { count += due.filter { items[$0]?.isEmptyTab == false }.count }
-            archiveTabs(due, reason: .auto)
+            archiveTodayTabs(due, today: space.todayContainerID, reason: .auto)
         }
         return count
+    }
+
+    /// Archives `ids`, tabs of the Today list `today`, as archiveTabs does: the automatic archive, Clear, and Archive Tabs
+    /// Below, Above and Others. On Open folders on cards each group whose every tab they take goes too
+    /// (TabGroupEdits.goneWithArchive): these archives are there to clear Today, and an emptied group would stay until the
+    /// person removed it, so a tab brought back comes back loose at the top of Today. A tab closed on its own leaves its
+    /// group. A Tidy Tabs group or a ⌘-click group may have gone by itself already, and a group inside another with it.
+    /// The tabs and the groups go in one change (#614).
+    private func archiveTodayTabs(_ ids: [UUID], today: UUID, reason: ArchiveReason) {
+        let emptied = settings.folderCards && !ids.isEmpty
+            ? TabGroupEdits.goneWithArchive(Set(ids), today: today, item: { self.items[$0] }) : []
+        asOneChange {
+            archiveTabs(ids, reason: reason)
+            for group in emptied where items[group] != nil { deleteFolder(group) }
+        }
     }
 
     /// A tab's "Archive tabs after", by its space's profile: a tab in the sidebar, or one in the Archive by the space it

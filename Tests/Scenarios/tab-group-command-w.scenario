@@ -1,0 +1,71 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (after Dia 1.58): ⌘W on the last tab of a group in Today takes the group too,
+# as in Dia. Cards off, ⌘W on Beta, alone in a group made on cards, leaves the empty group, as Cra does today. On, ⌘W on
+# Gamma, alone in Group 2, takes Group 2 with it; Archive Tab in Alpha's menu, which shows ⌘W's key, takes Group 3 the same
+# way, and the pinned folder Project stays. Each ⇧⌘T then brings back one of those groups in its place with its tab, as
+# after a ⌘-click group's ✕ (#1207): Group 3 with Alpha, then Group 2 with Gamma.
+budget rss=700 stalls50=15
+port 47143
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=overview","savedTitle":"Fixture overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=alpha","savedTitle":"Fixture alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=beta","savedTitle":"Fixture beta"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=gamma","savedTitle":"Fixture gamma"}}}}]}
+wait 3
+cra://debug?folderCardsOn=1
+wait 1
+
+# A group for each of Beta, Gamma and Alpha, made from the tab's menu; Escape keeps each name.
+cra://debug?tabMenu=3&label=beta&run=New Group with Tab
+expect-log tab menu beta renaming: Group 1$
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?tabMenu=4&label=gamma&run=New Group with Tab
+expect-log tab menu gamma renaming: Group 2$
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?tabMenu=2&label=alpha&run=New Group with Tab
+expect-log tab menu alpha renaming: Group 3$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?groupRows=made
+expect-log group rows made: Project d0, Fixture overview d1, Group 3 d0, Fixture alpha d1, Group 1 d0, Fixture beta d1, Group 2 d0, Fixture gamma d1$
+
+# Cards off: ⌘W on Beta archives it and leaves Group 1, empty. ⌘W goes to the open page, which has the keyboard: a
+# background copy has no key window, and a ⌘W posted to the window closed the window and left the tab, Close Tab unrun.
+# The tabs are fixture pages that load, so the tab that is open next keeps its name.
+cra://debug?folderCardsOn=0
+wait 0.5
+cra://debug?selectTab=n=beta
+wait 1
+cra://debug?key=w,13,1048576&page=1
+wait 1
+cra://debug?folderCardsOn=1
+wait 0.5
+cra://debug?groupRows=off
+expect-log group rows off: Project d0, Fixture overview d1, Group 3 d0, Fixture alpha d1, Group 1 d0, Group 2 d0, Fixture gamma d1$
+
+# On: ⌘W on Gamma takes Group 2 too.
+cra://debug?selectTab=n=gamma
+wait 1
+cra://debug?key=w,13,1048576&page=1
+wait 1
+cra://debug?groupRows=commandw
+expect-log group rows commandw: Project d0, Fixture overview d1, Group 3 d0, Fixture alpha d1, Group 1 d0$
+
+# Archive Tab in Alpha's menu does what ⌘W does: Group 3 goes with Alpha. Alpha is the open tab now, so it goes once its
+# page has closed, after the menu's line: the rows are read a second later.
+cra://debug?tabMenu=2&label=archive&run=Archive Tab
+expect-log tab menu archive ran Archive Tab: pinned:
+wait 1
+cra://debug?groupRows=archived
+expect-log group rows archived: Project d0, Fixture overview d1, Group 1 d0$
+
+# ⇧⌘T: Group 3 back with Alpha, closed last. ⇧⌘T again: Group 2 back with Gamma.
+cra://action/reopenClosedTab
+wait 1
+cra://debug?groupRows=reopened
+expect-log group rows reopened: Project d0, Fixture overview d1, Group 3 d0, Fixture alpha d1, Group 1 d0$
+cra://action/reopenClosedTab
+wait 1
+cra://debug?groupRows=reopened2
+expect-log group rows reopened2: Project d0, Fixture overview d1, Group 3 d0, Fixture alpha d1, Group 1 d0, Group 2 d0, Fixture gamma d1$
+
+cra://debug?checkStore=1

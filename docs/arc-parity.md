@@ -284,8 +284,9 @@ sidebar-drag-gap-other-list). An open folder floats as its whole card with its r
 A link dragged in from a page keeps Arc's line.
 
 On cards a group holds a group, a box in a box, in Today as in Pinned, as Dia's do. A folder let go in Today stays a
-group there, also one let go on a group in Today, where Arc unpacks it (`TabGroupEdits.unpacksIntoToday`). A folder's
-menu has Dia's New Group in place of New Folder Inside: an empty group named Group N, the lowest N the space has free,
+group there, also one let go on a group in Today, where Arc unpacks it (`TabGroupEdits.unpacksIntoToday`). A group's
+menu has Dia's New Group after New Tab in Group, in place of New Folder Inside: an empty group named Group N, the lowest N
+the space has free,
 at the group's top, open, its name ready to type, with each closed group around it opened, at any depth
 (`GroupNesting`, scenario tab-group-nesting). A Tidy Tabs group holds only tabs and splits and goes into no group, so a
 drag offers no such place. A ⌘-click group that gets a group inside it, by New Group or a drag, is the person's from
@@ -298,14 +299,42 @@ saved as sidebar.json's `groupIconKey` only when set, so a Cra without it reads 
 goes back to the logo. Such a group's menu has no Icon Color ▸, which tints the folder glyph; the color saved stays for
 when cards are off. A live folder keeps its glyph with its service's mark, and a Tidy Tabs header the glyph #1093 gives
 it, with no logo and no emoji. On cards a folder's Share Folder… is Share Group…, and its question and its toast say
-Group (`TabGroupEdits.shareRow`); its Delete Folder (archives tabs) is Delete Group (archives tabs)
-(`TabGroupEdits.removeRow`), and the Create Folder button on a Tidy Tabs header says Create Group
-(`TabGroupEdits.createFolderHelp`). A tab's Move to Folder ▸ (discussion #987) is Move to Group ▸, and its New Folder,
-which makes one around the tab, is New Group (`TabGroupEdits.moveToRow`, `moveToNewRow`), and the menu on several picked
-tabs says New Group with N Items (`TabGroupEdits.pickedNewRow`). A group made on cards is called New Group, not New
-Folder (`TabGroupEdits.newName`), a group with no name is Group, and the command bar says Group under a group's row
-(`containerName`). The badge of a drag over a group still says Move to Folder. Off, every folder is Arc's again, and the
-icon picked stays for when cards are back.
+Group (`TabGroupEdits.shareRow`), and the Create Folder button on a Tidy Tabs header says Create Group
+(`TabGroupEdits.createFolderHelp`). A group with no name is Group, the command bar says Group under a group's row
+(`containerName`), and one made with no name given is New Group (`TabGroupEdits.newName`). The badge of a drag over a
+group still says Move to Folder. Off, every folder is Arc's again, and the icon picked stays for when cards are back.
+
+Cra's own, not in Arc (after Dia 1.58): on Open folders on cards a person makes groups as in Dia. A tab's menu has New
+Group with Tab after Duplicate, which puts a group named Group N, the lowest N the space has free, in the tab's place,
+open and holding the tab, its name ready to type; it has no key, as Dia's ⌃⌘N is Blank Window in Cra, and Settings ▸
+Shortcuts can give it one. Move to Group ▸ follows, in place of Move to Folder ▸: the space's groups, Pinned's then
+Today's, a nested one after its parent, and the tab goes to the end of the one picked (`TabGroupEdits.newGroup(with:)`,
+`TabGroupEdits.moveTargets`, scenario tab-group-new-group). A group a person makes is a plain folder, so it stays with
+one tab and in Today; a ⌘-click group still goes at one tab unless it was renamed, and a name from Tidy Group Names is
+no rename. A group below the line shows ✕ under the pointer and its menu ends in Close; a pinned one shows none and its
+menu ends in Delete; each archives every tab of the group and removes it. When Today's archive, the automatic one,
+Clear, or Archive Tabs Below, Above or Others, takes every tab of a group, the group goes too, so a tab brought back
+comes back loose at the top of Today (`TabGroupEdits.goneWithArchive`). ⌘W on a group's last tab in Today takes the
+group too, and each group around it left with nothing, as in Dia; Archive Tab in a tab's menu, which shows ⌘W's key,
+and Archive Tabs in the menu of picked tabs do the same, and a tab's ✕ leaves its group (`TabGroupEdits.goneWithCommandW`,
+scenario tab-group-command-w). After a group's ✕, Close or ⌘W on its last tab, one ⇧⌘T or ⌘Z brings the whole group back
+in its place with its tabs and the groups inside it, as after a ⌘-click group's ✕; after Delete on a pinned group, ⇧⌘T
+brings back the folder first and then one tab per press, as after Delete Folder (`TabGroupEdits.closesWhole`, StoreTests
+`closeAndCommandWOnCardsReopenTheGroupWhole`, scenarios tab-group-new-group and tab-group-command-w). Tabs picked with
+⌘/⇧-click get New Group with N Tabs in place of Arc's New Folder with N Items: a group in the first pick's place in
+Today, or in Pinned when every pick is pinned (`TabGroupEdits.newGroup(with:)`, scenario tab-group-picked-group). New
+Folder in the + menu, the Tabs menu, a space's menu and the command bar reads New Group and makes an empty group at the
+top of Today (scenario tab-group-new-group-empty). ⌘Z right after New Group with Tab or New Group with N Tabs removes
+the group and puts each tab back where it was, also from the group's name field until a name is typed
+(`TabGroupEdits.unmade`, scenario tab-group-undo-new-group). A group's menu, a ⌘-click group's too, is Dia's, in Dia's
+order (`TabGroupEdits.menu`, scenario tab-group-menu): the swatches, Rename… and Change Icon…; Pin; New Tab in Group and
+New Group; Separate Tabs and Duplicate; Copy All Links, Share Group… and Move to ▸; Close, and Unpin and Delete on a
+pinned group. A Tidy Tabs group's has no Rename…, Change Icon…, New Group or Move to ▸, as it has no name field or icon
+of its own, holds no group and moves to no other Space; its Pin makes a plain group of it at the top of Pinned, as the
+Create Group button on its header does. Dia's Chat With is cloud AI, and its Move to Window ▸, Move to Profile ▸
+and Move to Bookmark Bar have nothing to go to in Cra, so they stay out. New Tab in Group has Dia's ⌥⌘T, which opens
+⌘T's bar for the open tab's group (`TabGroupEdits.group`); with cards off ⌥⌘T goes to the page, as before. Off, every
+row is Arc's.
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab
