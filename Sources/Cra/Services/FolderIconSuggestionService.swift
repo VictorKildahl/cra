@@ -96,7 +96,13 @@ final class FolderIconSuggestionService {
         asked[id] = request
         order.removeAll { $0 == id }
         order.append(id)
-        if order.count > 20 { asked[order.removeFirst()] = nil }
+        if order.count > 20 {
+            // A folder forgotten while the model still thinks stops its request too, so the 20 bound the work as well.
+            let oldest = order.removeFirst()
+            asked[oldest]?.task?.cancel()
+            asked[oldest]?.timeout?.cancel()
+            asked[oldest] = nil
+        }
         return suggestions
     }
 
