@@ -87,6 +87,8 @@
 #   drag row <id> <target> [dy]  a real drag the same way of that item's sidebar row onto the middle of <target>'s row, dy
 #                               points lower (negative: higher), held there and let go, as a hand drags a row (#831)
 #   drag theme-pad <dx,dy> <dx,dy>  a real drag the same way on the open theme editor's pad, from the first point to the
+#   drag theme-slider|theme-dial <dx,dy> <dx,dy>  the same on its intensity slider or grain dial, from that control's
+#                               centre (#1214)
 #                               second, each that many points right of and below the pad's centre (#1196)
 #   click bar-delete <text>     a real click the same way on the ✕ of the open command bar's row whose address holds
 #                               <text>, after selecting that row (#779)
@@ -735,14 +737,16 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         *) problem "click $2: nowhere to click (${xy:-no answer})" ;;
       esac ;;
     drag)
-      [ "${2:-}" = row ] || [ "${2:-}" = theme-pad ] || { problem "drag: unknown target ${2:-}"; continue; }
+      case "${2:-}" in row|theme-pad|theme-slider|theme-dial) ;; *) problem "drag: unknown target ${2:-}"; continue ;; esac
       [ -x "$OUT/click" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/hid-click/click.m" -o "$OUT/click" 2>"$OUT/click-build.log"
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
-      if [ "${2:-}" = theme-pad ]; then
+      if [ "${2:-}" != row ]; then
+        # theme-slider and theme-dial: their offsets measure from that control's centre (#1214).
+        control=""; [ "${2:-}" = theme-pad ] || control="${2#theme-}:"
         ends=()
         for offset in "${3:-}" "${4:-}"; do
           seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "theme pad point:")
-          send "cra://debug?themePadPoint=$offset"
+          send "cra://debug?themePadPoint=$control$offset"
           xy=""
           for _ in $(seq 1 50); do
             [ "$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "theme pad point:")" -gt "$seen" ] && \
@@ -755,9 +759,9 @@ while IFS= read -r raw || [ -n "$raw" ]; do
           [0-9]*" "[0-9]*"|"[0-9]*" "[0-9]*)
             read -r -a from <<< "${ends[0]}"
             read -r -a to <<< "${ends[1]}"
-            out=$("$OUT/click" "$PID" "${from[@]}" drag "${to[@]}") || problem "drag theme-pad: $out"
+            out=$("$OUT/click" "$PID" "${from[@]}" drag "${to[@]}") || problem "drag $2: $out"
             echo "  $out" ;;
-          *) problem "drag theme-pad: nowhere to drag (${ends[0]:-no answer} to ${ends[1]:-no answer})" ;;
+          *) problem "drag $2: nowhere to drag (${ends[0]:-no answer} to ${ends[1]:-no answer})" ;;
         esac
         continue
       fi

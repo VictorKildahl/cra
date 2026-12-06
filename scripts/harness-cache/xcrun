@@ -1,0 +1,223 @@
+#!/usr/bin/env python3 -I
+"""`xcrun` for the test harnesses (scripts/suites.py puts this folder first on their PATH): `xcrun swiftc|clang|clang++
+... -o <file>` gives back the file an identical compile made before, from build/harness-bin, instead of compiling again.
+Most of a harness's time was compiling the same sources as last run.
+
+Identical means the same compiler and arguments, and the same bytes in every file and search folder they name. A compile
+it can't key that way runs as before: one that writes more than its -o file (and its -emit-module-path module, with the
+files swiftc writes beside it), or that names a temporary folder anywhere the binary could keep it (an rpath, a library
+to load). Every other xcrun call goes straight to /usr/bin/xcrun.
+
+  CRA_HARNESS_CACHE=0       compile everything (and store nothing)
+  CRA_HARNESS_CACHE_DIR=d   keep the files in d, not build/harness-bin
+  CRA_HARNESS_CACHE_LOG=f   append "hit|miss|skip <reason> <output>" to f
+"""
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+XCRUN = "/usr/bin/xcrun"
+TOOLS = {"swiftc", "clang", "clang++"}
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+CACHE = os.environ.get("CRA_HARNESS_CACHE_DIR") or os.path.join(ROOT, "build", "harness-bin")
+# Flags whose compile writes more than its -o file, or doesn't link one.
+OTHER_OUTPUTS = {"-S", "-E", "-emit-objc-header", "-emit-objc-header-path",
+                 "-emit-dependencies", "-emit-module-interface", "-emit-library-path", "-save-temps", "-###", "-v",
+                 "--version", "-version", "-M", "-MD", "-MMD", "-MF", "-index-store-path", "-emit-tbd",
+                 "-serialize-diagnostics", "-emit-loaded-module-trace", "-g"}
+# Search folders: read while compiling and linking, kept nowhere in the binary.
+SEARCH = ("-I", "-F", "-L", "-iquote", "-isystem")
+TEMP = tuple(os.path.realpath(p).rstrip("/") + "/" for p in
+             {tempfile.gettempdir(), "/tmp", "/private/tmp", "/var/folders", "/private/var/folders"})
+SYSTEM = ("/Applications/", "/Library/Developer/", "/System/", "/usr/", "/opt/homebrew/")
+MAX_FOLDER_BYTES = 64 << 20
+
+
+def passthrough():
+    os.execv(XCRUN, [XCRUN] + sys.argv[1:])
+
+
+def log(what):
+    path = os.environ.get("CRA_HARNESS_CACHE_LOG")
+    if path:
+        with open(path, "a") as f:
+            f.write(what + "\n")
+
+
+def is_temp(path):
+    """In a temporary folder, and not in this repo (a checkout can itself live under /tmp)."""
+    real = os.path.realpath(path).rstrip("/") + "/"
+    return real.startswith(TEMP) and not real.startswith(os.path.realpath(ROOT).rstrip("/") + "/")
+
+
+def file_digest(path, h):
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+
+
+def folder_digest(path, h):
+    """Every file under a search folder, by name and bytes. False when it's too big to be worth it."""
+    total = 0
+    for dirpath, dirnames, filenames in os.walk(path):
+        dirnames.sort()
+        for name in sorted(filenames):
+            full = os.path.join(dirpath, name)
+            try:
+                total += os.path.getsize(full)
+            except OSError:
+                continue
+            if total > MAX_FOLDER_BYTES:
+                return False
+            h.update(os.path.relpath(full, path).encode() + b"\0")
+            file_digest(full, h)
+    return True
+
+
+def key(tool, args):
+    """The cache key, or (None, why) when this compile isn't one to cache."""
+    h = hashlib.sha256()
+    h.update(subprocess.run([XCRUN, tool, "--version"], capture_output=True).stdout)
+    # The repo's own path too: coverage mapping and #filePath keep absolute paths into it.
+    h.update(f"{tool}\0{os.environ.get('SDKROOT', '')}\0{ROOT}\0".encode())
+    out = module = None
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in OTHER_OUTPUTS or arg.startswith(("-MF", "-fprofile-instr-generate=")):
+            return None, f"writes more ({arg})"
+        if arg == "-c" and tool == "swiftc":
+            return None, "writes more (-c: an object a source)"  # clang's one -o object is its only output
+        if arg == "-module-cache-path":
+            # Clang's module cache: scratch the compile reads back only itself, wherever it is.
+            h.update(b"-module-cache-path\0")
+            i += 2
+            continue
+        if arg == "-emit-module-path" or arg.startswith("-emit-module-path="):
+            path = arg.partition("=")[2] if "=" in arg else (args[i + 1] if i + 1 < len(args) else None)
+            if not path or module is not None:
+                return None, "-emit-module-path"
+            module = path
+            h.update(b"-emit-module-path\0" + os.path.basename(module).encode() + b"\0")
+            i += 1 if "=" in arg else 2
+            continue
+        if arg == "-o":
+            if i + 1 >= len(args) or out is not None:
+                return None, "-o"
+            out = args[i + 1]
+            h.update(b"-o\0" + os.path.basename(out).encode() + b"\0")
+            i += 2
+            continue
+        # A search folder, as "-I dir" or "-Idir" (and behind -Xcc).
+        folder = None
+        for flag in SEARCH:
+            if arg == flag and i + 1 < len(args):
+                folder, i = args[i + 1], i + 1
+                h.update(flag.encode() + b"\0")
+                break
+            if arg.startswith(flag) and len(arg) > len(flag) and not arg.startswith("-Xlinker"):
+                folder = arg[len(flag):]
+                h.update(flag.encode() + b"\0")
+                break
+        if folder is not None:
+            if os.path.realpath(folder).startswith(SYSTEM):
+                h.update(folder.encode() + b"\0")
+            elif os.path.isdir(folder):
+                if not is_temp(folder):
+                    h.update(os.path.relpath(os.path.realpath(folder), ROOT).encode() + b"\0")
+                if not folder_digest(folder, h):
+                    return None, f"big search folder {folder}"
+            else:
+                h.update(folder.encode() + b"\0")
+            i += 1
+            continue
+        if os.path.isfile(arg):
+            if is_temp(arg) and arg.endswith((".dylib", ".so", ".framework", ".tbd")):
+                return None, f"loads a temporary library {arg}"
+            # A temporary source is known by its bytes; one in the repo also by its path (#filePath, fixtures).
+            name = os.path.basename(arg) if is_temp(arg) else os.path.relpath(os.path.realpath(arg), ROOT)
+            h.update(b"file\0" + name.encode() + b"\0")
+            file_digest(arg, h)
+        elif os.path.isdir(arg):
+            # Kept in the binary (an rpath): fine for build/harness-cracore/<its key>, never for a temporary one.
+            if is_temp(arg):
+                return None, f"keeps a temporary folder {arg}"
+            h.update(b"dir\0" + os.path.realpath(arg).encode() + b"\0")
+        elif any(t.rstrip("/") in arg for t in TEMP) or "/T/" in arg:
+            return None, f"keeps a temporary path ({arg})"
+        else:
+            h.update(arg.encode() + b"\0")
+        i += 1
+    if out is None:
+        return None, "no -o"
+    if "-emit-module" in args and module is None:
+        return None, "writes a module beside its -o"
+    return h.hexdigest(), (out, module)
+
+
+def module_files(module, since):
+    """What swiftc wrote for -emit-module-path: the module and, beside it, its .swiftdoc, .abi.json, .swiftsourceinfo."""
+    folder, stem = os.path.dirname(module) or ".", os.path.basename(module).rsplit(".", 1)[0] + "."
+    found = []
+    for name in os.listdir(folder):
+        full = os.path.join(folder, name)
+        if name.startswith(stem) and os.path.isfile(full) and os.path.getmtime(full) >= since:
+            found.append(full)
+    return found
+
+
+def clone(source, target):
+    if os.path.lexists(target):
+        os.remove(target)
+    try:
+        subprocess.run(["cp", "-c", source, target], check=True, capture_output=True)
+    except (OSError, subprocess.CalledProcessError):
+        shutil.copy2(source, target)
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] not in TOOLS or os.environ.get("CRA_HARNESS_CACHE") == "0":
+        passthrough()
+    tool, rest = args[0], args[1:]
+    digest, outputs = key(tool, rest)
+    if digest is None:
+        log(f"skip {outputs}")
+        passthrough()
+    out, module = outputs
+    entry = os.path.join(CACHE, digest[:2], digest)
+    cached = os.path.join(entry, os.path.basename(out))
+    modules = os.path.join(entry, ".module")  # a module's files, put back beside -emit-module-path
+    if os.path.isfile(cached) and (module is None or os.path.isfile(os.path.join(modules, os.path.basename(module)))):
+        clone(cached, out)
+        if module:
+            for name in os.listdir(modules):
+                clone(os.path.join(modules, name), os.path.join(os.path.dirname(module) or ".", name))
+        os.utime(entry)
+        log(f"hit {out}")
+        return 0
+    started = time.time() - 1
+    code = subprocess.run([XCRUN] + args).returncode
+    if code == 0 and os.path.isfile(out) and (module is None or os.path.isfile(module)):
+        os.makedirs(os.path.dirname(entry), exist_ok=True)
+        tmp = tempfile.mkdtemp(dir=os.path.dirname(entry), prefix=".store.")
+        try:
+            clone(out, os.path.join(tmp, os.path.basename(out)))
+            if module:
+                os.mkdir(os.path.join(tmp, ".module"))
+                for full in module_files(module, started):
+                    if os.path.realpath(full) != os.path.realpath(out):
+                        clone(full, os.path.join(tmp, ".module", os.path.basename(full)))
+            os.rename(tmp, entry)  # another harness may have stored it first: keep that one
+        except (OSError, subprocess.CalledProcessError):
+            shutil.rmtree(tmp, ignore_errors=True)
+        log(f"miss {out}")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

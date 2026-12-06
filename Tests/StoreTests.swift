@@ -2789,8 +2789,8 @@ enum StoreTests {
         expect(store.item(secret.id)?.tab?.themeColor == nil, "an incognito tab keeps no toolbar colour")
         store.setThemeColor(normal.id, "#203040")
         store.updateTab(normal.id, title: "Normal")
-        // Both save on a 2 s debounce on the persistence queue, not on the clock.
-        Thread.sleep(forTimeInterval: 2.5)
+        // Both save on a 2 s debounce on the persistence queue, not on the clock: written now, as then.
+        store.flushSaves()
         // JSONEncoder writes "/" as "\/".
         let saved = ((try? String(contentsOf: AppPaths.file("sidebar.json"), encoding: .utf8)) ?? "").replacingOccurrences(of: "\\/", with: "/")
         expect(saved.contains("https://example.com/normal") && saved.contains("#203040"), "a normal tab and its toolbar colour are saved")
@@ -5882,6 +5882,7 @@ enum StoreTests {
         syncWritesSoonAfterAChange()
         syncWaitsForTheFolderOffTheMainThread()
         syncLooksWithoutEncodingWhatDidNotChange()
+        syncLooksUnderOneClaim()
         syncPutsAMixedBundleRight()
         syncPutsAFileThatNeverArrivesRight()
         syncLeavesAMixToItsWriterOnANewMac()
@@ -6271,6 +6272,29 @@ enum StoreTests {
         expect(soon != written, "the bundle is written 3 s after the last change (#598)")
         let sidebar = (try? Data(contentsOf: folder.appendingPathComponent(SettingsSync.folderName).appendingPathComponent(SettingsSync.sidebarName))) ?? Data()
         expect(String(decoding: sidebar, as: UTF8.self).contains("Renamed here, twice"), "with the change in it")
+        sync.disable()
+    }
+
+    /// A look claims the bundle's four files from the file coordinator in one call: each call is a round trip to
+    /// filecoordinationd, about a millisecond, a look runs every 30 seconds on each Mac, and the tests' clocks run days of them.
+    @MainActor
+    private static func syncLooksUnderOneClaim() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-claim-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clock = ManualScheduler()
+        let a = SidebarStore(clock: clock)
+        _ = a.createTab(url: "https://example.com/claimed")
+        let sync = SettingsSyncService(store: a, clock: clock, device: "Studio", deviceID: "studio")
+        expect(sync.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
+        let reads = sync.coordinatedReads
+        sync.poll()
+        expect(sync.coordinatedReads == reads + 1, "a look claims the bundle's files in one call, not one a file (\(sync.coordinatedReads - reads))")
+        let bundle = folder.appendingPathComponent(SettingsSync.folderName)
+        try? FileManager.default.removeItem(at: bundle.appendingPathComponent(SettingsSync.keybindingsName))
+        sync.poll()
+        expect(sync.readout().hasPrefix("folder=arriving "),
+               "a file missing from the claim reads as on its way, not as the bundle gone (\(sync.readout()))")
         sync.disable()
     }
 

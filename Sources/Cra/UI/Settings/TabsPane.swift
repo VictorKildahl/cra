@@ -195,6 +195,11 @@ struct TabsPane: View {
                 SettingsToggleRow("Reset pinned tabs when Cra opens",
                                   detail: "Every pinned tab and Favorite starts on its pinned page each time you open Cra, wherever you had browsed to in it. Off, as in Arc, each opens on the page you left it on.",
                                   isOn: $store.settings.resetPinnedTabsOnLaunch)
+                SettingsCardDivider()
+                // Not in Arc (asked by a Zen user, GitHub #1283): Arc loads a pinned tab when it's first opened (PinnedLaunchLoad).
+                SettingsToggleRow("Load pinned tabs when Cra opens",
+                                  detail: "Every pinned tab and Favorite loads in the background as soon as you open Cra, so its page is ready when you go to it. Off, as in Arc, each loads the first time you open it.",
+                                  isOn: $store.settings.loadPinnedTabsOnLaunch)
             }
 
             SettingsHeader("Memory").padding(.top, 20)

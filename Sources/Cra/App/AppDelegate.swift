@@ -53,6 +53,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ notification: Notification) { bootstrapIfNeeded() }
 
+    /// Settings ▸ General ▸ "Load pinned tabs when Cra opens" (#1283, not in Arc): once the windows are up, every Favorite
+    /// and pinned tab loads behind the open tab in the window in front (PinnedLaunchLoad), one every 0.2 s from a second
+    /// after launch, so the open tab loads first and the launch doesn't stall on making many pages at once. A tab some
+    /// window has loaded by then is left alone.
+    private func loadPinnedTabsAtLaunch() {
+        guard store.settings.loadPinnedTabsOnLaunch else { return }
+        let containers = store.orderedSpaces.flatMap { [$0.favoritesContainerID, $0.pinnedContainerID] }
+        let ids = PinnedLaunchLoad.tabs(in: containers) { [store] in store.item($0) }
+        CraLog.note("pinned launch load: \(ids.count) tabs")
+        for (i, id) in ids.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1 + Double(i) * 0.2) { [weak self] in
+                guard let self, self.store.settings.loadPinnedTabsOnLaunch,
+                      !self.mainWindows.contains(where: { $0.browsers.runtime(for: id) != nil }) else { return }
+                self.main?.browsers.loadInBackground(id)
+            }
+        }
+    }
+
     func bootstrapIfNeeded() {
         guard !bootstrapped else { return }
         bootstrapped = true
@@ -193,6 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // The window in use last comes up in front.
             for w in mainWindows.reversed() { w.showWindow(nil) }
             for w in mainWindows { w.enterSavedFullScreen() }
+            loadPinnedTabsAtLaunch()
             // As ⌘T: the command bar makes the new tab, Esc leaves the window empty.
             if startOnNewTab { DispatchQueue.main.async { [weak self] in self?.main.openCommandBar(.newTab) } }
         }
@@ -1987,6 +2006,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let v = dict["fadeUnloadedPinnedTabs"] { store.settings.fadeUnloadedPinnedTabs = v == "on"; return }
             // fadeUnloadedTodayTabs=on|off: Settings ▸ General ▸ "Fade Today tabs that aren’t loaded" switched.
             if let v = dict["fadeUnloadedTodayTabs"] { store.settings.fadeUnloadedTodayTabs = v == "on"; return }
+            // loadPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Load pinned tabs when Cra opens" switched (#1283).
+            if let v = dict["loadPinnedTabsOnLaunch"] { store.settings.loadPinnedTabsOnLaunch = v == "on"; return }
             // resetPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Reset pinned tabs when Cra opens" switched.
             if let v = dict["resetPinnedTabsOnLaunch"] { store.settings.resetPinnedTabsOnLaunch = v == "on"; return }
             // suggestionsUnderToolbarAddress=on|off: Settings ▸ General ▸ "Show suggestions under the toolbar’s address" switched.
@@ -4445,6 +4466,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // What a running download's menu does (pause, resume, cancel), to the newest one in
             // progress; `downloadState` logs how the rows read (#272).
             if let v = dict["download"] {
+                // hide: Hide from Arc on the newest download still listed as live, cancelled or failed ones too (#1172).
+                if v == "hide" {
+                    if let l = DownloadHistory.shared.live.last { DownloadHistory.shared.hide(.live(l)) }
+                    return
+                }
                 let actions: [String: CraDownloadControl] = ["pause": .pause, "resume": .resume, "cancel": .cancel]
                 if let action = actions[v], let l = DownloadHistory.shared.live.last(where: \.running) {
                     DownloadHistory.shared.control(l.id, action)
@@ -4709,6 +4735,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     main.showSpaceStyleEditor(space: store.focusedSpace, click: NSPoint(x: w.frame.minX + 20, y: w.frame.maxY - y))
                     return
                 }
+                // themeEditor=controls:<label>: "theme editor controls <label>: on|off slider=… dial=… ticks=…", where the
+                // slider and the dial stand (#1214).
+                if parts.count == 2, parts[0] == "controls" {
+                    NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["controls": parts[1]])
+                    return
+                }
                 // themeEditor=appearance:light|dark|auto: the sun, the moon or Auto pressed (#1144).
                 if parts.count == 2, parts[0] == "appearance" {
                     NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["appearance": parts[1]])
@@ -4834,9 +4866,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // themePadPoint=<dx>,<dy>: "theme pad point: <x> <y>", top-left screen points <dx>, <dy> from the open theme
             // editor pad's centre, where scenario.sh's `drag theme-pad` presses and lets go (#1196).
+            // slider:<dx>,<dy> and dial:<dx>,<dy> measure from the slider's or the dial's centre instead (#1214).
             if let v = dict["themePadPoint"] {
-                let d = v.split(separator: ",").compactMap { Double($0) }
-                guard d.count == 2, let f = SpaceStyleTick.padFrame, let top = NSScreen.screens.first?.frame.maxY,
+                let control = v.hasPrefix("slider:") ? "slider" : v.hasPrefix("dial:") ? "dial" : "pad"
+                let frame = control == "slider" ? SpaceStyleTick.sliderFrame : control == "dial" ? SpaceStyleTick.dialFrame : SpaceStyleTick.padFrame
+                let d = (control == "pad" ? Substring(v) : v.drop { $0 != ":" }.dropFirst()).split(separator: ",").compactMap { Double($0) }
+                guard d.count == 2, let f = frame, let top = NSScreen.screens.first?.frame.maxY,
                       let panel = main.window?.childWindows?.first(where: { $0 is StyleEditorPanel && $0.isVisible }),
                       let content = panel.contentView else { CraLog.note("theme pad point: none"); return }
                 let inWindow = NSPoint(x: f.midX + d[0], y: content.frame.maxY - (f.midY + d[1]))
@@ -5511,10 +5546,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // install prompt, as the engine's dictionary, offered over the front window as the engine's is (#998); logs the
             // sheet at once, or that Chromium keeps the prompt, and later its answer. extensionInstall=<label>: the sheet now.
             if let name = dict["extensionInstallAsk"] {
-                typealias Key = ExtensionInstallAsk.Key
-                var bridge: [String: Any] = [Key.name: name, Key.type: dict["type"] ?? ExtensionInstallAsk.Kind.install.rawValue]
-                if let lines = dict["lines"] { bridge[Key.permissions] = lines.split(separator: "|").map { [Key.line: String($0)] } }
-                if let extras = dict["extras"] { bridge[Key.extras] = extras.split(separator: ",").map(String.init) }
+                // Spelled out: a local typealias here made every build type-check all of this function (scripts/lint.py
+                // local-type-in-long-function).
+                var bridge: [String: Any] = [ExtensionInstallAsk.Key.name: name,
+                                             ExtensionInstallAsk.Key.type: dict["type"] ?? ExtensionInstallAsk.Kind.install.rawValue]
+                if let lines = dict["lines"] {
+                    bridge[ExtensionInstallAsk.Key.permissions] = lines.split(separator: "|").map { [ExtensionInstallAsk.Key.line: String($0)] }
+                }
+                if let extras = dict["extras"] { bridge[ExtensionInstallAsk.Key.extras] = extras.split(separator: ",").map(String.init) }
                 guard let window = main.window else {
                     CraLog.note("extension install asked \(name): left to Chromium")
                     return

@@ -22,6 +22,16 @@ public enum DownloadBin {
     /// The file shows on the bin once its download has stopped running; until then the badge stands in its place.
     public static func showsFile(running: Bool) -> Bool { !running }
 
+    /// Hide from Arc on a row takes the bin away with it when the row is the bin's download: the running or
+    /// cancelled one by its id, the finished file by its path (#1172). Cra left the bin, a cancelled
+    /// download's file icon, for the 30 s it stays after a download ends, with nothing in the list behind it.
+    public static func hidingTakesBin(_ hidden: DownloadList.Listed, binID: UInt32, binPath: String) -> Bool {
+        switch hidden {
+        case .live(let l): return l.id == binID
+        case .finished(let e): return !binPath.isEmpty && e.path == binPath
+        }
+    }
+
     /// The Library page a click on the button opens: Downloads while the bin is up, else the page last shown.
     public static func page(binShown: Bool, last: LibraryPage) -> LibraryPage { binShown ? .downloads : last }
 }

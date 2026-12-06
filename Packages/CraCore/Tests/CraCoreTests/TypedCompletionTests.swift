@@ -38,9 +38,20 @@ struct TypedCompletionTests {
         // Arc 1.171's semrush copy had visits and no typed counts: its open tab led (CommandBarDedupe).
         #expect(TypedCompletion.lead(for: "semrush", pages: [page("https://www.semrush.com/projects/", typed: 0)]) == nil)
         #expect(TypedCompletion.lead(for: "youtube", pages: []) == nil)
-        #expect(TypedCompletion.lead(for: "y", pages: youtube) == nil, "one letter completes nothing")
         #expect(TypedCompletion.lead(for: "youtube.com", pages: youtube) == nil, "nothing left to complete")
         #expect(TypedCompletion.lead(for: "tube", pages: youtube) == nil, "a host only completes from its start")
+    }
+
+    /// Arc completes a typed site from its first letter: "y" leads with youtube.com, the search for "y" below
+    /// it (GitHub #1244). Cra waited for a second letter, so Return searched for "y".
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1244"))
+    func oneLetterCompletesATypedSite() {
+        #expect(TypedCompletion.lead(for: "y", pages: youtube)?.completion == "youtube.com")
+        #expect(TypedCompletion.lead(for: "Y", pages: youtube)?.completion == "youtube.com")
+        #expect(TypedCompletion.lead(for: "z", pages: youtube) == nil, "no site starts with it")
+        #expect(TypedCompletion.lead(for: "y", pages: [page("https://youtube.com/", typed: 0)]) == nil, "nothing typed on it")
+        #expect(TypedCompletion.lead(for: "", pages: youtube) == nil)
+        #expect(TypedCompletion.lead(for: "www.", pages: youtube) == nil)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/667"))

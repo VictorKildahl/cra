@@ -405,6 +405,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
         shell.activeAppearance.onChange = { [weak self] in self?.refreshMaterialActive() }
+        NotificationCenter.default.addObserver(forName: DownloadHistory.hidRow, object: nil, queue: .main) { [weak self] note in
+            guard let row = note.object as? DownloadHistory.Listed else { return }
+            MainActor.assumeIsolated { self?.takeBinIfHidden(row) }
+        }
         // Any window: key and main move between this window, its page windows and other windows.
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didBecomeMainNotification,
                      NSWindow.didResignMainNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
@@ -1835,6 +1839,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
             withAnimation(.easeOut(duration: 0.15)) { self.sidebarUI.recentDownload = nil }
         }
+    }
+
+    /// Hide from Arc on the bin's download takes the bin away now, not 30 s after it ended (#1172).
+    private func takeBinIfHidden(_ row: DownloadHistory.Listed) {
+        guard let recent = sidebarUI.recentDownload,
+              DownloadBin.hidingTakesBin(row, binID: recent.id, binPath: recent.path) else { return }
+        withAnimation(.easeOut(duration: 0.15)) { sidebarUI.recentDownload = nil }
     }
 
     private var finishedDownloads: Set<UInt32> = []
