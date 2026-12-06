@@ -119,14 +119,16 @@ enum PageScript {
         return frames.size !== before;
       };
       const roots = new WeakSet(), captured = new WeakSet();
-      // Open shadow roots holding a frame, looked for as the frames change: a frame removed from one changes only it.
+      // Open shadow roots holding a frame, or a shadow host on the way down to one, looked for as the frames change:
+      // a frame or host removed from one changes only it.
       let framed = [];
       const framedRoots = (root, out) => {
         for (const element of root.querySelectorAll('*')) {
           const shadow = element.shadowRoot;
           if (!shadow) continue;
-          if (shadow.querySelector('iframe, frame')) out.push(shadow);
+          const before = out.length;
           framedRoots(shadow, out);
+          if (out.length > before || shadow.querySelector('iframe, frame')) out.push(shadow);
         }
         return out;
       };
