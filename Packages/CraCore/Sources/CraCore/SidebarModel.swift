@@ -927,6 +927,9 @@ public struct AppSettings: Codable, Equatable {
     /// Ideas #366, not in Arc: the sidebar and the window's ground are a thin glass over what is behind
     /// the window, and the floating sidebar over the page it covers (SidebarGlass). Off by default.
     public var translucentSidebar: Bool = false
+    /// GitHub #1153, not in Arc: a floating sidebar on Cra's dark material takes a black scrim over its fill so
+    /// it reads darker than the page behind it (FloatingSidebarDim). A light panel is untouched. Off by default.
+    public var darkerFloatingSidebar: Bool = false
     /// Ideas #366, not in Arc: the now-playing cards' colour (NowPlayingTint). Arc's by default.
     public var nowPlayingTint: NowPlayingTint = .arc
     /// Discussion #761, not in Arc: the now-playing player's look (NowPlayingStyle). Arc's cards by default.
@@ -1360,6 +1363,7 @@ extension AppSettings {
         edgeToEdgeRoundedCorners = try c.decodeIfPresent(Bool.self, forKey: .edgeToEdgeRoundedCorners) ?? false
         pageMargin = (try? c.decodeIfPresent(Double.self, forKey: .pageMargin)) ?? PageMargin.arc
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
+        darkerFloatingSidebar = try c.decodeIfPresent(Bool.self, forKey: .darkerFloatingSidebar) ?? false
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc
         nowPlayingStyle = (try? c.decodeIfPresent(NowPlayingStyle.self, forKey: .nowPlayingStyle)) ?? .arc
         sidebarDensity = (try? c.decodeIfPresent(SidebarDensity.self, forKey: .sidebarDensity)) ?? .arc

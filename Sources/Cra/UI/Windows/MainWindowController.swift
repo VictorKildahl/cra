@@ -75,6 +75,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     private var shownLightMaterial: Bool?
     /// macOS's own Dark, which picks an inactive window's grey under the sidebar (#876).
     private var shownMacOSDark: Bool?
+    /// Settings ▸ Tabs ▸ "Darker floating sidebar" as the panel last drew it (#1153).
+    private var shownDarkerFloatingSidebar: Bool?
     private var lastSidebarWidth: CGFloat = 0
     private var commandBarOpenedAt = Date.distantPast
     /// The sidebar address the open bar hangs from (#663), nil while it is the centred bar.
@@ -726,6 +728,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let space = focusedSpace
         // Every palette reads the setting; the store's change reaches the windows here (SidebarGlassSetting).
         if SidebarGlassSetting.shared.isOn != store.settings.translucentSidebar { SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar }
+        // The floating panel's fill follows its switch where it is out (#1153).
+        if shownDarkerFloatingSidebar != store.settings.darkerFloatingSidebar {
+            shownDarkerFloatingSidebar = store.settings.darkerFloatingSidebar
+            floatingSidebar?.refreshBackdrop()
+        }
         if SidebarDensitySetting.current != store.settings.tabSize {
             SidebarDensitySetting.current = store.settings.tabSize
             SpaceListView.densityChanged()
@@ -4131,6 +4138,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let f = FloatingSidebarController(shell: shell, window: window, palette: { [weak self] in
             self?.focusedSpace.theme.palette ?? SpaceTheme.presets[0].palette
         })
+        // GitHub #1153: the panel takes a darker fill while the setting is on (only when its material is dark).
+        f.darker = { [weak self] in self?.store.settings.darkerFloatingSidebar ?? false }
         // Also over a page in full screen, where the sidebar is out of sight (#315).
         f.sidebarHidden = { [weak self] in
             self.map { FloatingSidebarGeometry.mayReveal(sidebarShown: $0.sidebarVisible, pageFullscreen: $0.shell.contentFullscreen) } ?? false

@@ -2516,6 +2516,12 @@
 #1149  Tests/Scenarios/reload-cmd-click-duplicate.scenario  c9752fd6cba2
 #1152  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::theSlidersGoALittlePastArcs  48f6045bae5d
 #1152  Tests/Scenarios/tab-size-past-arc.scenario  34195e62c149
+#1153  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarDimTests.swift::aDarkPanelIsDimmed  c8892545df26
+#1153  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarDimTests.swift::aLightPanelIsNotTouchedEvenWithTheSwitchOn  fe2cc9665115
+#1153  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarDimTests.swift::forcingLightOnADarkThemeDrawsNoScrim  ed3bca49a402
+#1153  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarDimTests.swift::offKeepsCrasLook  9d746f47057c
+#1153  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarDimTests.swift::theSettingIsSavedAndOlderSettingsKeepThePanelAsItWas  74d063bcb14f
+#1153  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarDimTests.swift::theSwitchIsOffUntilItIsTurnedOn  0df53bd384d8
 #1155  Tests/BrowserManagerLifecycleTests.swift::mainDocumentLoadingCase  74ff2e9c848a
 #1155  Tests/Scenarios/loading-bar-late-frame.scenario  21574ee42df3
 #1157  Packages/CraCore/Tests/CraCoreTests/LittleExtensionsMenuTests.swift::aNarrowWindowKeepsThePopoverInside  a5aac0f67eb1
