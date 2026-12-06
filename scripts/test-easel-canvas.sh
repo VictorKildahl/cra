@@ -6,10 +6,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-easel-tests.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
+source scripts/harness-cracore.sh
+jobs="${CRA_SWIFTC_JOBS:-$(sysctl -n hw.ncpu)}"
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
-  Packages/CraCore/Sources/CraCore/Easel.swift Packages/CraCore/Sources/CraCore/EaselResize.swift Packages/CraCore/Sources/CraCore/EaselObjects.swift Packages/CraCore/Sources/CraCore/EaselHistory.swift Packages/CraCore/Sources/CraCore/EaselSnap.swift Packages/CraCore/Sources/CraCore/EaselLinkMetadata.swift Packages/CraCore/Sources/CraCore/EaselToolbar.swift Packages/CraCore/Sources/CraCore/EaselTextBox.swift Packages/CraCore/Sources/CraCore/EaselSelection.swift Packages/CraCore/Sources/CraCore/EaselCanvas.swift Packages/CraCore/Sources/CraCore/EaselMakeSpace.swift Packages/CraCore/Sources/CraCore/EaselCaptureBar.swift \
-  Packages/CraCore/Sources/CraCore/SpaceTheme.swift Packages/CraCore/Sources/CraCore/EaselTones.swift Sources/Cra/UI/Easel/EaselCanvasView.swift Sources/Cra/UI/Easel/EaselCards.swift \
-  Packages/CraCore/Sources/CraCore/CaptureEditorLayout.swift Sources/Cra/UI/Windows/CaptureEditing.swift Sources/Cra/UI/Windows/CaptureEditor.swift \
+  "${CRACORE[@]}" Sources/Cra/UI/Easel/EaselCanvasView.swift Sources/Cra/UI/Easel/EaselCards.swift \
+  Sources/Cra/UI/Windows/CaptureEditing.swift Sources/Cra/UI/Windows/CaptureEditor.swift \
   Tests/EaselCanvasSupport/AppServices.swift Tests/EaselCanvasTests.swift -o "$TEST_DIR/easel-tests"
 "$TEST_DIR/easel-tests"
 [ -z "${CRA_TEST_KEEP:-}" ] || cp "$TEST_DIR/easel-tests" "$CRA_TEST_KEEP/"
@@ -20,7 +21,7 @@ cp Sources/CraCEF/include/CraCEF.h "$TEST_DIR/bridge/"
 printf 'module CraCEF { header "BrowserBridge.h" export * }\n' > "$TEST_DIR/bridge/module.modulemap"
 xcrun clang -fobjc-arc -Wno-incomplete-implementation -Wno-protocol -Wno-objc-property-implementation \
   -I "$TEST_DIR/bridge" -c Tests/EaselCanvasSupport/BrowserBridge.m -o "$TEST_DIR/bridge.o"
-xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -module-cache-path "$TEST_DIR/cache" -I "$TEST_DIR/bridge" \
+xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -j "$jobs" -module-cache-path "$TEST_DIR/cache" -I "$TEST_DIR/bridge" \
   Packages/CraCore/Sources/CraCore/Easel.swift Packages/CraCore/Sources/CraCore/EaselResize.swift Packages/CraCore/Sources/CraCore/EaselObjects.swift Packages/CraCore/Sources/CraCore/EaselHistory.swift Packages/CraCore/Sources/CraCore/EaselSnap.swift Packages/CraCore/Sources/CraCore/EaselLinkMetadata.swift Packages/CraCore/Sources/CraCore/EaselToolbar.swift Packages/CraCore/Sources/CraCore/EaselTextBox.swift Packages/CraCore/Sources/CraCore/EaselSelection.swift Packages/CraCore/Sources/CraCore/EaselCanvas.swift Packages/CraCore/Sources/CraCore/EaselMakeSpace.swift Packages/CraCore/Sources/CraCore/EaselCaptureBar.swift \
   Packages/CraCore/Sources/CraCore/SpaceTheme.swift Packages/CraCore/Sources/CraCore/EaselTones.swift Sources/Cra/UI/Easel/EaselCanvasView.swift Sources/Cra/UI/Easel/EaselCards.swift \
   Sources/Cra/UI/Easel/EaselBrowser.swift Tests/EaselCanvasSupport/BrowserServices.swift \

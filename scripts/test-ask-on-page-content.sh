@@ -4,9 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-ask-content.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
-C=Packages/CraCore/Sources/CraCore
+source scripts/harness-cracore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
-  "$C/SpaceTheme.swift" "$C/AskOnPage.swift" "$C/AskOnPagePrompt.swift" "$C/AskOnPageContent.swift" \
+  "${CRACORE[@]}" \
   Tests/AskOnPageContentTests.swift -o "$TEST_DIR/ask-content-tests"
 python3 - "$TEST_DIR/ask-content-tests" <<'PYHTTP'
 import http.server, subprocess, sys, threading
