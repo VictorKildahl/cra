@@ -1,6 +1,7 @@
 # A tab whose page fails to load keeps the name of the last page that loaded, as in Arc (1.177, 5 Dec 2026): the
-# error page's title, the failed page's host, became the tab's saved title. A tab that never loaded a page saves no
-# title, and its row shows the host, as before.
+# error page's title, the failed page's host, became the tab's saved title. Arc's row shows the host while the error
+# page shows, and the page's own title once it loads again. A tab that never loaded a page saves no title, and its row
+# shows the host, as before.
 budget rss=900 stalls50=40
 pace 0.5
 
@@ -10,18 +11,21 @@ wait 1
 cra://debug?savedTitle=loaded
 expect-log saved title loaded: "Fixture first"$
 
-# Port 9 is one Chromium never connects to (net error -312). Its error page is titled 127.0.0.1.
+# Port 9 is one Chromium never connects to (net error -312). Its error page is titled 127.0.0.1: the row shows it, and
+# the saved title stays the last page's.
 cra://navigate?url=http://127.0.0.1:9/?n=gone
 expect-log failed to load: net error -312
 wait 1.5
+cra://debug?tabTitle=failed
+expect-log tab title failed: 127\.0\.0\.1$
 cra://debug?savedTitle=failed
 expect-log saved title failed: "Fixture first"$
-cra://debug?tabTitle=failed
-expect-log tab title failed: Fixture first$
 
-# A page that loads names the tab again.
+# A page that loads names the tab again, in the row and in the saved title.
 cra://navigate?url=${PAGE}?n=second
 wait 1.5
+cra://debug?tabTitle=second
+expect-log tab title second: Fixture second$
 cra://debug?savedTitle=second
 expect-log saved title second: "Fixture second"$
 
