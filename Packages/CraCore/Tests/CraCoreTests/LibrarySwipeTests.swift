@@ -5,6 +5,18 @@ import Testing
 
 /// The swipe into the Library moves like a space swipe: the Library is the page before the first space.
 struct LibrarySwipeTests {
+
+    @Test(arguments: [
+        [0.5, 1.0, 208.5], [0.25, 0.5, 268.25], [0.0, 0.0, 328.0],
+        [0.75, 0.5, 312.75], [1.0, 0.0, 417.0], [1.1, 0.0, 425.9],
+    ])
+    func pinKeepsWidthAndLetsReleaseSettleOrReverse(_ test: [Double]) {
+        let start = LibrarySwipe.PinStart(reveal: 0.5, drawnWidth: 208.5, base: 328, library: 417)
+        let remaining = start.remaining(at: test[0])
+        let width = LibrarySwipe.sidebarWidth(reveal: test[0], base: 328, library: 417) + start.widthCorrection * remaining
+        #expect(abs(remaining - test[1]) < 0.001)
+        #expect(abs(width - test[2]) < 0.001)
+    }
     /// The Library's right edge moves with the fingers, point for point.
     @Test func followsTheFingersOneToOne() {
         #expect(LibrarySwipe.reveal(from: 0, travel: 208.5, width: 417) == 0.5)
@@ -89,28 +101,6 @@ struct LibrarySwipeTests {
         #expect(abs(LibrarySwipe.omega - 30.6) < 0.2)
         // At rest within a quarter point of a 347 pt sidebar page by a third of a second (Arc: ~0.27 s to rest).
         #expect(LibrarySwipe.isSettled(from: 0, velocity: 0, to: 1, at: 0.34, width: 347))
-    }
-
-    @Test func dockedLightsGiveWayToTheLibraryRail() {
-        let start = LibrarySwipe.dockedLights(reveal: 0, base: 328, library: 417, side: .left, windowWidth: 1280)
-        let covered = LibrarySwipe.dockedLights(reveal: 0.3, base: 328, library: 417, side: .left, windowWidth: 1280)
-        let entering = LibrarySwipe.dockedLights(reveal: 0.9, base: 328, library: 417, side: .left, windowWidth: 1280)
-        let clippedRight = LibrarySwipe.dockedLights(reveal: 0.9, base: 328, library: 417, side: .right, windowWidth: 1280)
-        let landedRight = LibrarySwipe.dockedLights(reveal: 1, base: 328, library: 417, side: .right, windowWidth: 1280)
-        #expect(start.offset == 0 && start.opacity == 1)
-        #expect(covered.opacity == 0)
-        #expect(abs(entering.offset + 41.7) < 0.001 && entering.opacity == 1)
-        #expect(clippedRight.opacity == 0)
-        #expect(landedRight.offset == 863 && landedRight.opacity == 1)
-    }
-
-    @Test func openingSwipeFinishesWithAQuietLongerSettle() {
-        let response = LibrarySwipe.openingSwipeResponse
-        let ordinary = LibrarySwipe.settle(from: 0.55, velocity: 0, to: 1, at: 0.12)
-        let opening = LibrarySwipe.settle(from: 0.55, velocity: 0, to: 1, at: 0.12, response: response)
-        #expect(0.55 < opening && opening < ordinary)
-        #expect(!LibrarySwipe.isSettled(from: 0.55, velocity: 0, to: 1, at: 0.25, width: 417, response: response))
-        #expect(LibrarySwipe.isSettled(from: 0.55, velocity: 0, to: 1, at: 0.4, width: 417, response: response))
     }
 
     /// The Library button turns a settle around at the speed it is moving.

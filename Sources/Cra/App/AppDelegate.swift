@@ -1650,7 +1650,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return
             }
             // toolbar=out|in|sample|state: the floating toolbar (Settings ▸ Tabs), and where it is.
-            if dict["toolbarSidebarToggle"] == "1" {
+            if let toggle = dict["toolbarSidebarToggle"] {
+                if toggle == "settling" { main.debugSettleLibraryClosed() }
                 let bar = main.shell.paneCards.first?.toolbarHost as? PaneToolbarView
                 CraLog.note("toolbar sidebar toggle: \(bar?.debugPressSidebarToggle() == true ? "pressed" : "missing")")
                 return
@@ -2663,19 +2664,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // spaceGradient=<label>: the window's space gradient axis and colour count (#669).
             if let label = dict["spaceGradient"] {
-                if let progress = dict["backdropProgress"].flatMap(Double.init) {
+                let progress = dict["backdropProgress"].flatMap(Double.init)
+                if progress != nil || dict["backdropState"] == "1" {
                     let swipe = main.sidebarUI.spaceSwipe
                     let wasTracking = main.sidebarUI.spaceSwipeTracking
-                    main.sidebarUI.spaceSwipeTracking = true
-                    main.sidebarUI.spaceSwipe = CGFloat(progress)
+                    if let progress {
+                        main.sidebarUI.spaceSwipeTracking = true
+                        main.sidebarUI.spaceSwipe = CGFloat(progress)
+                    }
                     if let backdrop = main.shell.drawnBackdrop {
                         CraLog.note("space backdrop \(label): dim \(String(format: "%.3f", backdrop.dim))"
                                     + " lift \(String(format: "%.3f", backdrop.liftTop))")
+                        CraLog.note("space backdrop source \(label): \(backdrop.source.rawValue)")
                     }
                     CraLog.note("space backdrop window \(label): material=\(main.shell.drawnBackdrop == nil ? 0 : 1)"
                                 + " opaque=\(main.window?.isOpaque == true ? 1 : 0)")
-                    main.sidebarUI.spaceSwipe = swipe
-                    main.sidebarUI.spaceSwipeTracking = wasTracking
+                    if progress != nil, dict["hold"] != "1" {
+                        main.sidebarUI.spaceSwipe = swipe
+                        main.sidebarUI.spaceSwipeTracking = wasTracking
+                    } else if dict["release"] == "1" {
+                        main.sidebarUI.spaceSwipe = 0
+                        main.sidebarUI.spaceSwipeTracking = false
+                    }
                     return
                 }
                 func find(_ v: NSView) -> PagedGradientView? {

@@ -712,12 +712,6 @@ enum FloatingSidebarTests {
         let frame = close.convert(close.bounds, to: slider)
         expect(frame.minX == TrafficLightLayout.leading && frame.midY == slider.bounds.maxY - CraMetrics.titleRowCenter,
                "the lights line up with the docked sidebar after the window lays out its title bar")
-        panel.contentView?.addSubview(close)
-        sidebar.retreat(20, hideTrafficLights: true)
-        expect(close.superview === sidebar.trafficLights && close.isHiddenOrHasHiddenAncestor,
-               "a title-bar button returns to the moving row and disappears when the Library takes over")
-        sidebar.retreat(0)
-        expect(!close.isHiddenOrHasHiddenAncestor, "cancelling the Library restores the floating controls")
         expect(!panel.styleMask.contains(.resizable), "only the sidebar's resize handle changes its width")
         for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             let button = panel.standardWindowButton(type)

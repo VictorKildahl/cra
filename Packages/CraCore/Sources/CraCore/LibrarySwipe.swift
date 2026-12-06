@@ -18,22 +18,22 @@ public enum LibrarySwipe {
     /// The spring's response (SwiftUI's, a CASpringAnimation's perceptual duration): the window tint settles on it
     /// too, with the strip (it stayed on Dia's 0.4 s and trailed the sidebar after #613's first fix).
     public static let response: TimeInterval = 0.205
-    /// Slightly more time for the Library to come to rest after an opening swipe.
-    public static let openingSwipeResponse: TimeInterval = 0.235
+    /// Keep a partially closed Library's visible width when rebasing it onto the docked tab list.
+    public struct PinStart {
+        public let reveal: CGFloat
+        public let widthCorrection: CGFloat
 
-    /// The outgoing controls fade before the Library’s search controls cross their place.
-    /// The incoming controls take over after the old row is out of sight.
-    public static func dockedLights(reveal r: CGFloat, base: CGFloat, library: CGFloat,
-                                   side: SidebarSide, windowWidth: CGFloat) -> (offset: CGFloat, opacity: CGFloat) {
-        if r < 0.5 {
-            let origin = side == .left ? 0 : windowWidth - base
-            return (origin, max(0, 1 - max(0, r) / 0.26))
+        public init(reveal: CGFloat, drawnWidth: CGFloat, base: CGFloat, library: CGFloat) {
+            self.reveal = reveal
+            widthCorrection = drawnWidth - LibrarySwipe.sidebarWidth(reveal: reveal, base: base, library: library)
         }
-        let x = libraryX(reveal: r, base: base, library: library)
-        let origin = side == .left ? 0 : windowWidth - sidebarWidth(reveal: r, base: base, library: library)
-        // The window clips the row on the left. On the right keep it within the sidebar’s edge.
-        let opacity = side == .left ? 1 : min(1, max(0, 1 + x / CGFloat(TrafficLightLayout.leading)))
-        return (origin + x, opacity)
+
+        public func remaining(at current: CGFloat) -> CGFloat {
+            if current > reveal {
+                return max(0, (1 - current) / max(0.001, 1 - reveal))
+            }
+            return min(1, max(0, current / max(0.001, reveal)))
+        }
     }
 
     /// A release faster than this (pages per second) goes its way whatever the position.
@@ -214,26 +214,21 @@ public enum LibrarySwipe {
     }
 
     /// The settle `t` seconds after release from reveal `r` moving at `velocity` reveals per second.
-    public static func settle(from r: CGFloat, velocity: CGFloat, to target: CGFloat, at t: CGFloat,
-                              response: TimeInterval = LibrarySwipe.response) -> CGFloat {
-        let omega = 2 * CGFloat.pi / CGFloat(response)
+    public static func settle(from r: CGFloat, velocity: CGFloat, to target: CGFloat, at t: CGFloat) -> CGFloat {
         let x0 = r - target
         return target + (x0 + (velocity + omega * x0) * t) * exp(-omega * t)
     }
 
     /// The settle's speed `t` seconds after release, in reveals per second, so a settle can turn
     /// around without a jolt.
-    public static func settleVelocity(from r: CGFloat, velocity: CGFloat, to target: CGFloat, at t: CGFloat,
-                                      response: TimeInterval = LibrarySwipe.response) -> CGFloat {
-        let omega = 2 * CGFloat.pi / CGFloat(response)
-        return (velocity - omega * (velocity + omega * (r - target)) * t) * exp(-omega * t)
+    public static func settleVelocity(from r: CGFloat, velocity: CGFloat, to target: CGFloat, at t: CGFloat) -> CGFloat {
+        (velocity - omega * (velocity + omega * (r - target)) * t) * exp(-omega * t)
     }
 
     /// The settle has come to rest: within a quarter point of `target` and nearly still.
-    public static func isSettled(from r: CGFloat, velocity: CGFloat, to target: CGFloat, at t: CGFloat, width: CGFloat,
-                                 response: TimeInterval = LibrarySwipe.response) -> Bool {
-        let x = settle(from: r, velocity: velocity, to: target, at: t, response: response)
-        let speed = abs(x - settle(from: r, velocity: velocity, to: target, at: t - 0.01, response: response)) * 100 * width
+    public static func isSettled(from r: CGFloat, velocity: CGFloat, to target: CGFloat, at t: CGFloat, width: CGFloat) -> Bool {
+        let x = settle(from: r, velocity: velocity, to: target, at: t)
+        let speed = abs(x - settle(from: r, velocity: velocity, to: target, at: t - 0.01)) * 100 * width
         return abs(x - target) * width < 0.25 && speed < 5
     }
 }

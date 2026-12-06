@@ -19,7 +19,7 @@ final class ShellView: NSView {
     /// so NSVisualEffectView, and with it Arc's sidebar, swaps its capture for the desktop
     /// tint (CAChameleonLayer). We do the same (GitHub #83).
     private var desktopTintLayer: CALayer?
-    var windowFullscreen = false { didSet { if windowFullscreen != oldValue { refreshLift(); needsLayout = true } } }
+    var windowFullscreen = false { didSet { if windowFullscreen != oldValue { invalidateSpaceBackdrop(); needsLayout = true } } }
     /// AppKit's answer to whether the window draws its active look (MainWindowController.materialActiveNow).
     let activeAppearance = ActiveAppearanceProbe()
     private var loggedBackdrop: String?
@@ -274,7 +274,7 @@ final class ShellView: NSView {
     var onEdgeHover: ((Bool) -> Void)?
     /// Set again each time the window becomes key; only a change rebuilds the backdrop.
     var windowActive = true {
-        didSet { if windowActive != oldValue { refreshLift() } }
+        didSet { if windowActive != oldValue { invalidateSpaceBackdrop() } }
     }
 
     /// Dark imported themes use the under-window material calibration.
@@ -475,6 +475,17 @@ final class ShellView: NSView {
         CATransaction.commit()
     }
 
+    /// The cached swipe shade was resolved against the previous window and accessibility state.
+    private func invalidateSpaceBackdrop() {
+        backdropSettle?.cancel()
+        backdropSettle = nil
+        swipedBackdrop = nil
+        dimLayer.removeAnimation(forKey: Self.backdropSettleKey)
+        liftLayer.removeAnimation(forKey: Self.backdropSettleKey)
+        refreshSpaceWindowBackground()
+        refreshLift()
+    }
+
     private func spaceBackdropSpring(velocity: Double) -> CASpringAnimation {
         let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
         spring.initialVelocity = velocity
@@ -624,7 +635,7 @@ final class ShellView: NSView {
         let reduce = ReduceTransparency.shared.isOn
         guard reduce != reduceTransparency else { return }
         reduceTransparency = reduce
-        refreshLift()
+        invalidateSpaceBackdrop()
     }
 
     override var isFlipped: Bool { false }

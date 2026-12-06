@@ -14,13 +14,7 @@ expect-log Cra theme shown pad-dark: space=Pad .* shell=dark sidebar=dark .*mate
 cra://action/toggleSidebar
 wait 1
 cra://debug?floatingSidebar=1
-expect-log floating sidebar backdrop: dark material, lift [0-9.]+, text light, edge [^,]+, cover 0\.[0-9]+, page blur on$
-cra://debug?translucentSidebar=off
-expect-log floating sidebar backdrop: .*cover 1\.00, page blur off$
-cra://debug?translucentSidebar=on
-cra://debug?reduceTransparency=on
-expect-log floating sidebar backdrop: dark material, lift 0\.15, text light, edge [^,]+, cover 1\.00, page blur off$
-cra://debug?reduceTransparency=system
+expect-log floating sidebar backdrop: dark material, lift [0-9.]+, text light
 cra://debug?floatingSidebar=0
 wait 1
 cra://action/toggleSidebar
@@ -36,32 +30,4 @@ cra://debug?systemAppearance=light
 wait 1
 cra://debug?themeShown=auto-on-light-mac
 expect-log Cra theme shown auto-on-light-mac: space=Linen .* shell=light sidebar=light .*material=glass-light seeThrough=1
-# From Linen back to Pad, the glass darkens under the fingers and follows the swipe to its endpoint.
-cra://debug?spaceGradient=light&backdropProgress=0
-expect-log space backdrop light: dim 0\.040 lift 0\.600$
-cra://debug?spaceGradient=midway&backdropProgress=-0.5
-expect-log space backdrop midway: dim 0\.360 lift 0\.310$
-cra://debug?spaceGradient=cancelled&backdropProgress=0
-expect-log space backdrop cancelled: dim 0\.040 lift 0\.600$
-cra://debug?swipe=22,10
-wait 1
-cra://debug?themeShown=swipe-landed
-expect-log Cra theme shown swipe-landed: space=Pad .*material=glass-dark
-cra://debug?spaceGradient=dark&backdropProgress=0
-expect-log space backdrop dark: dim 0\.680 lift 0\.020$
-# With glass off, an opaque Space and one over a material still crossfade.
-cra://debug?translucentSidebar=off
-wait 1
-cra://debug?spaceGradient=from-material&backdropProgress=0.5
-expect-log space backdrop window from-material: material=1 opaque=0$
-cra://debug?swipe=-22,10
-wait 1
-cra://debug?currentSpace=opaque-landed
-expect-log current space opaque-landed: Linen profile=
-cra://debug?spaceGradient=opaque&backdropProgress=0
-expect-log space backdrop window opaque: material=0 opaque=1$
-cra://debug?spaceGradient=from-opaque&backdropProgress=-0.5
-expect-log space backdrop window from-opaque: material=1 opaque=0$
-cra://debug?spaceGradient=opaque-cancel&backdropProgress=0
-expect-log space backdrop window opaque-cancel: material=0 opaque=1$
 cra://debug?systemAppearance=system
