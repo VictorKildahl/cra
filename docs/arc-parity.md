@@ -141,6 +141,15 @@ from its tabs by the Mac's Apple Intelligence model once two of them have titles
 name is Cra's, so the folder stays a link group (it still gathers links and goes at one tab); a group someone renamed is a
 plain folder and never asked about (`LinkGroupNames`, `TidyGroupNamesService`, scripts/test-tidy-group-names.sh,
 scenario tidy-group-names).
+Max ▸ Add color to new tab groups (Cra's own, after Dia's colors), off by default: on Open folders on cards, a group at
+the top of its list (a person's, a ⌘-click group, a Tidy Tabs group) that first holds tabs from two or more sites gets one
+of Dia's colors once. Each tab's toolbar color, or else its icon's main color, maps to the nearest of Dia's 7 in OKLCH's
+hue and chroma; greys, near-whites and near-blacks give none. With one candidate that is the color; with more, the Mac's
+Apple Intelligence model picks one from the tab titles, and an answer outside them, a failure or a timeout gives the one
+most tabs gave. It writes only over no color, and tabs that join later change nothing; a group inside a group inherits
+(`GroupAutoColor`, `GroupAutoColorService`, scenario tab-group-auto-color). Here Cra differs from Arc, whose folders have
+no color and whose Max has no such row, and follows Dia: the colors are Dia's, and a pick from the group's menu replaces
+the color given, as it replaces any group color.
 A ⌘-click group's header offers Tidy's ✕ under the pointer, on cards and off, as Dia's group header does (Discussion
 #1104): it archives the group's tabs and the group goes with them, while a pinned tab or favorite its links came from
 stays (scenario link-group-close). One ⇧⌘T or ⌘Z right after it builds the group again as it was, in its place, with its

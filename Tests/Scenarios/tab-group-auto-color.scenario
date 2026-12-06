@@ -1,0 +1,63 @@
+# Max ▸ Add color to new tab groups (Cra's own): on Open folders on cards, a group that first holds tabs from two or more
+# sites gets one of Dia's colors from its pages (GroupAutoColor, GroupAutoColorService). Real ⌘-clicks on the engine: a
+# blue page on 127.0.0.1 (its toolbar color) and a link on nts.live, the fixture server under that name, whose icon is
+# orange (a page behind has no toolbar color yet) give the candidates blue and orange, one tab each, so blue, the first
+# tab's, comes first. The fake model (CRA_TIDY_FAKE_MODEL=1) names the last candidate, orange, so a fallback to the first
+# would show as blue. A third page that joins later changes nothing. A second group, a purple page and a white one with no
+# icon on plain.example, has one candidate and takes it with no model. The rules are CraCore's (GroupAutoColorTests).
+budget rss=1200 stalls50=40
+pace 0.5
+home
+env CRA_TIDY_FAKE_MODEL=1
+arg --host-resolver-rules=MAP nts.live 127.0.0.1, MAP plain.example 127.0.0.1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": false, "groupCommandClickedLinks": true, "folderCards": true, "groupAutoColor": true}
+
+cra://debug?windowSize=1200x800
+cra://debug?groupAutoColor=start
+expect-log group auto color start: none$
+cra://open?url=${PAGE}?bg=8a3ffc%26n=other
+expect-log n=other HTTP
+wait 1
+cra://open?url=${PAGE}?bg=1e6fd9%26n=page
+expect-log n=page HTTP
+wait 2
+
+# Two sites: the page's blue and the link's orange icon. The model names orange. A line with JSON in it keeps a %26 as
+# it is, and a bare & would end the params, so the link's & is JSON's \u0026.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${MUSIC}/page.html?icon=1\u0026n=l1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9',document.body.append(a),'placed l1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l1 HTTP
+wait 4
+expect-log Group color: a group got orange from its pages \(2 candidates, model\)
+cra://debug?groupAutoColor=model
+expect-log group auto color model: Group 1 candidates=blue,orange pick=model color=orange$
+cra://debug?groupColors=model
+expect-log group colors model: Group 1 card=orange name=orange chevron=orange
+
+# A third page joins: the group was looked at once, and keeps its color.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${MUSIC}/page.html?bg=1db954\u0026n=l2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10',document.body.append(a),'placed l2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l2"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l2 HTTP
+wait 4
+cra://debug?groupAutoColor=joined
+expect-log group auto color joined: Group 1 candidates=blue,orange pick=model color=orange$
+cra://debug?todayOrder=joined
+expect-log today order joined: \S+n=other \| Group 1\{\S+n=page , \S+n=l1 , \S+n=l2\}$
+
+# One candidate: the purple page and a white one with no icon, on a third host, so it borrows no icon nts.live's pages
+# left. Purple, with no model.
+cra://debug?selectTab=n=other
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href=location.origin.replace('127.0.0.1','plain.example').concat('/page.html?n=o1'),a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9',document.body.append(a),'placed o1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed o1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=o1 HTTP
+wait 4
+cra://debug?groupAutoColor=one
+expect-log group auto color one: Group 1 candidates=blue,orange pick=model color=orange, Group 2 candidates=purple pick=one color=purple$
+cra://debug?groupColors=one
+expect-log group colors one: .*Group 2 card=purple name=purple chevron=purple
+reject-log Group color: model generation failed
+reject-log fault:

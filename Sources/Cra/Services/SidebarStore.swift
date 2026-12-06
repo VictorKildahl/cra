@@ -92,6 +92,9 @@ final class SidebarStore {
     /// A link group got a tab, or a tab in one its title: Max ▸ Tidy Group Names may name it (LinkGroupNames).
     @ObservationIgnored var linkGroupChanged: (UUID) -> Void = { _ in }
     @ObservationIgnored var tidyGroupNamesChanged: (Bool) -> Void = { _ in }
+    /// A tab's page went to another host, with no change to the sidebar's tree: the group the tab is in may now hold tabs
+    /// from two sites (GroupAutoColorService).
+    @ObservationIgnored var tabChangedSite: (UUID) -> Void = { _ in }
     /// Max ▸ Notify Me turned on or off: checks start, or the one under way stops (PageWatchService).
     @ObservationIgnored var notifyMeChanged: (Bool) -> Void = { _ in }
     /// A page Chrome keeps out of incognito was opened from an incognito window and went to this
@@ -946,6 +949,8 @@ final class SidebarStore {
         // `items` re-renders the sidebar's lists: only real changes are written.
         guard it != was else { return }
         let retitled = title != nil && it.tab?.savedTitle != was.tab?.savedTitle
+        let otherSite = it.tab?.url != was.tab?.url
+            && it.tab.flatMap { URL(string: $0.url)?.host } != was.tab.flatMap { URL(string: $0.url)?.host }
         items[id] = it
         if retitled, let p = it.parentID, items[p]?.isLinkGroup == true { linkGroupChanged(p) }
         // The window's layout (refresh) only depends on a tab becoming or ceasing to be an
@@ -953,6 +958,7 @@ final class SidebarStore {
         if it.isEmptyTab != was.isEmptyTab { revision &+= 1 }
         // The document leaves incognito windows' tabs out, and the error page's title isn't saved.
         if it.data != was.data { sidebarFile.save(document, delay: 2) }
+        if otherSite { tabChangedSite(id) }
     }
 
     /// The tab's error page is gone (ErrorPageTitle.committed): its row shows the saved title until the next page sets
