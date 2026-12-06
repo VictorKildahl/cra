@@ -109,6 +109,11 @@ struct TabsPane: View {
                                   detail: "The sidebar and the window around your pages turn to glass, so what’s behind the window shows through, darkened on a dark theme. The floating sidebar lets the page under it show through, and the now-playing player turns to glass with it.",
                                   isOn: $store.settings.translucentSidebar) { SettingsArt.translucentSidebar }
                 SettingsCardDivider()
+                // GitHub #1277, not in Arc: opt out of the line drawn by default for #1219.
+                SettingsSwitchRow("Floating sidebar outline",
+                                  detail: "Draw a thin white line just inside the floating sidebar’s rounded edge in dark mode, as in Arc. Off, the dark panel has no line around it.",
+                                  isOn: $store.settings.floatingSidebarOutline) { SettingsArt.translucentSidebar }
+                SettingsCardDivider()
                 // Ideas #366, not in Arc: the now-playing cards in the sidebar's colour (NowPlayingTint).
                 SettingsSwitchRow("Player in the space’s colour",
                                   detail: "The now-playing player at the bottom of the sidebar takes your space’s colour, like a selected tab, instead of Arc’s white or black. With a translucent sidebar it is glass either way.",
