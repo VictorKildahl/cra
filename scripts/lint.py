@@ -46,6 +46,11 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       since #1242 it only opened the search sheet. It runs the app's Voice Search intent instead:
       the widget declares VoiceSearchIntent again, with openAppWhenRun as the app's has, and
       links nowhere with `cra://voice`.
+  swiftpm-bin-guess
+      A shell script spelling SwiftPM's bin folder (<scratch>/<arch>-apple-macosx/<config>) instead of
+      asking `swift build … --show-bin-path`. With --arch, as build.sh builds, Xcode 27's SwiftPM puts
+      products in <scratch>/out/Products/<Config>, and a checkout that built before keeps its old
+      <arch>-apple-macosx folder: build.sh packaged an 11-day-old Cra from it (6 Dec 2026, after #1264).
   perf-boundary
       The performance recorder stays removable (#91, docs/performance.md): outside its two folders
       only the files in PERF_CALLERS reach it, and inside Sources/Cra/Perf only PerfCEF.swift sees
@@ -152,6 +157,14 @@ def findings():
                             hit("core-platform-import", os.path.relpath(full, ROOT), i)
                         if os.path.relpath(full, ROOT).startswith(PERF_CORE) and NETWORK.search(code(line)):
                             hit("perf-no-network", os.path.relpath(full, ROOT), i)
+    for folder in ("scripts", "Tests"):
+        for n in sorted(os.listdir(os.path.join(ROOT, folder))):
+            if n.endswith(".sh"):
+                rel = os.path.join(folder, n)
+                with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+                    for i, line in enumerate(f, 1):
+                        if not line.lstrip().startswith("#") and re.search(r"-apple-macosx/", line):
+                            hit("swiftpm-bin-guess", rel, i)
     widget = os.path.join("iOS", "CraWidgets", "CraWidgets.swift")
     intents = os.path.join("iOS", "Cra", "Intents", "AppShortcuts.swift")
     texts = {}
@@ -198,7 +211,7 @@ def main():
             rule, rel = key
             lines = ", ".join(map(str, where[key]))
             path = rel.split(":")[0]
-            print(f"{path if path.startswith(('Packages/', 'resources/', 'iOS/')) else 'Sources/Cra/' + path}: {rule}: {n} (baseline {base.get(key, 0)}), lines {lines}")
+            print(f"{path if path.startswith(('Packages/', 'resources/', 'iOS/', 'scripts/', 'Tests/')) else 'Sources/Cra/' + path}: {rule}: {n} (baseline {base.get(key, 0)}), lines {lines}")
     lower = [(k, base[k], found.get(k, 0)) for k in sorted(base) if found.get(k, 0) < base[k]]
     for (rule, rel), was, now in lower:
         print(f"note: {rel}: {rule} down from {was} to {now}; run scripts/lint.py --update-baseline")

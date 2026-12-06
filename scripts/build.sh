@@ -79,15 +79,9 @@ SWIFT_ARGS+=(--disable-index-store "${SWIFT_SDK_ARGS[@]}")
 [ -n "${CRA_SWIFT_JOBS:-}" ] && SWIFT_ARGS+=(-j "$CRA_SWIFT_JOBS")
 
 swift build "${SWIFT_ARGS[@]}"
-SCRATCH_DIR="$ROOT/.build"
-for ((i=0; i<${#SWIFT_ARGS[@]}; i++)); do
-  if [ "${SWIFT_ARGS[$i]}" = --scratch-path ]; then SCRATCH_DIR="${SWIFT_ARGS[$((i+1))]}"; break; fi
-done
-if [ -x "$SCRATCH_DIR/$ARCH-apple-macosx/$CONFIG/Cra" ]; then
-  BIN="$SCRATCH_DIR/$ARCH-apple-macosx/$CONFIG"
-else
-  BIN="$(swift build "${SWIFT_ARGS[@]}" --show-bin-path)"
-fi
+# Asked, never guessed: with --arch, SwiftPM's products are in <scratch>/out/Products/<Config>, and an older
+# <arch>-apple-macosx folder from an earlier toolchain still holds an old Cra (scripts/lint.py swiftpm-bin-guess).
+BIN="$(swift build "${SWIFT_ARGS[@]}" --show-bin-path)"
 
 # APFS clone when on the same volume, falling back to ditto across volumes.
 clone_tree() { cp -cRp "$1" "$2" 2>/dev/null || ditto "$1" "$2"; }

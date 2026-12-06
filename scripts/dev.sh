@@ -128,11 +128,7 @@ build() {
     # Linked like build.sh, so CraDev records this Mac's SDK and gets its windows (#876).
     source scripts/swift-sdk-args.sh
     swift build -c debug --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" || return 1
-    if [ -x "$SCRATCH/$(uname -m)-apple-macosx/debug/Cra" ]; then
-      bin="$SCRATCH/$(uname -m)-apple-macosx/debug"
-    else
-      bin="$(swift build -c debug --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" --show-bin-path)" || return 1
-    fi
+    bin="$(swift build -c debug --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" --show-bin-path)" || return 1
   fi
   stop
   for _ in $(seq 20); do dev_app_running || break; sleep 0.1; done
