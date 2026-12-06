@@ -55,11 +55,42 @@ struct GroupAutoColorTests {
     /// A tab's color is its toolbar's, and its icon's when the toolbar has none with a hue, as most pages are white at the
     /// top.
     @Test func aTabsColorIsItsToolbarsElseItsIcons() {
-        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", icon: "#FF0033") == .blue)
-        #expect(GroupAutoColor.swatch(toolbar: "#FFFFFF", icon: "#FF0033") == .red)
-        #expect(GroupAutoColor.swatch(toolbar: nil, icon: "#1DB954") == .green)
-        #expect(GroupAutoColor.swatch(toolbar: "#FFFFFF", icon: "#F6F8FA") == nil)
-        #expect(GroupAutoColor.swatch(toolbar: nil, icon: nil) == nil)
+        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", toolbarLoad: 1, load: 1, icon: "#FF0033") == .blue)
+        #expect(GroupAutoColor.swatch(toolbar: "#FFFFFF", toolbarLoad: 1, load: 1, icon: "#FF0033") == .red)
+        #expect(GroupAutoColor.swatch(toolbar: nil, toolbarLoad: 1, load: 1, icon: "#1DB954") == .green)
+        #expect(GroupAutoColor.swatch(toolbar: "#FFFFFF", toolbarLoad: 1, load: 1, icon: "#F6F8FA") == nil)
+        #expect(GroupAutoColor.swatch(toolbar: nil, toolbarLoad: 1, load: 1, icon: nil) == nil)
+    }
+
+    /// A tab keeps its last page's toolbar color while its next page loads, and a page that loads behind is read only on
+    /// screen. Until its toolbar is read off the page it shows, a tab that left a blue site gives its icon's color, which
+    /// is the site it shows now, or none while that icon has not come in: never the blue of the site it left.
+    @Test func aTabWhoseToolbarIsNotReadOffItsPageGivesItsIconsColor() {
+        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", toolbarLoad: 1, load: 2, icon: "#FF0033") == .red)
+        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", toolbarLoad: 1, load: 2, icon: nil) == nil)
+        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", toolbarLoad: 1, load: 2, icon: "#F6F8FA") == nil)
+        // A group of a red page and a tab that left a blue site for one still loading: red alone, with no model.
+        let tabs = [GroupAutoColor.swatch(toolbar: "#E60023", toolbarLoad: 1, load: 1, icon: nil),
+                    GroupAutoColor.swatch(toolbar: "#1877F2", toolbarLoad: 1, load: 2, icon: nil)]
+        #expect(GroupAutoColor.candidates(tabs) == [.red])
+    }
+
+    /// A page's load ends, and its toolbar reading (a screenshot) starts; the color is stored only when the reading
+    /// comes back, and never when it fails. Between the two, and after a failure, the tab still holds its last page's
+    /// color, though its page no longer loads or waits to be on screen. Its toolbar counts only once a reading of the
+    /// load its page is on stored it. A tab with no live page saved its color with the page it shows, so that counts.
+    @Test func aToolbarReadingThatHasNotComeBackForThePageGivesTheIconsColor() {
+        // Load 2 has ended. Its reading runs, or failed: the blue is load 1's, the site the tab left.
+        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", toolbarLoad: 1, load: 2, icon: "#FF0033") == .red)
+        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", toolbarLoad: 1, load: 2, icon: nil) == nil)
+        // A group of a red page and that tab: red alone, with no model, and not blue and red for the model.
+        let tabs = [GroupAutoColor.swatch(toolbar: "#E60023", toolbarLoad: 3, load: 3, icon: nil),
+                    GroupAutoColor.swatch(toolbar: "#1877F2", toolbarLoad: 1, load: 2, icon: nil)]
+        #expect(GroupAutoColor.candidates(tabs) == [.red])
+        // The reading of load 2 came back blue: the toolbar's.
+        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", toolbarLoad: 2, load: 2, icon: "#FF0033") == .blue)
+        // No live page: the saved toolbar color.
+        #expect(GroupAutoColor.swatch(toolbar: "#1877F2", toolbarLoad: nil, load: nil, icon: "#FF0033") == .blue)
     }
 
     /// The candidates: each color once, the one most tabs give first, a tie to the earlier tab, tabs with none skipped.
