@@ -303,7 +303,10 @@ time, on one core.
 - `Tests/smoke-launch.sh [app]`: starts the app on a throwaway data folder with no pages,
   with a page opened, then with it restored, and quits it like ⌘Q after a settings write.
   It fails on a crash, a hang, an error exit or a new crash report, which is how a `CHECK`
-  inside Chromium shows up. Its own data folder lets it run next to your daily Cra.
+  inside Chromium shows up. Its own data folder lets it run next to your daily Cra. A quit that
+  Chromium's shutdown watchdog ends after 10 s (exit status 2) starts the launches over, up to three
+  times: with every core busy (another build), Chromium's shutdown waits on background threads
+  macOS hardly runs. Three in a row fail.
 
 What none of these see: compositing (the sidebar blur), fullscreen spaces, and how real sites
 behave. Check those by hand, and say how in the PR.
