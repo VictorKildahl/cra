@@ -1232,16 +1232,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// one is assigned only when it changed.
     private func syncSidebarUI() {
         let loaded = Set(app.mainWindows.flatMap { $0.browsers.runtimes.keys })
-        if loaded != sidebarUI.loadedTabIDs { sidebarUI.loadedTabIDs = loaded }
         let awake = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { !$0.value.discarded }.keys })
-        if awake != sidebarUI.awakeTabIDs { sidebarUI.awakeTabIDs = awake }
         let capturing = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.browser.isCapturingMedia }.keys })
-        if capturing != sidebarUI.capturingTabIDs { sidebarUI.capturingTabIDs = capturing }
-        syncTabSharing()
         let audible = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.isAudible }.keys })
-        if audible != sidebarUI.audibleTabIDs { sidebarUI.audibleTabIDs = audible }
         let soundPlaying = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.soundPlaying }.keys })
-        if soundPlaying != sidebarUI.soundPlayingTabIDs { sidebarUI.soundPlayingTabIDs = soundPlaying }
+        // Every window lists the same live pages: a page that sleeps, closes or loads here changes the rows of a closed
+        // folder in the others too, which ⌘1…⌘9 and Next Tab already follow (store.hasPage, #1031), and a call or a sound
+        // that starts or stops here changes the recording dot, the speaker and the notes on its row there. This window
+        // first: in init it is not in app.mainWindows yet.
+        for ui in [sidebarUI] + app.mainWindows.filter({ $0 !== self }).map(\.sidebarUI) {
+            if loaded != ui.loadedTabIDs { ui.loadedTabIDs = loaded }
+            if awake != ui.awakeTabIDs { ui.awakeTabIDs = awake }
+            if capturing != ui.capturingTabIDs { ui.capturingTabIDs = capturing }
+            if audible != ui.audibleTabIDs { ui.audibleTabIDs = audible }
+            if soundPlaying != ui.soundPlayingTabIDs { ui.soundPlayingTabIDs = soundPlaying }
+        }
+        syncTabSharing()
         let b = browsers.visibleRuntime?.browser
         let canGoBack = canNavigateBack(browsers.visibleTabID, b)
         if sidebarUI.canGoBack != canGoBack { sidebarUI.canGoBack = canGoBack }
