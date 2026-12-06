@@ -24,6 +24,11 @@ final class TabRuntime {
     /// The page finished a load that hasn't been read for the toolbar yet: it loaded behind,
     /// where it paints nothing, so it is read when it comes on screen (#629).
     var toolbarSamplePending = false
+    /// The page's loads so far, and the one whose reading stored `themeColor`: until a reading of the load the page is
+    /// on comes back, that color can be a site the tab has left (GroupAutoColor.swatch). Both 0 before the first load,
+    /// while the color is the one the tab saved with its page.
+    var loads = 0
+    var toolbarReadLoad = 0
     /// Chrome's bars over the page (the Chromium engine's; CEF draws its own): Cra's card draws them.
     var infoBars: [PageInfoBar] = []
     /// What the page paints behind its content ("#RRGGBB", "" until reported).
@@ -2071,6 +2076,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if loading { runtimes[id]?.historyTitle.started() } else { runtimes[id]?.historyTitle.stopped() }
         if loading {
             runtimes[id]?.navigationRevision &+= 1
+            runtimes[id]?.loads += 1
             invalidateAskOnPageDocument(for: id)
         }
         HitchMonitor.mark(loading ? "load-start" : "load-end")
@@ -2422,6 +2428,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // The blank document a discard leaves answers the load end's probe with white (#237).
         guard let id = tabID(of: browser), runtimes[id]?.discarded != true else { return }
         runtimes[id]?.themeColor = hex
+        // A reading lands only on the load it started on (sampleToolbarColor), so the color is now that load's.
+        if let rt = runtimes[id] { rt.toolbarReadLoad = rt.loads }
         store.setThemeColor(id, hex)
         delegate?.browserManagerDidUpdate(id)
     }

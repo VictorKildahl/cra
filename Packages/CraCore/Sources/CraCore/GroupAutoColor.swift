@@ -34,12 +34,15 @@ public enum GroupAutoColor {
     }
 
     /// A tab's color: its toolbar's when that has a hue, else its icon's. Most pages are white at the top, and their icon
-    /// still carries the site's color. The toolbar's counts only when it was read off the page the tab shows now
-    /// (`toolbarRead`): a tab keeps its last page's toolbar color while the next page loads, and a page that loads behind
-    /// is read only once it is on screen, so until then that color can be a site the tab has left. Its icon is kept per
-    /// site (`FaviconKey.key(after:goingTo:)`), so it is the site the tab shows, or none while it has not come in.
-    public static func swatch(toolbar: String?, toolbarRead: Bool, icon: String?) -> GroupColor? {
-        (toolbarRead ? toolbar.flatMap(swatch(hex:)) : nil) ?? icon.flatMap(swatch(hex:))
+    /// still carries the site's color. The toolbar's counts only when it was read off the page the tab shows now:
+    /// `load` is the load the tab's live page is on, and `toolbarLoad` the load whose reading stored that color; both
+    /// are nil for a tab with no live page, which saved its color with the page it shows. A tab keeps its last page's
+    /// toolbar color while the next page loads, while a page that loaded behind waits to be on screen, while the
+    /// reading of its load runs and after that reading fails, so until then that color can be a site the tab has left.
+    /// Its icon is kept per site (`FaviconKey.key(after:goingTo:)`), so it is the site the tab shows, or none while it
+    /// has not come in.
+    public static func swatch(toolbar: String?, toolbarLoad: Int?, load: Int?, icon: String?) -> GroupColor? {
+        (toolbarLoad == load ? toolbar.flatMap(swatch(hex:)) : nil) ?? icon.flatMap(swatch(hex:))
     }
 
     /// The candidates from the group's tabs' colors in sidebar order (nil for a tab with none): each color once, the one

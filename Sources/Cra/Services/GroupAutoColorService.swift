@@ -6,10 +6,10 @@ import FoundationModels
 /// Max ▸ Add color to new tab groups (GroupAutoColor decides): after each change to the sidebar or the settings, and when
 /// a tab goes to another site, it looks for a group that now first holds tabs from two or more sites. A moment later, so
 /// the new page's toolbar color and icon are in, the group's pages give the candidate colors: a tab whose page still
-/// loads, or loaded behind and was not read for the toolbar yet, gives its icon's, not its last page's toolbar color.
-/// With two or more, the Mac's Apple Intelligence model picks one from the tab titles, in one attempt, and the color is
-/// saved as the group's own, as a swatch saves it. Groups in an incognito window are left alone, as Tidy Tabs leaves
-/// them. Nothing leaves the Mac.
+/// loads, loaded behind and was not read for the toolbar yet, or whose reading has not come back or failed, gives its
+/// icon's, not its last page's toolbar color. With two or more, the Mac's Apple Intelligence model picks one from the
+/// tab titles, in one attempt, and the color is saved as the group's own, as a swatch saves it. Groups in an incognito
+/// window are left alone, as Tidy Tabs leaves them. Nothing leaves the Mac.
 @MainActor
 final class GroupAutoColorService {
     static let shared = GroupAutoColorService()
@@ -82,10 +82,9 @@ final class GroupAutoColorService {
     private func look(_ id: UUID, store: SidebarStore, favicons: FaviconCache, runtime: (UUID) -> TabRuntime?) {
         guard let group = store.item(id), writes(group, store: store) else { return }
         let colors = GroupAutoColor.tabs(in: group, item: store.item).map { t in
-            // A tab with no live page saved its toolbar color with the page it shows. A live one keeps its last page's
-            // while the next one loads, and one that loaded behind is read when it comes on screen (BrowserManager).
-            let read = runtime(t.id).map { !$0.browser.isLoading && !$0.toolbarSamplePending } ?? true
-            return GroupAutoColor.swatch(toolbar: t.tab?.themeColor, toolbarRead: read,
+            // The load a live page is on, and the load whose toolbar reading stored its color (BrowserManager).
+            let rt = runtime(t.id)
+            return GroupAutoColor.swatch(toolbar: t.tab?.themeColor, toolbarLoad: rt?.toolbarReadLoad, load: rt?.loads,
                                          icon: favicons.mainColor(forKey: t.tab?.faviconKey))
         }
         let candidates = GroupAutoColor.candidates(colors)
