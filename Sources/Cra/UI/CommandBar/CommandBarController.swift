@@ -8,78 +8,122 @@ import SwiftUI
 @Observable
 final class CommandBarController {
     var isOpen = false
+
     var mode: CommandBarMode = .newTab
+
     var query = ""
+
     var result = SuggestionResult()
+
     var selectedIndex = 0
+
     /// Text pushed into the field from outside (prefill); bump version to apply.
     var fieldText = ""
+
     var fieldTextVersion = 0
+
     /// Pushed text arrives selected (a prefill); false puts the caret after it.
     var fieldTextSelected = true
+
     var allowCompletion = true
+
     /// Text shown in the field while arrowing through rows (Chrome/Arc fill the
     /// field with the selected row); nil shows what was typed. Bump version to apply.
     var previewText: String?
+
     var previewVersion = 0
+
     /// Layout hints set by the window controller before opening.
     var panelWidth: CGFloat = CraMetrics.commandBarWidth
+
     var attached = false
+
     /// Arc's address panel (#663): opened by a click on the sidebar's address, it hangs from that
     /// field, sized to the address (CraCore SidebarAddressPanel), not centred in the window.
     var compact = false
+
     /// Arc's ⌘L on a page with the developer bar (#663 follow-up): the bar's address edited in place, the panel over the
     /// bar and across the card (CraCore DeveloperBarPanel). nil for every other bar.
     var developer: CommandBarDeveloperInput?
+
     /// The space whose palette colours the selected row and the info badge (CraCore CommandBarTones).
     var theme: SpaceTheme?
+
     var focusedSpaceID: UUID?
+
     /// The space "Switch to" leaves out when it isn't the focused one: a Little Window's (#316).
     var spaceShown: UUID?
+
     /// The window the bar belongs to. A Little Window's lists open tabs and archived pages as pages
     /// to load in it, not tabs to switch to in the browser window (CraCore LittleBarRows, #599).
     var window: CommandBarOpening.Window = .browser
+
     var spaceName: (UUID) -> String = { _ in "" }
+
     /// Arc's scoped search: Tab on "youtube" scopes the bar to YouTube, on "%" to the space's open
     /// tabs, on the empty field to the browser's actions (a pill before the field) until Backspace
     /// on an empty field or Escape.
     private(set) var scope: CommandBarScope?
-    /// Settings ▸ Advanced ▸ Command bar (#457, not in Arc): a site search fills the bar with the
-    /// site's colour (CraCore ScopedSearchFill).
-    var fillsSiteScope: Bool { store.settings.commandBarSiteColor }
+
     /// What was typed when Tab entered the scope; Backspace puts it back.
     private var scopeTyped = ""
+
     /// The URL ⌘L opened with (the page's), nil for ⌘T.
     private(set) var openedPrefill: String?
+
     /// Rows that open or change under a still pointer don't take the selection from the top row (#382).
     @ObservationIgnored private var hoverGate = HoverGate()
+
     /// The arrows moved the selection since the text last changed: a late answer leaves the rows as they are
     /// (CraCore CommandBarRelist). Set by ↑ and ↓, cleared by the next edit, wherever the selection is.
     @ObservationIgnored private var arrowed = false
+
     @ObservationIgnored private var searchEngineWatcher: DispatchSourceFileSystemObject?
 
     unowned let engine: SuggestionEngine
+
     unowned let store: SidebarStore
+
     var onCommit: (Suggestion?, String, CommandBarMode) -> Void = { _, _, _ in }
+
     /// Opens the row in a background tab; false when it has no page to open there.
     var onOpenInBackground: (Suggestion?, String) -> Bool = { _, _ in false }
+
     /// Opens the row as a split pane beside the current tab; false when it can't go there.
     var onOpenInSplit: (Suggestion?, String) -> Bool = { _, _ in false }
+
     /// Shift-Return on a search (Instant Links, #407): the phrase and the engine the bar searched with.
     /// Nil where the host has no space to open results in (a Little Window).
     var onInstantLinks: ((String, ChromiumSearchEngine) -> Void)?
+
     var onClose: () -> Void = {}
+
     /// Arc's search-suggestions notice (CraCore SearchSuggestionsNotice, #314): the (i) at the field's end
     /// opens a banner in the bottom row's place for this ⌘T.
     private(set) var noticePressed = false
+
     /// The banner's Search Settings… and its "here" (Cra's privacy page).
     var onNoticeSettings: () -> Void = {}
+
     var onNoticeLearnMore: () -> Void = {}
 
     init(engine: SuggestionEngine, store: SidebarStore) {
         self.engine = engine
         self.store = store
     }
+
+    /// The group whose + row opened the bar (Open folders on cards), where its new tab goes; every opening sets it.
+    private(set) var group: UUID?
+
+    /// How the bar is closing, read by `onClose`: a pick, or a dismissal (Esc, its ✕, a click past it). Add Split
+    /// View's empty pane goes with a dismissed bar (EmptyPaneBar, #1226).
+    private(set) var closing: EmptyPaneBar.Closing = .dismissed
+}
+
+extension CommandBarController {
+    /// Settings ▸ Advanced ▸ Command bar (#457, not in Arc): a site search fills the bar with the
+    /// site's colour (CraCore ScopedSearchFill).
+    var fillsSiteScope: Bool { store.settings.commandBarSiteColor }
 
     var placeholder: String {
         if case .site(let site)? = scope { return site.placeholder }
@@ -89,9 +133,6 @@ final class CommandBarController {
         case .editURL: return "Edit URL or search…"
         }
     }
-
-    /// The group whose + row opened the bar (Open folders on cards), where its new tab goes; every opening sets it.
-    private(set) var group: UUID?
 
     func open(mode: CommandBarMode, prefill: String?, group: UUID? = nil) {
         engine.resetIndex()
@@ -388,6 +429,7 @@ final class CommandBarController {
     }
 
     private var suggestionsOn: Bool { store.settings.searchSuggestions }
+
     private var noticeDismissed: Bool { store.prefs.searchSuggestionsNoticeDismissed }
 
     var showsNoticeBadge: Bool {
@@ -494,10 +536,6 @@ final class CommandBarController {
         return Suggestion(id: s.id, kind: .history, title: s.title, subtitle: SuggestionEngine.humanURL(url), url: url,
                           faviconKey: s.faviconKey, symbol: s.symbol, trailing: nil, score: s.score, loose: s.loose)
     }
-
-    /// How the bar is closing, read by `onClose`: a pick, or a dismissal (Esc, its ✕, a click past it). Add Split
-    /// View's empty pane goes with a dismissed bar (EmptyPaneBar, #1226).
-    private(set) var closing: EmptyPaneBar.Closing = .dismissed
 
     func close() { close(for: .dismissed) }
 

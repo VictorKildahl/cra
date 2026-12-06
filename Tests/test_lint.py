@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """scripts/lint.py's local-type-in-long-function: a type declared inside a long function body is found (the compiler
 then type-checks the whole body on every build), and string braces or short functions don't confuse it. And
-debug-url-part-not-called: every part of cra://debug's case is called, in order."""
+debug-url-part-not-called: every part of cra://debug's case is called, in order. And observable-long-body: an
+@Observable class keeps its body short."""
 import importlib.util
 from pathlib import Path
 import unittest
@@ -71,6 +72,31 @@ class DebugURLPartTests(unittest.TestCase):
         hits = {k: where[k] for k in found if k[0] == "debug-url-part-not-called"}
         self.assertEqual(hits, {}, "a cra://debug part isn't called (scripts/lint.py debug-url-part-not-called)")
 
+
+
+
+def observable(body_lines, attribute="@Observable"):
+    return [attribute, "final class Store {"] + [f"    var x{i} = 0" for i in range(body_lines)] + ["}"]
+
+
+class ObservableBodyTests(unittest.TestCase):
+    def test_a_long_observable_body_is_found(self):
+        self.assertEqual([start for start, _ in lint.observable_long_bodies(observable(400))], [2])
+        self.assertTrue(lint.observable_long_bodies(observable(400, "@MainActor @Observable")))
+        self.assertTrue(lint.observable_long_bodies(["@MainActor", "@Observable"] + observable(400)[1:]))
+
+    def test_a_short_body_or_a_plain_class_is_fine(self):
+        self.assertEqual(lint.observable_long_bodies(observable(100)), [])
+        self.assertEqual(lint.observable_long_bodies(observable(400, "@MainActor")), [])
+
+    def test_the_body_ends_at_its_brace_and_extensions_dont_count(self):
+        lines = observable(50) + ["", "extension Store {"] + [f"    func f{i}() {{}}" for i in range(500)] + ["}"]
+        self.assertEqual(lint.observable_long_bodies(lines), [])
+
+    def test_the_app_has_none(self):
+        found, where = lint.findings()
+        hits = {k: where[k] for k in found if k[0] == "observable-long-body"}
+        self.assertEqual(hits, {}, "an @Observable class has a long body (scripts/lint.py observable-long-body)")
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,44 +5,146 @@ import Observation
 
 @MainActor @Observable
 final class MCPServer {
-    static let shared = MCPServer()
     private(set) var enabled = false
+
     private(set) var status = "Off"
+
     private(set) var lastTool = ""
+
     /// The user's answers (mcp.json in the data folder, so a test copy's stay its own).
     private var settings = MCPServer.loadSettings() {
         didSet { MCPServer.save(settings) }
     }
+
+    /// For this run only (launch arguments of isolated test copies): agents allowed without a
+    /// prompt (-mcpApprovesAgents YES), never persisted to mcp.json.
+    @ObservationIgnored private let approvesAgentsForRun = MCPServer.launchArgument("mcpApprovesAgents")
+
+    @ObservationIgnored private var asking: [String: AppDialog] = [:]
+
+    @ObservationIgnored private var identities: [Int32: String] = [:]
+
+    @ObservationIgnored private weak var app: AppDelegate?
+
+    @ObservationIgnored private var endpoint: MCPListener?
+
+    @ObservationIgnored private var listener: DispatchSourceRead?
+
+    @ObservationIgnored private var clients: Set<Int32> = []
+
+    /// Each open connection's socket by its session (owner), so the pill's Stop ends just that one.
+    @ObservationIgnored private var connections: [UUID: Int32] = [:]
+
+    /// Sessions the pill's Stop ended: their calls still in flight stop too.
+    @ObservationIgnored private var stoppedSessions: Set<UUID> = []
+
+    /// The session whose activity showed the latest pill (cra://debug?mcpStop=1 presses its Stop).
+    @ObservationIgnored private var lastPillSession: UUID?
+
+    @ObservationIgnored private var generation = UUID()
+
+    @ObservationIgnored private var busyTabs: [UUID: UUID] = [:]
+
+    @ObservationIgnored private var pages: [UUID: MCPPage] = [:]
+
+    @ObservationIgnored private var ownedTabs: [UUID: Set<UUID>] = [:]
+
+    @ObservationIgnored private var agentTabs: [UUID: (owner: UUID, browser: CraBrowser)] = [:]
+
+    @ObservationIgnored private var transfers: [UUID: MCPTransfers] = [:]
+
+    @ObservationIgnored private var pointerPositions: [UUID: CGPoint] = [:]
+
+    // MARK: The pill
+
+    /// The agent's pill while it acts (AgentPill): its face, what it does ("Claude Code is clicking “Sign in”",
+    /// MCPAgentPresence), and Take Over (⌘.), which stops it. Each step changes the words; it stays up while the agent
+    /// works and goes `linger` after its last action. Reading never shows it. Settings ▸ Agents ▸ "Show the pill only on
+    /// pages the agent works in" (pillPerPage) picks how:
+    /// - off (#579): one pill at the bottom of the window that holds the tab it works in. In a tab the user isn't looking
+    ///   at it is only the agent's face (MCPAgentPresence.pillLook). While a tab an agent acts in is in front, steps in
+    ///   tabs out of sight change nothing in it (MCPAgentPresence.PillTabs).
+    /// - on (Discussion #1123): one per tab it works in, at the bottom of that tab's page, drawn only while the tab is on
+    ///   screen: a page the agent doesn't work in shows nothing (MCPAgentPresence.drawnPills), and a step that names no
+    ///   tab shows no pill.
+    @ObservationIgnored private var pillShown: [UUID: UUID] = [:]
+
+    /// Sessions whose pill the user put away with its ×: it stays away until the session ends, and ⌘. on a tab the agent
+    /// still acts in takes over all the same (each tab's session, until when).
+    @ObservationIgnored private var closedPills: Set<UUID> = []
+
+    @ObservationIgnored private var closedPillTabs: [UUID: (session: UUID, until: Date)] = [:]
+
+    /// The same for one pill per window (Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" off).
+    @ObservationIgnored private var closedPillWindows: [UUID: (session: UUID, until: Date)] = [:]
+
+    @ObservationIgnored private var lastPillText: [UUID: String] = [:]
+
+    /// Each session's agent as the toast names it, for a batch's steps.
+    @ObservationIgnored private var agentNames: [UUID: String] = [:]
+
+    /// cra://debug?mcpStep=<tool>&tab=<id>[&agent=<name>]: a step of an agent with no connection ("Test agent", or
+    /// that name, each name a session of its own), noted as a call is (the pill, the face on the tab's row), so a
+    /// scenario can show the pill without an MCP client. A nil tab is a step that names no tab (tab_open).
+    @ObservationIgnored private var debugSessions: [String: UUID] = [:]
+
+    // MARK: The face in the sidebar
+
+    /// Tabs an agent worked in lately, by the session and until when their row shows its face.
+    @ObservationIgnored private var working: [UUID: (session: UUID, until: Date)] = [:]
+
+    @ObservationIgnored private var workingSweep: DispatchWorkItem?
+
+    /// What each tab's card says (Settings ▸ Agents ▸ Agent card in the sidebar), while its face shows.
+    @ObservationIgnored private var cards: [UUID: MCPAgentPresence.AgentCard] = [:]
+
+    /// cra://debug?mcpStep=<tool>&windowless=<url>: a step of a test agent in a windowless page of its own at `url`,
+    /// opened at its first step, as tab_open windowless=true opens one (Discussion #1123).
+    @ObservationIgnored private var debugWindowless: [String: UUID] = [:]
+
+    /// The session of cra://debug?agentWorking, a scenario's agent without a connection.
+    @ObservationIgnored private let debugWorkingSession = UUID()
+}
+
+extension MCPServer {
+    static let shared = MCPServer()
+
     /// Agents the user answered, remembered by identity (MCPAgents). Settings lists and forgets them.
     var agents: [MCPAgent] { settings.agents }
+
     /// page_evaluate: off unless the user turns it on, since a script can read anything a page
     /// holds, passwords Chromium filled in included (an agent's click counts as the user's gesture).
     var allowsScripts: Bool {
         get { settings.allowsScripts }
         set { settings.allowsScripts = newValue }
     }
+
     /// history_search: off unless the user turns it on.
     var allowsHistory: Bool {
         get { settings.allowsHistory }
         set { settings.allowsHistory = newValue }
     }
+
     /// Approve local agents without a confirmation prompt (Settings ▸ Agents).
     var approvesAgents: Bool {
         get { settings.approvesAgents }
         set { settings.approvesAgents = newValue }
     }
+
     /// How long the pill, the cursor and the row's face stay after an agent's last step
     /// (Settings ▸ Agents, discussion #862).
     var linger: MCPAgentPresence.Linger {
         get { settings.linger }
         set { settings.linger = newValue }
     }
+
     /// The page an agent controls glows softly from its edges while its pill is up (Settings ▸ Agents, off by
     /// default; AgentGlow).
     var pageGlow: Bool {
         get { settings.pageGlow }
         set { settings.pageGlow = newValue }
     }
+
     /// The pill only over the pages an agent works in, one per page (Settings ▸ Agents, Discussion #1123, off by
     /// default): off, one pill per window with its face over the other tabs (#579). A switch takes every pill down,
     /// so the next step shows the chosen one.
@@ -56,12 +158,14 @@ final class MCPServer {
             lastPillText.removeAll()
         }
     }
+
     /// A card at the bottom of the sidebar for each tab an agent works in that isn't on screen (Settings ▸ Agents,
     /// Discussion #1123, off by default; NowPlayingTrayView).
     var agentCard: Bool {
         get { settings.agentCard }
         set { settings.agentCard = newValue }
     }
+
     /// Settings ▸ Agents ▸ Profiles agents can access (Discussion #1183): All profiles unless the user limits them.
     var profileAccess: MCPProfileAccess { settings.profileAccess }
 
@@ -135,9 +239,6 @@ final class MCPServer {
         get { settings.sidebarMark }
         set { settings.sidebarMark = newValue }
     }
-    /// For this run only (launch arguments of isolated test copies): agents allowed without a
-    /// prompt (-mcpApprovesAgents YES), never persisted to mcp.json.
-    @ObservationIgnored private let approvesAgentsForRun = MCPServer.launchArgument("mcpApprovesAgents")
 
     /// A YES/NO launch argument (-key YES), never a saved preference.
     private static func launchArgument(_ key: String) -> Bool {
@@ -145,34 +246,20 @@ final class MCPServer {
     }
 
     private static var settingsFile: URL { AppPaths.file("mcp.json") }
+
     private static func loadSettings() -> MCPSettings {
         var loaded = MCPSettings.decode(try? Data(contentsOf: settingsFile))
         if launchArgument("mcpAllowsScripts") { loaded.allowsScripts = true }
         if launchArgument("mcpAllowsHistory") { loaded.allowsHistory = true }
         return loaded
     }
+
     private static let settingsWriter = MCPSettingsWriter(fileURL: settingsFile)
+
     private static func save(_ settings: MCPSettings) { settingsWriter.enqueue(settings) }
+
     nonisolated func flushSaves() { Self.settingsWriter.flush() }
-    @ObservationIgnored private var asking: [String: AppDialog] = [:]
-    @ObservationIgnored private var identities: [Int32: String] = [:]
-    @ObservationIgnored private weak var app: AppDelegate?
-    @ObservationIgnored private var endpoint: MCPListener?
-    @ObservationIgnored private var listener: DispatchSourceRead?
-    @ObservationIgnored private var clients: Set<Int32> = []
-    /// Each open connection's socket by its session (owner), so the pill's Stop ends just that one.
-    @ObservationIgnored private var connections: [UUID: Int32] = [:]
-    /// Sessions the pill's Stop ended: their calls still in flight stop too.
-    @ObservationIgnored private var stoppedSessions: Set<UUID> = []
-    /// The session whose activity showed the latest pill (cra://debug?mcpStop=1 presses its Stop).
-    @ObservationIgnored private var lastPillSession: UUID?
-    @ObservationIgnored private var generation = UUID()
-    @ObservationIgnored private var busyTabs: [UUID: UUID] = [:]
-    @ObservationIgnored private var pages: [UUID: MCPPage] = [:]
-    @ObservationIgnored private var ownedTabs: [UUID: Set<UUID>] = [:]
-    @ObservationIgnored private var agentTabs: [UUID: (owner: UUID, browser: CraBrowser)] = [:]
-    @ObservationIgnored private var transfers: [UUID: MCPTransfers] = [:]
-    @ObservationIgnored private var pointerPositions: [UUID: CGPoint] = [:]
+
     private var path: String { AppPaths.file("mcp.sock").path }
 
     var configuration: String {
@@ -806,30 +893,8 @@ final class MCPServer {
         return (try? MCPCDP.content(object)) ?? result
     }
 
-    // MARK: The pill
-
-    /// The agent's pill while it acts (AgentPill): its face, what it does ("Claude Code is clicking “Sign in”",
-    /// MCPAgentPresence), and Take Over (⌘.), which stops it. Each step changes the words; it stays up while the agent
-    /// works and goes `linger` after its last action. Reading never shows it. Settings ▸ Agents ▸ "Show the pill only on
-    /// pages the agent works in" (pillPerPage) picks how:
-    /// - off (#579): one pill at the bottom of the window that holds the tab it works in. In a tab the user isn't looking
-    ///   at it is only the agent's face (MCPAgentPresence.pillLook). While a tab an agent acts in is in front, steps in
-    ///   tabs out of sight change nothing in it (MCPAgentPresence.PillTabs).
-    /// - on (Discussion #1123): one per tab it works in, at the bottom of that tab's page, drawn only while the tab is on
-    ///   screen: a page the agent doesn't work in shows nothing (MCPAgentPresence.drawnPills), and a step that names no
-    ///   tab shows no pill.
-    @ObservationIgnored private var pillShown: [UUID: UUID] = [:]
-    /// Sessions whose pill the user put away with its ×: it stays away until the session ends, and ⌘. on a tab the agent
-    /// still acts in takes over all the same (each tab's session, until when).
-    @ObservationIgnored private var closedPills: Set<UUID> = []
-    @ObservationIgnored private var closedPillTabs: [UUID: (session: UUID, until: Date)] = [:]
-    /// The same for one pill per window (Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" off).
-    @ObservationIgnored private var closedPillWindows: [UUID: (session: UUID, until: Date)] = [:]
-    @ObservationIgnored private var lastPillText: [UUID: String] = [:]
     /// page_batch says nothing itself: each of its steps does (batch()).
     private static let quietTools: Set<String> = ["site_notes", "tab_show", "tab_move", "tab_update", "folder_create", "page_dialog", "page_batch"]
-    /// Each session's agent as the toast names it, for a batch's steps.
-    @ObservationIgnored private var agentNames: [UUID: String] = [:]
 
     private func noteActivity(agent: String, session: UUID, tool: String, arguments: [String: Any]) {
         guard let app else { return }
@@ -874,10 +939,6 @@ final class MCPServer {
         }
     }
 
-    /// cra://debug?mcpStep=<tool>&tab=<id>[&agent=<name>]: a step of an agent with no connection ("Test agent", or
-    /// that name, each name a session of its own), noted as a call is (the pill, the face on the tab's row), so a
-    /// scenario can show the pill without an MCP client. A nil tab is a step that names no tab (tab_open).
-    @ObservationIgnored private var debugSessions: [String: UUID] = [:]
     func debugStep(tool: String, tab: UUID?, agent: String = "Test agent") {
         let session = debugSessions[agent] ?? UUID()
         debugSessions[agent] = session
@@ -916,19 +977,10 @@ final class MCPServer {
         return true
     }
 
-    // MARK: The face in the sidebar
-
-    /// Tabs an agent worked in lately, by the session and until when their row shows its face.
-    @ObservationIgnored private var working: [UUID: (session: UUID, until: Date)] = [:]
-    @ObservationIgnored private var workingSweep: DispatchWorkItem?
-
     private func noteWorking(_ id: UUID, session: UUID) {
         working[id] = (session, Date().addingTimeInterval(linger.seconds))
         showWorking()
     }
-
-    /// What each tab's card says (Settings ▸ Agents ▸ Agent card in the sidebar), while its face shows.
-    @ObservationIgnored private var cards: [UUID: MCPAgentPresence.AgentCard] = [:]
 
     /// Every window's sidebar gets the cards of the tabs it has, and of the agents' windowless pages, which are in no
     /// window (MCPAgentPresence.windowCards, Discussion #1123), and the agents' names for the space's face.
@@ -988,9 +1040,6 @@ final class MCPServer {
         if connections[session] != nil { stopFromPill(session: session) } else { stopWorking(session: session) }
     }
 
-    /// cra://debug?mcpStep=<tool>&windowless=<url>: a step of a test agent in a windowless page of its own at `url`,
-    /// opened at its first step, as tab_open windowless=true opens one (Discussion #1123).
-    @ObservationIgnored private var debugWindowless: [String: UUID] = [:]
     func debugWindowlessStep(tool: String, url: String, agent: String = "Test agent") {
         guard let app else { return }
         let session = debugSessions[agent] ?? UUID()
@@ -1007,9 +1056,6 @@ final class MCPServer {
     func stopLatestPill() {
         if let session = lastPillSession { stopFromPill(session: session) }
     }
-
-    /// The session of cra://debug?agentWorking, a scenario's agent without a connection.
-    @ObservationIgnored private let debugWorkingSession = UUID()
 
     /// cra://debug?agentWorking=<url part>|none: the tab whose address holds `part` is worked in, as a call naming it
     /// makes it (noteActivity), until the linger runs out; `none` stops that agent, as Take Over does.
@@ -1228,7 +1274,6 @@ final class MCPServer {
             completion(["content": content, "isError": failed])
         }
     }
-
 }
 
 /// Single completion, including asynchronous Chromium replies.

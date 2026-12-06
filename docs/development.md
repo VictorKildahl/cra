@@ -176,7 +176,12 @@ than half. A new command goes in any part; split one that grows past about 1,000
 an edit compiles about a third of what the 8,300-line file did. Stored properties stay in the class, in
 `MainWindowController.swift`; a section that grows past about 1,500 lines gets a file of its own. `LittleWindowController`
 is split the same way (`+Toolbar`, `+Peek`, `+Profile`, `+Delegates`, `+DevTools`, `+PageHealth`), its views in
-`LittleShellView.swift` and `LittleToolbarView.swift`. `CRA_FULL_MODULE=1` builds the whole module, for LLDB's
+`LittleShellView.swift` and `LittleToolbarView.swift`.
+
+An `@Observable` class keeps only its stored properties and initializers in its body; its methods and computed
+properties live in an extension in the same file (lint's `observable-long-body`). The macro's expansion reads the
+whole body, and every compile job of a file that uses one of the class's members expands it again: with SidebarStore's
+4,000-line body, that was about 10 G instructions, a second, in most of the app's compile jobs. `CRA_FULL_MODULE=1` builds the whole module, for LLDB's
 `po` on Cra's own types. Release builds don't change.
 
 A test waits for what it waits on, not for time: a save is flushed (`SidebarStore.flushSaves()`, `JSONStore.flush()`)

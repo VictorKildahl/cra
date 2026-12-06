@@ -5,19 +5,25 @@ import Observation
 /// (MCPAgentSetup decides what goes in each file; this reads and writes them).
 @MainActor @Observable
 final class MCPAgentInstaller {
-    static let shared = MCPAgentInstaller()
-
     private(set) var states: [String: MCPEntryState] = [:]
+
     /// What the last click did, said under the tiles.
     private(set) var message = ""
+
     private(set) var messageIsError = false
+
     @ObservationIgnored private var icons: [String: NSImage] = [:]
+
     @ObservationIgnored private var installed: [String: Bool] = [:]
 
     /// The home folder whose agent settings Cra edits. CRA_AGENT_CONFIG_HOME points a test copy
     /// at a made-up one, so trying the tiles never touches the real agents.
     private let home: URL = ProcessInfo.processInfo.environment["CRA_AGENT_CONFIG_HOME"]
         .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.homeDirectoryForCurrentUser
+}
+
+extension MCPAgentInstaller {
+    static let shared = MCPAgentInstaller()
 
     /// The development build adds itself as "cra-dev", next to the installed Cra.
     var entry: MCPServerEntry {
