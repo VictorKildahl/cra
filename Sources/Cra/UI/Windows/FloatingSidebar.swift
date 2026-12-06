@@ -98,6 +98,7 @@ final class FloatingSidebarController {
 
     deinit {
         poll?.invalidate()
+        dwellEnd?.invalidate()
         backgroundMonitors.forEach(NSEvent.removeMonitor)
         activation.forEach(NotificationCenter.default.removeObserver)
         panelMoves.forEach(NotificationCenter.default.removeObserver)
@@ -105,6 +106,9 @@ final class FloatingSidebarController {
     }
 
     private var poll: Timer?
+    /// One look at the pointer when the strip's wait is over (#1229).
+    private var dwellEnd: Timer?
+    private var dwellEndDue: TimeInterval?
     private var backgroundMonitors: [Any] = []
     private var activation: [NSObjectProtocol] = []
     /// Either panel moved or resized while on the window: the shadow and the window's outline follow (#550).
@@ -222,7 +226,11 @@ final class FloatingSidebarController {
                       isOverWindow: pointerHitsWindow(at: screenPoint))
     }
 
+    /// Whether the pointer at a screen point is over this window; the tests stand one in for a window off every screen.
+    var pointerOverWindow: ((CGPoint) -> Bool)?
+
     private func pointerHitsWindow(at screenPoint: CGPoint) -> Bool {
+        if let pointerOverWindow { return pointerOverWindow(screenPoint) }
         // AppKit accounts for windows of other apps and panels that let clicks through.
         let number = NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: 0)
         return owns(NSApp.window(withWindowNumber: number))
@@ -313,6 +321,23 @@ final class FloatingSidebarController {
     /// Scenarios (`cra://debug?floatingSidebar=restPointer`, #635): the pointer, in screen points, rests where it was then,
     /// whatever the Mac's own mouse does, so a hand on it during a run doesn't stand in for the move a scenario means.
     var debugRestingPointer: CGPoint?
+
+    /// The pointer arrives in the edge strip and rests there, as a hand that pushes it to the edge (#1229): one look
+    /// now, as its last move would bring, then nothing but the timer. The window counts as uncovered there, whatever
+    /// other app is in front during a scenario (the tests cover a covered edge, #82). Returns whether the window
+    /// server put this window under that point.
+    @discardableResult
+    func debugRestAtEdge() -> Bool {
+        let b = shell.bounds
+        let p = CGPoint(x: side == .left ? b.minX + 2 : b.maxX - 2, y: b.midY)
+        let screenPoint = window.convertPoint(toScreen: shell.convert(p, to: nil))
+        pointerOverWindow = nil
+        let uncovered = pointerHitsWindow(at: screenPoint)
+        pointerOverWindow = { _ in true }
+        debugRestingPointer = screenPoint
+        pointerMoved()
+        return uncovered
+    }
     /// Where the pointer is, in screen points: the Mac's, or the one a scenario rests (`debugRestingPointer`).
     private var mouseLocation: CGPoint { debugRestingPointer ?? NSEvent.mouseLocation }
     /// Where the pointer is for the sidebar's decisions (a ⌃Space reveal's hold, #1094).
@@ -446,7 +471,35 @@ final class FloatingSidebarController {
         waitingAtEdge = atEdge && !over
         if atEdge, !shell.sidebarDetached { stage() }
         if !atEdge, staged { unstage() }
-        if over { show(why: "\(why), pointer at \(Int(p.x)),\(Int(p.y))") }
+        if over {
+            // How long the strip's wait took, for cra.log: 0.1 s and a hair, not the timer's next look (#1229).
+            let waited = dwell.since.map { ", waited \(Int(((now() - $0) * 1000).rounded())) ms" } ?? ""
+            show(why: "\(why), pointer at \(Int(p.x)),\(Int(p.y))\(waited)")
+        }
+        lookWhenTheWaitEnds()
+    }
+
+    /// The strip's wait ends between two of the timer's looks, up to ~43 ms before the next with its tolerance, and a
+    /// pointer resting in the strip sends nothing in between: look once when it ends, as Arc reacts (#1229).
+    private func lookWhenTheWaitEnds() {
+        guard !activation.isEmpty, waitingAtEdge, let due = dwell.due else {
+            dwellEnd?.invalidate()
+            dwellEnd = nil
+            return
+        }
+        if let dwellEnd, dwellEnd.isValid, dwellEndDue == due { return }
+        dwellEnd?.invalidate()
+        // A millisecond over, as the timer's clock and `now` aren't the same clock.
+        let t = Timer(timeInterval: max(0, due - now()) + 0.001, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.dwellEnd = nil
+                self?.pointerMoved()
+            }
+        }
+        t.tolerance = 0
+        RunLoop.main.add(t, forMode: .common)
+        dwellEnd = t
+        dwellEndDue = due
     }
 
     /// Whether the sidebar waits in its panel, tucked away, for the pointer's wait to end.
@@ -456,7 +509,10 @@ final class FloatingSidebarController {
     /// pointer that comes to rest still finishes its wait, staged or not: back at the edge while a hide
     /// still slides, the panel is still out and nothing stages (#936 review).
     private var waitingAtEdge = false {
-        didSet { if waitingAtEdge != oldValue { refreshPointerTracking() } }
+        didSet {
+            if waitingAtEdge != oldValue { refreshPointerTracking() }
+            if !waitingAtEdge, dwellEnd != nil { lookWhenTheWaitEnds() }
+        }
     }
 
     /// The app's key window (nil while Cra is inactive); the tests stand one in.

@@ -134,12 +134,16 @@ public struct FloatingSidebarRevealDwell {
 
     public init() {}
 
+    /// When the wait in the strip is over, so the sidebar can look then and not at the 30 Hz timer's next look,
+    /// up to ~43 ms later for a pointer resting in the strip (GitHub #1229).
+    public var due: TimeInterval? { since.map { $0 + FloatingSidebarGeometry.revealDwell } }
+
     /// One pointer sample: true once the pointer has been in the strip long enough.
     public mutating func sample(inStrip: Bool, at now: TimeInterval) -> Bool {
         guard inStrip else { since = nil; return false }
-        let start = since ?? now
-        since = start
-        return now - start >= FloatingSidebarGeometry.revealDwell
+        if since == nil { since = now }
+        // Against the time handed back as `due`, so a look at that time is never a hair too early.
+        return now >= due!
     }
 
     public mutating func reset() { since = nil }
