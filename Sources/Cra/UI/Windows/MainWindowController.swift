@@ -1526,7 +1526,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// What Toggle Sidebar does now (CraCore SidebarToggle): dock or hide, or over a full-screen page slide out or back.
     var sidebarToggle: SidebarToggle {
-        SidebarToggle(sidebarVisible: sidebarVisible, pageFullscreen: shell.contentFullscreen, floatingOut: floatingSidebar?.isShown == true)
+        SidebarToggle(sidebarVisible: sidebarVisible && !sidebarUI.libraryOpenedFromHidden, pageFullscreen: shell.contentFullscreen, floatingOut: floatingSidebar?.isShown == true)
     }
 
     // MARK: Find
