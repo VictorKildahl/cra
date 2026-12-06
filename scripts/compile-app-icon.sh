@@ -91,7 +91,9 @@ for path in sys.argv[1:]:
             idat.extend(data)
         elif ctype in KEEP:
             chunks.append((ctype, data))
-    recompressed = zlib.compress(zlib.decompress(bytes(idat)), 9)
+    decoded = zlib.decompress(bytes(idat))
+    recompressed = zlib.compress(decoded, 9)
+    assert zlib.decompress(recompressed) == decoded, f"pixel stream mismatch for {path}"
     out = bytearray(b"\x89PNG\r\n\x1a\n")
     for ctype, data in chunks:
         if ctype == b"IEND":

@@ -131,25 +131,10 @@ cp -R resources/live-folder-plugins "$APP/Contents/Resources/live-folder-plugins
 
 if [ "$ENGINE" = chromium ]; then
   FW_NAME="Cra Framework"
-  FW_STAGE="$APP/Contents/Frameworks/$FW_NAME.framework"
-  ditto "$CRA_ENGINE_FRAMEWORKS/$FW_NAME.framework" "$FW_STAGE"
-  FW_VER="$FW_STAGE/Versions/Current"
-  # macOS 14+ uses ANGLE Metal (compiled into Cra Framework); SwiftShader Vulkan (~16.4 MB) is not linked and unused.
-  rm -f "$FW_VER/Libraries/libvk_swiftshader.dylib" \
-        "$FW_VER/Libraries/libvulkan.dylib" \
-        "$FW_VER/Libraries/vk_swiftshader_icd.json"
-  # Drop Chrome's pre-generated internal top-chrome WebUI V8 cache (~3.5 MB, no effect on web content),
-  # legacy Keystone installer script, and 165 empty 18-byte gendered locale stubs (*_FEMININE/MASCULINE/NEUTER.lproj).
-  rm -f "$FW_VER/Resources"/webui_code_cache.*.pak "$FW_VER/Resources/install.sh"
-  rm -rf "$FW_VER/Resources"/*_FEMININE.lproj "$FW_VER/Resources"/*_MASCULINE.lproj "$FW_VER/Resources"/*_NEUTER.lproj
-  # engine_main.mm unconditionally enables AperitifHelpers, so the 3 legacy non-Aperitif process helpers are unused
-  # (keep Cra Helper (Alerts).app for compatibility with existing macOS notification permissions).
-  rm -rf "$FW_VER/Helpers/Cra Helper.app" \
-         "$FW_VER/Helpers/Cra Helper (GPU).app" \
-         "$FW_VER/Helpers/Cra Helper (Renderer).app"
+  ditto "$CRA_ENGINE_FRAMEWORKS/$FW_NAME.framework" "$APP/Contents/Frameworks/$FW_NAME.framework"
   # Chrome's helpers name Chromium's icon in an asset catalog, which macOS prefers to their app.icns (Cra's, from
   # engine/chromium/apply.sh): without the catalog they show Cra's icon in notifications and their prompt.
-  for helper in "$FW_STAGE/Versions/"*/Helpers/*.app; do
+  for helper in "$APP/Contents/Frameworks/$FW_NAME.framework/Versions/"*/Helpers/*.app; do
     rm -f "$helper/Contents/Resources/Assets.car"
     # Replace the engine's larger unoptimized app.icns with this build's losslessly optimized AppIcon.icns.
     [ -f "$helper/Contents/Resources/app.icns" ] && cp "$ICON_OUT/AppIcon.icns" "$helper/Contents/Resources/app.icns"
@@ -203,11 +188,6 @@ DOCK_TILE="$APP/Contents/PlugIns/CraDockTile.docktileplugin"
 mkdir -p "$DOCK_TILE/Contents/MacOS"
 cp "$BIN/libCraDockTile.dylib" "$DOCK_TILE/Contents/MacOS/CraDockTile"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" resources/DockTile-Info.plist > "$DOCK_TILE/Contents/Info.plist"
-
-# Strip local symbols from Cra's own release binaries (keeps global/Swift symbols for crash reports).
-if [ "$CONFIG" = release ]; then
-  strip -x "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" "$DOCK_TILE/Contents/MacOS/CraDockTile"
-fi
 
 # Every executable must run on the CPU this build is for (Sparkle was thinned above).
 for exe in "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" "$APP"/Contents/Frameworks/*.app/Contents/MacOS/* \

@@ -69,19 +69,6 @@ proprietary_codecs = true
 ffmpeg_branding = "Chrome"
 enable_widevine = true
 disable_fieldtrial_testing_config = true
-# Trim unused Chrome-only subsystems without touching PGO/ThinLTO or V8/Blink optimization (-O2/PGO stays on),
-# and keeping PDF, print preview, extensions, Widevine, Safe Browsing, Cast, Kerberos SSO, and on-device speech intact.
-enable_reporting = false
-enable_vr = false
-enable_remoting = false
-enable_supervised_users = false
-enable_glic = false
-enable_compose = false
-enable_lens_desktop_google_branded_features = false
-enable_webui_generate_code_cache = false
-enable_swiftshader = false
-angle_enable_swiftshader = false
-strip_absolute_paths_from_debug_symbols = true
 # enable_background_mode stays on: 157 no longer builds without it (//chrome/browser/background asserts);
 # Cra turns background mode off at run time.
 clang_use_chrome_plugins = false
