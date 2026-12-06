@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Darwin
 
 /// Local-only transport. File permissions on the Unix socket restrict access to this user.
@@ -81,18 +81,80 @@ enum MCPConnection {
         return false
     }
 
+    /// A connected socket to the Cra listening at `path`. The error says why there is none (the connect's errno).
+    static func connectSocket(_ path: String) throws -> Int32 {
+        var addr = try address(path)
+        let fd = socket()
+        guard fd >= 0 else { throw POSIXError(.ENFILE) }
+        let connected = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        guard connected == 0 else {
+            let code = errno
+            close(fd)
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .ECONNREFUSED)
+        }
+        return fd
+    }
+
+    /// The socket of the Cra at `path`; when no Cra listens there, this bridge's Cra is opened hidden and waited for
+    /// (MCPAgentLaunch), so an agent can use Cra without the user opening it first.
+    static func connectOrOpenCra(_ path: String) throws -> Int32 {
+        do {
+            return try connectSocket(path)
+        } catch let error as POSIXError where MCPAgentLaunch.opensCra(afterConnectError: error.code.rawValue) {
+            guard openCraHidden(socketPath: path) else { throw error }
+            let deadline = Date().addingTimeInterval(MCPAgentLaunch.connectWait)
+            while Date() < deadline {
+                usleep(useconds_t(MCPAgentLaunch.retryInterval * 1_000_000))
+                if let fd = try? connectSocket(path) { return fd }
+            }
+            throw error
+        }
+    }
+
+    /// Opens the Cra this bridge belongs to (the app around this executable) in the background, its windows hidden,
+    /// with MCPAgentLaunch.environmentKey set so it quits again when agents are done (MCPAutoQuit). Not when this
+    /// executable isn't in an app (a test build), or when that Cra runs already: one that doesn't listen has Allow local
+    /// agents off, and opening it again would only bring it forward.
+    static func openCraHidden(socketPath: String) -> Bool {
+        let bundle = Bundle.main.bundleURL
+        guard bundle.pathExtension == "app", let identifier = Bundle.main.bundleIdentifier else { return false }
+        let me = getpid()
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+            .contains(where: { $0.processIdentifier != me && !$0.isTerminated }) else { return false }
+        var environment = [MCPAgentLaunch.environmentKey: "1"]
+        // The data folder whose socket the agent gave, as AppPaths.supportDir names the default one.
+        let defaultFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(identifier == "dk.kildahl.cra.dev" ? "CraDev" : "Cra", isDirectory: true).path
+        if let folder = MCPAgentLaunch.dataFolder(socketPath: socketPath, defaultFolder: defaultFolder,
+                                                  environment: ProcessInfo.processInfo.environment) {
+            environment["CRA_DATA_DIR"] = folder
+        }
+        // Through /usr/bin/open rather than NSWorkspace: NSWorkspace makes this bridge an app of the same bundle in Launch
+        // Services, and when the bridge exits macOS brings the Cra it opened to the front, which then takes it for the
+        // user's (MCPAutoQuit) and never quits. -g keeps it in the background, -j hidden.
+        let open = Process()
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        var arguments = ["-g", "-j"]
+        for (key, value) in environment.sorted(by: { $0.key < $1.key }) {
+            arguments += ["--env", key + "=" + value]
+        }
+        arguments += ["-a", bundle.path]
+        open.arguments = arguments
+        open.standardOutput = FileHandle.nullDevice
+        open.standardError = FileHandle.nullDevice
+        do { try open.run() } catch { return false }
+        open.waitUntilExit()
+        return open.terminationStatus == 0
+    }
+
     /// Runs before AppKit/CEF initialization. The client launches this mode as its MCP server.
     static func bridge(path: String) -> Never {
         do {
-            var addr = try address(path)
-            let fd = socket()
-            guard fd >= 0 else { throw POSIXError(.ENFILE) }
-            let connected = withUnsafePointer(to: &addr) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-                }
-            }
-            guard connected == 0 else { close(fd); throw POSIXError(.ECONNREFUSED) }
+            let fd = try connectOrOpenCra(path)
             var uid: uid_t = 0
             var gid: gid_t = 0
             guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else {

@@ -687,6 +687,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         comingForward = false
+        // A Cra an agent opened is the user's once it comes forward (MCPAutoQuit).
+        MCPServer.shared.appCameForward()
         installURLEventHandler()
         // keyOnComingForward's window=<n>: made key on the next turn, once AppKit has settled the keys on the window it
         // picked, so that window becomes the one in use just before the link is handled, as in the report.
@@ -1064,8 +1066,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// ⌘Q put Cra in the menu bar, and no browser window has been opened since.
     private(set) var inMenuBar = false
 
+    /// A Cra an agent's bridge opened, quitting once no agent is connected (MCPAutoQuit): it is hidden, so it doesn't ask.
+    func quitForAgents() {
+        quittingForAgents = true
+        defer { quittingForAgents = false }
+        NSApp.terminate(nil)
+    }
+    private var quittingForAgents = false
+
     private func quitSource() -> MenuBarMode.QuitSource {
         if isRelaunching { return .relaunch }
+        if quittingForAgents { return .agentsDone }
         if quittingFromMenuBar { return .menuBarItem }
         if let e = NSAppleEventManager.shared().currentAppleEvent,
            e.eventClass == AEEventClass(kCoreEventClass), e.eventID == AEEventID(kAEQuitApplication) { return .appleEvent }
