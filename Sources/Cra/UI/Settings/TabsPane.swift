@@ -36,6 +36,11 @@ struct TabsPane: View {
                 SettingsToggleRow("Show suggestions under the toolbar’s address",
                                   detail: "With the toolbar on, clicking its address or pressing \(KeyBindingRegistry.shared.action("editURL")?.primary?.display ?? "⌘L") edits the address right where it is, with suggestions dropping down under it. Off, as in Arc, the command bar opens in the middle of the window.",
                                   isOn: $store.settings.suggestionsUnderToolbarAddress)
+                SettingsCardDivider()
+                // Not in Arc, which has no Reader on the Mac (#1253): the button is off until asked for.
+                SettingsToggleRow("Show the Reader button",
+                                  detail: "On a page with an article, a Reader button sits in the toolbar after the Extensions button, and in the sidebar’s address field. \(KeyBindingRegistry.shared.action("readerMode")?.primary?.display ?? "⌥⌘R") and View ▸ Show Reader open Reader either way.",
+                                  isOn: $store.settings.showReaderButton)
             }
             .padding(.top, 12)
 

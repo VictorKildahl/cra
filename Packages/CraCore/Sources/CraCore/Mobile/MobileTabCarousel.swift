@@ -177,14 +177,32 @@ public enum MobileTabCarousel {
     /// UIScrollView's fast rate (10 a second).
     public static let flickProjection: CGFloat = 0.1
 
+    /// The speed, in points a second, above which a flick coasts like a scroll view: just over
+    /// the hardest flick in Pri's Arc Search recording (1,970 pt a second), which moved one card.
+    public static let coastSpeed: CGFloat = 2000
+
+    /// How far each point a second above `coastSpeed` carries the row: half a second, as a
+    /// UIScrollView at its normal rate (0.998 a millisecond). In Arc Search a fast flick from a
+    /// third of the way in carries 5–6 cards (#1218); with this one at 4,000 pt a second carries
+    /// 1,200 pt, five and a half cards on a 393 pt iPhone.
+    public static let coastProjection: CGFloat = 0.5
+
+    /// How far, in points, the row coasts after a let-go at `speed` points a second.
+    public static func flickReach(speed: CGFloat) -> CGFloat {
+        let speed = abs(speed)
+        return min(speed, coastSpeed) * flickProjection + max(0, speed - coastSpeed) * coastProjection
+    }
+
     /// The card the row settles on when let go at `position` moving `velocity` points a second
     /// (negative: towards newer tabs), from a drag that began at `start`: the card nearest where
-    /// it would coast to, and after a flick at least the next card from where the drag began.
-    /// In Pri's Arc Search recording (25 Nov 2026) every flick moved one card, the hardest let go
-    /// 61 % of the way there at 1,970 pt a second; rounding a 0.18 s projection up sent it three.
+    /// it would coast to (`flickReach`), and after a flick at least the next card from where the
+    /// drag began. In Pri's Arc Search recording (25 Nov 2026) every flick moved one card, the
+    /// hardest let go 61 % of the way there at 1,970 pt a second; rounding a 0.18 s projection up
+    /// sent it three. Faster flicks than that carry on like a scroll view (#1218).
     public static func restingIndex(position: CGFloat, velocity: CGFloat, start: CGFloat? = nil, count: Int, in screen: CGSize, sideInsets: (left: CGFloat, right: CGFloat) = (0, 0)) -> Int {
         guard count > 0 else { return 0 }
-        var target = (position - velocity * flickProjection / pitch(in: screen, sideInsets: sideInsets)).rounded()
+        let reach = flickReach(speed: velocity) * (velocity < 0 ? -1 : 1)
+        var target = (position - reach / pitch(in: screen, sideInsets: sideInsets)).rounded()
         if abs(velocity) > 300 {
             let from = (start ?? position).rounded()
             target = velocity < 0 ? max(target, from + 1) : min(target, from - 1)
@@ -215,7 +233,9 @@ public enum MobileTabCarousel {
     /// passing it, the way a scroll view decelerates onto a snap point. The distance left shrinks
     /// by the same share every frame, at a rate of the speed it was let go at over the distance
     /// it had left: 0.70 a frame after a hard flick, and never slower than 0.85 a frame
-    /// (10 a second), Arc's rate for a gentle let-go. Positions are in cards, as `placement`'s.
+    /// (10 a second), Arc's rate for a gentle let-go. A coast of more than one card (#1218) keeps
+    /// the finger's speed too, so its rate is only held to starting at 10 cards a second.
+    /// Positions are in cards, as `placement`'s.
     public struct Settle: Equatable, Sendable {
         public static let slowestRate: CGFloat = 10
 
@@ -229,7 +249,7 @@ public enum MobileTabCarousel {
             self.from = from
             self.target = target
             let distance = target - from
-            rate = max(Self.slowestRate, distance == 0 ? 0 : velocity / distance)
+            rate = max(Self.slowestRate / max(1, abs(distance)), distance == 0 ? 0 : velocity / distance)
         }
 
         public func position(after time: Double) -> CGFloat {

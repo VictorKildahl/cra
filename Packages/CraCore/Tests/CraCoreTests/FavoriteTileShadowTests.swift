@@ -20,4 +20,21 @@ struct FavoriteTileShadowTests {
         // Arc's GitHub tile beside the open one ends sharply at its fill.
         #expect(FavoriteTileShadow.arc(selected: false) == nil)
     }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1237"))
+    func theShadowNeverShowsUnderTheTile() {
+        // The open tile's fill is translucent: a shadow under it greyed the fill (#F9F9F9 drew as #EDEDED).
+        let tile = CGRect(x: 0, y: 0, width: 152, height: 47)
+        let area = FavoriteTileShadow.area(tile: tile, corner: 13)
+        for inside in [CGPoint(x: 76, y: 23.5), CGPoint(x: 3, y: 23.5), CGPoint(x: 76, y: 1), CGPoint(x: 140, y: 46)] {
+            #expect(!area.contains(inside, using: .evenOdd), "under the tile at \(inside)")
+        }
+        // Past every edge, and in the corners the rounding leaves, it shows.
+        for outside in [CGPoint(x: 76, y: 48.5), CGPoint(x: 76, y: -1.5), CGPoint(x: -1.5, y: 23.5), CGPoint(x: 153.5, y: 23.5),
+                        CGPoint(x: 0.5, y: 0.5), CGPoint(x: 151.5, y: 46.5)] {
+            #expect(area.contains(outside, using: .evenOdd), "beside the tile at \(outside)")
+        }
+        // Far enough out for the whole blur (2 pt radius, 1 pt down).
+        #expect(area.contains(CGPoint(x: 76, y: 47 + 10), using: .evenOdd))
+    }
 }

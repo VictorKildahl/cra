@@ -125,6 +125,16 @@ enum PageWatchGeneratedDirection {
     case fallsBelowAnAmount, risesAboveAnAmount, goesDown, goesUp, notAboutANumber
 }
 
+/// Whether the sentence is about a discount, told apart from a price (`PageWatchCondition.isReduction`). A choice of
+/// three with the price as one of them: asked as a flag ("true when the number is a discount, a saving or a price
+/// cut") the model said yes to every sentence about a price, "the price drops below $300" included (11 of 24
+/// sentences right, against 22 for this).
+@available(macOS 26.0, *)
+@Generable
+enum PageWatchGeneratedNumberKind {
+    case aPrice, aDiscountOrSaving, somethingElse
+}
+
 @available(macOS 26.0, *)
 @Generable
 struct PageWatchGeneratedCondition {
@@ -133,6 +143,11 @@ struct PageWatchGeneratedCondition {
     var kind: PageWatchGeneratedDirection
     @Guide(description: "The amount the sentence names, copied as written, such as $300 or 150 Euro; empty when it names none")
     var amount: String
+    // Last, and without the word "number" in its name or guide: the schema is part of the prompt, and as `numberIs`
+    // ("What the number is: ...") it made the model name the number by its amount ("450" for "price") in 8 of the 38
+    // sentences of the recorded and held-out cases, 11 as the first field, 4 like this with every verdict unchanged.
+    @Guide(description: "A price is what something costs; a discount or saving is how much is taken off a price, as in 30% off")
+    var asksAbout: PageWatchGeneratedNumberKind
 
     var reply: PageWatchConditionReply {
         let direction: PageWatchConditionReply.Direction = switch kind {
@@ -142,7 +157,7 @@ struct PageWatchGeneratedCondition {
         case .goesUp: .goesUp
         case .notAboutANumber: .none
         }
-        return PageWatchConditionReply(number: number, direction: direction, amount: amount)
+        return PageWatchConditionReply(number: number, direction: direction, amount: amount, isReduction: asksAbout == .aDiscountOrSaving)
     }
 }
 

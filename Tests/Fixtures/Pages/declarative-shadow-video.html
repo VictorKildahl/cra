@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Declarative shadow video</title>
+<!-- A muted looping video inside a shadow root the parser attaches (<template shadowrootmode>), which never goes
+     through attachShadow (video-watch-on-play.scenario). -->
+<body>
+<div id="host"><template shadowrootmode="open"><video id="inner" src="clip.mp4" muted loop autoplay playsinline width="160"></video></template></div>
+</body>

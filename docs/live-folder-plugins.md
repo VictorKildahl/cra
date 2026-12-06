@@ -130,6 +130,11 @@ Optional `defaultRefreshInterval` and `refreshIntervals` (seconds) configure a p
 submenu. Optional `groups: {title, description}` controls the group exclusion submenu. Optional `setup` has
 `key`, `title`, `message`, `placeholder`, `defaultValue`, `invalidTitle`, `invalidMessage` and optional
 `allowQuery`; the native address dialog retains Cra’s normal layout.
+Optional `signInSwitch: {title, item, note}` adds a submenu (GitHub: Arc's **Single Sign-On**) with
+the `note` and one ticked row (**Required**). Unticking it stores `settings.signInRequired = "false"`:
+Cra then ignores the snapshot's `warning` and `actions` (no key, no sign-in rows, no 30-second retries),
+and the plug-in should stop reporting them. Cra shows the submenu only while a snapshot has a warning or
+actions, or while the switch is off (#1279).
 
 `signIn()` returns `title`, `url` and `warning`. Optional `emptyText`, `failureText`, `failureURL`,
 `instanceLabel` and `detailLabel` supply the folder’s empty/error rows and instance menu labels.

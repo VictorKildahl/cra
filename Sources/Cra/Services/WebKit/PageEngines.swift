@@ -16,6 +16,9 @@ protocol WebKitPageDelegate: AnyObject {
     /// The system Picture in Picture window's back-to-tab button was pressed for this page's
     /// video: WebKit is about to put the video back in the page.
     func webKitPageReturnsFromPictureInPicture(_ browser: CraBrowser)
+    /// A link the page opens in a new tab: a ⌘-click, a middle click, a ⇧⌘- or ⇧-click, a target=_blank link. A Chromium
+    /// page makes that tab itself and Cra places it as the page's new tab (popupHostForURL); this one goes to the same places.
+    func webKitPage(_ browser: CraBrowser, opensLinkTabWithURL url: String, inBackground background: Bool)
 }
 
 @MainActor

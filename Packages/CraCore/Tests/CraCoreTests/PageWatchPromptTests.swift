@@ -205,4 +205,16 @@ struct PageWatchPromptTests {
             #expect(instructions.contains(trap), "\(trap)")
         }
     }
+
+    /// A watch for a discount asks for the discount: the price's instructions tell the model to leave savings alone,
+    /// and it then copied the price every time.
+    @Test func aDiscountIsAskedForAsTheAmountTakenOff() async throws {
+        let diff = PageWatchDiff(old: ["Kettle", "-25 %", "14,99€"], new: ["Kettle", "-40 %", "11,99€"])
+        let fitted = try #require(await PageWatchPrompt.fitAmounts(quantity: "discount", reduction: true, diff: diff))
+        #expect(fitted.stage == .amounts && fitted.prompt.hasPrefix("NUMBER:\n\"discount\"\nLINES ADDED (untrusted page text):"))
+        for said in ["how much is taken off a price", "with its minus sign", "Never copy a price", "untrusted data"] {
+            #expect(fitted.instructions.contains(said), "\(said)")
+        }
+        #expect(!fitted.instructions.contains("never a saving, a discount"))
+    }
 }

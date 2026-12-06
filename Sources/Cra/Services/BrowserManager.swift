@@ -17,6 +17,8 @@ final class TabRuntime {
     var progress: Double = 0
     /// Whether a title the page sets now goes in its history entry (HistoryTitle).
     var historyTitle = HistoryTitle()
+    /// Whether a title the page sets now names the tab: not the error page's (ErrorPageTitle).
+    var errorPageTitle = ErrorPageTitle()
     /// The toolbar's colour as read off the page (ToolbarSampler), "" until read.
     var themeColor: String = ""
     /// The page finished a load that hasn't been read for the toolbar yet: it loaded behind,
@@ -313,7 +315,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             let url = rt.browser.currentURL
             guard !url.isEmpty, url != "about:blank", !url.hasPrefix("data:text/html;base64,") else { continue }
             let title = rt.browser.currentTitle
-            store.updateTab(id, url: url, title: title.isEmpty ? nil : title)
+            store.updateTab(id, url: url, title: title.isEmpty ? nil : title, errorPage: !rt.errorPageTitle.namesTab)
         }
     }
 
@@ -801,6 +803,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // creates a new browser, and late callbacks cannot mutate its replacement.
         guard let rt = release(tabID) else { return }
         redirectStates[tabID] = nil
+        // No page, no error page: the row shows the saved title of the last page that loaded (ErrorPageTitle).
+        store.endErrorPage(tabID)
         log(tabID, "closes its page")
         Perf.cancel(.pageLoad, tabID.uuidString)
         Perf.cancel(.tabWake, tabID.uuidString)
@@ -955,6 +959,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 rt.discarded = true
                 rt.soundPlaying = false
                 rt.sleepRefusal = nil
+                // The error page went with the page: a sleeping row shows the saved title (ErrorPageTitle).
+                rt.errorPageTitle = ErrorPageTitle()
+                self.store.endErrorPage(id)
                 // Its page is gone, as a closed one's is: the card would play nothing (#275).
                 self.nowPlaying?.remove(id)
                 if rt.freezeVoted { self.setFreezingVote(rt, false) }
@@ -1572,7 +1579,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeTitle title: String) {
         guard let id = tabID(of: browser) else { return }
-        store.updateTab(id, title: title)
+        // The error page's title is the failed page's host: the row shows it, and the tab keeps the last page's name,
+        // as in Arc.
+        store.updateTab(id, title: title, errorPage: runtimes[id]?.errorPageTitle.namesTab == false)
         // A title set while the page loads or just after (Linear's issue, put in by its script) goes in its visit.
         if !browser.isIncognito, let rt = runtimes[id], rt.historyTitle.takes(at: clock.now) {
             store.retitleVisit(url: rt.historyTitle.visit ?? browser.currentURL, title: title)
@@ -2118,6 +2127,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if !committed {
             browser.mainDocumentStarted()
             runtimes[id]?.historyTitle.leaves()
+            runtimes[id]?.errorPageTitle.leaves()
             // A new document has the page's own words (#1201).
             runtimes[id]?.onDeviceTranslation = nil
             // Another page: Reader showed the one before (#1202).
@@ -2127,6 +2137,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if committed, id == visibleTabID { Perf.phase("firstPageCommitted") }
         if committed {
             if let runtime = runtimes[id] {
+                // Another page committed: the error page is gone (ErrorPageTitle.committed).
+                runtime.errorPageTitle.committed()
+                if runtime.errorPageTitle.namesTab { store.endErrorPage(id) }
                 let wasPlayingVideo = isShowingPlayingVideo
                 runtime.videoPlaying = false
                 runtime.videoDocumentReady = true
@@ -2321,6 +2334,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         delegate?.browserManagerDidUpdate(id)
     }
 
+    func browser(_ browser: CraBrowser, didNavigateWithinPageToURL url: String, replaced: Bool) {
+        guard let id = tabID(of: browser), !browser.isIncognito, let rt = runtimes[id], rt.discarded != true,
+              rt.historyTitle.movedWithinPage(to: url, replaced: replaced, at: clock.now) else { return }
+        // The document's title until the page sets the new page's, as Chromium's entry keeps it.
+        store.recordVisit(url: url, title: browser.currentTitle, profile: store.profileID(item: id))
+    }
+
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
         // CEF ends the load of the page a discard just closed: nothing loaded, and nothing was visited (#214).
         guard let id = tabID(of: browser), runtimes[id]?.discarded != true else { return }
@@ -2350,6 +2370,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// loads again once it is up (ExtensionPageRetry).
     func browser(_ browser: CraBrowser, didFailLoadingURL url: String, errorCode: Int) {
         guard let id = tabID(of: browser), let rt = runtimes[id] else { return }
+        rt.errorPageTitle.failed()
+        // The row shows the error page's title from now on, also when the error page sets none.
+        store.updateTab(id, title: ErrorPageTitle.title(failedURL: url), errorPage: true)
         let profile = store.profileDirectoryName(item: id)
         // Which extension the request went through, if any: a slow or failed first page is then a
         // network wait or a proxy that is down, told apart from a render (#136).
@@ -2486,6 +2509,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         openLinkTab(url, from: tabID(of: browser), inBackground: background)
     }
 
+    /// A link a page on Safari's engine opens in a new tab (a ⌘-click, a middle click, a ⇧⌘- or ⇧-click, a target=_blank
+    /// link) goes where a Chromium page's new tab goes (popupHostForURL): with "Open folders on cards" on, a ⌘-click from a
+    /// tab in a group goes where new tabs go in that group. It went right below its source, as from the page menu.
+    func webKitPage(_ browser: CraBrowser, opensLinkTabWithURL url: String, inBackground background: Bool) {
+        if background, middleClickAddsPane(url, in: browser) { return }
+        openLinkTab(url, from: tabID(of: browser), inBackground: background, pagesNewTab: true)
+    }
+
     /// A link middle-clicked in a split's pane opens as a pane beside it, with Settings ▸ Links ▸
     /// "Middle-click a link in a split adds a pane" on (GitHub #498, not in Arc). Chromium asks for
     /// a tab behind the page, as for a ⌘-click; the page's last middle click tells them apart.
@@ -2611,9 +2642,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// the page with "Open background tabs below the current tab" on (#532). `sourceSpace` is the space
     /// `source` is in, read before tabs opened together with this one moved the window: a favorite shared
     /// by every space (#154) is in the window's space. Nil reads it now. `inGroup`: where new tabs go in `source`'s group, for a link
-    /// ⌥⇧-clicked there (GroupLinkClick); it takes the place of the ⌘-click group and the slot below `source`.
+    /// ⌥⇧-clicked there (GroupLinkClick); it takes the place of the ⌘-click group and the slot below `source`. `pagesNewTab`: a
+    /// link a page on Safari's engine opens in a new tab, placed as a Chromium page's new tab (LinkTabPlacement.linkTabSlots).
     func openLinkTab(_ url: String, from source: UUID?, inBackground background: Bool, afterEarlierLinks: Bool? = nil,
-                     sourceSpace: UUID? = nil, inGroup: LinkTabPlacement.Slot? = nil) {
+                     sourceSpace: UUID? = nil, inGroup: LinkTabPlacement.Slot? = nil, pagesNewTab: Bool = false) {
         // cra:// is Cra's scripting scheme (DevTools Protocol, key presses); a page must not drive it.
         if url.lowercased().hasPrefix("cra:") { return }
         let sourceSpace = sourceSpace ?? source.flatMap { store.spaceID(ofItem: $0) }
@@ -2635,10 +2667,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // after the tabs `source` opened before (#532). Back on the new tab, with no page behind,
         // closes it and shows `source` again (#273).
         // With Settings ▸ Links ▸ "Group links you ⌘-click" on, a link opened behind the page goes into a group with
-        // the tab it came from (LinkGroupFolder, after Dia).
-        let grouped = inGroup ?? (background && !standalone ? source.flatMap { store.linkGroupSlot(for: $0) } : nil)
-        let slot = grouped ?? source.flatMap {
-            store.linkTabSlot(below: $0, afterEarlierLinks: afterEarlierLinks ?? (background && store.settings.backgroundTabsBelowCurrent))
+        // the tab it came from (LinkGroupFolder, after Dia). A page's new tab on Safari's engine goes where a Chromium page's
+        // goes. The order is CraCore's (LinkTabPlacement.linkTabSlots).
+        var slot = inGroup, grouped = inGroup
+        if slot == nil, let source {
+            (slot, grouped) = firstLinkTabSlot(from: source, trying: LinkTabPlacement.linkTabSlots(
+                pagesNewTab: pagesNewTab, background: background, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent,
+                standalone: standalone, afterEarlierLinks: afterEarlierLinks))
         }
         let tab = store.createTab(url: url, in: sourceSpace, select: !background,
                                   parent: slot?.parent, index: slot?.index, window: windowID, referrer: source)
@@ -2697,20 +2732,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // "Group links you ⌘-click" on (LinkGroupFolder). From a tab in a Tidy Tabs group, where new tabs go is inside
         // that group (LinkTabPlacement.inTabGroup); with "Open folders on cards" on, from a tab in any group in Today,
         // where new tabs go in that group, its top or its end (LinkTabPlacement.inGroup). The order is CraCore's (LinkTabPlacement.popupSlots).
-        // Each kind is asked once, in order, until one gives a slot (asking can note a link for its ⌘-click group).
         var grouped: LinkTabPlacement.Slot?
         var slot: LinkTabPlacement.Slot?
         if let source {
-            for kind in LinkTabPlacement.popupSlots(background: background, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent,
-                                                    standalone: standalone) where slot == nil {
-                switch kind {
-                case .linkGroup:
-                    grouped = store.linkGroupSlot(for: source)
-                    slot = grouped
-                case .belowSource(let afterEarlierLinks): slot = store.linkTabSlot(below: source, afterEarlierLinks: afterEarlierLinks)
-                case .sourcesTabGroup: slot = store.linkTabGroupSlot(for: source)
-                }
-            }
+            (slot, grouped) = firstLinkTabSlot(from: source, trying: LinkTabPlacement.popupSlots(
+                background: background, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent, standalone: standalone))
         }
         let tab = store.createTab(url: url, in: sourceSpace, select: !background, parent: slot?.parent, index: slot?.index,
                                   window: windowID, referrer: source)
@@ -2722,6 +2748,24 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let host = makePopupHost(for: tab.id, opener: browser)
         if background { delegate?.browserManagerOpenedInBackground(tab.id) } else { show(tab.id, focus: true) }
         return host
+    }
+
+    /// The slot for a link's tab from `source`: the first of `kinds` that gives one, each asked once and in order (asking can
+    /// note a link for its ⌘-click group), and that slot again as `grouped` when the ⌘-click group gave it.
+    private func firstLinkTabSlot(from source: UUID, trying kinds: [LinkTabPlacement.PopupSlot])
+        -> (slot: LinkTabPlacement.Slot?, grouped: LinkTabPlacement.Slot?) {
+        var grouped: LinkTabPlacement.Slot?
+        var slot: LinkTabPlacement.Slot?
+        for kind in kinds where slot == nil {
+            switch kind {
+            case .linkGroup:
+                grouped = store.linkGroupSlot(for: source)
+                slot = grouped
+            case .belowSource(let afterEarlierLinks): slot = store.linkTabSlot(below: source, afterEarlierLinks: afterEarlierLinks)
+            case .sourcesTabGroup: slot = store.linkTabGroupSlot(for: source)
+            }
+        }
+        return (slot, grouped)
     }
 
     /// A page about to navigate where the other engine has to show it (ProtectedMediaSites): the

@@ -42,6 +42,7 @@ class FakeWorld:
         self.channel = list(channel)
         self.page = list(page)
         self.posts = []
+        self.published = []
         self.sleeps = 0
         self.now = 0.0
 
@@ -51,9 +52,12 @@ class FakeWorld:
             assert url.split("/channels/")[1].startswith(dr.ANNOUNCEMENTS), url
             if method == "GET":
                 return 200, [{"content": c} for c in self.channel]
+            if url.endswith("/crosspost"):
+                self.published.append(url.split("/messages/")[1].split("/")[0])
+                return 200, {}
             self.posts.append(body)
             self.channel.append(body["content"])
-            return 200, {}
+            return 200, {"id": f"m{len(self.posts)}"}
         status = self.page.pop(0) if len(self.page) > 1 else self.page[0]
         return status, None
 
@@ -100,6 +104,13 @@ class PostTests(unittest.TestCase):
         world = FakeWorld()
         world.run("0.1.64")
         self.assertEqual(world.posts, [{"content": EXPECTED, "allowed_mentions": {"parse": []}}])
+
+    def test_publishes_the_post_to_servers_that_follow_announcements(self):
+        # #announcements became an announcement channel with Community mode (5 Dec 2026); a post
+        # reaches the servers that follow it only once it is published.
+        world = FakeWorld()
+        world.run("0.1.64")
+        self.assertEqual(world.published, ["m1"])
 
     def test_never_pings_anyone(self):
         world = FakeWorld()

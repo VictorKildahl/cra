@@ -1,0 +1,98 @@
+# A page without a video doesn't have Cra's isolated world watch every change to its DOM: Speedometer's frames build
+# and tear down thousands of nodes, and the walk of each inserted branch cost its score ~9 %. Watching starts when a
+# video plays. A player added later, in the page or in a shadow root (attachShadow's or the parser's), is still seen,
+# and its removal still says the page stopped playing (#1007's little-window scenarios lock the windows' side).
+# No & in a script: it ends the cra:// query. expect-log reads the whole log, so every check carries its own label.
+budget rss=900 stalls50=30
+pace 0.5
+
+cra://open?url=${ORIGIN}/blue-mark.html
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?isolatedJS=['start',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"start waiting idle"
+
+# A shadow root attached to a host already in the page: the light DOM never changes.
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"const host = document.createElement('div'); document.body.append(host); const shadowed = document.createElement('video'); shadowed.src = 'clip.mp4'; shadowed.muted = true; shadowed.loop = true; host.attachShadow({mode:'open'}).append(shadowed); shadowed.play().then(() => 'shadow playing=' + !shadowed.paused)"}
+expect-log "value":"shadow playing=true"
+wait 1
+cra://debug?isolatedJS=['shadow before',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"shadow before waiting playing"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"host.remove(); 'host removed'"}
+expect-log "value":"host removed"
+wait 1
+cra://debug?isolatedJS=['shadow after',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"shadow after waiting idle"
+
+# A video added to the page itself and played: from then on the document is watched.
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"const added = document.createElement('video'); added.src = 'clip.mp4'; added.muted = true; added.loop = true; document.body.append(added); added.play().then(() => 'added playing=' + !added.paused)"}
+expect-log "value":"added playing=true"
+wait 1
+cra://debug?isolatedJS=['added before',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"added before watching playing"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"added.remove(); 'added removed'"}
+expect-log "value":"added removed"
+wait 1
+cra://debug?isolatedJS=['added after',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"added after watching idle"
+
+# A video that has played off the page for a while before it is put in: its playing event came and went (Greptile on #1265).
+cra://open?url=${ORIGIN}/blue-mark.html%3Fn%3Dearly
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?isolatedJS=['early before',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"early before waiting idle"
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"const early = document.createElement('video'); early.src = 'clip.mp4'; early.muted = true; early.loop = true; early.play().then(() => new Promise(r => setTimeout(r, 1500))).then(() => { document.body.append(early); return 'early playing=' + !early.paused; })"}
+expect-log "value":"early playing=true"
+wait 1
+cra://debug?isolatedJS=['early after',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"early after watching playing"
+
+# The same in a shadow root whose host was off the page.
+cra://open?url=${ORIGIN}/blue-mark.html%3Fn%3Dearlyshadow
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"const offHost = document.createElement('div'); const inner = document.createElement('video'); inner.src = 'clip.mp4'; inner.muted = true; inner.loop = true; offHost.attachShadow({mode:'open'}).append(inner); inner.play().then(() => new Promise(r => setTimeout(r, 1500))).then(() => { document.body.append(offHost); return 'off-page playing=' + !inner.paused; })"}
+expect-log "value":"off-page playing=true"
+wait 1
+cra://debug?isolatedJS=['off-page',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"off-page waiting playing"
+
+# A playing frame in a shadow root: removing it changes only that root (Greptile on #1265).
+cra://open?url=${ORIGIN}/blue-mark.html%3Fn%3Dframed
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"const frameHost = document.createElement('div'); document.body.append(frameHost); const shadowFrame = document.createElement('iframe'); shadowFrame.src = '${WEBKIT}/pause-media.html?child=1'; frameHost.attachShadow({mode:'open'}).append(shadowFrame); 'frame added'"}
+expect-log "value":"frame added"
+wait 2
+cra://debug?isolatedJS=['framed before',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"framed before waiting playing"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"shadowFrame.remove(); 'frame removed'"}
+expect-log "value":"frame removed"
+wait 1
+cra://debug?isolatedJS=['framed after',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"framed after waiting idle"
+
+# A playing frame two shadow roots down: removing the inner host changes only the outer root, which holds no frame itself.
+cra://open?url=${ORIGIN}/blue-mark.html%3Fn%3Dnested
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"const outerHost = document.createElement('div'); document.body.append(outerHost); const innerHost = document.createElement('div'); outerHost.attachShadow({mode:'open'}).append(innerHost); const nestedFrame = document.createElement('iframe'); nestedFrame.src = '${WEBKIT}/pause-media.html?child=1'; innerHost.attachShadow({mode:'open'}).append(nestedFrame); 'nested frame added'"}
+expect-log "value":"nested frame added"
+wait 2
+cra://debug?isolatedJS=['nested before',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"nested before waiting playing"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"innerHost.remove(); 'inner host removed'"}
+expect-log "value":"inner host removed"
+wait 1
+cra://debug?isolatedJS=['nested after',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"nested after waiting idle"
+
+# A shadow root the parser attaches (<template shadowrootmode>) never goes through attachShadow.
+cra://open?url=${ORIGIN}/declarative-shadow-video.html
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'declarative paused=' + host.shadowRoot.getElementById('inner').paused"}
+expect-log "value":"declarative paused=false"
+cra://debug?isolatedJS=['declarative',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"declarative waiting playing"

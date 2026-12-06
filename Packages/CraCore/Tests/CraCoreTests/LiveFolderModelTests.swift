@@ -12,6 +12,47 @@ struct LiveFolderModelTests {
 
     /// Arc's folder row (ListHeaderCellView) shows a key while organisations want single sign-on
     /// and a triangle when GitHub can't be read; Cra showed the triangle for both.
+    /// Arc's Pull Requests ▸ Single Sign-On ▸ Required (requireSSO, toggleSSO): switched off, the
+    /// organisations that want SSO no longer hold the folder back, so the key, its sign-in rows and
+    /// the 30-second retries go, and the folder shows the pull requests it can read.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1279"))
+    func singleSignOnSwitchedOffStopsHoldingTheFolderBack() throws {
+        var plugin = LiveFolderPluginConfiguration(id: "github", settings: ["other": "kept"], filters: [], sessionOrigins: [])
+        var snapshot = LiveFolderPluginSnapshot(items: [], actions: [.init(title: "Sign In to acme with SSO…",
+                                                                           url: "https://github.com/orgs/acme/sso")])
+        snapshot.warning = "Login with SSO to unlock this folder"
+        plugin.snapshot = snapshot
+        var folder = LiveFolderData()
+        folder.plugin = plugin
+        let fetched = Date(timeIntervalSince1970: 1_000_000)
+        folder.lastFetch = fetched
+        let later = fetched.addingTimeInterval(60)
+        #expect(plugin.signInRequired, "required unless switched off, as in Arc")
+        #expect(folder.alert?.symbol == "key" && folder.waitsForSignIn)
+        #expect(folder.isRefreshDue(now: later, defaultInterval: 120, retryInterval: 30))
+
+        folder.plugin?.signInRequired = false
+        #expect(folder.plugin?.settings == ["other": "kept", "signInRequired": "false"])
+        #expect(folder.alert == nil && !folder.waitsForSignIn)
+        #expect(folder.plugin?.heldBackActions.isEmpty == true && folder.plugin?.heldBackWarning == nil)
+        #expect(!folder.isRefreshDue(now: later, defaultInterval: 120, retryInterval: 30), "no SSO retries")
+
+        folder.lastError = .notSignedIn
+        #expect(folder.waitsForSignIn, "signed out of GitHub itself still waits")
+
+        folder.lastError = nil
+        folder.plugin?.signInRequired = true
+        #expect(folder.plugin?.settings == ["other": "kept"])
+        #expect(folder.alert?.symbol == "key" && folder.plugin?.heldBackActions.count == 1)
+
+        let presentation = try JSONDecoder().decode(LiveFolderPluginPresentation.self, from: Data(#"""
+            {"folderTitle": "Pull Requests", "menuTitle": "Pull Requests", "icon": "icon.svg", "filters": [], "statusMessages": {},
+             "signInSwitch": {"title": "Single Sign-On", "item": "Required", "note": "SSO ensures all of your organizations’ PRs appear"}}
+            """#.utf8))
+        #expect(presentation.signInSwitch == .init(title: "Single Sign-On", item: "Required", note: "SSO ensures all of your organizations’ PRs appear"))
+        try presentation.validate()
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/521"))
     func singleSignOnShowsAKeyAndSignedOutAWarning() {
         var folder = LiveFolderData()

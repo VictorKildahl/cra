@@ -1037,7 +1037,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// `cra://debug?tabMenu=<n>`: logs the menu a right-click on the focused space's n-th listed tab
     /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page, Move to and Move to
-    /// Folder submenus). `run` picks a row by title, in a submenu too, and logs the space's pinned and Today
+    /// Folder submenus, and a live folder's Single Sign-On with ✓). `run` picks a row by title, in a submenu too (top-level rows
+    /// first), and logs the space's pinned and Today
     /// rows (page queries) and the open tab (#600). `group`: the n-th Tidy Tabs header's menu. `run=Color <name>`
     /// picks a color from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses
     /// the ring after them, which opens its picker beside the group.
@@ -1082,6 +1083,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         guard let menu else { CraLog.note("\(kind) \(label): no menu"); return }
         CraLog.note("\(kind) \(label): \(Self.menuReadout(menu))")
+        // Every row, submenus' rows too at any depth (a live folder's Pull Requests ▸ Single Sign-On ▸ Required, #1279).
+        func flat(_ m: NSMenu) -> [NSMenuItem] { m.items.flatMap { [$0] + ($0.submenu.map(flat) ?? []) } }
+        for item in flat(menu) where item.title == "Single Sign-On" {
+            if let requests = item.menu { CraLog.note("\(kind) \(label) requests: \(Self.menuReadout(requests))") }
+            CraLog.note("\(kind) \(label) \(item.title): " + item.submenu!.items.map { $0.isSeparatorItem ? "──" : $0.title + ($0.state == .on ? " ✓" : "") }
+                .joined(separator: "|"))
+        }
         for item in menu.items where item.submenu != nil && (["Edit Pinned Page", "Move to", "Move to Folder"].contains(item.title) || split) {
             // Move to Folder's rows with their depth ("› " each) and the folder the tab is in (✓), discussion #987.
             let rows = item.title == "Move to Folder"
@@ -1090,7 +1098,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 : Self.menuReadout(item.submenu!)
             CraLog.note("\(kind) \(label) \(item.title): \(rows)")
         }
-        let all = menu.items + menu.items.flatMap { $0.submenu?.items ?? [] }
+        let all = menu.items + menu.items.flatMap { $0.submenu.map(flat) ?? [] }
         guard let run else { return }
         if run.hasPrefix("Color "), let swatches = all.lazy.compactMap({ $0.view as? GroupColorSwatches }).first {
             if !swatches.debugPick(String(run.dropFirst("Color ".count))) { CraLog.note("\(kind) \(label): no swatch \(run)") }
@@ -1236,16 +1244,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// one is assigned only when it changed.
     private func syncSidebarUI() {
         let loaded = Set(app.mainWindows.flatMap { $0.browsers.runtimes.keys })
-        if loaded != sidebarUI.loadedTabIDs { sidebarUI.loadedTabIDs = loaded }
         let awake = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { !$0.value.discarded }.keys })
-        if awake != sidebarUI.awakeTabIDs { sidebarUI.awakeTabIDs = awake }
         let capturing = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.browser.isCapturingMedia }.keys })
-        if capturing != sidebarUI.capturingTabIDs { sidebarUI.capturingTabIDs = capturing }
-        syncTabSharing()
         let audible = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.isAudible }.keys })
-        if audible != sidebarUI.audibleTabIDs { sidebarUI.audibleTabIDs = audible }
         let soundPlaying = Set(app.mainWindows.flatMap { $0.browsers.runtimes.filter { $0.value.soundPlaying }.keys })
-        if soundPlaying != sidebarUI.soundPlayingTabIDs { sidebarUI.soundPlayingTabIDs = soundPlaying }
+        // Every window lists the same live pages: a page that sleeps, closes or loads here changes the rows of a closed
+        // folder in the others too, which ⌘1…⌘9 and Next Tab already follow (store.hasPage, #1031), and a call or a sound
+        // that starts or stops here changes the recording dot, the speaker and the notes on its row there. This window
+        // first: in init it is not in app.mainWindows yet.
+        for ui in [sidebarUI] + app.mainWindows.filter({ $0 !== self }).map(\.sidebarUI) {
+            if loaded != ui.loadedTabIDs { ui.loadedTabIDs = loaded }
+            if awake != ui.awakeTabIDs { ui.awakeTabIDs = awake }
+            if capturing != ui.capturingTabIDs { ui.capturingTabIDs = capturing }
+            if audible != ui.audibleTabIDs { ui.audibleTabIDs = audible }
+            if soundPlaying != ui.soundPlayingTabIDs { ui.soundPlayingTabIDs = soundPlaying }
+        }
+        syncTabSharing()
         let b = browsers.visibleRuntime?.browser
         let canGoBack = canNavigateBack(browsers.visibleTabID, b)
         if sidebarUI.canGoBack != canGoBack { sidebarUI.canGoBack = canGoBack }
@@ -7394,14 +7408,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         CraLog.note("full screen: failed to leave")
         updateFullscreenLayout(.didFailToExit)
         (self.window as? CraWindow)?.fullScreenChanged()
+        // Asked to close (#1238): it closes all the same.
+        if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
     }
     func windowDidExitFullScreen(_ notification: Notification) {
         CraLog.note("full screen: left")
         (window as? CraWindow)?.showLightsAsAppKitDoes()
         updateFullscreenLayout(.didExit)
         (window as? CraWindow)?.fullScreenChanged()
-        // Put away into the menu bar, it leaves full screen only to order out: it comes back in it.
-        if !isPutAway { store.updateWindow(windowID) { $0.fullScreen = false } }
+        // Put away into the menu bar, it leaves full screen only to order out: it comes back in it. So does a last
+        // window that left it only to close (#1238).
+        if !isPutAway, !leavingFullScreenToClose { store.updateWindow(windowID) { $0.fullScreen = false } }
         // Left with the green button or ⌃⌘F while a video was fullscreen: the page leaves too.
         if let id = contentFullscreenTab { browsers.runtime(for: id)?.browser.exitFullscreen() }
         contentFullscreenTab = nil
@@ -7409,6 +7426,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         floatingSidebar?.sidebarVisibilityChanged()
         pageFullscreenWindow.windowLeftFullScreen()
         shell.needsLayout = true
+        // Out of full screen to close (#1238): now it closes, after AppKit has finished with the way out.
+        if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
     }
 
     /// The sidebar header's toggle, the card and the glass follow WindowFullscreenLayout, which reads the style mask
@@ -7671,8 +7690,40 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if sender === window { commandBar.close() }
-        return true
+        guard sender === window else { return true }
+        commandBar.close()
+        // Closed in full screen on macOS 27, the window left its Space behind, black in Mission Control (#1238): there
+        // it leaves full screen first and closes once out (closeAfterLeavingFullScreen).
+        switch FullScreenWindowClose(fullScreen: sender.styleMask.contains(.fullScreen), leavingToClose: leavingFullScreenToClose,
+                                     macOSMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+                                     alwaysLeaveFirst: Self.closeLeavesFullScreenFirstForTests) {
+        case .close:
+            return true
+        case .waitForExit:
+            return false
+        case .leaveFullScreenFirst:
+            CraLog.note("full screen close: leaving full screen before closing")
+            leavingFullScreenToClose = true
+            sender.toggleFullScreen(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + FullScreenWindowClose.longestWait) { [weak self] in
+                self?.closeAfterLeavingFullScreen()
+            }
+            return false
+        }
+    }
+
+    /// Asked to close in full screen, the window is on its way out of it (#1238).
+    private var leavingFullScreenToClose = false
+    /// Scenarios on macOS 26 (#1238): a window closed in full screen leaves it first, as on macOS 27
+    /// (cra://debug?closeLeavesFullScreenFirst=1).
+    static var closeLeavesFullScreenFirstForTests = false
+
+    /// Out of full screen, or past the wait: the close it was asked for.
+    private func closeAfterLeavingFullScreen() {
+        guard leavingFullScreenToClose else { return }
+        leavingFullScreenToClose = false
+        CraLog.note("full screen close: \(window?.styleMask.contains(.fullScreen) == true ? "still in full screen" : "out"), closing")
+        window?.close()
     }
 
     func windowWillClose(_ notification: Notification) {

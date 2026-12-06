@@ -1,0 +1,140 @@
+import Foundation
+
+/// `Cra --mcp <socket>`, the stdio bridge an agent runs, started inside that agent's own sandbox
+/// (scripts/check-mcp-bridge-launch.sh, which scripts/build.sh runs on every Cra it builds).
+@main
+enum MCPBridgeLaunchTests {
+    static let root = URL(fileURLWithPath: CommandLine.arguments[1])
+
+    static func main() {
+        let results = [bundledFrameworksLinkWeakly(), checkCatchesAStrongLink(), stampSkipsOnlyABinaryThatPassed()]
+        guard results.allSatisfy({ $0 }) else { exit(1) }
+        print("MCP bridge launch: 3 checks passed")
+    }
+
+    // promise: crash-mcp-bridge-sandboxed-launch
+    /// An agent that runs Cra's bridge inside its sandbox lets the child map code only from the system. Cra linked
+    /// Sparkle and Chrome's framework strongly, so dyld was refused them and aborted the bridge before main (0.1.63,
+    /// four in a row on one Mac, "blocked by sandbox"). The bridge needs neither: both are linked weakly.
+    static func bundledFrameworksLinkWeakly() -> Bool {
+        guard let package = try? String(contentsOf: root.appendingPathComponent("Package.swift"), encoding: .utf8) else {
+            print("FAIL: Package.swift can't be read"); return false
+        }
+        let weak = [#""-weak_framework", "Sparkle""#, #""-weak_framework", "-Xlinker", "Cra Framework""#]
+        let strong = [#""-framework", "Sparkle""#, #""-needed_framework", "-Xlinker", "Cra Framework""#]
+        for flag in weak where !package.contains(flag) {
+            print("FAIL: Cra links \(flag.split(separator: "\"").last!) weakly (\(flag) in Package.swift)"); return false
+        }
+        for flag in strong where package.contains(flag) {
+            print("FAIL: Package.swift still links strongly: \(flag)"); return false
+        }
+        return true
+    }
+
+    // promise: crash-mcp-bridge-sandboxed-launch
+    /// The build's check reproduces the crash: a binary that links a framework from its bundle strongly dies in dyld
+    /// under the agent's sandbox and fails the check; the same binary linked weakly reaches main and passes.
+    static func checkCatchesAStrongLink() -> Bool {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-mcp-launch-\(getpid())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let frameworks = dir.appendingPathComponent("App/Contents/Frameworks/Probe.framework")
+        let macOS = dir.appendingPathComponent("App/Contents/MacOS")
+        try? FileManager.default.createDirectory(at: frameworks, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+        let lib = dir.appendingPathComponent("probe.c"), main = dir.appendingPathComponent("main.c")
+        try? "int probe_value(void) { return 0; }\n".write(to: lib, atomically: true, encoding: .utf8)
+        try? """
+        #include <stdio.h>
+        #include <string.h>
+        int probe_value(void);
+        int main(int argc, char **argv) {
+            if (argc == 3 && strcmp(argv[1], "--mcp") == 0) { fputs("Cra MCP is unavailable.\\n", stderr); return 1; }
+            return probe_value();
+        }
+        """.write(to: main, atomically: true, encoding: .utf8)
+        guard run("/usr/bin/xcrun", ["clang", "-dynamiclib", lib.path, "-install_name", "@rpath/Probe.framework/Probe",
+                                     "-o", frameworks.appendingPathComponent("Probe").path]).status == 0 else {
+            print("FAIL: the probe framework didn't build"); return false
+        }
+        for (link, passes) in [("-framework", false), ("-weak_framework", true)] {
+            let exe = macOS.appendingPathComponent("CraMCPLaunchProbe\(link)").path
+            guard run("/usr/bin/xcrun", ["clang", main.path, "-F", frameworks.deletingLastPathComponent().path, link, "Probe",
+                                         "-Wl,-rpath,@executable_path/../Frameworks", "-o", exe]).status == 0 else {
+                print("FAIL: the probe linked with \(link) didn't build"); return false
+            }
+            guard run(exe, []).status == 0 else { print("FAIL: the probe linked with \(link) doesn't run outside a sandbox"); return false }
+            let check = run(root.appendingPathComponent("scripts/check-mcp-bridge-launch.sh").path, [exe])
+            guard (check.status == 0) == passes else {
+                print("FAIL: a probe linked with \(link) \(passes ? "failed" : "passed") the check: \(check.output)"); return false
+            }
+            if !passes, !check.output.contains("dyld") {
+                print("FAIL: the check didn't show dyld's refusal for \(link): \(check.output)"); return false
+            }
+        }
+        return true
+    }
+
+    /// scripts/build.sh passes --stamp so that a build with nothing changed doesn't launch the same Cra again (that
+    /// launch was about 2 s of its 9, macOS scanning the new copy first). The stamp holds what already passed, keyed on
+    /// the binary's bytes: the same binary is skipped, a different one is launched, and one that fails isn't recorded.
+    static func stampSkipsOnlyABinaryThatPassed() -> Bool {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-mcp-stamp-\(getpid())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let frameworks = dir.appendingPathComponent("App/Contents/Frameworks/Probe.framework")
+        let exe = dir.appendingPathComponent("App/Contents/MacOS/CraMCPStampProbe").path
+        let stamp = dir.appendingPathComponent("stamp").path
+        try? FileManager.default.createDirectory(at: frameworks, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(atPath: (exe as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        let lib = dir.appendingPathComponent("probe.c"), main = dir.appendingPathComponent("main.c")
+        try? "int probe_value(void) { return 0; }\n".write(to: lib, atomically: true, encoding: .utf8)
+        try? """
+        #include <stdio.h>
+        #include <string.h>
+        int probe_value(void);
+        int main(int argc, char **argv) {
+            if (argc == 3 && strcmp(argv[1], "--mcp") == 0) { fputs("Cra MCP is unavailable.\\n", stderr); return 1; }
+            return probe_value();
+        }
+        """.write(to: main, atomically: true, encoding: .utf8)
+        guard run("/usr/bin/xcrun", ["clang", "-dynamiclib", lib.path, "-install_name", "@rpath/Probe.framework/Probe",
+                                     "-o", frameworks.appendingPathComponent("Probe").path]).status == 0 else {
+            print("FAIL: the stamp probe framework didn't build"); return false
+        }
+        func link(_ flag: String) -> Bool {
+            run("/usr/bin/xcrun", ["clang", main.path, "-F", frameworks.deletingLastPathComponent().path, flag, "Probe",
+                                   "-Wl,-rpath,@executable_path/../Frameworks", "-o", exe]).status == 0
+        }
+        let check = root.appendingPathComponent("scripts/check-mcp-bridge-launch.sh").path
+        // (link flag, should pass, should be skipped, what the step proves)
+        let steps: [(String, Bool, Bool, String)] = [
+            ("-weak_framework", true, false, "a new binary is launched"),
+            ("-weak_framework", true, true, "the same binary again is skipped"),
+            ("-framework", false, false, "a changed binary is launched, even after a pass"),
+            ("-framework", false, false, "a binary that failed isn't recorded"),
+            ("-weak_framework", true, true, "what passed stays recorded after a failure"),
+        ]
+        for (flag, passes, skipped, what) in steps {
+            guard link(flag) else { print("FAIL: the stamp probe linked with \(flag) didn't build"); return false }
+            let result = run(check, ["--stamp", stamp, exe])
+            let wasSkipped = result.output.contains("unchanged since it passed")
+            guard (result.status == 0) == passes, wasSkipped == skipped else {
+                print("FAIL: --stamp: \(what), but it \(result.status == 0 ? "passed" : "failed")\(wasSkipped ? " without a launch" : ""): \(result.output)")
+                return false
+            }
+        }
+        return true
+    }
+
+    static func run(_ path: String, _ arguments: [String]) -> (status: Int32, output: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        do { try process.run() } catch { return (-1, "\(error)") }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+}
