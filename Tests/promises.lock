@@ -2701,6 +2701,9 @@
 #1266  Tests/Scenarios/sidebar-resize-folder-cards.scenario  09900206641b
 #1275  Packages/CraCore/Tests/CraCoreTests/PictureInPictureFrontTests.swift::aPressWithABrowserWindowOnAnotherSpaceLeavesCraBehind  46a74e33038b
 #1275  Tests/Scenarios/pip-press-space-elsewhere.scenario  54fa457660a2
+#1279  Packages/CraCore/Tests/CraCoreTests/LiveFolderModelTests.swift::singleSignOnSwitchedOffStopsHoldingTheFolderBack  b8adc1710fbc
+#1279  Tests/LiveFolderProviderTests.swift::gitHubSSOSwitchedOff  336737f34cca
+#1279  Tests/Scenarios/live-folder-sso-switch.scenario  e0b581ebf4d2
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

@@ -1033,7 +1033,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// `cra://debug?tabMenu=<n>`: logs the menu a right-click on the focused space's n-th listed tab
     /// opens, nothing picked (rows as menuReadout writes them, then its Edit Pinned Page, Move to and Move to
-    /// Folder submenus). `run` picks a row by title, in a submenu too, and logs the space's pinned and Today
+    /// Folder submenus, and a live folder's Single Sign-On with ✓). `run` picks a row by title, in a submenu too (top-level rows
+    /// first), and logs the space's pinned and Today
     /// rows (page queries) and the open tab (#600). `group`: the n-th Tidy Tabs header's menu. `run=Color <name>`
     /// picks a color from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses
     /// the ring after them, which opens its picker beside the group.
@@ -1078,6 +1079,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         guard let menu else { CraLog.note("\(kind) \(label): no menu"); return }
         CraLog.note("\(kind) \(label): \(Self.menuReadout(menu))")
+        // Every row, submenus' rows too at any depth (a live folder's Pull Requests ▸ Single Sign-On ▸ Required, #1279).
+        func flat(_ m: NSMenu) -> [NSMenuItem] { m.items.flatMap { [$0] + ($0.submenu.map(flat) ?? []) } }
+        for item in flat(menu) where item.title == "Single Sign-On" {
+            if let requests = item.menu { CraLog.note("\(kind) \(label) requests: \(Self.menuReadout(requests))") }
+            CraLog.note("\(kind) \(label) \(item.title): " + item.submenu!.items.map { $0.isSeparatorItem ? "──" : $0.title + ($0.state == .on ? " ✓" : "") }
+                .joined(separator: "|"))
+        }
         for item in menu.items where item.submenu != nil && (["Edit Pinned Page", "Move to", "Move to Folder"].contains(item.title) || split) {
             // Move to Folder's rows with their depth ("› " each) and the folder the tab is in (✓), discussion #987.
             let rows = item.title == "Move to Folder"
@@ -1086,7 +1094,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 : Self.menuReadout(item.submenu!)
             CraLog.note("\(kind) \(label) \(item.title): \(rows)")
         }
-        let all = menu.items + menu.items.flatMap { $0.submenu?.items ?? [] }
+        let all = menu.items + menu.items.flatMap { $0.submenu.map(flat) ?? [] }
         guard let run else { return }
         if run.hasPrefix("Color "), let swatches = all.lazy.compactMap({ $0.view as? GroupColorSwatches }).first {
             if !swatches.debugPick(String(run.dropFirst("Color ".count))) { CraLog.note("\(kind) \(label): no swatch \(run)") }
