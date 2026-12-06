@@ -415,4 +415,260 @@ struct MCPStylesTests {
         #expect(bounded["truncated"] as? Bool == true)
         #expect(bounded["contentTrust"] as? String == "untrusted")
     }
+
+    @Test func importantLayersAndOriginsInvertCascadeOrder() throws {
+        // CDP lists matchedCSSRules from lowest to highest normal priority:
+        // UA -> @layer base -> @layer theme -> unlayered.
+        let matched: [String: Any] = [
+            "inlineStyle": [
+                "cssProperties": [
+                    ["name": "border-color", "value": "purple !important", "important": true, "range": ["startLine": 0]],
+                ]
+            ],
+            "matchedCSSRules": [
+                [
+                    "matchingSelectors": [0],
+                    "rule": [
+                        "origin": "user-agent",
+                        "selectorList": ["text": "button"],
+                        "style": ["cssProperties": [["name": "outline-style", "value": "solid !important", "important": true]]],
+                    ],
+                ],
+                [
+                    "matchingSelectors": [0],
+                    "rule": [
+                        "origin": "regular",
+                        "selectorList": ["text": ".btn", "range": ["startLine": 1]],
+                        "layers": [["text": "base"]],
+                        "style": [
+                            "cssProperties": [
+                                ["name": "color", "value": "red", "range": ["startLine": 2]],
+                                ["name": "background-color", "value": "navy !important", "important": true, "range": ["startLine": 3]],
+                                ["name": "border-color", "value": "teal !important", "important": true, "range": ["startLine": 4]],
+                                ["name": "outline-style", "value": "none !important", "important": true, "range": ["startLine": 5]],
+                            ]
+                        ],
+                    ],
+                ],
+                [
+                    "matchingSelectors": [0],
+                    "rule": [
+                        "origin": "regular",
+                        "selectorList": ["text": ".btn", "range": ["startLine": 10]],
+                        "layers": [["text": "theme"]],
+                        "style": [
+                            "cssProperties": [
+                                ["name": "color", "value": "green", "range": ["startLine": 11]],
+                                ["name": "background-color", "value": "orange !important", "important": true, "range": ["startLine": 12]],
+                            ]
+                        ],
+                    ],
+                ],
+            ],
+        ]
+
+        let result = MCPStyles.format(
+            computed: ["computedStyle": [["name": "color", "value": "green"]]],
+            matched: matched,
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .selector(".btn"))
+        )
+        let rules = try #require(result["rules"] as? [[String: Any]])
+        // Display order stays highest normal priority first: theme, then base.
+        #expect(rules.count == 2)
+        let themeDecls = Dictionary(uniqueKeysWithValues: try #require(rules[0]["declarations"] as? [[String: Any]]).map { ($0["name"] as! String, $0) })
+        let baseDecls = Dictionary(uniqueKeysWithValues: try #require(rules[1]["declarations"] as? [[String: Any]]).map { ($0["name"] as! String, $0) })
+        let inlineDecls = Dictionary(uniqueKeysWithValues: try #require(result["inline"] as? [[String: Any]]).map { ($0["name"] as! String, $0) })
+
+        // Normal: theme beats base.
+        #expect(themeDecls["color"]?["overridden"] == nil)
+        #expect(baseDecls["color"]?["overridden"] as? Bool == true)
+        // !important: earlier layer (base) beats later layer (theme) and inline !important.
+        #expect(baseDecls["background-color"]?["overridden"] == nil)
+        #expect(themeDecls["background-color"]?["overridden"] as? Bool == true)
+        #expect(baseDecls["border-color"]?["overridden"] == nil)
+        #expect(inlineDecls["border-color"]?["overridden"] as? Bool == true)
+        // UA !important still beats author !important even when includeUserAgent is false.
+        #expect(baseDecls["outline-style"]?["overridden"] as? Bool == true)
+    }
+
+    @Test func ancestorCascadeResolvesPerAncestorWithoutChildVars() throws {
+        // Parent sets normal color using var(--tone); grandparent sets !important color.
+        // Child overrides --tone to blue, which must not leak into parent's rendered declaration.
+        let matched: [String: Any] = [
+            "inherited": [
+                [
+                    "matchedCSSRules": [
+                        [
+                            "matchingSelectors": [0],
+                            "rule": [
+                                "origin": "regular",
+                                "selectorList": ["text": ".parent"],
+                                "style": [
+                                    "cssProperties": [
+                                        ["name": "--tone", "value": "red", "range": ["startLine": 1]],
+                                        ["name": "color", "value": "var(--tone)", "range": ["startLine": 2]],
+                                        ["name": "font-family", "value": "var(--font, serif)", "range": ["startLine": 3]],
+                                    ]
+                                ],
+                            ],
+                        ]
+                    ]
+                ],
+                [
+                    "matchedCSSRules": [
+                        [
+                            "matchingSelectors": [0],
+                            "rule": [
+                                "origin": "regular",
+                                "selectorList": ["text": ".grandparent"],
+                                "style": [
+                                    "cssProperties": [
+                                        ["name": "color", "value": "red !important", "important": true, "range": ["startLine": 1]],
+                                    ]
+                                ],
+                            ],
+                        ]
+                    ]
+                ],
+            ]
+        ]
+
+        let result = MCPStyles.format(
+            computed: ["computedStyle": [["name": "--tone", "value": "blue"], ["name": "color", "value": "red"]]],
+            matched: matched,
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .selector(".child"), includeInherited: true)
+        )
+        let inherited = try #require(result["inherited"] as? [[String: Any]])
+        #expect(inherited.count == 2)
+        let parentDecls = Dictionary(uniqueKeysWithValues: try #require(((inherited[0]["rules"] as? [[String: Any]])?.first?["declarations"] as? [[String: Any]])).map { ($0["name"] as! String, $0) })
+        let grandDecls = try #require(((inherited[1]["rules"] as? [[String: Any]])?.first?["declarations"] as? [[String: Any]]))
+        // Parent's normal color beats grandparent's !important color.
+        #expect(parentDecls["color"]?["overridden"] == nil)
+        #expect(grandDecls[0]["overridden"] as? Bool == true)
+        // Inherited declarations omit `resolved` so child custom properties never misreport ancestor values.
+        #expect(parentDecls["color"]?["resolved"] == nil)
+        #expect(parentDecls["font-family"]?["resolved"] == nil)
+    }
+
+    @Test func borderShorthandDoesNotOverrideBorderRadius() throws {
+        let matched: [String: Any] = [
+            "matchedCSSRules": [
+                [
+                    "matchingSelectors": [0],
+                    "rule": [
+                        "origin": "regular",
+                        "selectorList": ["text": ".card"],
+                        "style": [
+                            "cssProperties": [
+                                ["name": "border-radius", "value": "8px", "range": ["startLine": 1]],
+                                ["name": "border-top-left-radius", "value": "8px"],
+                                ["name": "border-top-right-radius", "value": "8px"],
+                                ["name": "border-bottom-right-radius", "value": "8px"],
+                                ["name": "border-bottom-left-radius", "value": "8px"],
+                                ["name": "border", "value": "1px solid black", "range": ["startLine": 2]],
+                                ["name": "border-top-width", "value": "1px"],
+                                ["name": "border-right-width", "value": "1px"],
+                                ["name": "border-bottom-width", "value": "1px"],
+                                ["name": "border-left-width", "value": "1px"],
+                                ["name": "border-top-style", "value": "solid"],
+                                ["name": "border-right-style", "value": "solid"],
+                                ["name": "border-bottom-style", "value": "solid"],
+                                ["name": "border-left-style", "value": "solid"],
+                                ["name": "border-top-color", "value": "black"],
+                                ["name": "border-right-color", "value": "black"],
+                                ["name": "border-bottom-color", "value": "black"],
+                                ["name": "border-left-color", "value": "black"],
+                            ]
+                        ],
+                    ],
+                ]
+            ]
+        ]
+
+        let result = MCPStyles.format(
+            computed: ["computedStyle": [["name": "border-top-left-radius", "value": "8px"]]],
+            matched: matched,
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .selector(".card"))
+        )
+        let decls = try #require(((result["rules"] as? [[String: Any]])?.first?["declarations"] as? [[String: Any]]))
+        #expect(decls.count == 2)
+        #expect(decls[0]["name"] as? String == "border-radius" && decls[0]["overridden"] == nil)
+        #expect(decls[1]["name"] as? String == "border" && decls[1]["overridden"] == nil)
+    }
+
+    @Test func varResolutionSkipsStringsCommentsAndIdentifierPrefixes() {
+        let vars = ["--a": "red"]
+        #expect(MCPStyles.resolveVars("\"var(--missing, hello)\"", customProperties: vars) == nil)
+        #expect(MCPStyles.resolveVars("'var(--a)'", customProperties: vars) == nil)
+        #expect(MCPStyles.resolveVars("/* var(--a) */ 10px", customProperties: vars) == nil)
+        #expect(MCPStyles.resolveVars("my-var(--a)", customProperties: vars) == nil)
+        #expect(MCPStyles.resolveVars("var(--missing, \"a, b)\")", customProperties: vars) == "\"a, b)\"")
+        #expect(MCPStyles.resolveVars("\"escaped \\\"var(--a)\\\"\" var(--a)", customProperties: vars) == "\"escaped \\\"var(--a)\\\"\" red")
+    }
+
+    @Test func oversizedInlineAndSingleRuleStayBoundedAndAdvancePagination() throws {
+        let huge = String(repeating: "x", count: 1_900)
+        // 115 oversized inline declarations must be trimmed under 195 KB instead of failing the 200 KB cap.
+        let inlineProps: [[String: Any]] = (0..<115).map { idx in
+            ["name": "--inline-\(idx)", "value": huge, "range": ["startLine": 0]]
+        }
+        let inlineBounded = MCPStyles.format(
+            computed: ["computedStyle": []],
+            matched: ["inlineStyle": ["cssProperties": inlineProps]],
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .selector("#big-inline"))
+        )
+        #expect(try JSONSerialization.data(withJSONObject: inlineBounded).count <= MCPStyles.maxPayloadBytes)
+        #expect(inlineBounded["truncated"] as? Bool == true)
+        #expect(inlineBounded["note"] != nil)
+
+        // A single rule larger than the 195 KB budget trims its declarations so pagination still advances.
+        let hugeRuleProps: [[String: Any]] = (0..<120).map { idx in
+            ["name": "--rule-\(idx)", "value": huge, "range": ["startLine": idx]]
+        }
+        let matched: [String: Any] = [
+            "matchedCSSRules": [
+                [
+                    "matchingSelectors": [0],
+                    "rule": [
+                        "origin": "regular",
+                        "selectorList": ["text": ".second"],
+                        "style": ["cssProperties": [["name": "color", "value": "blue", "range": ["startLine": 1]]]],
+                    ],
+                ],
+                [
+                    "matchingSelectors": [0],
+                    "rule": [
+                        "origin": "regular",
+                        "selectorList": ["text": ".giant"],
+                        "style": ["cssProperties": hugeRuleProps],
+                    ],
+                ],
+            ]
+        ]
+        let page0 = MCPStyles.format(
+            computed: ["computedStyle": []],
+            matched: matched,
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .selector(".giant"), offset: 0, limit: 1)
+        )
+        #expect(try JSONSerialization.data(withJSONObject: page0).count <= MCPStyles.maxPayloadBytes)
+        let page0Rules = try #require(page0["rules"] as? [[String: Any]])
+        #expect(page0Rules.count == 1 && page0Rules[0]["selector"] as? String == ".giant")
+        #expect(page0Rules[0]["declarationsTruncated"] as? Bool == true)
+        #expect(page0["nextOffset"] as? Int == 1)
+
+        let page1 = MCPStyles.format(
+            computed: ["computedStyle": []],
+            matched: matched,
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .selector(".giant"), offset: 1, limit: 1)
+        )
+        let page1Rules = try #require(page1["rules"] as? [[String: Any]])
+        #expect(page1Rules.count == 1 && page1Rules[0]["selector"] as? String == ".second")
+        #expect(page1["nextOffset"] == nil)
+    }
 }

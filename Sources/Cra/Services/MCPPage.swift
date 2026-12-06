@@ -128,6 +128,8 @@ final class MCPPage {
     private var capturingConsole = false
     private var console = MCPConsoleLog()
     private var inspectingStyles = false
+    private var styleDOMEnabled = false
+    private var styleCSSEnabled = false
     private var styleSheets: [String: MCPStyles.StyleSheetMeta] = [:]
     /// Image pixels per CSS pixel of the last inline viewport page_screenshot; x/y arguments use the same pixels.
     var screenshotScale = 1.0
@@ -194,10 +196,30 @@ final class MCPPage {
             browser.sendDevToolsMethod("Runtime.disable", params: "{}") { _, _ in }
             browser.sendDevToolsMethod("Log.disable", params: "{}") { _, _ in }
         }
-        if inspectingStyles {
+        if inspectingStyles || styleCSSEnabled || styleDOMEnabled {
             inspectingStyles = false
             styleSheets.removeAll()
+            if styleCSSEnabled {
+                styleCSSEnabled = false
+                browser.sendDevToolsMethod("CSS.disable", params: "{}") { _, _ in }
+            }
+            if styleDOMEnabled {
+                styleDOMEnabled = false
+                browser.sendDevToolsMethod("DOM.disable", params: "{}") { _, _ in }
+            }
+        }
+    }
+
+    /// Sends deferred CSS.disable / DOM.disable calls if a previous teardown was blocked by an
+    /// open JavaScript dialog (MCPCDP rejects domain calls while a dialog blocks the renderer).
+    private func disablePendingStyleDomains() {
+        guard !inspectingStyles, !browser.isClosed else { return }
+        if styleCSSEnabled {
+            styleCSSEnabled = false
             browser.sendDevToolsMethod("CSS.disable", params: "{}") { _, _ in }
+        }
+        if styleDOMEnabled {
+            styleDOMEnabled = false
             browser.sendDevToolsMethod("DOM.disable", params: "{}") { _, _ in }
         }
     }
@@ -214,6 +236,7 @@ final class MCPPage {
             for fire in waiters.values { fire() }
         case "Page.javascriptDialogClosed":
             Self.dialogs.removeValue(forKey: id)
+            disablePendingStyleDomains()
         case "Page.fileChooserOpened":
             guard let object = Self.json(params), let node = object["backendNodeId"] as? Int else { return }
             Self.fileChoosers[id] = (node, object["mode"] as? String == "selectMultiple")
@@ -420,6 +443,7 @@ final class MCPPage {
             do { _ = try await cdp.call("Page.handleJavaScriptDialog", params, timeout: 5) }
             catch { throw MCPCDP.Failure(message: dialog == nil ? "No JavaScript dialog is open in this tab." : error.localizedDescription) }
             Self.dialogs.removeValue(forKey: ObjectIdentifier(browser))
+            disablePendingStyleDomains()
             var result: [String: Any] = ["status": accept ? "accepted" : "dismissed"]
             if let dialog { result["dialog"] = dialog }
             return try MCPCDP.content(result)
@@ -561,27 +585,35 @@ final class MCPPage {
 
         inspectingStyles = true
         styleSheets.removeAll()
-        var domEnabled = false
-        var cssEnabled = false
         func teardown() async {
             inspectingStyles = false
             styleSheets.removeAll()
-            guard !browser.isClosed else { return }
-            if cssEnabled {
-                cssEnabled = false
-                _ = try? await cdp.call("CSS.disable", cleanup: true)
+            guard !browser.isClosed else {
+                styleCSSEnabled = false
+                styleDOMEnabled = false
+                return
             }
-            if domEnabled {
-                domEnabled = false
-                _ = try? await cdp.call("DOM.disable", cleanup: true)
+            if styleCSSEnabled, (try? await cdp.call("CSS.disable", cleanup: true)) != nil {
+                styleCSSEnabled = false
+            }
+            if styleDOMEnabled, (try? await cdp.call("DOM.disable", cleanup: true)) != nil {
+                styleDOMEnabled = false
             }
         }
 
         do {
-            _ = try await cdp.call("DOM.enable", timeout: 5)
-            domEnabled = true
+            if !styleDOMEnabled {
+                _ = try await cdp.call("DOM.enable", timeout: 5)
+                styleDOMEnabled = true
+            }
+            if styleCSSEnabled {
+                // Re-enable CSS cleanly if a prior teardown stayed pending across a dialog so
+                // Chromium replays CSS.styleSheetAdded headers for the fresh call.
+                _ = try? await cdp.call("CSS.disable", cleanup: true)
+                styleCSSEnabled = false
+            }
             _ = try await cdp.call("CSS.enable", timeout: 5)
-            cssEnabled = true
+            styleCSSEnabled = true
 
             let doc = try await cdp.call("DOM.getDocument", ["depth": 0], timeout: 5)
             guard let rootNodeID = (doc["root"] as? [String: Any])?["nodeId"] as? Int else {

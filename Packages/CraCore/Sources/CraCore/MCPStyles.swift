@@ -231,66 +231,58 @@ public enum MCPStyles {
 
         var inlineDecls = parseStyleBlock(matched["inlineStyle"] as? [String: Any], isUserAgent: false)
         var attrDecls = parseStyleBlock(matched["attributesStyle"] as? [String: Any], isUserAgent: false)
-        // CDP returns matchedCSSRules from lowest to highest cascade priority; reverse so index 0
-        // is the highest-priority rule, matching DevTools' Styles panel and natural pagination.
-        let rawMatched = (matched["matchedCSSRules"] as? [[String: Any]] ?? []).reversed()
-        var parsedRules: [ParsedRule] = rawMatched.compactMap { match in
-            parseRuleMatch(match, styleSheets: styleSheets, includeUserAgent: options.includeUserAgent, redactURL: redactURL)
-        }
+        // Parse all matched rules (including UA) before cascade evaluation so UA !important rules
+        // still mark beaten author declarations accurately even when includeUserAgent is false.
+        let rawMatched = matched["matchedCSSRules"] as? [[String: Any]] ?? []
+        var allRules = parseRuleList(rawMatched, styleSheets: styleSheets, redactURL: redactURL)
 
         var inheritedEntries: [ParsedInherited] = []
         if options.includeInherited {
             let rawInherited = matched["inherited"] as? [[String: Any]] ?? []
             for (depth, entry) in rawInherited.enumerated() {
                 let inhInline = parseStyleBlock(entry["inlineStyle"] as? [String: Any], isUserAgent: false)
-                let inhRules = (entry["matchedCSSRules"] as? [[String: Any]] ?? []).reversed().compactMap { match in
-                    parseRuleMatch(match, styleSheets: styleSheets, includeUserAgent: options.includeUserAgent, redactURL: redactURL)
-                }
+                let inhRules = parseRuleList(entry["matchedCSSRules"] as? [[String: Any]] ?? [], styleSheets: styleSheets, redactURL: redactURL)
                 if !inhInline.isEmpty || !inhRules.isEmpty {
                     inheritedEntries.append(ParsedInherited(depth: depth + 1, inline: inhInline, rules: inhRules))
                 }
             }
         }
 
-        // Fill any missing custom properties from the cascade (highest priority wins).
+        // Compute override state across the active element cascade (important + normal) with true
+        // CSS Cascade 5 origin/layer inversion for !important declarations.
+        var claimed = Set<String>()
+        markCascade(inline: &inlineDecls, rules: &allRules, attributes: &attrDecls, claimed: &claimed)
+
+        // Fill any missing custom properties on the inspected element (effective winning declarations first).
         func indexCustomProps(_ decls: [Declaration]) {
-            for d in decls.reversed() where d.name.hasPrefix("--") && customProps[d.name] == nil {
+            for d in decls.reversed() where d.name.hasPrefix("--") && !d.overridden && customProps[d.name] == nil {
                 customProps[d.name] = d.value
             }
         }
         indexCustomProps(inlineDecls)
-        for rule in parsedRules { indexCustomProps(rule.declarations) }
-        for inh in inheritedEntries {
-            indexCustomProps(inh.inline)
-            for rule in inh.rules { indexCustomProps(rule.declarations) }
-        }
+        for rule in allRules { indexCustomProps(rule.declarations) }
 
-        // Compute override state across the active cascade on this element before filtering/slicing
-        // so pagination and property filters never misreport whether a declaration actually won.
-        var claimed = Set<String>()
-        func markPriority(_ important: Bool) {
-            markDeclarations(&inlineDecls, important: important, claimed: &claimed)
-            for i in parsedRules.indices {
-                markDeclarations(&parsedRules[i].declarations, important: important, claimed: &claimed)
-            }
-            markDeclarations(&attrDecls, important: important, claimed: &claimed)
-        }
-        markPriority(true)
-        markPriority(false)
-
-        // Inherited declarations only apply when not already set on the element or a closer ancestor.
+        // Evaluate each ancestor's full cascade (both !important and normal) before moving to the
+        // next ancestor: a parent's normal declaration beats a grandparent's !important declaration.
         var inheritedClaimed = claimed
         for i in inheritedEntries.indices {
-            markDeclarations(&inheritedEntries[i].inline, important: true, claimed: &inheritedClaimed)
-            for j in inheritedEntries[i].rules.indices {
-                markDeclarations(&inheritedEntries[i].rules[j].declarations, important: true, claimed: &inheritedClaimed)
-            }
+            var entry = inheritedEntries[i]
+            var emptyAttr: [Declaration] = []
+            markCascade(
+                inline: &entry.inline,
+                rules: &entry.rules,
+                attributes: &emptyAttr,
+                claimed: &inheritedClaimed
+            )
+            inheritedEntries[i] = entry
         }
-        for i in inheritedEntries.indices {
-            markDeclarations(&inheritedEntries[i].inline, important: false, claimed: &inheritedClaimed)
-            for j in inheritedEntries[i].rules.indices {
-                markDeclarations(&inheritedEntries[i].rules[j].declarations, important: false, claimed: &inheritedClaimed)
-            }
+
+        // Drop user-agent rules from display unless requested.
+        let visibleRules = options.includeUserAgent ? allRules : allRules.filter { $0.origin != "user-agent" }
+        let visibleInherited: [ParsedInherited] = inheritedEntries.compactMap { entry in
+            let keptRules = options.includeUserAgent ? entry.rules : entry.rules.filter { $0.origin != "user-agent" }
+            guard !entry.inline.isEmpty || !keptRules.isEmpty else { return nil }
+            return ParsedInherited(depth: entry.depth, inline: entry.inline, rules: keptRules)
         }
 
         // Collect properties declared in matched/inline styles (plus referenced --* tokens) so
@@ -303,7 +295,7 @@ public enum MCPStyles {
             }
         }
         collectActive(inlineDecls)
-        for rule in parsedRules where rule.origin != "user-agent" { collectActive(rule.declarations) }
+        for rule in visibleRules where rule.origin != "user-agent" { collectActive(rule.declarations) }
 
         // Build filtered computed dictionary.
         var computedOut: [String: String] = [:]
@@ -322,14 +314,14 @@ public enum MCPStyles {
         // Apply optional property filter to declaration lists.
         let filteredInline = filterDeclarations(inlineDecls, by: filterSet)
         let filteredAttr = filterDeclarations(attrDecls, by: filterSet)
-        let filteredRules: [ParsedRule] = parsedRules.compactMap { rule in
+        let filteredRules: [ParsedRule] = visibleRules.compactMap { rule in
             let kept = filterDeclarations(rule.declarations, by: filterSet)
             guard !kept.isEmpty else { return nil }
             var copy = rule
             copy.declarations = kept
             return copy
         }
-        let filteredInherited: [ParsedInherited] = inheritedEntries.compactMap { entry in
+        let filteredInherited: [ParsedInherited] = visibleInherited.compactMap { entry in
             let keptInline = filterDeclarations(entry.inline, by: filterSet)
             let keptRules: [ParsedRule] = entry.rules.compactMap { rule in
                 let kept = filterDeclarations(rule.declarations, by: filterSet)
@@ -347,9 +339,11 @@ public enum MCPStyles {
         let startIndex = min(options.offset, totalRules)
         let endIndex = min(startIndex + options.limit, totalRules)
         var pageRules = Array(filteredRules[startIndex..<endIndex]).map { renderRule($0, customProps: customProps) }
-        let inlineRendered = filteredInline.map { renderDeclaration($0, customProps: customProps) }
-        let attrRendered = filteredAttr.map { renderDeclaration($0, customProps: customProps) }
-        var inheritedRendered = filteredInherited.map { renderInherited($0, customProps: customProps) }
+        var inlineRendered = filteredInline.map { renderDeclaration($0, customProps: customProps) }
+        var attrRendered = filteredAttr.map { renderDeclaration($0, customProps: customProps) }
+        // Omit var() resolution on ancestor rules: we only have computed custom properties for the
+        // inspected element, which can differ from an ancestor's custom property values.
+        var inheritedRendered = filteredInherited.map { renderInherited($0) }
         var paginatedTruncated = endIndex < totalRules
         var budgetTruncated = false
 
@@ -381,18 +375,33 @@ public enum MCPStyles {
             return out
         }
 
-        // Enforce the 195 KB payload budget: trim inherited entries first, then trailing rules,
-        // then non-essential computed entries if a page carries massive custom-property values.
+        // Enforce the 195 KB payload budget across every section while keeping at least one rule
+        // whenever startIndex < totalRules so offset pagination is guaranteed to advance.
         var payload = buildPayload()
         while jsonBytes(payload) > maxPayloadBytes {
             if !inheritedRendered.isEmpty {
                 inheritedRendered.removeLast()
                 budgetTruncated = true
-            } else if !pageRules.isEmpty {
+            } else if pageRules.count > 1 {
                 pageRules.removeLast()
                 budgetTruncated = true
                 paginatedTruncated = true
-            } else if computedOut.count > 1 {
+            } else if pageRules.count == 1,
+                      var decls = pageRules[0]["declarations"] as? [[String: Any]], !decls.isEmpty {
+                let drop = max(1, decls.count / 2)
+                decls.removeLast(drop)
+                pageRules[0]["declarations"] = decls
+                pageRules[0]["declarationsTruncated"] = true
+                budgetTruncated = true
+            } else if !attrRendered.isEmpty {
+                let drop = max(1, attrRendered.count / 2)
+                attrRendered.removeLast(drop)
+                budgetTruncated = true
+            } else if !inlineRendered.isEmpty {
+                let drop = max(1, inlineRendered.count / 2)
+                inlineRendered.removeLast(drop)
+                budgetTruncated = true
+            } else if !computedOut.isEmpty {
                 let keys = computedOut.keys.sorted()
                 let drop = max(1, keys.count / 2)
                 for key in keys.suffix(drop) { computedOut.removeValue(forKey: key) }
@@ -407,8 +416,8 @@ public enum MCPStyles {
 
     // MARK: - var() resolution
 
-    /// Resolves `var(--token, fallback)` expressions using `customProperties` up to `maxVarDepth`,
-    /// returning nil when `value` contains no `var(` or when nothing resolved to a different string.
+    /// Resolves `var(--token, fallback)` expressions outside CSS strings and comments up to
+    /// `maxVarDepth`, returning nil when nothing resolved to a different string.
     public static func resolveVars(_ value: String, customProperties: [String: String]) -> String? {
         guard value.contains("var(") else { return nil }
         var visiting: Set<String> = []
@@ -427,41 +436,90 @@ public enum MCPStyles {
         var output = ""
         var index = input.startIndex
         while index < input.endIndex {
-            guard let range = input.range(of: "var(", range: index..<input.endIndex) else {
-                output += input[index...]
-                break
+            let ch = input[index]
+            if ch == "\"" || ch == "'" {
+                let end = skipQuotedString(in: input, from: index)
+                output += input[index..<end]
+                index = end
+                continue
             }
-            output += input[index..<range.lowerBound]
-            guard let closeIndex = matchingParen(in: input, openParen: input.index(before: range.upperBound)) else {
-                output += input[range.lowerBound...]
-                break
+            if ch == "/", let next = input.index(index, offsetBy: 1, limitedBy: input.endIndex),
+               next < input.endIndex, input[next] == "*" {
+                let end = skipComment(in: input, from: index)
+                output += input[index..<end]
+                index = end
+                continue
             }
-            let inner = String(input[range.upperBound..<closeIndex])
-            let (rawName, fallback) = splitVarArgs(inner)
-            let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-            var resolvedValue: String?
-            if name.hasPrefix("--"), !visiting.contains(name), let rawTarget = customProperties[name] {
-                let trimmed = rawTarget.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    visiting.insert(name)
-                    let expanded = expandVars(trimmed, customProperties: customProperties, depth: depth + 1, visiting: &visiting)
-                    visiting.remove(name)
-                    if !expanded.invalid { resolvedValue = expanded.text }
+            if isVarCall(in: input, at: index) {
+                let openParen = input.index(index, offsetBy: 3)
+                guard let closeIndex = matchingParen(in: input, openParen: openParen) else {
+                    output += input[index...]
+                    break
                 }
+                let innerStart = input.index(after: openParen)
+                let inner = String(input[innerStart..<closeIndex])
+                let (rawName, fallback) = splitVarArgs(inner)
+                let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+                var resolvedValue: String?
+                if name.hasPrefix("--"), !visiting.contains(name), let rawTarget = customProperties[name] {
+                    let trimmed = rawTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        visiting.insert(name)
+                        let expanded = expandVars(trimmed, customProperties: customProperties, depth: depth + 1, visiting: &visiting)
+                        visiting.remove(name)
+                        if !expanded.invalid { resolvedValue = expanded.text }
+                    }
+                }
+                if let resolvedValue {
+                    output += resolvedValue
+                } else if let fallback {
+                    let trimmedFallback = fallback.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let expanded = expandVars(trimmedFallback, customProperties: customProperties, depth: depth + 1, visiting: &visiting)
+                    if expanded.invalid { return (input, true) }
+                    output += expanded.text
+                } else {
+                    return (input, true)
+                }
+                index = input.index(after: closeIndex)
+                continue
             }
-            if let resolvedValue {
-                output += resolvedValue
-            } else if let fallback {
-                let trimmedFallback = fallback.trimmingCharacters(in: .whitespacesAndNewlines)
-                let expanded = expandVars(trimmedFallback, customProperties: customProperties, depth: depth + 1, visiting: &visiting)
-                if expanded.invalid { return (input, true) }
-                output += expanded.text
-            } else {
-                return (input, true)
-            }
-            index = input.index(after: closeIndex)
+            output.append(ch)
+            index = input.index(after: index)
         }
         return (output, false)
+    }
+
+    private static func isVarCall(in text: String, at index: String.Index) -> Bool {
+        guard text[index...].hasPrefix("var(") else { return false }
+        if index > text.startIndex {
+            let prev = text[text.index(before: index)]
+            if prev.isLetter || prev.isNumber || prev == "-" || prev == "_" { return false }
+        }
+        return true
+    }
+
+    private static func skipQuotedString(in text: String, from start: String.Index) -> String.Index {
+        let quote = text[start]
+        var i = text.index(after: start)
+        while i < text.endIndex {
+            let ch = text[i]
+            if ch == "\\" {
+                i = text.index(after: i)
+                if i < text.endIndex { i = text.index(after: i) }
+                continue
+            }
+            i = text.index(after: i)
+            if ch == quote { break }
+        }
+        return i
+    }
+
+    private static func skipComment(in text: String, from start: String.Index) -> String.Index {
+        let searchStart = text.index(start, offsetBy: 2, limitedBy: text.endIndex) ?? text.endIndex
+        if let end = text.range(of: "*/", range: searchStart..<text.endIndex) {
+            return end.upperBound
+        }
+        return text.endIndex
     }
 
     private static func matchingParen(in text: String, openParen: String.Index) -> String.Index? {
@@ -469,6 +527,15 @@ public enum MCPStyles {
         var i = openParen
         while i < text.endIndex {
             let ch = text[i]
+            if ch == "\"" || ch == "'" {
+                i = skipQuotedString(in: text, from: i)
+                continue
+            }
+            if ch == "/", let next = text.index(i, offsetBy: 1, limitedBy: text.endIndex),
+               next < text.endIndex, text[next] == "*" {
+                i = skipComment(in: text, from: i)
+                continue
+            }
             if ch == "(" { depth += 1 }
             else if ch == ")" {
                 depth -= 1
@@ -484,6 +551,15 @@ public enum MCPStyles {
         var i = inner.startIndex
         while i < inner.endIndex {
             let ch = inner[i]
+            if ch == "\"" || ch == "'" {
+                i = skipQuotedString(in: inner, from: i)
+                continue
+            }
+            if ch == "/", let next = inner.index(i, offsetBy: 1, limitedBy: inner.endIndex),
+               next < inner.endIndex, inner[next] == "*" {
+                i = skipComment(in: inner, from: i)
+                continue
+            }
             if ch == "(" { depth += 1 }
             else if ch == ")" { depth = max(0, depth - 1) }
             else if ch == ",", depth == 0 {
@@ -498,12 +574,23 @@ public enum MCPStyles {
         guard value.contains("var(") else { return [] }
         var names: [String] = []
         var index = value.startIndex
-        while let range = value.range(of: "var(", range: index..<value.endIndex) {
-            let rest = value[range.upperBound...]
-            let end = rest.firstIndex { $0 == "," || $0 == ")" } ?? rest.endIndex
-            let candidate = rest[..<end].trimmingCharacters(in: .whitespacesAndNewlines)
-            if candidate.hasPrefix("--") { names.append(candidate) }
-            index = range.upperBound
+        while index < value.endIndex {
+            let ch = value[index]
+            if ch == "\"" || ch == "'" { index = skipQuotedString(in: value, from: index); continue }
+            if ch == "/", let next = value.index(index, offsetBy: 1, limitedBy: value.endIndex),
+               next < value.endIndex, value[next] == "*" {
+                index = skipComment(in: value, from: index); continue
+            }
+            if isVarCall(in: value, at: index) {
+                let start = value.index(index, offsetBy: 4)
+                let rest = value[start...]
+                let end = rest.firstIndex { $0 == "," || $0 == ")" } ?? rest.endIndex
+                let candidate = rest[..<end].trimmingCharacters(in: .whitespacesAndNewlines)
+                if candidate.hasPrefix("--") { names.append(candidate) }
+                index = start
+                continue
+            }
+            index = value.index(after: index)
         }
         return names
     }
@@ -514,7 +601,7 @@ public enum MCPStyles {
         let name: String
         let value: String
         let important: Bool
-        /// Expanded longhand names associated with a shorthand declaration in the same style block.
+        /// True longhand names belonging to this declaration (never matched by naive name prefix).
         let covers: [String]
         var overridden: Bool = false
     }
@@ -525,6 +612,9 @@ public enum MCPStyles {
         let origin: String
         let line: Int?
         let atRules: [String]
+        /// Layer declaration order rank derived from CDP's normal-order `matchedCSSRules`
+        /// (nil for unlayered rules; smaller rank = earlier-declared layer, which wins under `!important`).
+        let layerRank: Int?
         var declarations: [Declaration]
     }
 
@@ -544,12 +634,93 @@ public enum MCPStyles {
         return out
     }
 
+    /// Parses CDP's low-to-high `matchedCSSRules` array, assigns layer declaration ranks from
+    /// CDP's normal cascade order, and returns rules ordered highest-to-lowest for display.
+    private static func parseRuleList(
+        _ rawMatches: [[String: Any]],
+        styleSheets: [String: StyleSheetMeta],
+        redactURL: (String) -> String
+    ) -> [ParsedRule] {
+        var layerRanks: [String: Int] = [:]
+        var nextLayerRank = 0
+        var lowToHigh: [ParsedRule] = []
+        for match in rawMatches {
+            guard let rule = match["rule"] as? [String: Any] else { continue }
+            let layerKey = layerIdentifier(of: rule)
+            let rank: Int?
+            if let layerKey {
+                if let existing = layerRanks[layerKey] {
+                    rank = existing
+                } else {
+                    rank = nextLayerRank
+                    layerRanks[layerKey] = nextLayerRank
+                    nextLayerRank += 1
+                }
+            } else {
+                rank = nil
+            }
+            if let parsed = parseRuleMatch(match, layerRank: rank, styleSheets: styleSheets, redactURL: redactURL) {
+                lowToHigh.append(parsed)
+            }
+        }
+        return lowToHigh.reversed()
+    }
+
+    private static func layerIdentifier(of rule: [String: Any]) -> String? {
+        guard let layers = rule["layers"] as? [[String: Any]], !layers.isEmpty else { return nil }
+        return layers.enumerated().map { idx, layer in
+            let text = (layer["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? "(anon-\(idx))" : text
+        }.joined(separator: ".")
+    }
+
+    /// Marks overridden declarations for a single element (or single ancestor) following CSS
+    /// Cascade Level 5: `!important` inverts origin and `@layer` order while preserving
+    /// specificity order within each origin/layer bucket.
+    private static func markCascade(
+        inline: inout [Declaration],
+        rules: inout [ParsedRule],
+        attributes: inout [Declaration],
+        claimed: inout Set<String>
+    ) {
+        // 1. !important pass (highest to lowest):
+        //    UA !important -> author @layer !important (earliest layer first, high specificity first within layer)
+        //    -> inline !important -> unlayered author !important -> attributes !important.
+        for i in rules.indices where rules[i].origin == "user-agent" {
+            markDeclarations(&rules[i].declarations, important: true, claimed: &claimed)
+        }
+        let layeredImportantIndices = rules.indices
+            .filter { rules[$0].origin != "user-agent" && rules[$0].layerRank != nil }
+            .sorted { a, b in
+                let ra = rules[a].layerRank!, rb = rules[b].layerRank!
+                return ra != rb ? ra < rb : a < b
+            }
+        for i in layeredImportantIndices {
+            markDeclarations(&rules[i].declarations, important: true, claimed: &claimed)
+        }
+        markDeclarations(&inline, important: true, claimed: &claimed)
+        for i in rules.indices where rules[i].origin != "user-agent" && rules[i].layerRank == nil {
+            markDeclarations(&rules[i].declarations, important: true, claimed: &claimed)
+        }
+        markDeclarations(&attributes, important: true, claimed: &claimed)
+
+        // 2. Normal pass (highest to lowest):
+        //    inline -> author rules (CDP reversed order: unlayered, then later layers, then earlier layers)
+        //    -> attributes -> UA rules.
+        markDeclarations(&inline, important: false, claimed: &claimed)
+        for i in rules.indices where rules[i].origin != "user-agent" {
+            markDeclarations(&rules[i].declarations, important: false, claimed: &claimed)
+        }
+        markDeclarations(&attributes, important: false, claimed: &claimed)
+        for i in rules.indices where rules[i].origin == "user-agent" {
+            markDeclarations(&rules[i].declarations, important: false, claimed: &claimed)
+        }
+    }
+
     private static func parseStyleBlock(_ style: [String: Any]?, isUserAgent: Bool) -> [Declaration] {
         guard let style, let props = style["cssProperties"] as? [[String: Any]] else { return [] }
         let hasAuthoredRanges = !isUserAgent && props.contains { $0["range"] != nil || (($0["text"] as? String)?.isEmpty == false) }
-        // Collect implicit/expanded longhands so shorthand declarations know which longhands they
-        // match under `properties` filtering and cascade override calculation.
-        var expandedLonghands: [String] = []
+        var expandedLonghands: Set<String> = []
         var authored: [Declaration] = []
         for prop in props {
             if boolFlag(prop["disabled"]) == true { continue }
@@ -559,7 +730,7 @@ public enum MCPStyles {
             let name = normalizePropertyName(rawName)
             let isAuthored = prop["range"] != nil || ((prop["text"] as? String)?.isEmpty == false)
             if hasAuthoredRanges && !isAuthored {
-                expandedLonghands.append(name)
+                expandedLonghands.insert(name)
                 continue
             }
             if !hasAuthoredRanges && boolFlag(prop["implicit"]) == true { continue }
@@ -568,64 +739,85 @@ public enum MCPStyles {
             if important, let range = cleanValue.range(of: #"\s*!\s*important\s*$"#, options: [.regularExpression, .caseInsensitive]) {
                 cleanValue.removeSubrange(range)
             }
-            authored.append(Declaration(
-                name: name,
-                value: cleanValue,
-                important: important,
-                covers: shorthandCovers(name: name, expandedLonghands: expandedLonghands)
-            ))
+            authored.append(Declaration(name: name, value: cleanValue, important: important, covers: [name]))
         }
-        // Second pass: if a shorthand came before its expanded longhands in CDP's array, attach them now.
         if !expandedLonghands.isEmpty {
-            let expandedSet = Set(expandedLonghands)
             authored = authored.map { decl in
-                let covers = shorthandCovers(name: decl.name, expandedSet: expandedSet)
+                let covers = shorthandCovers(name: decl.name, expandedSet: expandedLonghands)
                 return covers == decl.covers ? decl : Declaration(name: decl.name, value: decl.value, important: decl.important, covers: covers)
             }
         }
         return authored
     }
 
-    /// Longhands whose names do not share `<shorthand>-` as a prefix (e.g. `border-radius`, `gap`, `inset`).
-    private static let nonPrefixShorthands: [String: [String]] = [
-        "border-radius": ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"],
+    /// Exact CSS shorthand-to-longhand relationships so unrelated properties that merely share a
+    /// prefix (such as `border` vs. `border-top-left-radius`) never falsely override each other.
+    private static let shorthandLonghands: [String: [String]] = [
+        "animation": ["animation-duration", "animation-timing-function", "animation-delay", "animation-iteration-count", "animation-direction", "animation-fill-mode", "animation-play-state", "animation-name", "animation-timeline", "animation-range-start", "animation-range-end"],
+        "background": ["background-image", "background-position-x", "background-position-y", "background-size", "background-repeat", "background-attachment", "background-origin", "background-clip", "background-color"],
+        "background-position": ["background-position-x", "background-position-y"],
+        "border": ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat"],
+        "border-top": ["border-top-width", "border-top-style", "border-top-color"],
+        "border-right": ["border-right-width", "border-right-style", "border-right-color"],
+        "border-bottom": ["border-bottom-width", "border-bottom-style", "border-bottom-color"],
+        "border-left": ["border-left-width", "border-left-style", "border-left-color"],
         "border-width": ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"],
         "border-style": ["border-top-style", "border-right-style", "border-bottom-style", "border-left-style"],
         "border-color": ["border-top-color", "border-right-color", "border-bottom-color", "border-left-color"],
-        "inset": ["top", "right", "bottom", "left"],
+        "border-radius": ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"],
+        "border-image": ["border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat"],
+        "border-inline": ["border-inline-start-width", "border-inline-start-style", "border-inline-start-color", "border-inline-end-width", "border-inline-end-style", "border-inline-end-color"],
+        "border-inline-start": ["border-inline-start-width", "border-inline-start-style", "border-inline-start-color"],
+        "border-inline-end": ["border-inline-end-width", "border-inline-end-style", "border-inline-end-color"],
+        "border-block": ["border-block-start-width", "border-block-start-style", "border-block-start-color", "border-block-end-width", "border-block-end-style", "border-block-end-color"],
+        "border-block-start": ["border-block-start-width", "border-block-start-style", "border-block-start-color"],
+        "border-block-end": ["border-block-end-width", "border-block-end-style", "border-block-end-color"],
+        "column-rule": ["column-rule-width", "column-rule-style", "column-rule-color"],
+        "columns": ["column-width", "column-count"],
+        "flex": ["flex-grow", "flex-shrink", "flex-basis"],
+        "flex-flow": ["flex-direction", "flex-wrap"],
+        "font": ["font-style", "font-variant-ligatures", "font-variant-caps", "font-variant-numeric", "font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji", "font-weight", "font-stretch", "font-size", "line-height", "font-family"],
         "gap": ["row-gap", "column-gap"],
-        "place-items": ["align-items", "justify-items"],
+        "grid-area": ["grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end"],
+        "grid-column": ["grid-column-start", "grid-column-end"],
+        "grid-row": ["grid-row-start", "grid-row-end"],
+        "grid-template": ["grid-template-rows", "grid-template-columns", "grid-template-areas"],
+        "inset": ["top", "right", "bottom", "left"],
+        "inset-block": ["inset-block-start", "inset-block-end"],
+        "inset-inline": ["inset-inline-start", "inset-inline-end"],
+        "list-style": ["list-style-position", "list-style-image", "list-style-type"],
+        "margin": ["margin-top", "margin-right", "margin-bottom", "margin-left"],
+        "margin-block": ["margin-block-start", "margin-block-end"],
+        "margin-inline": ["margin-inline-start", "margin-inline-end"],
+        "outline": ["outline-color", "outline-style", "outline-width"],
+        "overflow": ["overflow-x", "overflow-y"],
+        "padding": ["padding-top", "padding-right", "padding-bottom", "padding-left"],
+        "padding-block": ["padding-block-start", "padding-block-end"],
+        "padding-inline": ["padding-inline-start", "padding-inline-end"],
         "place-content": ["align-content", "justify-content"],
+        "place-items": ["align-items", "justify-items"],
         "place-self": ["align-self", "justify-self"],
-        "font": ["font-style", "font-variant", "font-weight", "font-stretch", "font-size", "line-height", "font-family"],
+        "scroll-margin": ["scroll-margin-top", "scroll-margin-right", "scroll-margin-bottom", "scroll-margin-left"],
+        "scroll-padding": ["scroll-padding-top", "scroll-padding-right", "scroll-padding-bottom", "scroll-padding-left"],
+        "text-decoration": ["text-decoration-line", "text-decoration-thickness", "text-decoration-style", "text-decoration-color"],
+        "transition": ["transition-behavior", "transition-duration", "transition-timing-function", "transition-delay", "transition-property"],
     ]
 
-    private static func shorthandCovers(name: String, expandedLonghands: [String]) -> [String] {
-        shorthandCovers(name: name, expandedSet: Set(expandedLonghands))
-    }
-
     private static func shorthandCovers(name: String, expandedSet: Set<String>) -> [String] {
-        guard !expandedSet.isEmpty, !name.hasPrefix("--") else { return [name] }
-        let prefix = name + "-"
-        var matched = Set(expandedSet.filter { $0.hasPrefix(prefix) })
-        if let mapped = nonPrefixShorthands[name] {
-            for longhand in mapped where expandedSet.contains(longhand) {
-                matched.insert(longhand)
-            }
-        }
-        return matched.isEmpty ? [name] : matched.sorted()
+        guard !expandedSet.isEmpty, let mapped = shorthandLonghands[name] else { return [name] }
+        let matched = mapped.filter(expandedSet.contains)
+        return matched.isEmpty ? [name] : matched
     }
 
     private static func parseRuleMatch(
         _ match: [String: Any],
+        layerRank: Int?,
         styleSheets: [String: StyleSheetMeta],
-        includeUserAgent: Bool,
         redactURL: (String) -> String
     ) -> ParsedRule? {
         guard let rule = match["rule"] as? [String: Any] else { return nil }
         let origin = rule["origin"] as? String ?? "regular"
         let isUA = origin == "user-agent"
-        if isUA && !includeUserAgent { return nil }
         let declarations = parseStyleBlock(rule["style"] as? [String: Any], isUserAgent: isUA)
         guard !declarations.isEmpty else { return nil }
 
@@ -667,7 +859,7 @@ public enum MCPStyles {
             if !text.isEmpty { atRules.append(truncateUTF8("@container \(text)", maxBytes: maxAtRuleBytes)) }
         }
 
-        return ParsedRule(selector: selector, source: source, origin: origin, line: line, atRules: atRules, declarations: declarations)
+        return ParsedRule(selector: selector, source: source, origin: origin, line: line, atRules: atRules, layerRank: layerRank, declarations: declarations)
     }
 
     private static func matchingSelectorText(selectorList: [String: Any]?, indices: [Int]?) -> String {
@@ -702,12 +894,12 @@ public enum MCPStyles {
         }
     }
 
-    private static func renderDeclaration(_ decl: Declaration, customProps: [String: String]) -> [String: Any] {
+    private static func renderDeclaration(_ decl: Declaration, customProps: [String: String], resolveVariables: Bool = true) -> [String: Any] {
         var out: [String: Any] = [
             "name": decl.name,
             "value": truncateUTF8(decl.value, maxBytes: maxValueBytes),
         ]
-        if let resolved = resolveVars(decl.value, customProperties: customProps) {
+        if resolveVariables, let resolved = resolveVars(decl.value, customProperties: customProps) {
             out["resolved"] = truncateUTF8(resolved, maxBytes: maxValueBytes)
         }
         if decl.important { out["important"] = true }
@@ -715,10 +907,10 @@ public enum MCPStyles {
         return out
     }
 
-    private static func renderRule(_ rule: ParsedRule, customProps: [String: String]) -> [String: Any] {
+    private static func renderRule(_ rule: ParsedRule, customProps: [String: String], resolveVariables: Bool = true) -> [String: Any] {
         var out: [String: Any] = [
             "selector": rule.selector,
-            "declarations": rule.declarations.map { renderDeclaration($0, customProps: customProps) },
+            "declarations": rule.declarations.map { renderDeclaration($0, customProps: customProps, resolveVariables: resolveVariables) },
         ]
         if let source = rule.source { out["source"] = source }
         if rule.origin != "regular" { out["origin"] = rule.origin }
@@ -727,10 +919,10 @@ public enum MCPStyles {
         return out
     }
 
-    private static func renderInherited(_ entry: ParsedInherited, customProps: [String: String]) -> [String: Any] {
+    private static func renderInherited(_ entry: ParsedInherited) -> [String: Any] {
         var out: [String: Any] = ["ancestorDepth": entry.depth]
-        if !entry.inline.isEmpty { out["inline"] = entry.inline.map { renderDeclaration($0, customProps: customProps) } }
-        if !entry.rules.isEmpty { out["rules"] = entry.rules.map { renderRule($0, customProps: customProps) } }
+        if !entry.inline.isEmpty { out["inline"] = entry.inline.map { renderDeclaration($0, customProps: [:], resolveVariables: false) } }
+        if !entry.rules.isEmpty { out["rules"] = entry.rules.map { renderRule($0, customProps: [:], resolveVariables: false) } }
         return out
     }
 
