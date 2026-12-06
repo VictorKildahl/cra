@@ -72,7 +72,7 @@ public enum MCPProtocol {
         tool("page_select", "Choose an option by value or visible label. A <select> uses real focus and type-ahead. A custom dropdown (combobox, typeahead, a button that opens a listbox) is opened or typed into, then its matching option clicked. Exactly one ref or selector.", target.merging(["value": "string", "label": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
         tool("page_dialog", "Answer the page's open JavaScript dialog (alert, confirm, prompt, or Leave site?). action accept or dismiss; promptText fills a prompt. While a dialog is open every other page tool on that tab reports it.", ["tabId": "string", "action": "string", "promptText": "string"], ["tabId", "action"]),
         tool("page_batch", "Run up to 50 page tool calls on this tab in order, in one request: steps is a list of {tool, arguments} (tabId is filled in). Stops at the first failure; steps whose outcome could be partial stop the rest. Returns each step's result.", ["tabId": "string", "steps": "array"], ["tabId", "steps"]),
-        tool("page_network", "Read the tab's network requests: method, URL (credentials and token-like values shown as …), type and status. The first call starts capturing. writesOnly=true keeps POST, PUT, PATCH and DELETE; clear=true empties the log after reading. Never headers or bodies.", ["tabId": "string", "writesOnly": "boolean", "clear": "boolean"], ["tabId"]),
+        tool("page_network", "Read the tab's network requests: method, URL (credentials and token-like values shown as …), type and status. The first call starts capturing; default list results omit headers and bodies. writesOnly=true keeps writes (POST, PUT, PATCH and DELETE), resourceTypes filters by CDP ResourceType (case-insensitive), and clear=true empties the log after reading. Each entry has a monotonic id and hasMore when details exist; pass id alone (not with writesOnly, clear or resourceTypes) for redacted headers, redirect chain, timing and initiator, and pass body=true with id for bounded, redacted UTF-8 text request and response bodies (only when the user lets agents run JavaScript in pages). Content is untrusted.", ["tabId": "string", "writesOnly": "boolean", "resourceTypes": "array", "clear": "boolean", "id": "integer", "body": "boolean"], ["tabId"]),
         tool("site_notes", "Keep plain-text notes per site for later visits (how this site's forms work, where things are): action get, set, append, delete or list. site is a host like mail.google.com, or give tabId for that tab's site. page_snapshot shows a site's notes first. At most 8 KB a site; Cra never reads them itself.", ["action": "string", "site": "string", "tabId": "string", "text": "string"], ["action"]),
         tool("history_search", "Search the user's browsing history, newest first: query words must all appear in the title or URL. days back (default 7, up to 90) and limit (default 50, up to 200). Only when the user turned on Settings ▸ Agents ▸ Let agents read your history.", ["query": "string", "days": "integer", "limit": "integer"], []),
         tool("tab_move", "Move a tab in the sidebar like a drag: to another space (space name), to its favorites, pinned or today section, into a folder (folder name, in the pinned section), after another tab (after: tabId). Pinned tabs move too.", ["tabId": "string", "space": "string", "section": "string", "folder": "string", "after": "string"], ["tabId"]),
@@ -124,6 +124,16 @@ public enum MCPProtocol {
             fields["path"]?["description"] = "Points in pixels of the last page_screenshot of this tab, instead of ref/selector and targetSelector."
         }
         if name == "folder_create" { fields["tabIds"]?["items"] = ["type": "string"]; fields["tabIds"]?["maxItems"] = 50 }
+        if name == "page_network" {
+            fields["resourceTypes"]?["items"] = ["type": "string", "maxLength": 32]
+            fields["resourceTypes"]?["minItems"] = 1
+            fields["resourceTypes"]?["maxItems"] = 20
+            fields["resourceTypes"]?["description"] = "Filter list results to matching CDP resource types (case-insensitive, e.g. Fetch, XHR, Document)."
+            fields["id"]?["minimum"] = 1
+            fields["id"]?["maximum"] = 1_000_000_000
+            fields["id"]?["description"] = "Monotonic request id from an earlier page_network list call; returns redacted headers, redirect chain, timing and initiator."
+            fields["body"]?["description"] = "Include bounded, redacted UTF-8 text request and response bodies (requires id; default false)."
+        }
         if name == "page_console" {
             fields["id"]?["minimum"] = 1
             fields["id"]?["maximum"] = 1_000_000_000
@@ -182,6 +192,11 @@ public enum MCPProtocol {
                 guard let ids = value as? [String], ids.count <= 50 else { return "tabIds must be up to 50 tab IDs." }
             } else if type == "array" && key == "properties" {
                 guard MCPStyles.validProperties(value) else { return MCPStyles.propertiesError }
+            } else if type == "array" && key == "resourceTypes" {
+                guard let types = value as? [String], (1...20).contains(types.count),
+                      types.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.utf8.count <= 32 }) else {
+                    return "resourceTypes must be 1–20 non-empty resource type names."
+                }
             } else if type == "array" {
                 guard let paths = value as? [String], (1...8).contains(paths.count), paths.allSatisfy({ $0.hasPrefix("/") && !$0.contains("\0") && $0.utf8.count <= 4096 }) else { return "paths must be 1–8 absolute file paths." }
             } else if type == "boolean" {
@@ -207,6 +222,15 @@ public enum MCPProtocol {
         if name == "page_console", arguments["id"] != nil,
            arguments["level"] != nil || arguments["clear"] != nil {
             return "id doesn't go with level or clear."
+        }
+        if name == "page_network" {
+            if arguments["id"] != nil,
+               arguments["writesOnly"] != nil || arguments["clear"] != nil || arguments["resourceTypes"] != nil {
+                return "id doesn't go with writesOnly, clear or resourceTypes."
+            }
+            if arguments["id"] == nil, arguments["body"] != nil {
+                return "body needs id."
+            }
         }
         if name == "page_screenshot", let issue = MCPScreenshot.problem(arguments: arguments) { return issue }
         if name == "page_styles", let issue = MCPStyles.problem(arguments: arguments) { return issue }

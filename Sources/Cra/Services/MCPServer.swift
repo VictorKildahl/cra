@@ -738,7 +738,7 @@ final class MCPServer {
                     let value = try await cdp.call("Runtime.evaluate", ["expression": expression, "returnByValue": true, "awaitPromise": true, "timeout": 10000], timeout: 15, cleanup: true)
                     result = try MCPCDP.content(value)
                 } else {
-                    result = try await page.run(name, arguments: arguments, cdp: cdp)
+                    result = try await page.run(name, arguments: arguments, cdp: cdp, allowsScripts: allowsScripts)
                 }
                 completion(result)
             } catch {

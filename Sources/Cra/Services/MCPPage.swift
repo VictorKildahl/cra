@@ -131,6 +131,8 @@ final class MCPPage {
     private var styleDOMEnabled = false
     private var styleCSSEnabled = false
     private var styleSheets: [String: MCPStyles.StyleSheetMeta] = [:]
+    private var capturingNetwork = false
+    private var networkLog = MCPNetworkLog()
     /// Image pixels per CSS pixel of the last inline viewport page_screenshot; x/y arguments use the same pixels.
     var screenshotScale = 1.0
     init(_ browser: CraBrowser) { self.browser = browser }
@@ -189,7 +191,12 @@ final class MCPPage {
         Self.fileChoosers.removeValue(forKey: ObjectIdentifier(browser))
         guard !browser.isClosed else { return }
         if !browser.isAgent { browser.sendDevToolsMethod("Emulation.setFocusEmulationEnabled", params: #"{"enabled":false}"#) { _, _ in } }
-        if !networkUsers.isEmpty { networkUsers.removeAll(); browser.sendDevToolsMethod("Network.disable", params: "{}") { _, _ in } }
+        if capturingNetwork || !networkUsers.isEmpty {
+            capturingNetwork = false
+            networkUsers.removeAll()
+            networkLog.didNavigate()
+            browser.sendDevToolsMethod("Network.disable", params: "{}") { _, _ in }
+        }
         if capturingConsole {
             capturingConsole = false
             releaseObjects(console.releaseAllLiveObjects())
@@ -241,7 +248,7 @@ final class MCPPage {
             guard let object = Self.json(params), let node = object["backendNodeId"] as? Int else { return }
             Self.fileChoosers[id] = (node, object["mode"] as? String == "selectMultiple")
         case "Network.requestWillBeSent", "Network.responseReceived", "Network.loadingFinished", "Network.loadingFailed":
-            if !networkUsers.isEmpty, let object = Self.json(params) { networkEvent(method, object) }
+            if (capturingNetwork || !networkUsers.isEmpty), let object = Self.json(params) { networkEvent(method, object) }
         case "Runtime.consoleAPICalled" where capturingConsole:
             guard let object = Self.json(params) else { return }
             releaseObjects(console.recordConsoleAPI(object))
@@ -256,11 +263,12 @@ final class MCPPage {
         case "Runtime.executionContextDestroyed" where capturingConsole:
             guard let object = Self.json(params), let ctxID = object["executionContextId"] as? Int else { return }
             console.executionContextDestroyed(ctxID)
-        case "Page.frameNavigated" where capturingConsole:
+        case "Page.frameNavigated" where capturingConsole || capturingNetwork || !networkUsers.isEmpty:
             guard let object = Self.json(params),
                   let frame = object["frame"] as? [String: Any],
                   frame["parentId"] == nil || frame["parentId"] is NSNull else { return }
-            console.didNavigate()
+            if capturingConsole { console.didNavigate() }
+            if capturingNetwork || !networkUsers.isEmpty { networkLog.didNavigate(currentLoaderID: frame["loaderId"] as? String) }
         case "CSS.styleSheetAdded" where inspectingStyles:
             if let object = Self.json(params),
                let header = object["header"] as? [String: Any],
@@ -397,7 +405,7 @@ final class MCPPage {
         return CGImageDestinationFinalize(destination) ? out as Data : nil
     }
 
-    func run(_ name: String, arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
+    func run(_ name: String, arguments: [String: Any], cdp: MCPCDP, allowsScripts: Bool = false) async throws -> [String: Any] {
         switch name {
         case "page_read":
             if let ref = arguments["ref"] as? String { return try await readField(ref, cdp: cdp) }
@@ -448,7 +456,15 @@ final class MCPPage {
             if let dialog { result["dialog"] = dialog }
             return try MCPCDP.content(result)
         case "page_network":
-            return try MCPCDP.content(await networkLog(writesOnly: arguments["writesOnly"] as? Bool == true, clear: arguments["clear"] as? Bool == true, cdp: cdp))
+            if let id = (arguments["id"] as? NSNumber)?.intValue {
+                return try MCPCDP.content(try await networkDetail(id: id, includeBody: arguments["body"] as? Bool == true, allowsScripts: allowsScripts, cdp: cdp))
+            }
+            return try MCPCDP.content(try await networkList(
+                writesOnly: arguments["writesOnly"] as? Bool == true,
+                resourceTypes: arguments["resourceTypes"] as? [String],
+                clear: arguments["clear"] as? Bool == true,
+                cdp: cdp
+            ))
         case "page_styles":
             return try await styles(arguments, cdp: cdp)
         case "page_console":
@@ -1027,7 +1043,7 @@ final class MCPPage {
         guard let rows = try? await collect(cdp, interactive: true) else { return nil }
         startNetwork("watch", cdp: cdp)
         return Before(url: rows["url"] as? String ?? "", title: browser.currentTitle, document: rows["document"] as? String ?? "",
-                      elements: Self.elements(rows["elements"] as? [[String: Any]] ?? []), network: networkSequence)
+                      elements: Self.elements(rows["elements"] as? [[String: Any]] ?? []), network: networkLog.nextSequence)
     }
 
     /// What changed since `before`: waits (at most 1.5 s) for the requests the action started and
@@ -1038,10 +1054,10 @@ final class MCPPage {
         let deadline = clock.now.advanced(by: .milliseconds(1500))
         var unsettled = false
         while true {
-            let pending = network.filter { ($0["seq"] as? Int ?? 0) > before.network && $0["state"] as? String == "pending" }
-            let quiet = clock.now - lastNetworkEvent > .milliseconds(network.contains { ($0["seq"] as? Int ?? 0) > before.network } ? 120 : 50)
+            let pending = networkLog.hasPending(after: before.network)
+            let quiet = clock.now - lastNetworkEvent > .milliseconds(networkLog.hasEvents(after: before.network) ? 120 : 50)
             let ready = (try? await cdp.inspect("document.readyState")) as? String ?? "loading"
-            if pending.isEmpty, quiet, ready != "loading" { break }
+            if !pending, quiet, ready != "loading" { break }
             if clock.now >= deadline { unsettled = true; break }
             try? await Task.sleep(for: .milliseconds(50))
         }
@@ -1057,8 +1073,8 @@ final class MCPPage {
         } else {
             out.merge(MCPChanges.diff(before: before.elements, after: after)) { $1 }
         }
-        let writes = network.filter { ($0["seq"] as? Int ?? 0) > before.network && !["GET", "HEAD", "OPTIONS"].contains($0["method"] as? String ?? "") }
-        if !writes.isEmpty { out["network"] = writes.prefix(20).map(Self.describe) }
+        let writes = networkLog.writes(after: before.network, limit: 20, includeID: capturingNetwork)
+        if !writes.isEmpty { out["network"] = writes }
         if unsettled { out["unsettled"] = "The page was still busy 1.5 s after the action; read it again to be sure." }
         if let site = MCPSiteNotes.site(url), url != before.url, MCPSiteNotes.site(before.url) != site,
            let notes = MCPPage.notes(for: site, at: cdp.notesPlace(site)), !notes.isEmpty { out["notes"] = String(notes.prefix(1000)) }
@@ -1067,86 +1083,103 @@ final class MCPPage {
 
     // MARK: Network
 
-    private var network: [[String: Any]] = []
-    private var networkByID: [String: Int] = [:]
-    private var networkSequence = 0
-    private var networkDropped = 0
     private var networkUsers: Set<String> = []
     private var lastNetworkEvent = ContinuousClock.now
 
     /// The Network domain of Cra's own DevTools session (pages can't see it), on while a capture
-    /// (page_network) or an action's watch needs it. Headers and bodies are never kept.
+    /// (page_network) or an action's watch needs it.
     func startNetwork(_ user: String, cdp: MCPCDP) {
         let first = networkUsers.isEmpty
         networkUsers.insert(user)
-        if first { browser.sendDevToolsMethod("Network.enable", params: #"{"maxTotalBufferSize":0,"maxResourceBufferSize":0}"#) { _, _ in } }
+        if first && !capturingNetwork {
+            browser.sendDevToolsMethod("Network.enable", params: #"{"maxTotalBufferSize":0,"maxResourceBufferSize":0}"#) { _, _ in }
+        }
     }
 
     func stopNetwork(_ user: String) {
-        guard networkUsers.remove(user) != nil, networkUsers.isEmpty, !browser.isClosed else { return }
+        guard networkUsers.remove(user) != nil, networkUsers.isEmpty, !capturingNetwork, !browser.isClosed else { return }
         browser.sendDevToolsMethod("Network.disable", params: "{}") { _, _ in }
     }
 
     private func networkEvent(_ method: String, _ object: [String: Any]) {
-        guard let id = object["requestId"] as? String else { return }
+        guard object["requestId"] is String else { return }
         lastNetworkEvent = .now
-        switch method {
-        case "Network.requestWillBeSent":
-            guard let request = object["request"] as? [String: Any] else { return }
-            if let index = networkByID[id], let redirect = object["redirectResponse"] as? [String: Any], index < network.count {
-                var statuses = network[index]["statuses"] as? [Int] ?? []
-                if let status = redirect["status"] as? Int { statuses.append(status) }
-                network[index]["statuses"] = statuses
-                network[index]["url"] = MCPRedaction.url(request["url"] as? String ?? "")
-                return
-            }
-            networkSequence += 1
-            network.append(["seq": networkSequence, "method": request["method"] as? String ?? "GET",
-                            "url": MCPRedaction.url(request["url"] as? String ?? ""), "type": object["type"] as? String ?? "Other",
-                            "statuses": [Int](), "state": "pending"])
-            if network.count > 1000 {
-                network.removeFirst(network.count - 1000); networkDropped += 1
-                networkByID = networkByID.compactMapValues { $0 >= 1 ? $0 - 1 : nil }
-            }
-            networkByID[id] = network.count - 1
-        case "Network.responseReceived":
-            guard let index = networkByID[id], index < network.count, let response = object["response"] as? [String: Any] else { return }
-            network[index]["statuses"] = (network[index]["statuses"] as? [Int] ?? []) + [response["status"] as? Int ?? 0]
-            network[index]["state"] = "answered"
-        case "Network.loadingFinished":
-            guard let index = networkByID[id], index < network.count else { return }
-            if network[index]["state"] as? String == "pending" { network[index]["state"] = "answered" }
-        case "Network.loadingFailed":
-            guard let index = networkByID[id], index < network.count else { return }
-            network[index]["state"] = object["canceled"] as? Bool == true ? "canceled" : "failed"
-            network[index]["error"] = String((object["errorText"] as? String ?? "").prefix(200))
-        default: break
-        }
+        networkLog.recordEvent(method: method, params: object, capturing: capturingNetwork)
     }
 
-    private static func describe(_ entry: [String: Any]) -> [String: Any] {
-        var out: [String: Any] = ["method": entry["method"] ?? "", "url": entry["url"] ?? "", "type": entry["type"] ?? ""]
-        let statuses = entry["statuses"] as? [Int] ?? []
-        if !statuses.isEmpty { out["status"] = statuses.map(String.init).joined(separator: " → ") }
-        let state = entry["state"] as? String ?? ""
-        if state != "answered" { out["state"] = state }
-        if let error = entry["error"] as? String, !error.isEmpty { out["error"] = error }
-        return out
-    }
-
-    func networkLog(writesOnly: Bool, clear: Bool, cdp: MCPCDP) async -> [String: Any] {
+    private func networkList(writesOnly: Bool, resourceTypes: [String]?, clear: Bool, cdp: MCPCDP) async throws -> [String: Any] {
         var note: String?
-        if !networkUsers.contains("capture") {
-            startNetwork("capture", cdp: cdp)
+        if !capturingNetwork {
+            capturingNetwork = true
+            networkUsers.insert("capture")
+            do {
+                _ = try await cdp.call("Network.enable", [
+                    "maxTotalBufferSize": 8_388_608,
+                    "maxResourceBufferSize": 1_048_576,
+                    "maxPostDataSize": 16_384,
+                ], timeout: 5)
+            } catch {
+                capturingNetwork = false
+                networkUsers.remove("capture")
+                throw error
+            }
             note = "Capture started with this call; requests before it aren't in the log. Call again after acting."
         }
-        let entries = network.filter { !writesOnly || !["GET", "HEAD", "OPTIONS"].contains($0["method"] as? String ?? "") }
-        var out: [String: Any] = ["requests": entries.suffix(100).map(Self.describe), "count": entries.count, "contentTrust": "untrusted"]
-        if entries.count > 100 { out["truncated"] = "Showing the last 100." }
-        if networkDropped > 0 { out["dropped"] = networkDropped }
-        if let note { out["note"] = note }
-        if clear { network.removeAll(); networkByID.removeAll(); networkDropped = 0 }
-        return out
+        return networkLog.list(writesOnly: writesOnly, resourceTypes: resourceTypes, clear: clear, note: note)
+    }
+
+    private func networkDetail(id: Int, includeBody: Bool, allowsScripts: Bool, cdp: MCPCDP) async throws -> [String: Any] {
+        guard capturingNetwork else {
+            throw MCPCDP.Failure(message: "Network capture hasn't started on this tab yet. Call page_network without id first.")
+        }
+        let plan: MCPNetworkLog.DetailPlan
+        switch networkLog.detailPlan(id: id) {
+        case .missing(let message): throw MCPCDP.Failure(message: message)
+        case .found(let found): plan = found
+        }
+        guard includeBody else {
+            return plan.buildPayload(allowsScripts: allowsScripts, includeBody: false)
+        }
+        if let refusal = MCPNetworkLog.bodyRefusal(allowsScripts: allowsScripts) { throw MCPCDP.Failure(message: refusal) }
+        var fetchedPostData: String?
+        var requestBodyFetchFailed = false
+        if case .fetchFromCDP = plan.requestBodyPlan(allowsScripts: allowsScripts) {
+            do {
+                let response = try await cdp.call("Network.getRequestPostData", ["requestId": plan.requestID], timeout: 2)
+                fetchedPostData = response["postData"] as? String
+                if fetchedPostData == nil { requestBodyFetchFailed = true }
+            } catch let failure as MCPCDP.Failure where failure.dialog != nil {
+                throw failure
+            } catch {
+                try cdp.check()
+                requestBodyFetchFailed = true
+            }
+        }
+        var fetchedResponseBody: (body: String, base64Encoded: Bool)?
+        var responseBodyFetchFailed = false
+        if case .fetchFromCDP = plan.responseBodyPlan() {
+            do {
+                let response = try await cdp.call("Network.getResponseBody", ["requestId": plan.requestID], timeout: 2)
+                if let body = response["body"] as? String {
+                    fetchedResponseBody = (body, response["base64Encoded"] as? Bool == true)
+                } else {
+                    responseBodyFetchFailed = true
+                }
+            } catch let failure as MCPCDP.Failure where failure.dialog != nil {
+                throw failure
+            } catch {
+                try cdp.check()
+                responseBodyFetchFailed = true
+            }
+        }
+        return plan.buildPayload(
+            allowsScripts: allowsScripts,
+            includeBody: true,
+            fetchedRequestPostData: fetchedPostData,
+            requestBodyFetchFailed: requestBodyFetchFailed,
+            fetchedResponseBody: fetchedResponseBody,
+            responseBodyFetchFailed: responseBodyFetchFailed
+        )
     }
 
     // MARK: Site notes
