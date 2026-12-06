@@ -1136,7 +1136,11 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         setAccessibilityLabel(m.title)
         // The open tab's row reads as selected, as Arc's does (#1085).
         setAccessibilitySelected(SidebarRowAccessibility.selected(openInWindow: m.selected))
-        if m.editing != (renameField != nil) { m.editing ? beginRename(m.renameText) : endRename() }
+        if m.editing != (renameField != nil) {
+            m.editing ? beginRename(m.renameText) : endRename()
+            // The tab's card on hover is asked again: a rename from the keyboard leaves the pointer resting on the row.
+            list?.tabRowRenameChanged(self)
+        }
         // The keyboard's ring wins over developer mode's; they differ in tone and dash length.
         let ring: Bool? = m.focusRing ? false : (m.developerMode && m.selected ? true : nil)
         if ring != focusRing.map(\.developer) {

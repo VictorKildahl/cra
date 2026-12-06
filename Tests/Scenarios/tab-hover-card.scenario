@@ -6,8 +6,9 @@
 # takes the card away at once. The card's buttons act and close it: Pin moves the open tab to the pinned section, as ⌘D
 # does, and its card then says Unpin Tab; Split View puts another tab beside the open one. With Ask on Page off there is
 # no fourth button. The page's host shows under the name, as in Dia 1.60: under a name of one line in Dia's 91 pt card,
-# and under a name of two lines in a card one line taller. With two windows, Split View and Ask on Page act in the
-# card's own window, also in one behind the window in use.
+# and under a name of two lines in a card one line taller. A rename from the keyboard, the pointer resting on the row,
+# takes the card away at once. With two windows, Split View and Ask on Page act in the card's own window, also in one
+# behind the window in use.
 # A background copy's next sync moves the hover back to the real pointer and closes the card, so each card is read
 # straight after its wait. It never shows a tab's name tip either, as Arc's tip controller checks the real pointer: tip=
 # says whether the list asked that controller for the row's name. The test model stands in for Apple Intelligence, so
@@ -83,6 +84,21 @@ cra://debug?tabHoverCardRow=n=with
 wait 0.5
 cra://debug?tabHoverCard=long
 expect-log tab hover card long: 198x107 dy=-?\d+ site=127\.0\.0\.1 buttons=
+
+# Rename Tab from the keyboard while the pointer rests on the open tab and its card is up: the card goes at once and
+# none comes while the field is open. It stayed: the card was asked for only when the hovered row changed, and the
+# grace keeps a card whose row is still hovered.
+cra://debug?tabHoverCardRow=n=with
+wait 0.5
+cra://debug?tabHoverCard=before-rename
+expect-log tab hover card before-rename: 198x107 
+cra://debug?tabHoverCardRename=n=with&label=renaming
+expect-log tab hover card renaming: none editing=1$
+wait 0.5
+cra://debug?tabHoverCard=renaming-rest
+expect-log tab hover card renaming-rest: none$
+cra://debug?key=%0D,36,0
+expect-log sidebar rename: name unchanged
 
 # Two windows: the first one goes behind a second, whose rows show the same space. Its rows still take the pointer,
 # so its tabs still get their cards.

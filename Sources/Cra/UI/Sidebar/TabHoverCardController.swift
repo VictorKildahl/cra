@@ -69,7 +69,9 @@ final class TabHoverCardController {
             MainActor.assumeIsolated {
                 guard let self, let row, self.next === row else { return }
                 self.showWork = nil
-                guard row.isHovered else { return self.cancelShow() }
+                // Asked again as the rest ends: the row may have started a rename, or a drag may have begun, under a
+                // pointer that never left it.
+                guard row.isHovered, row.list?.tabHoverCardOpens(row) == true else { return self.cancelShow() }
                 self.show(row)
             }
         }

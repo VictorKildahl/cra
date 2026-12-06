@@ -1640,17 +1640,30 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Dia's card beside a resting tab (Settings ▸ Tabs ▸ "Tab card on hover", CraCore TabHoverCard): any tab row, the
     /// open one too, unless the row gets a Previews card. Called after tabPreviewHover, which sets previewRow.
     private func tabHoverCard(_ row: SidebarRowView?) {
-        let setting = store.settings.tabHoverCard
-        // Off, the row's facts aren't even read. On, only what the row's own model and the list hold: this runs on every
-        // change of the hovered row. The buttons' facts wait for the card to show (tabHoverCardTab).
-        let tab = setting ? (row as? TabRowView).flatMap { tab in
-            tab.model.flatMap { m in
-                TabHoverCard.opens(setting: setting, row: TabHoverCard.Row(
-                    renaming: m.editing, dragging: ui.draggingID != nil, buttonDown: NSEvent.pressedMouseButtons != 0,
-                    scrolling: scrolling, picks: closeGroup(for: m.id).count, previewCard: tab === previewRow)) ? tab : nil
-            }
-        } : nil
+        let tab = (row as? TabRowView).flatMap { tabHoverCardOpens($0) ? $0 : nil }
         TabHoverCardController.shared.hover(tab, list: self)
+    }
+
+    /// Whether `tab`'s card may open now (TabHoverCard.opens). Asked when the hovered row changes, again when the row's
+    /// rename begins or ends, and right before a card that waited for the rest shows: a rename from the keyboard, a drag
+    /// or a pick can come while the pointer stays on the row. Off, the row's facts aren't even read. On, only what the
+    /// row's own model and the list hold: this runs on every change of the hovered row. The buttons' facts wait for the
+    /// card to show (tabHoverCardTab).
+    func tabHoverCardOpens(_ tab: TabRowView) -> Bool {
+        let setting = store.settings.tabHoverCard
+        guard setting, let m = tab.model else { return false }
+        return TabHoverCard.opens(setting: setting, row: TabHoverCard.Row(
+            renaming: m.editing, dragging: ui.draggingID != nil, buttonDown: NSEvent.pressedMouseButtons != 0,
+            scrolling: scrolling, picks: closeGroup(for: m.id).count, previewCard: tab === previewRow))
+    }
+
+    /// A tab row's rename began or ended, as Rename Tab does from the keyboard while the pointer rests on the row, so the
+    /// hovered row stays the same. A rename takes the row: its card, up or on its way, goes at once, not through the grace,
+    /// which would leave it beside the field. Then the hovered row's card is asked for again, so it comes back once the
+    /// rename ends.
+    func tabRowRenameChanged(_ row: TabRowView) {
+        if row.model?.editing == true { TabHoverCardController.shared.cancel(row) }
+        if hovered === row { tabHoverCard(row) }
     }
 
     /// What a tab row's card decides its buttons from, read once as the card shows. Where the tab lives is the store's

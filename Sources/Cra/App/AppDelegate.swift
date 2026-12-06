@@ -2212,6 +2212,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if let up = press(.leftMouseUp) { row.mouseUp(with: up) }
                 return
             }
+            // tabHoverCardRename=<url part>&label=<l>: Rename Tab, as from the keyboard, on the open tab, whose row at that url
+            // part the pointer rests on. The list's sync that opens the field hands a background copy's hover back to the real
+            // pointer, and a card up for the row would then go after the grace anyway, so the row takes the hover again right
+            // after that sync, as a pointer that stays keeps it; then the card read, "tab hover card <l>: … editing=1|0".
+            if let part = dict["tabHoverCardRename"] {
+                guard let row = main.debugTabRow(part) else { CraLog.note("tab hover card: no row at \(part)"); return }
+                let label = dict["label"] ?? part
+                perform("renameTab")
+                Task { @MainActor in
+                    var waits = 0
+                    while row.model?.editing != true, waits < 100 {
+                        waits += 1
+                        try? await Task.sleep(for: .milliseconds(5))
+                    }
+                    row.list?.debugHover(row)
+                    CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout) editing=\(row.model?.editing == true ? 1 : 0)")
+                }
+                return
+            }
             if let label = dict["tabHoverCard"] { CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout)"); return }
             // boostZap=1|0: Boost editor's Zap on or off for the open page.
             if let z = dict["boostZap"] { main.debugZap(z == "1"); return }
