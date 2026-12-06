@@ -18,6 +18,8 @@ final class FloatingSidebarController {
     /// Nothing may send the sidebar away on its own (requestAutomaticHide): a folder's preview beside it
     /// still belongs to it, or the window has no tab (SidebarPresentation.mayRetract, GitHub #483).
     var staysShown: () -> Bool = { false }
+    /// Settings ▸ Tabs ▸ "Floating sidebar outline" (#1277): whether the panel draws its edge line at all.
+    var outline: () -> Bool = { true }
     /// Out whatever the pointer does, for a scenario on screen (cra://debug?floatingSidebar=hold), where
     /// the real pointer is somewhere else and the poll would send the sidebar away.
     var heldOut = false
@@ -785,7 +787,7 @@ final class FloatingSidebarController {
         lift.layer?.backgroundColor = NSColor(white: 1, alpha: amount).cgColor
         // Arc's outline just inside the dark panel's edge (#1219). A layer's border draws over its sublayers, so it
         // stays on top of the material, the lift and the theme, and follows the rounded corners.
-        let edge = SidebarBackdrop.floatingEdgeAlpha(dark: dark)
+        let edge = SidebarBackdrop.floatingEdgeAlpha(dark: dark, enabled: outline())
         slider.layer?.borderWidth = edge > 0 ? SidebarBackdrop.floatingEdgeWidth : 0
         slider.layer?.borderColor = NSColor(white: 1, alpha: edge).cgColor
         let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), "
