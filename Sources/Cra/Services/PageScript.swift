@@ -50,8 +50,9 @@ enum PageScript {
     """
 
     /// Attaching a shadow root to an existing host does not mutate its document. Watch open
-    /// shadow roots with a lightweight 'playing' capture listener and notify the isolated world
-    /// only when a video actually plays inside one.
+    /// shadow roots with lightweight 'playing' and 'timeupdate' capture listeners and notify the
+    /// isolated world only when a video actually plays inside one, on the page: 'timeupdate' sees
+    /// one that started playing while its host was off the page.
     static let videoShadowRoots = """
     (() => {
       const proto = Element.prototype, descriptor = Object.getOwnPropertyDescriptor(proto, 'attachShadow');
@@ -66,12 +67,16 @@ enum PageScript {
         if (!e.isTrusted || !(e.target instanceof HTMLVideo)) return;
         if (host?.isConnected) {
           apply(removeListener, root, ['playing', onPlay, true]);
+          apply(removeListener, root, ['timeupdate', onPlay, true]);
           apply(dispatch, host, [new NativeEvent(signal, {bubbles: true, composed: true})]);
         }
       };
       const replacement = { attachShadow(options) {
         const root = apply(original, this, arguments);
-        if (root?.mode === 'open') apply(addListener, root, ['playing', onPlay, true]);
+        if (root?.mode === 'open') {
+          apply(addListener, root, ['playing', onPlay, true]);
+          apply(addListener, root, ['timeupdate', onPlay, true]);
+        }
         return root;
       } }.attachShadow;
       if (Reflect.defineProperty(proto, 'attachShadow', {...descriptor, value: replacement}))
@@ -114,10 +119,23 @@ enum PageScript {
         return frames.size !== before;
       };
       const roots = new WeakSet(), captured = new WeakSet();
+      // Open shadow roots holding a frame, looked for as the frames change: a frame removed from one changes only it.
+      let framed = [];
+      const framedRoots = (root, out) => {
+        for (const element of root.querySelectorAll('*')) {
+          const shadow = element.shadowRoot;
+          if (!shadow) continue;
+          if (shadow.querySelector('iframe, frame')) out.push(shadow);
+          framedRoots(shadow, out);
+        }
+        return out;
+      };
+      const findFramed = () => { framed = frames.size ? framedRoots(document, []) : []; };
       const syncRemovalObserver = () => {
         const targets = [];
         if (players.size > 0 || frames.size > 0) {
           if (!roots.has(document)) targets.push(document);
+          for (const root of framed) if (!roots.has(root)) targets.push(root);
           for (const p of players) {
             for (let node = p.getRootNode(); node instanceof ShadowRoot; ) {
               const parent = node.host?.getRootNode();
@@ -152,6 +170,7 @@ enum PageScript {
       };
       const framesRemoved = () => {
         if (!pruneFrames()) return;
+        findFramed();
         syncRemovalObserver();
         if (!topFrame) { topWindow.postMessage({channel, prune: true}, '*'); tellParent(); }
         else if (!frames.size && !playing) changed();
@@ -178,15 +197,16 @@ enum PageScript {
         read(e.target);
         report();
       };
+      // 'timeupdate' sees a video that started playing off the page before it was put in.
       const capture = root => {
         if (roots.has(root) || captured.has(root)) return;
         captured.add(root);
-        root.addEventListener('playing', onFirstPlay, true);
+        for (const name of ['playing', 'timeupdate']) root.addEventListener(name, onFirstPlay, true);
       };
       const observe = root => {
         if (roots.has(root)) return;
         roots.add(root);
-        if (captured.has(root)) root.removeEventListener('playing', onFirstPlay, true);
+        if (captured.has(root)) for (const name of ['playing', 'timeupdate']) root.removeEventListener(name, onFirstPlay, true);
         if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
         for (const name of ['playing', 'pause', 'ended', 'emptied', 'resize']) root.addEventListener(name, update, true);
         mutations.observe(root, {childList: true, subtree: true});
@@ -242,9 +262,9 @@ enum PageScript {
         report();
       } else {
         capture(document);
-        // Declarative shadow roots (<template shadowrootmode>) never pass through attachShadow.
-        addEventListener('DOMContentLoaded', () => { inspectRoot(document); report(); }, {once: true});
       }
+      // Declarative shadow roots (<template shadowrootmode>) the parser has yet to reach never pass through attachShadow.
+      if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => { inspectRoot(document); report(); }, {once: true});
       addEventListener('pagehide', () => { players.clear(); report(); });
       addEventListener('pageshow', e => { if (e.persisted) { inspectRoot(document); report(); } });
       if (!topFrame) {
@@ -253,6 +273,7 @@ enum PageScript {
           if (e.source.parent !== window) return;
           e.stopImmediatePropagation();
           if (e.data.below) frames.add(e.source); else frames.delete(e.source);
+          findFramed();
           syncRemovalObserver();
           tellParent();
         }, true);
@@ -269,6 +290,7 @@ enum PageScript {
         if (e.data.playing ? e.source.top !== window : !frames.has(e.source)) return;
         e.stopImmediatePropagation();
         if (e.data.playing) frames.add(e.source); else frames.delete(e.source);
+        findFramed();
         syncRemovalObserver();
         changed();
       }, true);
