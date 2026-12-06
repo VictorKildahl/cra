@@ -726,6 +726,9 @@ public struct AppSettings: Codable, Equatable {
     /// click on a sidebar row that brings Cra forward from behind another app opens the row too
     /// (`PageFirstClick.sidebarRowTakesClick`). Arc's only brings it forward.
     public var switchTabsFromBehind: Bool = false
+    /// Settings ▸ Tabs ▸ "Tab card on hover", Cra's own, not in Arc (after Dia), off by default: a pointer resting on a tab
+    /// row opens a card beside the sidebar with the tab's full name and buttons (`TabHoverCard`).
+    public var tabHoverCard: Bool = false
     /// Settings ▸ Links ▸ "Open background tabs below the current tab" (GitHub #532), off by default: a tab a
     /// link opens behind the page (⌘-click, middle click) goes right below the tab it came from in Today,
     /// after the ones that tab opened before (`LinkTabPlacement`), instead of where new tabs go.
@@ -1324,6 +1327,7 @@ extension AppSettings {
         recentGroupColors = (try? c.decodeIfPresent([String].self, forKey: .recentGroupColors))?
             .compactMap(GroupColor.init(rawValue:)) ?? []
         switchTabsFromBehind = try c.decodeIfPresent(Bool.self, forKey: .switchTabsFromBehind) ?? false
+        tabHoverCard = try c.decodeIfPresent(Bool.self, forKey: .tabHoverCard) ?? false
         backgroundTabsBelowCurrent = try c.decodeIfPresent(Bool.self, forKey: .backgroundTabsBelowCurrent) ?? false
         folderPreviews = try c.decodeIfPresent(Bool.self, forKey: .folderPreviews) ?? true
         hapticFeedbackOnReorder = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnReorder) ?? true

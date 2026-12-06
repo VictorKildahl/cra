@@ -1724,7 +1724,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let label = dict["toolbarColor"] { CraLog.note(main.shell.toolbarColorReadout(label)); return }
             if let label = dict["toolbarHover"] { CraLog.note(main.shell.toolbarHoverReadout(label)); return }
             if let label = dict["toolbarItems"] { CraLog.note(main.shell.toolbarItemsReadout(label)); return }
-            if let label = dict["findBar"] { CraLog.note(main.debugFindBar(label)); return }
+            // findBar=<label>[&window=<n>]: that browser window's find bar (debugWindow), else the one in use's.
+            if let label = dict["findBar"] { CraLog.note(debugWindow(dict).debugFindBar(label)); return }
             // chromiumDialogs=1: the Chromium dialogs showing and where (#349); chromiumDialogs=<button>: that
             // read, then the button with that title pressed (#484).
             // chromiumDialogMove=x,y: the dialog showing moved there, as Chromium moved one off every screen on
@@ -2001,6 +2002,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // card and asks; askQuery=<text> types it and presses Return; askFindQuote=<n> presses the
             // last answer's nth Find on Page.
             if let label = dict["askOnPage"] { CraLog.note(main.askOnPage.readout(label)); return }
+            // askOnPageOn=1|0: Settings ▸ Max ▸ Ask on Page switched.
+            if let v = dict["askOnPageOn"] { store.settings.askOnPage = v == "1"; return }
             // askTone=<label>: the card's appearance and the question's contrast on it (#408).
             if let label = dict["askTone"] { CraLog.note(main.askOnPage.toneReadout(label)); return }
             if let q = dict["ask"] { main.showFindBar(); main.askOnPage.ask(q); return }
@@ -2282,6 +2285,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // previewDismiss=1: the card goes, as when the pointer leaves it.
             if dict["previewDismiss"] != nil { FavoritePreviewCard.shared.dismiss(animated: false); return }
+            // tabHoverCardOn=1|0: Settings ▸ Tabs ▸ "Tab card on hover" switched. tabHoverCardRow=<url part>[&label=<l>]
+            // [&window=<n>]: that tab row hovered as the pointer resting on it hovers it, in that browser window (debugWindow,
+            // one behind the window in use: its rows still take the pointer), and with a label the card read at once, then
+            // tip=1|0: whether the list asked Arc's tip controller for the row's name. tabHoverCard=<label>: "tab hover card <label>:
+            // none", or "<w>x<h> dy=<the card's middle less the row's> site=<the line under the name|none>
+            // buttons=<kind:enabled,…> help=<tip|…>".
+            // tabHoverCardRowPress=<url part>&label=<l>: a left press on that row's middle, handed to the row as AppKit hands
+            // it, with the card read between the press and the release.
+            // tabHoverCardPress=pin|favorite|split|ask: that button on the shown card clicked; logs "tab hover card press <kind>: 1|0".
+            if let v = dict["tabHoverCardOn"] { store.settings.tabHoverCard = v == "1"; return }
+            if let kind = dict["tabHoverCardPress"] {
+                CraLog.note("tab hover card press \(kind): \(TabHoverCardController.shared.debugPress(kind) ? 1 : 0)"); return
+            }
+            if let part = dict["tabHoverCardRow"] {
+                guard let row = debugWindow(dict).debugTabRow(part) else { CraLog.note("tab hover card: no row at \(part)"); return }
+                row.list?.debugHover(row)
+                if let label = dict["label"] {
+                    let tip = row.list?.debugAsksTip(for: row) == true
+                    CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout) tip=\(tip ? 1 : 0)")
+                }
+                return
+            }
+            if let part = dict["tabHoverCardRowPress"] {
+                guard let row = main.debugTabRow(part), let w = row.window else { CraLog.note("tab hover card: no row at \(part)"); return }
+                let at = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+                func press(_ type: NSEvent.EventType) -> NSEvent? {
+                    NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                       pressure: type == .leftMouseDown ? 1 : 0)
+                }
+                if let down = press(.leftMouseDown) { row.mouseDown(with: down) }
+                CraLog.note("tab hover card \(dict["label"] ?? part): \(TabHoverCardController.shared.readout)")
+                if let up = press(.leftMouseUp) { row.mouseUp(with: up) }
+                return
+            }
+            // tabHoverCardRename=<url part>&label=<l>: Rename Tab, as from the keyboard, on the open tab, whose row at that url
+            // part the pointer rests on. The list's sync that opens the field hands a background copy's hover back to the real
+            // pointer, and a card up for the row would then go after the grace anyway, so the row takes the hover again right
+            // after that sync, as a pointer that stays keeps it; then the card read, "tab hover card <l>: … editing=1|0".
+            if let part = dict["tabHoverCardRename"] {
+                guard let row = main.debugTabRow(part) else { CraLog.note("tab hover card: no row at \(part)"); return }
+                let label = dict["label"] ?? part
+                perform("renameTab")
+                Task { @MainActor in
+                    var waits = 0
+                    while row.model?.editing != true, waits < 100 {
+                        waits += 1
+                        try? await Task.sleep(for: .milliseconds(5))
+                    }
+                    row.list?.debugHover(row)
+                    CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout) editing=\(row.model?.editing == true ? 1 : 0)")
+                }
+                return
+            }
+            if let label = dict["tabHoverCard"] { CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout)"); return }
             // boostZap=1|0: Boost editor's Zap on or off for the open page.
             if let z = dict["boostZap"] { main.debugZap(z == "1"); return }
             // zapHover=<cell>|-1, zapUnzap=<cell>, zapPress=this|related|cancel: the Zap shelf and
@@ -4210,10 +4268,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // back=<label>: the front tab's page, whether Back is on for it, and the space's Today tab
             // count; a link's tab closes to the tab it came from on Back (#273).
-            // split=<label>: the selected tab's split, its panes' pages in order, and how many
-            // downloads there are (an Option-clicked link opens a pane, not a download, #298).
+            // split=<label>[&window=<n>]: the selected tab's split, its panes' pages in order, and how many
+            // downloads there are (an Option-clicked link opens a pane, not a download, #298); with a window,
+            // that browser window's (debugWindow) instead of the one in use's.
             if let label = dict["split"] {
-                let selected = main.selectedTab
+                let selected = debugWindow(dict).selectedTab
                 let panes = selected.map { store.paneTabIDs(for: $0.id) } ?? []
                 let urls = panes.count > 1 ? panes.compactMap { store.item($0)?.tab?.url }.joined(separator: " | ") : "none"
                 CraLog.note("split \(label): panes=\(urls) selected=\(selected?.tab?.url ?? "-") downloads=\(DownloadHistory.shared.live.count + DownloadHistory.shared.entries.count)")
@@ -5836,6 +5895,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         default:
             break
         }
+    }
+
+    /// cra://debug's window=<n>: that browser window (oldest first) instead of the one in use, as for one behind it.
+    private func debugWindow(_ dict: [String: String]) -> MainWindowController {
+        dict["window"].flatMap(Int.init).flatMap { mainWindows.indices.contains($0) ? mainWindows[$0] : nil } ?? main
     }
 
     // MARK: Actions

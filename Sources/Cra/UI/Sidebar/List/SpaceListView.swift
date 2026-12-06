@@ -917,6 +917,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     private func retire(_ v: SidebarRowView) {
         if hovered === v { hovered = nil }
+        TabHoverCardController.shared.cancel(v)
         v.removeFromSuperview()
     }
 
@@ -1315,6 +1316,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             tipTarget = nil
             ArcTooltipController.shared.paused = true
         }
+        TabHoverCardController.shared.dismiss(in: self)
         scrollRest?.cancel()
         scrollRest = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(200))
@@ -1322,6 +1324,8 @@ final class SpaceListView: NSView, NSDraggingSource {
             ArcTooltipController.shared.paused = false
             self?.scrolling = false
             self?.refreshHover()
+            // The row the pointer rests on now gets its card, as it would had the pointer moved onto it.
+            self?.tabHoverCard(self?.hovered)
         }
         updateHairlines(animated: true)
         updateJumpPill(animated: true)
@@ -1928,6 +1932,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         return (h as? TabRowView)?.text ?? "\(type(of: h))"
     }
 
+    /// Scenarios (cra://debug?tabHoverCardRow=): whether the list handed `row` to Arc's tip controller, whose name tip then
+    /// waits for the pointer to rest. A background copy never shows that tip: the controller checks the real pointer.
+    func debugAsksTip(for row: SidebarRowView) -> Bool { tipTarget === row }
+
     private func hoverAt(_ windowPoint: NSPoint?) {
         var target: SidebarRowView?
         var local = NSPoint.zero
@@ -1947,10 +1955,13 @@ final class SpaceListView: NSView, NSDraggingSource {
             target?.isHovered = true
             FolderPreviewController.shared.hover(target, in: self)
             tabPreviewHover(target)
+            tabHoverCard(target)
         }
         target?.hoverMoved(to: local)
-        // A pinned tab with a Previews card shows the card instead of its name, as a favorite does.
-        let tip = scrolling || (target != nil && target === previewRow) ? nil : target?.tooltipTarget(at: local)
+        // A pinned tab with a Previews card shows the card instead of its name, as a favorite does; so does a tab with
+        // Dia's card, while it is up or on its way.
+        let tip = scrolling || (target != nil && (target === previewRow || target === TabHoverCardController.shared.row))
+            ? nil : target?.tooltipTarget(at: local)
         if let old = tipTarget, old !== tip { ArcTooltipController.shared.mouseExited(old) }
         tipTarget = tip
         if let tip { ArcTooltipController.shared.mouseMoved(in: tip) }
@@ -1983,6 +1994,51 @@ final class SpaceListView: NSView, NSDraggingSource {
                 (self.window?.windowController as? MainWindowController)?.loadInSelectedTab(u)
             },
             openNewTab: { [weak self] u in self?.actions.openURL(u) }))
+    }
+
+    /// Dia's card beside a resting tab (Settings ▸ Tabs ▸ "Tab card on hover", CraCore TabHoverCard): any tab row, the
+    /// open one too, unless the row gets a Previews card. Called after tabPreviewHover, which sets previewRow.
+    private func tabHoverCard(_ row: SidebarRowView?) {
+        let tab = (row as? TabRowView).flatMap { tabHoverCardOpens($0) ? $0 : nil }
+        TabHoverCardController.shared.hover(tab, list: self)
+    }
+
+    /// Whether `tab`'s card may open now (TabHoverCard.opens). Asked when the hovered row changes, again when the row's
+    /// rename begins or ends, and right before a card that waited for the rest shows: a rename from the keyboard, a drag
+    /// or a pick can come while the pointer stays on the row. Off, the row's facts aren't even read. On, only what the
+    /// row's own model and the list hold: this runs on every change of the hovered row. The buttons' facts wait for the
+    /// card to show (tabHoverCardTab).
+    func tabHoverCardOpens(_ tab: TabRowView) -> Bool {
+        let setting = store.settings.tabHoverCard
+        guard setting, let m = tab.model else { return false }
+        return TabHoverCard.opens(setting: setting, row: TabHoverCard.Row(
+            renaming: m.editing, dragging: ui.draggingID != nil, buttonDown: NSEvent.pressedMouseButtons != 0,
+            scrolling: scrolling, picks: closeGroup(for: m.id).count, previewCard: tab === previewRow))
+    }
+
+    /// A tab row's rename began or ended, as Rename Tab does from the keyboard while the pointer rests on the row, so the
+    /// hovered row stays the same. A rename takes the row: its card, up or on its way, goes at once, not through the grace,
+    /// which would leave it beside the field. Then the hovered row's card is asked for again, so it comes back once the
+    /// rename ends.
+    func tabRowRenameChanged(_ row: TabRowView) {
+        if row.model?.editing == true { TabHoverCardController.shared.cancel(row) }
+        if hovered === row { tabHoverCard(row) }
+    }
+
+    /// What a tab row's card decides its buttons from, read once as the card shows. Where the tab lives is the store's
+    /// answer, as ⌘D's and Add to Favorites' are. Split and the open tab follow the tab menu's rule (SidebarMenus.tab). Ask
+    /// on Page shows where ⌘F would ask, and as syncAskOnPage does, the model is asked for only while the setting is on,
+    /// the cached status before the system's.
+    func tabHoverCardTab(_ tab: TabRowView) -> TabHoverCard.Tab? {
+        guard let m = tab.model else { return nil }
+        let space = store.spaceID(ofItem: m.id)
+        let ask = store.settings.askOnPage
+        return TabHoverCard.Tab(
+            pinned: store.isPinned(m.id),
+            open: store.isSelected(m.id, window: ui.windowID),
+            canSplit: store.selectedTabID(window: ui.windowID) != nil && space == store.focusedSpaceID(window: ui.windowID),
+            blank: store.isBlank(space: space), askOnPage: ask,
+            appleIntelligence: ask && TidyTabsService.shared.modelAvailable && AskOnPageLocalModel.isAvailable)
     }
 
     // MARK: Clicks

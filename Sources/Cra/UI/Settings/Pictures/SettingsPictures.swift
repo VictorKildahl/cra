@@ -140,6 +140,35 @@ extension SettingsArt {
         }
     }
 
+    /// Not in Arc, after Dia: the pointer rests on a tab, and a card beside the sidebar shows its name over Pin, Add to
+    /// Favorites, Split View and Ask on Page (TabHoverCard).
+    static var tabHoverCard: some View {
+        let t = ArtTint.peach
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t, width: 40) {
+                ArtTabRow(favicon: blue, width: 34, title: 0.6, selected: true, height: 7)
+                ArtTabRow(favicon: red, width: 34, title: 0.5, height: 7)
+                ArtTabRow(favicon: green, width: 34, title: 0.8, height: 7)
+                ArtTabRow(favicon: yellow, width: 34, title: 0.45, height: 7)
+                ArtTabRow(favicon: purple, width: 34, title: 0.65, height: 7)
+            }
+            .at(6, 3)
+            ArtCard(width: 36, height: 22) {
+                VStack(alignment: .leading, spacing: 3.5) {
+                    ArtLines(count: 2, width: 28, height: 2, spacing: 2, color: Color(white: 0.6)).padding(.leading, 3.5)
+                    HStack(spacing: 0) {
+                        ForEach(["pin", "star", "rectangle.split.2x1", "bubble.left"], id: \.self) { name in
+                            ArtSymbol(name: name, size: 4.5, color: Color(white: 0.45), weight: .medium).frame(width: 9)
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
+            .at(48, 14.5)
+            ArtCursor(size: 8).at(28, 23)
+        }
+    }
+
     /// The open favorite's rim in its logo's colours.
     static var favoriteLogoOutline: some View {
         let t = ArtTint.lemon

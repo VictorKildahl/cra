@@ -681,6 +681,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.performAction = { [weak self] id in
             if id.hasPrefix("openInSplit:"), let uuid = UUID(uuidString: String(id.dropFirst(12))) {
                 self?.openTabInSplit(uuid)
+            } else if id.hasPrefix("addSplitView:"), let uuid = UUID(uuidString: String(id.dropFirst(13))) {
+                self?.addSplitPane(beside: uuid)
+            } else if id.hasPrefix("find:"), let uuid = UUID(uuidString: String(id.dropFirst(5))) {
+                self?.showFindBar(on: uuid)
             } else if id.hasPrefix("castTab:"), let uuid = UUID(uuidString: String(id.dropFirst(8))) {
                 self?.castTab(uuid)
             } else if id.hasPrefix("notifyMe:"), let uuid = UUID(uuidString: String(id.dropFirst(9))) {
@@ -1533,10 +1537,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             showToast("Cannot Add New Pane")
             return
         }
-        // At the end of the split, whichever pane has focus, as in Arc (#1112).
-        guard store.addEmptyPane(nextTo: current, placement: .end) != nil else { return }
+        // At the end of the split, whichever pane has focus, as in Arc (#1112). The new pane is this window's open one,
+        // also while another window is in use (a sidebar tab's card, addSplitPane(beside:)).
+        guard store.addEmptyPane(nextTo: current, placement: .end, window: windowID) != nil else { return }
         refresh()
         openCommandBar(.editURL)
+    }
+
+    /// A sidebar tab card's Add Split View (TabHoverCardController): the pane joins that tab in this window, as Open in
+    /// Split View acts in its own, also while the window is behind the one in use.
+    func addSplitPane(beside id: UUID) {
+        if selectedTabID != id { store.selectTab(id, window: windowID) }
+        addSplitPane()
+    }
+
+    /// A sidebar tab card's Ask on Page (TabHoverCardController): the tab shows in this window with ⌘F's bar over it, which
+    /// asks while the setting is on, also while the window is behind the one in use. Kept out of the find bar's own methods,
+    /// which scripts/test-ask-on-page-service.sh compiles on their own.
+    func showFindBar(on id: UUID) {
+        store.selectTab(id, window: windowID)
+        showFindBar()
     }
 
     /// A sidebar tab's Cast… (Cra's row, not Arc's): the tab shows, then Chrome's Cast dialog opens for its
@@ -4226,7 +4246,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             // Its address being edited keeps it too: Arc's panel hanging from it (#691), or in place (#692).
             let addressOpen = (self?.commandBar.isOpen == true && self?.commandBar.compact == true)
                 || (self?.shell.sidebarHost as? SidebarView)?.isEditingAddress == true
-            let keep = FloatingSidebarKeepOut(folderPreviewOpen: FolderPreviewController.shared.isOpen,
+            // A tab's card on hover (TabHoverCard) lies beside it as a folder's preview does.
+            let keep = FloatingSidebarKeepOut(folderPreviewOpen: FolderPreviewController.shared.isOpen || TabHoverCardController.shared.isShown,
                                               siteControlsOpen: self?.siteControlCenter.isShown == true, addressOpen: addressOpen,
                                               popupAnchor: ExtensionPopupWindow.shownAnchor, panelFrame: f?.panelWindow?.frame,
                                               popupAwaitedUntil: self?.floatingSidebarPopupHold,
