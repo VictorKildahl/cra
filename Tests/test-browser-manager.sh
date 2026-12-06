@@ -6,11 +6,11 @@ MANAGER_SOURCE="${1:-Sources/Cra/Services/BrowserManager.swift}"
 TEST_DIR="$(mktemp -d /tmp/cra-lifecycle-tests.XXXXXX)"
 trap 'rm -rf "$TEST_DIR"' EXIT
 xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraCEF \
-  Tests/BrowserManagerSupport/CraCEF.swift -o "$TEST_DIR/libCraCEF.dylib" \
+  Tests/BrowserManagerSupport/CraCEF.swift -o "$TEST_DIR/libCraCEF.dylib" -Xlinker -install_name -Xlinker @rpath/libCraCEF.dylib \
   -emit-module-path "$TEST_DIR/CraCEF.swiftmodule"
 jobs="${CRA_SWIFTC_JOBS:-$(sysctl -n hw.ncpu)}"
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -j "$jobs" -I "$TEST_DIR" -L "$TEST_DIR" -lCraCEF \
-  -Xlinker -rpath -Xlinker "$TEST_DIR" \
+  -Xlinker -rpath -Xlinker @executable_path \
   Sources/Cra/Services/PageLoading.swift \
   Packages/CraCore/Sources/CraCore/FaviconKey.swift Packages/CraCore/Sources/CraCore/FavoriteSelectionTint.swift Sources/Cra/Services/FaviconCache.swift Packages/CraCore/Sources/CraCore/TabCustomIcon.swift Packages/CraCore/Sources/CraCore/LinkRouting.swift Packages/CraCore/Sources/CraCore/LinkTabPlacement+Popups.swift \
   "$MANAGER_SOURCE" Sources/Cra/Services/PageCloseAsk.swift Packages/CraCore/Sources/CraCore/PageCloseQuestion.swift Packages/CraCore/Sources/CraCore/CookieBanners.swift Sources/Cra/Services/BrowserManager+AskOnPage.swift Sources/Cra/Services/AskOnPagePageSource.swift Packages/CraCore/Sources/CraCore/SpaceTheme.swift Packages/CraCore/Sources/CraCore/AskOnPage.swift Packages/CraCore/Sources/CraCore/AskOnPagePrompt.swift Packages/CraCore/Sources/CraCore/AskOnPageContent.swift Sources/Cra/Services/NowPlaying.swift Packages/CraCore/Sources/CraCore/NowPlayingIsland.swift Sources/Cra/Services/NowPlayingArtwork.swift Sources/Cra/Services/PageScript.swift Sources/Cra/Services/Scheduler.swift Sources/Cra/Services/DevToolsToggle.swift Sources/Cra/Services/CraLog.swift Sources/Cra/Services/PageProbe.swift Sources/Cra/Services/Persistence.swift Packages/CraCore/Sources/CraCore/DataFolderPath.swift \
