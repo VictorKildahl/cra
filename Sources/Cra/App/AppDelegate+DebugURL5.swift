@@ -503,6 +503,13 @@ extension AppDelegate {
             CraLog.note("row shadow \(dict["label"] ?? r): \(shadow ?? "absent")")
             return true
         }
+        // rowShadowFalls=<id>&label=<label> (#831): "row shadow falls <label>: inside=<yes|no> below=<yes|no>", whether
+        // that item's row shadow can fall on the middle of its fill and just below it; "none", or "absent" without a row.
+        if let r = dict["rowShadowFalls"] {
+            let falls = UUID(uuidString: r).flatMap { SpaceListView.debugRowShadowFalls($0, ui: main.sidebarUI) }
+            CraLog.note("row shadow falls \(dict["label"] ?? r): \(falls ?? "absent")")
+            return true
+        }
         // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
         // way down, as a drag would, resting `hold` seconds at each (Arc's split wait unless given; 0 passes over
         // without stopping, #942); "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;

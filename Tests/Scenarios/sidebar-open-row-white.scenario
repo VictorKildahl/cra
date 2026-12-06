@@ -1,0 +1,30 @@
+# promise: #831
+# The open tab's row is white on a light theme, as in Arc: its 74 % white fill over the sidebar. Its shadow (Arc's,
+# below the row, sidebar-row-shadow) fell under the whole fill as well, since Core Animation casts a shadow from the
+# layer's whole shape, and showed through the translucent white: joodaloop's open row came out a flat grey, 236 on a
+# 245 sidebar docked and 218 on 202 slid out (6 Dec 2026, macOS 15.7.4), where it should be about 252 and 241. The
+# shadow now falls only outside the fill, and still just below it. Readout: cra://debug?rowShadowFalls.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-12-04T09:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["B0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103", "B0000000-0000-0000-0000-000000000104"], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=pinned", "savedURL": "http://127.0.0.1/page.html?n=pinned", "savedTitle": "Pinned"}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=one", "savedURL": "http://127.0.0.1/page.html?n=one", "savedTitle": "One"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=two", "savedURL": "http://127.0.0.1/page.html?n=two", "savedTitle": "Two"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=three", "savedURL": "http://127.0.0.1/page.html?n=three", "savedTitle": "Three"}}}}, {"id": "B0000000-0000-0000-0000-000000000104", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=four", "savedURL": "http://127.0.0.1/page.html?n=four", "savedTitle": "Four"}}}}]}
+pace 0.5
+wait 2
+cra://debug?mainFrame=0,0,800,700
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://debug?rowShadowFalls=B0000000-0000-0000-0000-000000000101&label=docked
+expect-log row shadow falls docked: inside=no below=yes$
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?rowShadowFalls=B0000000-0000-0000-0000-000000000101&label=floating
+expect-log row shadow falls floating: inside=no below=yes$
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102
+wait 1
+cra://debug?rowShadowFalls=B0000000-0000-0000-0000-000000000102&label=floating-clicked
+expect-log row shadow falls floating-clicked: inside=no below=yes$
+cra://debug?rowShadowFalls=B0000000-0000-0000-0000-000000000101&label=floating-left
+expect-log row shadow falls floating-left: none$
+cra://debug?floatingSidebar=0

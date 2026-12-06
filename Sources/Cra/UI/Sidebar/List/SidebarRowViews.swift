@@ -707,6 +707,10 @@ class SidebarRowView: NSView {
     /// The hover/selection fill. Arc 1.170 draws it 36 pt tall on the 41 pt row pitch, so two
     /// filled rows keep a 5 pt gap (GitHub #10: Cra filled all 40 pt and rows touched).
     private let fillLayer = CALayer()
+    /// Casts the open row's shadow, inside the fill so it goes where the fill goes, masked to what lies outside the
+    /// fill: the fill is translucent white, and a shadow under it showed through as grey (#831).
+    private let shadowLayer = CALayer()
+    private let shadowMask = CAShapeLayer()
     static let fillInset: CGFloat = 2
     /// Arc starts a nested row's fill after its indent, so the gutter by a folder's tabs stays
     /// empty (GitHub #139). The fill, shadow, drop badge and focus ring all follow it.
@@ -733,6 +737,12 @@ class SidebarRowView: NSView {
                              "shadowOpacity": NSNull(), "shadowPath": NSNull(), "shadowOffset": NSNull(),
                              "shadowColor": NSNull(), "shadowRadius": NSNull()]
         layer?.insertSublayer(fillLayer, at: 0)
+        shadowLayer.actions = ["position": NSNull(), "bounds": NSNull(), "shadowOpacity": NSNull(), "shadowPath": NSNull(),
+                               "shadowOffset": NSNull(), "shadowColor": NSNull(), "shadowRadius": NSNull()]
+        shadowMask.actions = ["position": NSNull(), "bounds": NSNull(), "path": NSNull()]
+        shadowMask.fillRule = .evenOdd
+        shadowLayer.mask = shadowMask
+        fillLayer.addSublayer(shadowLayer)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -803,6 +813,8 @@ class SidebarRowView: NSView {
             CATransaction.setDisableActions(true)
             if let level {
                 SpaceListView.paintCard(fillLayer, dark: colors.isDark, color: boxColor)
+                // A card casts no row shadow (paintCard clears the fill's own), as before it moved to its layer (#831).
+                shadowLayer.shadowOpacity = 0
                 fillLayer.cornerRadius = SidebarFolderCards.cornerRadius(level: level)
             } else {
                 fillLayer.borderWidth = 0
@@ -840,29 +852,47 @@ class SidebarRowView: NSView {
         let drawn = fillLayer.backgroundColor
         func same(_ c: NSColor) -> Bool { drawn.map { CFEqual($0, c.cgColor) } ?? (c.alphaComponent == 0) }
         let f = boxed ? "box" : same(colors.selectedFill) ? "selected" : same(colors.hoverFill) ? "hover" : same(.clear) ? "clear" : "other"
-        let lifted = fillLayer.shadowOpacity > 0
+        let lifted = shadowLayer.shadowOpacity > 0
         return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(window is FloatingSidebarPanel ? "floating" : "docked")"
     }
 
     /// cra://debug?rowShadow (#831): the shadow the row casts now, "opacity=<o> radius=<r> drop=<points below the row,
     /// negative above>", or "none".
     var debugShadow: String {
-        let l = fillLayer
-        guard l.shadowOpacity > 0, l.superlayer != nil else { return "none" }
+        let l = shadowLayer
+        guard l.shadowOpacity > 0, fillLayer.superlayer != nil else { return "none" }
         let drop = l.contentsAreFlipped() ? l.shadowOffset.height : -l.shadowOffset.height
         return String(format: "opacity=%.2f radius=%.1f drop=%.1f", l.shadowOpacity, l.shadowRadius, drop)
     }
 
-    /// The open row's shadow under its fill, on light themes only: Arc's, tight and below the row, so the row reads
-    /// as lifted (CraCore SidebarRowShadow, #831). The fill casts it, not the view's own layer: AppKit owns that
-    /// layer's shadow and cleared it when the sidebar moved into the floating panel, so the open row there lay flat
-    /// among the others until a click.
+    /// cra://debug?rowShadowFalls (#831): where the open row's shadow can fall, "inside=<yes|no> below=<yes|no>": on the
+    /// middle of its fill, and 1 pt below the fill's bottom edge; "none" without one. Read from the layer that casts it
+    /// and its mask, as the window server draws them (a layer's shadow is cut by its mask).
+    var debugShadowFalls: String {
+        guard let caster = ([fillLayer] + (fillLayer.sublayers ?? [])).first(where: { $0.shadowOpacity > 0 && $0.shadowPath != nil }),
+              caster.superlayer != nil else { return "none" }
+        let b = fillLayer.bounds
+        let below = isFlipped ? b.maxY + 1 : b.minY - 1
+        func falls(_ point: CGPoint) -> Bool {
+            guard let mask = caster.mask as? CAShapeLayer, let path = mask.path else { return true }
+            return path.contains(mask.convert(caster.convert(point, from: fillLayer), from: caster),
+                                 using: mask.fillRule == .evenOdd ? .evenOdd : .winding)
+        }
+        func yes(_ b: Bool) -> String { b ? "yes" : "no" }
+        return "inside=\(yes(falls(CGPoint(x: b.midX, y: b.midY)))) below=\(yes(falls(CGPoint(x: b.midX, y: below))))"
+    }
+
+    /// The open row's shadow around its fill, on light themes only: Arc's, tight and below the row, so the row reads
+    /// as lifted (CraCore SidebarRowShadow, #831). A layer of the fill's casts it, not the view's own layer: AppKit owns
+    /// that layer's shadow and cleared it when the sidebar moved into the floating panel, so the open row there lay flat
+    /// among the others until a click. It falls only outside the fill: cast by the fill itself, it fell under the whole
+    /// translucent white too, and the open row came out grey (joodaloop, 6 Dec 2026).
     func setLifted(_ selected: Bool) {
         let lifted = selected && !colors.isDark && decor.combine == nil
-        fillLayer.shadowOpacity = lifted ? Float(SidebarRowShadow.layerOpacity) : 0
+        shadowLayer.shadowOpacity = lifted ? Float(SidebarRowShadow.layerOpacity) : 0
         if lifted {
-            fillLayer.shadowColor = NSColor.black.cgColor
-            fillLayer.shadowRadius = SidebarRowShadow.layerRadius
+            shadowLayer.shadowColor = NSColor.black.cgColor
+            shadowLayer.shadowRadius = SidebarRowShadow.layerRadius
             placeShadow()
         }
     }
@@ -872,15 +902,26 @@ class SidebarRowView: NSView {
     /// layer itself, the answer depends on when: a row made for a tab that ⇧⌘T brought back was lifted before AppKit
     /// had flipped its layer, and its shadow stayed above the row (tonibiocic on #831).
     private func placeShadow() {
-        let l = fillLayer
-        l.shadowPath = CGPath(roundedRect: l.bounds, cornerWidth: l.cornerRadius, cornerHeight: l.cornerRadius, transform: nil)
+        let l = shadowLayer, fill = fillLayer
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        l.frame = fill.bounds
+        let shape = CGPath(roundedRect: l.bounds, cornerWidth: fill.cornerRadius, cornerHeight: fill.cornerRadius, transform: nil)
+        l.shadowPath = shape
         l.shadowOffset = CGSize(width: 0, height: SidebarRowShadow.layerOffsetHeight(contentsFlipped: isFlipped))
+        // Everything around the fill, out as far as the shadow shows, and not the fill itself (even-odd).
+        let outside = CGMutablePath()
+        outside.addRect(l.bounds.insetBy(dx: -SidebarRowShadow.reach - 1, dy: -SidebarRowShadow.reach - 1))
+        outside.addPath(shape)
+        shadowMask.frame = l.bounds
+        shadowMask.path = outside
+        CATransaction.commit()
     }
 
     override func layout() {
         super.layout()
         fillLayer.frame = fillFrame
-        if fillLayer.shadowOpacity > 0 { placeShadow() }
+        if shadowLayer.shadowOpacity > 0 { placeShadow() }
     }
 
     /// The box grown over Dia's gap, or back: it slides as the rows around it do, as Dia's closed group's box does
