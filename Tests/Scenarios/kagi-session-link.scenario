@@ -1,8 +1,10 @@
 # promise: #1284
+# promise: #1297
 # Settings ▸ Profiles: with Kagi as the profile's engine, the key beside it takes Kagi's private session link, and the
 # profile's searches carry its token, its incognito windows' too, so they search signed in without Kagi's extension
 # (as Orion does; not in Arc). Remove takes it off again, and something that isn't a session link changes nothing
-# (GitHub #1284, fraluc06).
+# (GitHub #1284, fraluc06). Another Kagi provider in the default's place, as the Kagi Search extension's own, keeps
+# searching with it (GitHub #1297).
 budget rss=800 stalls50=10
 # Kagi from Cra's older engine setting, as people who search Kagi have it.
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchEngine": "kagi"}
@@ -29,6 +31,14 @@ cra://debug?suggest=cra%20private
 expect-log Cra suggest cra private .*search=https://kagi\.com/search\?token=CraTest1284abc&q=cra%20private
 cra://action/closeWindow
 wait 2
+
+# The Kagi Search extension's own provider takes the default's place without the token, as installing, updating
+# or removing the extension does: searches keep the session link, saved in the profile's folder (#1297).
+cra://debug?kagiProvider=1
+expect-log search engine: Kagi's extension provider set
+wait 1
+cra://debug?suggest=cra%20provider
+expect-log Cra suggest cra provider .*search=https://kagi\.com/search\?token=CraTest1284abc&q=cra%20provider
 
 # Not a session link: nothing changes.
 cra://debug?kagiToken=https%3A%2F%2Fexample.com%2Fsearch%3Ftoken%3DCraTest1284abc

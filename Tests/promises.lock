@@ -2744,7 +2744,7 @@
 #1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::aPastedSessionLinkPutsItsTokenOnKagisSearches  42a408bffaa9
 #1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::onlyKagiOffersAToken  a5133a2f29bb
 #1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::whatCountsAsALinkOrAToken  7afb2502adcb
-#1284  Tests/Scenarios/kagi-session-link.scenario  cc9806d998ba
+#1284  Tests/Scenarios/kagi-session-link.scenario  eff70156d2d7
 #1285  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::protonPassInstalledGetsItsManifestWithoutAnImport  b4020b22fba8
 #1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aSecondAskWhileTheWindowIsOnItsWayInIsLeftAlone  e73caf93e629
 #1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aWindowNotMeantForFullScreenOrNotShownIsLeftAsItIs  d1b20ce37f8f
@@ -2759,6 +2759,8 @@
 #1294  iOS/CraUITests/BrowserTests.swift::testARefusedSummaryIsWrittenAsPlainTextAndADeclinedOneSaysSo  43a8079a376e
 #1296  Packages/CraCore/Tests/CraCoreTests/SplitDropProposalTests.swift::aLinkOnAWindowWithNoPageOpensANewTab  e56e2aac94d2
 #1296  Tests/Scenarios/empty-window-link-drop.scenario  0d226a2c905a
+#1297  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::theSavedTokenSurvivesAnotherKagiProvider  4834fbd62f4c
+#1297  Tests/Scenarios/kagi-session-link.scenario  eff70156d2d7
 #1298  Tests/Scenarios/start-on-new-tab.scenario  96551e027544
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b

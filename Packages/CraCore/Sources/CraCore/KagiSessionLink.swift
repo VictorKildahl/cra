@@ -3,9 +3,13 @@ import Foundation
 /// Kagi's private session link (kagi.com ▸ Settings ▸ Account), on the built-in Kagi engine: searches carry its token,
 /// so a profile's incognito spaces and a profile never signed in to Kagi search signed in, as Orion's key button beside
 /// the engine does and Kagi's Chromium guide spells out (`https://kagi.com/search?token=TOKEN&q=%s`). Not in Arc
-/// (GitHub #1284). The token lives only in the engine's address in Chromium's profile, never in Cra's own settings.
+/// (GitHub #1284). The token lives only in the profile's folder (the engine's address in Chromium's prefs, and a file of
+/// its own, `fileName`), never in Cra's own settings, sync or reports. The file keeps it when another Kagi provider, as
+/// the Kagi Search extension's own, takes the default's place without it (GitHub #1297).
 public enum KagiSessionLink {
     static let searchBase = "https://kagi.com/search?"
+    /// The token's file in the profile's folder, beside Chromium's Preferences.
+    public static let fileName = "Cra Kagi Session Link"
 
     /// Whether `engine` is Kagi's, so its card offers a session link.
     public static func offers(_ engine: ChromiumSearchEngine) -> Bool {
@@ -38,6 +42,22 @@ public enum KagiSessionLink {
         guard offers(engine) else { return nil }
         return URLComponents(string: engine.url)?.queryItems?.first { $0.name == "token" }?.value.flatMap { valid($0) ? $0 : nil }
     }
+
+    /// `engine` as the profile searches with it: a Kagi engine without a token of its own takes the saved one.
+    public static func searching(_ engine: ChromiumSearchEngine, saved: String?) -> ChromiumSearchEngine {
+        guard let saved, offers(engine), token(of: engine) == nil else { return engine }
+        return self.engine(engine, token: saved)
+    }
+
+    /// The saved token in the file's contents, if they hold one.
+    public static func saved(fromFile data: Data?) -> String? {
+        guard let data, let text = String(data: data, encoding: .utf8) else { return nil }
+        let token = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return valid(token) ? token : nil
+    }
+
+    /// What the file holds for `token`.
+    public static func fileContents(_ token: String) -> Data { Data(token.utf8) }
 
     /// What the card shows of a token: its last four characters.
     public static func masked(_ token: String) -> String { "••••" + token.suffix(4) }
