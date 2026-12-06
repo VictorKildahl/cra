@@ -1083,7 +1083,7 @@ public struct MCPNetworkLog: Sendable {
             }
         } else if mime == "application/x-www-form-urlencoded" {
             result = redactFormURLEncoded(text)
-        } else if mime == "text/html" || mime == "application/xhtml+xml" || mime == "application/xml" || mime.hasSuffix("+xml") || mime == "image/svg+xml" {
+        } else if mime == "text/html" || mime == "application/xhtml+xml" || mime == "application/xml" || mime == "text/xml" || mime.hasSuffix("+xml") || mime == "image/svg+xml" || (mime.isEmpty && trimmed.hasPrefix("<")) {
             result = redactHTMLTokens(text)
             result = redactXMLElements(result)
             result = redactJSONRegexFallback(result)
@@ -1257,7 +1257,11 @@ public struct MCPNetworkLog: Sendable {
     }
 
     private static let xmlSecretElementRegex = try? NSRegularExpression(
-        pattern: #"<([A-Za-z_][A-Za-z0-9_.:-]*)(\s[^>]*)?>((?:<!\[CDATA\[[\s\S]*?\]\]>|[^<])+)</\1\s*>"#
+        pattern: #"<([A-Za-z_][A-Za-z0-9_.:-]*)(\s+(?:[^>"']|"[^"]*"|'[^']*')*)?>((?:<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|[^<])+)(?:</\1\s*>|$)"#
+    )
+    private static let xmlSecretWrapperValueRegex = try? NSRegularExpression(
+        pattern: #"<([A-Za-z_][A-Za-z0-9_.:-]*)(\s+(?:[^>"']|"[^"]*"|'[^']*')*)?>\s*<(value|val|text|data)(\s[^>]*)?>((?:<!\[CDATA\[[\s\S]*?\]\]>|[^<])+)</\3\s*>\s*</\1\s*>"#,
+        options: [.caseInsensitive]
     )
     private static let xmlTagWithAttrsRegex = try? NSRegularExpression(
         pattern: #"<[A-Za-z_][A-Za-z0-9_.:-]*\s+(?:[^>"']|"[^"]*"|'[^']*')+>"#
@@ -1273,32 +1277,33 @@ public struct MCPNetworkLog: Sendable {
         return qualified
     }
 
-    private static func redactXMLElements(_ text: String) -> String {
-        var working = text
-        if let elemRegex = xmlSecretElementRegex {
-            let ns = working as NSString
-            let matches = elemRegex.matches(in: working, range: NSRange(location: 0, length: ns.length))
-            if !matches.isEmpty {
-                var out = ""
-                var cursor = 0
-                for m in matches {
-                    let tagName = ns.substring(with: m.range(at: 1))
-                    let valRange = m.range(at: 3)
-                    guard isSecretKey(xmlLocalName(tagName)) else { continue }
-                    let inner = ns.substring(with: valRange).trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !inner.isEmpty, inner != "…" else { continue }
-                    if valRange.location > cursor {
-                        out += ns.substring(with: NSRange(location: cursor, length: valRange.location - cursor))
-                    }
-                    out += "…"
-                    cursor = valRange.location + valRange.length
-                }
-                if cursor > 0 {
-                    if cursor < ns.length { out += ns.substring(from: cursor) }
-                    working = out
-                }
+    private static func applyXMLValueRedaction(_ text: String, regex: NSRegularExpression?, tagGroup: Int, valueGroup: Int) -> String {
+        guard let regex else { return text }
+        let ns = text as NSString
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return text }
+        var out = ""
+        var cursor = 0
+        for m in matches {
+            let tagName = ns.substring(with: m.range(at: tagGroup))
+            let valRange = m.range(at: valueGroup)
+            guard valRange.location >= cursor, isSecretKey(xmlLocalName(tagName)) else { continue }
+            let inner = ns.substring(with: valRange).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !inner.isEmpty, inner != "…" else { continue }
+            if valRange.location > cursor {
+                out += ns.substring(with: NSRange(location: cursor, length: valRange.location - cursor))
             }
+            out += "…"
+            cursor = valRange.location + valRange.length
         }
+        if cursor == 0 { return text }
+        if cursor < ns.length { out += ns.substring(from: cursor) }
+        return out
+    }
+
+    private static func redactXMLElements(_ text: String) -> String {
+        var working = applyXMLValueRedaction(text, regex: xmlSecretElementRegex, tagGroup: 1, valueGroup: 3)
+        working = applyXMLValueRedaction(working, regex: xmlSecretWrapperValueRegex, tagGroup: 1, valueGroup: 5)
         if let tagRegex = xmlTagWithAttrsRegex, let attrRegex = xmlQuotedAttrRegex {
             working = replaceMatches(in: working, regex: tagRegex) { tag in
                 let ns = tag as NSString

@@ -525,13 +525,18 @@ struct MCPNetworkTests {
         <authResponse statusCode="200">
           <password>hunter2</password>
           <ns:access_token><![CDATA[xml-tok-999]]></ns:access_token>
+          <credentials><value>nested-cred-1</value></credentials>
           <user apiKey="attr-secret" role="admin">ada</user>
         </authResponse>
         """
-        let redactedXML = MCPNetworkLog.redactBody(xmlPayload, mimeType: "application/xml")
-        #expect(!redactedXML.contains("hunter2") && !redactedXML.contains("xml-tok-999") && !redactedXML.contains("attr-secret"))
-        #expect(redactedXML.contains("<password>…</password>") && redactedXML.contains("<ns:access_token>…</ns:access_token>"))
-        #expect(redactedXML.contains(#"apiKey="…""#) && redactedXML.contains(#"statusCode="200""#) && redactedXML.contains(#"role="admin""#))
+        for mime in ["application/xml", "text/xml", nil] as [String?] {
+            let redactedXML = MCPNetworkLog.redactBody(xmlPayload, mimeType: mime)
+            #expect(!redactedXML.contains("hunter2") && !redactedXML.contains("xml-tok-999") && !redactedXML.contains("nested-cred-1") && !redactedXML.contains("attr-secret"))
+            #expect(redactedXML.contains("<password>…</password>") && redactedXML.contains("<ns:access_token>…</ns:access_token>") && redactedXML.contains("<value>…</value>"))
+            #expect(redactedXML.contains(#"apiKey="…""#) && redactedXML.contains(#"statusCode="200""#) && redactedXML.contains(#"role="admin""#))
+        }
+        let truncatedXML = "<reply><password>cut-secret"
+        #expect(MCPNetworkLog.redactBody(truncatedXML, mimeType: "application/xml") == "<reply><password>…")
 
         let hxTriggerHeaders = MCPNetworkLog.sanitizeHeaders([
             "HX-Trigger": #"{"itemSaved":{"token":"hx-trig-secret","statusCode":200}}"#
