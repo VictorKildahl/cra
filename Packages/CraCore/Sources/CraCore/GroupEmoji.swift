@@ -7,9 +7,6 @@ import Foundation
 /// it. Tabs that join or leave the group later do not change it. Asking the model and drawing the picture are the app's
 /// (GroupEmojiService).
 public enum GroupEmoji {
-    /// At most this many titles go to the model, each cut to `titleLength` characters, well inside its context.
-    public static let maximumTitles = 20
-    public static let titleLength = 100
     public static let responseTokenLimit = 32
 
     /// The model's instructions. The titles come in the prompt, one line each, so a title cannot add an instruction.
@@ -18,25 +15,17 @@ public enum GroupEmoji {
     Answer with the one emoji that best shows what the tabs have in common.
     """
 
-    /// The group's sites: the host of each web page in it, "www." dropped, as the store lists a group's tabs, in a split
-    /// or a group inside it too. A tab with no page, or an address that is not a web page, has no site.
-    public static func sites(of group: SidebarItem, item: (UUID) -> SidebarItem?) -> Set<String> {
-        Set(tabs(in: group, item: item).compactMap { t -> String? in
-            guard let url = t.tab?.url, ["http", "https"].contains(URL(string: url)?.scheme?.lowercased()) else { return nil }
-            let host = TidyTitles.host(url)
-            return host.isEmpty ? nil : host
-        })
-    }
-
     /// What the model gets: the titles of the group's tabs in sidebar order, the name a person gave a tab first, each on
-    /// one line. A tab with no page or no title yet gives none, so no address goes in.
+    /// one line, as many and as long as GroupAutoColor's. A tab with no page or no title yet gives none, so no address
+    /// goes in. Unlike `GroupAutoColor.titles`, a control character becomes a space too (`line`).
     public static func titles(of group: SidebarItem, item: (UUID) -> SidebarItem?) -> [String] {
-        let titles = tabs(in: group, item: item).compactMap { t -> String? in
+        let length = GroupAutoColor.titleLength
+        let titles = GroupAutoColor.tabs(in: group, item: item).compactMap { t -> String? in
             guard let tab = t.tab, !t.isEmptyTab else { return nil }
             let title = line(t.title.flatMap { $0.isEmpty ? nil : $0 } ?? tab.savedTitle)
-            return title.isEmpty ? nil : TidyTitles.clip(title, titleLength, bytes: titleLength * 4)
+            return title.isEmpty ? nil : TidyTitles.clip(title, length, bytes: length * 4)
         }
-        return Array(titles.prefix(maximumTitles))
+        return Array(titles.prefix(GroupAutoColor.maximumTitles))
     }
 
     public static func prompt(titles: [String]) -> String {
@@ -91,7 +80,7 @@ public enum GroupEmoji {
             var seen = self.seen ?? []
             var ask: [UUID] = []
             for group in groups where !seen.contains(group.id) && GroupEmoji.takes(group, item: item, cards: cards) {
-                let count = GroupEmoji.sites(of: group, item: item).count
+                let count = GroupAutoColor.sites(of: group, item: item).count
                 guard count >= 2 else { continue }
                 if !first, GroupEmoji.asks(group, item: item, sites: count, cards: cards, enabled: enabled, available: available,
                                            askedBefore: false) {
@@ -102,20 +91,6 @@ public enum GroupEmoji {
             self.seen = seen
             return ask
         }
-    }
-
-    /// The tabs under `group`, depth first through its splits and the groups inside it, as the store lists a group's tabs.
-    static func tabs(in group: SidebarItem, item: (UUID) -> SidebarItem?) -> [SidebarItem] {
-        var out: [SidebarItem] = []
-        func walk(_ it: SidebarItem, depth: Int) {
-            guard depth < 64 else { return }
-            for id in it.children {
-                guard let c = item(id) else { continue }
-                if c.isTab { out.append(c) } else if c.isFolder || c.isSplit { walk(c, depth: depth + 1) }
-            }
-        }
-        walk(group, depth: 0)
-        return out
     }
 
     /// A page's title on one line: control characters and line breaks become spaces, and runs of spaces one.

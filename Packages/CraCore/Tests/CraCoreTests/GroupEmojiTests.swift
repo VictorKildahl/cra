@@ -106,19 +106,20 @@ struct GroupEmojiTests {
         #expect(!asks(SidebarItem.tab("https://a.example/", parent: s.today.id)))
     }
 
-    /// A group's sites are the hosts of its web pages, "www." and case dropped, in a split and a group inside it too. A
-    /// tab with no page, or an address that is not a web page, adds none.
+    /// The emoji rule counts sites as the color rule does (`GroupAutoColor.sites`): the hosts of a group's web pages,
+    /// "www." and case dropped, in a split and a group inside it too. A tab with no page, or an address that is not a
+    /// web page, adds none.
     @Test func sitesAreTheHostsOfTheGroupsPages() {
         var s = Sidebar()
         let trip = s.group("Trip", ["https://en.wikipedia.org/wiki/Rome", "https://EN.Wikipedia.org/wiki/Florence"])
-        #expect(GroupEmoji.sites(of: s.item(trip)!, item: s.item) == ["en.wikipedia.org"])
+        #expect(GroupAutoColor.sites(of: s.item(trip)!, item: s.item) == ["en.wikipedia.org"])
         s.add("https://www.booking.com/hotel", to: trip)
         s.add("https://booking.com/flights", to: trip)
         s.add("", to: trip)
         s.add("about:blank", to: trip)
         s.add("file:///Users/someone/notes.txt", to: trip)
         s.add("cra://easel/0", to: trip)
-        #expect(GroupEmoji.sites(of: s.item(trip)!, item: s.item) == ["en.wikipedia.org", "booking.com"])
+        #expect(GroupAutoColor.sites(of: s.item(trip)!, item: s.item) == ["en.wikipedia.org", "booking.com"])
         var split = SidebarItem.split(parent: trip)
         let pane = SidebarItem.tab("https://maps.example/rome", parent: split.id)
         split.children = [pane.id]
@@ -131,7 +132,7 @@ struct GroupEmojiTests {
         s.items[inner.id] = inner
         s.items[food.id] = food
         s.items[trip]!.children.append(inner.id)
-        #expect(GroupEmoji.sites(of: s.item(trip)!, item: s.item) == ["en.wikipedia.org", "booking.com", "maps.example", "food.example"])
+        #expect(GroupAutoColor.sites(of: s.item(trip)!, item: s.item) == ["en.wikipedia.org", "booking.com", "maps.example", "food.example"])
     }
 
     /// The model gets the titles of the group's tabs and nothing else: no address, no host. Each title is one line, the
@@ -158,8 +159,8 @@ struct GroupEmojiTests {
         let many = s.group("Many", [])
         for i in 1...25 { s.add("https://site\(i).example/", title: "Page \(i) " + String(repeating: "x", count: 150), to: many) }
         let cut = GroupEmoji.titles(of: s.item(many)!, item: s.item)
-        #expect(cut.count == GroupEmoji.maximumTitles)
-        #expect(cut.allSatisfy { $0.count == GroupEmoji.titleLength })
+        #expect(cut.count == GroupAutoColor.maximumTitles)
+        #expect(cut.allSatisfy { $0.count == GroupAutoColor.titleLength })
         #expect(cut.first?.hasPrefix("Page 1 ") == true && cut.last?.hasPrefix("Page 20 ") == true)
     }
 

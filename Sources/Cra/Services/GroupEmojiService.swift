@@ -46,7 +46,7 @@ final class GroupEmojiService {
             // Still wanted when the answer comes: no icon picked meanwhile, the switches and Apple Intelligence still on.
             guard let emoji, self.wanted(id, store: store), let key = favicons.importCustomIcon(.emoji(emoji)) else { return }
             store.setGroupIcon(key, for: id)
-            let sites = store.item(id).map { GroupEmoji.sites(of: $0, item: store.item).count } ?? 0
+            let sites = store.item(id).map { GroupAutoColor.sites(of: $0, item: store.item).count } ?? 0
             CraLog.note("Group emoji: a group with tabs from \(sites) sites got its emoji (\(titles.count) titles)")
         }
     }
@@ -54,7 +54,7 @@ final class GroupEmojiService {
     private func wanted(_ id: UUID, store: SidebarStore) -> Bool {
         guard let group = store.item(id) else { return false }
         let s = store.settings
-        return GroupEmoji.asks(group, item: store.item, sites: GroupEmoji.sites(of: group, item: store.item).count,
+        return GroupEmoji.asks(group, item: store.item, sites: GroupAutoColor.sites(of: group, item: store.item).count,
                                cards: s.folderCards, enabled: s.groupEmoji,
                                available: TidyTabsService.shared.currentModelAvailable, askedBefore: false)
     }
