@@ -396,6 +396,7 @@ public enum TabGroupEdits {
                 c.folderSymbol = original.folderSymbol
                 c.folderSystemSymbol = original.folderSystemSymbol
                 c.groupColor = original.groupColor
+                c.groupIconKey = original.groupIconKey
             case .container:
                 return nil
             }
