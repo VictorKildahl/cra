@@ -75,6 +75,9 @@ final class SidebarStore {
     /// Per window, the tab shown before the selected one: a close goes back to it (CloseSuccessor).
     /// Not saved: after a relaunch it has no page, so Arc wouldn't go back to it either.
     @ObservationIgnored private var previousTab: [UUID: UUID] = [:]
+    /// Told once when a window that shows no tab comes to show one (window, tab): set while Cra has just started on a
+    /// new tab, so the log says what opened a tab then (#1298).
+    @ObservationIgnored var onShowsATabAgain: ((UUID, UUID) -> Void)?
     /// Per window, every tab it showed before, newest first: a Favorite's ⌘W walks back through them (#870).
     @ObservationIgnored private var shownTabs: [UUID: ShownTabs<UUID>] = [:]
     /// Per window and space, the pinned row a collapsed pinned section keeps in sight (PinnedPeek).
@@ -348,6 +351,7 @@ final class SidebarStore {
         // showed is the one a close goes back to (CloseSuccessor; Arc counts space switches too).
         let shown = { (s: WindowSession) in s.focusedSpaceID.flatMap { s.selectedTabPerSpace[$0] } }
         if shown(w) != shown(prefs.windows[i]) {
+            if shown(prefs.windows[i]) == nil, let tab = shown(w) { onShowsATabAgain?(w.id, tab) }
             previousTab[w.id] = shown(prefs.windows[i])
             if let left = shown(prefs.windows[i]) { shownTabs[w.id, default: ShownTabs()].left(left) }
         }

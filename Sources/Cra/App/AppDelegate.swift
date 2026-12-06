@@ -192,6 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let startOnNewTab = LaunchStart.startsOnNewTab(enabled: store.settings.startOnNewTab, launch: launch)
         CraLog.note("launch: \(launch)\(startOnNewTab ? ", on a new tab" : "")")
         if startOnNewTab { store.selectTab(nil, window: store.activeWindowID) }
+        if startOnNewTab { logWhatEndsTheNewTabStart() }
         // Before any page is made: an easel's tab opens its canvas.
         EaselBrowser.register()
         CaptureOverlay.easels = { EaselFiles.all().map { CaptureMenuLayout.Destination(id: $0.id, title: $0.title) } }
@@ -960,6 +961,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 let url = (t["url"] as? String) ?? ""
                 return (t["type"] as? String) == "page" && !url.isEmpty && open.contains(where: { url.hasPrefix($0) })
             })
+        }
+    }
+
+    /// Started on a new tab: for the next minute, the log says what makes a window show a tab again, and when, as the
+    /// first frames of Cra's own code (a reporter saw the last tab come back a few seconds after such a start, #1298).
+    private func logWhatEndsTheNewTabStart() {
+        let start = Date()
+        store.onShowsATabAgain = { [weak self] window, tab in
+            guard let self else { return }
+            self.store.onShowsATabAgain = nil
+            let after = Date().timeIntervalSince(start)
+            guard after < 60 else { return }
+            let frames = Thread.callStackSymbols.dropFirst(2).filter { $0.contains(" Cra ") }.prefix(8)
+                .map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).first.map(String.init) ?? "?" }
+            CraLog.note("launch: a window shows tab \(tab.uuidString.prefix(8)) \(String(format: "%.1f", after)) s after starting on a new tab, from \(frames.joined(separator: " < "))")
         }
     }
 
