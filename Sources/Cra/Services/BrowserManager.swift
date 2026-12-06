@@ -795,6 +795,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         return ensureRuntime(for: tabID)
     }
 
+    /// Settings ▸ General ▸ "Load pinned tabs when Cra opens" (#1283): a pinned tab or Favorite loads behind the open tab.
+    func loadInBackground(_ tabID: UUID) { loadBehind(tabID) }
+
     /// Only a page `loadBehind` makes starts hidden. Every other page starts shown, as Chromium makes it:
     /// a tab in front or selected later, an agent's tab that is never shown, a spare (the tab that takes it
     /// asks again, as it takes it).

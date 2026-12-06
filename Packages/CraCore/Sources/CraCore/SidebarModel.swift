@@ -892,6 +892,10 @@ public struct AppSettings: Codable, Equatable {
     /// 2026), off by default: at launch every pinned tab and Favorite is back on its pinned page (`PinnedLaunchReset`).
     /// Off is Arc's: each stays on the page it was left on.
     public var resetPinnedTabsOnLaunch: Bool = false
+    /// Settings ▸ General ▸ "Load pinned tabs when Cra opens", Cra's own, not in Arc (GitHub #1283), off by default: once
+    /// Cra's windows are up, every Favorite and pinned tab loads behind the open tab (`PinnedLaunchLoad`). Off is Arc's:
+    /// each loads when it's first opened.
+    public var loadPinnedTabsOnLaunch: Bool = false
     /// Settings ▸ General ▸ "Show loaded tabs in closed folders", Cra's own, not in Arc (Discussion #1031), off by default: a
     /// closed folder or group keeps every tab inside it whose page is loaded in sight, not only the open one
     /// (`FolderPeek.shown`). Off is Arc's.
@@ -1357,6 +1361,7 @@ extension AppSettings {
         fadeUnloadedPinnedTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedPinnedTabs) ?? false
         fadeUnloadedTodayTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedTodayTabs) ?? false
         resetPinnedTabsOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .resetPinnedTabsOnLaunch) ?? false
+        loadPinnedTabsOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .loadPinnedTabsOnLaunch) ?? false
         showLoadedTabsInClosedFolders = try c.decodeIfPresent(Bool.self, forKey: .showLoadedTabsInClosedFolders) ?? false
         commandBarSiteColor = try c.decodeIfPresent(Bool.self, forKey: .commandBarSiteColor) ?? false
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false

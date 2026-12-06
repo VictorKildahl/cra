@@ -2730,6 +2730,8 @@
 #1280  Packages/CraCore/Tests/CraCoreTests/PictureInPictureFrontTests.swift::comingForwardWithTheBrowserWindowOnAnotherSpaceBringsItForward  34fd7a560750
 #1280  Tests/Scenarios/pip-cmd-tab-back-fullscreen.scenario  8a1855be6745
 #1280  Tests/Scenarios/pip-cmd-tab-back.scenario  0b130f7086d6
+#1283  Packages/CraCore/Tests/CraCoreTests/PinnedLaunchLoadTests.swift::favoritesThenPinnedTabsInSidebarOrder  38f0cc4ac204
+#1283  Tests/Scenarios/load-pinned-tabs-on-launch.scenario  c9486c4e269d
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

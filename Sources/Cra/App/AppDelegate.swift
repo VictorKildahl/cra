@@ -53,6 +53,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ notification: Notification) { bootstrapIfNeeded() }
 
+    /// Settings ▸ General ▸ "Load pinned tabs when Cra opens" (#1283, not in Arc): once the windows are up, every Favorite
+    /// and pinned tab loads behind the open tab in the window in front (PinnedLaunchLoad), one every 0.2 s from a second
+    /// after launch, so the open tab loads first and the launch doesn't stall on making many pages at once. A tab some
+    /// window has loaded by then is left alone.
+    private func loadPinnedTabsAtLaunch() {
+        guard store.settings.loadPinnedTabsOnLaunch else { return }
+        let containers = store.orderedSpaces.flatMap { [$0.favoritesContainerID, $0.pinnedContainerID] }
+        let ids = PinnedLaunchLoad.tabs(in: containers) { [store] in store.item($0) }
+        CraLog.note("pinned launch load: \(ids.count) tabs")
+        for (i, id) in ids.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1 + Double(i) * 0.2) { [weak self] in
+                guard let self, self.store.settings.loadPinnedTabsOnLaunch,
+                      !self.mainWindows.contains(where: { $0.browsers.runtime(for: id) != nil }) else { return }
+                self.main?.browsers.loadInBackground(id)
+            }
+        }
+    }
+
     func bootstrapIfNeeded() {
         guard !bootstrapped else { return }
         bootstrapped = true
@@ -193,6 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // The window in use last comes up in front.
             for w in mainWindows.reversed() { w.showWindow(nil) }
             for w in mainWindows { w.enterSavedFullScreen() }
+            loadPinnedTabsAtLaunch()
             // As ⌘T: the command bar makes the new tab, Esc leaves the window empty.
             if startOnNewTab { DispatchQueue.main.async { [weak self] in self?.main.openCommandBar(.newTab) } }
         }
@@ -1987,6 +2006,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let v = dict["fadeUnloadedPinnedTabs"] { store.settings.fadeUnloadedPinnedTabs = v == "on"; return }
             // fadeUnloadedTodayTabs=on|off: Settings ▸ General ▸ "Fade Today tabs that aren’t loaded" switched.
             if let v = dict["fadeUnloadedTodayTabs"] { store.settings.fadeUnloadedTodayTabs = v == "on"; return }
+            // loadPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Load pinned tabs when Cra opens" switched (#1283).
+            if let v = dict["loadPinnedTabsOnLaunch"] { store.settings.loadPinnedTabsOnLaunch = v == "on"; return }
             // resetPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Reset pinned tabs when Cra opens" switched.
             if let v = dict["resetPinnedTabsOnLaunch"] { store.settings.resetPinnedTabsOnLaunch = v == "on"; return }
             // suggestionsUnderToolbarAddress=on|off: Settings ▸ General ▸ "Show suggestions under the toolbar’s address" switched.
