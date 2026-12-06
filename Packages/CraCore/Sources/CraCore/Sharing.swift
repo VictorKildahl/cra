@@ -179,7 +179,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
         "tidyGroupNames", "groupAutoColor", "tidyTabTitles", "tidyTabs", "toolbarShowsFullURL", "warnBeforeQuitting", "websiteAppearance",
         "allowAppleEventsJavaScript", "perfHidesSiteNames",
         "autoHideToolbar", "autoHideLittleWindowToolbar", "autoHidePeekToolbar", "commandBarSiteColor", "sidebarSide", "edgeToEdgeRoundedCorners", "pageMargin", "translucentSidebar", "floatingSidebarOutline", "nowPlayingTint", "nowPlayingStyle",
-        "sidebarDensity", "tabHeight", "tabTextSize", "showSpaceHeader", "folderCards", "moreFolderIcons", "groupCommandClickedLinks", "switchTabsFromBehind", "fadeUnloadedPinnedTabs", "fadeUnloadedTodayTabs", "resetPinnedTabsOnLaunch", "loadPinnedTabsOnLaunch", "suggestionsUnderToolbarAddress", "showReaderButton", "showLoadedTabsInClosedFolders", "swipeBetweenSpaces", "autoPictureInPictureOnSpaceSwitch", "narrowSidebar",
+        "sidebarDensity", "tabHeight", "tabTextSize", "showSpaceHeader", "folderCards", "moreFolderIcons", "groupCommandClickedLinks", "switchTabsFromBehind", "fadeUnloadedPinnedTabs", "fadeUnloadedTodayTabs", "resetPinnedTabsOnLaunch", "loadPinnedTabsOnLaunch", "suggestionsUnderToolbarAddress", "showReaderButton", "showLoadedTabsInClosedFolders", "swipeBetweenSpaces", "autoPictureInPictureOnSpaceSwitch", "narrowSidebar", "revealHiddenSidebarAtOnce",
         "sidePanelHeaderAbove", "appLinks", "libraryClickBesideCloses", "optionShiftClickOpensTabInGroup",
         "readerFont", "readerTextSize", "readerWidth", "readerTheme",
     ]

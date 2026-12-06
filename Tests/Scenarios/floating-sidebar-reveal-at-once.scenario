@@ -1,0 +1,16 @@
+# promise: #1229
+# Settings ▸ General ▸ "Show the hidden sidebar without waiting" (Cra's own, off by default, as in Zen): a pointer pushed to
+# the edge of a window whose sidebar is hidden brings it out at once, not after Arc's 0.1 s wait. Asked by lynolynx, who
+# measured Zen at ~0.08 s from the edge to the first move, Arc at ~0.25 s and Cra at ~0.38 s on the same Mac. What is left is
+# moving the sidebar into its panel, which the wait otherwise hides (~30 ms here).
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "revealHiddenSidebarAtOnce": true}
+cra://open?url=${PAGE}?n=at-once
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/toggleSidebar
+wait 1.5
+cra://debug?floatingSidebar=state-before
+expect-log floating sidebar before: in$
+cra://debug?floatingSidebar=restPointerEdge
+expect-log floating sidebar out: the edge strip, pointer at [0-9]+,[0-9]+, waited [0-6]?[0-9] ms

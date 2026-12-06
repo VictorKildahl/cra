@@ -2676,8 +2676,10 @@
 #1226  Tests/Scenarios/split-empty-pane-escape.scenario  926d96f615e5
 #1228  Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::aClickThatSendsAFrameToAnAppAsks  27b2745eaeb1
 #1228  Tests/Scenarios/webkit-frame-app-links.scenario  12c21399f489
+#1229  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::theSettingTakesAwayTheStripsWait  5e9c40949902
 #1229  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::theStripsWaitSaysWhenItEnds  5d224ec53682
 #1229  Tests/FloatingSidebarTests.swift::theWaitEndsOnTime  30aedace3d00
+#1229  Tests/Scenarios/floating-sidebar-reveal-at-once.scenario  07e2028d6d85
 #1229  Tests/Scenarios/floating-sidebar-reveal-on-time.scenario  122e54cb6c9d
 #1230  Packages/CraCore/Tests/CraCoreTests/MobileBarSideInsetsTests.swift::anIPhoneOnItsSideKeepsTheBarAsItIs  1734d1d23f9e
 #1230  Packages/CraCore/Tests/CraCoreTests/MobileBarSideInsetsTests.swift::theClosedDuoOnItsSideKeepsThePageMenuClearOfTheCamera  1ff331f02b89

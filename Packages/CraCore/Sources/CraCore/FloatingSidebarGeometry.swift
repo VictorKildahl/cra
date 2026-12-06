@@ -52,6 +52,9 @@ public enum FloatingSidebarGeometry {
     /// pointer arrives (its own reaction takes ~35 ms of that), and an edge brushed for 86 ms doesn't
     /// reveal at all (GitHub #293). Cra revealed on the first sample, so passing the edge made it flicker.
     public static let revealDwell: TimeInterval = 0.1
+    /// The strip's wait: Arc's `revealDwell`, or none with Settings ▸ General ▸ "Show the hidden sidebar without waiting"
+    /// (GitHub #1229, Cra's own, as Zen's default), where the sidebar comes out as the pointer reaches the strip.
+    public static func revealWait(atOnce: Bool) -> TimeInterval { atOnce ? 0 : revealDwell }
     /// How long a pointer thrown past the left edge rests out there before the sidebar comes out, and
     /// the longest one that keeps moving waits. Arc 1.172.2 (120 fps, 11 Nov 2026, GitHub #350) starts
     /// 135–160 ms after the pointer's last move, and 218–227 ms after it crossed the edge when it keeps
@@ -131,12 +134,14 @@ public enum FloatingSidebarStillPointer {
 
 public struct FloatingSidebarRevealDwell {
     public private(set) var since: TimeInterval?
+    /// How long the pointer stays in the strip: `FloatingSidebarGeometry.revealWait(atOnce:)` (GitHub #1229).
+    public var wait: TimeInterval = FloatingSidebarGeometry.revealDwell
 
     public init() {}
 
     /// When the wait in the strip is over, so the sidebar can look then and not at the 30 Hz timer's next look,
     /// up to ~43 ms later for a pointer resting in the strip (GitHub #1229).
-    public var due: TimeInterval? { since.map { $0 + FloatingSidebarGeometry.revealDwell } }
+    public var due: TimeInterval? { since.map { $0 + wait } }
 
     /// One pointer sample: true once the pointer has been in the strip long enough.
     public mutating func sample(inStrip: Bool, at now: TimeInterval) -> Bool {
