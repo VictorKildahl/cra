@@ -174,7 +174,9 @@ than half. A new command goes in any part; split one that grows past about 1,000
 `MainWindowController`'s sections are files of their own for the same reason (`UI/Windows/MainWindowController+PageWindows.swift`,
 `+Tabs`, `+Library`, `+Extensions`, `+CommandBar`, `+AgentPills`, `+Observation`, `+WindowDelegate`, and `CraWindow.swift`):
 an edit compiles about a third of what the 8,300-line file did. Stored properties stay in the class, in
-`MainWindowController.swift`; a section that grows past about 1,500 lines gets a file of its own. `CRA_FULL_MODULE=1` builds the whole module, for LLDB's
+`MainWindowController.swift`; a section that grows past about 1,500 lines gets a file of its own. `LittleWindowController`
+is split the same way (`+Toolbar`, `+Peek`, `+Profile`, `+Delegates`, `+DevTools`, `+PageHealth`), its views in
+`LittleShellView.swift` and `LittleToolbarView.swift`. `CRA_FULL_MODULE=1` builds the whole module, for LLDB's
 `po` on Cra's own types. Release builds don't change.
 
 A test waits for what it waits on, not for time: a save is flushed (`SidebarStore.flushSaves()`, `JSONStore.flush()`)
