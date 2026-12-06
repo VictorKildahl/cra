@@ -2141,7 +2141,7 @@
 #942   Tests/Scenarios/sidebar-split-hold.scenario  35baae9da1b8
 #942   Tests/Scenarios/sidebar-top-menus.scenario  8da86e6f6722
 #942   Tests/Scenarios/site-controls-arrow.scenario  86bfdf79ec75
-#942   Tests/Scenarios/theme-editor-reveal.scenario  c639938b00cd
+#942   Tests/Scenarios/theme-editor-reveal.scenario  cc293ede8de2
 #942   Tests/Scenarios/translate-zh-page.scenario  49d5c74f38da
 #943   Packages/CraCore/Tests/CraCoreTests/PermissionPromptTests.swift::thePopoverAsksArcsQuestion  a44d95cbe707
 #943   Tests/Scenarios/meet-auto-picture-in-picture.scenario  02afda5e787c
@@ -2596,6 +2596,8 @@
 #1194  Tests/Scenarios/page-share-screen-native-picker.scenario  57f27804671c
 #1196  Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::plusAndMinusGoOnFromTheHeldColour  cbb0385def07
 #1196  Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::theKnobStaysUnderThePointerThroughTheMiddle  8b0b4447a31a
+#1196  Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::itStandsAtTheClick  b585c5fc42af
+#1196  Tests/Scenarios/theme-editor-at-click.scenario  a8cbc04fec63
 #1196  Tests/Scenarios/theme-editor-pad-drag.scenario  9f41f04f6217
 #1196  Tests/Scenarios/theme-editor-pad-middle.scenario  b68370c5b6f1
 #1199  Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::bundlesAnotherMacIsTiedToOutlastTheLimit  a4df56e5dfa2

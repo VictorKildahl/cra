@@ -53,7 +53,7 @@ extension MainWindowController {
         }
     }
 
-    /// Edit Theme Color…: Arc's editor in a panel against the sidebar's edge at the window's top.
+    /// Edit Theme Color…: Arc's editor in a panel against the sidebar's edge, at the height of the click (#1196).
     func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, opener: NSView? = nil) {
         showSpaceStyleEditor(space: space, beside: anchor, opener: opener, click: StyleEditorPanel.clickPoint())
     }
@@ -86,7 +86,13 @@ extension MainWindowController {
         let x = (anchor.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)).maxX } }
             ?? floatingEdge
             ?? window.frame.minX + (shell.sidebarVisible ? shell.sidebarWidth : 0)).rounded()
-        let frame = NSRect(x: x, y: window.frame.maxY - size.height, width: size.width, height: size.height)
+        // Beside the sidebar its card's middle stands at the height of the click that opened it, inside the window, as
+        // Arc's (#1196); it was always at the top. From a key or a command, and from a Spaces page card, at the top.
+        let cardTop = anchor == nil
+            ? ThemeEditorPlacement.cardTop(click: click.map { window.frame.maxY - $0.y }, cardHeight: size.height - inset.top - inset.bottom,
+                                           windowHeight: window.frame.height, margin: inset.top)
+            : inset.top
+        let frame = NSRect(x: x, y: window.frame.maxY - (cardTop - inset.top) - size.height, width: size.width, height: size.height)
         let panel = StyleEditorPanel(contentRect: frame, opener: opener) {
             store.endThemePreview(forSpace: id, keep: true)
         }
@@ -113,6 +119,8 @@ extension MainWindowController {
         content.reveal(from: from)
         CraLog.note("theme editor beside the sidebar: x=\(Int(frame.minX - window.frame.minX)) pt into the window, sidebar "
                     + (floatingEdge != nil ? "out over the page" : shell.sidebarVisible ? "docked" : "hidden"))
+        CraLog.note("theme editor card \(Int(cardTop.rounded())) pt below the window's top"
+                    + (click.map { " (clicked \(Int((window.frame.maxY - $0.y).rounded())) pt down)" } ?? " (no click)"))
         CraLog.note("theme editor opens from (\(Int(from.x)), \(Int(from.y.rounded()))) of its \(Int(size.width)) × \(Int(size.height)) pt panel"
                     + String(format: ": scale %.2f and opacity %.2f to 1 on a %.2f s spring (damping %.2f), card over the page %@ at %.2f",
                              Double(ThemeEditorReveal.startScale), Double(ThemeEditorReveal.startOpacity), ThemeEditorReveal.response,

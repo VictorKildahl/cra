@@ -1,0 +1,24 @@
+# promise: #1196
+# Arc's theme editor stands at the height of the click that opened it: its card's middle at the click, kept inside
+# the window (ThemeEditorPlacement). Cra always put it at the window's top. From a key or a command, at the top.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=theme-at-click
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+# Halfway down: the card's middle at the click, and it grows from there.
+cra://debug?themeEditor=at:400
+expect-log theme editor card 149 pt below the window's top \(clicked 400 pt down\)
+expect-log theme editor opens from \(0, 264\) of its 382 × 534 pt panel
+wait 1
+# Near the bottom: flush with it, 12 pt inside, as at the top.
+cra://debug?themeEditor=at:760
+expect-log theme editor card 285 pt below the window's top \(clicked 760 pt down\)
+wait 1
+# Near the top: at the top.
+cra://debug?themeEditor=at:60
+expect-log theme editor card 12 pt below the window's top \(clicked 60 pt down\)
+wait 1
+# No click: at the top, as before.
+cra://debug?themeEditor=1
+expect-log theme editor card 12 pt below the window's top \(no click\)
