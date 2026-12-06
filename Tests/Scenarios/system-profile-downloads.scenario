@@ -1,0 +1,18 @@
+# promise: crash-system-profile-downloads
+# Chrome loads its System profile for the profile picker (Manage profiles, a locked profile). Cra's downloads observer
+# asked every profile that loaded for its download manager, and the System profile has no download service: Chrome
+# made the manager, asked the missing service for its delegate and crashed reading it (0.1.64 crash report, hours into
+# a session). The debug hook loads the System profile the way the picker does; Cra leaves it alone and keeps running.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=before
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?systemProfile=load
+expect-log Cra system profile loaded: system
+cra://open?url=${PAGE}?n=after
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after:'+location.search"}
+expect-log "value":"after:\?n=after"
+wait 1
+reject-log fault:

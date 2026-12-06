@@ -2820,8 +2820,19 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
         [_delegate browser:self didChangeCommittedLoad:YES];
       }
     }
+    if (handle->IsSameDocument() && [_delegate respondsToSelector:@selector(browser:didNavigateWithinPageToURL:replaced:)]) {
+      [_delegate browser:self didNavigateWithinPageToURL:NS(handle->GetURL().spec()) replaced:handle->DidReplaceEntry()];
+    }
   }
   [self pageAddressChanged];
+  // Back or Forward to an entry that already has its title sends no TitleWasSet (a page from the back/forward
+  // cache, or one that sets the same title again), so the tab kept the title of the page it left. After the
+  // address, so the title goes with the page it belongs to. A new entry has no title yet: GetTitle() would give
+  // its address until the page sets one.
+  content::NavigationEntry* entry = _contents ? _contents->GetController().GetLastCommittedEntry() : nullptr;
+  if (handle->HasCommitted() && entry && !entry->GetTitle().empty()) {
+    [self pageTitleChanged];
+  }
   int error = handle->GetNetErrorCode();
   if (error != net::OK && error != net::ERR_ABORTED) {
     [self pageProcessEvent:@"loadError" detail:[NSString stringWithFormat:@"%d", error] url:handle->GetURL()];
@@ -5171,6 +5182,18 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 }
 + (void)setProfileLoadedHandler:(void (^)(NSString*))handler {
   cra::SetProfileLoadedHandler(handler);
+}
++ (void)loadSystemProfile:(void (^)(NSString*))completion {
+  void (^done)(NSString*) = [completion copy];
+  if (!g_ready || g_quitting) {
+    done(@"not ready");
+    return;
+  }
+  // As ProfilePickerView loads it: a profile with no windows, downloads or history of its own.
+  g_browser_process->profile_manager()->CreateProfileAsync(
+      ProfileManager::GetSystemProfilePath(), base::BindOnce(^(Profile* loaded) {
+        done(!loaded ? @"none" : loaded->IsSystemProfile() ? @"system" : @"not system");
+      }));
 }
 + (void)setExtensionSettingsChangeHandler:(void (^)(void))handler {
   cra::SetExtensionSettingsHandler(handler);

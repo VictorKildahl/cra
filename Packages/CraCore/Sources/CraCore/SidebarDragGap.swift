@@ -1,0 +1,184 @@
+import CoreGraphics
+import Foundation
+
+/// Dia's drag in the sidebar, on "Open folders on cards" (#971): the dragged rows leave the list, the rows behind them
+/// close up, and the list opens a gap where they will land, in place of Arc's insertion line. With the setting off the
+/// drag keeps Arc's line.
+///
+/// Dia 1.60.1, measured 5 Dec 2026: the gap is one row pitch (41 pt) between loose tabs, inside an open group, after it,
+/// one level in and inside a closed group. Over an open group its box grows by the gap; past the group's last tab the
+/// box is back to its size and the gap below it. Over a closed group its box grows by the gap and the tab goes in one
+/// level deeper. The floating row is the selected tab's look, 83 % opaque, its middle 8 to 9 pt above the pointer.
+///
+/// The drop's target is found on the rows at rest, as before (SpaceListView.resolve), so a still pointer keeps its
+/// target while the rows move apart. This type says where that target's gap goes, which rows leave and how tall the gap
+/// is; the cards then grow around it (SidebarFolderCards).
+public enum SidebarDragGap {
+    /// A row of the list at rest, as the gap reads it: the item it shows (nil for a row that holds none, such as the
+    /// divider or New Tab) and how deep it sits (nil for a row on no folder's card).
+    public struct Row: Equatable, Sendable {
+        public var item: UUID?
+        public var depth: Int?
+
+        public init(item: UUID?, depth: Int?) {
+            self.item = item; self.depth = depth
+        }
+    }
+
+    /// Where the gap opens: before the row at `before` of the list at rest (the list's count is after its last row),
+    /// `depth` levels in. `opens`: the row of a closed folder whose box grows to hold the gap.
+    public struct Place: Equatable, Sendable {
+        public var before: Int
+        public var depth: Int
+        public var opens: Int?
+
+        public init(before: Int, depth: Int, opens: Int? = nil) {
+            self.before = before; self.depth = depth; self.opens = opens
+        }
+    }
+
+    /// Dia's floating row rides with its middle this far above the pointer (8 to 9 pt in every still).
+    public static let lift: CGFloat = 9
+    /// The floating row's opacity: its fill lies 83 % of the way from the sidebar to the selected tab's fill.
+    public static let opacity: CGFloat = 0.83
+
+    /// A row and the rows after it that sit deeper: an open folder's rows, the tab that peeks under a closed one.
+    static func block(of index: Int, rows: [Row]) -> Range<Int> {
+        guard let depth = rows[index].depth else { return index..<(index + 1) }
+        var end = index + 1
+        while end < rows.count, let d = rows[end].depth, d > depth { end += 1 }
+        return index..<end
+    }
+
+    /// The gap for a drop before the child at `index` of `parent` (its `children`, in order), where Arc's insertion
+    /// line goes: before that child's row; else after the rows of the child before it; else under the parent's own row,
+    /// one level in (an empty open folder); else at `start`, the row a section's first child takes, at the top level:
+    /// an empty Pinned or Today has no row of its own, so the gap opens where its first row will go. nil when none of
+    /// them is there.
+    public static func place(insertAt index: Int, children: [UUID], parent: UUID, rows: [Row], start: Int? = nil) -> Place? {
+        func row(of id: UUID) -> Int? { rows.firstIndex { $0.item == id } }
+        if index < children.count, let r = row(of: children[index]) {
+            return Place(before: r, depth: rows[r].depth ?? 0)
+        }
+        if index > 0, index <= children.count, let r = row(of: children[index - 1]) {
+            return Place(before: block(of: r, rows: rows).upperBound, depth: rows[r].depth ?? 0)
+        }
+        if let r = row(of: parent) {
+            return Place(before: r + 1, depth: (rows[r].depth ?? 0) + 1)
+        }
+        return start.map { Place(before: $0, depth: 0) }
+    }
+
+    /// The gap for a drop into a folder: at its top, one level in, where SidebarStore.dropIntoFolder puts the item. A
+    /// closed folder's box grows to hold it, above the tab that peeks under the folder.
+    public static func place(into folder: UUID, open: Bool, rows: [Row]) -> Place? {
+        guard let r = rows.firstIndex(where: { $0.item == folder }) else { return nil }
+        return Place(before: r + 1, depth: (rows[r].depth ?? 0) + 1, opens: open ? nil : r)
+    }
+
+    /// The rows a drag lifts out of the list, in order: each dragged item's row and the rows under it. Picked tabs
+    /// leave together.
+    public static func lifted(_ items: Set<UUID>, rows: [Row]) -> [Int] {
+        var out: [Int] = []
+        var i = 0
+        while i < rows.count {
+            guard let item = rows[i].item, items.contains(item) else { i += 1; continue }
+            let taken = block(of: i, rows: rows)
+            out.append(contentsOf: taken)
+            i = taken.upperBound
+        }
+        return out
+    }
+
+    /// Where the gap is while the drop would leave the rows where they are: where the first lifted row was. A drag from
+    /// another list lifts none here and has no place of its own.
+    public static func ownPlace(lifted: [Int], rows: [Row]) -> Place? {
+        guard let first = lifted.first else { return nil }
+        return Place(before: first, depth: rows[first].depth ?? 0)
+    }
+
+    /// The list in the order drawn, as indexes of the list at rest, nil for the gap: the lifted rows leave, the rows
+    /// after them close up, and the gap opens at `place`.
+    public static func order(count: Int, lifted: [Int], place: Place) -> [Int?] {
+        let gone = Set(lifted)
+        var out: [Int?] = []
+        out.reserveCapacity(count - gone.count + 1)
+        var opened = false
+        for i in 0..<count where !gone.contains(i) {
+            if !opened && i >= place.before {
+                out.append(nil)
+                opened = true
+            }
+            out.append(i)
+        }
+        if !opened { out.append(nil) }
+        return out
+    }
+
+    /// How tall the gap is: the room the lifted rows took at rest, from the top of the first to the bottom of the last
+    /// of each run, with the pads of the cards the run opens and closes (an open group's whole box). A tab's is its
+    /// row, so with the 1 pt above it the gap is Dia's 41 pt pitch. The last tab of an open group leaves the group's pad
+    /// with the group. A drag from another list lifts nothing here and opens one row.
+    public static func height(lifted: [Int], frames: [CGRect], plan: SidebarFolderCards.Plan, spacing: CGFloat,
+                              row: CGFloat) -> CGFloat {
+        guard !lifted.isEmpty else { return row }
+        var runs: [ClosedRange<Int>] = []
+        for i in lifted {
+            if let last = runs.last, last.upperBound + 1 == i { runs[runs.count - 1] = last.lowerBound...i } else { runs.append(i...i) }
+        }
+        var total = spacing * CGFloat(runs.count - 1)
+        for run in runs where frames.indices.contains(run.upperBound) {
+            let above = plan.above.indices.contains(run.lowerBound) ? plan.above[run.lowerBound] : 0
+            let closes = plan.cards.filter { run.contains($0.first) && $0.last == run.upperBound }.count
+            total += frames[run.upperBound].maxY + SidebarFolderCards.pad * CGFloat(closes) - (frames[run.lowerBound].minY - above)
+        }
+        return total
+    }
+
+    /// How far a closed folder's box grows down while the gap is in it: the gap and the space above it, so the box
+    /// ends as far above the next row as a row's own fill does. Dia's closed group's box grows by its 41 pt pitch.
+    public static func boxGrowth(gap: CGFloat, spacing: CGFloat) -> CGFloat { gap + spacing }
+
+    /// Dia's floating row, y down as in the sidebar's list: `height` tall (`floatingHeight`), its middle `lift` above
+    /// the pointer, in the width and indent of the level where it will land, the gap's row `depth` levels in, so it
+    /// starts where that level's rows start their fill.
+    public static func floatingFrame(gap: CGRect, depth: Int, indent: CGFloat, height: CGFloat, pointerY: CGFloat) -> CGRect {
+        let x = gap.minX + CGFloat(depth) * indent
+        return CGRect(x: x, y: pointerY - lift - height / 2, width: max(0, gap.maxX - x), height: height)
+    }
+
+    /// How tall Dia's floating row is for rows `row` tall: Dia's is 38 pt on its 41 pt pitch, as tall as its row's fill
+    /// at rest. On Cra's 40 pt row and 1 pt spacing that is the row less 1 pt at its top and bottom, 2 pt taller than
+    /// Cra's own fill, which sits 2 pt in.
+    public static func floatingHeight(row: CGFloat) -> CGFloat { max(0, row - 2) }
+
+    /// The widths the floating row's fill can take while the gap moves, widest first, each once, so the row can be
+    /// drawn at each when the drag starts. `width` is a top-level row's, and the list's rows go `maxDepth` levels in.
+    /// A gap `depth` levels in sits a pad in on each side per open folder around it (SidebarFolderCards): `depth` of
+    /// them inside open folders, one fewer under a closed folder, which opens no card. Its fill starts `depth` indents
+    /// in. The gap can open one level deeper than the deepest row, in a closed or an empty folder there.
+    public static func fillWidths(width: CGFloat, maxDepth: Int, indent: CGFloat) -> [CGFloat] {
+        var out: [CGFloat] = []
+        for depth in 0...max(0, maxDepth + 1) {
+            for cards in Set([max(0, depth - 1), depth]) {
+                let w = width - 2 * SidebarFolderCards.pad * CGFloat(cards) - CGFloat(depth) * indent
+                if w > 0, !out.contains(w) { out.append(w) }
+            }
+        }
+        return out.sorted(by: >)
+    }
+
+    /// The widths the floating row's fill can take in every list the drag can go on into, widest first, each once (half
+    /// a point apart at least): each Space's list and each window's, `width` its top-level row's and `maxDepth` how far
+    /// its rows go in (fillWidths(width:maxDepth:indent:)). The list under the pointer floats the row at its own gap's
+    /// level, so the row is drawn at all of them when the drag starts.
+    public static func fillWidths(lists: [(width: CGFloat, maxDepth: Int)], indent: CGFloat) -> [CGFloat] {
+        var out: [CGFloat] = []
+        for list in lists {
+            for w in fillWidths(width: list.width, maxDepth: list.maxDepth, indent: indent) where !out.contains(where: { abs($0 - w) < 0.5 }) {
+                out.append(w)
+            }
+        }
+        return out.sorted(by: >)
+    }
+}

@@ -1,0 +1,75 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (#971): the floating tab takes the width and indent of the level where it
+# will land in the list under the pointer, also after the drag goes on into another list. Each Space and each window
+# has a list of its own. Before, only the list the drag began in moved the floating tab, so in another Space's list (at
+# the sidebar's edge, #499) or another window's, it kept the size and indent of the first list's level.
+# Beta, a loose tab in Home, is held over itself, then goes on at the right edge into Work, where an open folder Inner
+# sits open inside the open folder Outer. Over Deep, two cards in, the gap opens there and the item of the drag takes
+# that level: 48 pt in from the list's left, 16 pt from its right (dragItem=, the frame the drag's item was given). Home
+# has no folder, so that width is drawn only because the drag draws the row at the widths of every list. Over Delta it
+# takes Work's top level. Then the drag goes on over a second window's sidebar, which shows Work too: over Deep there,
+# the second window's list gives the item its level. The drop lands where the gap was. Off, no floating tab: Arc's line.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":["E0000000-0000-0000-0000-000000000004","F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=delta","savedTitle":"Delta"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000023","title":"Outer","children":["F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","title":"Inner","children":["E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=deep","savedTitle":"Deep"}}}}]}
+wait 3
+# Beta held over itself in Home: the gap is where it was, and the item has the top level's frame it began with.
+cra://debug?reorder=home&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000002:0.5&hold=0&keep=1
+expect-log reorder home: ticks=0 places=none$
+wait 0.5
+cra://debug?dragGap=home
+expect-log drag gap home: gap 41 d0 after Alpha before Gamma moved=none float=l8 r8 h38 fill=selected line=none$
+cra://debug?dragItem=home
+expect-log drag item home: l8 r8 h38 key=row space=Home window=this$
+# Held at the sidebar's right edge, the drag pages to Work.
+cra://debug?edgeDrag=next&hold=0.8
+wait 1.5
+expect-log edgeDrag: next 0.8s from=Home to=Work
+# Over the top of Deep in Work: the gap opens inside Inner, two cards in, and Work's list gives the item that level.
+# Before, the item kept Home's top level (l8 r8 space=Home), and the row had no picture at this width (fill=unshot).
+cra://debug?dragOver=deep&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000005:0.1
+expect-log drag over deep: insert 0$
+wait 0.5
+cra://debug?dragGap=deep
+expect-log drag gap deep: gap 41 d2 after Inner before Deep moved=Deep\+41 float=l48 r16 h38 fill=selected key=row line=none$
+cra://debug?dragItem=deep
+expect-log drag item deep: l48 r16 h38 key=row space=Work window=this$
+# Over the top of Delta: Work's top level again.
+cra://debug?dragOver=delta&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000004:0.1
+expect-log drag over delta: insert 0$
+wait 0.5
+cra://debug?dragGap=delta
+expect-log drag gap delta: gap 41 d0 after top before Delta moved=Delta\+41,Outer\+41,Inner\+41,Deep\+41 float=l8 r8 h38 fill=selected line=none$
+cra://debug?dragItem=delta
+expect-log drag item delta: l8 r8 h38 key=row space=Work window=this$
+# A second window, which shows Work and is the window in use. The drag goes on over its sidebar, onto the top of Deep:
+# its list gives the item the level two cards in. Before, the item kept the first window's top level (window=other).
+cra://action/newWindow
+wait 2
+cra://debug?dragOver=window&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000005:0.1
+expect-log drag over window: insert 0$
+wait 0.5
+cra://debug?dragGap=window
+expect-log drag gap window: gap 41 d2 after Inner before Deep moved=Deep\+41 float=l48 r16 h38 fill=selected key=row line=none$
+cra://debug?dragItem=window
+expect-log drag item window: l48 r16 h38 key=row space=Work window=this$
+# Let go: Beta lands in Inner, where the gap was, and the drag and its floating tab are gone.
+cra://debug?dragDrop=window
+expect-log drag drop window: insert 0$
+wait 0.5
+cra://debug?dragGap=dropped
+expect-log drag gap dropped: none line=none$
+cra://debug?dragItem=dropped
+expect-log drag item dropped: none$
+# Off, the drag is Arc's: the line, no gap and no floating tab.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?reorder=off&drag=E0000000-0000-0000-0000-000000000005&path=E0000000-0000-0000-0000-000000000004:0.1&hold=0&keep=1
+expect-log reorder off: ticks=[0-9]+ places=insert 0$
+wait 0.5
+cra://debug?dragGap=off
+expect-log drag gap off: none line=shown$
+cra://debug?dragItem=off
+expect-log drag item off: none$
+cra://debug?dragDrop=off
+expect-log drag drop off: insert 0$

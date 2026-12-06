@@ -3906,6 +3906,10 @@ static void MarkProfileExitedCleanly(NSString* profileDir) {
 + (void)setProfileLoadedHandler:(void (^)(NSString*))handler {
     g_profileLoadedHandler = [handler copy];
 }
+// Scenarios load the System profile on the Chromium engine only.
++ (void)loadSystemProfile:(void (^)(NSString*))completion {
+    completion(@"not on CEF");
+}
 + (void)setExtensionSettingsChangeHandler:(void (^)(void))handler {
     g_extensionSettingsHandler = [handler copy];
 }

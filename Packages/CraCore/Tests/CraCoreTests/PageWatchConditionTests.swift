@@ -89,4 +89,47 @@ struct PageWatchConditionTests {
             #expect(c.decide(before: -6, after: -4) == false)
         }
     }
+
+    /// A discount counts by its size: shops write "-40 %" and "Save 40%" for the same thing, and the person writes
+    /// "30%" either way. A number that isn't an amount taken off keeps its sign (`aLimitBelowZeroKeepsItsSign`).
+    @Test func aDiscountCountsByItsSize() {
+        for amount in ["30%", "-30%"] {
+            let c = PageWatchCondition(reply: PageWatchConditionReply(number: "discount", direction: .risesAbove, amount: amount, isReduction: true),
+                                       question: "Is the discount more than 30%?", sentence: "the discount is more than \(amount)")
+            #expect(c.kind == .above && c.limit == 30 && c.isReduction, "\(amount)")
+            #expect(c.decide(before: -25, after: -40) == true, "a badge that went from -25 % to -40 %")
+            #expect(c.decide(before: 25, after: 40) == true, "Save 25% to Save 40%")
+            #expect(c.decide(before: nil, after: -40) == true, "a badge that only appeared")
+            #expect(c.decide(before: -15, after: -25) == false, "a bigger discount that stays under the limit")
+            #expect(c.decide(before: -50, after: -40) == false, "over the limit already, and shrinking")
+        }
+        // "A discount of at least 30%", as the model reads it: falling below 30 (the price falls). And at 30 it is met.
+        let atLeast = PageWatchCondition(reply: PageWatchConditionReply(number: "30%", direction: .fallsBelow, amount: "30%", isReduction: true),
+                                         question: "Is there a discount of at least 30%?", sentence: "a discount of at least 30%")
+        #expect(atLeast.kind == .above && atLeast.limit == 30)
+        #expect(atLeast.decide(before: -25, after: -30) == true && atLeast.decide(before: nil, after: -30) == true, "at the amount")
+        #expect(atLeast.decide(before: -25, after: -29) == false)
+        #expect(atLeast.decide(before: -30, after: -30) == false, "no bigger than before")
+        let saving = PageWatchCondition(reply: PageWatchConditionReply(number: "saving", direction: .goesDown, amount: "", isReduction: true),
+                                        question: "q", sentence: "the saving gets bigger")
+        #expect(saving.kind == .increases)
+        let grows = PageWatchCondition(kind: .increases, quantity: "discount", question: "q", isReduction: true)
+        #expect(grows.decide(before: -25, after: -40) == true && grows.decide(before: -40, after: -25) == false)
+        let change = PageWatchCondition(kind: .above, limit: 5, quantity: "change", question: "q")
+        #expect(change.decide(before: 1, after: -6) == false, "a share down 6% is not up more than 5%")
+        #expect(!PageWatchCondition(kind: .other, question: "q", isReduction: true).isReduction, "only a number is taken off")
+    }
+
+    /// page-watches.json: `reduction` is kept with the condition, and a condition without it is saved as before.
+    @Test func aDiscountIsStoredWithTheCondition() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let discount = PageWatchCondition(kind: .above, limit: 30, quantity: "discount", question: "q", isReduction: true)
+        let saved = try encoder.encode(discount)
+        #expect(String(decoding: saved, as: UTF8.self) == #"{"kind":"above","limit":30,"quantity":"discount","question":"q","reduction":true}"#)
+        #expect(try JSONDecoder().decode(PageWatchCondition.self, from: saved) == discount)
+        let price = PageWatchCondition(kind: .below, limit: 100, quantity: "price", question: "q")
+        #expect(String(decoding: try encoder.encode(price), as: UTF8.self) == #"{"kind":"below","limit":100,"quantity":"price","question":"q"}"#)
+        #expect(try JSONDecoder().decode(PageWatchCondition.self, from: Data(#"{"kind":"below","limit":100,"question":"q"}"#.utf8)).isReduction == false)
+    }
 }

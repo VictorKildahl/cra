@@ -2490,6 +2490,7 @@
 #1129  Tests/StoreTests.swift::restoredWithoutSelectingOutlivesTheNextArchivePass  726bd8cafc0f
 #1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::aClickInTheLibraryOrBesideThePageLeavesItOpen  3c811d070259
 #1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::aClickThatClosesASheetOrAMenuLeavesTheLibraryOpen  1b413f68ba2b
+#1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::aClickThatClosesTheCommandBarLeavesTheLibraryOpen  92bb2cb6338d
 #1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::aDoubleClickThatLeftNothingIsThePages  ed323c8241d7
 #1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::aLeftClickOnThePageBesideTheLibraryLeavesIt  8526c40403ee
 #1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::offTheClickLeavesTheLibraryOpenAsInArc  38a751794e3d
@@ -2498,7 +2499,7 @@
 #1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::theRestOfALeavingClickGoesNoFurther  cf0a7685fab0
 #1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::theSettingIsOffByDefaultAndReported  fad98e57379c
 #1136  Packages/CraCore/Tests/CraCoreTests/LibraryClickBesideTests.swift::withTheLibraryClosedAClickIsThePagesAlone  140186c0fede
-#1136  Tests/Scenarios/library-click-beside.scenario  e0f3cfda7a35
+#1136  Tests/Scenarios/library-click-beside.scenario  bce5d6b893a1
 #1138  Tests/Scenarios/recorder-stalls-after-relaunch.scenario  3d7adf20a6c0
 #1144  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::lightAndDarkPickTheFloatingPanelsMaterial  ed4d851cde13
 #1144  Packages/CraCore/Tests/CraCoreTests/SidebarGlassTests.swift::theSpacesLightOrDarkPicksTheGlass  d1f95fcb3db3
@@ -2641,10 +2642,12 @@
 #1215  Tests/Scenarios/site-controls-space-colour.scenario  55a2b2407c0f
 #1217  Packages/CraCore/Tests/CraCoreTests/PasteAndGoTests.swift::aPagesTextFieldGetsTheKeyFirst  85a7a11deb32
 #1217  Tests/Scenarios/paste-and-go.scenario  1f692254aca3
+#1218  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aFastFlickCarriesSeveralCards  8d9c6b870345
 #1218  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aThrownCardLeavesAtTheSwipesSpeed  a8a1da4864f4
 #1218  iOS/CraUITests/BrowserTests.swift::testAThrownCardLeavesAtTheSwipesSpeed  002e8b8f1997
+#1218  iOS/CraUITests/TabSwitcherIconTests.swift::testAFastFlickCarriesSeveralCards  ba12dc0bd775
 #1219  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::darkFloatingSidebarDrawsArcsOutline  e5af563bbcbf
-#1219  Tests/Scenarios/floating-sidebar-dark-edge.scenario  f0fdc59ac7ad
+#1219  Tests/Scenarios/floating-sidebar-dark-edge.scenario  f05ac05062bc
 #1220  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::thePointerOnOneDotGrowsEveryDot  746fd5a51247
 #1220  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::theSunAndMoonGetATileAndGrowUnderThePointer  e3a824e0d4d5
 #1220  Tests/Scenarios/theme-editor-hover.scenario  d081161d9a63
@@ -2677,6 +2680,13 @@
 #1232  Packages/CraCore/Tests/CraCoreTests/MobilePageSideScrollTests.swift::landscapeKeepsTheNotchSides  87aedc1c1528
 #1232  Packages/CraCore/Tests/CraCoreTests/MobilePageSideScrollTests.swift::theClosedDuoGivesPagesNoRoomToSlideSideways  3a7e1506869d
 #1236  Tests/Scenarios/command-bar-step-jumps.scenario  c59117796fb2
+#1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::theOpenTileCastsArcsSoftShadow  d03db821256c
+#1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::theShadowNeverShowsUnderTheTile  eb241494f454
+#1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::tilesThatArentOpenCastNone  ae81531072ff
+#1237  Tests/Scenarios/favorite-tile-shadow.scenario  74a6c623d829
+#1238  Packages/CraCore/Tests/CraCoreTests/FullScreenWindowCloseTests.swift::aWindowClosedInFullScreenOnMacOS27LeavesFullScreenFirst  e0cacce84468
+#1238  Packages/CraCore/Tests/CraCoreTests/FullScreenWindowCloseTests.swift::onMacOS26TheWindowClosesAtOnce  7c8b65bcf0d4
+#1238  Tests/Scenarios/close-fullscreen-window-space.scenario  d6141e699efb
 #1241  Packages/CraCore/Tests/CraCoreTests/MobileUsageDescriptionsTests.swift::aPageCanAskForTheLocation  9c87cbe44986
 #1241  iOS/CraUITests/LocationTests.swift::testAPageThatAsksForTheLocationGetsAnAnswer  bdfd2bacdf6a
 #1242  Packages/CraCore/Tests/CraCoreTests/MobileLaunchLinkTests.swift::aLinkFromAnotherAppDoesNotStartTheMicrophone  919f278ac643
@@ -2684,6 +2694,10 @@
 #1242  iOS/CraUITests/LaunchLinkTests.swift::testAVoiceLinkFromOutsideOnlyOpensSearch  1ef63a96f65b
 #1243  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theEmptyFieldsTextStopsShortOfTheMic  33a4732447eb
 #1243  iOS/CraUITests/SearchFieldTests.swift::testTheEmptyFieldsTextKeepsClearOfTheMic  42471ee86c64
+#1248  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::localhostPrefixesReachTypedDestinations  ead6e55f3264
+#1248  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::onlyLocalhostItselfOpensOverHTTP  b065fdd9d41a
+#1248  iOS/CraUITests/CertificateTests.swift::testTypedLocalhostPrefixedHostOpensOverHTTPS  71a09ccf2f8f
+#1251  Tests/Scenarios/mcp-stroke-counts-pointerdown.scenario  0c45c569dfe9
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
@@ -2720,6 +2734,8 @@ crash-first-responder-after-resigning Tests/Scenarios/appkit-first-responder-exc
 crash-floating-lights-window-gone Tests/FloatingSidebarTests.swift::buttonsOutliveTheirWindow  4bfd0761418c
 crash-hidden-page-closed-in-callback Tests/Scenarios/hidden-page-closes-in-callback.scenario  3e9967b994ed
 crash-mcp-bridge-closed-stderr Tests/MCPTransportTests.swift::bridgeWithoutStderr  28bfe7ac9a93
+crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::bundledFrameworksLinkWeakly  4de8814b85d3
+crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::checkCatchesAStrongLink  e20973648378
 crash-page-closed-while-loading Tests/Scenarios/page-closes-while-loading.scenario  315477abf178
 crash-page-dialog-pending-closed Tests/Scenarios/page-alert-pending-sleep.scenario  aae9c24a9781
 crash-page-enable-no-host Tests/Scenarios/page-session-host-disconnected.scenario  d626043c78bc
@@ -2734,6 +2750,7 @@ crash-readdir-name-overread Packages/CraCore/Tests/CraCoreTests/DirectoryEntryTe
 crash-readdir-name-overread Packages/CraCore/Tests/CraCoreTests/DirectoryEntryTests.swift::aShortEntryAtTheEndOfTheBufferIsReadOnlyAsFarAsItsName  86b75bf5608b
 crash-sign-in-dialog-tab-closed Tests/Scenarios/page-dialog-sign-in-tab-closed.scenario  d3ee757e488c
 crash-sw-postmessage-bfcache Tests/Scenarios/sw-postmessage-bfcache.scenario  fa628b4399d5
+crash-system-profile-downloads Tests/Scenarios/system-profile-downloads.scenario  a8ec794b1a21
 crash-tab-close-animation Tests/Scenarios/tabs-close-together.scenario  82e6d5bc01b4
 crash-tab-group-closed-window Tests/Scenarios/engine-tab-group-closed-window.scenario  14b438f2b3b0
 crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aCardLeavesTheRowByItsIDWhateverLandedBeforeIt  a0adfcb94778

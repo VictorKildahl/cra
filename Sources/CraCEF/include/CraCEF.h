@@ -229,6 +229,10 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 - (void)browser:(CraBrowser *)browser didChangeInfoBars:(NSArray<NSDictionary<NSString *, id> *> *)infoBars;
 /// `hasCommittedLoad` changed: the main frame committed, or a new navigation started.
 - (void)browser:(CraBrowser *)browser didChangeCommittedLoad:(BOOL)committed;
+/// The main frame moved to `url` without a new document (pushState, replaceState, a link to #part). `replaced`: the
+/// page changed its own entry's address (replaceState); otherwise it is a page of its own in the tab's history.
+/// Only the Chromium engine reports it.
+- (void)browser:(CraBrowser *)browser didNavigateWithinPageToURL:(NSString *)url replaced:(BOOL)replaced;
 /// The page's main-frame load failed with a net error (ERR_ABORTED, a navigation cut off,
 /// is left out): `url` is the address that failed.
 - (void)browser:(CraBrowser *)browser didFailLoadingURL:(NSString *)url errorCode:(NSInteger)errorCode;
@@ -801,6 +805,9 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 + (BOOL)launchApp:(NSString *)appID profilePath:(nullable NSString *)profilePath;
 /// Called on the main queue with a profile's path once it has loaded (not Default, which loads first).
 + (void)setProfileLoadedHandler:(nullable void (^)(NSString *profilePath))handler;
+/// Scenarios: loads Chrome's System profile, as its profile picker does (Manage profiles, a locked profile); the
+/// completion gets "system" once it has loaded and every observer of new profiles has run.
++ (void)loadSystemProfile:(void (^)(NSString *answer))completion;
 /// Called on the main queue after a loaded profile's `extensions.settings` changed: an
 /// extension installed, enabled, disabled or removed.
 + (void)setExtensionSettingsChangeHandler:(nullable void (^)(void))handler;

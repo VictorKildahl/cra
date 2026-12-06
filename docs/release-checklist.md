@@ -89,6 +89,10 @@ built release app with a test profile. Note anything that fails in the release's
   page and a pink one: its top rests 5 pt below the screen's edge and its shadow touches it all round,
   with no strip of page colour above it. macOS 26 places the panels right without the fix, so
   FloatingSidebarTests (AppKit's own constraint) and `floating-sidebar-shadow` stand in; ask the reporter.
+- **#1238 (macOS 27 only):** with a window in macOS full screen, ⇧⌘N, then close the new window with the close
+  button in the title bar macOS slides down (and once with ⇧⌘W): it leaves full screen, closes, and Mission Control
+  shows no black "Fullscreen" Space left behind. macOS 26's own close takes the Space, so FullScreenWindowCloseTests
+  and `close-fullscreen-window-space` (the macOS 27 way forced) stand in; ask the reporter.
 
 ### Boosts
 
@@ -134,6 +138,14 @@ built release app with a test profile. Note anything that fails in the release's
   pointer, on a dark space and a light one: a hollow ring 2 pt before the favicons, then a line to 3 pt
   inside the row, near-white on dark. Put it next to Arc's on the same spaces; Arc's ink was measured
   only on a dark space (#EFEFEC over #383830), so check the light one.
+
+- **#971, Dia's drag gap:** with Open folders on cards on, drag a Today tab down past three tabs, into an
+  open group, past its last tab, onto a closed folder, and an open group by its header, with a real
+  pointer, next to Dia 1.60.1: no line; the rows slide 41 pt in about 0.12 s, easing out; the floating
+  row is the open tab's look with its ✕, a little see-through, no shadow, 38 pt high, its middle 9 pt
+  above the pointer, and it takes the width and indent of the level it will land at as Dia's does,
+  without a jump (a dragged open group floats as its whole card); a closed folder's box slides down in
+  its color with the rows; a dropped row is in place at once.
 
 - **#393, Ask on Page:** with Apple Intelligence on and Settings ▸ Max ▸ Ask on Page on, press ⌘F on a
   long article: the card reads "Find or ask…"; typing a word finds it (count, ↑ ↓, highlights in the
@@ -568,6 +580,10 @@ built release app with a test profile. Note anything that fails in the release's
 - **A shop's stated price:** watch a real product page whose source has a schema.org offer for "the price drops below" an
   amount above its price: the notification comes at once and reads "Price: <amount> <currency>". The harness checks the
   lines and `PageWatchStructuredTests` the reading; only a real shop shows what its markup really holds.
+- **A shop's discount:** watch a real product page on sale (amazon.de shows the discount as a badge, "-40 %") for "the
+  discount is more than" an amount under its badge: the notification comes at once and reads the badge as the page writes
+  it. `PageWatchConditionTests` and the harness check the comparison and --real the model's reading on amazon.de's lines
+  of 5 Dec 2026; only a real shop shows how it writes a discount today.
 - **A watch that keeps failing:** sign out of a watched site and press Check Now six times in Settings ▸ Max ▸ Watched Pages
   (or wait out the backoff): one banner says the page asks to sign in, clicking it opens the page, and the row says the same.
 - **Real model:** a real page judged by the real model: a price drop, a restock or "registration opens" sentence matches its
@@ -599,11 +615,11 @@ built release app with a test profile. Note anything that fails in the release's
   held upright, a swipe up and a little to the side scrolls a Wikipedia page without sliding it sideways, and the
   scroll indicator runs down the screen's edge. XCUIDevice can't turn the closed Duo's simulator, and the Duo layout
   readout `DuoLayoutTests` needs isn't on main (Discussion #1233).
-- **#1242, the widget's mic button:** on a TestFlight build on a real iPhone with Cra's small widget on the home screen,
-  tap its mic: Cra opens listening. Then open `cra://voice` from a note or Safari: Cra opens on the search sheet, not
-  listening. In the iOS 26 simulator the widget's mic (an `OpenURLIntent` button) does nothing at all, before #1242's
-  change as after it, so what iOS names as its source there couldn't be seen; if the real widget opens the search sheet,
-  it arrives with no source and needs an intent of its own.
+- **#1242, the widget's mic button:** on a TestFlight build on a real iPhone with Cra's small and medium widgets on the
+  home screen, tap the mic, with Cra running in the background and again after quitting it: Cra opens listening. The
+  mic runs the app's Voice Search intent (`openAppWhenRun`, performed in the app), not a `cra://voice` link, which iOS
+  hands over with no source app; `scripts/lint.py` (`widget-voice-intent`) keeps it so. Widget buttons do nothing in
+  the iOS 26 simulator. Then open `cra://voice` from a note or Safari: Cra opens on the search sheet, not listening.
 - **#1241, a page's location:** on a TestFlight build on a real iPhone, open a store finder or weather site that asks
   for the location: iOS asks for Cra, then the page gets the position. `LocationTests` checks it on the simulator's
   simulated location.

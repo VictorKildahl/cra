@@ -1,0 +1,28 @@
+# promise: #1237
+# The open favorite casts Arc's soft shadow past its rim: black at 10 %, a 2 pt radius, 1 pt down on screen, which a 2x
+# capture showed matching Arc's pixels (13, 9 and 5 of 255 darker under, beside and above). Tiles that aren't open cast
+# none, nothing clips the shadow at the tile's edge, and it never shows through the open tile's translucent fill (it
+# greyed #F9F9F9 to #EDEDED on a light space the first time) (GitHub #1237).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+# A light space like the one in Arc's capture (#FAF9F9 against Arc's #FBFAF9), where the shadow shows.
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Light","emoji":"☀️","theme":{"colors":["#FAF9F9","#FAF9F9"],"intensity":1,"noise":0,"appearance":"light","accent":"#FAF9F9","solid":true,"key":["#FAF9F9"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-05T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-05T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-05T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-05T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+cra://debug?windowSize=1280x800
+
+# One favorite, open: its shadow.
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1.5
+cra://action/favoriteTab
+wait 1
+cra://debug?favoriteShadows=one
+expect-log Cra favorite shadows one: tile1 opacity=0\.10 radius=2\.0 down=1\.0 clipped=0 under=0$
+
+# A second favorite, open: the shadow moves to it, and the first tile casts none.
+cra://open?url=${PAGE}?n=two
+wait 1.5
+cra://action/favoriteTab
+wait 1
+cra://debug?favoriteShadows=two
+expect-log Cra favorite shadows two: tile1 none, tile2 opacity=0\.10 radius=2\.0 down=1\.0 clipped=0 under=0$

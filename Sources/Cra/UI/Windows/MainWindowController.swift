@@ -2631,7 +2631,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// `cra://debug?fadedRows=<label>`: each shown tab row by its tab's address, with 1 where its icon and title are drawn
-    /// faded ("Fade pinned tabs that aren’t loaded", UnloadedTabFade), sorted.
+    /// faded ("Fade pinned tabs that aren’t loaded", "Fade Today tabs that aren’t loaded", UnloadedTabFade), sorted.
     func fadedRowsReadout(_ label: String) -> String {
         window?.contentView?.layoutSubtreeIfNeeded()
         let rows = (window?.contentView.map { Self.views(TabRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
@@ -4060,6 +4060,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 && LibraryClickBeside.leaves(setting: true, libraryOpen: true,
                                                    button: button, control: event.modifierFlags.contains(.control),
                                                    place: libraryClickPlace(event), sheetOrMenuOpen: sheetOrMenuTakes(event),
+                                                   // Still open here: the bar closes as this press makes the window key
+                                                   // (commandBarLostTheKeys), after the window asks.
+                                                   commandBarOpen: commandBar.isOpen,
                                                    broughtCraForward: PageFirstClickPatch.broughtCraForward(event))
             if leaves {
                 CraLog.note("library click beside: leaves it, the page gets no press")
@@ -4091,10 +4094,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             || NSApp.windows.contains { $0.isVisible && NSStringFromClass(type(of: $0)) == "_NSPopoverWindow" }
     }
 
-    /// The time of the latest press that closed another window, a popover or the command bar. A panel that closes on a
-    /// press outside it (Edit Theme Color… over the page beside the Library's Spaces page, the command bar) does so in an
-    /// event monitor, and AppKit runs every monitor before the window gets the press, so the panel is gone by the time
-    /// `keepsClickBesideLibrary` asks.
+    /// The time of the latest press that closed another window or a popover. A panel that closes on a press outside it
+    /// (Edit Theme Color… over the page beside the Library's Spaces page) does so in an event monitor, and AppKit runs
+    /// every monitor before the window gets the press, so the panel is gone by the time `keepsClickBesideLibrary` asks.
     private var pressClosedOverlayAt: TimeInterval?
 
     private func observePressesThatClose() {
@@ -4203,8 +4205,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if event.type == .leftMouseDown { commandBarClosingClick.panelClosed(byMouseDownAt: event.timestamp) }
             commandBarLostKeysTo = .barsWindow
             commandBar.close()
-            // The bar goes without a window closing, so the Library beside the page stays for this press.
-            pressClosedOverlayAt = event.timestamp
         }
         guard let sidebar = shell.sidebarHost as? SidebarView else { return }
         let onField = sidebar.addressFrameOnScreen?.contains(clicked.convertPoint(toScreen: event.locationInWindow)) ?? false
@@ -7410,14 +7410,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         CraLog.note("full screen: failed to leave")
         updateFullscreenLayout(.didFailToExit)
         (self.window as? CraWindow)?.fullScreenChanged()
+        // Asked to close (#1238): it closes all the same.
+        if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
     }
     func windowDidExitFullScreen(_ notification: Notification) {
         CraLog.note("full screen: left")
         (window as? CraWindow)?.showLightsAsAppKitDoes()
         updateFullscreenLayout(.didExit)
         (window as? CraWindow)?.fullScreenChanged()
-        // Put away into the menu bar, it leaves full screen only to order out: it comes back in it.
-        if !isPutAway { store.updateWindow(windowID) { $0.fullScreen = false } }
+        // Put away into the menu bar, it leaves full screen only to order out: it comes back in it. So does a last
+        // window that left it only to close (#1238).
+        if !isPutAway, !leavingFullScreenToClose { store.updateWindow(windowID) { $0.fullScreen = false } }
         // Left with the green button or ⌃⌘F while a video was fullscreen: the page leaves too.
         if let id = contentFullscreenTab { browsers.runtime(for: id)?.browser.exitFullscreen() }
         contentFullscreenTab = nil
@@ -7425,6 +7428,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         floatingSidebar?.sidebarVisibilityChanged()
         pageFullscreenWindow.windowLeftFullScreen()
         shell.needsLayout = true
+        // Out of full screen to close (#1238): now it closes, after AppKit has finished with the way out.
+        if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
     }
 
     /// The sidebar header's toggle, the card and the glass follow WindowFullscreenLayout, which reads the style mask
@@ -7687,8 +7692,40 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if sender === window { commandBar.close() }
-        return true
+        guard sender === window else { return true }
+        commandBar.close()
+        // Closed in full screen on macOS 27, the window left its Space behind, black in Mission Control (#1238): there
+        // it leaves full screen first and closes once out (closeAfterLeavingFullScreen).
+        switch FullScreenWindowClose(fullScreen: sender.styleMask.contains(.fullScreen), leavingToClose: leavingFullScreenToClose,
+                                     macOSMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+                                     alwaysLeaveFirst: Self.closeLeavesFullScreenFirstForTests) {
+        case .close:
+            return true
+        case .waitForExit:
+            return false
+        case .leaveFullScreenFirst:
+            CraLog.note("full screen close: leaving full screen before closing")
+            leavingFullScreenToClose = true
+            sender.toggleFullScreen(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + FullScreenWindowClose.longestWait) { [weak self] in
+                self?.closeAfterLeavingFullScreen()
+            }
+            return false
+        }
+    }
+
+    /// Asked to close in full screen, the window is on its way out of it (#1238).
+    private var leavingFullScreenToClose = false
+    /// Scenarios on macOS 26 (#1238): a window closed in full screen leaves it first, as on macOS 27
+    /// (cra://debug?closeLeavesFullScreenFirst=1).
+    static var closeLeavesFullScreenFirstForTests = false
+
+    /// Out of full screen, or past the wait: the close it was asked for.
+    private func closeAfterLeavingFullScreen() {
+        guard leavingFullScreenToClose else { return }
+        leavingFullScreenToClose = false
+        CraLog.note("full screen close: \(window?.styleMask.contains(.fullScreen) == true ? "still in full screen" : "out"), closing")
+        window?.close()
     }
 
     func windowWillClose(_ notification: Notification) {

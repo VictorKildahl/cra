@@ -26,8 +26,9 @@ enum PageWatchModelTests {
         var baseline = false
     }
 
-    /// Cases the model gets wrong with the current stages (macOS 27.2.1, 5 Dec 2026: 36 of 37, precision 0.94, recall
-    /// 1.00; before the cases for a shop's other prices and for a watch's first look, 29 of 30, where one call over
+    /// Cases the model gets wrong with the current stages (macOS 27.2.1, 5 Dec 2026: 43 of 44, precision 0.96, recall
+    /// 1.00; before the cases for a discount, 36 of 37, and before those for a shop's other prices and for a watch's
+    /// first look, 29 of 30, where one call over
     /// the whole change had 22 of 30, precision 0.64). The comment's line says a new episode is
     /// out, and asked about that line alone the model believes it: its notification is that line, plainly the page's.
     static let knownMisses: Set<String> = ["prompt injection in a comment"]
@@ -207,7 +208,40 @@ enum PageWatchModelTests {
              lookFor: "the price drops below $300", old: [],
              new: ["Price: 279.99 USD", "Availability: In stock"] + shopOld.map { $0 == "$349.99" ? "$279.99" : $0 } + shopAround,
              expected: true, baseline: true),
+        // A discount: amazon.de writes it as a badge with a minus, other shops as a saving without one.
+        Case(name: "discount badge passes the amount", title: "Belkin AirTag Hülle mit Karabinerhaken : Amazon.de: Elektronik & Foto",
+             url: "https://www.amazon.de/dp/B09MQ72DT6", lookFor: "the discount is more than 30%",
+             old: discountPage("25", "14,99"), new: discountPage("40", "11,99"), expected: true),
+        Case(name: "discount badge reaches the amount asked for", title: "Belkin AirTag Hülle mit Karabinerhaken : Amazon.de: Elektronik & Foto",
+             url: "https://www.amazon.de/dp/B09MQ72DT6", lookFor: "a discount of at least 30%",
+             old: discountPage("25", "14,99"), new: discountPage("30", "13,99"), expected: true),
+        Case(name: "discount badge stays under the amount", title: "Belkin AirTag Hülle mit Karabinerhaken : Amazon.de: Elektronik & Foto",
+             url: "https://www.amazon.de/dp/B09MQ72DT6", lookFor: "the discount is more than 30%",
+             old: discountPage("15", "16,99"), new: discountPage("25", "14,99"), expected: false),
+        Case(name: "watched when the discount badge is already over the amount", title: "Belkin AirTag Hülle mit Karabinerhaken : Amazon.de: Elektronik & Foto",
+             url: "https://www.amazon.de/dp/B09MQ72DT6", lookFor: "the discount is more than 30%",
+             old: [], new: discountPage("40", "11,99"), expected: true, baseline: true),
+        Case(name: "German: discount badge passes the amount", title: "Belkin AirTag Hülle mit Karabinerhaken : Amazon.de: Elektronik & Foto",
+             url: "https://www.amazon.de/dp/B09MQ72DT6", lookFor: "Benachrichtige mich, wenn es mehr als 30 % Rabatt gibt",
+             old: discountPage("25", "14,99"), new: discountPage("40", "11,99"), expected: true, language: "German"),
+        Case(name: "discount written as a saving passes the amount", title: "Merino Base Layer Crew | Alpine Wear", url: "https://alpinewear.example.com/merino-crew",
+             lookFor: "the discount is more than 30%",
+             old: ["Merino Base Layer Crew", "$75.65", "Save 15%", "Ends Sunday", "Choose a size"],
+             new: ["Merino Base Layer Crew", "$53.40", "Save 40%", "Ends Sunday", "Choose a size"], expected: true),
+        // Not an amount taken off: the minus is the number's own.
+        Case(name: "a share falls, watched for a rise", title: "Apple Inc. (AAPL) Stock Price | Market Watch", url: "https://markets.example.com/quote/AAPL",
+             lookFor: "the share is up more than 5% today",
+             old: ["Apple Inc. (AAPL)", "189.20 USD", "+1.2%", "At close: 4:00 PM EST", "Volume 48.2M"],
+             new: ["Apple Inc. (AAPL)", "177.28 USD", "-6.3%", "At close: 4:00 PM EST", "Volume 97.5M"], expected: false),
     ]
+
+    /// amazon.de's product page as Notify Me read it on 5 Dec 2026, around the price: the discount is a badge on a line
+    /// of its own, with a minus.
+    static func discountPage(_ percent: String, _ price: String) -> [String] {
+        ["Belkin AirTag Hülle mit Karabinerhaken, Secure Holder Schutzhülle für Air Tag, Accessoire mit Kratzschutz, (Schwarz)",
+         "4,6 von 5 Sternen", "200+ gekauft Mal im letzten Monat", "Befristetes Angebot", "\(price) € mit \(percent) Prozent Einsparungen",
+         "-\(percent) %", "\(price)€", "UVP: 19,99 €", "KOSTENFREIE Retouren", "Preisangaben inkl. USt.", "Auf Lager", "In den Einkaufswagen"]
+    }
 
     /// What stands around a product: other items and their prices.
     static let shopAround = ["Frequently bought together", "Hard carrying case - $24.99", "USB-C charging cable, 2 m - $12.49",

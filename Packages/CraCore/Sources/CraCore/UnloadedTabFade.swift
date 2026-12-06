@@ -4,6 +4,10 @@ import Foundation
 /// others, Victor 2 Dec 2026): a pinned tab whose page isn't open, never loaded since launch or put to sleep
 /// (TabSleepPolicy), shows its icon and title faded, as Zen draws its unloaded tabs. The open tab never fades: it is
 /// loading. Today's tabs stay as they are, and so does every row with the switch off, as in Arc.
+///
+/// Settings ▸ General ▸ "Fade Today tabs that aren’t loaded" (Cra's own, not in Arc; asked on X by @NandiyaLive, "it only
+/// fades pinned tabs", Victor 5 Dec 2026) does the same for the tabs in Today, on its own switch, so turning one on never
+/// changes the other's rows.
 public enum UnloadedTabFade {
     /// The icon's and the title's opacity on a faded row.
     public static let opacity: Double = 0.5
@@ -15,6 +19,17 @@ public enum UnloadedTabFade {
     ///   - awake: a window holds a live page for the tab (not discarded by tab sleeping).
     ///   - selected: the tab is open in its window.
     public static func opacity(enabled: Bool, pinned: Bool, awake: Bool, selected: Bool) -> Double {
-        enabled && pinned && !awake && !selected ? opacity : 1
+        opacity(fadePinned: enabled, fadeToday: false, pinned: pinned, awake: awake, selected: selected)
+    }
+
+    /// How opaque a tab row's icon and title are, with both switches.
+    /// - Parameters:
+    ///   - fadePinned: "Fade pinned tabs that aren’t loaded".
+    ///   - fadeToday: "Fade Today tabs that aren’t loaded".
+    ///   - pinned: the row is in Pinned (or a folder in it); otherwise it is in Today.
+    ///   - awake: a window holds a live page for the tab (not discarded by tab sleeping).
+    ///   - selected: the tab is open in its window.
+    public static func opacity(fadePinned: Bool, fadeToday: Bool, pinned: Bool, awake: Bool, selected: Bool) -> Double {
+        (pinned ? fadePinned : fadeToday) && !awake && !selected ? opacity : 1
     }
 }

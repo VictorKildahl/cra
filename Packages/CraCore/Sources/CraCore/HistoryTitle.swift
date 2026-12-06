@@ -24,6 +24,9 @@ public struct HistoryTitle: Equatable, Sendable {
     /// script has moved its address since (Linear adds the issue's words to an address opened without
     /// them, with replaceState, as it sets the title). nil until the load ends.
     public private(set) var visit: String?
+    /// Where the page is now: the visit's address, or where replaceState moved it since. A link to a part of
+    /// the page (#section) is measured against it, not the visit (Greptile on #1247).
+    private var address: String?
 
     public init() {}
 
@@ -43,7 +46,27 @@ public struct HistoryTitle: Equatable, Sendable {
     /// start again.
     public mutating func leaves() {
         visit = nil
+        address = nil
         changes = 0
+    }
+
+    /// The page moved to `url` at `now` without a new document. A page of its own (pushState: a Reddit post opened
+    /// from the home page) takes the titles set in the five seconds after, as Chromium's history gives them to the
+    /// entry they were set on: the home page's row in the command bar had the post's title. A page changing its own
+    /// address (replaceState, Linear) keeps its visit, and so does a link to a part of the page (#section). Returns
+    /// whether `url` is a visit of its own.
+    public mutating func movedWithinPage(to url: String, replaced: Bool, at now: Date) -> Bool {
+        let from = address ?? visit
+        address = url
+        guard !replaced, from.map({ Self.withoutFragment($0) != Self.withoutFragment(url) }) ?? true else { return false }
+        visit = url
+        changes = 0
+        loadEnded = now
+        return true
+    }
+
+    private static func withoutFragment(_ url: String) -> Substring {
+        url.prefix { $0 != "#" }
     }
 
     /// Its main frame's load ended at `now`, its visit saved under `visit`.
@@ -51,6 +74,7 @@ public struct HistoryTitle: Equatable, Sendable {
         loading = false
         loadEnded = now
         self.visit = visit
+        address = visit
     }
 
     /// The page set a title at `now`: whether history takes it. A title taken counts towards the ten.
