@@ -329,7 +329,10 @@ private struct SettingsSearchField: View {
             .strokeBorder(Color.settingsHairline, lineWidth: 1))
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
-        .onAppear { focused = true }
+        .onAppear {
+            // Let the new field join the window before asking it to take keyboard input.
+            DispatchQueue.main.async { focused = true }
+        }
     }
 }
 
