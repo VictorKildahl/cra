@@ -4440,6 +4440,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // What a running download's menu does (pause, resume, cancel), to the newest one in
             // progress; `downloadState` logs how the rows read (#272).
             if let v = dict["download"] {
+                // hide: Hide from Arc on the newest download still listed as live, cancelled or failed ones too (#1172).
+                if v == "hide" {
+                    if let l = DownloadHistory.shared.live.last { DownloadHistory.shared.hide(.live(l)) }
+                    return
+                }
                 let actions: [String: CraDownloadControl] = ["pause": .pause, "resume": .resume, "cancel": .cancel]
                 if let action = actions[v], let l = DownloadHistory.shared.live.last(where: \.running) {
                     DownloadHistory.shared.control(l.id, action)

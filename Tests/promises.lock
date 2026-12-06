@@ -2547,7 +2547,9 @@
 #1171  Tests/Scenarios/fullscreen-video-toggle-sidebar.scenario  f2e4637e15e6
 #1172  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::aClickOnTheIndicatorOpensDownloads  7f19285ef2d7
 #1172  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::aRunningDownloadShowsItsSpeed  304ca6e84dab
+#1172  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::hidingTheBinsDownloadTakesTheBinAway  a43897672fd4
 #1172  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::theBadgeStandsInForTheFileWhileItRuns  aacfcb596cad
+#1172  Tests/Scenarios/download-hidden-takes-bin.scenario  88fa988640cc
 #1172  Tests/Scenarios/download-indicator-opens-downloads.scenario  37f4afe27785
 #1173  Tests/Scenarios/page-input-unreadable-event.scenario  fc29908d71f3
 #1174  Packages/CraCore/Tests/CraCoreTests/TabRowSubtitleFitTests.swift::aSmallerTitleFitsLower  ebdec70922bb

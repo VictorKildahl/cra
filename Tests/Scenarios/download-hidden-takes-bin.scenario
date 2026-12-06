@@ -1,0 +1,20 @@
+# promise: #1172
+# Hide from Arc on a cancelled download takes the bin over the Library button with it (GitHub #1172). Cra left the
+# cancelled download's file icon there for the 30 s the bin stays after a download ends, with nothing listed behind it.
+# Hiding a row that isn't the bin's download leaves the bin alone (DownloadBinTests).
+home
+budget rss=600 stalls50=5
+cra://open?url=${PAGE}
+wait 2
+cra://open?url=${TRICKLE}/trickle.bin
+wait 4
+cra://debug?downloadState=running
+expect-log download state running: running=true .* bin=shown
+cra://debug?download=cancel
+wait 2
+cra://debug?downloadState=cancelled
+expect-log download state cancelled: running=false .* bin=shown \(file\)
+cra://debug?download=hide
+wait 1
+cra://debug?downloadState=hidden
+expect-log download state hidden: running=false progress=none rows=\[\] bin=none
