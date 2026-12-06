@@ -5494,10 +5494,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // install prompt, as the engine's dictionary, offered over the front window as the engine's is (#998); logs the
             // sheet at once, or that Chromium keeps the prompt, and later its answer. extensionInstall=<label>: the sheet now.
             if let name = dict["extensionInstallAsk"] {
-                typealias Key = ExtensionInstallAsk.Key
-                var bridge: [String: Any] = [Key.name: name, Key.type: dict["type"] ?? ExtensionInstallAsk.Kind.install.rawValue]
-                if let lines = dict["lines"] { bridge[Key.permissions] = lines.split(separator: "|").map { [Key.line: String($0)] } }
-                if let extras = dict["extras"] { bridge[Key.extras] = extras.split(separator: ",").map(String.init) }
+                // Spelled out: a local typealias here made every build type-check all of this function (scripts/lint.py
+                // local-type-in-long-function).
+                var bridge: [String: Any] = [ExtensionInstallAsk.Key.name: name,
+                                             ExtensionInstallAsk.Key.type: dict["type"] ?? ExtensionInstallAsk.Kind.install.rawValue]
+                if let lines = dict["lines"] {
+                    bridge[ExtensionInstallAsk.Key.permissions] = lines.split(separator: "|").map { [ExtensionInstallAsk.Key.line: String($0)] }
+                }
+                if let extras = dict["extras"] { bridge[ExtensionInstallAsk.Key.extras] = extras.split(separator: ",").map(String.init) }
                 guard let window = main.window else {
                     CraLog.note("extension install asked \(name): left to Chromium")
                     return
