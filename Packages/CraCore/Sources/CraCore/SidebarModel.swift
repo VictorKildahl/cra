@@ -956,6 +956,10 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988, tronic1983; not in Arc), off by default:
     /// four favorites per row, pinned extensions closer together and every space's icon in the dock (TabSize.narrow).
     public var narrowSidebar: Bool = false
+    /// Settings ▸ General ▸ "Show the hidden sidebar without waiting", Cra's own, not in Arc (GitHub #1229, as in Zen), off by
+    /// default: the hidden sidebar comes out the moment the pointer reaches the edge strip
+    /// (`FloatingSidebarGeometry.revealWait`). Off is Arc's 0.1 s wait, so an edge brushed in passing shows nothing (#293).
+    public var revealHiddenSidebarAtOnce: Bool = false
     /// The three as the sidebar draws them.
     public var tabSize: TabSize { TabSize(height: tabHeight, text: tabTextSize, narrow: narrowSidebar) }
     /// Settings ▸ Tabs ▸ "Click beside the Library closes it" (not in Arc), off by default: a left click on the page
@@ -1385,6 +1389,7 @@ extension AppSettings {
         tabHeight = (try? c.decodeIfPresent(Double.self, forKey: .tabHeight)) ?? sidebarDensity.tabHeight
         tabTextSize = (try? c.decodeIfPresent(Double.self, forKey: .tabTextSize)) ?? TabSize.arcText
         narrowSidebar = try c.decodeIfPresent(Bool.self, forKey: .narrowSidebar) ?? false
+        revealHiddenSidebarAtOnce = try c.decodeIfPresent(Bool.self, forKey: .revealHiddenSidebarAtOnce) ?? false
         libraryClickBesideCloses = try c.decodeIfPresent(Bool.self, forKey: .libraryClickBesideCloses) ?? false
         readerFont = (try? c.decodeIfPresent(ReaderSettings.Font.self, forKey: .readerFont)) ?? .serif
         readerTextSize = (try? c.decodeIfPresent(Double.self, forKey: .readerTextSize)) ?? ReaderSettings.defaultSize

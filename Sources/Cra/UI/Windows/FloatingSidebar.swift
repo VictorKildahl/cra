@@ -62,6 +62,8 @@ final class FloatingSidebarController {
     private var offEdge = FloatingSidebarOffEdge()
     /// The clock the wait runs on; the tests stand one in.
     var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    /// The strip's wait (`FloatingSidebarGeometry.revealWait`): Arc's, or none when the setting says so (#1229).
+    var revealWait: () -> TimeInterval = { FloatingSidebarGeometry.revealDwell }
     /// The mouse buttons held now (a held button keeps the sidebar out, as for a drag). Tests set it: the real one is
     /// whatever another app or test on the Mac is pressing.
     var pressedMouseButtons: () -> Int = { NSEvent.pressedMouseButtons }
@@ -257,6 +259,7 @@ final class FloatingSidebarController {
                 offEdge.reset()
                 off = .away
             }
+            dwell.wait = revealWait()
             let stripOver = dwell.sample(inStrip: inStrip, at: t)
             wait(atEdge: inStrip || off != .away, over: stripOver || off == .reveal,
                  why: stripOver ? "the edge strip" : "past the window's edge", at: p)
@@ -464,6 +467,7 @@ final class FloatingSidebarController {
     /// reveal, it held the first frame back ~90 ms. Leaving before the wait is over puts it back.
     func edgeSample(inStrip: Bool) {
         // The wait runs from the sample, not from after the staging: that takes ~90 ms on the main thread.
+        dwell.wait = revealWait()
         wait(atEdge: inStrip, over: dwell.sample(inStrip: inStrip, at: now()), why: "the edge strip", at: pointerInShell)
     }
 
