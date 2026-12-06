@@ -46,10 +46,7 @@ let package = Package(
     dependencies: [.package(path: "Packages/CraCore")],
     targets: [
         .executableTarget(name: "CraPluginHost", path: "Sources/CraPluginHost",
-                          linkerSettings: [
-                              .linkedFramework("JavaScriptCore"),
-                              .unsafeFlags(["-Xlinker", "-dead_strip"], .when(configuration: .release)),
-                          ]),
+                          linkerSettings: [.linkedFramework("JavaScriptCore")]),
     ] + (chromiumEngine ? [
         // The bridge lives in Chrome's framework (engine/chromium/cra/bridge.mm); this target is its header.
         .target(
@@ -104,10 +101,7 @@ let package = Package(
         .target(
             name: "CraDockTile",
             path: "Sources/CraDockTile",
-            linkerSettings: [
-                .linkedFramework("AppKit"),
-                .unsafeFlags(["-Xlinker", "-dead_strip"], .when(configuration: .release)),
-            ]
+            linkerSettings: [.linkedFramework("AppKit")]
         ),
         // The browser itself: AppKit window, SwiftUI sidebar and command bar.
         .executableTarget(
@@ -115,11 +109,8 @@ let package = Package(
             dependencies: ["CraCEF", .product(name: "CraCore", package: "CraCore")],
             path: "Sources/Cra",
             swiftSettings: [.unsafeFlags(["-F", sparkleRoot]), .unsafeFlags(["-Onone"], .when(configuration: .debug))],
-            linkerSettings: [
-                .unsafeFlags(["-F", sparkleRoot, "-weak_framework", "Sparkle",
-                              "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
-                .unsafeFlags(["-Xlinker", "-dead_strip"], .when(configuration: .release)),
-            ]
+            linkerSettings: [.unsafeFlags(["-F", sparkleRoot, "-weak_framework", "Sparkle",
+                                           "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
     ],
     swiftLanguageVersions: [.v5],

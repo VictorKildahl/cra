@@ -168,8 +168,6 @@ if [ "$ENGINE" = chromium ]; then
     # engine/chromium/apply.sh): without the catalog they show Cra's icon in notifications and their prompt.
     for helper in "$APP/Contents/Frameworks/$FW_NAME.framework/Versions/"*/Helpers/*.app; do
       rm -f "$helper/Contents/Resources/Assets.car"
-      # Replace the engine's larger unoptimized app.icns with this build's losslessly optimized AppIcon.icns.
-      [ -f "$helper/Contents/Resources/app.icns" ] && cp "$ICON_OUT/AppIcon.icns" "$helper/Contents/Resources/app.icns"
       /usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$helper/Contents/Info.plist" 2>/dev/null || true
     done
     # What the next ad-hoc build compares to reuse this signed copy; never in a Developer ID build.

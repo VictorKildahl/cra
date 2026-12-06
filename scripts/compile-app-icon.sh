@@ -70,14 +70,15 @@ for size in 16 32 128 256 512; do
   sips -z $((size * 2)) $((size * 2)) "$TMP/grid.png" --out "$TMP/AppIcon.iconset/icon_${size}x${size}@2x.png" > /dev/null
 done
 sips -z 512 512 "$TMP/grid.png" --out "$OUT/segments-glass.png" > /dev/null
-# Losslessly recompress sips' PNGs (keeps identical RGBA pixels and color profile, drops eXIf and uses max deflate).
+# Losslessly recompress sips' PNGs (keeps identical RGBA pixels, colour profile and DPI, drops eXIf and uses max deflate).
 if command -v oxipng >/dev/null 2>&1; then
   oxipng -q -o 4 --strip safe "$TMP/AppIcon.iconset"/*.png "$OUT/segments-glass.png"
 else
   python3 - "$TMP/AppIcon.iconset"/*.png "$OUT/segments-glass.png" <<'EOF'
 import struct, sys, zlib
 
-KEEP = {b"IHDR", b"PLTE", b"tRNS", b"iCCP", b"sRGB", b"gAMA", b"cHRM", b"IEND"}
+# pHYs too: it holds the DPI, which sets the size NSImage and Finder give the picture.
+KEEP = {b"IHDR", b"PLTE", b"tRNS", b"iCCP", b"sRGB", b"gAMA", b"cHRM", b"pHYs", b"IEND"}
 for path in sys.argv[1:]:
     raw = open(path, "rb").read()
     if raw[:8] != b"\x89PNG\r\n\x1a\n":

@@ -2,8 +2,8 @@
 # Tests concurrency and lock safety in scripts/fetch-sparkle.sh:
 #   1. Two parallel fetches on an empty directory serialize so only one downloads and neither deletes the other's files.
 #   2. A subsequent fetch reuses the completed download without hitting the server.
-#   3. A stale lock left by a dead process is recovered automatically.
-#   4. An active lock fails after CRA_SPARKLE_LOCK_TIMEOUT with a clear error instead of hanging forever.
+#   3. A lock whose holder was killed (kill -9, so no cleanup ran) doesn't block the next fetch.
+#   4. A lock that is still held fails after CRA_SPARKLE_LOCK_TIMEOUT with a clear error instead of hanging forever.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -75,22 +75,32 @@ CRA_SPARKLE_DIR="$DEST" scripts/fetch-sparkle.sh >/dev/null
 [ "$(cat "$COUNT_FILE")" = "1" ] || { echo "FAIL: completed download was not reused" >&2; exit 1; }
 echo "ok: completed download is reused"
 
-# 3. Stale lock recovery: dead PID in lock dir is cleaned up and fetch succeeds.
+# 3. A killed holder: its lock file stays behind (lockf -k), but the kernel lock ended with the process.
 DEST_STALE="$DIR/stale/sparkle"
-mkdir -p "$DIR/stale/.sparkle.lock"
-echo "999999" > "$DIR/stale/.sparkle.lock/pid"
-CRA_SPARKLE_DIR="$DEST_STALE" scripts/fetch-sparkle.sh >/dev/null
-[ -f "$DEST_STALE/VERSION" ] || { echo "FAIL: stale lock was not recovered" >&2; exit 1; }
-[ ! -d "$DIR/stale/.sparkle.lock" ] || { echo "FAIL: lock dir left behind after fetch" >&2; exit 1; }
-echo "ok: stale lock from dead process is recovered"
+mkdir -p "$DIR/stale"
+lockf -k "$DIR/stale/.sparkle.lock" sleep 60 &
+HOLDER=$!
+until [ -e "$DIR/stale/.sparkle.lock" ]; do sleep 0.05; done
+pkill -9 -P "$HOLDER" || true
+kill -9 "$HOLDER" 2>/dev/null || true
+wait "$HOLDER" 2>/dev/null || true
+CRA_SPARKLE_DIR="$DEST_STALE" CRA_SPARKLE_LOCK_TIMEOUT=5 scripts/fetch-sparkle.sh >/dev/null ||
+  { echo "FAIL: a killed holder's lock blocked the fetch" >&2; exit 1; }
+[ -f "$DEST_STALE/VERSION" ] || { echo "FAIL: fetch after a killed holder left no Sparkle" >&2; exit 1; }
+echo "ok: a killed holder's lock doesn't block the next fetch"
 
-# 4. Bounded wait: live PID holding lock causes clean timeout error instead of hanging.
+# 4. Bounded wait: a live holder makes the fetch fail with a clear error instead of hanging.
 DEST_BUSY="$DIR/busy/sparkle"
-mkdir -p "$DIR/busy/.sparkle.lock"
-echo "$$" > "$DIR/busy/.sparkle.lock/pid"
+mkdir -p "$DIR/busy"
+lockf -k "$DIR/busy/.sparkle.lock" sleep 60 &
+HOLDER=$!
+until [ -e "$DIR/busy/.sparkle.lock" ]; do sleep 0.05; done
 if CRA_SPARKLE_DIR="$DEST_BUSY" CRA_SPARKLE_LOCK_TIMEOUT=1 scripts/fetch-sparkle.sh >/dev/null 2>"$DIR/busy.err"; then
   echo "FAIL: expected timeout when lock is held by live process" >&2
   exit 1
 fi
+pkill -9 -P "$HOLDER" || true
+kill -9 "$HOLDER" 2>/dev/null || true
 grep -q "Timed out" "$DIR/busy.err" || { echo "FAIL: expected clear timeout message, got: $(cat "$DIR/busy.err")" >&2; exit 1; }
+[ ! -e "$DEST_BUSY/VERSION" ] || { echo "FAIL: fetched while another fetch held the lock" >&2; exit 1; }
 echo "ok: live lock fails cleanly after bounded timeout"
