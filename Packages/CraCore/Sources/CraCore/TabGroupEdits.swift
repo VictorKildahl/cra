@@ -415,6 +415,7 @@ public enum TabGroupEdits {
                 d.emoji = s.emoji
                 d.symbol = s.symbol
                 d.widthFactors = Dictionary(uniqueKeysWithValues: s.widthFactors.compactMap { k, v in copies[k].map { ($0, v) } })
+                d.grid = s.grid
                 d.focusTabID = s.focusTabID.flatMap { copies[$0] } ?? c.children.first
                 c.data = .split(d)
             }
