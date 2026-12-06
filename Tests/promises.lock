@@ -2701,6 +2701,7 @@
 #1266  Tests/Scenarios/sidebar-resize-folder-cards.scenario  09900206641b
 #1275  Packages/CraCore/Tests/CraCoreTests/PictureInPictureFrontTests.swift::aPressWithABrowserWindowOnAnotherSpaceLeavesCraBehind  46a74e33038b
 #1275  Tests/Scenarios/pip-press-space-elsewhere.scenario  54fa457660a2
+#1276  Tests/Scenarios/player-floating-card-ground.scenario  8c2bab3d24d9
 #1279  Packages/CraCore/Tests/CraCoreTests/LiveFolderModelTests.swift::singleSignOnSwitchedOffStopsHoldingTheFolderBack  b8adc1710fbc
 #1279  Tests/LiveFolderProviderTests.swift::gitHubSSOSwitchedOff  336737f34cca
 #1279  Tests/Scenarios/live-folder-sso-switch.scenario  e0b581ebf4d2

@@ -1,0 +1,43 @@
+# promise: #1276
+# kcussiefil, 6 Dec 2026 (macOS 27.2.1): with Translucent sidebar and Player in the space's colour on, the open player
+# card in the auto-hiding sidebar could keep a strip about 30 pt tall across its top without its ground, the tab rows
+# behind showing through. There the card stands on the panel's HUD material, which was sized with the card and so
+# resized on every frame of the open and fold animations. It is now kept far larger than the card, which clips it, as
+# the docked capture is: the same size folded, open, folded and open again, while it still
+# covers the whole card. (Not reproduced on macOS 26; the readout pins the size the strip came from.)
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island", "nowPlayingTint": "theme", "translucentSidebar": true}
+pace 0.5
+
+cra://open?url=${ORIGIN}/now-playing.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"play()"}
+expect-log "value":"song:playing"
+cra://open?url=${PAGE}?n=other
+expect-log GET /page\.html\?n=other
+wait 3
+
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+expect-log floating sidebar out: a scenario
+wait 1
+cra://debug?nowPlaying=state&label=folded
+expect-log Cra nowPlaying\[folded\] card island h=30 open=0 .* glass/floating-material .* cover=full material=[0-9]+x830$
+cra://debug?nowPlaying=open
+wait 1
+cra://debug?nowPlaying=state&label=open
+expect-log Cra nowPlaying\[open\] card island h=144 open=1 .* glass/floating-material .* cover=full material=[0-9]+x830$
+cra://debug?nowPlaying=fold
+wait 1
+cra://debug?nowPlaying=state&label=folded-again
+expect-log Cra nowPlaying\[folded-again\] card island h=30 open=0 .* cover=full material=[0-9]+x830$
+cra://debug?nowPlaying=open
+wait 1
+cra://debug?nowPlaying=state&label=open-again
+expect-log Cra nowPlaying\[open-again\] card island h=144 open=1 .* cover=full material=[0-9]+x830$
+
+cra://debug?floatingSidebar=0
+wait 1
+cra://action/toggleSidebar
