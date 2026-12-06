@@ -184,10 +184,16 @@ extension LiveFolderData {
             return .signIn(help: warning, url: plugin.signIn?.url)
         }
         if let lastError { return .failed(lastError) }
-        if let snapshot = plugin?.snapshot, let warning = snapshot.warning {
-            return .singleSignOn(help: warning, url: snapshot.actions.first?.url)
+        if let plugin, let warning = plugin.heldBackWarning {
+            return .singleSignOn(help: warning, url: plugin.heldBackActions.first?.url)
         }
         return nil
+    }
+
+    /// The service asked for a sign-in, or the plugin's last answer holds some items back until one
+    /// (GitHub: SSO for an organization, unless its switch is off).
+    public var waitsForSignIn: Bool {
+        lastError == .notSignedIn || plugin?.heldBackWarning != nil
     }
 
     public func effectiveRefreshInterval(default defaultInterval: TimeInterval) -> TimeInterval {
@@ -198,7 +204,7 @@ extension LiveFolderData {
     public func isRefreshDue(now: Date, defaultInterval: TimeInterval, retryInterval: TimeInterval) -> Bool {
         let last = lastFetch ?? .distantPast
         let interval = effectiveRefreshInterval(default: defaultInterval)
-        let failing = lastError != nil || lastError == .notSignedIn || plugin?.snapshot?.warning != nil
+        let failing = lastError != nil || waitsForSignIn
         return now.timeIntervalSince(last) >= (failing ? min(interval, retryInterval) : interval)
     }
 }

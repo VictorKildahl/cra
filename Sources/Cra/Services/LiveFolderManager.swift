@@ -127,10 +127,8 @@ final class LiveFolderManager {
     }
 
     /// The service asked for a sign-in, or the plugin's last answer holds some items back until one
-    /// (GitHub: SSO for an organization).
-    nonisolated static func needsSignIn(_ live: LiveFolderData) -> Bool {
-        live.lastError == .notSignedIn || live.plugin?.snapshot?.warning != nil
-    }
+    /// (GitHub: SSO for an organization, unless its switch is off).
+    nonisolated static func needsSignIn(_ live: LiveFolderData) -> Bool { live.waitsForSignIn }
 
     private struct Migration: Decodable {
         var settings: [String: String]

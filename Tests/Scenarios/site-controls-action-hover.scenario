@@ -1,0 +1,23 @@
+# promise: #1215
+# The Site Control Center's four action buttons grow a little under the pointer, as Arc's do (the reporter's 60 fps
+# recording of Arc: the outline moves out about 0.45 pt a side on a 48 pt button, in about 0.1 s, and back the same):
+# 2 % about the button's middle, so the 48×32 fill lands at -0.5,-0.3 and 49.0×32.6, and back to 48×32 when the
+# pointer leaves. The others never move. Cra's stayed the same size.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=hover
+wait 3
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=rest
+expect-log site controls scale rest: Share=1\.00 0\.0,0\.0 48\.0x32\.0 \| \S[^=]*=1\.00 0\.0,0\.0 48\.0x32\.0 \| Capture this page=1\.00 0\.0,0\.0 48\.0x32\.0 \| Capture the full page=1\.00 0\.0,0\.0 48\.0x32\.0$
+cra://debug?siteControlsPress=Hover:Capture%20this%20page
+expect-log site controls pressed Hover:Capture this page
+wait 0.5
+cra://debug?siteControlsRead=hovered
+expect-log site controls scale hovered: Share=1\.00 0\.0,0\.0 48\.0x32\.0 \| .* \| Capture this page=1\.02 -0\.5,-0\.3 49\.0x32\.6 \| Capture the full page=1\.00 0\.0,0\.0 48\.0x32\.0$
+cra://debug?siteControlsPress=Unhover:Capture%20this%20page
+wait 0.5
+cra://debug?siteControlsRead=left
+expect-log site controls scale left: .*Capture this page=1\.00 0\.0,0\.0 48\.0x32\.0 \|
+cra://debug?siteControls=1

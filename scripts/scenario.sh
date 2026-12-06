@@ -72,6 +72,8 @@
 #                               Little Window's close button, only if that window is in front there; needs a screen
 #                               (requires screen), as Cra comes forward for it as for a mouse (#659)
 #   click little-puzzle         a real click the same way on the newest Little Window's puzzle piece (#1157)
+#   space previous              a real ⌃← through the window server (scripts/hid-key/key.m), as a swipe does: from the copy's
+#                               full-screen Space to the desktop beside it; needs a screen (requires screen) (#1275)
 #   click toolbar-empty double  a real double click the same way on the focused page's toolbar where no button is (#685)
 #   click page-top double       the same 5 pt into the focused page's top (#685)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
@@ -690,6 +692,14 @@ while IFS= read -r raw || [ -n "$raw" ]; do
           problem "no bystander window: $(cat "$OUT/bystander.log")"
         fi
       fi ;;
+    space)
+      [ "${2:-}" = previous ] || { problem "space: unknown move ${2:-}"; continue; }
+      grep -q '^requires screen' "$FILE" || { problem "space: needs a scenario that requires the screen"; continue; }
+      [ -x "$OUT/key" ] || clang -fobjc-arc -framework AppKit -framework ApplicationServices "$ROOT/scripts/hid-key/key.m" \
+        -o "$OUT/key" 2>"$OUT/key-build.log"
+      [ -x "$OUT/key" ] || { problem "the key helper did not build (key-build.log)"; continue; }
+      out=$("$OUT/key" previous-space "$PID") || problem "space previous: $out"
+      echo "  $out" ;;
     click)
       case "${2:-}" in
         little-close) ask="littleClose=point"; mark="little close point:" ;;

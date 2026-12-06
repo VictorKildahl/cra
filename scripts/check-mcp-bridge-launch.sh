@@ -5,10 +5,27 @@
 # row on one Mac (0.1.63, crash-mcp-bridge-sandboxed-launch). Both are weak now and the bridge needs neither. With no
 # Cra to talk to, the bridge has to say so on stderr and exit 1. scripts/build.sh runs this on what it built.
 #
-#   scripts/check-mcp-bridge-launch.sh <binary>
+# --stamp <file> records each binary that passed and skips one that already has, so a build with nothing changed doesn't
+# launch the same Cra again (about 2 s, most of it macOS scanning the new copy). The key is the binary's bytes, this script
+# and the macOS build: any other binary is launched, and one that fails is never recorded.
+#
+#   scripts/check-mcp-bridge-launch.sh [--stamp <file>] <binary>
 set -euo pipefail
 
-[ $# -eq 1 ] || { echo "usage: scripts/check-mcp-bridge-launch.sh <binary>" >&2; exit 2; }
+usage() { echo "usage: scripts/check-mcp-bridge-launch.sh [--stamp <file>] <binary>" >&2; exit 2; }
+STAMP=""
+if [ "${1:-}" = --stamp ]; then
+  [ $# -ge 2 ] && [ -n "$2" ] || usage
+  STAMP="$2"; shift 2
+fi
+[ $# -eq 1 ] || usage
+if [ -n "$STAMP" ]; then
+  KEY="$({ shasum -a 256 <"$1"; shasum -a 256 <"$0"; sw_vers -buildVersion; } | shasum -a 256 | cut -c1-40)"
+  if grep -qxF "$KEY" "$STAMP" 2>/dev/null; then
+    echo "check-mcp-bridge-launch: $(basename "$1") is unchanged since it passed"
+    exit 0
+  fi
+fi
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 # Code from the system only, as a sandboxed agent's child gets.
@@ -25,6 +42,10 @@ wait "$pid" || status=$?
 out="$(cat "$T/out")"
 if [ "$status" -eq 1 ] && grep -q "Cra MCP is unavailable" <<<"$out"; then
   echo "check-mcp-bridge-launch: $(basename "$1") --mcp reaches main in a sandbox that maps only system code"
+  if [ -n "$STAMP" ]; then
+    mkdir -p "$(dirname "$STAMP")"
+    { tail -n 15 "$STAMP" 2>/dev/null || true; echo "$KEY"; } >"$T/stamp" && mv "$T/stamp" "$STAMP"
+  fi
   exit 0
 fi
 # The abort leaves a crash report named after the binary, which an installed Cra would offer to send: this run's goes.

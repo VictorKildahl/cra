@@ -290,6 +290,10 @@ time, on one core.
 - `scripts/test-perf.sh`: the performance recorder on a real main run loop: injected stalls,
   hang files with a `sample` stack, the session marker, ownership, the recording switch
   ([performance.md](performance.md)).
+- `scripts/test-fetch-sparkle.sh`: `scripts/fetch-sparkle.sh` against a local server: two fetches at once download
+  once, a done fetch isn't repeated, a lock whose holder was killed doesn't block, a held lock times out.
+- `scripts/test-appcast-deltas.sh`: `scripts/appcast.sh` on stub apps: no `<sparkle:deltas>` by default, and with
+  `CRA_DELTA_PREV_APPS` a signed delta that Sparkle's `BinaryDelta` applies back to the new app.
 - `scripts/perf/rounds.sh` + `scripts/perf/report.py`: memory, idle CPU and wakeups, new tab and
   tab switch timings of builds side by side, interleaved, in background copies; not part of
   `scripts/test.sh` (about 7 minutes a build a round). How to read them: [speed.md](speed.md).
@@ -299,7 +303,10 @@ time, on one core.
 - `Tests/smoke-launch.sh [app]`: starts the app on a throwaway data folder with no pages,
   with a page opened, then with it restored, and quits it like ⌘Q after a settings write.
   It fails on a crash, a hang, an error exit or a new crash report, which is how a `CHECK`
-  inside Chromium shows up. Its own data folder lets it run next to your daily Cra.
+  inside Chromium shows up. Its own data folder lets it run next to your daily Cra. A quit that
+  Chromium's shutdown watchdog ends after 10 s (exit status 2) starts the launches over, up to three
+  times: with every core busy (another build), Chromium's shutdown waits on background threads
+  macOS hardly runs. Three in a row fail.
 
 What none of these see: compositing (the sidebar blur), fullscreen spaces, and how real sites
 behave. Check those by hand, and say how in the PR.

@@ -37,4 +37,18 @@ struct PictureInPictureFrontTests {
         left.craLeft()
         #expect(left.browserKeyIsUse)
     }
+
+    /// A browser window on another Space (Cra in full screen there, the desktop on screen): coming forward would take
+    /// the user to that Space, to the video's tab with the video still out, so the press leaves Cra behind (#1275).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1275"))
+    func aPressWithABrowserWindowOnAnotherSpaceLeavesCraBehind() {
+        var front = PictureInPictureFront()
+        #expect(front.pressed(craActive: false, browserWindowElsewhere: true) == .stayBehind)
+        #expect(!front.inFrontForWindow)
+        #expect(front.browserKeyIsUse)
+        // With Cra already in front there's no Space to jump to: a press is only a press.
+        #expect(front.pressed(craActive: true, browserWindowElsewhere: true) == .none)
+        // Every browser window on this Space (or none open): forward, as before.
+        #expect(front.pressed(craActive: false, browserWindowElsewhere: false) == .comeForward)
+    }
 }
