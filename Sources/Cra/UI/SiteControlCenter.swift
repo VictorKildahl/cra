@@ -1153,17 +1153,24 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         }
         helpOf(root)
         CraLog.note("site controls engine help: \(help)")
-        // The arrow's fill (#723): the colour behind the popover's frame, which draws the arrow, against the body's.
+        // The translucent scrim over the popover frame's blurred material (#723, #942): sits directly beneath
+        // `contentView` inside `_NSPopoverFrame`, covering both body and arrow uniformly while body stays clear.
         let view = root as? SiteControlCenterView
-        let hex = { (c: CGColor?) -> String in
+        let hexAlpha = { (c: CGColor?) -> String in
             guard let rgb = c.flatMap({ NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }) else { return "none" }
             let byte = { (v: CGFloat) -> Int in Int((v * 255).rounded()) }
-            return String(format: "#%02X%02X%02X", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent))
+            let hex = String(format: "#%02X%02X%02X", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent))
+            return rgb.alphaComponent < 0.999 ? String(format: "%@@%.2f", hex, rgb.alphaComponent) : hex
         }
         let frame = view?.arrowFill?.superview
-        let body = (root.layer?.backgroundColor).flatMap { $0.alpha == 0 ? "material" : nil } ?? hex(root.layer?.backgroundColor)
-        CraLog.note("site controls arrow \(label): fill=\(view?.arrowFill == nil ? "material" : hex(view?.arrowFill?.layer?.backgroundColor)) body=\(body)"
-                    + " behindFrame=\(frame != nil && frame === root.window?.contentView?.superview && frame?.subviews.first === view?.arrowFill ? 1 : 0)"
+        let contentView = root.window?.contentView
+        let body = (root.layer?.backgroundColor).flatMap { $0.alpha == 0 ? "material" : nil } ?? hexAlpha(root.layer?.backgroundColor)
+        let underContent = frame != nil && contentView != nil && frame === contentView?.superview
+            && view?.arrowFill.flatMap({ frame?.subviews.firstIndex(of: $0) }).flatMap({ fi in
+                contentView.flatMap({ frame?.subviews.firstIndex(of: $0) }).map { fi < $0 }
+            }) == true
+        CraLog.note("site controls arrow \(label): fill=\(view?.arrowFill == nil ? "material" : hexAlpha(view?.arrowFill?.layer?.backgroundColor)) body=\(body)"
+                    + " underContent=\(underContent ? 1 : 0)"
                     + " window=\(root.window?.windowNumber ?? 0)")
     }
 

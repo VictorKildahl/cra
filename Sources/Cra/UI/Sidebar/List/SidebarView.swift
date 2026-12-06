@@ -1686,9 +1686,16 @@ final class SpaceDockView: NSView {
         }
     }
 
-    /// Continuously morphs the active pill and neighboring dot during trackpad swipes between spaces.
+    /// The currently focused space read live from the store, so swipe callbacks never see a stale
+    /// cached `focused` value before `sync()` runs on the next task (matches `SpacePagerView`).
+    private var liveFocused: UUID? {
+        creating ? Self.pendingID : store.focusedSpaceID(window: ui.windowID)
+    }
+
+    /// Continuously morphs the active dot and neighboring dot during trackpad swipes between spaces.
     private func swipeChanged() {
         guard dotsOnly, !creating, reorder == nil, bounds.width > 0 else { return }
+        focused = liveFocused
         if ui.spaceSwipe != 0 {
             refreshCells(animated: false)
             placeCells(animated: false)
@@ -1748,7 +1755,7 @@ final class SpaceDockView: NSView {
 
     private func refreshCells(animated: Bool = false) {
         if dotsOnly && !creating {
-            let openIndex = focused.flatMap { order.firstIndex(of: $0) }
+            let openIndex = liveFocused.flatMap { order.firstIndex(of: $0) }
             let swipe: CGFloat = reorder == nil ? ui.spaceSwipe : 0
             let ws = cellWidths
             for (i, id) in order.enumerated() {

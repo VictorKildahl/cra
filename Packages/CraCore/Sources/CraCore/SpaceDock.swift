@@ -57,17 +57,25 @@ public enum SpaceDock {
     }
 
     /// Cell widths in dots-only mode: compact circular dot cells, with the hovered space smoothly
-    /// expanding to reveal its icon when it has one. Scales down proportionally if total exceeds `room`.
+    /// expanding to reveal its icon when it has one. Scales down proportionally if total exceeds `room`
+    /// while guaranteeing the final sum never exceeds `room`.
     public static func dotOnlyWidths(count: Int, expanded: Int?, room: CGFloat) -> [CGFloat] {
         guard count > 0 else { return [] }
+        let clampedRoom = max(0, room)
         let raw = (0..<count).map { i in
             i == expanded ? dotOnlyExpandedCellWidth : dotOnlyCellWidth
         }
         let total = raw.reduce(0, +)
-        guard total > room, total > 0 else { return raw }
-        let scale = max(0, room) / total
-        let floorW = min(dotOnlyMinCellWidth, max(0, room) / CGFloat(count))
-        return raw.map { max(floorW, $0 * scale) }
+        guard total > clampedRoom, total > 0 else { return raw }
+        if let expanded, expanded >= 0, expanded < count, count > 1 {
+            let otherMin = min(dotOnlyMinCellWidth, clampedRoom / CGFloat(count))
+            let maxExpanded = max(otherMin, clampedRoom - CGFloat(count - 1) * otherMin)
+            let scaledExpanded = dotOnlyExpandedCellWidth * (clampedRoom / total)
+            let expandedW = min(dotOnlyExpandedCellWidth, max(otherMin, min(scaledExpanded, maxExpanded)))
+            let rest = max(0, clampedRoom - expandedW) / CGFloat(count - 1)
+            return (0..<count).map { $0 == expanded ? expandedW : rest }
+        }
+        return Array(repeating: clampedRoom / CGFloat(count), count: count)
     }
 
     /// What a cell draws in dots-only mode: hovering (or dragging a tab onto) a space with an icon
