@@ -17,6 +17,19 @@ OUT="${1:?usage: scripts/compile-app-icon.sh <out dir>}"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 ICON="$PWD/resources/AppIcon.icon"
+# The same inputs make the same files, so they are kept in build/app-icon-cache/<stamp>: the Xcode, the macOS that draws
+# the pictures, CRA_RELEASE, the icon's files and these two scripts (scripts/build.sh's stamp). The build and CraCore's
+# icon tests then compile it once a change, not each time.
+STAMP="$({ xcodebuild -version 2>/dev/null | head -1; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
+  find resources/AppIcon.icon -type f | sort | while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done; \
+  cat scripts/compile-app-icon.sh scripts/render-icon-as-macos.sh; } | shasum | cut -c1-16)"
+CACHE="$PWD/build/app-icon-cache/$STAMP"
+FILES=(Assets.car partial.plist AppIcon.icns segments-glass.png)
+cached() { local f; for f in "${FILES[@]}"; do [ -s "$CACHE/$f" ] || return 1; done; }
+if cached; then
+  for f in "${FILES[@]}"; do cp "$CACHE/$f" "$OUT/$f"; done
+  exit 0
+fi
 ICTOOL="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"
 [ -x "$ICTOOL" ] || { echo "compile-app-icon.sh: no ictool at $ICTOOL (Xcode's Icon Composer)" >&2; exit 1; }
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/cra-app-icon.XXXXXX")"
@@ -114,3 +127,10 @@ with ThreadPoolExecutor() as pool:
 EOF
 fi
 iconutil -c icns "$TMP/AppIcon.iconset" -o "$OUT/AppIcon.icns"
+
+# Kept for the next build or test with the same inputs; renamed into place whole, as another one may store it too.
+mkdir -p "$(dirname "$CACHE")"
+STORE="$(mktemp -d "$(dirname "$CACHE")/.store.XXXXXX")"
+for f in "${FILES[@]}"; do cp "$OUT/$f" "$STORE/$f"; done
+if [ -d "$CACHE" ]; then rm -rf "$STORE"; else mv "$STORE" "$CACHE" 2>/dev/null || rm -rf "$STORE"; fi
+for old in "$(dirname "$CACHE")"/*; do [ "$old" = "$CACHE" ] || rm -rf "$old"; done
