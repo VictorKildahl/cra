@@ -411,13 +411,7 @@ echo "Built $FINAL_APP"
 # for folder access and blocks the main thread until answered).
 if [ -n "${CRA_INSTALL_DIR:-}" ]; then
   INSTALL_APP="$CRA_INSTALL_DIR/Cra.app"
-  mkdir -p "$CRA_INSTALL_DIR"
-  if [ -d "$INSTALL_APP" ]; then
-    rm -rf "$INSTALL_APP/Contents"
-    clone_tree "$FINAL_APP/Contents" "$INSTALL_APP/Contents"
-  else
-    clone_tree "$FINAL_APP" "$INSTALL_APP"
-  fi
+  scripts/install-app.sh "$FINAL_APP" "$CRA_INSTALL_DIR"
   "$LSREGISTER" -u "$INSTALL_APP" >/dev/null 2>&1 || true
   echo "Installed $INSTALL_APP"
 fi

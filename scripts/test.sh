@@ -23,12 +23,11 @@ if [ "${1:-}" != core ]; then
   CRA_CRACORE_BUILD_JOBS="$JOBS" bash -c "source scripts/harness-cracore.sh" || failed+=("CraCore library for the harnesses")
 fi
 
-is_serial() {
-  case "${1:-}" in
-    scripts/test-dialogs.sh|scripts/test-pager-mask.sh|scripts/test-pip-overlay.sh|scripts/test-chromium-window-corners.sh|scripts/test-feed-counts.sh) return 0 ;;
-    *) return 1 ;;
-  esac
-}
+# The on-screen suites that run alone, after the rest: coverage.py's SERIAL, so there is one list.
+SERIAL_LIST="$(python3 -I -c 'import importlib.util as u, sys
+s = u.spec_from_file_location("coverage", sys.argv[1]); m = u.module_from_spec(s); s.loader.exec_module(m)
+print("\n".join(m.SERIAL))' scripts/coverage.py)" || { echo "Couldn't read SERIAL from scripts/coverage.py" >&2; exit 1; }
+is_serial() { grep -qxF -- "${1:-}" <<<"$SERIAL_LIST"; }
 
 reap_one() {
   local pid="${RUNNING_PIDS[0]}" meta="${RUNNING_META[0]}"
@@ -87,6 +86,7 @@ suite "Discord iPhone release post" python3 Tests/test_discord_release_ios.py
 suite "Notarize dist (#720)" scripts/test-notarize-dist.sh
 suite "Load paths (#720)" scripts/test-load-paths.sh
 suite "Mach-O files (one file call)" scripts/test-macho-files.sh
+suite "Install app (CRA_INSTALL_DIR)" scripts/test-install-app.sh
 suite "Linked SDK (#876)" scripts/test-sdk-version.sh
 suite "Dev app (dev.sh on the engine)" scripts/test-dev-app.sh
 suite "Back-deployed Date operators (crash-date-compare-27-2-beta)" scripts/test-weak-imports.sh
