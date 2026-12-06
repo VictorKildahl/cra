@@ -300,7 +300,8 @@ Today's, a nested one after its parent, and the tab goes to the end of the one p
 `TabGroupEdits.moveTargets`, scenario tab-group-new-group). A group a person makes is a plain folder, so it stays with
 one tab and in Today; a ⌘-click group still goes at one tab unless it was renamed, and a name from Tidy Group Names is
 no rename. A group below the line shows ✕ under the pointer and its menu ends in Close; a pinned one shows none and its
-menu ends in Delete; each archives every tab of the group and removes it. When Today's archive, the automatic one,
+menu ends in Delete; each archives every tab of the group and removes it. The ✕ and Close first ask each page that wants
+to keep the user, as ⌘W does (#944), and the group goes once every page lets go. When Today's archive, the automatic one,
 Clear, or Archive Tabs Below, Above or Others, takes every tab of a group, the group goes too, so a tab brought back
 comes back loose at the top of Today (`TabGroupEdits.goneWithArchive`). ⌘W on a group's last tab in Today takes the
 group too, and each group around it left with nothing, as in Dia; Archive Tab in a tab's menu, which shows ⌘W's key,

@@ -2117,10 +2117,11 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     /// (SpaceListView.closeTabGroup). A pinned tab or a favorite its links came from isn't in the group and stays. On
     /// cards a group a person made stays when its tabs go, so its ✕ (`removes`) archives every tab of the group and
     /// removes it, as Close in its menu does, and one ⇧⌘T brings it back whole (deleteFolder, TabGroupEdits.closesWhole).
+    /// Its pages are asked first, as the ✕ on each tab asks it, and the group goes once all let go (closeGroupAsking).
     private func closeButton(_ id: UUID, removes: Bool, list: SpaceListView) -> SidebarGlyphButton {
         let close = SidebarGlyphButton(symbol: "xmark", size: 26, iconSize: 13, help: "", colors: colors) { [weak list] in
             guard let list else { return }
-            if removes { list.store.deleteFolder(id, closing: true) } else { list.closeTabGroup(id) }
+            if removes { list.actions.closeGroup(id) } else { list.closeTabGroup(id) }
         }
         close.setCloseMark(minus: false, help: "Close tab group")
         return close

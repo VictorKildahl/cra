@@ -5,7 +5,7 @@
 # lists Project, then Group 1, and moves Gamma to Group 1's end. Group 1, below the line, shows ✕ under the pointer and its
 # menu ends in Close; the pinned folder Project shows no ✕ and its menu ends in Delete. Group 1's ✕ archives Beta and
 # Gamma and removes Group 1, and one ⇧⌘T brings Group 1 back in its place with both, as after a ⌘-click group's ✕
-# (#1207).
+# (#1207). The ✕ asks a page with unsaved work first, as ⌘W does (#944): Cancel keeps Group 1, Leave removes it.
 budget rss=700 stalls50=15
 port 47144
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
@@ -63,5 +63,34 @@ cra://action/reopenClosedTab
 wait 1
 cra://debug?groupRows=reopened
 expect-log group rows reopened: Project d0, Fixture overview d1, Fixture alpha d0, Fixture alpha d0, Group 1 d0, Fixture beta d1, Fixture gamma d1$
+
+# Group 1's ✕ asks Beta's page first when it has unsaved work, after a click, as ⌘W does (#944, tab-leave-site):
+# Cancel keeps Group 1 with Beta and Gamma; after another click, Leave removes it.
+cra://debug?selectTab=n=beta
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"addEventListener('beforeunload', e => { e.preventDefault(); e.returnValue = '' }); 'group armed'"}
+expect-log "value":"group armed"
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}
+wait 0.5
+cra://debug?pressGroupClose=Group 1
+wait 1.5
+cra://debug?pageDialogs=group-ask
+expect-log page dialog group-ask: alert .*text=Leave site\?.*buttons=Cancel\|Leave
+cra://debug?pageDialogs=group-stay&press=Cancel
+expect-log page dialogs group-stay: pressed Cancel
+wait 1
+cra://debug?groupRows=stayed
+expect-log group rows stayed: Project d0, Fixture overview d1, Fixture alpha d0, Fixture alpha d0, Group 1 d0, Fixture beta d1, Fixture gamma d1$
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}
+wait 0.5
+cra://debug?pressGroupClose=Group 1
+wait 1.5
+cra://debug?pageDialogs=group-leave&press=Leave
+expect-log page dialogs group-leave: pressed Leave
+wait 1.5
+cra://debug?groupRows=left
+expect-log group rows left: Project d0, Fixture overview d1, Fixture alpha d0, Fixture alpha d0$
 
 cra://debug?checkStore=1

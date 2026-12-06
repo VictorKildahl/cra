@@ -244,6 +244,8 @@ final class SidebarActions {
     var closeTabFromItsMenu: (UUID) -> Void = { _ in }
     /// The row's ✕ on a tab it archives: the page is asked first, as for ⌘W (#944).
     var archiveTab: (UUID) -> Void = { _ in }
+    /// A group's ✕ or Close on Open folders on cards, which removes the group: its pages are asked first, as for ⌘W (#944).
+    var closeGroup: (UUID) -> Void = { _ in }
     /// A tab dragged out of every Cra window and let go there (screen point): Arc opens it in a
     /// Blank Window where it was dropped (GitHub #219).
     var tearOffTab: (UUID, NSPoint) -> Void = { _, _ in }

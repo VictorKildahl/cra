@@ -457,6 +457,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.closeTabAsCommandW = { [weak self] id in self?.closeTab(id, asking: true, commandW: true) }
         sidebarActions.closeTabFromItsMenu = { [weak self] id in self?.closeTab(id, fromItsMenu: true, asking: true) }
         sidebarActions.archiveTab = { [weak self] id in self?.archiveTabAsking(id) }
+        sidebarActions.closeGroup = { [weak self] id in self?.closeGroupAsking(id) }
         sidebarActions.moveBlankWindow = { [weak self] space in
             guard let self else { return }
             self.app.moveBlankWindow(self, toSpace: space)
@@ -3632,6 +3633,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let pages = app.runtime(for: id) == nil ? [] : [id]
         if askPagesBeforeClosing(pages, then: { [weak self] in self?.store.archiveTab(id, reason: .manual) }) { return }
         store.archiveTab(id, reason: .manual)
+    }
+
+    /// A group's ✕, or Close in its menu, on Open folders on cards (TabGroupEdits.closesWhole): the pages of its tabs are
+    /// asked first, as for ⌘W (#944), and the group goes only once every one has let its page go, so one ⇧⌘T still brings
+    /// it back whole (SidebarStore.deleteFolder). Cancel on one stops there: the group stays with every tab in it.
+    func closeGroupAsking(_ id: UUID) {
+        let pages = store.tabs(under: id).map(\.id).filter { app.runtime(for: $0) != nil }
+        if askPagesBeforeClosing(pages, then: { [weak self] in self?.store.deleteFolder(id, closing: true) }) { return }
+        store.deleteFolder(id, closing: true)
     }
 
     /// Asks `pages` one after another whether they may go (BrowserManager.askBeforeClosing, #944); `close` runs once

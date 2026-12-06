@@ -129,8 +129,10 @@ enum SidebarMenus {
                 case .shareGroup: shareFolderItem(menu, item, list: list)
                 case .moveTo: moveToItems(menu, [id], list: list)
                 case .remove:
+                    // Close asks the group's pages first, as its ✕ does; Delete on a pinned group is Arc's Delete Folder.
+                    let closes = TabGroupEdits.closesWhole(belowLine: !pinned, cards: true)
                     add(menu, TabGroupEdits.removeRow(belowLine: !pinned, cards: true)) {
-                        store.deleteFolder(id, closing: TabGroupEdits.closesWhole(belowLine: !pinned, cards: true))
+                        if closes { actions.closeGroup(id) } else { store.deleteFolder(id) }
                     }
                 }
             }
