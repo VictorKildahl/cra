@@ -167,18 +167,18 @@ final class TabHoverCardController {
     }
 
     /// A button on the card: the card goes, then the button acts, as a Previews card's link does. Pin is ⌘D's, Split the
-    /// tab menu's, and Ask on Page opens ⌘F's bar on the tab, which asks while the setting is on.
+    /// tab menu's, and Ask on Page opens ⌘F's bar on the tab, which asks while the setting is on. Split and Ask on Page act
+    /// in the row's own window, as Open in Split View does, also when that window is behind the one in use: its rows
+    /// still take the pointer, and the app's Add Split View and Find act on the window in use.
     private func press(_ kind: TabHoverCard.Slot.Kind, on id: UUID, _ tab: TabHoverCard.Tab) {
         guard let list = anchor?.list else { return }
-        let store = list.store, actions = list.actions, window = list.ui.windowID
+        let store = list.store, actions = list.actions
         dismiss()
         switch kind {
         case .pin: store.togglePinned(id)
         case .favorite: store.addToFavorites(id)
-        case .split: actions.performAction(tab.open ? "addSplitView" : "openInSplit:\(id.uuidString)")
-        case .ask:
-            store.selectTab(id, window: window)
-            actions.performAction("find")
+        case .split: actions.performAction((tab.open ? "addSplitView:" : "openInSplit:") + id.uuidString)
+        case .ask: actions.performAction("find:\(id.uuidString)")
         }
     }
 
