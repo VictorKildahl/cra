@@ -303,8 +303,8 @@ no rename. A group below the line shows ✕ under the pointer and its menu ends 
 menu ends in Delete; each archives every tab of the group and removes it. When Today's archive, the automatic one,
 Clear, or Archive Tabs Below, Above or Others, takes every tab of a group, the group goes too, so a tab brought back
 comes back loose at the top of Today (`TabGroupEdits.goneWithArchive`). ⌘W on a group's last tab in Today takes the
-group too, and each group around it left with nothing, as in Dia; Archive Tab in a tab's menu and Archive Tabs in the
-menu of picked tabs, which show ⌘W's key, do the same, and a tab's ✕ leaves its group (`TabGroupEdits.goneWithCommandW`,
+group too, and each group around it left with nothing, as in Dia; Archive Tab in a tab's menu, which shows ⌘W's key,
+and Archive Tabs in the menu of picked tabs do the same, and a tab's ✕ leaves its group (`TabGroupEdits.goneWithCommandW`,
 scenario tab-group-command-w). After a group's ✕, Close or ⌘W on its last tab, one ⇧⌘T or ⌘Z brings the whole group back
 in its place with its tabs and the groups inside it, as after a ⌘-click group's ✕; after Delete on a pinned group, ⇧⌘T
 brings back the folder first and then one tab per press, as after Delete Folder (`TabGroupEdits.closesWhole`, StoreTests
