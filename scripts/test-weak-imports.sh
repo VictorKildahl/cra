@@ -32,8 +32,7 @@ SCRATCH="$ROOT/build/probe-weak-imports"
 mkdir -p "$SCRATCH"
 (cd "$T/pkg" && swift build -c release --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" >"$T/build.log" 2>&1) ||
   { tail -20 "$T/build.log" >&2; fail "the probes didn't build"; }
-BIN="$SCRATCH/$(uname -m)-apple-macosx/release"
-[ -x "$BIN/Ops" ] || BIN="$(cd "$T/pkg" && swift build -c release --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" --show-bin-path)"
+BIN="$(cd "$T/pkg" && swift build -c release --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" --show-bin-path)"
 OPS="$BIN/Ops"
 SAFE="$BIN/Safe"
 [ "$("$OPS")" = "$("$SAFE")" ] || fail "the probes disagree: $("$OPS") vs $("$SAFE")"
