@@ -135,6 +135,8 @@ if [ "${1:-}" != core ]; then
   suite "WebKit stores" scripts/test-webkit-stores.sh
   suite "WebKit media presentations" scripts/test-webkit-media.sh
   suite "Update channels" scripts/test-update-channels.sh
+  suite "Appcast deltas" scripts/test-appcast-deltas.sh
+  suite "Sparkle fetch lock" scripts/test-fetch-sparkle.sh
   suite "Feed counts kept on promote" scripts/test-feed-counts.sh
   suite "Command bar glyph" scripts/test-command-bar-glyph.sh
   suite "Command bar address selection" scripts/test-field-editor-selection.sh
