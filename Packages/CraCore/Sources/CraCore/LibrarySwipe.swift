@@ -18,6 +18,24 @@ public enum LibrarySwipe {
     /// The spring's response (SwiftUI's, a CASpringAnimation's perceptual duration): the window tint settles on it
     /// too, with the strip (it stayed on Dia's 0.4 s and trailed the sidebar after #613's first fix).
     public static let response: TimeInterval = 0.205
+    /// Keep a partially closed Library's visible width when rebasing it onto the docked tab list.
+    public struct PinStart {
+        public let reveal: CGFloat
+        public let widthCorrection: CGFloat
+
+        public init(reveal: CGFloat, drawnWidth: CGFloat, base: CGFloat, library: CGFloat) {
+            self.reveal = reveal
+            widthCorrection = drawnWidth - LibrarySwipe.sidebarWidth(reveal: reveal, base: base, library: library)
+        }
+
+        public func remaining(at current: CGFloat) -> CGFloat {
+            if current > reveal {
+                return max(0, (1 - current) / max(0.001, 1 - reveal))
+            }
+            return min(1, max(0, current / max(0.001, reveal)))
+        }
+    }
+
     /// A release faster than this (pages per second) goes its way whatever the position.
     public static let flickSpeed: CGFloat = 0.8
 

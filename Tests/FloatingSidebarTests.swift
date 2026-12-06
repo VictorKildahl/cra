@@ -15,7 +15,7 @@ enum FloatingSidebarTests {
         window.isReleasedWhenClosed = false
         let shell = ShellView(frame: NSRect(origin: .zero, size: window.frame.size))
         window.contentView = shell
-        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() })
+        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() }, makeBackground: { NSView() })
         // No mouse button held, whatever the Mac's real mouse is doing: another test's drag made the hide checks fail.
         sidebar.pressedMouseButtons = { 0 }
         sidebar.sidebarHidden = { true }
@@ -952,12 +952,6 @@ struct SpacePalette {
     var glass = false
     var solid = false
     var lightMaterial = false
-}
-
-final class PaletteBackgroundView: NSView {
-    var palette: SpacePalette
-    init(palette: SpacePalette) { self.palette = palette; super.init(frame: .zero) }
-    required init?(coder: NSCoder) { fatalError() }
 }
 
 enum LittleWindow {
