@@ -311,6 +311,7 @@ final class PictureInPictureChrome {
 final class DocumentPictureInPictureSpring {
     static let shared = DocumentPictureInPictureSpring()
     func readout() -> String { "windows=0" }
+    static func windows() -> [NSObject] { [] }
 }
 /// The WebKit page (Sources/Cra/Services/WebKit/WebKitBrowser.swift): here only its type, which
 /// is what PageEngines and BrowserManager decide on.

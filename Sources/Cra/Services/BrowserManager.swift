@@ -1303,10 +1303,18 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                     self.log(tabID, "asks the page for Picture in Picture (Chrome's setting: \(answer["chromeSetting"] as? String ?? "-"))")
                     rt.sessionPictureInPictureAt = asked
                     // What became of the call's window, for Export Diagnostics: Chrome doesn't say, and a window that
-                    // never opened, closed again or opened out of sight all read the same to the user (#1044).
+                    // never opened, closed again or opened out of sight all read the same to the user (#1044). Looked
+                    // at every 50 ms, so a window Chrome closed within the second reads apart from one never opened.
+                    var watch = CallWindowWatch()
+                    for step in 1...19 {
+                        self.clock.after(Double(step) * 0.05) {
+                            watch.look(at: step * 50, windows: DocumentPictureInPictureSpring.windows().count)
+                        }
+                    }
                     self.clock.after(1) { [weak self, weak rt] in
                         guard let self, let rt, self.runtimes[tabID] === rt, rt.sessionPictureInPictureAt == asked else { return }
-                        self.log(tabID, "its Picture in Picture a second on: \(DocumentPictureInPictureSpring.shared.readout())")
+                        watch.look(at: 1000, windows: DocumentPictureInPictureSpring.windows().count)
+                        self.log(tabID, "its Picture in Picture a second on: \(DocumentPictureInPictureSpring.shared.readout()); \(watch.summary)")
                     }
                     // Back on the tab before Chromium answered.
                     if !rt.pendingAutoPictureInPicture { self.returnToTab(rt) }
