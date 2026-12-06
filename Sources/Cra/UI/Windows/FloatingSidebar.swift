@@ -113,6 +113,8 @@ final class FloatingSidebarController {
     /// One look at the pointer when the strip's wait is over (#1229).
     private var dwellEnd: Timer?
     private var dwellEndDue: TimeInterval?
+    /// Tests: when the look at the wait's end is due, and its timer's tolerance (#1229).
+    var debugDwellEnd: (fire: Date, tolerance: TimeInterval)? { dwellEnd.map { ($0.fireDate, $0.tolerance) } }
     private var backgroundMonitors: [Any] = []
     private var activation: [NSObjectProtocol] = []
     /// Either panel moved or resized while on the window: the shadow and the window's outline follow (#550).

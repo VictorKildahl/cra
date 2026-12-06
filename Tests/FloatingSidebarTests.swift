@@ -331,15 +331,22 @@ enum FloatingSidebarTests {
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
         expect(sidebar.isPolling, "in front the timer looks at the pointer")
         var late: [TimeInterval] = []
-        for run in 0..<8 {
+        for run in 0..<16 {
             sidebar.debugRestingPointer = onScreen(middle)
             sidebar.pointerSample(at: middle)
             // Each run starts at a different point of the timer's beat.
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.011 * Double(run + 1)))
             sidebar.debugRestingPointer = onScreen(edge)
-            let start = ProcessInfo.processInfo.systemUptime
+            let start = ProcessInfo.processInfo.systemUptime, startDate = Date()
             sidebar.pointerSample(at: edge)
+            let arrived = Date()
             expect(!sidebar.isShown, "arriving at the edge starts the wait")
+            // What the timing below measures, without its noise: one look, due when the wait ends, with no tolerance
+            // (bracketed by the clock before and after the arrival, which a stalled CI runner can hold up).
+            let look = sidebar.debugDwellEnd, dwell = FloatingSidebarGeometry.revealDwell
+            expect(look.map { $0.tolerance == 0 && $0.fire >= startDate.addingTimeInterval(dwell - 0.002)
+                              && $0.fire <= arrived.addingTimeInterval(dwell + 0.005) } == true,
+                   "arriving at the edge schedules a look when the wait ends: \(String(describing: look)), arrived \(arrived)")
             while !sidebar.isShown, ProcessInfo.processInfo.systemUptime - start < 0.5 {
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.0005))
             }
@@ -348,10 +355,12 @@ enum FloatingSidebarTests {
         }
         if ProcessInfo.processInfo.environment["CRA_SIDEBAR_TIMING"] != nil { print("reveal late by \(late)") }
         expect(late.allSatisfy { $0 >= 0 }, "the wait is never cut short: \(late)")
-        // The timer's next look comes ~20 ms after the wait on average (half its beat, plus its tolerance); the look at
-        // the wait's end a few ms, timers in this background harness included.
-        let mean = late.reduce(0, +) / Double(late.count)
-        expect(mean < 0.015, "the sidebar comes out when the wait ends, not at the timer's next look: \(late)")
+        // The timer's next look comes ~20 ms after the wait in the middle run (half its beat, plus its tolerance); the
+        // look at the wait's end a few ms, timers in this background harness included. The median of sixteen, not the mean
+        // of eight: a CI runner's VM that stalled two runs by 100 ms moved the mean past 15 ms, and eight runs at the
+        // timer's beat came out under it a quarter of the time without the look (6 Dec 2026).
+        let median = late.sorted()[late.count / 2]
+        expect(median < 0.015, "the sidebar comes out when the wait ends, not at the timer's next look: \(late)")
         sidebar.debugRestingPointer = nil
         sidebar.pointerOverWindow = nil
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
