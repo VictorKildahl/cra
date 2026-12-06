@@ -639,7 +639,7 @@ struct TabGroupEditsTests {
         let group = try #require(byID[copy.group])
         #expect(group.parentID == today.id && group.title == "Trip" && group.isFolder && !group.isTabGroup && !group.isLinkGroup)
         #expect(group.folderSymbol == trip.folderSymbol && group.folderSystemSymbol == "airplane" && group.folderIcon == .white
-                && group.groupColor == .rose && group.groupIconKey == "emoji:🧳", "the copy has the group's icon and color")
+                && group.groupColor == .rose && copy.icons[group.groupIconKey ?? ""] == "emoji:🧳", "the copy has the group's icon and color")
         #expect(group.children.map { copy.originals[$0] } == [tab.id, split.id, inner.id], "in order")
         #expect(group.children.allSatisfy { byID[$0]?.parentID == group.id })
 
@@ -662,18 +662,27 @@ struct TabGroupEditsTests {
     }
 
     /// The icon picked with a group's Change Icon… on cards (`groupIconKey`) goes with its copy, as its color does, so the
-    /// copy shows the same icon (GroupIcon.shown), not its first tab's.
-    @Test func duplicateKeepsTheIconPickedWithChangeIcon() throws {
+    /// copy shows the same icon (GroupIcon.shown), not its first tab's. The copy gets a picture of its own under a new key
+    /// of the same kind: a later pick on either group throws away only that group's picture (TabIconPicker.apply), not the
+    /// one the other group shows.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1288"))
+    func duplicateKeepsTheIconPickedWithChangeIcon() throws {
         var today = SidebarItem.container(.today(spaceID: space))
         var trip = SidebarItem.folder("Trip", parent: today.id)
-        trip.groupIconKey = "emoji:🧳"
+        trip.groupIconKey = "custom-emoji-trip"
         let tab = SidebarItem.tab("https://a.example", parent: trip.id)
         trip.children = [tab.id]
         today.children = [trip.id]
         let copy = try #require(TabGroupEdits.duplicate(trip.id, item: lookup([today, trip, tab]), opener: nil,
                                                         now: Date(timeIntervalSince1970: 0)))
         let group = try #require(copy.items.first { $0.id == copy.group })
-        #expect(group.groupIconKey == "emoji:🧳")
+        let key = try #require(group.groupIconKey)
+        #expect(key != "custom-emoji-trip" && key.hasPrefix(TabCustomIcon.emojiPrefix), "a picture of its own, an emoji's")
+        #expect(copy.icons == [key: "custom-emoji-trip"], "copied from the group's")
+        let symbol = TabCustomIcon.copyKey(of: "custom-symbol-1"), picture = TabCustomIcon.copyKey(of: "custom-1")
+        #expect(symbol.hasPrefix(TabCustomIcon.symbolPrefix) && symbol != "custom-symbol-1", "a symbol's too")
+        #expect(picture.hasPrefix(TabCustomIcon.imagePrefix) && picture != "custom-1"
+                && ![TabCustomIcon.emojiPrefix, TabCustomIcon.symbolPrefix].contains { picture.hasPrefix($0) }, "and a picture's")
     }
 
     /// A grid split's column and row sizes (`SplitData.grid`) go with its copy, as its orientation and widths do, so the

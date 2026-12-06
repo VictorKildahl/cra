@@ -119,7 +119,9 @@ enum SidebarMenus {
                         if let made = store.newGroup(inside: id) { ui.renamingID = made }
                     }
                 case .separateTabs: add(menu, "Separate Tabs") { store.separateTabs(id) }
-                case .duplicate: add(menu, "Duplicate") { store.duplicateGroup(id, window: ui.windowID) }
+                case .duplicate:
+                    let favicons = list.favicons
+                    add(menu, "Duplicate") { store.duplicateGroup(id, window: ui.windowID, copyIcon: favicons.copyCustomIcon) }
                 case .copyAllLinks:
                     let urls = store.tabs(under: id).compactMap { $0.tab?.url }
                     add(menu, "Copy All Links", enabled: !urls.isEmpty) {

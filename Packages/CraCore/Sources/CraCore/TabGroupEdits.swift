@@ -365,18 +365,21 @@ public enum TabGroupEdits {
         public var items: [SidebarItem]
         /// Each copy's original, by the copy's id.
         public var originals: [UUID: UUID]
+        /// The key of each picture a group's copy shows, with the key of its original's picture to copy it from.
+        public var icons: [String: String] = [:]
     }
 
     /// Duplicate on `group`: a copy of the group and of everything in it, in order, each made at `now`. A tab's copy is a
     /// new tab on the same page, with the tab's name and site icon, read and never visited, as Duplicate leaves a tab's
     /// copy, and back to `opener` when it closes; a split's copy holds a copy of each pane, in the split's orientation and
-    /// sizes; a group's copy has the group's name, icon and color. Every group's copy is one a person made, so it stays
+    /// sizes; a group's copy has the group's name, icon and color, an icon picked with Change Icon… as a picture of its own
+    /// (`icons`), so a later pick on one group leaves the other's. Every group's copy is one a person made, so it stays
     /// until removed: a ⌘-click group's copy does not go at one tab, and a Tidy Tabs group's copy is a plain group, which
     /// Tidy never takes for its own. A live folder fills itself from its service, and is left out. Nil for anything but a
     /// group. The copy stops 64 levels down, as each walk of the sidebar does.
     public static func duplicate(_ group: UUID, item: (UUID) -> SidebarItem?, opener: UUID?, now: Date) -> Duplicate? {
         guard let root = item(group), root.isFolder, !root.isLiveFolder else { return nil }
-        var items: [SidebarItem] = [], originals: [UUID: UUID] = [:]
+        var items: [SidebarItem] = [], originals: [UUID: UUID] = [:], icons: [String: String] = [:]
         func copy(_ original: SidebarItem, parent: UUID?, depth: Int) -> UUID? {
             guard depth < 64 else { return nil }
             var c: SidebarItem
@@ -396,7 +399,11 @@ public enum TabGroupEdits {
                 c.folderSymbol = original.folderSymbol
                 c.folderSystemSymbol = original.folderSystemSymbol
                 c.groupColor = original.groupColor
-                c.groupIconKey = original.groupIconKey
+                if let key = original.groupIconKey {
+                    let own = TabCustomIcon.copyKey(of: key)
+                    c.groupIconKey = own
+                    icons[own] = key
+                }
             case .container:
                 return nil
             }
@@ -424,7 +431,7 @@ public enum TabGroupEdits {
             return c.id
         }
         guard let copied = copy(root, parent: root.parentID, depth: 0) else { return nil }
-        return Duplicate(group: copied, items: items, originals: originals)
+        return Duplicate(group: copied, items: items, originals: originals, icons: icons)
     }
 
     /// The group New Tab in Group (⌥⌘T) opens its tab at the end of, for the open `tab`: the group around it, a split's
