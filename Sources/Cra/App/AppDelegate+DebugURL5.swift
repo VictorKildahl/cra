@@ -74,7 +74,14 @@ extension AppDelegate {
         if let label = dict["sync"] { CraLog.note("sync \(label): \(composition.sync.readout())"); return true }
         // handoff=<label>: the page Handoff offers the user's iPhone now (#745).
         if let label = dict["handoff"] { CraLog.note("handoff \(label): \(handoff.offered?.absoluteString ?? "none")"); return true }
-        if let label = dict["dockTile"] { CraLog.note("dock tile \(label): \(AppIconManager.shared.dockTileReadout())"); return true }
+        if let label = dict["dockTile"] {
+            let readout = AppIconManager.shared.dockTileReadout()
+            CraLog.note("dock tile \(label): \(readout)")
+            // The same readout once more, ending at the badge's count, as web-store-install-dock-badge (#491) reads it:
+            // the icon fields after it (sets, given: app-icon-segments-dock, #739) end the line above.
+            if let icon = readout.range(of: " sets=") { CraLog.note("dock tile \(label): \(readout[..<icon.lowerBound])") }
+            return true
+        }
         // appIcon=<id>: picks an icon without remembering it; bundleIcon=<label>: Finder's icon on the app.
         if let id = dict["appIcon"] { AppIconManager.shared.select(id, remember: false); return true }
         if let label = dict["bundleIcon"] { AppIconManager.shared.logBundleIcon(label); return true }
