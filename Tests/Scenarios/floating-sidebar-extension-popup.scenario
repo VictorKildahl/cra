@@ -49,6 +49,9 @@ cra://debug?clickAt=120,600&target=floating
 wait 1
 cra://debug?extensionPopup=click
 expect-log extension popup click: closed$
+# The real pointer onto the page, wherever the hand left it: resting over a test window's sidebar (one screen shared
+# with the pointer) it kept the sidebar out, as it should (7 Dec 2026).
+click page-top move
 wait 1
 cra://debug?floatingSidebar=state:after
 expect-log floating sidebar after: in$
