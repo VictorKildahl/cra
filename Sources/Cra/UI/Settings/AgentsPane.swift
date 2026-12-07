@@ -57,14 +57,15 @@ struct AgentsPane: View {
                 AgentProfilesLine(model: AgentProfilesModel(store: store, server: server)).padding(.top, 3)
                     .settingsSearchTarget("Profiles agents can access")
                 if !allowed.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(allowed.prefix(4)) { agent in
-                            HStack(spacing: 4) {
-                                ArtAgentFace(size: 10, rim: nil)
-                                Text(agent.name).font(.system(size: 11, weight: .medium))
-                            }
-                            .padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(Capsule().fill(Color.primary.opacity(0.07)))
+                    // Each name once, on one line, wrapping to a new row rather than squeezing (MCPAgents.cardNames).
+                    let card = MCPAgents.cardNames(allowed)
+                    FlowRow(spacing: 6) {
+                        ForEach(card.names, id: \.self) { name in
+                            agentPill { ArtAgentFace(size: 10, rim: nil); Text(name) }
+                        }
+                        if card.more > 0 {
+                            agentPill { Text("+\(card.more) more").foregroundStyle(.secondary) }
+                                .help("Every agent you answered is listed under What agents may do.")
                         }
                     }
                     .padding(.top, 3)
@@ -79,6 +80,15 @@ struct AgentsPane: View {
             .fill(on ? Color.green.opacity(0.06) : Color(nsColor: SettingsPalette.card)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .strokeBorder(on ? Color.green.opacity(0.35) : Color.settingsHairline, lineWidth: 1))
+    }
+
+    private func agentPill<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 4) { content() }
+            .font(.system(size: 11, weight: .medium))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(Capsule().fill(Color.primary.opacity(0.07)))
     }
 
     /// What a limited choice of profiles agents can access means (Discussion #1183), under the card whose Profiles line

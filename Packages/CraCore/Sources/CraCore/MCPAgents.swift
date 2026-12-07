@@ -54,6 +54,17 @@ public enum MCPAgents {
         clientName.lowercased() + "|" + signer
     }
 
+    /// The names on Settings ▸ Agents' status card: the allowed agents, newest answer first, each name once (one agent
+    /// run from Terminal, VS Code and node is three identities but one "Claude Code"), at most `limit`, and how many
+    /// more there are. The list under "What agents may do" still shows every identity.
+    public static func cardNames(_ agents: [MCPAgent], limit: Int = 4) -> (names: [String], more: Int) {
+        var seen = Set<String>(), names: [String] = []
+        for agent in agents.filter(\.allowed).sorted(by: { $0.decided > $1.decided }) {
+            if seen.insert(agent.name.lowercased()).inserted { names.append(agent.name) }
+        }
+        return (Array(names.prefix(limit)), max(0, names.count - limit))
+    }
+
     /// The user's earlier answer for this identity: true allowed, false refused, nil not asked yet.
     public static func decision(for id: String, in agents: [MCPAgent]) -> Bool? {
         agents.first { $0.id == id }?.allowed
