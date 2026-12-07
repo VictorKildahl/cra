@@ -52,6 +52,13 @@ public enum LinkGroupFolder {
         return isPinnedOrFavorite(parent, item: item)
     }
 
+    /// The row a group takes in its place for the tab `tab`: the split it is a pane of, which goes into the group whole,
+    /// as one row, else `tab` itself. A ⌘-click group (#1339) and New Group with Tab (#1338) both take it.
+    public static func row(of tab: UUID, item: (UUID) -> SidebarItem?) -> UUID {
+        guard let split = item(tab)?.parentID.flatMap(item), split.isSplit else { return tab }
+        return split.id
+    }
+
     /// Whether `start` is the pinned or favorites container or a folder in one.
     private static func isPinnedOrFavorite(_ start: SidebarItem, item: (UUID) -> SidebarItem?) -> Bool {
         var cur: SidebarItem? = start, hops = 0

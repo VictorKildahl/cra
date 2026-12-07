@@ -1,0 +1,41 @@
+# promise: #1338
+# Settings ▸ Tabs ▸ "Open folders on cards" (after Dia 1.58): New Group with Tab, run from ⌘T's command bar on a pane of a
+# split, puts Group 1 in the split's place, holding the whole split as one row, its name ready to type. It played the
+# error sound and made no group. ⌘Z right after, in the name field, takes the group back: the split is in its place
+# again, whole. The decision is CraCore's (TabGroupEditsTests.aPaneOfASplitGetsAGroupInTheSplitsPlace,
+# commandZTakesBackANewGroupWithTheWholeSplit).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": false, "autoArchiveEnabled": false}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+expect-log n=other HTTP
+cra://open?url=${PAGE}?n=left
+expect-log n=left HTTP
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+expect-log GET /page.html\?n=right
+wait 1
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?todayOrder=before
+expect-log today order before: \S+n=other \| \[\S+n=left \+ \S+n=right\]$
+
+# ⌘T, then New Group with Tab on the pane in front: Group 1 in the split's place, the whole split in it.
+cra://commandbar?query=new%20group%20with
+wait 2
+cra://debug?commandBarPick=New%20Group%20with%20Tab
+expect-log command bar pick New Group with Tab: other
+wait 1
+cra://debug?todayOrder=grouped
+expect-log today order grouped: \S+n=other \| Group 1\{\[\S+n=left \+ \S+n=right\]\}$
+
+# ⌘Z in the name field, before a name is typed: the group goes, and the split is back in its place, whole.
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?todayOrder=undone
+expect-log today order undone: \S+n=other \| \[\S+n=left \+ \S+n=right\]$
+reject-log fault:
+cra://debug?checkStore=1

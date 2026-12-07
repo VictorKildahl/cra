@@ -43,12 +43,14 @@ public enum TabGroupEdits {
 
     /// New Group with Tab on `tab`: a group in its place named "Group N", the lowest N no folder of the space has
     /// (`folderTitles`), as Dia names a new group. In Today or Pinned, loose or in a folder, which then holds the new group.
-    /// None for a favorite, a pane of a split, or a tab in a live folder or a Tidy Tabs group: a live folder fills itself,
-    /// and a Tidy Tabs group holds only tabs and splits. The walk up to the tab's section stops after 64 steps, as each
-    /// walk of the sidebar does.
+    /// A pane of a split gives the split's place, and the whole split goes into the group, as one row
+    /// (`LinkGroupFolder.row(of:)`, #1338); the split's own id does the same. None for a favorite, or a tab or a split in a
+    /// live folder or a Tidy Tabs group: a live folder fills itself, and a Tidy Tabs group holds only tabs and splits. The
+    /// walk up to the tab's section stops after 64 steps, as each walk of the sidebar does.
     public static func newGroup(with tab: UUID, item: (UUID) -> SidebarItem?, folderTitles: Set<String>) -> NewGroup? {
-        guard let t = item(tab), t.isTab, let parentID = t.parentID, let parent = item(parentID), !parent.isSplit,
-              !parent.isTabGroup, let index = parent.children.firstIndex(of: tab) else { return nil }
+        let row = LinkGroupFolder.row(of: tab, item: item)
+        guard let t = item(row), t.isTab || t.isSplit, let parentID = t.parentID, let parent = item(parentID),
+              !parent.isTabGroup, let index = parent.children.firstIndex(of: row) else { return nil }
         var around: SidebarItem? = parent
         for _ in 0..<64 {
             guard let a = around, !a.isLiveFolder else { return nil }
@@ -212,11 +214,15 @@ public enum TabGroupEdits {
 
     /// What New Group with Tab or New Group with N Tabs on `tabs` changes, read before it does: each tab and every row
     /// around it up to its section. That takes in the list the group goes into, each list a tab leaves, and a split or a
-    /// group that goes with the rows it loses, a ⌘-click group's mark too. The walk up stops after 64 steps, as each walk
+    /// group that goes with the rows it loses, a ⌘-click group's mark too. A split that goes into the group whole (#1338)
+    /// brings its panes, whose pages a move within Pinned makes their homes. The walk up stops after 64 steps, as each walk
     /// of the sidebar does.
     public static func beforeGroup(of tabs: [UUID], item: (UUID) -> SidebarItem?, isOpen: (UUID) -> Bool) -> GroupBefore {
         var items: [SidebarItem] = [], seen: Set<UUID> = []
         for tab in tabs {
+            for pane in item(tab).map({ $0.isSplit ? $0.children : [] }) ?? [] {
+                if let p = item(pane), seen.insert(pane).inserted { items.append(p) }
+            }
             var next = item(tab)
             for _ in 0..<64 {
                 guard let it = next, seen.insert(it.id).inserted else { break }
@@ -256,7 +262,8 @@ public enum TabGroupEdits {
 
     /// ⌘Z right after New Group with Tab or New Group with N Tabs (Dia): the group goes, and every list it took a tab from
     /// is as it was, each tab back in its place there. A split, a Tidy Tabs group or a ⌘-click group that went with the rows
-    /// it lost comes back in its place with them, a ⌘-click group with its mark. A tab keeps the page it is on: one that
+    /// it lost comes back in its place with them, a ⌘-click group with its mark, and a split the group took whole (#1338)
+    /// comes back in its place with its panes. A tab keeps the page it is on: one that
     /// was above the line gets back the page it is pinned to, and one from a live folder its item there. None once
     /// anything changed since but the group's name, color, icon or whether it is open: the group's rows, a list's rows, or
     /// a list that went and is back. Each row of the result goes in as it is, and the group goes.
@@ -271,6 +278,7 @@ public enum TabGroupEdits {
                 out[list.id] = list
                 continue
             }
+            now.parentID = list.parentID
             now.children = list.children
             now.linkGroup = list.linkGroup
             now.linkGroupSource = list.linkGroupSource
