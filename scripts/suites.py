@@ -124,7 +124,7 @@ def run_streamed(name, cmd, jobs, failures, times, swiftc_jobs):
 
 
 def prune_harness_bin(days=14):
-    """Drops the compiles no run has used for `days` (scripts/harness-cache/xcrun touches an entry on each hit)."""
+    """Drops the compiles, and incremental builds, no run has used for `days` (scripts/harness-cache/xcrun touches each on use)."""
     root = os.path.join(ROOT, "build", "harness-bin")
     cutoff = time.time() - days * 86400
     for shard in (os.scandir(root) if os.path.isdir(root) else []):
@@ -134,6 +134,14 @@ def prune_harness_bin(days=14):
                     subprocess.run(["rm", "-rf", entry.path], check=False)
             except OSError:
                 pass
+    # And the incremental builds of the compiles that missed (build/harness-inc, touched on each use).
+    inc = os.path.join(ROOT, "build", "harness-inc")
+    for entry in (os.scandir(inc) if os.path.isdir(inc) else []):
+        try:
+            if not entry.name.endswith(".lock") and entry.stat().st_mtime < cutoff:
+                subprocess.run(["rm", "-rf", entry.path], check=False)
+        except OSError:
+            pass
 
 
 def order(tasks, times):

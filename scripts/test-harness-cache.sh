@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 SHIM="$PWD/scripts/harness-cache/xcrun"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-export CRA_HARNESS_CACHE_DIR="$T/cache" CRA_HARNESS_CACHE_LOG="$T/log"
+export CRA_HARNESS_CACHE_DIR="$T/cache" CRA_HARNESS_CACHE_LOG="$T/log" CRA_HARNESS_INC_DIR="$T/inc"
 # A run with the cache off (CRA_HARNESS_CACHE=0 scripts/test.sh) still tests it.
 unset CRA_HARNESS_CACHE
 fail() { echo "harness cache: $*" >&2; [ -f "$T/log" ] && sed 's/^/  log: /' "$T/log" >&2; exit 1; }
@@ -79,6 +79,11 @@ use "$T/m3"; [ "$(last)" = hit ] || fail "a library whose module didn't change c
 # Its module changes: the program compiles again.
 printf 'public func stub() -> Int { 8 }\npublic func other() -> Int { 9 }\n' > "$T/src/Stub.swift"
 stub "$T/m4"; use "$T/m4"; [ "$(last)" = miss ] || fail "a changed module didn't compile its program again"
+# Only the module changes, not the program's source: its incremental build compiles it again against the new module.
+mkdir -p "$T/m5"
+echo 'public func stub() -> String { "s" }' > "$T/src/Stub.swift"
+stub "$T/m5"; use "$T/m5"
+[ "$(last)" = miss ] && [ "$("$T/m5/use")" = "stub s" ] || fail "a program wasn't compiled again against its changed module: $("$T/m5/use" 2>&1)"
 # The harnesses link CraCore from one folder whatever its sources, so its insides changing keeps their binaries.
 source scripts/harness-cracore.sh
 [[ "${CRACORE[3]}" == "$PWD/build/harness-cracore/live-"* ]] && [ "${CRACORE[5]}" = "${CRACORE[3]}" ] &&
@@ -122,6 +127,51 @@ cracore
 ! grep -q "Incremental compilation" "$T/cracore.log" || fail "a build used the incremental folder while another held it"
 [ "$(built)" != "$before" ] && [ -s "$R/build/harness-cracore/$(built)/libCraCore.dylib" ] || fail "the build beside made no library"
 rm -rf "$inc.lock"
+# A miss compiles incrementally (build/harness-inc): each harness's folder is new and its sources may be in it, yet
+# the second build, from another folder with one file changed, compiles only that file.
+prog() {  # prog <folder> <a's value> [env...]: main.swift prints a(), b.swift is never changed
+  mkdir -p "$1"
+  echo "func a() -> Int { $2 }" > "$1/a.swift"
+  echo 'func b() -> Int { 0 }' > "$1/b.swift"
+  echo 'print(a() + b())' > "$1/main.swift"
+  "$SHIM" swiftc -driver-show-incremental "$1/main.swift" "$1/a.swift" "$1/b.swift" -o "$1/p" > "$T/inc.log" 2>&1
+}
+queued() { grep -q "Queuing.*{compile: [^ ]*$1\.o <= $1\.swift}" "$T/inc.log"; }
+skipped_inc() { grep -q "Skipping input:.*{compile: [^ ]*$1\.o <= $1\.swift}" "$T/inc.log"; }
+folders() { ls "$T/inc" 2>/dev/null | grep -vc '\.lock$' || true; }
+before="$(folders)"
+prog "$T/i1" 1
+[ "$(last)" = miss ] && [ "$("$T/i1/p")" = 1 ] || fail "the first incremental build didn't build ($(cat "$T/inc.log"))"
+grep -q "Incremental compilation" "$T/inc.log" || fail "a miss wasn't compiled incrementally: $(cat "$T/inc.log")"
+prog "$T/i2" 2
+[ "$(last)" = miss ] && [ "$("$T/i2/p")" = 2 ] || fail "the changed program printed $("$T/i2/p")"
+queued a && skipped_inc b || fail "a build from another folder compiled more than the changed file: $(grep -i 'queuing\|skipping' "$T/inc.log")"
+[ "$(folders)" = $((before + 1)) ] || fail "each harness folder got an incremental folder of its own: $(ls "$T/inc")"
+# A checkout under /tmp (a worktree in a scratch folder): a path into it isn't a temporary one.
+mkdir -p "$T/checkout/scripts/harness-cache" "$T/checkout/src"
+cp "$SHIM" "$T/checkout/scripts/harness-cache/xcrun"
+echo 'print("in the checkout")' > "$T/checkout/src/main.swift"
+CRA_HARNESS_INC_DIR="$T/inc-checkout" "$T/checkout/scripts/harness-cache/xcrun" swiftc -driver-show-incremental -I "$T/checkout/src" "$T/checkout/src/main.swift" \
+  -o "$T/i1/checkout" > "$T/inc.log" 2>&1
+grep -q "Incremental compilation" "$T/inc.log" && [ "$("$T/i1/checkout")" = "in the checkout" ] ||
+  fail "a compile naming a checkout under /tmp wasn't incremental: $(cat "$T/inc.log")"
+# Held by another compile: this one compiles whole beside it.
+held="$(ls -td "$T"/inc/* | grep -v '\.lock$' | head -1)"
+mkdir "$held.lock"; echo $$ > "$held.lock/pid"
+prog "$T/i3" 3
+! grep -q "Incremental compilation" "$T/inc.log" && [ "$("$T/i3/p")" = 3 ] || fail "a compile used the incremental folder another held"
+# A lock its compile left behind (that process is gone) doesn't stop the next.
+echo 999999 > "$held.lock/pid"
+prog "$T/i4" 4
+grep -q "Incremental compilation" "$T/inc.log" && [ "$("$T/i4/p")" = 4 ] && [ ! -e "$held.lock" ] ||
+  fail "a dead compile's lock kept the folder: $(cat "$T/inc.log")"
+CRA_HARNESS_INCREMENTAL=0 prog "$T/i5" 5
+! grep -q "Incremental compilation" "$T/inc.log" && [ "$("$T/i5/p")" = 5 ] || fail "CRA_HARNESS_INCREMENTAL=0 still compiled incrementally"
+# A compile that fails says so and leaves no binary.
+mkdir -p "$T/i6"; echo 'func a() -> Int { "no" }' > "$T/i6/a.swift"; echo 'func b() -> Int { 0 }' > "$T/i6/b.swift"
+echo 'print(a() + b())' > "$T/i6/main.swift"
+! "$SHIM" swiftc "$T/i6/main.swift" "$T/i6/a.swift" "$T/i6/b.swift" -o "$T/i6/p" > /dev/null 2>&1 && [ ! -e "$T/i6/p" ] ||
+  fail "a failing incremental compile passed or left a binary"
 # Switched off: compiles, stores nothing.
 before="$(find "$T/cache" -type f | wc -l)"
 CRA_HARNESS_CACHE=0 "$SHIM" swiftc "$T/src/s.swift" -o "$T/c/s"
@@ -129,4 +179,4 @@ CRA_HARNESS_CACHE=0 "$SHIM" swiftc "$T/src/s.swift" -o "$T/c/s"
 # Every other xcrun call is xcrun's.
 [ "$("$SHIM" --sdk macosx --show-sdk-version)" = "$(/usr/bin/xcrun --sdk macosx --show-sdk-version)" ] ||
   fail "xcrun --show-sdk-version didn't pass through"
-echo "harness cache: hits on the same compile, a module's too, and on a library whose module is unchanged; CraCore builds incrementally; misses on a changed source, header or flag, skips temporary rpaths and swiftc -c"
+echo "harness cache: hits on the same compile, a module's too, and on a library whose module is unchanged; CraCore builds incrementally, and so do the misses; misses on a changed source, header or flag, skips temporary rpaths and swiftc -c"
