@@ -865,6 +865,27 @@ try:
     value(client.tool("tab_close", tabId=split_cap_tab))
     value(client.tool("tab_close", tabId=cap_tab))
 
+    time.sleep(1.3)
+    before_spare_log = len((folder / "browser.log").read_text(errors="replace"))
+    spare_cap = value(client.tool("tab_open", url=url + "/pre-capture-redirect?via=spare&token=spare_secret", select=True, captureNetwork=True))
+    spare_cap_tab = spare_cap["tabId"]
+    value(client.tool("page_wait", tabId=spare_cap_tab, selector="#sub-status", text="sub-loaded"))
+    spare_list = eventually(lambda: (lambda r: r if any("/pre-capture-data.json" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=spare_cap_tab))))
+    spare_doc = next((r for r in spare_list["requests"] if r["type"] == "Document" and r.get("status") == "302 → 200"), None)
+    spare_doc_detail = value(client.tool("page_network", tabId=spare_cap_tab, id=spare_doc["id"])) if spare_doc else {}
+    spare_log_slice = (folder / "browser.log").read_text(errors="replace")[before_spare_log:]
+    check("spare-page select=true tab_open(captureNetwork=true) uses spare and captures initial 302 redirect and subresources without Capture started note",
+          "takes a spare page" in spare_log_slice
+          and spare_cap.get("captureNetwork") is True and spare_cap.get("selected") is True
+          and "note" not in spare_list and spare_doc is not None
+          and any("/pre-capture-redirect?via=spare" in h.get("url", "") for h in spare_doc_detail.get("redirects", []))
+          and any("/pre-capture-sub.js" in r["url"] for r in spare_list["requests"])
+          and any("/pre-capture-data.json" in r["url"] for r in spare_list["requests"])
+          and "spare_secret" not in json.dumps({"list": spare_list, "detail": spare_doc_detail}),
+          {"log": spare_log_slice, "open": spare_cap, "list": spare_list, "detail": spare_doc_detail})
+    value(client.tool("tab_close", tabId=spare_cap_tab))
+
     wl_cap = value(client.tool("tab_open", url=url + "/pre-capture-page?token=wl_secret",
                                windowless=True, clean=True, width=390, height=844, deviceScaleFactor=2, mobile=True, captureNetwork=True))
     wl_tab = wl_cap["tabId"]

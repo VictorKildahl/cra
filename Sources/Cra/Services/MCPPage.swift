@@ -121,6 +121,7 @@ final class MCPCDP {
 @MainActor
 final class MCPPage {
     let browser: CraBrowser
+    let tabID: UUID?
     var references = MCPReferences()
     var fields = MCPFieldReadback()
     var pendingNavigation: (document: String, url: String)?
@@ -136,7 +137,10 @@ final class MCPPage {
     var screenshotScale = 1.0
     /// The size a windowless page lays out at (tab_open width/height, page_viewport), nil for its 1280x800.
     var viewport: MCPViewport?
-    init(_ browser: CraBrowser) { self.browser = browser }
+    init(_ browser: CraBrowser, tabID: UUID? = nil) {
+        self.browser = browser
+        self.tabID = tabID
+    }
 
     /// Lays the page out at `viewport` (MCPViewport), or back at its own size when there is none.
     func applyViewport() async throws {
@@ -450,7 +454,15 @@ final class MCPPage {
         case "page_navigate":
             guard let url = arguments["url"] as? String, MCPProtocol.navigable(url) else { throw MCPCDP.Failure(message: "Only HTTP and HTTPS URLs are accepted.") }
             let captureNetwork = MCPNetworkLog.captureRequested(arguments)
-            if captureNetwork { _ = try await enableNetworkCapture(cdp) }
+            if captureNetwork {
+                let destinationUsesWebKit = browser is WebKitBrowser
+                    || (!browser.isAgent && (PageEngines.engine(for: url, tab: tabID) == .webKit
+                                             || PageEngines.handoffTarget(from: browser, to: url, method: "GET", tab: tabID) == .webKit))
+                if let refusal = MCPNetworkLog.captureProblem(captureNetwork: true, usesWebKit: destinationUsesWebKit) {
+                    throw MCPCDP.Failure(message: refusal)
+                }
+                _ = try await enableNetworkCapture(cdp)
+            }
             let before = try await cdp.frame()
             pendingNavigation = (before["loaderId"] as? String ?? "", before["url"] as? String ?? "")
             do {

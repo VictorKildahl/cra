@@ -744,7 +744,7 @@ extension MCPServer {
             if !live { $0.value.detach() }
             return live
         }
-        if pages[id] == nil { pages[id] = MCPPage(browser) }
+        if pages[id] == nil { pages[id] = MCPPage(browser, tabID: id) }
         let page = pages[id]!
         if agentTabs[id] == nil { app.mainWindows.first { $0.browsers.runtime(for: id) != nil }?.browsers.touchedByAgent(id) }
         let lease = UUID()
@@ -921,7 +921,7 @@ extension MCPServer {
         // so scripts never see 1280x800 first and initial document + redirect requests are never missed.
         let browser = CraBrowser(agentURL: "about:blank", profilePath: profile)
         agentTabs[id] = (owner, browser)
-        let page = MCPPage(browser)
+        let page = MCPPage(browser, tabID: id)
         page.viewport = viewport
         pages[id] = page
         if let viewport { reply["viewport"] = viewport.summary }
@@ -1009,7 +1009,7 @@ extension MCPServer {
             if let error = found.error { completion(MCPProtocol.content(error, failed: true)); return }
             space = found.id
         }
-        if let refusal = MCPNetworkLog.tabOpenCaptureProblem(
+        if let refusal = MCPNetworkLog.captureProblem(
             captureNetwork: captureNetwork,
             usesWebKit: PageEngines.engine(for: url, tab: nil) == .webKit
         ) {
@@ -1054,7 +1054,7 @@ extension MCPServer {
             completion(MCPProtocol.content("Could not start browser page for tab.", failed: true)); return
         }
         let browser = runtime.browser
-        let page = pages[tabID] ?? MCPPage(browser)
+        let page = pages[tabID] ?? MCPPage(browser, tabID: tabID)
         pages[tabID] = page
         let lease = UUID()
         busyTabs[tabID] = lease

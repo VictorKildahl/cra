@@ -35,8 +35,8 @@ public struct MCPNetworkLog: Sendable {
         boolValue(arguments["captureNetwork"]) == true
     }
 
-    /// Why `tab_open` with `captureNetwork=true` must refuse before creating a tab, or nil when it may proceed.
-    public static func tabOpenCaptureProblem(captureNetwork: Bool, usesWebKit: Bool) -> String? {
+    /// Why `tab_open` or `page_navigate` with `captureNetwork=true` must refuse before acting, or nil when it may proceed.
+    public static func captureProblem(captureNetwork: Bool, usesWebKit: Bool) -> String? {
         captureNetwork && usesWebKit ? webKitCaptureRefusal : nil
     }
 

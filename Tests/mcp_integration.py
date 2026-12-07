@@ -453,6 +453,17 @@ try:
           and wk_net["isError"] and "Safari's engine" in wk_net["content"][0]["text"],
           {"open": wk_open, "nav": wk_nav, "net": wk_net})
     value(client.tool("tab_close", {"tabId": webkit_tab}))
+    ch_tab = value(client.tool("tab_open", {"url": url + "/next?wk-nav-check=1"}))["tabId"]
+    value(client.tool("page_wait", {"tabId": ch_tab, "url": url + "/next?wk-nav-check=1"}))
+    ch_wk_nav = client.tool("page_navigate", {"tabId": ch_tab, "url": url.replace("127.0.0.1", "localhost") + "/webkit-from-chromium", "captureNetwork": True})["result"]
+    ch_wk_net = client.tool("page_network", {"tabId": ch_tab, "id": 1})["result"]
+    ch_tab_row = next((t for t in tabs(client) if t["id"] == ch_tab), {})
+    check("Chromium page_navigate(captureNetwork=true) to WebKit destination refuses without navigating or enabling capture",
+          ch_wk_nav["isError"] and "Safari's engine" in ch_wk_nav["content"][0]["text"]
+          and ch_tab_row.get("url", "").endswith("/next?wk-nav-check=1")
+          and ch_wk_net["isError"] and "hasn't started" in ch_wk_net["content"][0]["text"],
+          {"nav": ch_wk_nav, "tab": ch_tab_row, "net": ch_wk_net})
+    value(client.tool("tab_close", {"tabId": ch_tab}))
     # tab_open opens like a ⌘-clicked link: in the sidebar, loading, not selected.
     agent_tab = value(client.tool("tab_open", {"url": url + "/next?agent=1"}))["tabId"]
     eventually(lambda: any(t["id"] == agent_tab and t["loaded"] for t in tabs(client)))
