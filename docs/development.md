@@ -80,7 +80,8 @@ bundle's manifest names the bundles its Mac had written or applied, newest first
 Mac that has one of them (`sync-history.json`, the last eight written or applied, plus the last one applied from each
 other Mac and the newest of its own that each other Mac's manifest names, `SyncHistory`)
 merges the bundle with what changed here since the newest it has (`SidebarMerge` in CraCore: a tab closed on either Mac stays
-closed, a tab opened on either is on both, an item both changed takes the other Mac's) and writes
+closed, a tab opened on either is on both, an item both changed takes the other Mac's, a profile made on either Mac is kept,
+and a field changed only here, such as a renamed link group or the Default profile's name, stays this Mac's) and writes
 the merge back. A bundle with no bundle in common, from an older Cra or from one too far back, is put
 together with this Mac's and nothing is deleted (`SidebarMerge.mergeWithoutBase`, `SettingsMerge.mergeWithoutBase`, #1199). Easels go in
 the bundle's `Easels/` as in the data folder: `<id>.json` and the pictures its cards show in `<id>/`,
