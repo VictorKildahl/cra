@@ -101,8 +101,9 @@ trap 'rm -rf "$STAGE"' EXIT
 APP="$STAGE/Cra.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 
-cp "$BIN/Cra" "$APP/Contents/MacOS/$EXE"
-cp "$BIN/CraPluginHost" "$APP/Contents/MacOS/CraPluginHost"
+# Clones (copy on write) where the volume allows: the debug binary is ~90 MB.
+cp -c "$BIN/Cra" "$APP/Contents/MacOS/$EXE" 2>/dev/null || cp "$BIN/Cra" "$APP/Contents/MacOS/$EXE"
+cp -c "$BIN/CraPluginHost" "$APP/Contents/MacOS/CraPluginHost" 2>/dev/null || cp "$BIN/CraPluginHost" "$APP/Contents/MacOS/CraPluginHost"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" resources/Info.plist > "$APP/Contents/Info.plist"
 # CRA_BUNDLE_ID builds under another identifier: a test build signed with one's own team and
 # a provisioning profile for it (docs/release.md, "iCloud sync"). The data folder stays Cra's,
@@ -429,12 +430,15 @@ LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchSe
 "$LSREGISTER" -u "$APP" >/dev/null 2>&1 || true
 if [ -d "$FINAL_APP" ]; then
   # Keep the existing Cra.app directory inode so LaunchServices doesn't launch duplicate instances.
-  rm -rf "$FINAL_APP/Contents"
+  # The old contents move aside first, so the app is without them only between two renames.
+  mv "$FINAL_APP/Contents" "$STAGE/old-contents"
   mv "$APP/Contents" "$FINAL_APP/Contents"
 else
   mv "$APP" "$FINAL_APP"
 fi
-rm -rf "$STAGE"
+# The stage (with the old app, ~450 MB) is deleted in the background: nothing reads it again.
+trap - EXIT
+rm -rf "$STAGE" </dev/null >/dev/null 2>&1 &
 "$LSREGISTER" -u "$FINAL_APP" >/dev/null 2>&1 || true
 echo "Built $FINAL_APP"
 
