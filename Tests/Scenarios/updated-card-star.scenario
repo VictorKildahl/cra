@@ -24,7 +24,7 @@ wait 1
 cra://debug?updatedCard=next
 expect-log updated card next: What’s new \| Sponsor Cra \(height 102\.0\)$
 cra://debug?menuRows=Help
-expect-log menu rows Help: .*\|Report an Issue…\|Star Cra on GitHub\|Support Cra…\|
+expect-log menu rows Help: .*\|Report an Issue…\|Join the Cra Discord…\|Star Cra on GitHub\|Support Cra…\|
 cra://debug?menuPress=Help/Star Cra on GitHub
 wait 1
 cra://debug?selectedTab=menu
