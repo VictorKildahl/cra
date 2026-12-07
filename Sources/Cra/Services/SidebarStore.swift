@@ -1500,17 +1500,19 @@ extension SidebarStore {
             linkGroupChanged(folder)
             return LinkTabPlacement.Slot(parent: folder, index: index)
         case .group(let parentID, let index, let name):
-            // Named after the site the links come from (#999), "Group N" for a page that isn't one.
+            // Named after the site the links come from (#999), "Group N" for a page that isn't one. A pane's whole split
+            // goes in, as one row (#1339).
             let name = LinkGroupNames.newGroupName(sourceURL: items[source]?.tab?.url, otherwise: name)
+            let row = LinkGroupFolder.row(of: source, item: { self.items[$0] })
             var group = SidebarItem.folder(name, parent: parentID)
             group.linkGroup = true
-            group.children = [source]
+            group.children = [row]
             items[group.id] = group
             guard var parent = items[parentID] else { return nil }
-            parent.children.removeAll { $0 == source }
+            parent.children.removeAll { $0 == row }
             parent.children.insert(group.id, at: min(index, parent.children.count))
             items[parentID] = parent
-            items[source]?.parentID = group.id
+            items[row]?.parentID = group.id
             prefs.expandedFolders.insert(group.id)
             // Should the link's tab never come, the next change takes the group away again.
             linkGroupsToCheck.insert(group.id)

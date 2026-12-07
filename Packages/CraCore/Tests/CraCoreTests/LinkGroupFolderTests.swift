@@ -37,16 +37,17 @@ struct LinkGroupFolderTests {
                 == .append(folder: group.id, index: 2))
     }
 
-    /// A plain folder's tabs and a split's panes aren't grouped.
+    /// A plain folder's tabs and the panes of a split in one aren't grouped, nor a pinned split's panes, whose links don't
+    /// wait for a second one as a pinned tab's do.
     @Test func otherTabsAreNotGrouped() {
         var today = SidebarItem.container(.today(spaceID: space))
         var folder = SidebarItem.folder("Reading", parent: today.id)
         let inFolder = tab(folder.id)
-        folder.children = [inFolder.id]
-        var split = SidebarItem.split(parent: today.id)
+        var split = SidebarItem.split(parent: folder.id)
         let pane = tab(split.id)
         split.children = [pane.id]
-        today.children = [folder.id, split.id]
+        folder.children = [inFolder.id, split.id]
+        today.children = [folder.id]
         var pinned = SidebarItem.container(.pinned(spaceID: space))
         var pinnedSplit = SidebarItem.split(parent: pinned.id)
         let pinnedPane = tab(pinnedSplit.id)
@@ -55,6 +56,37 @@ struct LinkGroupFolderTests {
         let item = lookup([today, folder, inFolder, split, pane, pinned, pinnedSplit, pinnedPane])
         for id in [inFolder.id, pane.id, pinnedPane.id] {
             #expect(LinkGroupFolder.plan(source: id, item: item, folderTitles: [], today: today.id, pending: nil) == .none)
+        }
+        #expect(!LinkGroupFolder.waitsForASecondLink(source: pinnedPane.id, item: item))
+    }
+
+    /// A pane of a split in Today (#1339): the whole split takes the tab's place, as one row: "Group N" in the split's
+    /// place with the split and then the link's tab in it. A pane of a split inside a ⌘-click group sends its links to the
+    /// group's end, as a tab there does.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1339"))
+    func aSplitsPaneGroupsTheWholeSplit() {
+        var today = SidebarItem.container(.today(spaceID: space))
+        let a = tab(today.id)
+        var split = SidebarItem.split(parent: today.id)
+        let left = tab(split.id), right = tab(split.id)
+        split.children = [left.id, right.id]
+        var group = SidebarItem.folder("Group 1", parent: today.id)
+        group.linkGroup = true
+        var inner = SidebarItem.split(parent: group.id)
+        let q0 = tab(inner.id), q1 = tab(inner.id)
+        inner.children = [q0.id, q1.id]
+        let linked = tab(group.id)
+        group.children = [inner.id, linked.id]
+        today.children = [a.id, split.id, group.id]
+        let item = lookup([today, a, split, left, right, group, inner, q0, q1, linked])
+        for pane in [left.id, right.id] {
+            #expect(LinkGroupFolder.plan(source: pane, item: item, folderTitles: ["Group 1"], today: today.id, pending: nil)
+                    == .group(parent: today.id, index: 1, name: "Group 2"))
+            #expect(!LinkGroupFolder.waitsForASecondLink(source: pane, item: item))
+        }
+        for pane in [q0.id, q1.id] {
+            #expect(LinkGroupFolder.plan(source: pane, item: item, folderTitles: ["Group 1"], today: today.id, pending: nil)
+                    == .append(folder: group.id, index: 2))
         }
     }
 
