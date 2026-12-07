@@ -45,6 +45,14 @@ extension AppDelegate {
             if let label = dict["commandBarShown"] { CraLog.note("command bar shown \(label): \(main.debugCommandBarShownNow)") }
             return true
         }
+        // commandBarScroll=<dy>[&precise=1][&pointerRow=<n>] (#1333): a scroll event over the open bar's list, in lines
+        // as a wheel's notch or with precise in points as a trackpad's (dy < 0 scrolls down), with the pointer over row n
+        // or over none; then "command bar scrolled: listed=… first=… inView=… selected=…".
+        if let dy = dict["commandBarScroll"].flatMap(Int32.init) {
+            let shown = main.debugCommandBarScroll(dy, precise: dict["precise"] == "1", pointerRow: dict["pointerRow"].flatMap(Int.init))
+            CraLog.note("command bar scrolled: \(shown)")
+            return true
+        }
         // commandBarHold=1: the command bar's requests for search suggestions wait for commandBarAnswer; nothing goes
         // to the search engine.
         if dict["commandBarHold"] != nil { SearchSuggestions.debugHeld = true; return true }
