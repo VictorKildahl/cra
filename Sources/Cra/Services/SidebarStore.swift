@@ -2432,13 +2432,13 @@ extension SidebarStore {
         return TabGroupEdits.newGroup(with: tab, item: { self.items[$0] }, folderTitles: titles)
     }
 
-    /// Dia's New Group with Tab: a group named Group N in the tab's place, open, holding the tab. It is a plain folder,
-    /// not a ⌘-click group, so it stays with one tab. A closed group around it opens, so its row is there for the name to
-    /// be typed. Returns the new group.
+    /// Dia's New Group with Tab: a group named Group N in the tab's place, open, holding the tab, or for a pane its whole
+    /// split, as one row (#1338). It is a plain folder, not a ⌘-click group, so it stays with one tab. A closed group around
+    /// it opens, so its row is there for the name to be typed. Returns the new group.
     @discardableResult
     func newGroup(with tab: UUID) -> UUID? {
         guard let place = newGroupPlace(with: tab) else { return nil }
-        return makeGroup(at: place, holding: [tab])
+        return makeGroup(at: place, holding: [LinkGroupFolder.row(of: tab, item: { self.items[$0] })])
     }
 
     /// New Group with Tab's and New Group with N Tabs' group at `place`, open, holding `tabs` in their order; a closed group
