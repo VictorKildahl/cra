@@ -1545,7 +1545,7 @@ final class SpaceDockView: NSView {
         plus.action = { [weak self] in self?.toggleCreationMenu() }
         addSubview(library)
         addSubview(plus)
-        ui.observeSpaceSwipe { [weak self] in self?.updateSwipeInk() }
+        ui.observeSpaceSwipe { [weak self] in self?.spaceSwipeChanged() }
         sync()
     }
 
@@ -1725,6 +1725,23 @@ final class SpaceDockView: NSView {
         for (id, c) in cells {
             c.setState(selected: id == focused, hovered: hovered == id && reorder == nil, pressed: reorder?.id == id,
                        wide: id == wide, squeezed: squeezed, colors: colors, animated: animated)
+        }
+        updateSwipeInk()
+    }
+
+    private func spaceSwipeChanged() {
+        // endSpaceSwipe commits the new Space before sending the final offset and flushing the
+        // page's settle to Core Animation. The dock's store observation is queued: light the
+        // committed Space now, rather than letting the old one reappear for that frame.
+        if !ui.spaceSwipeTracking, !creating, ui.libraryPage == nil {
+            let committed = store.focusedSpace(window: ui.windowID)
+            if committed.id != focused, order.contains(committed.id) {
+                focused = committed.id
+                colors = SidebarColors(committed.theme.palette)
+                refreshCells()
+                needsLayout = true
+                return
+            }
         }
         updateSwipeInk()
     }
@@ -2058,10 +2075,10 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     func setSwipeInk(_ ink: CGFloat?) {
         guard swipeInk != ink else { return }
         swipeInk = ink
-        refreshInk()
+        refreshInk(immediate: true)
     }
 
-    private func refreshInk() {
+    private func refreshInk(immediate: Bool = false) {
         let ink = swipeInk ?? (lit ? 1 : 0)
         if emojiHolder.isHidden {
             let dim = SpaceDock.dotAlpha(dark: colors.isDark, lit: false)
@@ -2070,13 +2087,15 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
                 .withAlphaComponent(dim + (full - dim) * ink).cgColor
         } else {
             // The samples already describe the animation. Do not have Core Animation lag behind the fingers.
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
+            if immediate {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+            }
             emojiHolder.alphaValue = 0.45 + 0.55 * ink
             emojiHolder.layer?.filters = ink == 1 ? nil : [
                 CIFilter(name: "CIColorControls", parameters: [kCIInputSaturationKey: 0.2 + 0.8 * ink])!
             ]
-            CATransaction.commit()
+            if immediate { CATransaction.commit() }
         }
     }
 

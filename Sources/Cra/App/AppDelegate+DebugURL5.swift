@@ -772,7 +772,8 @@ extension AppDelegate {
         if let step = dict["spaceCreation"] { main.debugSpaceCreation(step); return true }
         if let g = dict["swipe"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2 {
             // &releaseStall=<ms>: the main thread held that long after the release, as a busy space switch holds it (#613).
-            main.debugSpaceSwipe(dx: g[0], steps: Int(g[1]), stall: Int(dict["releaseStall"] ?? "") ?? 0)
+            main.debugSpaceSwipe(dx: g[0], steps: Int(g[1]), stall: Int(dict["releaseStall"] ?? "") ?? 0,
+                                 dockRelease: dict["dockRelease"])
             return true
         }
         // libraryReveal=<reveal>: the Library held that far in from a docked sidebar, and where it, the space's

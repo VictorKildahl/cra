@@ -1017,7 +1017,7 @@ extension MainWindowController {
 
     /// A space swipe of `steps` trackpad samples `dx` apart, 8 ms apart (cra://debug?swipe=).
     /// `stall` holds the main thread that many milliseconds right after the release, as a busy space switch does (#613).
-    func debugSpaceSwipe(dx: CGFloat, steps: Int, stall: Int = 0) {
+    func debugSpaceSwipe(dx: CGFloat, steps: Int, stall: Int = 0, dockRelease: String? = nil) {
         beginSpaceSwipe()
         for i in 1...max(1, steps) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.008 * Double(i)) { [weak self] in
@@ -1026,6 +1026,10 @@ extension MainWindowController {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.008 * Double(steps + 1)) { [weak self] in
             self?.endSpaceSwipe()
+            if let dockRelease, let self {
+                // Before the store observer's queued dock sync: the frame the render server can see during a stall.
+                CraLog.note("space dock ink release \(dockRelease): \(SpaceDockView.debugInk(ui: self.sidebarUI) ?? "none")")
+            }
             if let settle = self?.shell.debugMaterialSettle { CraLog.note("space material settle: \(settle)") }
             if stall > 0 {
                 self?.shell.layoutSubtreeIfNeeded()
