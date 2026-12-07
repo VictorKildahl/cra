@@ -1031,8 +1031,22 @@ enum FloatingSidebarTests {
         panel.contentView?.subviews.first
     }
 
+    /// Lets the slide and spring play out: 0.6 s, then on a loaded machine (CI's runner, where Core Animation ran late and a
+    /// check read the panel mid-slide, 7 Dec 2026) as long as any window's layers still animate, up to 5 s more, and a turn
+    /// of the run loop for the completion that follows.
     private static func drainAnimations() {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+        func animating(_ layer: CALayer?) -> Bool {
+            guard let layer else { return false }
+            return !(layer.animationKeys() ?? []).isEmpty || (layer.sublayers ?? []).contains { animating($0) }
+        }
+        let deadline = Date(timeIntervalSinceNow: 5)
+        var waited = false
+        while NSApp.windows.contains(where: { animating($0.contentView?.superview?.layer ?? $0.contentView?.layer) }), Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+            waited = true
+        }
+        if waited { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

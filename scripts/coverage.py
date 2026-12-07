@@ -256,7 +256,8 @@ def main():
 
     table = ["| File | Lines | Covered |", "|---|---:|---:|"]
     for f in sorted(cov):
-        if not f.startswith(ROOT) or "/Tests/" in f or "/.build/" in f:
+        # build/harness-inc/: generated sources the harness compile cache copies there (scripts/harness-cache/xcrun).
+        if not f.startswith(ROOT) or "/Tests/" in f or "/.build/" in f or f.startswith(os.path.join(ROOT, "build") + "/"):
             continue
         lines = cov[f]
         hit = sum(1 for c in lines.values() if c > 0)
