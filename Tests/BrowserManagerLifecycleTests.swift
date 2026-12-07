@@ -1683,6 +1683,16 @@ enum BrowserManagerLifecycleTests {
         let spare = SparePages.shared.take(profilePath: nil)
         expect(spare?.isSpare == true, "another spare is made after it was taken")
         spare?.close()
+        // Pre-navigation network capture defers initial URL loading while still creating/taking the browser synchronously.
+        let deferredDirect = store.createTab(url: "https://example.test/deferred-direct").id
+        let deferredDirectRT = manager.ensureRuntime(for: deferredDirect, loadInitialURL: false)!
+        expect(deferredDirectRT.browser.currentURL == "about:blank" && deferredDirectRT.browser.restoredHistory == nil,
+               "ensureRuntime(..., loadInitialURL: false) creates an about:blank browser without restoring history")
+        clock.advance(by: SparePage.refillDelay)
+        let deferredSpare = store.createTab(url: "https://example.test/deferred-spare").id
+        let deferredSpareRT = manager.ensureRuntime(for: deferredSpare, loadInitialURL: false)!
+        expect(deferredSpareRT.browser.takenURL == "about:blank" && deferredSpareRT.browser.restoredHistory == nil && !deferredSpareRT.browser.isSpare,
+               "ensureRuntime(..., loadInitialURL: false) takes a spare with about:blank without loading the tab URL or history")
         manager.closeAll()
         SparePages.shared.dropAll()
     }

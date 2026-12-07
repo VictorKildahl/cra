@@ -155,7 +155,9 @@ or minimised windows and with Cra in the background:
   `splitWith` a tab ID from `tabs_list` to open the new page beside that tab, creating or extending
   its split. The new pane inherits the target's space; the response includes `splitId` and
   `paneTabIds`. For a target currently visible in a window, pass `select=true` or the request is
-  refused. `select=true` focuses the new pane. Use the pane `tabId` with page tools.
+  refused. `select=true` focuses the new pane. Use the pane `tabId` with page tools. Pass
+  `captureNetwork=true` to start `page_network` capture before the initial load (unavailable on
+  sites that open in Safari's engine).
 - The first time a client works in a page, Cra turns on DevTools focus emulation for it, so the
   page runs as a focused, visible page: input lands, animations run, and screenshots work.
   When the last client disconnects and no `cra` session is kept (or MCP is turned off) those pages go back to normal.
@@ -184,14 +186,14 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | --- | --- |
 | `tabs_list` | Your tabs in sidebar order, plus this connection's windowless pages |
 | `tabs_search` | Search open tabs by title and URL; optionally filter by space, folder and section |
-| `tab_open` | Open an HTTP(S) page in the background, optionally beside a tab in Split View (`space`, `splitWith`, `select`, `activate`, `windowless`); a windowless page can be sized (`width`, `height`, `deviceScaleFactor`, `mobile`) and open in an empty profile (`clean`) |
+| `tab_open` | Open an HTTP(S) page in the background, optionally beside a tab in Split View (`space`, `splitWith`, `select`, `activate`, `windowless`, `captureNetwork`); a windowless page can be sized (`width`, `height`, `deviceScaleFactor`, `mobile`) and open in an empty profile (`clean`) |
 | `page_viewport` | Change a windowless page's size, or `reset=true` back to 1280×800 |
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; with `ref`, only text added since first touching a field |
 | `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `interactive` and `query` narrow it |
 | `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector` and `format` (`jpeg`/`png`), every image inline and at most 1280 px |
-| `page_navigate`, `page_history`, `page_wait` | Navigate, back/forward/reload, wait for a URL, text or element state |
+| `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for a URL, text or element state |
 | `page_click` | Click a ref, selector or x/y; `button` left/right/middle, `clickCount` 1–3, `modifiers` |
 | `page_hover`, `page_scroll` | Pointer moves and wheel scrolling at a ref, selector or x/y |
 | `page_type` | Type text, into a target or wherever focus is (rich editors, iframes) |
@@ -316,10 +318,16 @@ lists its controls, and the site's notes when it's another site. `changes=false`
 - `page_batch` runs up to 50 page tool calls on one tab in order, each checked and run as if
   alone; the first failure stops the rest, which are reported as not run. A step that names
   another tab is refused, not run on the batch's tab.
-- `page_network` starts capturing on its first list call (Cra's own DevTools session; pages
-  can't see it) and returns the last 100 of up to 1,000 requests: monotonic `id`, method, redacted
+- `page_network` starts capturing on its first list call — or before navigation when you pass
+  `captureNetwork=true` to `tab_open` or `page_navigate` (Cra's own DevTools session; pages can't
+  see it) — and returns the last 100 of up to 1,000 requests: monotonic `id`, method, redacted
   URL, type, status or failure, and `hasMore` when details exist (headers and bodies stay off
-  the list). `writesOnly`, `resourceTypes` (case-insensitive CDP `ResourceType`), and `clear`
+  the list). `tab_open` with `captureNetwork=true` arms capture before the initial request leaves
+  (unavailable on sites that open in Safari's engine; `captureNetwork=false`/omitted keeps zero
+  overhead). `page_navigate` with `captureNetwork=true` starts capture before navigating if it is
+  not already running, while omitting it or passing `false` preserves the current capture state.
+  When capture was already started via `tab_open` or `page_navigate`, the first `page_network`
+  list omits the "Capture started" note. `writesOnly`, `resourceTypes` (case-insensitive CDP `ResourceType`), and `clear`
   narrow and reset it. Pass `id` alone for redacted headers (sensitive and non-allowlisted
   headers keep their lowercase name with value `…`; URL-bearing headers and credentials are
   scrubbed), redirect chain, timing (`durationMs`, `ttfbMs`), and redacted initiator; opt in with

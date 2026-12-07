@@ -442,6 +442,16 @@ try:
     webkit_shot = client.tool("page_screenshot", {"tabId": webkit_tab})["result"]
     print("WebKit screenshot: " + (webkit_shot["content"][0].get("text", "image") if webkit_shot["isError"] else "image"), flush=True)
     check("a WebKit tab's viewport screenshot is a JPEG", not webkit_shot["isError"] and base64.b64decode(webkit_shot["content"][0]["data"])[:3] == b"\xff\xd8\xff")
+    before_webkit_tabs = len(tabs(client))
+    wk_open = client.tool("tab_open", {"url": url.replace("127.0.0.1", "localhost") + "/webkit-cap", "captureNetwork": True})["result"]
+    wk_nav = client.tool("page_navigate", {"tabId": webkit_tab, "url": url.replace("127.0.0.1", "localhost") + "/webkit-nav", "captureNetwork": True})["result"]
+    wk_net = client.tool("page_network", {"tabId": webkit_tab})["result"]
+    check("WebKit refuses captureNetwork on tab_open, page_navigate and page_network without creating a tab",
+          wk_open["isError"] and "Safari's engine" in wk_open["content"][0]["text"]
+          and len(tabs(client)) == before_webkit_tabs
+          and wk_nav["isError"] and "Safari's engine" in wk_nav["content"][0]["text"]
+          and wk_net["isError"] and "Safari's engine" in wk_net["content"][0]["text"],
+          {"open": wk_open, "nav": wk_nav, "net": wk_net})
     value(client.tool("tab_close", {"tabId": webkit_tab}))
     # tab_open opens like a ⌘-clicked link: in the sidebar, loading, not selected.
     agent_tab = value(client.tool("tab_open", {"url": url + "/next?agent=1"}))["tabId"]
