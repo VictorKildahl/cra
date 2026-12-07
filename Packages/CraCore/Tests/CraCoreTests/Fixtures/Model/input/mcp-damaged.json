@@ -1,0 +1,24 @@
+{
+  "profiles": [
+    "default"
+  ],
+  "allowsHistory": true,
+  "allowsScripts": "yes",
+  "approvesAgents": true,
+  "lingerSeconds": 30,
+  "agents": [
+    {
+      "id": "a|team:X",
+      "name": "A",
+      "via": "",
+      "allowed": true,
+      "decided": "2026-11-21T14:56:36Z"
+    },
+    {
+      "id": "b|team:Y",
+      "name": "B",
+      "via": "",
+      "allowed": false
+    }
+  ]
+}

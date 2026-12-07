@@ -8,6 +8,22 @@ struct MCPProfileAccessTests {
     let personal = UUID(uuidString: "D0000000-0000-0000-0000-0000000000B2")!
     let added = UUID(uuidString: "D0000000-0000-0000-0000-0000000000B3")!
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    func aDamagedFieldElsewhereKeepsTheCheckedProfiles() {
+        let inputs = [
+            #"{"profiles":["default"],"allowsHistory":true,"agents":[{"id":"a|team:X","name":"A","via":"","allowed":true}]}"#,
+            #"{"profiles":["default"],"allowsScripts":"yes"}"#,
+            #"{"profiles":["default"],"approvesAgents":1}"#,
+            #"{"profiles":["default"],"agents":{}}"#
+        ]
+        for (index, json) in inputs.enumerated() {
+            let settings = MCPSettings.decode(Data(json.utf8))
+            #expect(settings.profileAccess == MCPProfileAccess(allowed: ["default"]), "\(json)")
+            if index == 0 { #expect(settings.allowsHistory) }
+            if index == 1 { #expect(!settings.allowsScripts) }
+        }
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
     func allProfilesIsTheDefaultAndCoversProfilesAddedLater() {
         let access = MCPProfileAccess()

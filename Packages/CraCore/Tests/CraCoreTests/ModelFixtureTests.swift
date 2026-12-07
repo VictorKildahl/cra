@@ -562,6 +562,16 @@ struct ModelFixtureTests {
         #expect(try loaded.encoded() == Self.data("recorded", "mcp-ring.json").dropLast())
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    func damagedMCPSettingsKeepTheReadableAnswers() throws {
+        let (loaded, recorded) = try Self.load("mcp-damaged.json", as: MCPSettings.self)
+        #expect(loaded == recorded)
+        #expect(loaded.profileAccess == MCPProfileAccess(allowed: ["default"]))
+        #expect(loaded.agents.count == 1)
+        #expect(!loaded.approvesAgents && !loaded.allowsScripts && loaded.allowsHistory)
+        #expect(try loaded.encoded() == Self.data("recorded", "mcp-damaged.json").dropLast())
+    }
+
     // MARK: What the old shapes turn into
 
     @Test func legacySidebarGetsWhatTheStoreRepairsFrom() throws {
