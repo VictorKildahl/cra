@@ -136,19 +136,22 @@ public enum MobileSuggestions {
         text.split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 
-    /// One page whatever its scheme, "www.", trailing slash or fragment; an address that isn't a
-    /// web page is its own key.
+    /// One page whatever its scheme, "www.", host case, trailing slash, fragment or default port (80 or 443);
+    /// another port is another page. An address that isn't a web page is its own key.
     static func pageKey(_ address: String) -> String {
         guard let url = URL(string: address), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
               let host = url.host?.lowercased(), !host.isEmpty else { return address }
         return pageKey(url, host: host)
     }
 
-    /// One page whatever its scheme, "www.", trailing slash or fragment.
+    /// One page whatever its scheme, "www.", host case, trailing slash, fragment or default port (80 or 443);
+    /// another port is another page.
     private static func pageKey(_ url: URL, host: String) -> String {
         var path = url.path
         while path.hasSuffix("/") { path.removeLast() }
-        return bare(host) + path + (url.query.map { "?" + $0 } ?? "")
+        // Two apps on one machine are two sites.
+        let port = url.port.flatMap { $0 == 80 || $0 == 443 ? nil : $0 }
+        return bare(host) + (port.map { ":\($0)" } ?? "") + path + (url.query.map { "?" + $0 } ?? "")
     }
 
     /// The questions Arc Search 1.49 puts under the empty field after its onboarding (Victor's
