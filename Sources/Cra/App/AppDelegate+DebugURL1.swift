@@ -508,6 +508,15 @@ extension AppDelegate {
             CraLog.note("favorites grid \(label): \(FavoritesGridView.debugGrid(ui: main.sidebarUI) ?? "none")")
             return true
         }
+        // spaceDockInk=<label>[&dockProgress=<pages>]: inspect the dock while a gesture is held.
+        if let label = dict["spaceDockInk"] {
+            if let progress = dict["dockProgress"].flatMap(Double.init), progress.isFinite {
+                main.sidebarUI.spaceSwipeTracking = progress != 0
+                main.sidebarUI.spaceSwipe = CGFloat(progress)
+            }
+            CraLog.note("space dock ink \(label): \(SpaceDockView.debugInk(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
         if let label = dict["spaceDock"] {
             CraLog.note("space dock \(label): \(SpaceDockView.debugLine(ui: main.sidebarUI) ?? "none")")
             return true

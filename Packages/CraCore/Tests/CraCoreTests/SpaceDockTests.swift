@@ -10,6 +10,20 @@ struct SpaceDockTests {
 
     /// Arc's widths with 4, 12, 16 and 22 spaces (31 Oct 2026): 34 pt each until the share drops
     /// under 22, then the open space keeps 22 and the rest split what is left in half points.
+    @Test func draggedPageLightsOnlyItsNeighbor() throws {
+        let forward = try #require(SpaceDock.swipeInk(from: 1, count: 4, offset: 0.25))
+        #expect(forward.neighbor == 2)
+        #expect(forward.progress == 0.25)
+        let reverse = try #require(SpaceDock.swipeInk(from: 1, count: 4, offset: -0.5))
+        #expect(reverse.neighbor == 0)
+        #expect(reverse.progress == 0.5)
+        #expect(SpaceDock.swipeInk(from: 1, count: 4, offset: 1.4)?.progress == 1)
+        #expect(SpaceDock.swipeInk(from: 0, count: 4, offset: -0.2) == nil)
+        #expect(SpaceDock.swipeInk(from: 3, count: 4, offset: 0.2) == nil)
+        #expect(SpaceDock.swipeInk(from: 0, count: 1, offset: 0.2) == nil)
+        #expect(SpaceDock.swipeInk(from: 0, count: 4, offset: 0) == nil)
+    }
+
     @Test func cellWidthsMatchArc() {
         #expect(SpaceDock.widths(count: 4, open: 1, room: Self.room) == [34, 34, 34, 34])
         #expect(SpaceDock.widths(count: 12, open: 0, room: Self.room) == [22] + Array(repeating: 17.5, count: 11))
