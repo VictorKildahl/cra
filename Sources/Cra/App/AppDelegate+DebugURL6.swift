@@ -90,6 +90,11 @@ extension AppDelegate {
             if f == "1" || f == "hold" { target.floatingSidebar?.show(why: "a scenario") } else { target.floatingSidebar?.hide(animated: true) }
             return true
         }
+        // floatingSidebarColour=<label> (#1304): the floating sidebar's colour as composited, and the ground under it.
+        if let label = dict["floatingSidebarColour"] {
+            CraLog.note("floating sidebar colour \(label): \(main.floatingSidebar?.colourReadout ?? "no controller") active=\(main.shell.windowActive ? 1 : 0)")
+            return true
+        }
         // frontWindow=<label> (#1081): which browser window (oldest first) is in front of the others.
         if let label = dict["frontWindow"] {
             let front = NSApp.orderedWindows.lazy.compactMap { w in self.mainWindows.firstIndex { $0.window === w } }.first

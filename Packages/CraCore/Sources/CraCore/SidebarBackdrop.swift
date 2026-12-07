@@ -136,6 +136,23 @@ public struct SidebarBackdrop: Equatable, Sendable {
         overMaterial ? !lightMaterial : paletteDark
     }
 
+    /// The ground under the floating sidebar's theme where the docked sidebar lays it on Arc's macOS Dark grey: a
+    /// one-colour space or a gradient whose colours read dark, on macOS Dark, over the dark material (#876). The panel
+    /// takes the docked sidebar's own backdrop there, a flat 25 or 27.5 while the window is inactive and Arc's 35 + 0.35
+    /// · backdrop while it is active. It drew those themes over the dark material, kept active, under 15 % white, about
+    /// 72 under the colour: #1A1A1A at full intensity read 38 inactive and 39 active over a dark page on the reporter's
+    /// Mac, where Arc's floating sidebar reads 28 and 29–33 (ikoshura, #1304). nil keeps the panel's own material: other
+    /// themes, the light material, macOS Light, Reduce transparency and the translucent sidebar.
+    public static func floatingGround(
+        solid: Bool, glass: Bool, active: Bool, reduceTransparency: Bool, lightMaterial: Bool,
+        darkGradient: Bool, oneColour: Bool, macOSDark: Bool
+    ) -> SidebarBackdrop? {
+        guard solid, !glass, !reduceTransparency, !lightMaterial, macOSDark, oneColour || darkGradient else { return nil }
+        let unused = Vibrant(dim: 1, liftTop: 0, liftBottom: 0, dimInactive: 1, liftInactive: 0)
+        return resolve(solid: true, active: active, fullscreen: false, reduceTransparency: false, tintAvailable: false,
+                       vibrant: unused, darkGradient: darkGradient, oneColour: oneColour, macOSDark: true)
+    }
+
     /// The white lift over the floating sidebar's material (dark hudWindow), light themes. Under
     /// Reduce transparency that material is its opaque dark fill, 38, which is Arc's floating panel
     /// under the space colour (GitHub #156: 156/64/72 at #F25E6B 0.8), so the lift goes.
