@@ -422,7 +422,7 @@ s.serve_forever()
 PYTHON
 SERVER=$!
 disown "$SERVER"  # killed at the end without a "Terminated" line
-for _ in $(seq 1 300); do PORT=$(sed -n 's/.*port \([0-9]*\).*/\1/p' "$OUT/server.log" | head -1); [ -n "$PORT" ] && break; sleep 0.1; done
+for _ in $(seq 1 1500); do PORT=$(sed -n 's/.*port \([0-9]*\).*/\1/p' "$OUT/server.log" | head -1); [ -n "$PORT" ] && break; sleep 0.02; done
 PAGE="http://127.0.0.1:${PORT:?http server did not start}/page.html"
 ORIGIN="http://127.0.0.1:$PORT"
 # The same server under another host, which the run lists as a DRM service (CRA_WEBKIT_HOSTS):
@@ -453,7 +453,7 @@ print(s.getsockname()[1], flush=True)
 time.sleep(86400)' >"$OUT/stall.log" 2>&1 &
 STALLER=$!
 disown "$STALLER"
-for _ in $(seq 1 50); do STALL_PORT=$(head -1 "$OUT/stall.log"); [ -n "$STALL_PORT" ] && break; sleep 0.1; done
+for _ in $(seq 1 250); do STALL_PORT=$(head -1 "$OUT/stall.log"); [ -n "$STALL_PORT" ] && break; sleep 0.02; done
 STALL="http://127.0.0.1:${STALL_PORT:?stalling port did not open}"
 python3 -I -u -c '
 import socket, threading, time
@@ -476,7 +476,7 @@ while True:
     threading.Thread(target=serve, args=(c,), daemon=True).start()' >"$OUT/trickle.log" 2>&1 &
 TRICKLER=$!
 disown "$TRICKLER"
-for _ in $(seq 1 50); do TRICKLE_PORT=$(head -1 "$OUT/trickle.log"); [ -n "$TRICKLE_PORT" ] && break; sleep 0.1; done
+for _ in $(seq 1 250); do TRICKLE_PORT=$(head -1 "$OUT/trickle.log"); [ -n "$TRICKLE_PORT" ] && break; sleep 0.02; done
 TRICKLE="http://127.0.0.1:${TRICKLE_PORT:?trickle port did not open}"
 # A WebSocket server that answers the handshake and holds the connection, logging opens and closes.
 python3 -I -u -c '
@@ -505,7 +505,7 @@ while True:
     threading.Thread(target=serve, args=(c,), daemon=True).start()' >"$OUT/ws.log" 2>&1 &
 WS_SERVER=$!
 disown "$WS_SERVER"
-for _ in $(seq 1 50); do WS_PORT=$(head -1 "$OUT/ws.log"); [ -n "$WS_PORT" ] && break; sleep 0.1; done
+for _ in $(seq 1 250); do WS_PORT=$(head -1 "$OUT/ws.log"); [ -n "$WS_PORT" ] && break; sleep 0.02; done
 WS="ws://127.0.0.1:${WS_PORT:?WebSocket server did not start}"
 expand() { local s="$1"; s="${s//\$\{FIXTURES\}/$FIXTURES}"; s="${s//\$\{ORIGIN\}/$ORIGIN}"; s="${s//\$\{PAGE\}/$PAGE}"; s="${s//\$\{WEBKIT\}/$WEBKIT}"; s="${s//\$\{MUSIC\}/$MUSIC}"; s="${s//\$\{WATCHED\}/$WATCHED}"; s="${s//\$\{LOCALNET\}/$LOCALNET}"; s="${s//\$\{IDN\}/$IDN}"; s="${s//\$\{IDN_UNICODE\}/$IDN_UNICODE}"; s="${s//\$\{STALL\}/$STALL}"; s="${s//\$\{TRICKLE\}/$TRICKLE}"; s="${s//\$\{WS\}/$WS}"; s="${s//\$\{COVER\}/${COVER:-}}"; s="${s//\$\{EXTENSION_ID\}/$EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_EXTENSION_ID\}/$SIDE_PANEL_EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_TABS_EXTENSION_ID\}/$SIDE_PANEL_TABS_EXTENSION_ID}"; s="${s//\$\{DOWNLOAD_EXTENSION_ID\}/$DOWNLOAD_EXTENSION_ID}"; s="${s//\$\{WEB_STORE_COPY_ID\}/$WEB_STORE_COPY_ID}"; s="${s//\$\{STORE_COPY_EXTENSION_ID\}/$STORE_COPY_EXTENSION_ID}"; s="${s//\$\{TABS_CREATE_EXTENSION_ID\}/$TABS_CREATE_EXTENSION_ID}"; s="${s//\$\{TABS_QUERY_EXTENSION_ID\}/$TABS_QUERY_EXTENSION_ID}"; s="${s//\$\{CAPTURE_EXTENSION_ID\}/$CAPTURE_EXTENSION_ID}"; s="${s//\$\{POPUP_CONTEXT_EXTENSION_ID\}/$POPUP_CONTEXT_EXTENSION_ID}"; s="${s//\$\{COMMANDS_EXTENSION_ID\}/$COMMANDS_EXTENSION_ID}"; s="${s//\$\{POPUP_ALERT_EXTENSION_ID\}/$POPUP_ALERT_EXTENSION_ID}"; s="${s//\$\{UNLOCK_POPUP_EXTENSION_ID\}/$UNLOCK_POPUP_EXTENSION_ID}"; printf '%s' "$s"; }
 # AppKit asks "reopen windows?" after a test copy was killed, and that modal blocks every command;
@@ -575,7 +575,7 @@ alive() { kill -0 "$PID" 2>/dev/null; }
 check_recorded_stalls() {
   local report="$1" hitch comparison seen mismatch
   send "cra://debug?perfReport=$report"
-  for _ in $(seq 1 25); do [ -s "$report" ] && break; sleep 0.2; done
+  for _ in $(seq 1 100); do [ -s "$report" ] && break; sleep 0.05; done
   if [ ! -s "$report" ]; then problem "no ${report##*/} from the performance recorder"; return 1; fi
   if ! hitch=$(awk '$2 == "stall" && $3 >= 250 { n++ } END { print n + 0 }' "$HITCH"); then
     problem "could not read the hitch log for pid $PID"; return 1
@@ -598,7 +598,7 @@ PY
 
 # Ready once Cra reads the command file (it empties the file when it starts reading).
 ready() {
-  for _ in $(seq 1 150); do grep -q "pid $1 reads commands" "$DATA"/cra*.log 2>/dev/null && return 0; sleep 0.2; done
+  for _ in $(seq 1 600); do grep -q "pid $1 reads commands" "$DATA"/cra*.log 2>/dev/null && return 0; sleep 0.05; done
   return 1
 }
 ready "$PID" || problem "Cra did not start reading commands in 30 s"
@@ -874,7 +874,7 @@ if alive; then
   checked() { cat "$DATA"/cra*.log "$OUT/stdout.log" 2>/dev/null | grep -c "store checked"; }
   before=$(checked)
   send "cra://debug?checkStore=1"
-  for _ in $(seq 1 15); do sleep 0.1; [ "$(checked)" -gt "$before" ] && break; done
+  for _ in $(seq 1 30); do sleep 0.05; [ "$(checked)" -gt "$before" ] && break; done
   rss=$(ps -o rss= -p "$PID" | tr -d ' ')
   total=$(( rss + $(ps -o rss= -p "$(pgrep -P "$PID" | paste -sd, -)" 2>/dev/null | awk '{s+=$1} END {print s+0}') ))
   echo "  memory: Cra $((rss / 1024)) MB, with helpers $((total / 1024)) MB (budget $RSS_BUDGET MB for Cra)"
@@ -927,7 +927,7 @@ fi
 # A clean quit, within the CefShutdown watchdog.
 if alive; then
   send "cra://debug?quit=1"
-  for _ in $(seq 1 100); do alive || break; sleep 0.2; done
+  for _ in $(seq 1 400); do alive || break; sleep 0.05; done
   alive && problem "Cra did not quit within 20 s"
 fi
 # How the Cra this script started ended: a crash on the way out (#227) shows here at once, while
