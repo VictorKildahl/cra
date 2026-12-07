@@ -17,9 +17,12 @@ built release app with a test profile. Note anything that fails in the release's
   turns Cra's Dock icon dark, glassy and tinted like the other apps' (the Icon Composer icon, resources/AppIcon.icon,
   compiled into Assets.car; AppIconCatalogTests). Default is Gilad's white glass tile, with the white border round the
   C in every style (PR #935). On macOS 14 or 15 the .icns rendered from the same icon shows. Built on Xcode 27, check it on macOS 26 too, not only 27.
-- **#1107:** the browser window's traffic lights are red, yellow and green with another app in front and with a page
-  focused, on macOS 26 and later as on 14 and 15, while the docked sidebar still turns to its inactive look (#156). The
-  `window-buttons-colour` scenario checks what the buttons ask the window; this is how they look.
+- **#1321 (was #1107):** the traffic lights are drawn as in Apple's apps (Victor, 7 Dec 2026): red, yellow and green
+  while the browser window is in use, also with a page focused, and grey with another app in front, where the docked
+  sidebar turns to its inactive look too (#156). The floating sidebar's (⌃Space) are in colour as it slides out, before
+  any click, and an empty click in it changes nothing. Hovering grey ones shows the colours and ×, − and the arrows. On
+  macOS 26 and later as on 14 and 15. The `window-buttons-colour` scenario and FloatingSidebarTests check what the
+  buttons ask their window; this is how they look.
 - **#372:** Settings opens at 684 × 650 pt on the first tab (your first name, "Cra" without one) every time, whatever tab it was closed on, and ⌘W closes it. Go through the
   ten tabs in dark and in light: the window is the system's window colour (not Arc's navy, Victor 12 Nov 2026), the chosen tab's pill
   (white 10 % with a hairline in dark, white with a shadow in light), 36 × 16 pt switches, the cards, Max's banner (Cra's mark and "Max"),
@@ -396,9 +399,9 @@ built release app with a test profile. Note anything that fails in the release's
   tab see that profile's cookies. The chip names the profile; switching it reloads the page in
   the other profile.
 - **#329:** a Little Window's strip is a gradient, deep blue-grey at the left to purple-grey at the
-  right, in every space (compare Arc 1.172.1 beside it). Its traffic lights are grey with the window
-  in front and the pointer elsewhere, and red, yellow and green with glyphs while the pointer is over
-  them. The address pill is a lighter wash over the strip, also under the pointer.
+  right, in every space (compare Arc 1.172.1 beside it). Its traffic lights are red, yellow and green while it is the
+  window in use and grey behind another, with glyphs under the pointer (Apple's apps, not Arc's grey
+  discs: #1321). The address pill is a lighter wash over the strip, also under the pointer.
 - **#330:** the address pill reads the host only (no port, path or query). An http page shows an
   orange open padlock on a pale orange tile where the magnifier is; an https page and a blank one
   show the magnifier, and so does a window still waiting for its first response.

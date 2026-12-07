@@ -6,7 +6,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Window with Arc's taller title row: the traffic lights sit 24pt from the top.
-/// They always show in colour, like Dia (Arc mutes them to grey discs until hovered).
+/// They are AppKit's, drawn as in Apple's apps: in colour while the window is in use, grey while it isn't (Victor, 7 Dec
+/// 2026, GitHub #1321; Arc mutes them to grey discs until hovered). See WindowLights.
 final class CraWindow: NSWindow {
     /// While Cra comes forward for a press on Picture in Picture's window (#741), a browser window takes neither the
     /// keyboard nor main: the window's overlay has the keyboard, and the browser windows stay behind the app in use
@@ -14,39 +15,6 @@ final class CraWindow: NSWindow {
     static var stayBehindWhileComingForward = false
     override var canBecomeKey: Bool { !Self.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !Self.stayBehindWhileComingForward && super.canBecomeMain }
-
-    /// AppKit's private per-button hook: the window buttons keep their colours
-    /// while the window or the app is inactive (macOS 14 and 15). Nothing else about the window's
-    /// inactive look changes.
-    @objc(_hasActiveAppearanceForStandardWindowButton:)
-    func hasActiveAppearance(forStandardWindowButton type: UInt) -> Bool { true }
-
-    private static let activeLook = NSSelectorFromString("_hasActiveAppearanceIgnoringKeyFocus")
-    private typealias Answer = @convention(c) (AnyObject, Selector) -> Bool
-
-    /// Set while ActiveAppearanceProbe reads AppKit's own answer, which the sidebar's inactive look follows (#156).
-    static var answeringProbe = false
-
-    /// macOS 26's glass buttons ignore the per-button hook and draw grey unless the window has its active
-    /// appearance (#1107), so there the window answers yes to everything but the probe. Cra's own materials
-    /// take their state from the probe, not from this. macOS 14 and 15 keep AppKit's answer.
-    @objc(_hasActiveAppearanceIgnoringKeyFocus)
-    func hasActiveAppearanceIgnoringKeyFocus() -> Bool {
-        if #available(macOS 26, *), !Self.answeringProbe { return true }
-        guard let real = class_getInstanceMethod(NSWindow.self, Self.activeLook) else { return false }
-        return unsafeBitCast(method_getImplementation(real), to: Answer.self)(self, Self.activeLook)
-    }
-
-    /// Whether the window's traffic lights draw in colour (cra://debug?windowButtons): what macOS 26's glass buttons ask
-    /// the window, and on macOS 14 and 15 the per-button hook those buttons read, while the window itself still
-    /// answers AppKit's inactive look there.
-    static func buttonsDrawActive(_ window: NSWindow) -> Bool {
-        guard #available(macOS 26, *) else {
-            return (window as? CraWindow)?.hasActiveAppearance(forStandardWindowButton: 0) ?? false
-        }
-        guard window.responds(to: activeLook), let imp = window.method(for: activeLook) else { return false }
-        return unsafeBitCast(imp, to: Answer.self)(window, activeLook)
-    }
 
     /// Esc that nothing in the window used comes here: AppKit sends cancelOperation: up from the first responder, and
     /// a rename, an Easel canvas or the Library's own views take it before the window (a field with no use for it

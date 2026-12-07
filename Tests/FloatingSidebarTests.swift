@@ -25,6 +25,7 @@ enum FloatingSidebarTests {
         expect(sidebar.isShown && shell.sidebarDetached, "show attaches the sidebar to its panel")
         let panel = window.childWindows!.first { $0 is FloatingSidebarPanel }!
         windowButtonGroup(panel: panel, window: window, sidebar: sidebar)
+        lightsFollowTheBrowserWindow(panel: panel, window: window)
         buttonsOutliveTheirWindow()
         arcsReveal(window: window, sidebar: sidebar, panel: panel)
 
@@ -738,6 +739,42 @@ enum FloatingSidebarTests {
         override func performClose(_ sender: Any?) { pressed = .closeButton }
         override func performMiniaturize(_ sender: Any?) { pressed = .miniaturizeButton }
         override func toggleFullScreen(_ sender: Any?) { pressed = .zoomButton }
+        /// Stands in for AppKit's answer: whether the browser window has its active look (key or main in the active app).
+        var activeLook = false
+        @objc(_hasActiveAppearanceIgnoringKeyFocus)
+        func hasActiveAppearanceIgnoringKeyFocus() -> Bool { activeLook }
+    }
+
+    /// What a window's traffic lights ask it before drawing in colour: macOS 26's glass buttons ask
+    /// _hasActiveAppearanceIgnoringKeyFocus and, on screen in a window that isn't key, hasKeyAppearance; macOS 14 and
+    /// 15's ask _hasActiveAppearanceForStandardWindowButton:.
+    @MainActor
+    private static func lightsInColour(_ window: NSWindow) -> Bool {
+        let glass = NSSelectorFromString("_hasActiveAppearanceIgnoringKeyFocus")
+        let key = NSSelectorFromString("hasKeyAppearance")
+        let perButton = NSSelectorFromString("_hasActiveAppearanceForStandardWindowButton:")
+        if #available(macOS 26, *), window.responds(to: glass) {
+            typealias Ask = @convention(c) (AnyObject, Selector) -> Bool
+            return unsafeBitCast(window.method(for: glass), to: Ask.self)(window, glass)
+                && unsafeBitCast(window.method(for: key), to: Ask.self)(window, key)
+        }
+        guard window.responds(to: perButton) else { return false }
+        typealias AskButton = @convention(c) (AnyObject, Selector, UInt) -> Bool
+        return unsafeBitCast(window.method(for: perButton), to: AskButton.self)(window, perButton, 0)
+    }
+
+    // promise: #1321
+    /// Apple's apps keep a window's traffic lights in colour while it is the window in use and grey while it isn't
+    /// (Victor, 7 Dec 2026: not Arc's grey-until-hover). The floating sidebar carries the browser window's lights, so
+    /// they follow the browser window, not whether the sidebar's panel has the keyboard: they stayed grey until an empty
+    /// click in the sidebar made the panel key and turned them red.
+    @MainActor
+    private static func lightsFollowTheBrowserWindow(panel: NSWindow, window: ButtonWindow) {
+        window.activeLook = true
+        expect(!panel.isKeyWindow && lightsInColour(panel),
+               "the floating sidebar's lights are in colour while the browser window is in use, whoever has the keyboard")
+        window.activeLook = false
+        expect(!lightsInColour(panel), "and grey while the browser window isn't")
     }
 
     /// The window buttons the floating sidebar carries can outlive the window they act on. Holding it unowned, a press

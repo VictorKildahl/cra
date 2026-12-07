@@ -2145,10 +2145,11 @@ search results) or cosmetic ad slots; requests from service workers and extensio
   deltas (flick > 0.8 pages/s or past half a page changes space). `PagedSpaceBackground` mixes the two spaces'
   gradients by progress. 0.4 s is a design choice, not a Dia measurement.
 - [O] Window buttons: Dia's `Window.PlatformWindow` overrides only key/main bookkeeping, `styleMask` (pass-through)
-  and `_usesCustomDrawing` (returns NO); no active-appearance override. Cra keeps its buttons coloured while
-  inactive by overriding AppKit's private `_hasActiveAppearanceForStandardWindowButton:` (checked on a test window).
-  macOS 26's glass buttons, which Cra gets since it records SDK 27.2 (#876), ignore that hook and ask the window's
-  `_hasActiveAppearanceIgnoringKeyFocus`, so `CraWindow` answers that too, except to `ActiveAppearanceProbe` (#1107).
+  and `_usesCustomDrawing` (returns NO); no active-appearance override. Cra kept its buttons coloured while
+  inactive by overriding AppKit's private `_hasActiveAppearanceForStandardWindowButton:` and, for macOS 26's glass
+  buttons (SDK 27.2, #876), `_hasActiveAppearanceIgnoringKeyFocus` (#1107). Since #1321 (Victor, 7 Dec 2026: Apple's
+  apps, not Arc) `CraWindow` keeps AppKit's answer, grey while inactive; only the floating sidebar's panel answers
+  those hooks, with its browser window's answer (`WindowLights`), since it carries that window's buttons.
 
 ## Arc Settings window (Arc 1.172.2 build 90755, 11 and 12 Nov 2026)
 

@@ -542,7 +542,7 @@ extension AppDelegate {
         // Cra moves them) and whether that's this macOS's own look. A Cra that records an older SDK than it was
         // built with gets that macOS's buttons: 0.1.59 got macOS 14's on macOS 26 (#876). Then whether the buttons
         // draw in colour, as AppKit's glass buttons ask the window (#1107), and AppKit's own active look for the window,
-        // which the sidebar's material follows (#156).
+        // which the sidebar's material follows (#156). Then the floating sidebar's buttons (#1321).
         if let label = dict["windowButtons"] {
             let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
             for (i, m) in mainWindows.enumerated() {
@@ -551,8 +551,10 @@ extension AppDelegate {
                 let pitch = Double(mini.frame.minX - close.frame.minX)
                 let current = TrafficLightLayout.isCurrentLook(pitch: pitch, macOSMajor: major)
                 CraLog.note("window buttons \(label): main\(i) pitch=\(String(format: "%.1f", pitch)) macOS=\(major) current=\(current ? "yes" : "no")")
-                CraLog.note("window buttons \(label): main\(i) colour=\(CraWindow.buttonsDrawActive(w) ? "yes" : "no") "
+                CraLog.note("window buttons \(label): main\(i) colour=\(WindowLights.drawActive(w) ? "yes" : "no") "
                     + "material=\(m.shell.activeAppearance.isActive.map { $0 ? "active" : "inactive" } ?? "-")")
+                // The floating sidebar's buttons, which follow the browser window's (#1321); `-` while it isn't out.
+                CraLog.note("window buttons \(label): main\(i) floating colour=\(m.floatingSidebar?.lightsColourReadout ?? "-")")
             }
         }
         // fullScreenSpaces=<label>: the full-screen Spaces the displays have beyond those at `&baseline=1` (other apps'
