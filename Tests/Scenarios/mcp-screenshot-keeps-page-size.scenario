@@ -14,3 +14,9 @@ expect-log loaded file:
 wait 2
 cra://debug?mcpScreenshot=wide
 expect-log mcp screenshot wide: image 1280x[0-9]+ says 1280x[0-9]+; view ([0-9]+)x([0-9]+), smallest \1x\2, now \1x\2$
+# A full-page page_screenshot of the tab on screen, with the tab's thumbnail taken while it has the page resized. The
+# thumbnail two seconds after a load used to land inside it: started while the full-page capture had the page emulated,
+# it kept that size as the page's own and put it back last, so the page stayed small in the corner, through reloads
+# (#1180, 0.1.65). Now one capture runs at a time on a page, and the view is back to its size once both are done.
+cra://debug?mcpScreenshot=full&fullPage=1&thumbnails=1
+expect-log mcp screenshot full: image [0-9]+x[0-9]+ says [0-9]+x[0-9]+; view ([0-9]+)x([0-9]+), smallest [0-9]+x[0-9]+, now \1x\2$

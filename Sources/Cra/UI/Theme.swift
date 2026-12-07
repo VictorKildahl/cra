@@ -106,6 +106,10 @@ extension SpaceTheme {
     /// observation tracking, a switch of macOS' appearance redraws whatever showed the old half.
     var shown: SpaceTheme { resolved(systemDark: SystemAppearance.shared.isDark) }
 
+    var emptyCardGround: (appearance: String, lightness: Double) {
+        (appearance, CardVeil.lightness(of: shown.colors))
+    }
+
     var palette: SpacePalette {
         let systemDark = SystemAppearance.shared.isDark
         let forcedDark = SystemAppearance.shared.forcedDark

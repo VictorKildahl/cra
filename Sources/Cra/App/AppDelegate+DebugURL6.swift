@@ -125,7 +125,7 @@ extension AppDelegate {
         // DevTools capture, logged as sRGB r/g/b (boost-tint, #602).
         if let label = dict["pagePixel"], let x = dict["x"].flatMap(Double.init), let y = dict["y"].flatMap(Double.init) {
             let params = "{\"format\":\"png\",\"clip\":{\"x\":\(x),\"y\":\(y),\"width\":1,\"height\":1,\"scale\":1}}"
-            main.currentBrowser?.sendDevToolsMethod("Page.captureScreenshot", params: params) { result, error in
+            main.currentBrowser?.captureScreenshot(params: params) { result, error in
                 guard let json = result?.data(using: .utf8),
                       let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
                       let base64 = object["data"] as? String, let png = Data(base64Encoded: base64),

@@ -50,6 +50,12 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       own process through NSUserNotificationCenter, and macOS serves an app one kind of client: once Notify Me had used
       UNUserNotificationCenter (0.1.65), macOS dropped every page notification ("You can't mix modern clients with
       legacy clients", GitHub #1310). Cra's own notices go through SystemPageWatchNotificationCenter, on that center.
+  page-capture-one-at-a-time
+      Page.captureScreenshot sent straight to a page (sendDevToolsMethod) anywhere but Services/PageCapture.swift.
+      Chromium takes a clipped or full-page capture by emulating a size on the live page, and a capture started inside
+      another kept that size as the page's own and put it back last: MCP's full-page page_screenshot with the tab's
+      thumbnail inside it left the page small in its corner (GitHub #1180). Use browser.captureScreenshot(params:),
+      which waits for the page's earlier captures.
   perf-no-network
       Networking (URLSession, CFNetwork, Network.framework, sockets) under either Perf folder: the
       performance recorder never sends anything anywhere (#91); the export is the user's to share.
@@ -269,6 +275,8 @@ def findings():
                 hit("noescape-block-in-c-type", rel, i)
             if USER_NOTIFICATIONS.search(line):
                 hit("user-notifications-in-app", rel, i)
+            if 'sendDevToolsMethod("Page.captureScreenshot"' in line and rel != "Services/PageCapture.swift":
+                hit("page-capture-one-at-a-time", rel, i)
             if rel.startswith(PERF_DIRS):
                 if NETWORK.search(line):
                     hit("perf-no-network", rel, i)

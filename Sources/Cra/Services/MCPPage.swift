@@ -45,7 +45,12 @@ final class MCPCDP {
                     reply.finish(.failure(Failure(message: "Chromium did not acknowledge \(method). Outcome may be unknown; inspect before repeating an action.")))
                 } catch {}
             }
-            browser.sendDevToolsMethod(method, params: String(decoding: data, as: UTF8.self)) { value, error in
+            let browser = browser
+            // One capture at a time on a page: the tab's thumbnail inside a full-page one left the page small (#1180).
+            let send: (String, @escaping (String?, String?) -> Void) -> Void = method == "Page.captureScreenshot"
+                ? { browser.captureScreenshot(params: $0, completion: $1) }
+                : { browser.sendDevToolsMethod(method, params: $0, completion: $1) }
+            send(String(decoding: data, as: UTF8.self)) { value, error in
                 Task { @MainActor in
                     if let error { reply.finish(.failure(Failure(message: error))); return }
                     guard let data = value?.data(using: .utf8), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {

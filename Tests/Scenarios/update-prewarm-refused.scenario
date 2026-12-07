@@ -1,0 +1,13 @@
+# promise: crash-update-relaunch-library-denied
+# Cra runs a downloaded update once while it waits to be installed (UpdatePrewarm), so macOS has checked its files by
+# the first real launch. macOS keeps what it decides on each file, and Sparkle installs by moving those very files
+# into /Applications, so a framework macOS refused in Sparkle's staging folder stayed refused there: the update's
+# helpers couldn't load Cra Framework and died at launch (crash reports from 0.1.50 to 0.1.67). The main program links
+# the framework weakly, so the warm-up's run exited 0 either way. A whole copy must still come out warm with its files
+# kept; a copy whose framework doesn't load must come out refused, with its files swapped for fresh ones.
+budget rss=900
+cra://debug?prewarmCopy=whole
+expect-log prewarm whole copy: outcome=warm renewed=false fresh files=false
+cra://debug?prewarmCopy=refused
+expect-log update prewarm: .* refused \(status 3\): Cra Framework did not load
+expect-log prewarm refused copy: outcome=refused renewed=true fresh files=true

@@ -72,7 +72,10 @@ Google services as well as its newer engine and no CEF.
 - **The first launch after an update** (`UpdatePrewarm`): macOS checks a bundle it hasn't run before,
   2–3 s before any of Cra's code runs; the staged update now runs once, hidden, beforehand. Not
   measured on Cra yet: compare the first launch of a fresh copy of the notarized app with one that
-  was started once and killed (`CRA_PREWARM=1` exits at the top of main.swift).
+  was started once and killed (`CRA_PREWARM=1` exits at the top of main.swift). macOS keeps its
+  verdict on each file and Sparkle installs by moving the staged files, so a refusal would be
+  installed too: a run whose Cra Framework didn't load exits 3, and its staged copy is swapped for a
+  fresh clone before Sparkle installs it (crash-update-relaunch-library-denied).
 
 Tried and taken out: waking Chromium's frame clock on a sidebar press (no gain: Cra's pages keep
 their frame while hidden), and MemoryPurgeOnFreeze (no memory saved on these pages, and idle CPU

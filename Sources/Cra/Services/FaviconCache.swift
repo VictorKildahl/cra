@@ -186,6 +186,13 @@ extension FaviconCache {
         return key
     }
 
+    /// The picture under `key` stored again under `copy`, for a group's Duplicate (TabGroupEdits.Duplicate.icons): each
+    /// group owns its picture, so a later pick on one throws away only its own.
+    func copyCustomIcon(_ key: String, to copy: String) {
+        guard let image = storedImage(key) else { return }
+        store(image, forKey: copy)
+    }
+
     func removeCustomIcon(_ key: String) {
         guard Self.isCustom(key) else { return }
         images[key] = nil

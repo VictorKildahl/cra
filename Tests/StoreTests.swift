@@ -5600,9 +5600,11 @@ enum StoreTests {
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
+    // promise: #1288
     /// Open folders on cards: Duplicate in a group's menu puts a copy of the group right below it, holding a copy of each
-    /// tab and group in it, in order, each group open or closed as its original, and leaves the group as it was. A
-    /// ⌘-click group's copy stays with one tab, and a Tidy Tabs group's copy is a plain group.
+    /// tab and group in it, in order, each group open or closed as its original, and leaves the group as it was. The icon
+    /// picked for the group goes with the copy as a picture of its own. A ⌘-click group's copy stays with one tab, and a
+    /// Tidy Tabs group's copy is a plain group.
     @MainActor
     private static func duplicateCopiesAGroupBelowIt() {
         let store = AppComposition(clock: ManualScheduler()).store
@@ -5620,11 +5622,15 @@ enum StoreTests {
         guard let inner = store.newGroup(with: c.id) else { return expect(false, "set up: a group inside the group") }
         store.rename(b.id, to: "Bee")
         store.setExpanded(inner, false)
+        store.setGroupIcon("custom-emoji-trip", for: group)
         let original = store.item(group)?.children
 
-        guard let copy = store.duplicateGroup(group), let copied = store.item(copy)?.children else {
+        var pictures: [String: String] = [:]
+        guard let copy = store.duplicateGroup(group, copyIcon: { pictures[$1] = $0 }), let copied = store.item(copy)?.children else {
             return expect(false, "Duplicate makes a copy of the group")
         }
+        expect(store.item(copy)?.groupIconKey.map { $0 != "custom-emoji-trip" && pictures == [$0: "custom-emoji-trip"] } == true,
+               "the copy's picked icon is a picture of its own, copied from the group's, so a later pick on one keeps the other's")
         let rows = store.children(of: today).map(\.id)
         expect(rows.firstIndex(of: copy).map { $0 > 0 && rows[$0 - 1] == group } == true, "right below the group")
         expect(store.item(copy)?.title == store.item(group)?.title && store.item(group)?.children == original,

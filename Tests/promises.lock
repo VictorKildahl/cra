@@ -1258,7 +1258,7 @@
 #575   Tests/Scenarios/downloads-tray-reach.scenario  1f62cea3ed78
 #577   Packages/CraCore/Tests/CraCoreTests/FindCommandTests.swift::findCommandsAreTheBarsToAnswer  cf4d50b13e64
 #577   Tests/Scenarios/little-window-find.scenario  c625f6c437bb
-#578   Tests/Scenarios/extension-normal-window.scenario  4fe85f664eb2
+#578   Tests/Scenarios/extension-normal-window.scenario  edd89b5ad6f4
 #580   Packages/CraCore/Tests/CraCoreTests/EaselCanvasTests.swift::growsWhileScrollingAndShrinksAfter  917b7b997483
 #580   Packages/CraCore/Tests/CraCoreTests/EaselCanvasTests.swift::itemsAnywhereAreOnTheCanvas  94f708954e7b
 #580   Packages/CraCore/Tests/CraCoreTests/EaselCanvasTests.swift::thereIsAlwaysRoomOnEverySide  bc6a52aa1d96
@@ -2192,7 +2192,7 @@
 #944   Tests/Scenarios/quit-leave-site.scenario  270d551dd20e
 #944   Tests/Scenarios/rename-selection.scenario  407e8d16962f
 #944   Tests/Scenarios/space-icons-ionicons.scenario  671d1df14535
-#944   Tests/Scenarios/tab-leave-site.scenario  7eceed50cac2
+#944   Tests/Scenarios/tab-leave-site.scenario  1a6671f297e6
 #944   Tests/Scenarios/tab-tooltip-rename-hint.scenario  387c8091179a
 #944   Tests/Scenarios/tooltip-pointed-corner.scenario  00fbf3a472ae
 #947   Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::insideCraChromiumDecides  e84d6295f115
@@ -2569,7 +2569,10 @@
 #1178  Tests/Scenarios/little-window-strip-appearance.scenario  2169e1539d82
 #1180  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theImageKeepsThePixelBudget  8c472eed135a
 #1180  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theRequestLeavesThePageAlone  90b6ab660b55
-#1180  Tests/Scenarios/mcp-screenshot-keeps-page-size.scenario  f0a895139b86
+#1180  Packages/CraCore/Tests/CraCoreTests/PageCaptureQueueTests.swift::aSecondCaptureOfThePageWaitsForTheFirst  956512a5bcee
+#1180  Packages/CraCore/Tests/CraCoreTests/PageCaptureQueueTests.swift::onlyTheFirstDoneCounts  e5d5dfe06dcf
+#1180  Packages/CraCore/Tests/CraCoreTests/PageCaptureQueueTests.swift::pagesWaitInOrderButNotForEachOther  4c6514b63f90
+#1180  Tests/Scenarios/mcp-screenshot-keeps-page-size.scenario  83c8fe136a66
 #1184  Packages/CraCore/Tests/CraCoreTests/BackgroundTabToastTests.swift::anotherSpaceIsNamedWithTheSidebarOut  c63132e678c4
 #1184  Packages/CraCore/Tests/CraCoreTests/BackgroundTabToastTests.swift::anotherSpaceWithoutANameStillSaysSo  50eaa69a04c3
 #1184  Packages/CraCore/Tests/CraCoreTests/BackgroundTabToastTests.swift::theShownSpaceStaysQuietWithTheSidebarOut  6c6ea04f0ab9
@@ -2731,7 +2734,7 @@
 #1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarsURLFieldHasItToo  7432cb32c764
 #1253  Tests/Scenarios/reader-mode.scenario  f2b2db3eae23
 #1266  Tests/Scenarios/sidebar-resize-folder-cards.scenario  09900206641b
-#1269  Tests/Scenarios/extension-normal-window.scenario  4fe85f664eb2
+#1269  Tests/Scenarios/extension-normal-window.scenario  edd89b5ad6f4
 #1275  Packages/CraCore/Tests/CraCoreTests/PictureInPictureFrontTests.swift::aPressWithABrowserWindowOnAnotherSpaceLeavesCraBehind  46a74e33038b
 #1275  Tests/Scenarios/pip-press-space-elsewhere.scenario  54fa457660a2
 #1276  Tests/Scenarios/player-floating-card-ground.scenario  8c2bab3d24d9
@@ -2752,6 +2755,9 @@
 #1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::whatCountsAsALinkOrAToken  7afb2502adcb
 #1284  Tests/Scenarios/kagi-session-link.scenario  eff70156d2d7
 #1285  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::protonPassInstalledGetsItsManifestWithoutAnImport  b4020b22fba8
+#1288  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::duplicateKeepsTheIconPickedWithChangeIcon  6906a54d99f8
+#1288  Tests/Scenarios/tab-group-duplicate-icon.scenario  550ae3decf26
+#1288  Tests/StoreTests.swift::duplicateCopiesAGroupBelowIt  bacb6c02eae0
 #1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aSecondAskWhileTheWindowIsOnItsWayInIsLeftAlone  e73caf93e629
 #1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aWindowNotMeantForFullScreenOrNotShownIsLeftAsItIs  d1b20ce37f8f
 #1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::anEntryAppKitNeverAnswersStopsHoldingLaterAsks  bed2c5446f93
@@ -2839,6 +2845,8 @@
 #1335  Tests/Scenarios/little-window-opener-kept.scenario  5ea2da76a6c8
 #1341  Packages/CraCore/Tests/CraCoreTests/ImportedTypedHistoryTests.swift::zenAndFirefoxBringWhatWasTypedInTheirAddressBar  1b202c4b9434
 #1341  Tests/StoreTests.swift::zenAndFirefoxBringTypedAddresses  fe2e39dedde0
+#1343  Packages/CraCore/Tests/CraCoreTests/PageHostMoveTests.swift::aHostLeftOnScreenByAnotherWindowGoesOutBeforeJoining  2f234d6cff79
+#1343  Tests/Scenarios/new-window-search-stays.scenario  ecf8146382ac
 #1347  Tests/Scenarios/rapid-tab-close.scenario  76d0bcbbef99
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
@@ -2900,6 +2908,9 @@ crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift
 crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aFlyingCardCantBeThrownTwice  550985764a2d
 crash-tooltip-attach-exception Tests/Scenarios/tooltip-attach-throws.scenario  b243024c479a
 crash-tooltip-over-sheet Tests/Scenarios/tooltip-over-sheet.scenario  c4535ba50b5b
+crash-update-relaunch-library-denied Packages/CraCore/Tests/CraCoreTests/UpdatePrewarmTests.swift::aRefusedFrameworkIsNotWarm  fc6ed7f26a28
+crash-update-relaunch-library-denied Packages/CraCore/Tests/CraCoreTests/UpdatePrewarmTests.swift::onlyAWarmRunKeepsTheStagedFiles  688bf3496612
+crash-update-relaunch-library-denied Tests/Scenarios/update-prewarm-refused.scenario  407c12827d8f
 crash-watchdog-cpu-clock-back Packages/CraCore/Tests/CraCoreTests/PerfClockTests.swift::aClockThatStepsBackGivesNoTime  ce29e0bb5ad5
 crash-watchdog-cpu-clock-back Tests/PerfTests.swift::aThreadClockThatStepsBackIsNoCost  955883ebe8ab
 crash-web-store-install-after-tab-closes Tests/Scenarios/web-store-install-after-tab-closes.scenario  a5324abc50b7

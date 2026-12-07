@@ -1,0 +1,32 @@
+# The dock's color and brightness move between the two Space icons while the swipe is held.
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=1280x800
+wait 1
+cra://debug?spaceDockInk=start
+expect-log space dock ink start: icon=1\.000/1\.000 icon=0\.450/0\.200$
+cra://debug?spaceDockInk=early&dockProgress=0.2
+expect-log space dock ink early: icon=0\.890/0\.840 icon=0\.560/0\.360$
+cra://debug?currentSpace=held
+expect-log current space held: Home profile=
+cra://debug?spaceDockInk=half&dockProgress=0.5
+expect-log space dock ink half: icon=0\.725/0\.600 icon=0\.725/0\.600$
+cra://debug?spaceDockInk=cancel&dockProgress=0
+expect-log space dock ink cancel: icon=1\.000/1\.000 icon=0\.450/0\.200$
+cra://debug?spaceDockInk=edge&dockProgress=-0.5
+expect-log space dock ink edge: icon=1\.000/1\.000 icon=0\.450/0\.200$
+cra://debug?spaceDockInk=reset&dockProgress=0
+# Read the dock in the release callback, before the next queued store observation. The outgoing
+# icon must not get a lit frame again while the new Space's page is being shown.
+cra://debug?swipe=-30,12&dockRelease=forward&releaseStall=120
+expect-log space dock ink release forward: icon=0\.450/0\.200 icon=1\.000/1\.000$
+wait 1
+cra://debug?currentSpace=landed
+expect-log current space landed: Work profile=
+cra://debug?spaceDockInk=landed
+expect-log space dock ink landed: icon=0\.450/0\.200 icon=1\.000/1\.000$
+cra://debug?spaceDockInk=reverse&dockProgress=-0.5
+expect-log space dock ink reverse: icon=0\.725/0\.600 icon=0\.725/0\.600$
+cra://debug?spaceDockInk=end&dockProgress=0
+expect-log space dock ink end: icon=0\.450/0\.200 icon=1\.000/1\.000$
+cra://debug?swipe=30,12&dockRelease=back&releaseStall=120
+expect-log space dock ink release back: icon=1\.000/1\.000 icon=0\.450/0\.200$

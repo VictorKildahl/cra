@@ -68,6 +68,15 @@ public enum SpaceDock {
         hovered || pressed || (isOpen && (isWide || !squeezed))
     }
 
+    /// Arc dims the departing icon and colors in its neighbor with the dragged page. Past an
+    /// end (Library or New Space) there's no neighbor in the dock, so the open icon stays lit.
+    public static func swipeInk(from index: Int, count: Int, offset: CGFloat) -> (neighbor: Int, progress: CGFloat)? {
+        guard offset.isFinite, offset != 0, (0..<count).contains(index) else { return nil }
+        let neighbor = index + (offset < 0 ? -1 : 1)
+        guard (0..<count).contains(neighbor) else { return nil }
+        return (neighbor, min(1, abs(offset)))
+    }
+
     /// The cells' widths in order; `open` is the index of the space in the wide cell (`wide`), if
     /// it is in the dock.
     public static func widths(count: Int, open: Int?, room: CGFloat, narrow: Bool = false) -> [CGFloat] {

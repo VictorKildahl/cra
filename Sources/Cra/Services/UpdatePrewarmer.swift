@@ -39,31 +39,56 @@ final class UpdatePrewarmer {
     }
 
     private func run(_ copy: UpdatePrewarm.Candidate?) {
-        guard let copy, let exe = Bundle(path: copy.path)?.executableURL else {
+        guard let copy else {
             CraLog.note("update prewarm: no staged copy of \(build ?? "?") found")
             return
         }
-        let app = URL(fileURLWithPath: copy.path)
+        prewarm(copy.path) { _, _ in }
+    }
+
+    /// Runs the copy at `path`: the main program, then each helper. A run that doesn't end warm stops
+    /// there, and the copy's files are swapped for fresh ones (CraCore `UpdatePrewarm.renewsFiles`);
+    /// `done` gets how the last run ended and whether the files were renewed.
+    func prewarm(_ path: String, done: @escaping (UpdatePrewarm.Outcome, Bool) -> Void) {
+        guard let exe = Bundle(path: path)?.executableURL else {
+            CraLog.note("update prewarm: \(path) has no program")
+            return
+        }
+        let app = URL(fileURLWithPath: path)
         let entries = (try? FileManager.default.contentsOfDirectory(atPath: app.appendingPathComponent("Contents/Frameworks").path)) ?? []
         let programs = [exe] + UpdatePrewarm.helperExecutables(frameworkEntries: entries).map { app.appendingPathComponent($0) }
-        runNext(programs[...], copy: copy, started: Date())
+        runNext(programs[...], path: path, started: Date(), done: done)
     }
 
     /// The main program, then each helper, one at a time.
-    private func runNext(_ programs: ArraySlice<URL>, copy: UpdatePrewarm.Candidate, started: Date) {
+    private func runNext(_ programs: ArraySlice<URL>, path: String, started: Date,
+                         done: @escaping (UpdatePrewarm.Outcome, Bool) -> Void) {
         guard let exe = programs.first else {
-            CraLog.note("update prewarm: \(copy.path) ran in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+            CraLog.note("update prewarm: \(path) ran in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
             running = nil
+            done(.warm, false)
             return
         }
         let p = Process()
+        let errors = Pipe()
         p.executableURL = exe
         p.environment = [UpdatePrewarm.environmentKey: "1"]
         p.qualityOfService = .utility
         p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        p.terminationHandler = { [weak self] _ in
-            Task { @MainActor in self?.runNext(programs.dropFirst(), copy: copy, started: started) }
+        p.standardError = errors
+        p.terminationHandler = { [weak self] p in
+            let outcome = UpdatePrewarm.outcome(exited: p.terminationReason == .exit, status: p.terminationStatus)
+            let said = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            Task { @MainActor in
+                guard let self else { return }
+                guard UpdatePrewarm.renewsFiles(after: outcome) else {
+                    self.runNext(programs.dropFirst(), path: path, started: started, done: done)
+                    return
+                }
+                CraLog.note("update prewarm: \(exe.lastPathComponent) \(outcome.rawValue) (status \(p.terminationStatus))\(said.isEmpty ? "" : ": \(said)"); its files are swapped for fresh ones")
+                self.renew(path, outcome: outcome, done: done)
+            }
         }
         do {
             try p.run()
@@ -75,7 +100,20 @@ final class UpdatePrewarmer {
             }
         } catch {
             CraLog.note("update prewarm: \(exe.lastPathComponent): \(error.localizedDescription)")
-            runNext(programs.dropFirst(), copy: copy, started: started)
+            runNext(programs.dropFirst(), path: path, started: started, done: done)
+        }
+    }
+
+    /// What macOS decided about a copy that didn't run warm would be installed with its files: the
+    /// copy becomes a clone of itself before Sparkle can install it, and runs again when next due.
+    private func renew(_ path: String, outcome: UpdatePrewarm.Outcome, done: @escaping (UpdatePrewarm.Outcome, Bool) -> Void) {
+        Task.detached(priority: .utility) {
+            let renewed = StagedUpdateFiles.renew(path)
+            await MainActor.run {
+                if renewed { CraLog.note("update prewarm: \(path) renewed") }
+                self.running = nil
+                done(outcome, renewed)
+            }
         }
     }
 

@@ -10,6 +10,16 @@ import Foundation
 /// that had run before (12 Nov 2026, Cra 0.1.41 from /Applications, M2 Max).
 /// The check's result can be dropped again on a busy Mac, so the copy runs again while the update
 /// waits to be installed.
+///
+/// macOS keeps that result on each file, not on its code: a clone of a checked copy, the same bytes
+/// in new files, is checked again (7 Dec 2026). The warm-up works because Sparkle moves the very files
+/// that ran into /Applications. A refusal travels the same way: helpers of installed updates couldn't
+/// load Cra Framework, which macOS had refused while it was still in Sparkle's staging folder (the
+/// refusal still named that folder), and the main program stopped on a framework it couldn't open
+/// (crash-update-relaunch-library-denied, crash reports from 0.1.50 to 0.1.67).
+/// The main program links Cra Framework weakly, so a refused framework didn't stop the warm-up's run:
+/// it now exits with `frameworkRefusedStatus`, and a run that didn't end warm has its staged copy
+/// replaced by a fresh clone before Sparkle installs it, so no refusal is carried into the app.
 public enum UpdatePrewarm {
     /// The environment variable that makes Cra exit at the top of main.swift.
     public static let environmentKey = "CRA_PREWARM"
@@ -17,6 +27,37 @@ public enum UpdatePrewarm {
     public static let interval: TimeInterval = 20 * 60
     /// A run that hasn't exited by then is stopped (a cold check takes a few seconds).
     public static let timeout: TimeInterval = 60
+
+    /// The exit status of a warm-up run whose Cra Framework didn't load (main.swift).
+    public static let frameworkRefusedStatus: Int32 = 3
+
+    /// How a run of the staged copy ended.
+    public enum Outcome: String, Equatable, Sendable {
+        /// Exited at the top of main.swift with its framework loaded: macOS has checked these files.
+        case warm
+        /// macOS refused Cra Framework in the staged copy.
+        case refused
+        /// Stopped by a signal, the timeout's or anyone's, before it exited.
+        case stopped
+        /// Exited with another status.
+        case failed
+    }
+
+    public static func outcome(exited: Bool, status: Int32) -> Outcome {
+        guard exited else { return .stopped }
+        switch status {
+        case 0: return .warm
+        case frameworkRefusedStatus: return .refused
+        default: return .failed
+        }
+    }
+
+    /// Whether the staged files are replaced by fresh ones (the same bytes, files macOS hasn't
+    /// judged) before Sparkle installs them: after anything but a warm run, since whatever macOS
+    /// decided about those files would go to /Applications with them.
+    public static func renewsFiles(after outcome: Outcome) -> Bool {
+        outcome != .warm
+    }
 
     /// A copy of Cra Sparkle extracted: where it is, its version and when it was written.
     public struct Candidate: Equatable, Sendable {

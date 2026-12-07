@@ -45,4 +45,20 @@ struct UpdatePrewarmTests {
         #expect(!UpdatePrewarm.isDue(lastRun: t0, now: t0.addingTimeInterval(19 * 60)))
         #expect(UpdatePrewarm.isDue(lastRun: t0, now: t0.addingTimeInterval(20 * 60)))
     }
+
+    @Test(.bug(id: "crash-update-relaunch-library-denied")) func aRefusedFrameworkIsNotWarm() {
+        // The main program links Cra Framework weakly: a run whose framework macOS refused used to exit 0.
+        #expect(UpdatePrewarm.outcome(exited: true, status: 0) == .warm)
+        #expect(UpdatePrewarm.outcome(exited: true, status: UpdatePrewarm.frameworkRefusedStatus) == .refused)
+        #expect(UpdatePrewarm.outcome(exited: false, status: 15) == .stopped)
+        #expect(UpdatePrewarm.outcome(exited: true, status: 1) == .failed)
+    }
+
+    @Test(.bug(id: "crash-update-relaunch-library-denied")) func onlyAWarmRunKeepsTheStagedFiles() {
+        // What macOS decided about the staged files goes to /Applications with them when Sparkle installs.
+        #expect(!UpdatePrewarm.renewsFiles(after: .warm))
+        #expect(UpdatePrewarm.renewsFiles(after: .refused))
+        #expect(UpdatePrewarm.renewsFiles(after: .stopped))
+        #expect(UpdatePrewarm.renewsFiles(after: .failed))
+    }
 }

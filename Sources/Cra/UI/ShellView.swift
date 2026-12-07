@@ -137,6 +137,28 @@ final class ShellView: NSView {
     var cardGround: (appearance: String, lightness: Double) = ("auto", 0.5) {
         didSet { for c in paneCards { c.ground = cardGround } }
     }
+    func followEmptyCard(from: SpaceTheme, to: SpaceTheme, progress: Double, tracking: Bool, settling: Bool, velocity: Double) {
+        guard let card = paneCards.first(where: { $0.tabID == Self.noTabID }) else { return }
+        if tracking {
+            let a = PaneCardView.noTabVeil(for: from.emptyCardGround)
+            let b = PaneCardView.noTabVeil(for: to.emptyCardGround)
+            card.trackNoTabVeil(a + (b - a) * CGFloat(progress))
+        } else if settling {
+            card.settleNoTabVeil(to: from.emptyCardGround, velocity: velocity)
+        }
+    }
+
+    /// The release updates the card before the store observer runs. A rapid round trip can put
+    /// the original theme back before that observer ever sees a different theme.
+    func syncEmptyCardAfterSwipe(to theme: SpaceTheme) {
+        guard let card = paneCards.first(where: { $0.tabID == Self.noTabID }), card.ground != cardGround else { return }
+        cardGround = theme.emptyCardGround
+    }
+
+    var debugEmptyCardVeilSettle: String? {
+        paneCards.first(where: { $0.tabID == Self.noTabID })?.debugVeilSettle
+    }
+
     /// The ring around the focused split pane: the space's shadedDark (PaneCardView.focusRing).
     var focusRingColor: NSColor? { didSet { if focusRingColor != oldValue { updateFocusRings() } } }
     /// Each tab's page background ("#RRGGBB"), painted under its page window (PaneCardView.pageColor).
