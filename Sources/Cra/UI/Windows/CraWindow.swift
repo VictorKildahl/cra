@@ -217,8 +217,8 @@ final class CraWindow: NSWindow {
         didSet {
             guard dockedLibraryControls != oldValue else { return }
             positionTrafficLights()
-            guard !appliedTrafficLightsHidden, !styleMask.contains(.fullScreen) else { return }
-            let opacity = dockedLibraryControls?.opacity ?? 1
+            guard !styleMask.contains(.fullScreen), !leavingFullScreen else { return }
+            let opacity = dockedLibraryControls?.opacity ?? (appliedTrafficLightsHidden ? 0 : 1)
             for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
                 guard let button = standardWindowButton(type) else { continue }
                 // At zero, use AppKit's hidden state, not alpha zero: ⌘M still
@@ -262,7 +262,7 @@ final class CraWindow: NSWindow {
         let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }
         // Hidden buttons rest at alpha 1: AppKit refuses to miniaturize a window whose
         // minimize button has alpha 0 (⌘M and the floating sidebar's yellow button did nothing).
-        guard animated else {
+        guard animated, !(hide && buttons.allSatisfy(\.isHidden)) else {
             for b in buttons { b.alphaValue = 1; b.isHidden = hide }
             parkTrafficLights(hide)
             // Already parked, they may still be where AppKit put them back (#1177).
@@ -319,7 +319,9 @@ final class CraWindow: NSWindow {
         // and full screen's come back to the system's left-hand spot.
         // The docked Library fade can hide buttons while their row is still inside the
         // window. Park those buttons as well so AppKit cannot intercept a click (#449).
-        let parked = trafficLightsParked || (!fullScreen && dockedLibraryControls?.opacity == 0)
+        let parked = fullScreen || leavingFullScreen
+            ? trafficLightsParked
+            : dockedLibraryControls.map { $0.opacity == 0 } ?? trafficLightsParked
         let offset = parked || fullScreen ? 0
             : Double(dockedLibraryControls?.offset ?? (contentView as? ShellView)?.trafficLightsOffset ?? 0)
         let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)

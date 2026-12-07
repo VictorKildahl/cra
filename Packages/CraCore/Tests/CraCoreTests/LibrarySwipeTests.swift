@@ -35,6 +35,35 @@ struct LibrarySwipeTests {
         #expect(lights(1, .right).opacity == 1)
     }
 
+    @Test func windowControlsLeaveWithTheLibraryWhenTheSidebarIsHidden() {
+        func lights(_ reveal: CGFloat, _ side: SidebarSide = .left) -> (offset: CGFloat, opacity: CGFloat) {
+            LibrarySwipe.dockedWindowControls(reveal: reveal, base: 0, library: 400, side: side, windowWidth: 1280)
+        }
+
+        #expect(lights(1).offset == 0)
+        #expect(lights(0.5).offset == -200)
+        #expect(lights(0.25).offset == -300)
+        #expect(lights(0).opacity == 0)
+        #expect(lights(1, .right).offset == 880)
+        #expect(lights(1, .right).opacity == 1)
+        #expect(lights(0.5, .right).opacity == 0)
+    }
+
+    /// The detached Library enters from the right edge, so its physical origin,
+    /// not the docked column's, anchors the buttons throughout the gesture.
+    @Test(arguments: [-0.1, 0, 0.02, 0.5, 0.9, 1, 1.07])
+    func rightHiddenWindowControlsTrackTheDetachedRail(reveal: CGFloat) {
+        let width: CGFloat = 417
+        let window: CGFloat = 1280
+        let x = LibrarySwipe.libraryX(reveal: reveal, base: 0, library: width)
+        let bounds = CGRect(x: 0, y: 0, width: window, height: 800)
+        let library = SidebarSide.right.place(CGRect(x: x, y: 0, width: width, height: 800), in: bounds)
+        let lights = LibrarySwipe.dockedWindowControls(reveal: reveal, base: 0, library: width,
+                                                       side: .right, windowWidth: window, detached: true)
+        #expect(lights.offset == library.minX)
+        #expect(lights.opacity == (reveal > 0 ? 1 : 0))
+    }
+
     /// The Library's right edge moves with the fingers, point for point.
     @Test func followsTheFingersOneToOne() {
         #expect(LibrarySwipe.reveal(from: 0, travel: 208.5, width: 417) == 0.5)
