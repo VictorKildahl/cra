@@ -1809,6 +1809,11 @@ A screen recording of Arc 1.176.0 beside Cra, 54 frames read one by one, and the
   button is white 0.30 at rest over a dark space and black 0.38 over a light one (SidebarTones.todayClear), the
   palette's primary text under the pointer, and its tip is "Clear Today tabs" with Clear Today's keys (⇧⌘K unless
   rebound).
+- [O, #1331, the reporter on Arc] A floating sidebar (hidden, brought out from the window's edge) shows these
+  hover-only controls the whole time it is out; only the docked sidebar waits for the pointer over it. Arc keeps the
+  floating sidebar out with the pointer up to ~256 pt beside the window (below), so the pointer isn't over it then.
+  Cra: SidebarHover.controlsShown (CraCore), true while SidebarView sits in the FloatingSidebarPanel; moving between
+  the panel and the window re-reads where the pointer is, since no exit comes for the window it left.
 
 ### Pressing a sidebar row (Arc 1.172.1, 11 Nov 2026, static: method lists and disassembly)
 

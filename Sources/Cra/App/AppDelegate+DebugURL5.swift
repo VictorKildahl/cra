@@ -608,7 +608,10 @@ extension AppDelegate {
         if let label = dict["siteControlsPress"] { main.debugSiteControlsPress(label, accessory: dict["accessory"] == "1"); return true }
         // The sidebar's URL field (toolbar hidden): hovered, and a press on one of its buttons (#226).
         if let v = dict["urlFieldHover"] { main.debugURLFieldHover(v == "1"); return true }
-        if let v = dict["sidebarHover"] { main.debugSidebarHover(v == "1"); return true }
+        if let v = dict["sidebarHover"] {
+            if v.hasPrefix("state-") { main.debugSidebarHover(nil, label: String(v.dropFirst(6))) } else { main.debugSidebarHover(v == "1") }
+            return true
+        }
         if let name = dict["urlFieldPress"] { main.debugURLFieldPress(name); return true }
         // The URL field edited in place (#344): a click on it, then typing and Return or Escape.
         if let step = dict["urlFieldEdit"] { main.debugURLFieldEdit(step); return true }

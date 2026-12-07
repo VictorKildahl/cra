@@ -1,0 +1,24 @@
+# promise: #1331
+# A floating sidebar brought out from the window's edge shows its hover-only controls (the URL field's copy link and
+# site controls, ↓ Clear above Today) at once, as Arc's does: the pointer brought it out, so no second hover over it
+# (FelixLgr, #1331). Docked again, they follow the pointer as before (#942).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=floating-hover
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?sidebarHover=0
+expect-log url field on sidebar hover: $
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?sidebarHover=state-floating
+expect-log url field on sidebar hover floating: copyURL siteControls$
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?sidebarHover=state-docked
+expect-log url field on sidebar hover docked: $
