@@ -35,4 +35,22 @@ fi
 for report in "$main_report" "$parent_report"; do
   cmp "$work/reports/$report" "$work/out/$report"
 done
+
+# A fault macOS logs in its own code (an os_log_fault, "is_simulated":1) is kept and named, but it is no crash: macOS 27's
+# IconServices wrote one whenever Chromium set a web app's icon, and 13 Nightly scenarios failed on it (7 Dec 2026).
+# One from Cra's own subsystem still is a problem.
+rm -rf "$work/reports" "$work/out"; mkdir "$work/reports" "$work/out"
+printf '{"is_simulated":1,"bug_type":"309"}\n{\n  "pid" : 777,\n  "os_fault" : {\n    "subsystem" : "com.apple.iconservices",\n    "format" : "%%@"\n  }\n}\n' > "$work/reports/ExcUserFault_Cra-apple.ips"
+printf '{"is_simulated":1,"bug_type":"309"}\n{\n  "pid" : 777,\n  "os_fault" : {\n    "subsystem" : "dk.kildahl.cra",\n    "format" : "%%@"\n  }\n}\n' > "$work/reports/ExcUserFault_Cra-own.ips"
+printf '{"bug_type":"309"}\n{\n  "pid" : 777,\n  "exception" : {"type" : "EXC_BAD_ACCESS"}\n}\n' > "$work/reports/Cra-crash.ips"
+problems=()
+notes=$(collect_crash_reports "$work/reports" "$work/start" "$work/out" 777)
+collect_crash_reports "$work/reports" "$work/start" "$work/out" 777 > /dev/null
+if [[ ${#problems[@]} != 2 || "${problems[*]}" == *apple* ]]; then
+  echo "Expected the crash and Cra's own fault as problems, macOS's fault not: ${problems[*]}" >&2; exit 1
+fi
+[[ "$notes" == *"ExcUserFault_Cra-apple.ips"* ]] || { echo "Expected macOS's fault named in the output: $notes" >&2; exit 1; }
+for report in ExcUserFault_Cra-apple.ips ExcUserFault_Cra-own.ips Cra-crash.ips; do
+  cmp "$work/reports/$report" "$work/out/$report"
+done
 echo 'Scenario snapshot names and crash reports passed.'
