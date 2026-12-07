@@ -565,7 +565,9 @@ extension ImportFlowModel {
         importedSpaceID = result.spaceIDs.first
         importedProfiles = result.profiles
         // What was typed in the browser's profiles comes with their spaces, so ⌘T completes as it did there (#809).
-        if let source, source.kind.keepsChromiumHistory { store.importTypedHistory(userData: source.dataDir, sources: result.historySources) }
+        if let source, source.kind.keepsTypedHistory {
+            store.importTypedHistory(userData: source.dataDir, sources: result.historySources, kind: source.kind)
+        }
         favicons.reset()
         let creds = credentials, profiles = result.profiles
         Task { @MainActor in
