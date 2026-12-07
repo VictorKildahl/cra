@@ -94,10 +94,9 @@ final class PaneCardView: NSView {
         didSet {
             guard ground != oldValue else { return }
             // A Space shown another way (a click, a shortcut, after a swipe that went on into the Library) owns
-            // the card again: neither a held swipe's veil nor a settle toward another Space's tint outlives it.
+            // the card again: a held swipe's veil doesn't outlive it, and a running settle retargets to its tint.
             swipedNoTabVeil = nil
-            layer?.removeAnimation(forKey: Self.veilSettleKey)
-            refreshBackground()
+            refreshNoTabGround()
         }
     }
     private var swipedNoTabVeil: CGFloat?
@@ -131,23 +130,50 @@ final class PaneCardView: NSView {
         self.ground = ground
         swipedNoTabVeil = nil
         setCardVeil(target)
-        if last != target {
-            let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
-            spring.keyPath = "backgroundColor"
-            spring.fromValue = NSColor(white: 1, alpha: last).cgColor
-            spring.toValue = NSColor(white: 1, alpha: target).cgColor
-            spring.initialVelocity = velocity
-            spring.duration = spring.settlingDuration
-            layer?.add(spring, forKey: Self.veilSettleKey)
-        }
+        animateNoTabVeil(from: last, to: target, velocity: velocity)
         CATransaction.commit()
+    }
+
+    /// A keyboard or dock switch can land another Space before the swipe's spring has finished.
+    /// Retarget from what's on screen, rather than finishing at the old tint and then jumping.
+    private func refreshNoTabGround() {
+        guard tabID == ShellView.noTabID, !hasPage, swipedNoTabVeil == nil,
+              let layer, let spring = layer.animation(forKey: Self.veilSettleKey) as? CASpringAnimation,
+              let oldTarget = Self.veilAlpha(spring.toValue),
+              let start = Self.veilAlpha(spring.fromValue) else {
+            refreshBackground()
+            return
+        }
+        let target = Self.noTabVeil(for: ground)
+        let shown = layer.presentation()?.backgroundColor?.alpha ?? start
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        refreshBackground()
+        if target != oldTarget { animateNoTabVeil(from: shown, to: target, velocity: 0) }
+        CATransaction.commit()
+    }
+
+    private func animateNoTabVeil(from: CGFloat, to: CGFloat, velocity: Double) {
+        layer?.removeAnimation(forKey: Self.veilSettleKey)
+        guard from != to else { return }
+        let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
+        spring.keyPath = "backgroundColor"
+        spring.fromValue = NSColor(white: 1, alpha: from).cgColor
+        spring.toValue = NSColor(white: 1, alpha: to).cgColor
+        spring.initialVelocity = velocity
+        spring.duration = spring.settlingDuration
+        layer?.add(spring, forKey: Self.veilSettleKey)
+    }
+
+    private static func veilAlpha(_ value: Any?) -> CGFloat? {
+        guard let value, CFGetTypeID(value as CFTypeRef) == CGColor.typeID else { return nil }
+        return (value as! CGColor).alpha
     }
 
     var debugVeilSettle: String? {
         guard let spring = layer?.animation(forKey: Self.veilSettleKey) as? CASpringAnimation,
-              let from = spring.fromValue, let to = spring.toValue,
-              CFGetTypeID(from as CFTypeRef) == CGColor.typeID, CFGetTypeID(to as CFTypeRef) == CGColor.typeID else { return nil }
-        return String(format: "%.3f to %.3f", (from as! CGColor).alpha, (to as! CGColor).alpha)
+              let from = Self.veilAlpha(spring.fromValue), let to = Self.veilAlpha(spring.toValue) else { return nil }
+        return String(format: "%.3f to %.3f", from, to)
     }
 
     private func setCardVeil(_ alpha: CGFloat) {

@@ -148,6 +148,13 @@ final class ShellView: NSView {
         }
     }
 
+    /// The release updates the card before the store observer runs. A rapid round trip can put
+    /// the original theme back before that observer ever sees a different theme.
+    func syncEmptyCardAfterSwipe(to theme: SpaceTheme) {
+        guard let card = paneCards.first(where: { $0.tabID == Self.noTabID }), card.ground != cardGround else { return }
+        cardGround = theme.emptyCardGround
+    }
+
     var debugEmptyCardVeilSettle: String? {
         paneCards.first(where: { $0.tabID == Self.noTabID })?.debugVeilSettle
     }

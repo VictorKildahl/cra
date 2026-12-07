@@ -25,6 +25,15 @@ expect-log empty card veil settle back: 0\.1[01][0-9] to 0\.120
 wait 1
 cra://debug?emptyCard=finished
 expect-log empty card finished: veil=0\.12 shadow=1
+
+# A keyboard Space switch interrupts the active release spring. It must not finish toward Work.
+cra://debug?swipe=-19,12&dockRelease=pre-interrupt&interruptVeil=-1
+expect-log empty card veil settle pre-interrupt: 0\.(09[4-9]|10[0-3]) to 0\.088$
+expect-log empty card veil interrupted: 0\.(09[4-9]|10[0-3]) to 0\.120$
+wait 1
+cra://debug?emptyCard=interrupted-landing
+expect-log empty card interrupted-landing: veil=0\.12 shadow=1$
+
 # A swipe that leaves the space where it was without a settle (it went on into the Library) can't keep its
 # veil on the card: the Space a shortcut shows next gets its own.
 cra://debug?spaceGradient=peek&backdropProgress=0.5
