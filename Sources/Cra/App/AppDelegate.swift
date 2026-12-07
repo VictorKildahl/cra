@@ -418,6 +418,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             SystemAppearance.shared.setForced(appearance.forcesDark)
             self?.mainWindows.forEach { $0.refresh() }
         }
+        // Settings ▸ Pages ▸ Dark websites (Discussion #751): Chromium's force dark, only while websites are dark.
+        observeChanges(of: { [store] in DarkWebsitesSetting.darkens(store.settings) }) { [store] _ in
+            DarkWebsitesSetting.apply(store: store)
+        }
         // Chromium's Mode in chrome://settings/appearance is the same setting, saved as Cra's so the
         // next launch keeps it (#630).
         CraCEFRuntime.setWebsiteAppearanceChangeHandler { [store] mode in
@@ -553,6 +557,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ChromeKeepActiveSites.apply(store: store)
         // …and its name, as Cra shows it (#666).
         ChromiumProfileNames.apply(store: store)
+        // …and Dark websites (Discussion #751).
+        DarkWebsitesSetting.apply(store: store)
         for w in mainWindows {
             w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter)
             w.releaseHiddenFrames(now: composition.clock.now)

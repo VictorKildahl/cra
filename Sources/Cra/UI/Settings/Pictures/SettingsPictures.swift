@@ -222,6 +222,22 @@ extension SettingsArt {
         }
     }
 
+    /// A light-only page drawn dark, its text turned light, with the moon on it (Discussion #751).
+    static var darkWebsites: some View {
+        let t = ArtTint.mauve
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t) {
+                ZStack(alignment: .topLeading) {
+                    Color(white: 0.14)
+                    ArtLines(count: 5, width: 36, color: Color(white: 0.42)).padding(.leading, 4).padding(.top, 5)
+                    ArtSymbol(name: "moon.fill", size: 9, color: Color(white: 0.88), weight: .bold).at(38, 26)
+                }
+                .frame(width: 50, height: 42, alignment: .topLeading)
+            }
+            .at(9, 5)
+        }
+    }
+
     /// The room round the page, drawn at the margin the slider sets (Ideas #366): 6 of the picture's points
     /// at Arc's 10, less than one at 1.
     static func pageMargin(_ margin: Double) -> some View {

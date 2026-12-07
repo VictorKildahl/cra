@@ -61,6 +61,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .general, section: "Pages", title: "Edge to edge", detail: "Pages fill the window, with no margin around them and square corners, unless Rounded corners is on.", marked: true),
         SettingsEntry(tab: .general, section: "Pages", title: "Rounded corners", detail: "Edge to edge, pages keep rounded corners, still with no margin or shadow around them. In a split every page is rounded.", marked: true),
         SettingsEntry(tab: .general, section: "Pages", title: "Hide the toolbar until you need it", detail: "The page takes the toolbar’s room. Move the pointer to the top of the page and the toolbar slides in over it.", marked: true),
+        SettingsEntry(tab: .general, section: "Pages", title: "Dark websites", detail: "While websites are dark, those with only a light look are shown dark too. Sites with a dark mode of their own keep it.", marked: true),
         SettingsEntry(tab: .general, section: "", title: "Tabs and Favorites", detail: "", marked: true),
         SettingsEntry(tab: .general, section: "Tabs and Favorites", title: "Share Favorites across Spaces", detail: "Spaces on the same profile show the same Favorites, as in Arc. Turning it on combines their Favorites; turning it off gives each Space its own copy.", marked: true),
         SettingsEntry(tab: .general, section: "Tabs and Favorites", title: "Reopen tabs from this Space only", detail: "Restore Last Closed Tab (⇧⌘T) brings back the tab you closed last in the Space you’re in, instead of switching to another Space.", marked: true),
