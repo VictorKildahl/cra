@@ -34,6 +34,10 @@ gains a finding fails, one that loses one is reported so the baseline can come d
   app-icon-without-png
       An AppIconManager preset without resources/app-icons/<id>.png (scripts/make-app-icons.swift
       writes them): the picker would show an empty tile and the Dock would keep the old icon.
+  browser-logo-without-png
+      A browser in the import list (Services/Import/BrowserSources.swift) without resources/browsers/<id>.png.
+      A browser that isn't on this Mac shows that logo, dimmed, or else a globe: Phi and Crest did (7 Dec 2026).
+      Safari is always on the Mac, and the bookmarks file shows the HTML file icon.
   app-icon-size
       A resources/app-icons PNG that isn't 512×512 px. The generator once followed the display's
       scale and wrote 256 px icons on a 1x screen, which the Dock would draw blurry.
@@ -269,6 +273,11 @@ def findings():
             for name in re.findall(r"\benum (\w+)Importer\b", line):
                 if not os.path.isdir(os.path.join(ROOT, "Tests", "Fixtures", name)):
                     hit("importer-without-fixture", f"{rel}:{name}", i)
+            if rel == "Services/Import/BrowserSources.swift":
+                for browser in re.findall(r'\b(?:ImportSource\(id: |chromium\()"([\w-]+)"', line):
+                    if browser not in ("safari", "bookmarks-file") and \
+                            not os.path.isfile(os.path.join(ROOT, "resources", "browsers", f"{browser}.png")):
+                        hit("browser-logo-without-png", f"{rel}:{browser}", i)
             if rel == "Services/AppIconManager.swift":
                 for icon in re.findall(r'\bOption\(id: "([\w-]+)"', line):
                     if not os.path.isfile(os.path.join(ROOT, "resources", "app-icons", f"{icon}.png")):

@@ -2,16 +2,26 @@ import CraCore
 import Testing
 
 struct ImportSourceListTests {
-    static let all = ["arc", "dia", "chrome", "brave", "edge", "opera", "operagx", "vivaldi", "chromium", "helium", "firefox", "zen", "safari"]
+    static let all = ["arc", "dia", "chrome", "brave", "edge", "opera", "operagx", "vivaldi", "chromium", "helium",
+                      "yab", "ardia", "phi", "crest", "firefox", "zen", "safari", "bookmarks-file"]
 
     /// The browser step lists every browser Cra imports from, not only the ones on this Mac:
-    /// those with data first, the rest after in Cra's order (Victor, 12 Nov 2026).
+    /// those with data first, the rest after (Victor, 12 Nov 2026).
     @Test func listsEveryBrowserWithTheAvailableOnesFirst() {
-        let list = ImportSourceList.ordered(Self.all, available: ["arc", "chrome", "firefox", "safari", "dia"])
-        #expect(list.count == 13)
-        #expect(list == ["arc", "dia", "chrome", "firefox", "safari",
-                         "brave", "edge", "opera", "operagx", "vivaldi", "chromium", "helium", "zen"])
-        #expect(ImportSourceList.ordered(Self.all, available: []) == Self.all)
+        let list = ImportSourceList.ordered(Self.all, available: ["arc", "chrome", "firefox", "safari", "dia", "bookmarks-file"])
+        #expect(list.count == Self.all.count)
+        #expect(list == ["arc", "dia", "safari", "chrome", "firefox", "bookmarks-file",
+                         "zen", "brave", "edge", "opera", "operagx", "vivaldi", "chromium", "helium", "yab", "ardia",
+                         "phi", "crest"])
+    }
+
+    /// Arc, Dia, Zen and Safari lead the list, in that order, ahead of Helium, Ardia and Firefox that sat
+    /// above Zen and Safari before (Victor, 7 Dec 2026). The bookmarks file stays last of what can be picked.
+    @Test func arcDiaZenAndSafariLead() {
+        let mac = ImportSourceList.ordered(Self.all, available: ["arc", "dia", "helium", "ardia", "firefox", "zen", "safari", "bookmarks-file"])
+        #expect(mac == ["arc", "dia", "zen", "safari", "helium", "ardia", "firefox", "bookmarks-file",
+                        "chrome", "brave", "edge", "opera", "operagx", "vivaldi", "chromium", "yab", "phi", "crest"])
+        #expect(ImportSourceList.ordered(Self.all, available: []).prefix(4) == ["arc", "dia", "zen", "safari"])
     }
 
     static let arc = "company.thebrowser.Browser", dia = "company.thebrowser.dia", chrome = "com.google.Chrome", safari = "com.apple.Safari"

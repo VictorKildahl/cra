@@ -2,4 +2,7 @@ Browser icons in resources/browsers (Brave, Chrome, Chromium, Edge, Firefox, Ope
 
 The marks come from https://github.com/alrra/browser-logos (npm @browser-logos/*), placed by Cra on a
 plain macOS-style tile. They are trademarks of their owners and are shown only to name the browsers Cra
-can import from. Arc, Dia and Zen are their apps' own icons; Helium's tile is a generic globe.
+can import from. Arc, Dia and Zen are their apps' own icons. Helium, Phi and Crest are their apps' own icons
+too, from their open-source repositories: Helium's resources/assets/app.icns (imputnet/helium-macos, GPL-3.0),
+Phi's Resources/PhiIcon.icon as actool draws it (phibrowser/phibrowser-mac, Apache-2.0) and Crest's
+CrestDockLight preview (crest-browser/Crest, MPL-2.0).

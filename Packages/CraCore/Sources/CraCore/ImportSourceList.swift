@@ -2,10 +2,16 @@ import Foundation
 
 /// What the import window's browser step lists, and which apps its Dock art shows.
 public enum ImportSourceList {
-    /// Every browser Cra can import from, in its own order, with the ones that have something
-    /// to bring over first. The rest stay listed, dimmed, so people see what Cra reads.
+    /// The browsers people move to Cra from most, at the top of the list in this order (Victor, 7 Dec 2026).
+    public static let leading = ["arc", "dia", "zen", "safari"]
+
+    /// Every browser Cra can import from: `leading` first, then the rest in Cra's own order, with the
+    /// ones that have something to bring over before the others. The rest stay listed, dimmed, so
+    /// people see what Cra reads.
     public static func ordered(_ ids: [String], available: Set<String>) -> [String] {
-        ids.filter(available.contains) + ids.filter { !available.contains($0) }
+        let lead = leading.filter(ids.contains)
+        let ranked = lead + ids.filter { !lead.contains($0) }
+        return ranked.filter(available.contains) + ranked.filter { !available.contains($0) }
     }
 
     /// The two apps beside Cra's tile in the default browser step's Dock art. The left one is
