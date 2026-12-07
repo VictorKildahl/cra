@@ -1,0 +1,29 @@
+# promise: #1311
+# GitHub #1311: on a page with a heading and 165 short paragraphs under it, the Mac's translation showed nothing for
+# 41 s (Arc: under 1 s), then the whole page at once: Cra asked Apple for every text before it wrote any. The heading
+# reads translated about at once now and the rest follows in parts while Apple works. CRA_TEST_FAKE_TRANSLATE_MS
+# makes each of the page's ~170 texts take 40 ms, about 7 s in all.
+env GOOGLE_API_KEY=cra-scenario
+env CRA_TEST_FAKE_TRANSLATE=1
+env CRA_TEST_FAKE_TRANSLATE_MS=40
+cra://open?url=${PAGE}/../translate-long.html
+expect-log loaded 127.0.0.1
+expect-log translate: offer ru→en
+wait 1
+cra://debug?translate=open
+expect-log translate popover: Translate this page to English\? \| Options, Translate
+cra://debug?translate=press:Translate
+expect-log translate: on the Mac ru→en
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'early:'+document.querySelector('h1').textContent+'|'+document.querySelector('p:last-of-type').textContent","returnByValue":true}
+expect-log translate: first part 1 of [0-9]+ on the Mac
+expect-log Cra cdp Runtime.evaluate .*"value":"early:ПЕРЕВОД СТРАНИЦЫ\|Посадите семена 165\."
+wait 8
+expect-log translate: translated ru→en on the Mac
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'late:'+document.querySelector('h1').textContent+'|'+document.querySelector('p:last-of-type').textContent","returnByValue":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"late:ПЕРЕВОД СТРАНИЦЫ\|ПОСАДИТЕ СЕМЕНА 165\."
+cra://debug?translate=open
+cra://debug?translate=press:Use Original
+expect-log translate: original on the Mac
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'back:'+document.querySelector('h1').textContent+'|'+document.querySelector('p:last-of-type').textContent","returnByValue":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"back:Перевод страницы\|Посадите семена 165\."

@@ -2775,6 +2775,10 @@
 #1309  Packages/CraCore/Tests/CraCoreTests/PictureInPictureOneAtATimeTests.swift::aVideoFromTheOtherEngineTakesTheWindow  e5bab3cfc6c0
 #1309  Packages/CraCore/Tests/CraCoreTests/PictureInPictureOneAtATimeTests.swift::webKitKeepsOneAndChromiumReplacesItsOwn  470058a6ac0f
 #1309  Tests/Scenarios/pip-one-across-engines.scenario  fc0e2ba2bebb
+#1311  Packages/CraCore/Tests/CraCoreTests/TranslationFlushTests.swift::theFirstTranslationIsWrittenAtOnce  3b7fd96e5cb2
+#1311  Packages/CraCore/Tests/CraCoreTests/TranslationFlushTests.swift::thePartialScriptWritesOnlyItsTexts  3d0a1e89380d
+#1311  Packages/CraCore/Tests/CraCoreTests/TranslationFlushTests.swift::theRestIsWrittenInPartsAtMostAnIntervalApart  0bfab844a283
+#1311  Tests/Scenarios/translate-first-part-at-once.scenario  a8f52a638bcf
 #1318  Tests/Scenarios/new-window-fullscreen.scenario  adc2cce0ac62
 #1319  Packages/CraCore/Tests/CraCoreTests/ListKnobGateTests.swift::aScrollAfterASwipeShowsTheLegacyKnob  1ef865a7dda4
 #1319  Packages/CraCore/Tests/CraCoreTests/ListKnobGateTests.swift::aSwipeBetweenSpacesHidesTheLegacyKnobUntilItEnds  aaa5c10acbf8
