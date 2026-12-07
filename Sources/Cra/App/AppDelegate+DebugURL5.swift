@@ -263,7 +263,7 @@ extension AppDelegate {
             return true
         }
         // webEngine=<label> logs Settings ▸ General's Web engine, "web engine <label>: setting webkit, menu WebKit,
-        // items Chromium 16x16,WebKit 16x16" (each item's logo size, or "no logo"; menu none while General isn't
+        // items Chromium 21x16,WebKit 21x16" (each item's image size, the logo and the gap after it, or "no logo"; menu none while General isn't
         // showing); with pick=<title> that menu item is chosen first, as a click in the open menu would.
         if let label = dict["webEngine"] {
             func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }

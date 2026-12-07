@@ -33,11 +33,19 @@ struct WebEngineMenu: NSViewRepresentable {
         if let item = button.itemArray.first(where: { ($0.representedObject as? String) == engine.rawValue }) { button.select(item) }
     }
 
-    /// The bundled logo at 16 pt, drawn from its 256 px file so it stays sharp on Retina.
+    /// The logo's size, and the room after it: NSPopUpButton puts its title right against an item's image.
+    static let logoSide: CGFloat = 16, logoGap: CGFloat = 5
+
+    /// The bundled logo at 16 pt with `logoGap` of clear space after it, drawn from its 256 px file at
+    /// the screen's scale so it stays sharp on Retina.
     static func logo(_ name: String) -> NSImage? {
         guard let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "browsers"),
-              let image = NSImage(contentsOf: url) else { return nil }
-        image.size = NSSize(width: 16, height: 16)
+              let logo = NSImage(contentsOf: url) else { return nil }
+        let image = NSImage(size: NSSize(width: logoSide + logoGap, height: logoSide), flipped: false) { _ in
+            logo.draw(in: NSRect(x: 0, y: 0, width: logoSide, height: logoSide))
+            return true
+        }
+        image.accessibilityDescription = name
         return image
     }
 

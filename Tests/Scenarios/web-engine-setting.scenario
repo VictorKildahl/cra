@@ -12,16 +12,16 @@ expect-log loaded 127\.0\.0\.1
 cra://debug?protectedVideo=state&step=before
 expect-log protected video state before: prompt none, engine chromium, row Off
 
-# The menu: Chromium chosen, both logos at 16 pt.
+# The menu: Chromium chosen, both logos at 16 pt with 5 pt of room before the name.
 cra://action/settings
 wait 1
 cra://debug?settingsPane=general
 wait 1
 cra://debug?webEngine=default
-expect-log web engine default: setting chromium, menu Chromium, items Chromium 16x16,WebKit 16x16$
+expect-log web engine default: setting chromium, menu Chromium, items Chromium 21x16,WebKit 21x16$
 cra://debug?webEngine=picked&pick=WebKit
 expect-log web engine: webKit$
-expect-log web engine picked: setting webkit, menu WebKit, items Chromium 16x16,WebKit 16x16$
+expect-log web engine picked: setting webkit, menu WebKit, items Chromium 21x16,WebKit 21x16$
 
 # The page open in Chromium moves when it navigates, and nothing toasts about it.
 cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=moved'","userGesture":true}
