@@ -21,8 +21,10 @@ class BrowserTestCase: XCTestCase {
     /// A slow drag on the page, `dy` points (negative is up, scrolling the page down and closing
     /// the bar), held a moment before it lifts so it ends without a flick.
     /// The fixture server `scripts/ios.sh test` starts (`iOS/Tests/popup_server.py`); run by hand,
-    /// start it yourself on port 18765.
+    /// start it yourself on port 18765 with `--second-port 18767` for the other plain-HTTP port.
     var fixtureBase: String { ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765" }
+
+    var secondFixtureBase: String { ProcessInfo.processInfo.environment["CRA_SECOND_TEST_BASE_URL"] ?? "http://127.0.0.1:18767" }
 
     /// A page far longer than the screen, so a drag has plenty to scroll and the bar can go.
     static let longPage = page("Tall") + "<div/style=height:5000px></div>"
@@ -3769,6 +3771,28 @@ final class AppleIntelligenceTests: BrowserTestCase {
 }
 
 final class RecentTabsTests: BrowserTestCase {
+    // promise: #1325
+    func testAClosedTabOnAnotherPortShowsUnderTheEmptyField() throws {
+        let firstPort = try XCTUnwrap(URL(string: fixtureBase)?.port)
+        let secondPort = try XCTUnwrap(URL(string: secondFixtureBase)?.port)
+        launch(["-CraOpenURL", fixtureBase + "/port", "-CraSearch", "NO"])
+        waitForPage("Port \(firstPort)")
+        app.buttons["bar-search"].tap()
+        app.textFields["search-field"].typeText(secondFixtureBase + "/port\n")
+        waitForPage("Port \(secondPort)")
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
+        waitForStillFrame(app.buttons["tab-card-1"])
+        app.buttons["tab-card-1"].swipeUp(velocity: .fast)
+        XCTAssertFalse(app.buttons["tab-card-1"].waitForExistence(timeout: 2))
+        app.buttons["tab-card-0"].tap()
+        waitForPage("Port \(firstPort)")
+        app.buttons["bar-search"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["suggestion-0"].staticTexts["Port \(secondPort)"].waitForExistence(timeout: 10),
+                      "a closed tab on another port is another page")
+        keep("recent-tabs-other-port")
+    }
+
     /// Under the empty search field: the Mac's pinned tabs, then the phone's recently closed tabs, never its open
     /// ones, which the tab switcher has (Arc Search as jefvel found it, PR #910). A Mac row opens a new tab; a
     /// closed one comes back from the archive instead of opening a copy.
