@@ -482,7 +482,7 @@
 #278   Tests/Scenarios/long-auto-archive.scenario  b7df5580f706
 #278   Tests/StoreTests.swift::longAutoArchive  34bbe172ee08
 #279   Packages/CraCore/Tests/CraCoreTests/FileMenuTests.swift::arcSections  9259a0c3d457
-#279   Tests/Scenarios/arc-file-menu.scenario  a38584c2b20a
+#279   Tests/Scenarios/arc-file-menu.scenario  0a6a414f505e
 #286   Packages/CraCore/Tests/CraCoreTests/PermissionAskTests.swift::onlyTheTabInFrontAsks  fc757adafaca
 #286   Tests/BrowserManagerLifecycleTests.swift::permissionWaitsForItsTabCase  47983328a052
 #286   Tests/Scenarios/permission-waits-for-its-tab.scenario  691141857a65
@@ -591,7 +591,7 @@
 #332   Packages/CraCore/Tests/CraCoreTests/PictureInPictureLayoutTests.swift::droppedPastAnEdgeGoesToTheNearestCorner  166c9670aa7c
 #332   Packages/CraCore/Tests/CraCoreTests/PictureInPictureLayoutTests.swift::reopensInACornerWhenLeftHalfOffScreen  85f63a3542a2
 #332   Tests/Scenarios/pip-drop-corner.scenario  e5b8bd44d942
-#333   Tests/Scenarios/little-window-menu-actions.scenario  159077f207b0
+#333   Tests/Scenarios/little-window-menu-actions.scenario  99cfdcc584ba
 #337   Packages/CraCore/Tests/CraCoreTests/LittleCardTests.swift::barFillsTheCardUntilItShrinks  39e88968f8d7
 #337   Packages/CraCore/Tests/CraCoreTests/LittleCardTests.swift::bigWindowsStayOnScreen  d291f4bd1a25
 #337   Packages/CraCore/Tests/CraCoreTests/LittleCardTests.swift::cardFollowsTheScreen  c6db08a493fe
