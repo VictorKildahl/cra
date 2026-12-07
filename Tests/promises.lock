@@ -2839,6 +2839,8 @@
 #1335  Tests/Scenarios/little-window-opener-kept.scenario  5ea2da76a6c8
 #1341  Packages/CraCore/Tests/CraCoreTests/ImportedTypedHistoryTests.swift::zenAndFirefoxBringWhatWasTypedInTheirAddressBar  1b202c4b9434
 #1341  Tests/StoreTests.swift::zenAndFirefoxBringTypedAddresses  fe2e39dedde0
+#1343  Packages/CraCore/Tests/CraCoreTests/PageHostMoveTests.swift::aHostLeftOnScreenByAnotherWindowGoesOutBeforeJoining  2f234d6cff79
+#1343  Tests/Scenarios/new-window-search-stays.scenario  ecf8146382ac
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
