@@ -93,6 +93,60 @@ final class PaneCardView: NSView {
     var ground: (appearance: String, lightness: Double) = ("auto", 0.5) {
         didSet { if ground != oldValue { refreshBackground() } }
     }
+    private var swipedNoTabVeil: CGFloat?
+    private static let veilSettleKey = "spaceVeilSettle"
+
+    static func noTabVeil(for ground: (appearance: String, lightness: Double)) -> CGFloat {
+        CGFloat(CardVeil.noTabCard(light: SpaceTheme.isLight(ground.appearance,
+                                                            systemDark: SystemAppearance.shared.isDark,
+                                                            forcedDark: SystemAppearance.shared.forcedDark),
+                                  groundLightness: ground.lightness))
+    }
+
+    /// The empty card rides the same swipe as the gradient under it, not the queued store update.
+    func trackNoTabVeil(_ alpha: CGFloat) {
+        guard swipedNoTabVeil != alpha else { return }
+        layer?.removeAnimation(forKey: Self.veilSettleKey)
+        swipedNoTabVeil = alpha
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        setCardVeil(alpha)
+        CATransaction.commit()
+    }
+
+    func settleNoTabVeil(to ground: (appearance: String, lightness: Double), velocity: Double) {
+        guard let last = swipedNoTabVeil else { return }
+        let target = Self.noTabVeil(for: ground)
+        // Update the ground while the swipe still owns the visible veil. The later window refresh
+        // sees this same ground, so it cannot change the brightness a second time.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.ground = ground
+        swipedNoTabVeil = nil
+        setCardVeil(target)
+        if last != target {
+            let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
+            spring.keyPath = "backgroundColor"
+            spring.fromValue = NSColor(white: 1, alpha: last).cgColor
+            spring.toValue = NSColor(white: 1, alpha: target).cgColor
+            spring.initialVelocity = velocity
+            spring.duration = spring.settlingDuration
+            layer?.add(spring, forKey: Self.veilSettleKey)
+        }
+        CATransaction.commit()
+    }
+
+    var debugVeilSettle: String? {
+        guard let spring = layer?.animation(forKey: Self.veilSettleKey) as? CASpringAnimation,
+              let from = spring.fromValue, let to = spring.toValue,
+              CFGetTypeID(from as CFTypeRef) == CGColor.typeID, CFGetTypeID(to as CFTypeRef) == CGColor.typeID else { return nil }
+        return String(format: "%.3f to %.3f", (from as! CGColor).alpha, (to as! CGColor).alpha)
+    }
+
+    private func setCardVeil(_ alpha: CGFloat) {
+        layer?.backgroundColor = hasPage ? NSColor.clear.cgColor : NSColor(white: 1, alpha: alpha).cgColor
+    }
+
     /// The page's own background ("#RRGGBB"; Arc's canvas until it reports one). The page window
     /// trails the card by a frame or more while the window is resized quickly, and a page that is
     /// loading has not painted yet; in those gaps the page area must look like the page, not
@@ -234,12 +288,9 @@ final class PaneCardView: NSView {
         let noTab = tabID == ShellView.noTabID
         // With no tab Arc's card follows its appearance (the space's Light or Dark, macOS on Auto), not how dark the
         // theme reads: white on Light, faint on Dark, a light theme too (#669).
-        let veil = CGFloat(noTab
-            ? CardVeil.noTabCard(light: SpaceTheme.isLight(ground.appearance, systemDark: SystemAppearance.shared.isDark,
-                                                                     forcedDark: SystemAppearance.shared.forcedDark),
-                                 groundLightness: ground.lightness)
-            : CardVeil.white(noTab: false, dark: isDark))
-        layer?.backgroundColor = hasPage ? NSColor.clear.cgColor : NSColor(white: 1, alpha: veil).cgColor
+        let veil = noTab ? swipedNoTabVeil ?? Self.noTabVeil(for: ground)
+            : CGFloat(CardVeil.white(noTab: false, dark: isDark))
+        setCardVeil(veil)
         let bar = developerBar ?? toolbarColor.map { NSColor(Color(hex: $0)) } ?? .white
         // A page of Cra's own over the backdrop (an Easel) takes its veil under the toolbar too, as Arc's does.
         let veiled = pageColor == "clear" ? NSColor(white: 0, alpha: 0.5) : bar

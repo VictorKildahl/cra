@@ -1029,6 +1029,9 @@ extension MainWindowController {
             if let dockRelease, let self {
                 // Before the store observer's queued dock sync: the frame the render server can see during a stall.
                 CraLog.note("space dock ink release \(dockRelease): \(SpaceDockView.debugInk(ui: self.sidebarUI) ?? "none")")
+                if let veil = self.shell.debugEmptyCardVeilSettle {
+                    CraLog.note("empty card veil settle \(dockRelease): \(veil)")
+                }
             }
             if let settle = self?.shell.debugMaterialSettle { CraLog.note("space material settle: \(settle)") }
             if stall > 0 {
@@ -1044,10 +1047,15 @@ extension MainWindowController {
         let swipe = sidebarUI.spaceSwipe
         let other = min(spaces.count - 1, max(0, index + (swipe < 0 ? -1 : 1)))
         let progress = other == index ? 0 : min(1, abs(Double(swipe)))
-        let palette = spaces[index].theme.palette
-        shell.followSpaceBackdrop(from: palette, to: progress == 0 ? palette : spaces[other].theme.palette,
-                                  progress: progress, settling: swipe == 0 && !sidebarUI.spaceSwipeTracking,
-                                  velocity: sidebarUI.spaceSettleVelocity)
+        let theme = spaces[index].theme
+        let target = progress == 0 ? theme : spaces[other].theme
+        let tracking = sidebarUI.spaceSwipeTracking
+        let settling = swipe == 0 && !tracking
+        let velocity = sidebarUI.spaceSettleVelocity
+        shell.followSpaceBackdrop(from: theme.palette, to: target.palette,
+                                  progress: progress, settling: settling, velocity: velocity)
+        shell.followEmptyCard(from: theme, to: target, progress: progress,
+                              tracking: tracking, settling: settling, velocity: velocity)
     }
 
     private func trackSpaceSwipe(by dx: CGFloat, at time: TimeInterval) {
