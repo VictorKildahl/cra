@@ -10,7 +10,7 @@
   running at the end. A suite with no time yet goes before those with one, then coverage.py's FIRST (CI's longest).
 - With --library, CraCore's library for the harnesses (scripts/harness-cracore.sh) builds as a suite of its own, first,
   and only the harnesses that link it wait for it; everything else, CraCore's `swift test` included, runs meanwhile.
-- coverage.py's SERIAL (on screen, sheets) run alone afterwards, one at a time.
+- coverage.py's SERIAL (on screen, sheets) run one at a time, never two at once, beside the others.
 - Harnesses compile through scripts/harness-cache/xcrun, which gives back a binary compiled from the same inputs before.
 
 A suite's output is printed when it ends, and only if it failed. Exits 1 if any suite failed.
@@ -179,6 +179,13 @@ def run_parallel(tasks, jobs, failures, times):
         t.join()
 
 
+def run_serial(serial, jobs, failures, times):
+    """coverage.py's SERIAL, one after another, beside the rest: they waited for every other suite to end first, about
+    30 of a 100 s run, though the others already show windows of their own at the same time (7 Dec 2026)."""
+    for name, cmd in serial:
+        run_captured(name, cmd, jobs, failures, times)
+
+
 def main(argv):
     if len(argv) < 3:
         print(__doc__.strip(), file=sys.stderr)
@@ -210,10 +217,13 @@ def main(argv):
     if jobs == 1:
         for name, cmd, _ in tasks:
             run_streamed(name, cmd, jobs, failures, times, 1)
+        for name, cmd in serial:
+            run_streamed(name, cmd, jobs, failures, times, jobs)
     else:
+        lane = threading.Thread(target=run_serial, args=(serial, jobs, failures, times), daemon=True)
+        lane.start()
         run_parallel(order(tasks, times), jobs, failures, times)
-    for name, cmd in serial:
-        run_streamed(name, cmd, jobs, failures, times, jobs)
+        lane.join()
     write_times(times)
     prune_harness_bin()
 

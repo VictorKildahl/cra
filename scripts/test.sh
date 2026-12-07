@@ -14,7 +14,7 @@ trap 'rm -rf "$WORK"' EXIT
 JOBS="${CRA_TEST_JOBS:-$(sysctl -n hw.ncpu)}"
 [ "$JOBS" -gt 8 ] && [ -z "${CRA_TEST_JOBS:-}" ] && JOBS=8
 # Each `suite` line only lists the suite; scripts/suites.py runs them, JOBS at a time, longest first, and the
-# on-screen ones (scripts/coverage.py's SERIAL) alone at the end.
+# on-screen ones (scripts/coverage.py's SERIAL) one at a time beside them.
 LIST="$WORK/suites"
 : > "$LIST"
 suite() {
