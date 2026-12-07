@@ -240,6 +240,27 @@ final class CraWindow: NSWindow {
     }
     private var appliedTrafficLightsHidden = false
 
+    struct DockedLibraryControls: Equatable {
+        var offset: CGFloat
+        var opacity: CGFloat
+    }
+
+    var dockedLibraryControls: DockedLibraryControls? {
+        didSet {
+            guard dockedLibraryControls != oldValue else { return }
+            positionTrafficLights()
+            guard !appliedTrafficLightsHidden, !styleMask.contains(.fullScreen) else { return }
+            let opacity = dockedLibraryControls?.opacity ?? 1
+            for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                guard let button = standardWindowButton(type) else { continue }
+                // At zero, use AppKit's hidden state, not alpha zero: ⌘M still
+                // needs its native minimize button to have nonzero alpha.
+                button.alphaValue = opacity > 0 ? opacity : 1
+                button.isHidden = opacity == 0
+            }
+        }
+    }
+
     /// Entering or leaving full screen changes whether the lights show (#308), so they are
     /// recomputed then rather than waiting for a layout pass to reach `layoutIfNeeded`.
     func fullScreenChanged() {
@@ -328,7 +349,8 @@ final class CraWindow: NSWindow {
         // In the sidebar's top row, wherever the sidebar docks (#464). Parked lights wait left of the
         // window whatever the side (#449: 1000 pt left of a right-hand sidebar's would still be inside),
         // and full screen's come back to the system's left-hand spot.
-        let offset = trafficLightsParked || fullScreen ? 0 : Double((contentView as? ShellView)?.trafficLightsOffset ?? 0)
+        let offset = trafficLightsParked || fullScreen ? 0
+            : Double(dockedLibraryControls?.offset ?? (contentView as? ShellView)?.trafficLightsOffset ?? 0)
         let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)
         for (b, x) in zip(buttons, xs) {
             guard let sv = b.superview else { continue }
