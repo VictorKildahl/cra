@@ -891,6 +891,12 @@ public struct AppSettings: Codable, Equatable {
     /// the same profile never came up as Switch to Tab, only as a history row. Off (#307's switch) finds a
     /// tab in any space. Cra 0.1.38–0.1.54 had it off by default.
     public var commandBarCurrentSpaceOnly: Bool = true
+    /// GitHub #1333, not in Arc: rows the ⌘T bar holds with nothing typed, its recent tabs (Arc's five, all in
+    /// view) and, past five, a scroll away (CommandBarRowWindow.recentRows).
+    public var commandBarRecentRows: Int = CommandBarRowWindow.visibleRows
+    /// GitHub #1333, not in Arc: rows it holds once something is typed, Arc's fifteen (#805) by default
+    /// (CommandBarRowWindow.rows).
+    public var commandBarRows: Int = CommandBarRowWindow.maxSuggestions
     /// settings.json from before #716 had the switch off for everyone, by the old default: without this
     /// mark it is turned on once, to Arc's behaviour.
     public var commandBarScopeMigrated: Bool = true
@@ -1398,6 +1404,8 @@ extension AppSettings {
             commandBarCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .commandBarCurrentSpaceOnly) ?? true
         }
         reopenClosedTabCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabCurrentSpaceOnly) ?? false
+        commandBarRecentRows = (try? c.decodeIfPresent(Int.self, forKey: .commandBarRecentRows)) ?? CommandBarRowWindow.visibleRows
+        commandBarRows = (try? c.decodeIfPresent(Int.self, forKey: .commandBarRows)) ?? CommandBarRowWindow.maxSuggestions
         reopenClosedTabKeepsSelection = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabKeepsSelection) ?? false
         fadeUnloadedPinnedTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedPinnedTabs) ?? false
         fadeUnloadedTodayTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedTodayTabs) ?? false

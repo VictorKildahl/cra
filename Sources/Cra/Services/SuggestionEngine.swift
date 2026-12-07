@@ -94,7 +94,7 @@ final class SuggestionEngine {
         var result = SuggestionResult(query: query)
         barProfile = profile(spaceShown: spaceShown)
         if q.isEmpty {
-            result.items = Array(recentSuggestions(excluding: currentTabID).prefix(Self.maxRows))
+            result.items = Array(recentSuggestions(excluding: currentTabID).prefix(CommandBarRowWindow.recentRows(store.settings)))
             // Tab on the empty field lists the actions (Arc's typeTravel), with no hint at the end of it.
             result.scope = .actions
             return result
@@ -184,7 +184,7 @@ final class SuggestionEngine {
         }
         // Rows are scored without their subtitles; only the ones listed get them (#617). The bar holds
         // Arc's MaxSuggestions and shows five, the rest a scroll away (#805).
-        result.items = items.prefix(CommandBarRowWindow.maxSuggestions).map(finished)
+        result.items = items.prefix(CommandBarRowWindow.rows(store.settings)).map(finished)
         result.inlineCompletion = completion?.text
         result.completionRowID = completion?.candidateID
         result.scope = TabSearchScope.isOffered(by: query) ? .tabs
@@ -698,8 +698,9 @@ final class SuggestionEngine {
     }
 
     private func recentSuggestions(excluding current: UUID?) -> [Suggestion] {
-        // The seven latest without sorting every tab (#617).
-        let tabs = CommandBarRanking.mostRecent(commandBarTabs().lazy.filter { $0.id != current }, count: 7) {
+        // The latest without sorting every tab (#617): seven, or as many as the bar lists (#1333).
+        let tabs = CommandBarRanking.mostRecent(commandBarTabs().lazy.filter { $0.id != current },
+                                                count: max(7, CommandBarRowWindow.recentRows(store.settings))) {
             $0.tab?.timeLastActiveAt ?? .distantPast
         }
         var out: [Suggestion] = tabs.map { tab in

@@ -13,6 +13,22 @@ public enum CommandBarRowWindow {
     /// rows 10–14 in view, and a page that matched one letter less was not among them.
     public static let maxSuggestions = 15
 
+    /// Settings ▸ Advanced ▸ Command bar's choices (#1333, not in Arc): recent tabs on an empty bar, and results once
+    /// something is typed. The first of each is Arc's.
+    public static let recentRowChoices = [5, 10, 15, 20]
+    public static let rowChoices = [15, 20, 30]
+
+    /// Recent tabs the empty bar lists (#1333): the setting, between one and the largest choice.
+    public static func recentRows(_ settings: AppSettings) -> Int {
+        min(max(1, settings.commandBarRecentRows), recentRowChoices.last ?? visibleRows)
+    }
+
+    /// Rows the bar holds for a query (#1333): the setting, no fewer than the rows in view and no more than the
+    /// largest choice.
+    public static func rows(_ settings: AppSettings) -> Int {
+        min(max(visibleRows, settings.commandBarRows), rowChoices.last ?? maxSuggestions)
+    }
+
     /// Rows in view for `count` rows, with or without the search-suggestions banner below them.
     public static func shown(count: Int, banner: Bool) -> Int {
         min(count, max(0, visibleRows - (banner ? 1 : 0)))

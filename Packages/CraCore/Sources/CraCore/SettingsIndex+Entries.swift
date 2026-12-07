@@ -173,6 +173,8 @@ extension SettingsIndex {
         SettingsEntry(tab: .advanced, section: "Cra", title: "Power saving mode", detail: "See-through windows go without their shadow, so macOS doesn’t keep redrawing an idle window. On some Macs that saves a few watts. The window loses its outline against what’s behind it. On battery keeps the shadow while the Mac is plugged in.", marked: true),
         SettingsEntry(tab: .advanced, section: "", title: "Command bar", detail: "", marked: true),
         SettingsEntry(tab: .advanced, section: "Command bar", title: "Fill the command bar with the site’s color", detail: "When Tab starts a search on a site, like YouTube or GitHub, the command bar takes that site’s color until you leave the search.", marked: true),
+        SettingsEntry(tab: .advanced, section: "Command bar", title: "Recent tabs", detail: "How many recent tabs the command bar lists before you type. Five show at once; scroll or use the arrow keys for the rest.", marked: true),
+        SettingsEntry(tab: .advanced, section: "Command bar", title: "Results", detail: "How many results the command bar lists once you type. Five show at once; scroll or use the arrow keys for the rest.", marked: true),
         SettingsEntry(tab: .advanced, section: "Command bar", title: "Only this space’s tabs", detail: "The command bar finds open tabs in the space you’re in, not in all your spaces.", marked: true),
         SettingsEntry(tab: .advanced, section: "", title: "Opening and quitting", detail: "", marked: true),
         SettingsEntry(tab: .advanced, section: "Opening and quitting", title: "Start on a new tab", detail: "When Cra opens, it starts on a new tab instead of the tab you used last.", marked: true),

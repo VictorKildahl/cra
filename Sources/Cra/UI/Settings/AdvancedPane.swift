@@ -120,6 +120,25 @@ struct AdvancedPane: View {
                                   detail: "When Tab starts a search on a site, like YouTube or GitHub, the command bar takes that site’s color until you leave the search.",
                                   isOn: $store.settings.commandBarSiteColor) { SettingsArt.commandBarSiteColor }
                 SettingsCardDivider()
+                // GitHub #1333, not in Arc: Arc's bar lists five recent tabs and fifteen results.
+                SettingsPlainRow("Recent tabs",
+                                 detail: "How many recent tabs the command bar lists before you type. Five show at once; scroll or use the arrow keys for the rest.",
+                                 trailing: {
+                                     Picker("Recent tabs", selection: $store.settings.commandBarRecentRows) {
+                                         ForEach(CommandBarRowWindow.recentRowChoices, id: \.self) { Text("\($0)").tag($0) }
+                                     }
+                                     .labelsHidden().fixedSize()
+                                 })
+                SettingsCardDivider()
+                SettingsPlainRow("Results",
+                                 detail: "How many results the command bar lists once you type. Five show at once; scroll or use the arrow keys for the rest.",
+                                 trailing: {
+                                     Picker("Results", selection: $store.settings.commandBarRows) {
+                                         ForEach(CommandBarRowWindow.rowChoices, id: \.self) { Text("\($0)").tag($0) }
+                                     }
+                                     .labelsHidden().fixedSize()
+                                 })
+                SettingsCardDivider()
                 // GitHub #307, not in Arc: ⌘T finds tabs in the window's space only.
                 SettingsToggleRow("Only this space’s tabs",
                                   detail: "The command bar finds open tabs in the space you’re in, not in all your spaces.",

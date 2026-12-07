@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 /// Arc's ⌘T keeps five rows in view and more behind them (#805, the reporter's recording of Arc):
@@ -80,6 +81,29 @@ struct CommandBarRowWindowTests {
         #expect(w.rows(deltaY: 0.3, precise: false, pitch: 50) == -1, "a small notch still moves a row")
         #expect(w.rows(deltaY: -3, precise: false, pitch: 50) == 3)
         #expect(w.pending == 0)
+    }
+
+    /// Settings ▸ Advanced ▸ Command bar (#1333, not in Arc): how many recent tabs the empty bar lists and how many
+    /// results it holds once something is typed. Arc's five and fifteen by default, for settings from before too;
+    /// five stay in view whatever they say.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
+    func rowCountsAreSettings() throws {
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(CommandBarRowWindow.recentRows(old) == 5)
+        #expect(CommandBarRowWindow.rows(old) == 15)
+        var s = AppSettings()
+        s.commandBarRecentRows = 15
+        s.commandBarRows = 30
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        #expect(CommandBarRowWindow.recentRows(back) == 15)
+        #expect(CommandBarRowWindow.rows(back) == 30)
+        #expect(CommandBarRowWindow.shown(count: CommandBarRowWindow.rows(back), banner: false) == 5)
+        s.commandBarRecentRows = 500
+        s.commandBarRows = 2
+        #expect(CommandBarRowWindow.recentRows(s) == 20, "no more than the largest choice")
+        #expect(CommandBarRowWindow.rows(s) == 5, "never fewer than the rows in view")
+        #expect(CommandBarRowWindow.recentRowChoices.first == 5 && CommandBarRowWindow.rowChoices.first == 15, "Arc's first")
+        #expect(UsageStats.reportedSettings.isSuperset(of: ["commandBarRecentRows", "commandBarRows"]))
     }
 }
 
