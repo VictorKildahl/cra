@@ -413,6 +413,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: write
+      pull-requests: read
     continue-on-error: true
     env:
       GH_TOKEN: ${{ github.token }}
@@ -424,3 +425,16 @@ jobs:
             -q '.actions_caches[] | [.id, .key] | @tsv' > caches.tsv
           awk -F'\t' '{ p = $2; sub(/-[0-9]+$/, "", p) } p ~ /^(app-build|harness-bin|cracore-test)-/ && seen[p]++ { print $1, $2 }' caches.tsv |
             while read -r id key; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" > /dev/null && echo "dropped $key"; done
+
+      # A pull request's caches serve only its own runs: once it is merged or closed they waited a week for GitHub to
+      # drop them (5 GB of the 10 on 7 Dec 2026, four merged pull requests' among them).
+      - name: Drop the caches of pull requests that are no longer open
+        if: github.event_name == 'push'
+        run: |
+          open=" $(gh pr list -R "$GITHUB_REPOSITORY" --state open --limit 1000 --json number -q '.[].number' | tr '\n' ' ') "
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" -q '.actions_caches[] | [.id, .ref, .key] | @tsv' |
+            while IFS=$'\t' read -r id ref key; do
+              case "$ref" in refs/pull/*/merge) n="${ref#refs/pull/}"; n="${n%/merge}" ;; *) continue ;; esac
+              case "$open" in *" $n "*) continue ;; esac
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" > /dev/null && echo "dropped $key (#$n)"
+            done
