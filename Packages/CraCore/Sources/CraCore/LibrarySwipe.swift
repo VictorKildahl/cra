@@ -109,7 +109,18 @@ public enum LibrarySwipe {
     /// The docked sidebar's window controls recede with the outgoing Space. Then the
     /// incoming row rides the Library in from the edge, with no second set over Search.
     public static func dockedWindowControls(reveal r: CGFloat, base: CGFloat, library: CGFloat,
-                                            side: SidebarSide, windowWidth: CGFloat) -> (offset: CGFloat, opacity: CGFloat) {
+                                            side: SidebarSide, windowWidth: CGFloat, detached: Bool = false)
+        -> (offset: CGFloat, opacity: CGFloat) {
+        let x = libraryX(reveal: r, base: base, library: library)
+        if detached {
+            // The detached rail mirrors its whole frame on the right, but the
+            // buttons keep their order and start at that frame's left edge.
+            // Let the window clip them on either side while the rail slides in.
+            let frame = CGRect(x: x, y: 0, width: library, height: 1)
+            let bounds = CGRect(x: 0, y: 0, width: windowWidth, height: 1)
+            return (side.place(frame, in: bounds).minX, r > 0 ? 1 : 0)
+        }
+
         let leading = CGFloat(TrafficLightLayout.leading)
         let width = sidebarWidth(reveal: r, base: base, library: library)
         let origin = side == .left ? 0 : windowWidth - width
@@ -118,7 +129,6 @@ public enum LibrarySwipe {
             let x = contentPoint(CGPoint(x: leading, y: 0), reveal: r, anchor: anchor).x
             return (origin + x - leading, contentAlpha(reveal: r))
         }
-        let x = libraryX(reveal: r, base: base, library: library)
         // The window clips the incoming row on the left. On the right keep it from
         // appearing over the web page before the row enters the sidebar column.
         let opacity: CGFloat = side == .left ? 1 : min(1, max(0, 1 + x / leading))

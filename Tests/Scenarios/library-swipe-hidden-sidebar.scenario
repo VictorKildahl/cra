@@ -88,3 +88,19 @@ expect-log floating sidebar out: returning from the Library to an empty space
 wait 1
 cra://debug?windowState=empty-space
 expect-log window state empty-space: main0 .* lightsHidden=1 .* edge=floating
+# Mirror the detached Library, not its controls: they keep their order at
+# the rail's left edge, already visible halfway in and moving with the rail.
+cra://debug?sidebarSide=right
+wait 0.3
+cra://debug?floatingSidebar=hold
+wait 0.3
+cra://debug?hiddenLibraryReveal=0.5
+cra://debug?windowState=right-mid-rail
+expect-log window state right-mid-rail: main0 .* lights=1\.0,1\.0,1\.0 .* lightsIn=108[45],
+cra://debug?hiddenLibraryReveal=0.9
+cra://debug?windowState=right-arriving-rail
+expect-log window state right-arriving-rail: main0 .* lights=1\.0,1\.0,1\.0 .* lightsIn=91[78],
+cra://debug?hiddenLibraryReveal=lift
+wait 1
+cra://debug?windowState=right-landed-rail
+expect-log window state right-landed-rail: main0 .* lightsHidden=0 lights=1\.0,1\.0,1\.0 .* lightsIn=876,

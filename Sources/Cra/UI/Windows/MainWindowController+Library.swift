@@ -707,7 +707,7 @@ extension MainWindowController {
             h.view.frame = shell.sidebarSide.place(NSRect(x: x, y: 0, width: h.width, height: shell.bounds.height), in: shell.bounds)
             shell.libraryRevealFromHidden = (r, h.width)
             floatingSidebar?.retreat(LibrarySwipe.floatingRetreat(reveal: r, library: h.width))
-            positionLibraryWindowControls(reveal: r, base: 0, width: h.width)
+            positionLibraryWindowControls(reveal: r, base: 0, width: h.width, detached: true)
             return
         }
         // Embedded pages keep their size under their cards until the swipe lands.
@@ -723,11 +723,12 @@ extension MainWindowController {
         }
     }
 
-    private func positionLibraryWindowControls(reveal: CGFloat, base: CGFloat, width: CGFloat) {
+    private func positionLibraryWindowControls(reveal: CGFloat, base: CGFloat, width: CGFloat, detached: Bool = false) {
         guard let chrome = window as? CraWindow else { return }
         if !shell.contentFullscreen {
             let controls = LibrarySwipe.dockedWindowControls(reveal: reveal, base: base, library: width,
-                                                           side: shell.sidebarSide, windowWidth: shell.bounds.width)
+                                                           side: shell.sidebarSide, windowWidth: shell.bounds.width,
+                                                           detached: detached)
             chrome.dockedLibraryControls = .init(offset: controls.offset, opacity: controls.opacity)
         } else {
             chrome.dockedLibraryControls = nil
