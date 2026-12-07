@@ -19,6 +19,9 @@ cra://action/addSplitView
 cra://navigate?url=${PAGE}?n=right
 expect-log GET /page.html\?n=right
 wait 1
+# Add Split View opens the command bar for the new pane; closed, so that ⌘W below closes a tab and not the bar.
+cra://dismiss
+wait 0.5
 cra://action/previousSplitPane
 wait 1
 cra://debug?split=focused
