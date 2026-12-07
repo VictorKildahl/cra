@@ -214,6 +214,14 @@ extension AppDelegate {
             CraLog.note("toolbar zoom \(label): zoomed=\(w.isZoomed ? 1 : 0) grew=\(w.frame.width > before.width + 1 || w.frame.height > before.height + 1 ? 1 : 0)")
             return true
         }
+        // toolbarButton=<key> (#1295): where the focused page's toolbar button for <key> (captureWindow, console, …) is,
+        // its centre in top-left screen points, for scenario.sh's `click toolbar-button <key>`: "toolbar button point: <x> <y>".
+        if let key = dict["toolbarButton"] {
+            let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
+            if let p = bar?.debugButtonPoint(key) { CraLog.note("toolbar button point: \(Int(p.x)) \(Int(p.y))") }
+            else { CraLog.note("toolbar button point: none") }
+            return true
+        }
         if let label = dict["toolbarDoubleClick"] {
             guard let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView, let w = main.window,
                   let frameView = w.contentView?.superview else {

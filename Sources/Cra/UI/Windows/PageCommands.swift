@@ -98,7 +98,13 @@ enum PageCommands {
     /// Arc's Capture in Portrait Mode (GitHub #1295): the visible page, as laid out in the window, in Arc's popover
     /// (PortraitCapturePopover), hung off the page's left edge as Arc 1.176.1 does from File ▸ Capture in Portrait
     /// Mode, or under `anchor` (a button). Its button copies the framed image with the shutter sound and the toast.
+    /// Set by the developer bar's Capture Window button just before it asks for the capture, so the popover hangs
+    /// under that button as Arc's does; File ▸ Capture in Portrait Mode leaves it nil (the page's left edge).
+    static var nextPortraitAnchor: (view: NSView, rect: NSRect, edge: NSRectEdge)?
+
     static func capturePortrait(_ host: PageCommandHost, anchor: (view: NSView, rect: NSRect, edge: NSRectEdge)? = nil) {
+        let anchor = anchor ?? nextPortraitAnchor
+        nextPortraitAnchor = nil
         guard let b = host.commandBrowser, let window = host.commandWindow, let content = window.contentView else { return }
         if PortraitCapturePopover.shared.isShown { PortraitCapturePopover.shared.close(); return }
         let siteColor = PortraitCapture.parseColor(host.commandPageColor)
@@ -113,7 +119,7 @@ enum PageCommands {
                     return
                 }
                 let pageRect = host.commandPageScreenRect.map { content.convert(window.convertFromScreen($0), from: nil) } ?? content.bounds
-                let place = anchor ?? (content, pageRect, .minX)
+                let place = anchor.flatMap { $0.view.window === window ? $0 : nil } ?? (content, pageRect, .minX)
                 let source = PortraitCapturePopover.Source(page: page, siteColor: siteColor, wallpaper: desktopPicture(for: window))
                 PortraitCapturePopover.shared.show(relativeTo: place.rect, of: place.view, edge: place.edge, source: source) { [weak host] png, size in
                     guard let host else { return }

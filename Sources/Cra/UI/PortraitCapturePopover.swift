@@ -24,6 +24,7 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
 
     func show(relativeTo rect: NSRect, of view: NSView, edge: NSRectEdge, source: Source, capture: @escaping (Data, CGSize) -> Void) {
         popover?.performClose(nil)
+        shownEdge = edge
         let p = NSPopover()
         p.behavior = .transient
         p.animates = true
@@ -59,6 +60,9 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
     }
 
     /// "portrait capture <label>: shown=… background=… position=… watermark=… page=WxH image=WxH" for scenarios.
+    /// The side of its anchor the popover hangs off: .minX beside the page (File menu), .minY under the developer bar's button.
+    private var shownEdge: NSRectEdge = .minX
+
     func debugState(_ label: String) -> String {
         let c = PortraitCaptureChoices.current
         guard let v = content, isShown else { return "portrait capture \(label): shown=0 background=\(c.background) watermark=\(c.hidesWatermark ? 0 : 1)" }
@@ -67,6 +71,7 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
         return "portrait capture \(label): shown=1 background=\(c.background) position=\(String(format: "%.2f", c.colorPosition))"
             + " watermark=\(c.hidesWatermark ? 0 : 1) site=\(v.source.siteColor.map { $0.bytes.map(String.init).joined(separator: "/") } ?? "none")"
             + " wallpaper=\(v.source.wallpaper == nil ? 0 : 1) image=\(Int(layout.canvas.width))x\(Int(layout.canvas.height))"
+            + " edge=\(shownEdge == .minY ? "under" : shownEdge == .minX ? "beside" : "other")"
     }
 
     /// What a click on the popover's controls does, for scenarios: website, wallpaper, watermark, color:<0…1>, capture.
