@@ -103,24 +103,33 @@ enum MCPConnection {
     struct AgentsOff: Error {}
 
     /// The socket of the Cra at `path`; when no Cra listens there, this bridge's Cra is opened hidden, or the one already
-    /// starting is waited for (MCPAgentLaunch.afterConnectFailed), so an agent can use Cra without the user opening it
-    /// first. Not when this executable isn't in an app (a test build).
+    /// starting on that data folder is waited for (MCPAgentLaunch.afterConnectFailed), so an agent can use Cra without the
+    /// user opening it first. Not when this executable isn't in an app (a test build).
     static func connectOrOpenCra(_ path: String) throws -> Int32 {
         do {
             return try connectSocket(path)
         } catch let error as POSIXError {
             let bundle = Bundle.main.bundleURL
             guard bundle.pathExtension == "app", let identifier = Bundle.main.bundleIdentifier else { throw error }
+            // The data folder whose socket the agent gave (nil for the default one, as AppPaths.supportDir names it).
+            let defaultFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent(identifier == "dk.kildahl.cra.dev" ? "CraDev" : "Cra", isDirectory: true).path
+            let folder = MCPAgentLaunch.dataFolder(socketPath: path, defaultFolder: defaultFolder,
+                                                   environment: ProcessInfo.processInfo.environment)
+            // Each running copy's data folder, from its environment: a copy on another folder never answers this socket.
             let me = getpid()
-            let craRunning = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
-                .contains { $0.processIdentifier != me && !$0.isTerminated }
+            let running = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+                .filter { $0.processIdentifier != me && !$0.isTerminated }
+                .map { MCPAgentLaunch.runningDataFolder(environment: environment(of: $0.processIdentifier)) }
+            let copies = MCPAgentLaunch.copies(running: running, wanted: folder, defaultFolder: defaultFolder)
             // The saved setting, which the Cra the bridge opens reads too (this executable shares its preferences).
             let agentsOn = UserDefaults.standard.bool(forKey: "mcpEnabled")
-            switch MCPAgentLaunch.afterConnectFailed(code: error.code.rawValue, agentsOn: agentsOn, craRunning: craRunning) {
+            switch MCPAgentLaunch.afterConnectFailed(code: error.code.rawValue, agentsOn: agentsOn, copies: copies) {
             case .fail: throw error
             case .agentsOff: throw AgentsOff()
             case .waitForCra: break
-            case .openCra: guard openCraHidden(socketPath: path, bundle: bundle, identifier: identifier) else { throw error }
+            case .openCra(let newCopy):
+                guard openCraHidden(bundle: bundle, dataFolder: folder, newCopy: newCopy) else { throw error }
             }
             let deadline = Date().addingTimeInterval(MCPAgentLaunch.connectWait)
             while Date() < deadline {
@@ -131,23 +140,32 @@ enum MCPConnection {
         }
     }
 
+    /// The environment of process `pid` (one of this user's), empty when it can't be read (MCPAgentLaunch.environment).
+    static func environment(of pid: pid_t) -> [String: String] {
+        var argmax: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        var argmaxName: [Int32] = [CTL_KERN, KERN_ARGMAX]
+        guard sysctl(&argmaxName, 2, &argmax, &size, nil, 0) == 0, argmax > 0 else { return [:] }
+        var buffer = [UInt8](repeating: 0, count: Int(argmax))
+        size = buffer.count
+        var name: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        guard sysctl(&name, 3, &buffer, &size, nil, 0) == 0 else { return [:] }
+        return MCPAgentLaunch.environment(procargs: Array(buffer.prefix(size)))
+    }
+
     /// Opens the Cra this bridge belongs to (`bundle`, the app around this executable) in the background, its windows
-    /// hidden, with MCPAgentLaunch.environmentKey set so it quits again when agents are done (MCPAutoQuit).
-    static func openCraHidden(socketPath: String, bundle: URL, identifier: String) -> Bool {
+    /// hidden, on `dataFolder` (nil for its default one), with MCPAgentLaunch.environmentKey set so it quits again when
+    /// agents are done (MCPAutoQuit). `newCopy` beside copies on other data folders.
+    static func openCraHidden(bundle: URL, dataFolder: String?, newCopy: Bool) -> Bool {
         var environment = [MCPAgentLaunch.environmentKey: "1"]
-        // The data folder whose socket the agent gave, as AppPaths.supportDir names the default one.
-        let defaultFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(identifier == "dk.kildahl.cra.dev" ? "CraDev" : "Cra", isDirectory: true).path
-        if let folder = MCPAgentLaunch.dataFolder(socketPath: socketPath, defaultFolder: defaultFolder,
-                                                  environment: ProcessInfo.processInfo.environment) {
-            environment["CRA_DATA_DIR"] = folder
-        }
+        if let dataFolder { environment["CRA_DATA_DIR"] = dataFolder }
         // Through /usr/bin/open rather than NSWorkspace: NSWorkspace makes this bridge an app of the same bundle in Launch
         // Services, and when the bridge exits macOS brings the Cra it opened to the front, which then takes it for the
-        // user's (MCPAutoQuit) and never quits. -g keeps it in the background, -j hidden.
+        // user's (MCPAutoQuit) and never quits. -g keeps it in the background, -j hidden. -n with a copy on another data
+        // folder running: without it Launch Services hands the request to that copy, and nothing opens.
         let open = Process()
         open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        var arguments = ["-g", "-j"]
+        var arguments = newCopy ? ["-n", "-g", "-j"] : ["-g", "-j"]
         for (key, value) in environment.sorted(by: { $0.key < $1.key }) {
             arguments += ["--env", key + "=" + value]
         }

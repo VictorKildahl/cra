@@ -348,6 +348,28 @@ try:
     check("so it stays once no agent is connected", bool(cra_pids()) and "no agent is connected, quitting" not in log_text(), log_text()[-1500:])
     subprocess.run(["osascript", "-e", f'tell application id "{bundle_id}" to quit'], capture_output=True)
     eventually(lambda: not cra_pids(), 30)
+    # A copy on another data folder running (a test copy, another session's build) never answers this folder's socket:
+    # the bridge opens its own copy beside it at once, rather than waiting 45 s for that one.
+    other_folder = folder / "other"
+    other_folder.mkdir()
+    (other_folder / "settings.json").write_text(json.dumps({"hasSeenImportPrompt": True, "toolbarDefaultMigrated": True}))
+    other = subprocess.Popen([str(executable)], env=dict(os.environ, CRA_DATA_DIR=str(other_folder), CRA_TEST_BACKGROUND="1"),
+                             stdout=log, stderr=log)
+    ours.add(str(other.pid))
+    eventually(lambda: (other_folder / "cra.log").exists() and "launch: opened" in (other_folder / "cra.log").read_text(errors="replace"), 30)
+    check("no Cra listens on this folder", not listening())
+    started = time.monotonic()
+    beside = Client(timeout=60)
+    took = time.monotonic() - started
+    check("with a copy on another folder running, the bridge opens its own", listening() and took < 20, f"{took:.1f}s")
+    pids = cra_pids()
+    ours.update(pids)
+    check("so two copies run", len(pids) == 2 and str(other.pid) in pids, pids)
+    beside.close()
+    eventually(lambda: cra_pids() == [str(other.pid)], 45)
+    check("the copy it opened quits once its agent is done, and the other stays", other.poll() is None)
+    other.terminate()
+    other.wait(timeout=30)
     print(f"PASS all windowless and launch checks", flush=True)
 finally:
     for c in clients:

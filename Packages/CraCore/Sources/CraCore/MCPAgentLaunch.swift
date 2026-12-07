@@ -31,6 +31,60 @@ public enum MCPAgentLaunch {
         code == ENOENT || code == ECONNREFUSED
     }
 
+    /// The running copies of this app, as they bear on the data folder the bridge wants. Copies with other data folders
+    /// (CRA_DATA_DIR: a test copy, another session's build) are independent and never answer this folder's socket.
+    public enum Copies: Equatable, Sendable {
+        /// No copy of this app runs.
+        case none
+        /// A copy runs on the folder the bridge wants.
+        case thisFolder
+        /// Copies run, each on another data folder.
+        case otherFoldersOnly
+    }
+
+    /// Which copies run (`running`: each one's data folder, nil for the default one) for the folder the bridge wants
+    /// (`wanted`, nil for the default one, as dataFolder gives it). Folders compare through symbolic links.
+    public static func copies(running: [String?], wanted: String?, defaultFolder: String) -> Copies {
+        guard !running.isEmpty else { return .none }
+        let resolved = { (path: String?) in URL(fileURLWithPath: path ?? defaultFolder).standardizedFileURL.resolvingSymlinksInPath().path }
+        let target = resolved(wanted)
+        return running.contains { resolved($0) == target } ? .thisFolder : .otherFoldersOnly
+    }
+
+    /// The data folder a running copy uses, from its environment: its CRA_DATA_DIR, nil for the default one.
+    public static func runningDataFolder(environment: [String: String]) -> String? {
+        guard let folder = environment["CRA_DATA_DIR"], !folder.isEmpty else { return nil }
+        return folder
+    }
+
+    /// The environment in a process's KERN_PROCARGS2 buffer: argc (a 32-bit int), the executable's path, NUL padding,
+    /// argc arguments, then the environment's NAME=value strings, each NUL-terminated, up to an empty one or the end.
+    public static func environment(procargs bytes: [UInt8]) -> [String: String] {
+        guard bytes.count >= 4 else { return [:] }
+        let argc = Int(UInt32(bytes[0]) | UInt32(bytes[1]) << 8 | UInt32(bytes[2]) << 16 | UInt32(bytes[3]) << 24)
+        var i = 4
+        while i < bytes.count, bytes[i] != 0 { i += 1 }  // the executable's path
+        while i < bytes.count, bytes[i] == 0 { i += 1 }  // its padding
+        var arguments = 0
+        while i < bytes.count, arguments < argc {
+            while i < bytes.count, bytes[i] != 0 { i += 1 }
+            i += 1
+            arguments += 1
+        }
+        var environment: [String: String] = [:]
+        while i < bytes.count {
+            let start = i
+            while i < bytes.count, bytes[i] != 0 { i += 1 }
+            if i == start { break }
+            let entry = String(decoding: bytes[start..<i], as: UTF8.self)
+            if let equals = entry.firstIndex(of: "=") {
+                environment[String(entry[..<equals])] = String(entry[entry.index(after: equals)...])
+            }
+            i += 1
+        }
+        return environment
+    }
+
     /// What the bridge does when the socket doesn't answer.
     public enum NoSocket: Equatable, Sendable {
         /// Opening Cra wouldn't help (opensCra): give up with the connection's error.
@@ -38,22 +92,27 @@ public enum MCPAgentLaunch {
         /// Allow local agents to control Cra is off: give up at once, opening nothing, so the user's windows and tabs
         /// aren't restored behind their back for a socket that never comes.
         case agentsOff
-        /// A Cra runs but doesn't listen yet: it is starting, perhaps opened by another agent's bridge. Wait for its
-        /// socket (connectWait) rather than give up or open a second one.
+        /// A copy on this data folder runs but doesn't listen yet: it is starting, perhaps opened by another agent's
+        /// bridge. Wait for its socket (connectWait) rather than give up or open a second one.
         case waitForCra
-        /// No Cra runs: open one hidden, then wait for its socket.
-        case openCra
+        /// No copy runs on this data folder: open one hidden, then wait for its socket. `newCopy` when copies on other
+        /// folders run: Launch Services would hand the request to one of those (`open -n`).
+        case openCra(newCopy: Bool)
     }
 
     /// The bridge's message when Allow local agents to control Cra is off (NoSocket.agentsOff).
     public static let agentsOffMessage = "Agents are turned off in Cra ▸ Settings ▸ Agents: turn on Allow local agents to control Cra."
 
     /// What the bridge does after `code` from the socket, with Allow local agents to control Cra `agentsOn` (the saved
-    /// setting, which the Cra it would open reads too) and a Cra of this app `craRunning`.
-    public static func afterConnectFailed(code: Int32, agentsOn: Bool, craRunning: Bool) -> NoSocket {
+    /// setting, which the Cra it would open reads too) and the copies of this app that run (`copies`).
+    public static func afterConnectFailed(code: Int32, agentsOn: Bool, copies: Copies) -> NoSocket {
         guard opensCra(afterConnectError: code) else { return .fail }
         guard agentsOn else { return .agentsOff }
-        return craRunning ? .waitForCra : .openCra
+        switch copies {
+        case .thisFolder: return .waitForCra
+        case .none: return .openCra(newCopy: false)
+        case .otherFoldersOnly: return .openCra(newCopy: true)
+        }
     }
 }
 

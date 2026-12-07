@@ -168,22 +168,64 @@ struct MCPAutoQuitTests {
         #expect(early.plan(clients: 0) == .stay)
     }
 
-    /// With no socket the bridge opens Cra only when agents are on and no Cra runs. With agents off it gives up at once
-    /// and opens nothing; with a Cra already starting (another agent's bridge opened it) it waits for that one.
+    /// With no socket the bridge opens Cra only when agents are on and no copy runs on its data folder. With agents off it
+    /// gives up at once and opens nothing; with a copy on its folder already starting (another agent's bridge opened it) it
+    /// waits for that one; with copies only on other folders it opens a new copy beside them.
     @Test func bridgeWithoutASocketOpensWaitsOrGivesUp() {
         for code in [ENOENT, ECONNREFUSED] {
-            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: true, craRunning: false) == .openCra)
-            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: true, craRunning: true) == .waitForCra)
-            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: false, craRunning: false) == .agentsOff)
-            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: false, craRunning: true) == .agentsOff)
+            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: true, copies: .none) == .openCra(newCopy: false))
+            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: true, copies: .thisFolder) == .waitForCra)
+            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: true, copies: .otherFoldersOnly) == .openCra(newCopy: true))
+            for copies in [MCPAgentLaunch.Copies.none, .thisFolder, .otherFoldersOnly] {
+                #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: false, copies: copies) == .agentsOff)
+            }
         }
         // An error opening Cra wouldn't fix fails as it is, whatever the setting.
         for code in [EACCES, ENAMETOOLONG] {
             for agentsOn in [true, false] {
-                #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: agentsOn, craRunning: false) == .fail)
+                #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: agentsOn, copies: .none) == .fail)
             }
         }
         #expect(MCPAgentLaunch.agentsOffMessage.contains("Settings ▸ Agents"))
+    }
+
+    /// A copy on another data folder (CRA_DATA_DIR) never answers this folder's socket, so it doesn't count as the Cra
+    /// that is starting (Greptile on #1299: a test copy running kept an agent waiting 45 s for the default folder's Cra).
+    @Test func onlyACopyOnTheSameDataFolderCounts() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("cra-copies-\(UUID().uuidString)", isDirectory: true)
+        let standard = home.appendingPathComponent("Cra", isDirectory: true)
+        let copy = home.appendingPathComponent("copy", isDirectory: true)
+        try FileManager.default.createDirectory(at: standard, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let link = home.appendingPathComponent("linked")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: copy)
+        let d = standard.path
+        #expect(MCPAgentLaunch.copies(running: [], wanted: nil, defaultFolder: d) == .none)
+        // The default folder's Cra wanted, a test copy running: it's another copy, so the bridge opens its own.
+        #expect(MCPAgentLaunch.copies(running: [copy.path], wanted: nil, defaultFolder: d) == .otherFoldersOnly)
+        #expect(MCPAgentLaunch.copies(running: [nil], wanted: nil, defaultFolder: d) == .thisFolder)
+        #expect(MCPAgentLaunch.copies(running: [d], wanted: nil, defaultFolder: d) == .thisFolder, "CRA_DATA_DIR naming the default folder")
+        // A test copy's folder wanted.
+        #expect(MCPAgentLaunch.copies(running: [nil], wanted: copy.path, defaultFolder: d) == .otherFoldersOnly)
+        #expect(MCPAgentLaunch.copies(running: [nil, link.path], wanted: copy.path, defaultFolder: d) == .thisFolder, "through a link")
+        #expect(MCPAgentLaunch.runningDataFolder(environment: ["CRA_DATA_DIR": copy.path]) == copy.path)
+        #expect(MCPAgentLaunch.runningDataFolder(environment: ["CRA_DATA_DIR": ""]) == nil)
+        #expect(MCPAgentLaunch.runningDataFolder(environment: [:]) == nil)
+    }
+
+    /// A running copy's environment, read from its KERN_PROCARGS2 buffer: past argc, the executable, its padding and
+    /// the arguments (one of them empty), up to the empty entry that ends it.
+    @Test func procargsGiveTheEnvironment() {
+        var bytes: [UInt8] = [3, 0, 0, 0]
+        bytes += Array("/Applications/Cra.app/Contents/MacOS/Cra".utf8) + [0, 0, 0, 0]
+        for argument in ["/Applications/Cra.app/Contents/MacOS/Cra", "", "-NSDocumentRevisionsDebugMode"] { bytes += Array(argument.utf8) + [0] }
+        for entry in ["HOME=/Users/me", "CRA_DATA_DIR=/tmp/a=b", "NOEQUALS"] { bytes += Array(entry.utf8) + [0] }
+        bytes += [0] + Array("AFTER=ignored".utf8) + [0]
+        let environment = MCPAgentLaunch.environment(procargs: bytes)
+        #expect(environment == ["HOME": "/Users/me", "CRA_DATA_DIR": "/tmp/a=b"])
+        #expect(MCPAgentLaunch.environment(procargs: []).isEmpty)
+        #expect(MCPAgentLaunch.environment(procargs: [1, 0]).isEmpty)
     }
 
     /// A hidden Cra doesn't cancel a download or leave a dialog unanswered: the quit waits, and it never asks first.
