@@ -139,7 +139,9 @@ Google Docs works. The [full list](https://crabrowser.app/shortcuts) is on the s
 
 Cra has no account, and it shares nothing about how you use it unless you turn that on:
 anonymous daily usage stats and crash reports, never the sites you visit
-([what they hold](docs/sharing.md)). Spaces, tabs and the archive are plain JSON in
+([what they hold](docs/sharing.md)). To count its users, it sends a random ID once a day with
+its version and chip; Settings ▸ Privacy ▸ Send anonymous data to Cra turns that and everything
+else Cra sends off. Spaces, tabs and the archive are plain JSON in
 `~/Library/Application Support/Cra`. A built-in blocker stops
 requests to more than 22,000 ad and tracker domains.
 
