@@ -2440,6 +2440,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         shownPage?.webView.url.map { CleanURL.withoutTrackers($0.absoluteString) }
     }
 
+    /// What the page's share sheet hands iOS: its address, and for a web page the page itself, so iOS offers Add to
+    /// Home Screen beside the rest, as in Arc Search (MobilePageShare, GitHub #1307).
+    func pageShareItems(_ url: URL) -> [Any] {
+        guard let page = shownPage, MobilePageShare.offersHomeScreen(url.absoluteString) else { return [url] }
+        return [url, page.webView]
+    }
+
     func copyLink() {
         guard let address = shareableAddress else { return }
         UIPasteboard.general.string = address
@@ -2553,7 +2560,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             guard let address = shareableAddress, let url = URL(string: address) else { return }
             menuHost?.dismiss { [weak self] in
                 guard let self else { return }
-                let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                let share = UIActivityViewController(activityItems: self.pageShareItems(url), applicationActivities: nil)
                 share.popoverPresentationController?.sourceView = self.bar.menuButton
                 self.present(share, animated: true)
             }

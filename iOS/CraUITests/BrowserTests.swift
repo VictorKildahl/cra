@@ -651,6 +651,23 @@ final class PageMenuTests: BrowserTestCase {
         XCTAssertTrue(app.buttons["menu-tile-share"].waitForExistence(timeout: 5))
     }
 
+    /// The page's share sheet offers iOS's Add to Home Screen, as Arc Search's does: a web page's web view goes in
+    /// beside its address (MobilePageShare). Before, only the address went, and iOS left the action out. The page is
+    /// the fixture server's, since iOS offers it only for http(s) pages.
+    // promise: #1307
+    func testThePageShareSheetOffersAddToHomeScreen() {
+        launch(["-CraOpenURL", fixtureBase + "/plain", "-CraSearch", "NO"])
+        waitForPage("Plain HTTP Fixture")
+        let menu = app.buttons["bar-menu"]
+        menu.tap()
+        app.buttons["menu-tile-share"].tap()
+        let action = app.cells.matching(NSPredicate(format: "label == %@", "Add to Home Screen")).firstMatch
+        // The sheet lists every action in its tree, ones past the end of its row too, so no scrolling is needed.
+        let found = action.waitForExistence(timeout: 8)
+        XCTAssertTrue(found, "Add to Home Screen is in the page's share sheet")
+        closeShareSheet(openedFrom: menu)
+    }
+
     // promise: #670
     func testHoldingTheMenuSharesThePage() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])

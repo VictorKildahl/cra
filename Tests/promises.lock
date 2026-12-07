@@ -2769,6 +2769,9 @@
 #1298  Tests/Scenarios/start-on-new-tab.scenario  96551e027544
 #1302  Tests/Scenarios/command-bar-scope-bounce.scenario  d2eaf32d5120
 #1306  Tests/Scenarios/floating-sidebar-lights-retitled.scenario  8cacc2132565
+#1307  Packages/CraCore/Tests/CraCoreTests/MobilePageShareTests.swift::aWebPageIsSharedForTheHomeScreen  f9bf60d9a6c9
+#1307  Packages/CraCore/Tests/CraCoreTests/MobilePageShareTests.swift::anythingElseSharesItsAddressAlone  3f5694f83de9
+#1307  iOS/CraUITests/BrowserTests.swift::testThePageShareSheetOffersAddToHomeScreen  51a4a3b86dc3
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
