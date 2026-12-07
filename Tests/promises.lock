@@ -2899,6 +2899,9 @@ crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift
 crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aFlyingCardCantBeThrownTwice  550985764a2d
 crash-tooltip-attach-exception Tests/Scenarios/tooltip-attach-throws.scenario  b243024c479a
 crash-tooltip-over-sheet Tests/Scenarios/tooltip-over-sheet.scenario  c4535ba50b5b
+crash-update-relaunch-library-denied Packages/CraCore/Tests/CraCoreTests/UpdatePrewarmTests.swift::aRefusedFrameworkIsNotWarm  fc6ed7f26a28
+crash-update-relaunch-library-denied Packages/CraCore/Tests/CraCoreTests/UpdatePrewarmTests.swift::onlyAWarmRunKeepsTheStagedFiles  688bf3496612
+crash-update-relaunch-library-denied Tests/Scenarios/update-prewarm-refused.scenario  407c12827d8f
 crash-watchdog-cpu-clock-back Packages/CraCore/Tests/CraCoreTests/PerfClockTests.swift::aClockThatStepsBackGivesNoTime  ce29e0bb5ad5
 crash-watchdog-cpu-clock-back Tests/PerfTests.swift::aThreadClockThatStepsBackIsNoCost  955883ebe8ab
 crash-web-store-install-after-tab-closes Tests/Scenarios/web-store-install-after-tab-closes.scenario  a5324abc50b7
