@@ -160,7 +160,130 @@ enum BrowserManagerLifecycleTests {
     }
 
     @MainActor
+    private static func askedPageCloseCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let id = store.createTab(url: "https://example.test/asked").id
+        manager.show(id, focus: false)
+        let page = manager.runtime(for: id)!.browser
+        let snapshot = manager.runtime(for: id)!.snapshotWork!
+        var closed: [UUID] = []
+        manager.pageClosed = { closed.append($0) }
+        var outcome: PageCloseAsk.Outcome?
+        _ = manager.askBeforeClosing(id) { outcome = $0 }
+        page.finishClose()
+        expect(outcome == .closed && manager.runtime(for: id) == nil && snapshot.isCancelled,
+               "a page permitting close retires its runtime and cancels its pending work")
+        expect(closed == [id] && !page.closeRequested,
+               "a page permitting close clears its extension action state without requesting another engine close")
+        manager.unload(id)
+        page.finishClose()
+        expect(closed == [id], "late or duplicate completion cannot clear page state twice")
+    }
+
+    @MainActor
+    private static func unloadWhileAskingCase(profileChanged: Bool) {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let id = store.createTab(url: "https://example.test/draft").id
+        let old = manager.ensureRuntime(for: id)!.browser
+        var answers = 0
+        _ = manager.askBeforeClosing(id) { _ in answers += 1 }
+        let deliverOldEvent = old.devToolsEventHandler
+        deliverOldEvent?("Page.javascriptDialogOpening", #"{"type":"beforeunload"}"#)
+        if profileChanged {
+            store.profilePaths[id] = "/different-profile"
+            manager.pruneMissingTabs()
+        } else {
+            manager.unload(id)
+        }
+        expect(!manager.isAskingBeforeClosing(id), "unloading a page with a Leave dialog releases its pending question")
+        let next = manager.ensureRuntime(for: id)!.browser
+        _ = manager.askBeforeClosing(id) { _ in answers += 1 }
+        deliverOldEvent?("Page.javascriptDialogClosed", #"{"result":false}"#)
+        old.finishClose()
+        expect(answers == 0 && manager.isAskingBeforeClosing(id), "a retired page cannot answer a reopened tab's question")
+        next.finishClose()
+        expect(answers == 1, "the reopened tab handles its own close once")
+    }
+
+    @MainActor
+    private static func moveWhileAskingCase(explicitHandoff: Bool) {
+        let store = SidebarStore()
+        let source = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let destination = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let id = store.createTab(url: "https://example.test/draft").id
+        let page = source.ensureRuntime(for: id)!.browser
+        var outcome: PageCloseAsk.Outcome?
+        _ = source.askBeforeClosing(id) { outcome = $0 }
+        if explicitHandoff {
+            destination.adopt(source.release(id)!)
+        } else {
+            destination.takeRuntimeFromOtherWindow = { source.release($0) }
+            _ = destination.ensureRuntime(for: id)
+        }
+        expect(!source.isAskingBeforeClosing(id) && destination.isAskingBeforeClosing(id),
+               "a pending close follows its live page to the new window")
+        page.finishClose()
+        expect(outcome == .closed && destination.runtime(for: id) == nil,
+               "the new window handles the page's close and completes the original request")
+    }
+
+    @MainActor
+    private static func splitCopyWhileAskingCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let pinned = store.createTab(url: "https://example.test/draft").id
+        manager.show(pinned, focus: false)
+        var split = TestItem(id: UUID(), tab: nil, isSplit: true)
+        var copy = store.createTab(url: "https://example.test/draft")
+        copy.tab?.activeTabBeforeCreationID = pinned
+        copy.parentID = split.id
+        store.items[copy.id] = copy
+        let empty = store.createTab(url: "").id
+        store.items[empty]?.parentID = split.id
+        split.children = [copy.id, empty]
+        store.items[split.id] = split
+
+        let original = manager.runtime(for: pinned)!.browser
+        var answer: PageCloseAsk.Outcome?
+        _ = manager.askBeforeClosing(pinned) { answer = $0 }
+        manager.show([copy.id, empty], focused: empty, focus: false)
+        expect(manager.runtime(for: pinned)?.browser === original && manager.runtime(for: copy.id)?.browser !== original,
+               "a split copy leaves a page with a pending close in its original tab")
+        original.finishClose()
+        expect(answer == .closed && manager.runtime(for: copy.id) != nil, "closing the original preserves the split copy")
+        manager.closeAll()
+    }
+
+    @MainActor
+    private static func closedVideoStateCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let film = "https://www.youtube.com/watch?v=film"
+        let archived = store.createTab(url: film).id
+        let kept = store.createTab(url: film).id
+        for id in [archived, kept] {
+            manager.show(id, focus: false)
+            _ = PageEngines.videoPages.switching(tab: id, url: film, how: .once, sites: PageEngines.sites)
+            manager.unload(id)
+        }
+        store.items[archived] = nil
+        manager.pruneMissingTabs()
+        expect(PageEngines.videoPages.switched[archived] == nil && PageEngines.videoPages.switched[kept] != nil,
+               "archiving after unload forgets the video's engine choice while a surviving tab keeps its choice")
+        PageEngines.videoPages.forget(tab: kept)
+    }
+
+    @MainActor
     static func main() async {
+        askedPageCloseCase()
+        splitCopyWhileAskingCase()
+        closedVideoStateCase()
+        moveWhileAskingCase(explicitHandoff: false)
+        moveWhileAskingCase(explicitHandoff: true)
+        unloadWhileAskingCase(profileChanged: false)
+        unloadWhileAskingCase(profileChanged: true)
         mainDocumentLoadingCase()
         downloadSourceAdoptionCase()
         fullscreenTabClosedCase()

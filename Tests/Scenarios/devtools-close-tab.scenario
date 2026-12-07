@@ -14,8 +14,11 @@ wait 1
 cra://action/devTools
 wait 4
 cra://action/closeTab
-wait 1.5
-cra://debug?pageDialogs=leave&press=Leave
-expect-log page dialogs leave: pressed Leave
+expect-log page close: waiting → asking
+cra://debug?cdp=Page.handleJavaScriptDialog&params={"accept":true}
+expect-log page close: asking → leaving
+expect-log closes its page
 wait 3
+cra://debug?todayOrder=after-leave
+expect-log today order after-leave: \S+n=first$
 helpers settle 0

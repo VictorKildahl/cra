@@ -820,6 +820,11 @@ final class SpaceListView: NSView, NSDraggingSource {
                 continue
             }
             views[k] = nil
+            // A closed tab leaves the store. Detach its row on this update so the next X is available immediately.
+            if v is TabRowView, case .item(let id) = k, store.item(id) == nil {
+                retire(v)
+                continue
+            }
             gone.append(v)
         }
         let moved = rows[near].contains { row in oldFrames[row.key].map { $0 != row.frame } ?? false }
