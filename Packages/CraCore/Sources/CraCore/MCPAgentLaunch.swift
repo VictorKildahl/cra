@@ -60,8 +60,9 @@ public enum MCPAgentLaunch {
 /// Whether a Cra the bridge opened (MCPAgentLaunch) quits, and when. It quits a while after the last agent disconnects,
 /// so an agent that reconnects at once (Claude Code restarting its MCP servers) finds it still there, and gives the
 /// first agent longer, since the user may have to allow it first. It stays once the user does something in it (a click
-/// or keypress in a Cra window, a click on its Dock icon): it is theirs then. Coming to the front alone isn't enough,
-/// since macOS can hand the front to a hidden app when another one quits.
+/// or keypress in a Cra window, Take Over on an agent's pill): it is theirs then. Coming to the front isn't enough,
+/// since macOS can hand the front to a hidden app when another one quits, nor is a reopen, which activating a hidden
+/// Cra sends from the Dock just as a click on its icon does.
 public struct MCPAutoQuit: Equatable, Sendable {
     /// Idle time after the last agent leaves before Cra quits.
     public static let idleGrace: TimeInterval = 15
@@ -78,7 +79,7 @@ public struct MCPAutoQuit: Equatable, Sendable {
 
     /// An agent connected.
     public mutating func connected() { everConnected = true }
-    /// The user did something in Cra: clicked or typed in one of its windows, or clicked its Dock icon.
+    /// The user did something in Cra: clicked or typed in one of its windows, or took over from an agent.
     public mutating func userActed() { userTookOver = true }
 
     public enum Plan: Equatable, Sendable {

@@ -157,7 +157,7 @@ struct MCPAutoQuitTests {
         #expect(MCPAutoQuit.idleGrace < MCPAutoQuit.firstConnectionGrace)
     }
 
-    /// Once the user does something in it (a click, a keypress, its Dock icon) it is theirs, and stays.
+    /// Once the user does something in it (a click, a keypress, Take Over) it is theirs, and stays.
     @Test func theUserActingKeepsIt() {
         var quit = MCPAutoQuit(launchedByAgent: true)
         quit.connected()

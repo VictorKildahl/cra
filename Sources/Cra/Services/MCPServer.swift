@@ -195,8 +195,10 @@ final class MCPServer {
         if autoQuit.launchedByAgent {
             CraLog.note("mcp: opened by an agent's bridge")
             // A click or keypress in a Cra window is the user's: agents drive pages through DevTools, not AppKit events.
+            // A ⌘ key a page has goes from Chrome's application straight to its window, past this monitor; the one that
+            // matters, ⌘. (Take Over), counts in stopFromPill.
             userInput = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]) { [weak self] event in
-                if event.window != nil { self?.userActed() }
+                if event.window != nil { self?.userActed(event.type == .keyDown ? "a keypress" : "a click") }
                 return event
             }
         }
@@ -206,22 +208,14 @@ final class MCPServer {
     /// The local monitor that watches for the user's first click or keypress in a Cra an agent opened.
     @ObservationIgnored private var userInput: Any?
 
-    /// Cra was reopened by `sender` (a bundle identifier): the Dock's is the user clicking the icon (MCPAutoQuit.userActed).
-    /// Another agent's bridge opening Cra sends a reopen too, and that one isn't the user.
-    func reopened(by sender: String?) {
-        guard autoQuit.launchedByAgent, !autoQuit.userTookOver else { return }
-        CraLog.note("mcp: opened by an agent, reopened by \(sender ?? "an unknown sender")")
-        if sender == "com.apple.dock" { userActed() }
-    }
-
-    /// The user clicked or typed in a Cra window, or clicked its Dock icon: a Cra an agent opened is the user's from now
+    /// The user clicked or typed in a Cra window, or took over from an agent: a Cra an agent opened is the user's from now
     /// on and stays (MCPAutoQuit). Coming to the front alone doesn't count: macOS can hand the front to a hidden app.
-    func userActed() {
+    func userActed(_ how: String) {
         guard autoQuit.launchedByAgent, !autoQuit.userTookOver else { return }
         autoQuit.userActed()
         pendingQuit?.cancel(); pendingQuit = nil
         if let userInput { NSEvent.removeMonitor(userInput); self.userInput = nil }
-        CraLog.note("mcp: opened by an agent, now the user's")
+        CraLog.note("mcp: opened by an agent, now the user's (\(how))")
     }
 
     /// Plans the quit of a Cra an agent opened, when no agent is connected (MCPAutoQuit.plan).
@@ -1070,6 +1064,8 @@ final class MCPServer {
     func stopFromPill(session: UUID) {
         guard let client = connections[session] else { return }
         CraLog.note("mcp: a session stopped from the pill")
+        // Taking over is the user acting: a Cra an agent opened stays (MCPAutoQuit). ⌘. never reaches the local monitor.
+        userActed("Take Over")
         stoppedSessions.insert(session)
         stopWorking(session: session)
         shutdown(client, SHUT_RDWR)

@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import select
 import socket
 import struct
@@ -189,6 +190,7 @@ if cra_pids() or running_copies():
     server.shutdown()
     raise SystemExit("quit every copy of " + app.name + " first: this test won't stop a Cra it didn't start")
 saved_enabled = None
+saved_scripting = None
 try:
     launch()
     client = Client()
@@ -310,10 +312,16 @@ try:
     check("it didn't come to the front", frontmost != info["CFBundleExecutable"], frontmost)
     log_text = lambda: (profile / "cra.log").read_text(errors="replace") if (profile / "cra.log").exists() else ""
     # Coming to the front isn't the user taking over (macOS hands the front to a hidden app when another quits): only a
-    # click, a keypress or the Dock icon is.
+    # click, a keypress or Take Over is.
+    front = subprocess.run(["lsappinfo", "info", "-only", "bundleid", subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip()],
+                           capture_output=True, text=True).stdout
+    before = next((m.group(1) for m in [re.search(r'bundleID="([^"]+)"', front)] if m), None)
     subprocess.run(["osascript", "-e", f'tell application id "{bundle_id}" to activate'], capture_output=True)
     time.sleep(1)
     check("coming to the front alone doesn't make it the user's", "now the user's" not in log_text(), log_text()[-1000:])
+    # Back to the app that was in front, so a keypress meant for it doesn't land in this Cra and make it the user's.
+    if before and before != bundle_id:
+        subprocess.run(["osascript", "-e", f'tell application id "{before}" to activate'], capture_output=True)
     agent.close()
     eventually(lambda: not cra_pids(), 45)
     check("it quits once no agent is connected", "no agent is connected, quitting" in log_text(), log_text()[-2000:])
@@ -321,6 +329,25 @@ try:
     ours.update(cra_pids())
     clients[-1].close()
     eventually(lambda: not cra_pids(), 45)
+    # The user taking over (⌘. or the pill's Take Over) makes it theirs, so it stays after the agent goes. ⌘. never
+    # reaches a local event monitor: a ⌘ key a page has goes from Chrome's application straight to its window. Pressed
+    # here as the pill's Stop (cra://debug?mcpStop=1), the same takeover with no key event at all.
+    saved = defaults("read", bundle_id, "scriptingURLs")
+    saved_scripting = saved.stdout.strip() if saved.returncode == 0 else ""
+    defaults("write", bundle_id, "scriptingURLs", "-bool", "YES")
+    taker = Client(timeout=60)
+    ours.update(cra_pids())
+    taken = value(taker.tool("tab_open", {"url": url + "/taken", "select": True}))["tabId"]
+    ready(taker, taken)
+    eventually(lambda: "mcp pill shows:" in log_text(), 15)
+    subprocess.run(["open", "-g", "-b", bundle_id, "cra://debug?mcpStop=1"], capture_output=True)
+    check("taking over ends the agent's session", eventually(lambda: taker.proc.poll() is not None, 15), log_text()[-1500:])
+    check("taking over makes it the user's", "now the user's" in log_text(), log_text()[-1500:])
+    taker.close()
+    time.sleep(20)
+    check("so it stays once no agent is connected", bool(cra_pids()) and "no agent is connected, quitting" not in log_text(), log_text()[-1500:])
+    subprocess.run(["osascript", "-e", f'tell application id "{bundle_id}" to quit'], capture_output=True)
+    eventually(lambda: not cra_pids(), 30)
     print(f"PASS all windowless and launch checks", flush=True)
 finally:
     for c in clients:
@@ -336,4 +363,9 @@ finally:
             defaults("delete", bundle_id, "mcpEnabled")
         else:
             defaults("write", bundle_id, "mcpEnabled", "-bool", "YES" if saved_enabled == "1" else "NO")
+    if saved_scripting is not None:
+        if saved_scripting == "":
+            defaults("delete", bundle_id, "scriptingURLs")
+        else:
+            defaults("write", bundle_id, "scriptingURLs", "-bool", "YES" if saved_scripting == "1" else "NO")
     server.shutdown()

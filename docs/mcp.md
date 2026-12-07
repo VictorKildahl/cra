@@ -68,7 +68,7 @@ Cra doesn't have to be open. When an agent starts and no Cra is listening, its b
 in the background with its windows hidden and connects once Cra is ready (up to 45 seconds). That
 Cra quits by itself 15 seconds after the last agent disconnects (90 seconds if no agent ever
 connected, so you have time to allow a new one), without asking, unless you have clicked or typed
-in one of its windows or clicked its Dock icon, in which case it stays like any Cra you opened.
+in one of its windows or taken over from an agent, in which case it stays like any Cra you opened.
 Coming to the front alone doesn't count, since macOS can hand the front to a hidden app when
 another one quits. A download or an open dialog holds the quit back. A Cra that is already running
 isn't opened again: an agent that starts while another agent's Cra is still starting waits for

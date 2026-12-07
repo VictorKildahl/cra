@@ -793,17 +793,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    /// The bundle of the app that sent the reopen being handled (com.apple.dock for a Dock click), nil when unknown.
-    private static func reopenSender() -> String? {
-        guard let event = NSAppleEventManager.shared().currentAppleEvent,
-              let pid = event.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value else { return nil }
-        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
-    }
-
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        // A click on the Dock icon: a Cra an agent opened is the user's from now on (MCPAutoQuit). Not any reopen: a second
-        // agent's bridge running `open` at the same moment sends one too.
-        MCPServer.shared.reopened(by: Self.reopenSender())
         leaveMenuBarForWindow()
         if main?.raiseImport() == true { return true }
         main?.showWindow(nil)
