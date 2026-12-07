@@ -6,12 +6,15 @@ import CoreGraphics
 ///
 /// The plan says, for the sidebar's rows in order, where each card starts and ends, how far in each row sits (a pad
 /// per card it is on) and the room added above a folder that opens a card and below the last row of one, so a card's
-/// edge never touches the row next to it.
+/// edge never touches the row next to it, and `between` more where one card ends and the next starts.
 public enum SidebarFolderCards {
     /// Between a card's edge and the rows on it, on each side, in points.
     public static let pad: CGFloat = 4
     /// A card's corner radius at the outside; a card inside another rounds `pad` less, so the curves stay parallel.
     public static let radius: CGFloat = 10
+    /// Room added under a card that a card starts right after, on top of the rows' spacing, so two open folders one
+    /// after the other (or side by side on a card) are two cards and not one long one.
+    public static let between: CGFloat = 6
 
     public struct Card: Equatable, Sendable {
         /// The folder's row and the last row on the card.
@@ -54,7 +57,8 @@ public enum SidebarFolderCards {
                         inset: Array(repeating: 0, count: n))
         var stack: [(first: Int, depth: Int)] = []
 
-        func close(while ends: (Int) -> Bool, at last: Int) {
+        @discardableResult
+        func close(while ends: (Int) -> Bool, at last: Int) -> Int {
             var closed = 0
             while let top = stack.last, ends(top.depth) {
                 stack.removeLast()
@@ -62,6 +66,7 @@ public enum SidebarFolderCards {
                 plan.cards.append(Card(first: top.first, last: last, level: stack.count, bottomPads: closed))
             }
             if closed > 0, last >= 0 { plan.below[last] += pad * CGFloat(closed) }
+            return closed
         }
 
         for i in 0..<n {
@@ -69,8 +74,10 @@ public enum SidebarFolderCards {
                 close(while: { _ in true }, at: i - 1)
                 continue
             }
-            close(while: { $0 >= d }, at: i - 1)
+            let ended = close(while: { $0 >= d }, at: i - 1)
             if i < open.count, open[i] {
+                // A card ended on the row above, at the level this one takes: keep the two apart.
+                if ended > 0 { plan.below[i - 1] += between }
                 stack.append((i, d))
                 plan.above[i] += pad
             }

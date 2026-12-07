@@ -58,6 +58,43 @@ struct SidebarFolderCardsTests {
         #expect(cards[2].minX == rows[3].minX + CGFloat(depths[3]) * 16)
     }
 
+    /// Two open folders one after the other are two cards with room between them. Before, each card's pads sat inside
+    /// its own edge, so the first card's bottom and the second's top were the rows' 1 pt spacing apart and the cards
+    /// touched (ycombinator.com over GitHub in Today, 7 Dec 2026).
+    @Test func openFoldersNextToEachOtherHaveRoomBetweenTheirCards() {
+        // ycombinator.com (open), 4 tabs, GitHub (open), 3 tabs
+        let depths = [0, 1, 1, 1, 1, 0, 1, 1, 1]
+        let plan = Cards.plan(depths: depths, open: depths.indices.map { $0 == 0 || $0 == 5 })
+        #expect(plan.cards == [Cards.Card(first: 0, last: 4, level: 0, bottomPads: 1),
+                               Cards.Card(first: 5, last: 8, level: 0, bottomPads: 1)])
+        #expect(plan.below[4] == pad + Cards.between)
+        #expect(plan.below[8] == pad)
+
+        // Laid out as SpaceListView does: 1 pt between rows, then the plan's room above and below each.
+        let area = CGRect(x: 8, y: 0, width: 224, height: 500)
+        var y: CGFloat = 0
+        let rows = depths.indices.map { i -> CGRect in
+            y += 1 + plan.above[i]
+            defer { y += 40 + plan.below[i] }
+            return CGRect(x: area.minX + plan.inset[i], y: y, width: area.width - 2 * plan.inset[i], height: 40)
+        }
+        let cards = plan.cards.map { Cards.frame(of: $0, rows: rows, area: area, indent: 16) }
+        #expect(cards[1].minY - cards[0].maxY == 1 + Cards.between)
+    }
+
+    /// The same between folders open side by side on a card: Design's and Research's cards on Project's don't touch.
+    /// A card that starts right after its parent's header, or a plain row after a card, gets no more room than before.
+    @Test func openFoldersNextToEachOtherOnACardHaveRoomBetweenTheirCards() {
+        // Project (open), Design (open), Mock, Research (open), Notes, then a top-level tab
+        let plan = Cards.plan(depths: [0, 1, 2, 1, 2, 0], open: [true, true, false, true, false, false])
+        #expect(plan.cards.map(\.level) == [0, 1, 1])
+        #expect(plan.below == [0, 0, pad + Cards.between, 0, 2 * pad, 0])
+        #expect(plan.above == [pad, pad, 0, pad, 0, 0])
+
+        let after = Cards.plan(depths: [0, 1, 0], open: [true, false, false])
+        #expect(after.below == [0, pad, 0])
+    }
+
     /// A closed folder opens no card, even with its open tab peeking under it; an open one with nothing in it is a
     /// card around its header alone.
     @Test func closedFoldersAndEmptyOpenOnes() {
