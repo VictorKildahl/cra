@@ -1661,8 +1661,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 NSLog("Cra: imported %d spaces, %d tabs, %d folders, %d archived, %d of %d tabs copied", r.spaces, r.tabs, r.folders, r.archived,
                       r.report[.tabs].copied, r.report[.tabs].total)
                 // What was typed in the browser comes with its spaces, as in the import window (#809).
-                if let source, source.kind.keepsChromiumHistory {
-                    store.importTypedHistory(userData: source.dataDir, sources: r.historySources) { NSLog("Cra: imported %d typed addresses", $0) }
+                if let source, source.kind.keepsTypedHistory {
+                    store.importTypedHistory(userData: source.dataDir, sources: r.historySources, kind: source.kind) {
+                        NSLog("Cra: imported %d typed addresses", $0)
+                    }
                 }
             }
         case "debug":

@@ -7,7 +7,7 @@ trap 'rm -rf "$TEST_DIR"' EXIT
 source scripts/harness-cracore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   "${CRACORE[@]}" \
-  Sources/Cra/UI/Windows/FloatingSidebar.swift Sources/Cra/UI/Windows/WindowLights.swift Sources/Cra/UI/Windows/ChromiumWindowCorners.swift Sources/Cra/UI/ReduceTransparency.swift \
+  Sources/Cra/UI/Windows/FloatingSidebar.swift Sources/Cra/UI/Windows/FloatingSidebarGround.swift Sources/Cra/UI/WindowColourProbe.swift Sources/Cra/UI/Windows/WindowLights.swift Sources/Cra/UI/Windows/ChromiumWindowCorners.swift Sources/Cra/UI/ReduceTransparency.swift \
   Tests/FloatingSidebarTests.swift \
   -o "$TEST_DIR/sidebar-tests"
 "$TEST_DIR/sidebar-tests"

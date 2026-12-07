@@ -47,6 +47,7 @@ enum StoreTests {
             { try diaImport() },
             { try diaIconsFromItsDatabase() },
             { try importBringsTypedAddresses() },
+            { try zenAndFirefoxBringTypedAddresses() },
             { try ardiaImport() },
             { try phiImport() },
             { try crestImport() },
@@ -597,6 +598,56 @@ enum StoreTests {
         let dia = try DiaImporter.plan(secret: "cra-test-secret")
         expect(!dia.spaces.isEmpty && dia.spaces.allSatisfy { $0.historySource == "Profile 1" && $0.profile == nil },
                "Dia's spaces bring Profile 1's typing: \(dia.spaces.map(\.historySource))")
+    }
+
+    // promise: #1341
+    /// A Zen or Firefox import brings what was typed in its address bar, as a Chromium browser's import does (#809):
+    /// before, Zen's history stayed behind and ⌘T completed nothing it knew there.
+    @MainActor
+    private static func zenAndFirefoxBringTypedAddresses() throws {
+        let root = try firefoxRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        // 1 November 2026 in Firefox's microseconds since 1970.
+        let visited: Int64 = 1_793_491_200 * 1_000_000
+        var db: OpaquePointer?
+        sqlite3_open(root.appendingPathComponent("abc.default-release/places.sqlite").path, &db)
+        sqlite3_exec(db, """
+            ALTER TABLE moz_places ADD COLUMN visit_count INTEGER DEFAULT 0;
+            ALTER TABLE moz_places ADD COLUMN hidden INTEGER DEFAULT 0 NOT NULL;
+            ALTER TABLE moz_places ADD COLUMN typed INTEGER DEFAULT 0 NOT NULL;
+            ALTER TABLE moz_places ADD COLUMN last_visit_date INTEGER;
+            CREATE TABLE moz_historyvisits (id INTEGER PRIMARY KEY, from_visit INTEGER, place_id INTEGER, visit_date INTEGER, visit_type INTEGER);
+            INSERT INTO moz_places(id, url, title, visit_count, typed, last_visit_date) VALUES (20, 'https://www.youtube.com/', 'YouTube', 40, 1, \(visited));
+            UPDATE moz_places SET visit_count = 3, last_visit_date = \(visited) WHERE id = 1;
+            INSERT INTO moz_historyvisits(place_id, visit_date, visit_type) VALUES (20, \(visited), 2), (20, \(visited), 2), (20, \(visited), 1),
+              (1, \(visited), 1);
+            """, nil, nil, nil)
+        sqlite3_close(db)
+        for kind in [ImportSource.Kind.zen, .firefox] {
+            JSONStore<[HistoryEntry]>("history.json").saveNow([])
+            expect(kind.keepsTypedHistory, "\(kind) brings typed addresses")
+            let plan = kind == .zen ? try ZenImporter.plan(root: root) : try FirefoxImporter.plan(browser: "Firefox", root: root)
+            let store = AppComposition(clock: ManualScheduler()).store
+            let result = store.apply(plan, includeArchive: false, includeSettings: false)
+            func importTyped() -> Int {
+                var changed: Int?
+                store.importTypedHistory(userData: root, sources: result.historySources, kind: kind) { changed = $0 }
+                let deadline = Date().addingTimeInterval(10)
+                while changed == nil && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+                expect(changed != nil, "\(kind): the typed addresses are read")
+                return changed ?? -1
+            }
+            expect(importTyped() == 1, "\(kind): the homepage typed twice comes over")
+            let home = store.history["https://www.youtube.com/"]
+            expect(home?.typedCount == 2 && home?.visitCount == 40 && home?.title == "YouTube"
+                   && home?.lastVisit == Date(timeIntervalSince1970: 1_793_491_200), "\(kind): with its typed visits, visits, title and last visit")
+            expect(store.history["https://example.com/news"] == nil, "\(kind): a page only clicked to stays behind")
+            let pages = store.history.values.compactMap { e in e.typedCount.flatMap { TypedCompletion.Page(url: e.url, typedCount: $0) } }
+            expect(TypedCompletion.lead(for: "youtube", pages: pages)?.completion == "youtube.com", "\(kind): ⌘T completes the site's name")
+            expect(importTyped() == 0, "\(kind): importing the same browser again changes nothing")
+        }
+        // The tests after this one share history.json.
+        JSONStore<[HistoryEntry]>("history.json").saveNow([])
     }
 
     /// Dia's plan brings each tab's icon from its profiles' Favicons databases, here a copy of the

@@ -274,8 +274,10 @@ final class ShellView: NSView {
     var onEdgeHover: ((Bool) -> Void)?
     /// Set again each time the window becomes key; only a change rebuilds the backdrop.
     var windowActive = true {
-        didSet { if windowActive != oldValue { invalidateSpaceBackdrop() } }
+        didSet { if windowActive != oldValue { invalidateSpaceBackdrop(); onWindowActiveChange?() } }
     }
+    /// The floating sidebar's ground follows the window's active look as the docked sidebar's does (#1304).
+    var onWindowActiveChange: (() -> Void)?
 
     /// Dark imported themes use the under-window material calibration.
     private(set) var vibrantDark = false
