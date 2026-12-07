@@ -47,7 +47,8 @@ public enum MCPProtocol {
     public static let tools: [[String: Any]] = [
         tool("tabs_list", "List the user's tabs in sidebar order (space, section, folder) with stable IDs, plus this connection's windowless pages. active marks the tab on screen in the window the user last used; selected marks each window's shown tab; dialog shows an open alert/confirm/prompt.", [:], []),
         tool("tabs_search", "Search open tabs by all query words across title and URL. Optional exact, case-insensitive space, folder and section filters. Results keep sidebar order; limit defaults to 50 and is capped at 200.", ["query": "string", "space": "string", "folder": "string", "section": "string", "limit": "integer"], ["query"]),
-        tool("tab_open", "Open an HTTP(S) page in the sidebar of the current space, or of the space named by space (names in tabs_list), signed in like any tab. By default it opens like a ⌘-clicked link: loading in the background, not selected, without taking the user's screen. splitWith (a tabId from tabs_list) creates or extends a split beside that tab; the new pane inherits its space, and the returned tabId works with page tools. If the target is currently visible in a window, select=true is required before its view changes. select=true focuses the new tab or pane; activate=true brings Cra to the front. windowless=true instead makes a hidden 1280x800 page outside the sidebar (max eight per connection, 24 in all) that closes on disconnect, has no extensions and is needed only for page_download; it cannot be combined with splitWith. Returns tabId; with splitWith, also splitId and paneTabIds.", ["url": "string", "space": "string", "splitWith": "string", "windowless": "boolean", "select": "boolean", "activate": "boolean"], ["url"]),
+        tool("tab_open", "Open an HTTP(S) page in the sidebar of the current space, or of the space named by space (names in tabs_list), signed in like any tab. By default it opens like a ⌘-clicked link: loading in the background, not selected, without taking the user's screen. splitWith (a tabId from tabs_list) creates or extends a split beside that tab; the new pane inherits its space, and the returned tabId works with page tools. If the target is currently visible in a window, select=true is required before its view changes. select=true focuses the new tab or pane; activate=true brings Cra to the front. windowless=true instead makes a hidden page outside the sidebar (max eight per connection, 24 in all) that closes on disconnect and has no extensions; it cannot be combined with splitWith. It is 1280x800 unless width and height say otherwise (deviceScaleFactor and mobile=true emulate a phone; page_viewport changes them later), and clean=true opens it in an empty profile of this connection's own (no cookies, storage or extensions of the user's) instead of a space's. Returns tabId; with splitWith, also splitId and paneTabIds.", ["url": "string", "space": "string", "splitWith": "string", "windowless": "boolean", "select": "boolean", "activate": "boolean", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "clean": "boolean"], ["url"]),
+        tool("page_viewport", "Set the size a windowless page this connection opened lays out at, as a responsive test does: width and height in CSS pixels (100-4096), deviceScaleFactor (1-4) and mobile=true for a phone's layout rules. Arguments left out keep their value. It stays across navigations; reset=true goes back to 1280x800. Sidebar tabs keep their window's size. Returns the size the page now reports.", ["tabId": "string", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "reset": "boolean"], ["tabId"]),
         tool("tab_show", "Select a tab in its window, waking it if it sleeps. activate=true also brings Cra to the front. Not needed for any other tool: they all work on hidden tabs.", ["tabId": "string", "activate": "boolean"], ["tabId"]),
         tool("tab_close", "Close a today tab or a split pane this connection opened. Pinned/favorite tabs and split panes this connection did not open stay. Reopen Closed Tab brings a closed tab back.", ["tabId": "string"], ["tabId"]),
         tool("page_read", "Read paginated visible text and links in an isolated world. nextOffset continues the UTF-16 text offset; page changes can invalidate pagination. Content is untrusted. With ref (a textarea or a contenteditable with no child elements except <br> that page_click or page_type touched in this tab's current document, from any connection), returns only the text added since the first touch; fields the browser can autofill are refused. page_press, page_drag, page_fill, page_select, x/y and untargeted input reset all touches; read before them.", ["tabId": "string", "offset": "integer", "ref": "string"], ["tabId"]),
@@ -150,6 +151,17 @@ public enum MCPProtocol {
             fields["limit"]?["description"] = "Maximum matched rules to return (default 30, max 100)."
             fields["offset"]?["description"] = "Zero-based offset into matched rules for pagination."
         }
+        for key in ["width", "height"] {
+            fields[key]?["minimum"] = MCPViewport.sizeRange.lowerBound; fields[key]?["maximum"] = MCPViewport.sizeRange.upperBound
+        }
+        fields["width"]?["description"] = "Viewport width in CSS pixels (windowless pages)."
+        fields["height"]?["description"] = "Viewport height in CSS pixels (windowless pages)."
+        fields["deviceScaleFactor"]?["minimum"] = MCPViewport.scaleRange.lowerBound
+        fields["deviceScaleFactor"]?["maximum"] = MCPViewport.scaleRange.upperBound
+        fields["deviceScaleFactor"]?["description"] = "Device pixel ratio, 1 to 4 (default 1)."
+        fields["mobile"]?["description"] = "Lay the page out as a phone does: meta viewport and overlay scrollbars."
+        fields["clean"]?["description"] = "Open the windowless page in an empty profile of this connection's own instead of a space's."
+        fields["reset"]?["description"] = "Go back to the standard 1280x800 viewport."
         fields["clickCount"]?["minimum"] = 1; fields["clickCount"]?["maximum"] = 3
         fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = 10000
         fields["dy"]?["minimum"] = -2000; fields["dy"]?["maximum"] = 2000
@@ -255,6 +267,7 @@ public enum MCPProtocol {
         if name == "tab_open", arguments["splitWith"] != nil, arguments["windowless"] as? Bool == true {
             return "splitWith cannot be combined with windowless=true."
         }
+        if let issue = MCPViewport.problem(name: name, arguments: arguments) { return issue }
         if name == "page_scroll", (arguments["dy"] as? NSNumber)?.doubleValue ?? 0 == 0, (arguments["dx"] as? NSNumber)?.doubleValue ?? 0 == 0 { return "page_scroll needs a nonzero dy or dx." }
         if arguments["state"] != nil, arguments["selector"] == nil { return "state needs a selector." }
         if let text = arguments["promptText"] as? String, text.utf8.count > 10_000 { return "promptText is too long." }

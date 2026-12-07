@@ -1080,8 +1080,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// ⌘Q put Cra in the menu bar, and no browser window has been opened since.
     private(set) var inMenuBar = false
 
+    /// A Cra an agent's bridge opened, quitting once no agent is connected (MCPAutoQuit): it is hidden, so it doesn't ask.
+    func quitForAgents() {
+        quittingForAgents = true
+        defer { quittingForAgents = false }
+        NSApp.terminate(nil)
+    }
+    private var quittingForAgents = false
+
     private func quitSource() -> MenuBarMode.QuitSource {
         if isRelaunching { return .relaunch }
+        if quittingForAgents { return .agentsDone }
         if quittingFromMenuBar { return .menuBarItem }
         if let e = NSAppleEventManager.shared().currentAppleEvent,
            e.eventClass == AEEventClass(kCoreEventClass), e.eventID == AEEventID(kAEQuitApplication) { return .appleEvent }

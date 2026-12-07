@@ -55,6 +55,8 @@ MainActor.assumeIsolated {
         // WebKit's data for a deleted profile goes with its Chromium folder (PageEngines).
         ProfileCleanup.removed = { name in MainActor.assumeIsolated { WebKitStores.removeProfile(folderName: name) } }
         ProfileCleanup.run()
+        // Agents' empty profiles (tab_open clean=true) from an earlier run: Chromium held them open until it quit.
+        ProfileCleanup.remove(MCPCleanProfile.leftovers(in: ProfileCleanup.chromiumFolders))
     }
 
     // Claude in Chrome pauses while only some profiles are open to agents (Discussion #1183).

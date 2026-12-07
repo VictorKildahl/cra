@@ -274,12 +274,12 @@ try:
     check("dismissing the re-prompted agent closes its connection", eventually(lambda: auto.proc.poll() is not None))
 
     advertised = client.call("tools/list")["result"]["tools"]
-    check("34 tools advertised (history off)", len(advertised) == 34, [tool["name"] for tool in advertised])
+    check("35 tools advertised (history off)", len(advertised) == 35, [tool["name"] for tool in advertised])
     command("cra://debug?mcpScripts=off")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 33)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 34)
     check("page_evaluate is off unless the user turns it on", "page_evaluate is off" in failure(client.tool("page_evaluate", tabId="x", expression="1")))
     command("cra://debug?mcpScripts=on")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 34)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 35)
     def js(tab, expression):
         return value(client.tool("page_evaluate", tabId=tab, expression=expression))["result"].get("value")
     def events(tab):

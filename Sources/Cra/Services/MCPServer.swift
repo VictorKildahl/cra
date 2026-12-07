@@ -55,6 +55,15 @@ final class MCPServer {
 
     @ObservationIgnored private var pointerPositions: [UUID: CGPoint] = [:]
 
+    /// A Cra an agent's bridge opened quits once agents are done with it, unless the user has come to it (MCPAutoQuit).
+    @ObservationIgnored private var autoQuit = MCPAutoQuit(
+        launchedByAgent: ProcessInfo.processInfo.environment[MCPAgentLaunch.environmentKey] == "1")
+
+    @ObservationIgnored private var pendingQuit: ScheduledWork?
+
+    /// The local monitor that watches for the user's first click or keypress in a Cra an agent opened.
+    @ObservationIgnored private var userInput: Any?
+
     // MARK: The pill
 
     /// The agent's pill while it acts (AgentPill): its face, what it does ("Claude Code is clicking “Sign in”",
@@ -213,6 +222,8 @@ extension MCPServer {
     /// while its page was open) counts only under All profiles.
     private func allows(path: String?, store: SidebarStore) -> Bool {
         guard let path else { return profileAccess.allows(nil) }
+        // An agent's own empty profile (clean=true) holds nothing of the user's, whichever profiles are open to agents.
+        if MCPCleanProfile.isFolder((path as NSString).lastPathComponent) { return true }
         guard let profile = store.profileID(path: path) else { return !profileAccess.isLimited }
         return profileAccess.allows(profile)
     }
@@ -273,6 +284,47 @@ extension MCPServer {
     func start(app: AppDelegate) {
         self.app = app
         setEnabled(UserDefaults.standard.bool(forKey: "mcpEnabled"))
+        if autoQuit.launchedByAgent {
+            CraLog.note("mcp: opened by an agent's bridge")
+            // A click or keypress in a Cra window is the user's: agents drive pages through DevTools, not AppKit events.
+            // A ⌘ key a page has goes from Chrome's application straight to its window, past this monitor; the one that
+            // matters, ⌘. (Take Over), counts in stopFromPill.
+            userInput = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]) { [weak self] event in
+                if event.window != nil { self?.userActed(event.type == .keyDown ? "a keypress" : "a click") }
+                return event
+            }
+        }
+        considerQuitting()
+    }
+
+    /// The user clicked or typed in a Cra window, or took over from an agent: a Cra an agent opened is the user's from now
+    /// on and stays (MCPAutoQuit). Coming to the front alone doesn't count: macOS can hand the front to a hidden app.
+    func userActed(_ how: String) {
+        guard autoQuit.launchedByAgent, !autoQuit.userTookOver else { return }
+        autoQuit.userActed()
+        pendingQuit?.cancel(); pendingQuit = nil
+        if let userInput { NSEvent.removeMonitor(userInput); self.userInput = nil }
+        CraLog.note("mcp: opened by an agent, now the user's (\(how))")
+    }
+
+    /// Plans the quit of a Cra an agent opened, when no agent is connected (MCPAutoQuit.plan).
+    private func considerQuitting() {
+        pendingQuit?.cancel(); pendingQuit = nil
+        guard case .quit(let delay) = autoQuit.plan(clients: clients.count), let app else { return }
+        pendingQuit = app.composition.clock.after(delay) { [weak self] in self?.quitIfAgentsDone() }
+    }
+
+    private func quitIfAgentsDone() {
+        pendingQuit = nil
+        guard case .quit = autoQuit.plan(clients: clients.count), let app else { return }
+        let dialogOpen = !asking.isEmpty || NSApp.modalWindow != nil || NSApp.windows.contains { $0.attachedSheet != nil }
+        if let blocker = MCPAutoQuit.blocker(downloadsRunning: DownloadHistory.shared.hasRunningDownloads, dialogOpen: dialogOpen) {
+            CraLog.note("mcp: opened by an agent, not quitting yet: \(blocker)")
+            pendingQuit = app.composition.clock.after(MCPAutoQuit.blockedRetry) { [weak self] in self?.quitIfAgentsDone() }
+            return
+        }
+        CraLog.note("mcp: opened by an agent and no agent is connected, quitting")
+        app.quitForAgents()
     }
 
     func setEnabled(_ value: Bool) {
@@ -357,6 +409,8 @@ extension MCPServer {
         var one: Int32 = 1
         setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout.size(ofValue: one)))
         clients.insert(client)
+        autoQuit.connected()
+        pendingQuit?.cancel(); pendingQuit = nil
         let session = generation
         let peer = MCPPeer.of(socket: client)
         let protocolSession = MCPSession()
@@ -449,6 +503,7 @@ extension MCPServer {
                         tab.browser.close(); self.agentTabs.removeValue(forKey: id)
                         self.pages.removeValue(forKey: id); self.pointerPositions.removeValue(forKey: id)
                     }
+                    self.considerQuitting()
                 }
                 close(client)
             }
@@ -572,14 +627,53 @@ extension MCPServer {
                     completion(MCPProtocol.content(refusal, failed: true)); return
                 }
                 // In the named space's profile, else the one in front (or, with only some profiles open to agents, the
-                // first space whose profile is).
-                let found = space(named: arguments["space"] as? String, window: window.windowID)
-                if let error = found.error { completion(MCPProtocol.content(error, failed: true)); return }
+                // first space whose profile is). clean=true: an empty profile of the connection's own (MCPCleanProfile).
+                let clean = arguments["clean"] as? Bool == true
+                let profile: String?
+                if clean {
+                    profile = AppPaths.chromiumCache.appendingPathComponent(MCPCleanProfile.folderName(connection: owner), isDirectory: true).path
+                } else {
+                    let found = space(named: arguments["space"] as? String, window: window.windowID)
+                    if let error = found.error { completion(MCPProtocol.content(error, failed: true)); return }
+                    profile = app.store.profilePath(space: found.id)
+                }
                 let id = UUID()
-                let profile = app.store.profilePath(space: found.id)
-                let browser = CraBrowser(agentURL: url, profilePath: profile)
+                var reply: [String: Any] = ["tabId": id.uuidString, "status": "opened", "windowless": true]
+                if clean { reply["clean"] = true }
+                guard let viewport = MCPViewport.requested(arguments, current: nil) else {
+                    agentTabs[id] = (owner, CraBrowser(agentURL: url, profilePath: profile))
+                    completion(try! MCPCDP.content(reply))
+                    return
+                }
+                // A sized page starts blank and loads its address once it has its size, so the page's scripts never
+                // see 1280x800 first (a layout chosen at load, like a phone menu, would be the desktop one).
+                let browser = CraBrowser(agentURL: "about:blank", profilePath: profile)
                 agentTabs[id] = (owner, browser)
-                completion(try! MCPCDP.content(["tabId": id.uuidString, "status": "opened", "windowless": true]))
+                let page = MCPPage(browser)
+                page.viewport = viewport
+                pages[id] = page
+                reply["viewport"] = viewport.summary
+                Task { @MainActor [weak self] in
+                    for _ in 0..<200 where !browser.isCreated && !browser.isClosed && canContinue() {
+                        try? await Task.sleep(for: .milliseconds(50))
+                    }
+                    guard let self, self.agentTabs[id]?.browser === browser, browser.isCreated, !browser.isClosed, canContinue() else {
+                        if let self, self.agentTabs[id]?.browser === browser {
+                            browser.close(); self.agentTabs.removeValue(forKey: id); self.pages.removeValue(forKey: id)
+                        }
+                        completion(MCPProtocol.content("The windowless page didn't start in time. Try again.", failed: true)); return
+                    }
+                    do { try await page.applyViewport() } catch {
+                        browser.close(); self.agentTabs.removeValue(forKey: id); self.pages.removeValue(forKey: id)
+                        completion(MCPProtocol.content(error.localizedDescription, failed: true)); return
+                    }
+                    browser.loadURL(url)
+                    // Page tools take only web pages: answer once the page is no longer the blank one.
+                    for _ in 0..<100 where !MCPProtocol.navigable(browser.currentURL) && !browser.isClosed && canContinue() {
+                        try? await Task.sleep(for: .milliseconds(50))
+                    }
+                    completion(try! MCPCDP.content(reply))
+                }
                 return
             }
             // By default the tab opens in the sidebar like a ⌘-clicked link: unread, loading, not
@@ -1024,6 +1118,8 @@ extension MCPServer {
     func stopFromPill(session: UUID) {
         guard let client = connections[session] else { return }
         CraLog.note("mcp: a session stopped from the pill")
+        // Taking over is the user acting: a Cra an agent opened stays (MCPAutoQuit). ⌘. never reaches the local monitor.
+        userActed("Take Over")
         stoppedSessions.insert(session)
         stopWorking(session: session)
         shutdown(client, SHUT_RDWR)

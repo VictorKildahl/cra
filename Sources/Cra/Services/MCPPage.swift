@@ -135,7 +135,23 @@ final class MCPPage {
     private var networkLog = MCPNetworkLog()
     /// Image pixels per CSS pixel of the last inline viewport page_screenshot; x/y arguments use the same pixels.
     var screenshotScale = 1.0
+    /// The size a windowless page lays out at (tab_open width/height, page_viewport), nil for its 1280x800.
+    var viewport: MCPViewport?
     init(_ browser: CraBrowser) { self.browser = browser }
+
+    /// Lays the page out at `viewport` (MCPViewport), or back at its own size when there is none.
+    func applyViewport() async throws {
+        guard !browser.isClosed else { return }
+        let params = viewport?.deviceMetrics
+        let method = params == nil ? "Emulation.clearDeviceMetricsOverride" : "Emulation.setDeviceMetricsOverride"
+        let data = try JSONSerialization.data(withJSONObject: params ?? [:])
+        let error: String? = await withCheckedContinuation { continuation in
+            browser.sendDevToolsMethod(method, params: String(decoding: data, as: UTF8.self)) { _, error in
+                continuation.resume(returning: error)
+            }
+        }
+        if let error { throw MCPCDP.Failure(message: "The page's size could not be set: \(error)") }
+    }
 
     // MARK: Events, dialogs and focus
 
@@ -177,6 +193,8 @@ final class MCPPage {
             MainActor.assumeIsolated { self?.event(method, params, id: id) }
         }
         _ = try? await cdp.call("Page.enable", cleanup: true)
+        // The size its agent asked for, again: a DevTools host that lost the page (a prerendered page swapped in) lost it.
+        if viewport != nil { try? await applyViewport() }
         // A windowless page always paints (it is never hidden), so it doesn't need emulation;
         // leaving it off also keeps it out of Chromium's capture bookkeeping when it closes.
         if !browser.isAgent { _ = try? await cdp.call("Emulation.setFocusEmulationEnabled", ["enabled": true], cleanup: true) }
@@ -443,6 +461,7 @@ final class MCPPage {
         case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String)
         case "page_wait": return try await wait(arguments, cdp: cdp)
         case "page_screenshot": return try await screenshot(arguments, cdp: cdp)
+        case "page_viewport": return try await resize(arguments, cdp: cdp)
         case "page_dialog":
             let dialog = Self.dialog(of: browser)
             let accept = arguments["action"] as? String != "dismiss"
@@ -783,8 +802,10 @@ final class MCPPage {
         let captureParams = usesUnclippedViewport
             ? MCPScreenshot.viewportRequest(format: options.format, rescaling: needsSwiftEncode)
             : MCPScreenshot.cdpParams(plan: plan, format: options.format)
-        let restoreLiveView: (() async -> Void)? = usesUnclippedViewport ? nil : { [weak browser] in
+        // A windowless page an agent sized (page_viewport) goes back to that size rather than its own.
+        let restoreLiveView: (() async -> Void)? = usesUnclippedViewport ? nil : { [weak self, weak browser] in
             guard let browser, !browser.isClosed else { return }
+            if let self, self.viewport != nil { try? await self.applyViewport(); return }
             browser.sendDevToolsMethod("Emulation.clearDeviceMetricsOverride", params: "{}") { _, _ in }
         }
         do {
@@ -873,6 +894,27 @@ final class MCPPage {
             _ = try? await cdp.call("Runtime.releaseObjectGroup", ["objectGroup": group], cleanup: true)
             throw error
         }
+    }
+
+    /// page_viewport: a windowless page laid out at another size (MCPViewport), or back at 1280x800 with reset=true.
+    /// Reports the layout viewport the page now has, read through DevTools rather than the page's script.
+    private func resize(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
+        guard browser.isAgent else {
+            throw MCPCDP.Failure(message: "page_viewport works on windowless pages this connection opened (tab_open windowless=true). A sidebar tab is the size of its window.")
+        }
+        try cdp.check()
+        viewport = arguments["reset"] as? Bool == true ? nil : MCPViewport.requested(arguments, current: viewport)
+        try await applyViewport()
+        // The layout at the new size before it is read.
+        await settleFrames(cdp)
+        let metrics = try await cdp.call("Page.getLayoutMetrics")
+        let layout = (metrics["cssLayoutViewport"] as? [String: Any]) ?? [:]
+        let applied = viewport ?? MCPViewport.standard
+        var result = applied.summary
+        result["layoutWidth"] = (layout["clientWidth"] as? NSNumber)?.intValue
+        result["layoutHeight"] = (layout["clientHeight"] as? NSNumber)?.intValue
+        result["emulated"] = viewport != nil
+        return try MCPCDP.content(result)
     }
 
     private func viewportState(cdp: MCPCDP) async throws -> MCPScreenshot.ViewportState {

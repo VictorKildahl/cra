@@ -64,7 +64,19 @@ profiles are checked, Cra pauses it as if **Allow local agents to control Cra** 
 connection it has ends too). Agents connected to Cra itself keep working, and **All profiles**
 brings Claude in Chrome back.
 
-Keep Cra running. After moving the app or changing profiles, the tiles say **Update**.
+Cra doesn't have to be open. When an agent starts and no Cra is listening, its bridge opens Cra
+in the background with its windows hidden and connects once Cra is ready (up to 45 seconds). That
+Cra quits by itself 15 seconds after the last agent disconnects (90 seconds if no agent ever
+connected, so you have time to allow a new one), without asking, unless you have clicked or typed
+in one of its windows or taken over from an agent, in which case it stays like any Cra you opened.
+Coming to the front alone doesn't count, since macOS can hand the front to a hidden app when
+another one quits. A download or an open dialog holds the quit back. A Cra that is already running
+on that data folder isn't opened again: an agent that starts while another agent's Cra is still
+starting waits for that one. A copy on another data folder (`CRA_DATA_DIR`) doesn't count: the
+bridge opens its own beside it. **Allow local agents to control Cra** still decides: with it off, the bridge opens
+nothing and fails at once with "Agents are turned off in Cra ▸ Settings ▸ Agents"
+(`MCPAgentLaunch`, `MCPAutoQuit`). After moving the app or changing profiles, the tiles
+say **Update**.
 CraDev has its own profile and socket.
 
 The first time an agent connects, Cra asks: **Let "Claude Code" use Cra?** with the app it runs
@@ -172,7 +184,8 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | --- | --- |
 | `tabs_list` | Your tabs in sidebar order, plus this connection's windowless pages |
 | `tabs_search` | Search open tabs by title and URL; optionally filter by space, folder and section |
-| `tab_open` | Open an HTTP(S) page in the background, optionally beside a tab in Split View (`space`, `splitWith`, `select`, `activate`, `windowless`) |
+| `tab_open` | Open an HTTP(S) page in the background, optionally beside a tab in Split View (`space`, `splitWith`, `select`, `activate`, `windowless`); a windowless page can be sized (`width`, `height`, `deviceScaleFactor`, `mobile`) and open in an empty profile (`clean`) |
+| `page_viewport` | Change a windowless page's size, or `reset=true` back to 1280×800 |
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; with `ref`, only text added since first touching a field |
@@ -338,6 +351,32 @@ links and popups are refused and file pickers cancelled (use `page_upload`). A J
 dialog waits for `page_dialog`, as in any tab (see **Dialogs** above). A refused permission request settles at once (the page reads `default`) and
 doesn't count against the site in your own tabs. `tab_show` refuses it.
 
+#### Sizes
+
+A windowless page can lay out at another size, as a responsive check in a test browser does:
+`tab_open` takes `width` and `height` (CSS pixels, 100–4096), `deviceScaleFactor` (1–4) and
+`mobile=true` (the page's meta viewport counts and scrollbars overlay the page, as on a phone).
+`page_viewport` changes them later, keeping what it isn't given, and `reset=true` goes back to
+1280×800. Cra emulates the size through DevTools (`Emulation.setDeviceMetricsOverride`, with the
+screen the same size), so it holds across navigations and the page's `innerWidth`, media queries and
+`screen.width` all agree. A sized page starts blank and loads its address once it has the size, so
+a layout a page picks at load is the phone one. `page_viewport` answers with the size and the layout
+viewport the page now has, read through DevTools. Viewport screenshots are at the new size (scaled to
+at most 1280 px, the text part says how), and a full-page capture that fails puts the page back at
+its size, not 1280×800. Sidebar tabs keep their window's size: `page_viewport` refuses them, as
+changing one would change what you see (`MCPViewport`).
+
+#### Empty profile
+
+`clean=true` (with `windowless=true`, and without `space`) opens the page in a Chromium profile
+made for the connection: none of your cookies, storage, history, saved passwords or extensions, as
+a site's first-time visitor sees it. The connection's clean pages share that profile, so a sign-in
+in one carries to the next, and no other connection or tab ever uses it. It counts as open to
+agents whichever profiles **Profiles agents can access** keeps, since it holds nothing of yours.
+Chromium keeps a loaded profile's files open until it quits, so the folders (`Agent Clean <id>`
+in the data folder's `Chromium` folder) are removed at the next launch, before Chromium starts
+(`MCPCleanProfile`, `ProfileCleanup`).
+
 ### Files
 
 `page_upload` takes 1–8 absolute paths of regular files (not symlinks), copies them into private
@@ -453,6 +492,7 @@ python3 Tests/mcp_integration.py --app build/Cra.app   # protocol, input, refs, 
 python3 Tests/mcp_extended.py --app build/Cra.app      # windowless pages, uploads, field read-back, downloads, permissions
 python3 Tests/mcp_agent.py --app build/Cra.app         # hidden tabs, editors, frames, dialogs, changes, notes, sidebar, a probe that pages can't detect agents
 python3 Tests/mcp_profiles.py --app build/Cra.app      # Profiles agents can access: tabs, spaces, history, notes, revoking, Claude in Chrome
+python3 Tests/mcp_windowless.py --app build/Cra.app    # windowless sizes (page_viewport), clean profiles, a Cra the bridge opens and that quits
 ```
 
 `mcp_extended.py --with-pip` also checks Document Picture in Picture, which floats a window over
