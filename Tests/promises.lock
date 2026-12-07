@@ -2772,6 +2772,9 @@
 #1307  Packages/CraCore/Tests/CraCoreTests/MobilePageShareTests.swift::aWebPageIsSharedForTheHomeScreen  f9bf60d9a6c9
 #1307  Packages/CraCore/Tests/CraCoreTests/MobilePageShareTests.swift::anythingElseSharesItsAddressAlone  3f5694f83de9
 #1307  iOS/CraUITests/BrowserTests.swift::testThePageShareSheetOffersAddToHomeScreen  51a4a3b86dc3
+#1309  Packages/CraCore/Tests/CraCoreTests/PictureInPictureOneAtATimeTests.swift::aVideoFromTheOtherEngineTakesTheWindow  e5bab3cfc6c0
+#1309  Packages/CraCore/Tests/CraCoreTests/PictureInPictureOneAtATimeTests.swift::webKitKeepsOneAndChromiumReplacesItsOwn  470058a6ac0f
+#1309  Tests/Scenarios/pip-one-across-engines.scenario  fc0e2ba2bebb
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

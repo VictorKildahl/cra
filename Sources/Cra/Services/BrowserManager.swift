@@ -306,11 +306,32 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         documentObserver = NotificationCenter.default.addObserver(forName: SidebarStore.documentReplaced, object: store, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.reassertLivePages() }
         }
+        pictureInPictureObserver = NotificationCenter.default.addObserver(forName: Self.videoEnteredPictureInPicture, object: nil, queue: nil) { [weak self] note in
+            guard let newcomer = note.object as? CraBrowser else { return }
+            MainActor.assumeIsolated { self?.anotherVideoEnteredPictureInPicture(newcomer) }
+        }
     }
 
-    deinit { if let documentObserver { NotificationCenter.default.removeObserver(documentObserver) } }
+    deinit {
+        for observer in [documentObserver, pictureInPictureObserver].compactMap({ $0 }) { NotificationCenter.default.removeObserver(observer) }
+    }
 
     private var documentObserver: NSObjectProtocol?
+    private var pictureInPictureObserver: NSObjectProtocol?
+    /// A tab's video went into Picture in Picture; the object is its CraBrowser. Every window's BrowserManager hears it.
+    static let videoEnteredPictureInPicture = Notification.Name("CraVideoEnteredPictureInPicture")
+
+    /// One Picture in Picture window at a time, whichever engine plays the video (#1309): a video in this window
+    /// that is out comes back into its page when another tab's goes in, in this window or another. Chromium already
+    /// replaces its own (PictureInPictureOneAtATime).
+    private func anotherVideoEnteredPictureInPicture(_ newcomer: CraBrowser) {
+        func engine(_ b: CraBrowser) -> PictureInPictureOneAtATime.Engine { b is WebKitBrowser ? .webKit : .chromium }
+        for (id, rt) in runtimes where rt.browser !== newcomer && rt.browser.isInPictureInPicture
+            && PictureInPictureOneAtATime.leaves(engine(rt.browser), when: engine(newcomer)) {
+            log(id, "takes its video back from Picture in Picture: a \(engine(newcomer) == .webKit ? "WebKit" : "Chromium") video went in")
+            if let webKit = rt.browser as? WebKitBrowser { webKit.leavePictureInPicture() } else { rt.browser.exitPictureInPicture() }
+        }
+    }
 
     /// A synced sidebar (SettingsSyncService) replaced the document, with the other Mac's address
     /// and title for each tab. A page here did not move: its tab shows what the page shows, as the
@@ -1579,6 +1600,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             PictureInPictureChrome.shared.videoLeft()
         }
         if active {
+            NotificationCenter.default.post(name: Self.videoEnteredPictureInPicture, object: browser)
             let focused = store.focusedSpaceID(window: windowID)
             rt.pictureInPictureSpaceID = visibleTabIDs.contains(id) ? focused : (rt.lastShownSpaceID ?? focused)
             rt.autoPictureInPicture = rt.pendingAutoPictureInPicture
