@@ -69,7 +69,10 @@ extension MainWindowController {
         let store = self.store, id = space.id
         var lightCard: (Bool) -> Void = { _ in }
         // The sun and moon are Arc's View ▸ Appearance, websites included: every press sets it (#1144).
-        let editor = SpaceStyleEditor(theme: space.theme, blursBehind: true, onLightCard: { lightCard($0) }, onAppearance: { pressed in
+        // A space imported from Arc opens on the dots Arc's editor shows, not its baked stops (#1330).
+        let arcPad = ArcImporter.pad(for: space.theme)
+        if let arcPad { CraLog.note("theme editor pad from Arc's file: wheel=\(arcPad.wheel.rawValue) key=\(arcPad.key.joined(separator: ","))") }
+        let editor = SpaceStyleEditor(theme: space.theme, pad: arcPad, blursBehind: true, onLightCard: { lightCard($0) }, onAppearance: { pressed in
             let next = store.settings.websiteAppearance.pressedInThemeEditor(pressed)
             guard next != store.settings.websiteAppearance else { return }
             CraLog.note("theme editor appearance \(pressed): View ▸ Appearance \(next.title)")

@@ -25,17 +25,18 @@ struct SpaceStyleEditor: View {
     /// The sun, the moon or Auto pressed ("light", "dark", "auto"): View ▸ Appearance follows, as in Arc (#1144).
     var onAppearance: (String) -> Void = { _ in }
 
-    init(theme: SpaceTheme, blursBehind: Bool = false, onLightCard: @escaping (Bool) -> Void = { _ in },
+    init(theme: SpaceTheme, pad opened: ThemePad? = nil, blursBehind: Bool = false, onLightCard: @escaping (Bool) -> Void = { _ in },
          onAppearance: @escaping (String) -> Void = { _ in }, onChange: @escaping (SpaceTheme) -> Void) {
         self.blursBehind = blursBehind
         self.onLightCard = onLightCard
         self.onAppearance = onAppearance
         _theme = State(initialValue: theme)
-        // A one-colour theme stores its colour twice (a flat fill): one handle on the pad.
-        let key = theme.key ?? (theme.solid || Set(theme.colors).count == 1 ? Array(theme.colors.prefix(1)) : theme.colors)
+        // The pad: the theme's own, or Arc's dots for a space imported from it (#1330).
+        let opened = opened ?? theme.pad
+        let key = opened.key
         // The sun or moon lit is what the sidebar shows: View ▸ Appearance while it is Light or Dark (#1144).
         let appearance = SpaceTheme.themeEditorAppearance(theme.appearance, forcedDark: SystemAppearance.shared.forcedDark)
-        _pad = State(initialValue: PadState(key: key, wheel: theme.wheel ?? SpaceColorPresets.wheel(of: key),
+        _pad = State(initialValue: PadState(key: key, wheel: opened.wheel,
                                             intensity: theme.intensity, noise: theme.noise, texture: theme.texture, appearance: appearance))
         // The page with the space's colour, else the one shown last (Arc: currentThemeEditorPresetPage).
         let last = UserDefaults.standard.integer(forKey: Self.pageKey)
@@ -142,6 +143,14 @@ struct SpaceStyleEditor: View {
                 CraLog.note(String(format: "theme editor controls %@: %@ slider=%.2f dial=%.2f ticks=%d", label, controls ? "on" : "off",
                                    pad.intensity, pad.noise, SpaceStyleTick.count))
             }
+            // …or reads the pad as it stands: its wheel, colours and knobs, each knob in points right of and below the
+            // pad's centre as `drag theme-pad` takes them (#1330).
+            if let label = note.userInfo?["pad"] as? String {
+                let knobs = SpaceColorWheel.knobs(pad.key, wheel: pad.wheel, held: pad.held).map { k in
+                    String(format: "%.0f,%.0f", k.distance * cos(k.hue * .pi / 180), k.distance * sin(k.hue * .pi / 180))
+                }.joined(separator: " ")
+                CraLog.note("theme editor pad \(label): wheel=\(pad.wheel.rawValue) key=\(pad.key.joined(separator: ",")) knobs=\(knobs)")
+            }
             // …or presses the sun, the moon or Auto, as a click does (#1144).
             if let a = note.userInfo?["appearance"] as? String, ["light", "dark", "auto"].contains(a) {
                 pad.appearance = a
@@ -230,6 +239,8 @@ private struct ColorPad: View {
     @Binding var pad: PadState
     @State private var hoveredKnob: Int?
     @State private var draggingKnob: Int?
+    /// The press began on a knob and the pointer hasn't moved off it yet: the colours stay (#1330).
+    @State private var pressedOnKnob = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -300,10 +311,14 @@ private struct ColorPad: View {
             // its own over the pad's, and a knob just placed often didn't move.
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { g in
+                    if draggingKnob == nil { pressedOnKnob = knob(at: g.startLocation, centre: centre) != nil }
                     let i = draggingKnob ?? grabbed(at: g.startLocation, centre: centre)
                     // SwiftUI re-reads pointer styles on moves, not drags: hold the closed hand.
                     if #available(macOS 15, *) { NSCursor.closedHand.set() }
                     draggingKnob = i
+                    // A press on a knob takes it; the colours move once the pointer does (#1330).
+                    guard SpaceColorWheel.pressMoves(onKnob: pressedOnKnob, from: g.startLocation, to: g.location) else { return }
+                    pressedOnKnob = false
                     place(handle: i, at: g.location, centre: centre)
                 }
                 .onEnded { g in
@@ -327,8 +342,16 @@ private struct ColorPad: View {
 
     /// The knob a press at `p` takes: SpaceColorWheel.grabbedKnob over the knobs as drawn, main 44 pt, others 27 pt.
     private func grabbed(at p: CGPoint, centre: CGPoint) -> Int {
-        let knobs = Self.points(pad, centre: centre).enumerated().map { i, point in (centre: point, radius: CGFloat(i == 0 ? 22 : 13.5)) }
-        return SpaceColorWheel.grabbedKnob(at: p, knobs: knobs)
+        SpaceColorWheel.grabbedKnob(at: p, knobs: drawnKnobs(centre: centre))
+    }
+
+    /// The knob under a press at `p`, nil on the empty pad.
+    private func knob(at p: CGPoint, centre: CGPoint) -> Int? {
+        SpaceColorWheel.knobUnder(p, knobs: drawnKnobs(centre: centre))
+    }
+
+    private func drawnKnobs(centre: CGPoint) -> [(centre: CGPoint, radius: CGFloat)] {
+        Self.points(pad, centre: centre).enumerated().map { i, point in (centre: point, radius: CGFloat(i == 0 ? 22 : 13.5)) }
     }
 
     private func padButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {

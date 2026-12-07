@@ -342,6 +342,11 @@ extension AppDelegate {
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["controls": parts[1]])
                 return true
             }
+            // themeEditor=pad:<label>: "theme editor pad <label>: wheel=… key=… knobs=<dx,dy> …", the pad as it stands (#1330).
+            if parts.count == 2, parts[0] == "pad" {
+                NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["pad": parts[1]])
+                return true
+            }
             // themeEditor=texture:next: a click on the dial's centre, the next texture (#1293).
             if parts.count == 2, parts[0] == "texture" {
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["texture": parts[1]])
