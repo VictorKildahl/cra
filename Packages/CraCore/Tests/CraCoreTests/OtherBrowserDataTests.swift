@@ -27,6 +27,21 @@ struct OtherBrowserDataTests {
                 "only the folders themselves: nothing inside them, and Safari's not at all")
     }
 
+    /// Cra's own engine leaves ~/Library/Application Support/Chromium (its Crashpad folder) on every Mac, so a new Mac with
+    /// only Arc listed Chromium as a browser to import from (7 Dec 2026, in the Arc import video). Chromium's folder counts
+    /// only with Chromium.app there, and that is still decided without looking inside the folder.
+    @Test func crasOwnChromiumFolderIsNotABrowserToImport() {
+        let chromium = OtherBrowserData.Browser(id: "chromium", folder: "\(Self.support)/Chromium", onlyWithApp: true)
+        let browsers = [Self.arc, chromium, Self.chrome]
+        let folders: Set = [Self.arc.folder, chromium.folder, Self.chrome.folder]
+        #expect(OtherBrowserData.offered(browsers, exists: folders.contains, installed: { _ in false }) == ["arc", "chrome"],
+                "the folder alone: Cra made it")
+        #expect(OtherBrowserData.offered(browsers, exists: folders.contains, installed: { $0 == "chromium" })
+                == ["arc", "chromium", "chrome"], "with Chromium.app there it is Chromium's")
+        #expect(OtherBrowserData.offered(browsers, exists: { _ in false }, installed: { _ in true }) == [],
+                "the app without a folder still has nothing to bring over")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/757"))
     func connectorsComeOnlyFromSystemFoldersAndImportedBrowsers() {
         #expect(OtherBrowserData.nativeMessagingFolders(Self.all, imported: ImportedBrowsers(), system: Self.system) == Self.system,

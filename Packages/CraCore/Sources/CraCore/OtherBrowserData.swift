@@ -18,20 +18,27 @@ public enum OtherBrowserData {
         public let nativeMessagingHosts: String?
         /// Safari's data comes from a file Safari exports, so it is always offered.
         public let alwaysOffered: Bool
+        /// Chromium's folder is offered only with Chromium.app there: Cra's own engine leaves a
+        /// ~/Library/Application Support/Chromium (its Crashpad folder) on every Mac.
+        public let onlyWithApp: Bool
 
-        public init(id: String, folder: String, nativeMessagingHosts: String? = nil, alwaysOffered: Bool = false) {
+        public init(id: String, folder: String, nativeMessagingHosts: String? = nil, alwaysOffered: Bool = false,
+                    onlyWithApp: Bool = false) {
             self.id = id
             self.folder = folder
             self.nativeMessagingHosts = nativeMessagingHosts
             self.alwaysOffered = alwaysOffered
+            self.onlyWithApp = onlyWithApp
         }
     }
 
     /// The browsers the import list offers, in `browsers` order: the ones whose own folder is
     /// there. `exists` is asked about each browser's folder and nothing else, so nothing inside
     /// another browser's folder is read before the person picks one.
-    public static func offered(_ browsers: [Browser], exists: (String) -> Bool) -> [String] {
-        browsers.filter { $0.alwaysOffered || exists($0.folder) }.map(\.id)
+    /// `installed` is asked, by browser id, only about a browser that is `onlyWithApp`.
+    public static func offered(_ browsers: [Browser], exists: (String) -> Bool,
+                               installed: (String) -> Bool = { _ in true }) -> [String] {
+        browsers.filter { $0.alwaysOffered || (exists($0.folder) && (!$0.onlyWithApp || installed($0.id))) }.map(\.id)
     }
 
     /// The folders Cra links native messaging manifests from before Chromium starts, first one

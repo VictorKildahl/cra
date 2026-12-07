@@ -95,14 +95,15 @@ struct ImportSource: Identifiable, Hashable {
     /// inside it before that made macOS show "Data Access Blocked … tried to access your data from
     /// other apps" on Cra's first launch (#757).
     var isAvailable: Bool {
-        !OtherBrowserData.offered([otherBrowser]) { FileManager.default.fileExists(atPath: $0) }.isEmpty
+        !OtherBrowserData.offered([otherBrowser], exists: { FileManager.default.fileExists(atPath: $0) },
+                                  installed: { _ in NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil }).isEmpty
     }
 
     /// This browser as OtherBrowserData sees it: its own folder and its native messaging manifests.
     var otherBrowser: OtherBrowserData.Browser {
         let manifests = [.chromium, .arc, .dia, .phi].contains(kind) ? dataDir.appendingPathComponent("NativeMessagingHosts", isDirectory: true).path : nil
         return OtherBrowserData.Browser(id: id, folder: (ownFolder ?? dataDir).path, nativeMessagingHosts: manifests,
-                                        alwaysOffered: kind.takesExportedFile)
+                                        alwaysOffered: kind.takesExportedFile, onlyWithApp: id == "chromium")
     }
 
     /// The picked browser's folder is there but macOS refuses to list it. Asked only about the

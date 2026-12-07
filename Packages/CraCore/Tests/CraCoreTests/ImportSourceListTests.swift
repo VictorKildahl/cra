@@ -10,8 +10,8 @@ struct ImportSourceListTests {
     @Test func listsEveryBrowserWithTheAvailableOnesFirst() {
         let list = ImportSourceList.ordered(Self.all, available: ["arc", "chrome", "firefox", "safari", "dia", "bookmarks-file"])
         #expect(list.count == Self.all.count)
-        #expect(list == ["arc", "dia", "safari", "chrome", "firefox", "bookmarks-file",
-                         "zen", "brave", "edge", "opera", "operagx", "vivaldi", "chromium", "helium", "yab", "ardia",
+        #expect(list == ["arc", "dia", "zen", "safari", "chrome", "firefox", "bookmarks-file",
+                         "brave", "edge", "opera", "operagx", "vivaldi", "chromium", "helium", "yab", "ardia",
                          "phi", "crest"])
     }
 
@@ -22,6 +22,15 @@ struct ImportSourceListTests {
         #expect(mac == ["arc", "dia", "zen", "safari", "helium", "ardia", "firefox", "bookmarks-file",
                         "chrome", "brave", "edge", "opera", "operagx", "vivaldi", "chromium", "yab", "phi", "crest"])
         #expect(ImportSourceList.ordered(Self.all, available: []).prefix(4) == ["arc", "dia", "zen", "safari"])
+    }
+
+    /// The four lead even when Dia or Zen has nothing to bring over: they stay on top, dimmed. A new Mac with only Arc
+    /// listed Arc, Safari, Chromium, Bookmarks and only then Dia and Zen (Victor, 7 Dec 2026, in the Arc import video).
+    @Test func arcDiaZenAndSafariLeadEvenWhenDimmed() {
+        let arcOnly = ImportSourceList.ordered(Self.all, available: ["arc", "chromium", "safari", "bookmarks-file"])
+        #expect(arcOnly == ["arc", "dia", "zen", "safari", "chromium", "bookmarks-file",
+                            "chrome", "brave", "edge", "opera", "operagx", "vivaldi", "helium", "yab", "ardia",
+                            "phi", "crest", "firefox"])
     }
 
     static let arc = "company.thebrowser.Browser", dia = "company.thebrowser.dia", chrome = "com.google.Chrome", safari = "com.apple.Safari"
