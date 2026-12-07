@@ -120,7 +120,7 @@ struct UnlockStep: View {
                            : many ? "Some data is encrypted, so macOS will ask for your computer password once for each selected profile."
                                   : "Some data is encrypted, so macOS will ask for your computer password to bring it securely into Cra.", c: c)
             if many {
-                ScrollView {
+                ImportList {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(model.credentialProfiles) { p in
                             SelectableRow(c: c, checked: model.selectedProfiles.contains(p.id), toggle: { model.toggleProfile(p.id) }) {
@@ -129,12 +129,7 @@ struct UnlockStep: View {
                             }
                         }
                     }
-                    .padding(.top, 8).padding(.bottom, 12)
                 }
-                .scrollIndicators(.never)
-                .frame(width: ImportMetrics.columnWidth, height: ImportMetrics.listHeight + 12)
-                .mask(ScrollFade())
-                .offset(y: ImportMetrics.listTop - 8)
             } else {
                 HStack(spacing: 12) {
                     RowSymbol(name: "key.fill", c: c)
@@ -326,7 +321,7 @@ struct PinnedTabsStep: View {
         ZStack(alignment: .topLeading) {
             StepHeader(title: "Keep your favorites handy",
                        subtitle: "Pin the apps you use most so they're always a click away in Cra.", c: c)
-            ScrollView {
+            ImportList(bottom: 8) {
                 LazyVGrid(columns: cols, spacing: 10) {
                     ForEach(model.pinCandidates) { p in
                         PinCard(candidate: p, icon: model.pinIcons[p.host], on: model.selectedPins.contains(p.host), c: c) {
@@ -334,12 +329,7 @@ struct PinnedTabsStep: View {
                         }
                     }
                 }
-                .padding(.vertical, 8)
             }
-            .scrollIndicators(.never)
-            .frame(width: ImportMetrics.columnWidth, height: ImportMetrics.listHeight + 8)
-            .mask(ScrollFade())
-            .offset(y: ImportMetrics.listTop - 8)
             PrimaryButton(title: model.selectedPins.isEmpty ? "Skip" : "Pin \(model.selectedPins.count)", c: c, enabled: true) {
                 model.continueFromPinnedTabs()
             }
