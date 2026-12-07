@@ -129,6 +129,11 @@ struct TabsPane: View {
                                   detail: "Draw a thin white line just inside the floating sidebar’s rounded edge in dark mode, as in Arc. Off, the dark panel has no line around it.",
                                   isOn: $store.settings.floatingSidebarOutline) { SettingsArt.floatingSidebarOutline }
                 SettingsCardDivider()
+                // GitHub #1317, not in Arc: the now-playing player turned off (SidebarPlayerCards).
+                SettingsSwitchRow("Sidebar player",
+                                  detail: "Show the now-playing player at the bottom of the sidebar for tabs playing sound or video that you aren’t looking at. Off, it never shows, and sound, video and Picture in Picture play on as before.",
+                                  isOn: $store.settings.sidebarPlayer) { SettingsArt.sidebarPlayer }
+                SettingsCardDivider()
                 // Ideas #366, not in Arc: the now-playing cards in the sidebar's colour (NowPlayingTint).
                 SettingsSwitchRow("Player in the space’s colour",
                                   detail: "The now-playing player at the bottom of the sidebar takes your space’s colour, like a selected tab, instead of Arc’s white or black. With a translucent sidebar it is glass either way.",

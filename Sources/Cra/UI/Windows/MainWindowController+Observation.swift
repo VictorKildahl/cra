@@ -41,6 +41,8 @@ extension MainWindowController {
             shownFloatingSidebarOutline = store.settings.floatingSidebarOutline
             floatingSidebar?.refreshBackdrop()
         }
+        // Settings ▸ Tabs ▸ "Sidebar player" (#1317): the window's player shows its cards, or none.
+        if sidebarUI.nowPlaying.playerOn != store.settings.sidebarPlayer { sidebarUI.nowPlaying.playerOn = store.settings.sidebarPlayer }
         if SidebarDensitySetting.current != store.settings.tabSize {
             SidebarDensitySetting.current = store.settings.tabSize
             SpaceListView.densityChanged()

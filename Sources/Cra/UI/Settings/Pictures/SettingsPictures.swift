@@ -307,6 +307,28 @@ extension SettingsArt {
         }
     }
 
+    /// Arc's now-playing card at the bottom of the sidebar, in its white with its play controls, the switch's "on" (#1317).
+    static var sidebarPlayer: some View {
+        let t = ArtTint.slate
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, rows: 3) {
+                ArtLines(count: 5, width: 36).padding(.leading, 4).padding(.top, 4)
+            }
+            .at(9, 5)
+            ZStack {
+                RoundedRectangle(cornerRadius: 1.2, style: .continuous).fill(Color.white)
+                HStack(spacing: 1.6) {
+                    ForEach(0..<3, id: \.self) { i in
+                        Circle().fill(Color.black.opacity(0.6)).frame(width: i == 1 ? 2.2 : 1.5, height: i == 1 ? 2.2 : 1.5)
+                    }
+                }
+            }
+            .frame(width: 13, height: 6)
+            .shadow(color: .black.opacity(0.18), radius: 0.8, y: 0.4)
+            .at(11.5, 42)
+        }
+    }
+
     /// The island player at the bottom of the sidebar: a bar with a tab row's corners in the player's own white, its
     /// artwork, a line of title and level bars (Discussion #761).
     static var nowPlayingIsland: some View {
