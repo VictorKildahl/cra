@@ -10,10 +10,27 @@ R="$T/repo"
 mkdir -p "$R/scripts" "$R/resources"
 cp scripts/compile-app-icon.sh scripts/render-icon-as-macos.sh "$R/scripts/"
 cp -R resources/AppIcon.icon "$R/resources/"
-# The drawing program render-icon-as-macos.sh compiled before (kept by its source and compiler, so a stale one isn't
-# used): compiling it again took about 5 s of each run and isn't what this checks.
-[ -d build/icon-render ] && mkdir -p "$R/build" && cp -R build/icon-render "$R/build/"
-"$R/scripts/compile-app-icon.sh" "$T/a" > /dev/null 2>&1 || fail "the first compile failed"
+# What this checks is the cache, not the icon (CraCore's AppIconCatalogTests and AppIconGridTests compile the real one,
+# and every build does), so the copy compiles with stand-ins: an actool that writes a catalog made from the icon's files,
+# and a drawing that is a resized picture. The real ones took 6 s here and 67 s on CI.
+mkdir -p "$T/tools"
+cat > "$T/tools/xcrun" <<'SH'
+#!/bin/bash
+[ "$1 $2 $3" = "--sdk macosx actool" ] || exec /usr/bin/xcrun "$@"
+icon="$4"; shift 4
+while [ $# -gt 0 ]; do
+  case "$1" in --compile) out="$2"; shift ;; --output-partial-info-plist) plist="$2"; shift ;; esac
+  shift
+done
+find "$icon" -type f | sort | while IFS= read -r f; do cat "$f"; done | shasum > "$out/Assets.car"
+/usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" "$plist" > /dev/null
+SH
+cp resources/app-icons/candy.png "$T/picture.png"
+printf '#!/bin/bash
+sips -s format png -z "$3" "$3" "%s" --out "$2" > /dev/null
+' "$T/picture.png" > "$R/scripts/render-icon-as-macos.sh"
+chmod +x "$T/tools/xcrun" "$R/scripts/render-icon-as-macos.sh"
+PATH="$T/tools:$PATH" "$R/scripts/compile-app-icon.sh" "$T/a" > /dev/null 2>&1 || fail "the first compile failed"
 [ "$(ls "$R/build/app-icon-cache" | wc -l | tr -d ' ')" = 1 ] || fail "nothing kept in build/app-icon-cache"
 kept="$R/build/app-icon-cache/$(ls "$R/build/app-icon-cache")"
 for f in Assets.car partial.plist AppIcon.icns segments-glass.png; do

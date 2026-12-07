@@ -76,6 +76,18 @@ jobs:
           key: cracore-test-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
           restore-keys: cracore-test-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-
 
+      # The SwiftPM folders of the SDK-version and weak-imports probes (scripts/test-sdk-version.sh, test-weak-imports.sh):
+      # most of a cold build is the SDK's precompiled modules, which depend only on the compiler (61 s cold on CI, 3 s warm
+      # here). 57 MB, saved once per compiler.
+      - name: Restore the probes' builds
+        id: probes
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/probe-sdk-version
+            build/probe-weak-imports
+          key: probes-${{ runner.arch }}-${{ steps.swift.outputs.hash }}
+
       # Every test once, compiled with coverage; a failing test fails this step with its output.
       # Gates: changed lines under test >= 70 %, CraCore >= 85 % (docs/testing.md).
       - name: CraCore, harnesses and coverage
@@ -119,6 +131,15 @@ jobs:
             build/test-times.tsv
             build/cracore-ios-ok
           key: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
+
+      - name: Keep the probes' builds
+        if: ${{ !cancelled() && steps.probes.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/probe-sdk-version
+            build/probe-weak-imports
+          key: ${{ steps.probes.outputs.cache-primary-key }}
 
       - name: Save CraCore's test build
         if: ${{ !cancelled() }}
