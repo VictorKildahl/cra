@@ -89,6 +89,9 @@
 #                               cra://debug?memberCardPoint=); with `move` the pointer only moves there, so the card reads it
 #   drag row <id> <target> [dy]  a real drag the same way of that item's sidebar row onto the middle of <target>'s row, dy
 #                               points lower (negative: higher), held there and let go, as a hand drags a row (#831)
+#   drag link <fx,fy> <url> [front|behind]  a real drag of a link from another app (a small window of
+#                               scripts/hid-click/link-drag.m that comes to the front first) onto the window, let go at
+#                               fractions fx,fy of its frame; with front or behind, a problem unless Cra then is (#1332)
 #   drag theme-pad <dx,dy> <dx,dy>  a real drag the same way on the open theme editor's pad, from the first point to the
 #   drag theme-slider|theme-dial <dx,dy> <dx,dy>  the same on its intensity slider or grain dial, from that control's
 #                               centre (#1214)
@@ -788,6 +791,14 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         *) problem "click $2: nowhere to click (${xy:-no answer})" ;;
       esac ;;
     drag)
+      if [ "${2:-}" = link ]; then
+        # drag link <fx,fy> <url>: a real drag of a link from another app onto the window (#1332).
+        [ -x "$OUT/link-drag" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/hid-click/link-drag.m" -o "$OUT/link-drag" 2>"$OUT/link-drag-build.log"
+        [ -x "$OUT/link-drag" ] || { problem "the link-drag helper did not build (link-drag-build.log)"; continue; }
+        out=$("$OUT/link-drag" "$PID" "${3%%,*}" "${3##*,}" "${4:-}" ${5:+"$5"}) || problem "drag link: $out"
+        echo "  $out"
+        continue
+      fi
       case "${2:-}" in row|theme-pad|theme-slider|theme-dial) ;; *) problem "drag: unknown target ${2:-}"; continue ;; esac
       [ -x "$OUT/click" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/hid-click/click.m" -o "$OUT/click" 2>"$OUT/click-build.log"
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }

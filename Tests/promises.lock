@@ -2822,6 +2822,9 @@
 #1330  Tests/Scenarios/theme-editor-arc-import-pad.scenario  c6a70ae32e44
 #1331  Packages/CraCore/Tests/CraCoreTests/SidebarHoverTests.swift::aFloatingSidebarShowsItsControlsWithoutASecondHover  4327069b7661
 #1331  Tests/Scenarios/floating-sidebar-hover-controls.scenario  e8125ed5b698
+#1332  Packages/CraCore/Tests/CraCoreTests/LinkDropActivationTests.swift::fromAnotherAppAsArc  644783c10284
+#1332  Packages/CraCore/Tests/CraCoreTests/LinkDropActivationTests.swift::insideCraNothingChanges  eaa456b6926c
+#1332  Tests/Scenarios/link-drop-from-another-app.scenario  7b4e0af83f19
 #1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::scrollingMovesTheListARowAtATime  a1dea12abfdc
 #1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::wheelTurnsDeltasIntoRows  2b0b9c3381d9
 #1333  Tests/Scenarios/command-bar-scroll.scenario  b6a2bb3cb15f

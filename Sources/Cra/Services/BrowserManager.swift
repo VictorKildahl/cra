@@ -263,6 +263,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private(set) var sleptTabs: Set<UUID> = []
     /// Split view: the view a tab's Alloy-hosted Chromium view should live in.
     var paneHost: ((UUID) -> NSView?)?
+    /// A page's view shown in its pane's card (the Chromium engine's, with no window of its own).
+    var pageViewShown: ((NSView) -> Void)?
     /// The address field's site controls on screen when `tabID` is the tab in front and they show (the toolbar's or
     /// the sidebar's): a permission prompt hangs from them, as in Arc (#943). Nil leaves it to the card.
     var siteControlsAnchor: ((UUID) -> NSRect?)?
@@ -625,6 +627,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             }
             v.frame = v.superview?.bounds ?? container.bounds
             fitPageView(rt)
+            if rt.browser.hostWindow == nil { pageViewShown?(v) }
             v.isHidden = false
             shown.append(id)
         }
