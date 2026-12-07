@@ -2775,6 +2775,7 @@
 #1309  Packages/CraCore/Tests/CraCoreTests/PictureInPictureOneAtATimeTests.swift::aVideoFromTheOtherEngineTakesTheWindow  e5bab3cfc6c0
 #1309  Packages/CraCore/Tests/CraCoreTests/PictureInPictureOneAtATimeTests.swift::webKitKeepsOneAndChromiumReplacesItsOwn  470058a6ac0f
 #1309  Tests/Scenarios/pip-one-across-engines.scenario  fc0e2ba2bebb
+#1324  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theBarPlusStaysHiddenWhileSearchOrTheMenuIsUp  716b1b57d6e8
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
