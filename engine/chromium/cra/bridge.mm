@@ -1864,7 +1864,18 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
     if (blank_only && tabs->count() > 0) {
       return;
     }
-    if (pages.empty() || !g_extension_tab_handler) {
+    // A page opened by a page (a ⇧-clicked link, which Chromium puts in a window of its own when Shift-click Peek is
+    // off): Chrome makes the clicked page's tab its opener, where an extension's windows.create leaves none. It goes
+    // where the stray handler puts it, on the window's profile: a new incognito window for an incognito page (GitHub
+    // #907). Engine -14 to -15 (0.1.66) hosted it here as an extension's window, so it skipped the stray handler and
+    // no new incognito window opened for it (incognito-shift-click-stays-private).
+    bool opened_by_a_page = false;
+    for (int i = 0; i < tabs->count(); ++i) {
+      if (tabs->GetOpenerOfTabAt(i)) {
+        opened_by_a_page = true;
+      }
+    }
+    if (pages.empty() || !g_extension_tab_handler || opened_by_a_page) {
       NSString* profile = ProfileFolder(browser->GetProfile());
       for (content::WebContents* page : pages) {
         if (g_stray_page_handler) {
