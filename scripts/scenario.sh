@@ -869,7 +869,12 @@ if grep -q "unreadable, set aside as \.corrupt" "$DATA"/cra*.log "$OUT/stdout.lo
   problem "a data file didn't load: $(grep -ho '[A-Za-z.-]* unreadable, set aside' "$DATA"/cra*.log "$OUT/stdout.log" 2>/dev/null | head -1)"
 fi
 if alive; then
-  send "cra://debug?checkStore=1"; sleep 1
+  # The sidebar's integrity (a fault line per problem), done when Cra logs "store checked"; an older Cra that
+  # doesn't say so gets 1.5 s. A second went to every scenario before (7 Dec 2026).
+  checked() { cat "$DATA"/cra*.log "$OUT/stdout.log" 2>/dev/null | grep -c "store checked"; }
+  before=$(checked)
+  send "cra://debug?checkStore=1"
+  for _ in $(seq 1 15); do sleep 0.1; [ "$(checked)" -gt "$before" ] && break; done
   rss=$(ps -o rss= -p "$PID" | tr -d ' ')
   total=$(( rss + $(ps -o rss= -p "$(pgrep -P "$PID" | paste -sd, -)" 2>/dev/null | awk '{s+=$1} END {print s+0}') ))
   echo "  memory: Cra $((rss / 1024)) MB, with helpers $((total / 1024)) MB (budget $RSS_BUDGET MB for Cra)"

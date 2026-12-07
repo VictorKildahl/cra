@@ -355,7 +355,8 @@ extension AppDelegate {
             return true
         }
         // Scenario hooks (scripts/scenario.sh): what a journey needs without a pointer.
-        if dict["checkStore"] != nil { logSidebarProblems(); return true }
+        // checkStore: the sidebar's integrity, a fault line per problem, then "store checked" (scenario.sh waits for it).
+        if dict["checkStore"] != nil { logSidebarProblems(); CraLog.note("store checked"); return true }
         // releaseFrames: hidden tabs' page windows release Chromium's evicted frames now (#195).
         if dict["releaseFrames"] != nil { for w in mainWindows { w.releaseHiddenFrames(now: composition.clock.now) }; return true }
         // A main-thread stall of this many milliseconds, for the performance recorder's tests.
