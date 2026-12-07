@@ -21,7 +21,7 @@ enum ToolbarSampler {
                        completion: @escaping @MainActor (String) -> Void) {
         let scale = Double(browser.containerView.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
         let scrollbar = scrollbarWidth
-        browser.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"png","optimizeForSpeed":true}"#) { [weak browser] shot, _ in
+        browser.captureScreenshot(params: #"{"format":"png","optimizeForSpeed":true}"#) { [weak browser] shot, _ in
             guard let shot else { return }
             DispatchQueue.global(qos: .utility).async {
                 let hex = (try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any])

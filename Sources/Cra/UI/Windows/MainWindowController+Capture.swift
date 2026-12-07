@@ -85,7 +85,7 @@ extension MainWindowController {
     private func takeCapture(_ b: CraBrowser, liftImageAt image: CGRect?, in peek: LittleWindowController?, request: UUID,
                              staysWithoutKeys: Bool = false) {
         let lift = image
-        b.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"png","captureBeyondViewport":false}"#) { [weak self, weak b] shot, error in
+        b.captureScreenshot(params: #"{"format":"png","captureBeyondViewport":false}"#) { [weak self, weak b] shot, error in
             MainActor.assumeIsolated {
                 guard let self, self.captureRequest?.id == request else { return }
                 let failed = { [weak self] in

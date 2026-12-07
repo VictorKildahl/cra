@@ -457,7 +457,7 @@ extension MainWindowController {
     /// Testing without the pointer (cra://debug?captureToEasel=1): the visible page captured and
     /// the capture menu's New Easel chosen.
     func debugCaptureToEasel(send: Bool = false) {
-        currentBrowser?.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"png"}"#) { [weak self] shot, _ in
+        currentBrowser?.captureScreenshot(params: #"{"format":"png"}"#) { [weak self] shot, _ in
             MainActor.assumeIsolated {
                 let o = shot.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                 let png = (o?["data"] as? String).flatMap { Data(base64Encoded: $0) }

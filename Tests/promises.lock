@@ -2569,7 +2569,10 @@
 #1178  Tests/Scenarios/little-window-strip-appearance.scenario  2169e1539d82
 #1180  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theImageKeepsThePixelBudget  8c472eed135a
 #1180  Packages/CraCore/Tests/CraCoreTests/MCPScreenshotTests.swift::theRequestLeavesThePageAlone  90b6ab660b55
-#1180  Tests/Scenarios/mcp-screenshot-keeps-page-size.scenario  f0a895139b86
+#1180  Packages/CraCore/Tests/CraCoreTests/PageCaptureQueueTests.swift::aSecondCaptureOfThePageWaitsForTheFirst  956512a5bcee
+#1180  Packages/CraCore/Tests/CraCoreTests/PageCaptureQueueTests.swift::onlyTheFirstDoneCounts  e5d5dfe06dcf
+#1180  Packages/CraCore/Tests/CraCoreTests/PageCaptureQueueTests.swift::pagesWaitInOrderButNotForEachOther  4c6514b63f90
+#1180  Tests/Scenarios/mcp-screenshot-keeps-page-size.scenario  83c8fe136a66
 #1184  Packages/CraCore/Tests/CraCoreTests/BackgroundTabToastTests.swift::anotherSpaceIsNamedWithTheSidebarOut  c63132e678c4
 #1184  Packages/CraCore/Tests/CraCoreTests/BackgroundTabToastTests.swift::anotherSpaceWithoutANameStillSaysSo  50eaa69a04c3
 #1184  Packages/CraCore/Tests/CraCoreTests/BackgroundTabToastTests.swift::theShownSpaceStaysQuietWithTheSidebarOut  6c6ea04f0ab9
