@@ -262,6 +262,23 @@ extension AppDelegate {
             CraLog.note("site engines \(label): \(rows.isEmpty ? "none" : rows.joined(separator: ","))")
             return true
         }
+        // webEngine=<label> logs Settings ▸ General's Web engine, "web engine <label>: setting webkit, menu WebKit,
+        // items Chromium 16x16,WebKit 16x16" (each item's logo size, or "no logo"; menu none while General isn't
+        // showing); with pick=<title> that menu item is chosen first, as a click in the open menu would.
+        if let label = dict["webEngine"] {
+            func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
+            let menu = settingsWindow?.contentView.flatMap { root in
+                views(root).compactMap { $0 as? NSPopUpButton }.first { $0.accessibilityLabel() == "Web engine" }
+            }
+            if let pick = dict["pick"], let menu, let item = menu.item(withTitle: pick) {
+                menu.select(item)
+                if let action = menu.action { NSApp.sendAction(action, to: menu.target, from: menu) }
+            }
+            let items = menu?.itemArray.map { "\($0.title) \($0.image.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "no logo")" }
+            CraLog.note("web engine \(label): setting \(PageEngines.defaultEngine == .webKit ? "webkit" : "chromium"), "
+                + "menu \(menu?.titleOfSelectedItem ?? "none")" + (items.map { ", items " + $0.joined(separator: ",") } ?? ""))
+            return true
+        }
         // The protected video prompt of a mixed site's page: state, Once, Always, close, row.
         if let step = dict["protectedVideo"] { main.debugProtectedVideo(step, label: dict["step"] ?? ""); return true }
         // Script in Cra's isolated world of the focused page: "Cra isolatedJS → <result>" on stdout.
