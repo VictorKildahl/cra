@@ -18,7 +18,7 @@ struct PrivacyPane: View {
                     SettingsPlainRow("Blocking",
                                        detail: store.settings.adBlockingLevel == .strict
                                            ? "Strict also blocks the ads and trackers EasyList and EasyPrivacy know about. It catches more, and now and then a page needs ads turned off for it."
-                                           : "Standard blocks well-known ad and tracker servers and rarely gets in a page’s way.",
+                                           : "Standard blocks well-known ad and tracker servers and YouTube’s ads, and rarely gets in a page’s way.",
                                        trailing: {
                         Picker("Blocking", selection: $store.settings.adBlockingLevel) {
                             Text("Standard").tag(AdBlockingLevel.standard)
