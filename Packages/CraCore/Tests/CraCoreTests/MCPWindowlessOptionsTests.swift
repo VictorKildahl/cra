@@ -189,6 +189,25 @@ struct MCPAutoQuitTests {
         #expect(MCPAgentLaunch.agentsOffMessage.contains("Settings ▸ Agents"))
     }
 
+    /// A bridge told not to open Cra (MCPAgentLaunch.noOpenKey, as build.sh's sandbox check runs it) gives up with the
+    /// connection's error. That check runs a fresh build's `Cra --mcp` on a socket nobody listens on, inside sandbox-exec,
+    /// where `open --env` drops the environment: the Cra it opened came up on the user's own data folder, beside their
+    /// Cra, and showed "Cra could not start Chromium" after every build (7 Dec 2026).
+    @Test func aBridgeToldNotToOpenCraGivesUp() {
+        let told = [MCPAgentLaunch.noOpenKey: "1"]
+        for code in [ENOENT, ECONNREFUSED] {
+            // With agents off too (CI's fresh Mac): the connection's error, not the agents-off answer the check refused.
+            for copies in [MCPAgentLaunch.Copies.none, .thisFolder, .otherFoldersOnly] {
+                for agentsOn in [true, false] {
+                    #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: agentsOn, copies: copies, environment: told) == .fail)
+                }
+            }
+            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: true, copies: .none, environment: [:]) == .openCra(newCopy: false))
+            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: true, copies: .none,
+                                                      environment: [MCPAgentLaunch.noOpenKey: ""]) == .openCra(newCopy: false))
+        }
+    }
+
     /// A copy on another data folder (CRA_DATA_DIR) never answers this folder's socket, so it doesn't count as the Cra
     /// that is starting (Greptile on #1299: a test copy running kept an agent waiting 45 s for the default folder's Cra).
     @Test func onlyACopyOnTheSameDataFolderCounts() throws {

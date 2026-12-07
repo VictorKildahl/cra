@@ -246,7 +246,8 @@ enum MCPConnection {
             let copies = MCPAgentLaunch.copies(running: running, wanted: folder, defaultFolder: defaultFolder)
             // The saved setting, which the Cra the bridge opens reads too (this executable shares its preferences).
             let agentsOn = UserDefaults.standard.bool(forKey: "mcpEnabled")
-            switch MCPAgentLaunch.afterConnectFailed(code: error.code.rawValue, agentsOn: agentsOn, copies: copies) {
+            switch MCPAgentLaunch.afterConnectFailed(code: error.code.rawValue, agentsOn: agentsOn, copies: copies,
+                                                     environment: ProcessInfo.processInfo.environment) {
             case .fail: throw error
             case .agentsOff: throw AgentsOff()
             case .waitForCra: break

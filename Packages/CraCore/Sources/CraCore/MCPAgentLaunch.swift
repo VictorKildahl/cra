@@ -8,6 +8,12 @@ import Foundation
 public enum MCPAgentLaunch {
     /// Set in the environment of a Cra the bridge opened.
     public static let environmentKey = "CRA_LAUNCHED_BY_AGENT"
+    /// Set to 1 in a bridge's environment, it opens no Cra and gives up with the connection's error (afterConnectFailed),
+    /// whatever Allow local agents to control Cra says: build.sh's sandbox check (scripts/check-mcp-bridge-launch.sh) runs a
+    /// fresh build's bridge on a socket nobody listens on. In that sandbox `open --env` drops CRA_DATA_DIR, so the Cra it
+    /// opened came up on the user's own data folder beside their Cra ("Cra could not start Chromium" after every build), and
+    /// on CI, with agents off, the bridge's agents-off answer failed the check (7 Dec 2026).
+    public static let noOpenKey = "CRA_MCP_NO_OPEN"
     /// How long the bridge waits for the Cra it opened to listen: a cold start with every window to restore.
     public static let connectWait: TimeInterval = 45
     /// How often the bridge tries the socket while it waits.
@@ -104,9 +110,11 @@ public enum MCPAgentLaunch {
     public static let agentsOffMessage = "Agents are turned off in Cra ▸ Settings ▸ Agents: turn on Allow local agents to control Cra."
 
     /// What the bridge does after `code` from the socket, with Allow local agents to control Cra `agentsOn` (the saved
-    /// setting, which the Cra it would open reads too) and the copies of this app that run (`copies`).
-    public static func afterConnectFailed(code: Int32, agentsOn: Bool, copies: Copies) -> NoSocket {
-        guard opensCra(afterConnectError: code) else { return .fail }
+    /// setting, which the Cra it would open reads too), the copies of this app that run (`copies`) and the bridge's
+    /// `environment` (noOpenKey).
+    public static func afterConnectFailed(code: Int32, agentsOn: Bool, copies: Copies,
+                                          environment: [String: String] = [:]) -> NoSocket {
+        guard opensCra(afterConnectError: code), environment[noOpenKey] != "1" else { return .fail }
         guard agentsOn else { return .agentsOff }
         switch copies {
         case .thisFolder: return .waitForCra
