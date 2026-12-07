@@ -219,7 +219,7 @@ final class MCPPage {
     /// Hidden tabs and covered windows keep working: focus emulation tells the page it has focus,
     /// and DevTools keeps a hidden page painting so input lands and screenshots work. Page events
     /// report dialogs. Undone by detach() when the last client leaves.
-    func attach(_ cdp: MCPCDP, applyViewportIfSet: Bool = true) async {
+    func attach(_ cdp: MCPCDP, reapplyEmulation: Bool = true) async {
         guard !attached else { return }
         attached = true
         let id = ObjectIdentifier(browser)
@@ -228,7 +228,7 @@ final class MCPPage {
         }
         _ = try? await cdp.call("Page.enable", cleanup: true)
         // The size and colour scheme its agent asked for, again: a DevTools host that lost the page (a prerendered page swapped in) lost them.
-        if applyViewportIfSet {
+        if reapplyEmulation {
             if viewport != nil { try? await applyViewport(cdp: cdp) }
             if colorScheme != nil { try? await applyColorScheme(cdp: cdp) }
         }

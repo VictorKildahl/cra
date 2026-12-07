@@ -913,19 +913,23 @@ extension MCPServer {
         if clean { reply["clean"] = true }
         if captureNetwork { reply["captureNetwork"] = true }
         let viewport = MCPViewport.requested(arguments, current: nil)
-        if viewport == nil && !captureNetwork {
+        let colorScheme = MCPViewport.colorScheme(arguments, current: nil)
+        if viewport == nil && colorScheme == nil && !captureNetwork {
             agentTabs[id] = (owner, CraBrowser(agentURL: url, profilePath: profile))
             completion(try! MCPCDP.content(reply))
             return
         }
-        // A sized or network-captured page starts blank and loads once viewport / Network.enable are ready,
-        // so scripts never see 1280x800 first and initial document + redirect requests are never missed.
+        // A sized, colour-scheme-emulated or network-captured page starts blank and loads once its emulation and
+        // Network.enable are ready, so scripts and styles never see 1280x800 or the browser's appearance first,
+        // and the initial document and its redirects are never missed.
         let browser = CraBrowser(agentURL: "about:blank", profilePath: profile)
         agentTabs[id] = (owner, browser)
         let page = MCPPage(browser, tabID: id)
         page.viewport = viewport
+        page.colorScheme = colorScheme
         pages[id] = page
         if let viewport { reply["viewport"] = viewport.summary }
+        if let colorScheme { reply["colorScheme"] = colorScheme.rawValue }
         let lease = UUID()
         busyTabs[id] = lease
         Task { @MainActor [weak self, weak app] in
@@ -940,11 +944,13 @@ extension MCPServer {
             do {
                 if captureNetwork {
                     let cdp = self.makeCDP(id: id, browser: browser, owner: owner, app: app, canContinue: canContinue)
-                    await page.attach(cdp, applyViewportIfSet: false)
-                    if viewport != nil { try await page.applyViewport() }
+                    await page.attach(cdp, reapplyEmulation: false)
+                    if viewport != nil { try await page.applyViewport(cdp: cdp) }
+                    if colorScheme != nil { try await page.applyColorScheme(cdp: cdp) }
                     _ = try await page.enableNetworkCapture(cdp)
                 } else {
-                    try await page.applyViewport()
+                    if viewport != nil { try await page.applyViewport() }
+                    if colorScheme != nil { try await page.applyColorScheme() }
                 }
             } catch {
                 self.rollbackWindowlessTab(id, browser: browser, page: page)
