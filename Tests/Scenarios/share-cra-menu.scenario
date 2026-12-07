@@ -1,0 +1,39 @@
+# Cra ▸ Share Cra, where Arc's app menu has Share Arc (Arc 1.170: About Arc, Settings…, Share Arc, Set as Default
+# Browser): it opens Share Cra with a Friend on the browser window, as Arc's opens "Share Arc with a friend", the sheet
+# Settings' first tab and the Library's gift button open. The command bar finds it by name and by "invite". A second
+# press while the sheet is up opens no second one. The rows' order is CraCore's AppMenu (AppMenuTests); the link the
+# sheet copies and shares, crabrowser.app/move-from-arc tagged as a share, is ShareCra.link (MemberCardTests). Cra sends
+# nothing itself: no request leaves for crabrowser.app.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=share-menu
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?menuRows=Cra
+expect-log menu rows Cra: About Cra\|──\|Settings…\|Share Cra\|Set as Default Browser\|Clear Browsing Data…\|──\|Import from Arc or Dia…\|Connect an Agent…\|Check for Updates…\|──\|Hide Cra\|Hide Others\|Show All\|──\|Quit Cra$
+cra://debug?windowState=before
+expect-log window state before: main0 .* sheet=0
+cra://debug?menuPress=Cra/Share%20Cra
+expect-log share cra sheet: opens on the window
+wait 1
+cra://debug?windowState=menu
+expect-log window state menu: main0 .* sheet=1
+cra://action/shareCra
+expect-log share cra sheet: not shown, a sheet is already up
+cra://debug?shareTicket=menu
+expect-log share ticket menu: message lines=2 cut=0, link lines=[12] cut=0$
+cra://debug?endSheets=1
+wait 1
+cra://debug?windowState=closed
+expect-log window state closed: main0 .* sheet=0
+# The command bar: "invite" finds Share Cra, and choosing it opens the sheet.
+cra://commandbar?query=invite
+wait 1
+cra://debug?commandBarRows=invite
+expect-log command bar rows invite: open=1 .*other:Share Cra
+cra://action/shareCra
+expect-log share cra sheet: opens on the window
+wait 1
+cra://debug?windowState=bar
+expect-log window state bar: main0 .* sheet=1
+reject-log crabrowser\.app

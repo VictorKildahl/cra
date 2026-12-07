@@ -2378,7 +2378,9 @@ the arm64 slice. [O] = observed, [I] = inferred.
   update...", errors with "Download manually". ReleaseNotesView CSS: -apple-system 12px, rgb(20,20,20) / white in
   dark, li line-height 20px, links #458AFF, margin 12px 8px 16px 0.
 - [O] Check for Updates…, observed live (AX menu press, window-id capture): the Arc menu reads About Arc / Settings… /
-  Share Arc / Set as Default Browser / Import from Another Browser… / Check for Updates… The up-to-date window is
+  Share Arc / Set as Default Browser / Import from Another Browser… / Check for Updates… (Share Arc opens the
+  ReferralCodeFeature's "Share Arc with a friend" sheet, `ReferralCodeMenuProvider` / `ReferralCodeDialogSheetWindow`;
+  Cra ▸ Share Cra opens Share Cra with a Friend there, `AppMenu`.) The up-to-date window is
   270 × 342 with no title (traffic lights only), window background, the app icon 64 pt (84 pt AX frame at y 53, art
   x 109–160 y 69–120), "Arc" 24 pt bold label colour (frame y 147, 30 tall), "1.170.0 (89123)" 11 pt (y 175, 16
   tall), "Your browser is up to date" 13 pt (y 209, 208 wide), both white 50% in dark mode; "Close" button fill

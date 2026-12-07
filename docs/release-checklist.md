@@ -26,7 +26,8 @@ built release app with a test profile. Note anything that fails in the release's
   Links' picture, Shortcuts' key caps and search ("command e"), Icon's radio list, Profiles' list beside its cards. Switching tabs is
   instant: nothing fades or resizes. The first tab: the default-browser banner (only while Cra isn't the default), the member card (your macOS
   name, its colour and nickname, EARLY '26, a months stamp after a month), Share / Save / Copy under it (the saved PNG is the card at 2x),
-  and Share Cra: the sheet's COPY LINK puts the tagged crabrowser.app link on the clipboard and Share… offers Messages and Mail. (The scenario checks the
+  and Share Cra: the sheet's COPY LINK puts the tagged crabrowser.app/move-from-arc link on the clipboard and Share… offers Messages and Mail
+  (Cra ▸ Share Cra and the command bar's Share Cra open the same sheet on the browser window). (The scenario checks the
   size, the tab order and the first tab; this is how it looks.)
 - **Displays:** On a Mac with two displays of different scale (a 2x and a 1x), drag the window from one display to the other and
   back, several times, by the strip above the toolbar, by the toolbar's URL and by the sidebar's top next to the traffic lights:

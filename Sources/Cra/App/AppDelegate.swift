@@ -2520,6 +2520,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "nextSplitPane": main.cycleSplitPane(1)
         case "previousSplitPane": main.cycleSplitPane(-1)
         case "settings": showSettingsWindow()
+        // Arc's Share Arc opens "Share Arc with a friend" on the browser window; Cra's opens Share Cra with a Friend on a
+        // normal one (a Little Window or an incognito window has no Library or Settings to share from).
+        case "shareCra":
+            let normal = useNormalWindow()
+            normal.showWindow(nil)
+            normal.showShareCra()
         case "importData": main.showImport()
         case "connectAgent": showSettingsWindow(on: .agents)
         case "rebuildArcProfiles": ArcProfileRebuilder.run(store: store) { [weak self] in self?.relaunch() }
@@ -2709,16 +2715,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let appMenu = NSMenu(title: "Cra")
         appMenu.addItem(withTitle: "About Cra", action: #selector(showAbout), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(item("settings"))
-        let setDefault = item("setDefaultBrowser")
-        if setDefault.keyEquivalent.isEmpty { setDefault.keyEquivalent = "♡"; setDefault.keyEquivalentModifierMask = .command }
-        appMenu.addItem(setDefault)
-        appMenu.addItem(item("clearBrowsingData"))
-        appMenu.addItem(.separator())
-        appMenu.addItem(item("importData"))
-        appMenu.addItem(item("connectAgent"))
-        appMenu.addItem(item("checkForUpdates"))
-        appMenu.addItem(.separator())
+        // Arc's rows and sections (AppMenu): Settings…, Share Arc, Set as Default Browser, then the import and updates.
+        for section in AppMenu.sections {
+            for id in section {
+                let row = item(id)
+                if id == "setDefaultBrowser", row.keyEquivalent.isEmpty { row.keyEquivalent = "♡"; row.keyEquivalentModifierMask = .command }
+                appMenu.addItem(row)
+            }
+            appMenu.addItem(.separator())
+        }
         appMenu.addItem(std("Hide Cra", #selector(NSApplication.hide(_:)), "h", beforePage: true))
         appMenu.addItem(std("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option], beforePage: true))
         appMenu.addItem(std("Show All", #selector(NSApplication.unhideAllApplications(_:))))

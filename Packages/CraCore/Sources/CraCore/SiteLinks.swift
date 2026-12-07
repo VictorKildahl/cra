@@ -27,7 +27,7 @@ public enum SiteLinks {
         case commandBarNotice = "command-bar-notice"
         /// "What’s sent" on the sidebar's "Help improve Cra" card.
         case sharingCard = "sharing-card"
-        /// The link a user sends from Settings' first tab ▸ Share Cra with a Friend.
+        /// The link a user sends from Share Cra with a Friend (Cra ▸ Share Cra, Settings' first tab, the Library's gift).
         case share
     }
 
