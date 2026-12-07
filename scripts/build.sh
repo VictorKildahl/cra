@@ -253,7 +253,13 @@ scripts/check-weak-imports.sh "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/Cr
 # A binary that already passed isn't launched again (about 2 s of a build with nothing changed); a release always launches it.
 MCP_STAMP=()
 [ "${CRA_RELEASE:-}" = 1 ] || MCP_STAMP=(--stamp "$ROOT/build/.mcp-bridge-launch-passed")
-scripts/check-mcp-bridge-launch.sh ${MCP_STAMP[@]+"${MCP_STAMP[@]}"} "$APP/Contents/MacOS/$EXE" & CHECK_PIDS+=($!)
+# A binary for the other CPU launches under Rosetta, which took 4-5 min on CI for this one launch. What it checks is how
+# Package.swift links (the same for both CPUs), so a debug build for the other CPU leaves it to the host's build.
+if [ "${CRA_RELEASE:-}" = 1 ] || [ "$ARCH" = "$(uname -m)" ]; then
+  scripts/check-mcp-bridge-launch.sh ${MCP_STAMP[@]+"${MCP_STAMP[@]}"} "$APP/Contents/MacOS/$EXE" & CHECK_PIDS+=($!)
+else
+  echo "check-mcp-bridge-launch: not launched for a $ARCH debug build on $(uname -m) (Rosetta); the $(uname -m) build checks it"
+fi
 CHECKS_FAILED=0
 for pid in "${CHECK_PIDS[@]}"; do wait "$pid" || CHECKS_FAILED=1; done
 [ "$CHECKS_FAILED" = 0 ] || exit 1
