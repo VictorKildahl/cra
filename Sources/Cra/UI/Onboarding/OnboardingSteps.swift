@@ -129,7 +129,7 @@ struct UnlockStep: View {
                             }
                         }
                     }
-                    .padding(.top, 8).padding(.bottom, 16)
+                    .padding(.top, 8).padding(.bottom, 12)
                 }
                 .scrollIndicators(.never)
                 .frame(width: ImportMetrics.columnWidth, height: ImportMetrics.listHeight + 12)
