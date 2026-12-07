@@ -15,7 +15,10 @@ expect-log space dock ink cancel: icon=1\.000/1\.000 icon=0\.450/0\.200$
 cra://debug?spaceDockInk=edge&dockProgress=-0.5
 expect-log space dock ink edge: icon=1\.000/1\.000 icon=0\.450/0\.200$
 cra://debug?spaceDockInk=reset&dockProgress=0
-cra://debug?swipe=-30,12
+# Read the dock in the release callback, before the next queued store observation. The outgoing
+# icon must not get a lit frame again while the new Space's page is being shown.
+cra://debug?swipe=-30,12&dockRelease=forward&releaseStall=120
+expect-log space dock ink release forward: icon=0\.450/0\.200 icon=1\.000/1\.000$
 wait 1
 cra://debug?currentSpace=landed
 expect-log current space landed: Work profile=
@@ -25,3 +28,5 @@ cra://debug?spaceDockInk=reverse&dockProgress=-0.5
 expect-log space dock ink reverse: icon=0\.725/0\.600 icon=0\.725/0\.600$
 cra://debug?spaceDockInk=end&dockProgress=0
 expect-log space dock ink end: icon=0\.450/0\.200 icon=1\.000/1\.000$
+cra://debug?swipe=30,12&dockRelease=back&releaseStall=120
+expect-log space dock ink release back: icon=1\.000/1\.000 icon=0\.450/0\.200$
