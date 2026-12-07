@@ -184,8 +184,8 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | --- | --- |
 | `tabs_list` | Your tabs in sidebar order, plus this connection's windowless pages |
 | `tabs_search` | Search open tabs by title and URL; optionally filter by space, folder and section |
-| `tab_open` | Open an HTTP(S) page in the background, optionally beside a tab in Split View (`space`, `splitWith`, `select`, `activate`, `windowless`); a windowless page can be sized (`width`, `height`, `deviceScaleFactor`, `mobile`) and open in an empty profile (`clean`) |
-| `page_viewport` | Change a windowless page's size, or `reset=true` back to 1280×800 |
+| `tab_open` | Open an HTTP(S) page in the background, optionally beside a tab in Split View (`space`, `splitWith`, `select`, `activate`, `windowless`); a windowless page can be sized (`width`, `height`, `deviceScaleFactor`, `mobile`), set its colour scheme (`colorScheme`) and open in an empty profile (`clean`) |
+| `page_viewport` | Change a windowless page's size or colour scheme (`colorScheme`), or `reset=true` back to 1280×800 and the browser's appearance |
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; with `ref`, only text added since first touching a field |
@@ -352,20 +352,34 @@ links and popups are refused and file pickers cancelled (use `page_upload`). A J
 dialog waits for `page_dialog`, as in any tab (see **Dialogs** above). A refused permission request settles at once (the page reads `default`) and
 doesn't count against the site in your own tabs. `tab_show` refuses it.
 
-#### Sizes
+#### Sizes and colour scheme
 
-A windowless page can lay out at another size, as a responsive check in a test browser does:
-`tab_open` takes `width` and `height` (CSS pixels, 100–4096), `deviceScaleFactor` (1–4) and
-`mobile=true` (the page's meta viewport counts and scrollbars overlay the page, as on a phone).
-`page_viewport` changes them later, keeping what it isn't given, and `reset=true` goes back to
-1280×800. Cra emulates the size through DevTools (`Emulation.setDeviceMetricsOverride`, with the
-screen the same size), so it holds across navigations and the page's `innerWidth`, media queries and
-`screen.width` all agree. A sized page starts blank and loads its address once it has the size, so
-a layout a page picks at load is the phone one. `page_viewport` answers with the size and the layout
-viewport the page now has, read through DevTools. Viewport screenshots are at the new size (scaled to
-at most 1280 px, the text part says how), and a full-page capture that fails puts the page back at
-its size, not 1280×800. Sidebar tabs keep their window's size: `page_viewport` refuses them, as
-changing one would change what you see (`MCPViewport`).
+A windowless page can lay out at another size or colour scheme, as a responsive check in a test browser does:
+`tab_open` takes `width` and `height` (CSS pixels, 100–4096), `deviceScaleFactor` (1–4),
+`mobile=true` (the page's meta viewport counts and scrollbars overlay the page, as on a phone), and
+`colorScheme` (`"light"`, `"dark"`, or `"no-preference"` to follow the browser's appearance).
+`page_viewport` changes them later:
+
+- Omitted arguments keep their current values (`colorScheme`-only calls on an unsized page never
+  send device metrics or force 1280×800@1x, keeping the display's native device pixel ratio;
+  size-only calls keep the active `colorScheme`).
+- `colorScheme="no-preference"` clears `colorScheme` alone back to the browser's appearance while
+  keeping the active viewport size, `deviceScaleFactor` and `mobile` setting.
+- `reset=true` must be given alone (without `width`, `height`, `deviceScaleFactor`, `mobile` or
+  `colorScheme`) and resets both the viewport back to 1280×800 (and native pixel ratio) and
+  `colorScheme` back to the browser's appearance.
+
+Cra emulates them through DevTools (`Emulation.setDeviceMetricsOverride`, with the screen the same
+size, and `Emulation.setEmulatedMedia` with `prefers-color-scheme`), so they hold across
+navigations and the page's `innerWidth`, media queries and `screen.width` all agree. An emulated
+page starts blank and loads its address once emulation is applied, so a layout or theme a page
+picks at load sees the requested size and colour scheme. `page_viewport` answers with the viewport
+and layout viewport the page now has (`layoutWidth`, `layoutHeight`, `emulated`), plus
+`colorScheme` when `"light"` or `"dark"` is active, read through DevTools. Viewport screenshots
+are at the new size and colour scheme (scaled to at most 1280 px, the text part says how), and a
+full-page capture that fails puts the page back at its size, not 1280×800. Sidebar tabs keep their
+window's size and the browser's appearance: `tab_open` without `windowless=true` and
+`page_viewport` refuse them (`MCPViewport`).
 
 #### Empty profile
 
@@ -568,7 +582,7 @@ python3 Tests/mcp_extended.py --app build/Cra.app      # windowless pages, uploa
 python3 Tests/mcp_agent.py --app build/Cra.app         # hidden tabs, editors, frames, dialogs, changes, notes, sidebar, a probe that pages can't detect agents
 python3 Tests/mcp_profiles.py --app build/Cra.app      # Profiles agents can access: tabs, spaces, history, notes, revoking, Claude in Chrome
 python3 Tests/mcp_cli.py --app build/Cra.app           # cra: approval past the shell, kept sessions, --session, the agent on the pill, exit statuses
-python3 Tests/mcp_windowless.py --app build/Cra.app    # windowless sizes (page_viewport), clean profiles, a Cra the bridge opens and that quits
+python3 Tests/mcp_windowless.py --app build/Cra.app    # windowless sizes and colour scheme (page_viewport), clean profiles, a Cra the bridge opens and that quits
 ```
 
 `mcp_extended.py --with-pip` also checks Document Picture in Picture, which floats a window over

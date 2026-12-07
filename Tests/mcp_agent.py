@@ -582,6 +582,45 @@ try:
           {"shadow": shadow_styles, "frame": frame_styles})
     check("page_styles reports invalid CSS selector cleanly", "Invalid CSS selector" in invalid_sel, invalid_sel)
 
+    # Windowless emulation (width, height, deviceScaleFactor, mobile, colorScheme) updates CSS media queries
+    # observed through page_styles even while page_evaluate is turned off.
+    command("cra://debug?mcpScripts=off")
+    eventually(lambda: not any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    emulate = value(client.tool("tab_open", url=url + "/emulate.html", windowless=True,
+                                width=390, height=844, deviceScaleFactor=3, mobile=True, colorScheme="dark"))
+    emulate_tab = emulate["tabId"]
+    value(client.tool("page_wait", tabId=emulate_tab, selector="#scheme", state="visible"))
+    dark_styles = value(client.tool("page_styles", tabId=emulate_tab, selector="#scheme", properties=["color", "background-color"]))
+    narrow_styles = value(client.tool("page_styles", tabId=emulate_tab, selector="#layout", properties=["display"]))
+    dense_styles = value(client.tool("page_styles", tabId=emulate_tab, selector="#density", properties=["font-size"]))
+    switched = value(client.tool("page_viewport", tabId=emulate_tab, width=900, height=700, deviceScaleFactor=1, mobile=False, colorScheme="light"))
+    light_styles = value(client.tool("page_styles", tabId=emulate_tab, selector="#scheme", properties=["color", "background-color"]))
+    wide_styles = value(client.tool("page_styles", tabId=emulate_tab, selector="#layout", properties=["display"]))
+    plain_density = value(client.tool("page_styles", tabId=emulate_tab, selector="#density", properties=["font-size"]))
+    command("cra://debug?mcpScripts=on")
+    eventually(lambda: any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    check("windowless tab_open + page_viewport drive dark/light, max-width and DPR CSS rules with page_evaluate off",
+          emulate.get("viewport") == {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True}
+          and emulate.get("colorScheme") == "dark"
+          and dark_styles.get("computed", {}).get("color") == "rgb(240, 241, 242)"
+          and dark_styles.get("computed", {}).get("background-color") == "rgb(18, 24, 32)"
+          and any("prefers-color-scheme: dark" in a for r in dark_styles.get("rules", []) for a in r.get("atRules", []))
+          and narrow_styles.get("computed", {}).get("display") == "none"
+          and any("max-width: 450px" in a for r in narrow_styles.get("rules", []) for a in r.get("atRules", []))
+          and dense_styles.get("computed", {}).get("font-size") == "20px"
+          and switched.get("width") == 900 and switched.get("height") == 700
+          and switched.get("deviceScaleFactor") == 1 and switched.get("mobile") is False
+          and switched.get("colorScheme") == "light" and switched.get("layoutWidth") == 900 and switched.get("emulated") is True
+          and light_styles.get("computed", {}).get("color") == "rgb(15, 25, 35)"
+          and light_styles.get("computed", {}).get("background-color") == "rgb(245, 246, 247)"
+          and any("prefers-color-scheme: light" in a for r in light_styles.get("rules", []) for a in r.get("atRules", []))
+          and wide_styles.get("computed", {}).get("display") == "block"
+          and not any("max-width: 450px" in a for r in wide_styles.get("rules", []) for a in r.get("atRules", []))
+          and plain_density.get("computed", {}).get("font-size") == "14px",
+          {"emulate": emulate, "dark": dark_styles, "narrow": narrow_styles, "dense": dense_styles,
+           "switched": switched, "light": light_styles, "wide": wide_styles, "plain_density": plain_density})
+    value(client.tool("tab_close", tabId=emulate_tab))
+
     # Instant input by default; paced like a person only when asked.
     # (changes=false: the report's wait for the page to settle isn't input time.)
     fast = client.tool("page_fill", tabId=tab, selector="#long", text="The quick brown fox jumps over the lazy dog, again and again.", changes=False)
@@ -823,6 +862,19 @@ try:
     check("pages see no automation: webdriver, globals or DOM changes", seen["webdriver"] is False and seen["mutations"] == loaded
           and seen["globals"] == [] and seen["clicks"] == 1, seen)
     value(client.tool("tab_close", tabId=probe))
+    w_probe = value(client.tool("tab_open", url=url + "/probe.html", windowless=True))["tabId"]
+    value(client.tool("page_wait", tabId=w_probe, selector="#button", state="visible"))
+    time.sleep(.5)
+    w_loaded = js(w_probe, "probe.mutations")
+    value(client.tool("page_viewport", tabId=w_probe, width=390, height=844, deviceScaleFactor=3, mobile=True, colorScheme="dark"))
+    value(client.tool("page_viewport", tabId=w_probe, colorScheme="light"))
+    value(client.tool("page_viewport", tabId=w_probe, colorScheme="no-preference"))
+    value(client.tool("page_viewport", tabId=w_probe, reset=True))
+    time.sleep(.5)
+    w_seen = js(w_probe, "({webdriver: probe.webdriver, mutations: probe.mutations, globals: probe.newGlobals()})")
+    check("page_viewport on a windowless probe leaves no webdriver, globals or DOM mutations",
+          w_seen["webdriver"] is False and w_seen["mutations"] == w_loaded and w_seen["globals"] == [], w_seen)
+    value(client.tool("tab_close", tabId=w_probe))
 
     # Only web pages: a browser or extension page in the sidebar is listed but out of reach.
     command("cra://open?url=chrome://version&background=1")

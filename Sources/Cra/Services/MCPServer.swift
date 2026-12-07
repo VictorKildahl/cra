@@ -575,7 +575,7 @@ extension MCPServer {
         for (id, tab) in agentTabs where tab.owner == owner {
             transfers.removeValue(forKey: id)?.close()
             tab.browser.close(); agentTabs.removeValue(forKey: id)
-            pages.removeValue(forKey: id); pointerPositions.removeValue(forKey: id)
+            pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
         }
         detachPagesIfIdle()
     }
@@ -722,37 +722,52 @@ extension MCPServer {
                 let id = UUID()
                 var reply: [String: Any] = ["tabId": id.uuidString, "status": "opened", "windowless": true]
                 if clean { reply["clean"] = true }
-                guard let viewport = MCPViewport.requested(arguments, current: nil) else {
+                let viewport = MCPViewport.requested(arguments, current: nil)
+                let colorScheme = MCPViewport.colorScheme(arguments, current: nil)
+                guard viewport != nil || colorScheme != nil else {
                     agentTabs[id] = (owner, CraBrowser(agentURL: url, profilePath: profile))
                     completion(try! MCPCDP.content(reply))
                     return
                 }
-                // A sized page starts blank and loads its address once it has its size, so the page's scripts never
-                // see 1280x800 first (a layout chosen at load, like a phone menu, would be the desktop one).
+                // A sized or colour-scheme-emulated page starts blank and loads its address once emulation is applied,
+                // so the page's scripts and styles never see 1280x800 or the browser's appearance first.
                 let browser = CraBrowser(agentURL: "about:blank", profilePath: profile)
                 agentTabs[id] = (owner, browser)
                 let page = MCPPage(browser)
                 page.viewport = viewport
+                page.colorScheme = colorScheme
                 pages[id] = page
-                reply["viewport"] = viewport.summary
+                if let viewport { reply["viewport"] = viewport.summary }
+                if let colorScheme { reply["colorScheme"] = colorScheme.rawValue }
                 Task { @MainActor [weak self] in
+                    let failOpening: (String) -> Void = { message in
+                        if let self, self.agentTabs[id]?.browser === browser {
+                            browser.close(); self.agentTabs.removeValue(forKey: id); self.pages.removeValue(forKey: id)?.detach()
+                        }
+                        completion(MCPProtocol.content(message, failed: true))
+                    }
                     for _ in 0..<200 where !browser.isCreated && !browser.isClosed && canContinue() {
                         try? await Task.sleep(for: .milliseconds(50))
                     }
                     guard let self, self.agentTabs[id]?.browser === browser, browser.isCreated, !browser.isClosed, canContinue() else {
-                        if let self, self.agentTabs[id]?.browser === browser {
-                            browser.close(); self.agentTabs.removeValue(forKey: id); self.pages.removeValue(forKey: id)
-                        }
-                        completion(MCPProtocol.content("The windowless page didn't start in time. Try again.", failed: true)); return
+                        failOpening("The windowless page didn't start in time. Try again."); return
                     }
-                    do { try await page.applyViewport() } catch {
-                        browser.close(); self.agentTabs.removeValue(forKey: id); self.pages.removeValue(forKey: id)
-                        completion(MCPProtocol.content(error.localizedDescription, failed: true)); return
+                    do {
+                        if viewport != nil { try await page.applyViewport() }
+                        if colorScheme != nil { try await page.applyColorScheme() }
+                    } catch {
+                        failOpening(error.localizedDescription); return
+                    }
+                    guard self.agentTabs[id]?.browser === browser, !browser.isClosed, canContinue() else {
+                        failOpening("The windowless page closed before loading."); return
                     }
                     browser.loadURL(url)
                     // Page tools take only web pages: answer once the page is no longer the blank one.
                     for _ in 0..<100 where !MCPProtocol.navigable(browser.currentURL) && !browser.isClosed && canContinue() {
                         try? await Task.sleep(for: .milliseconds(50))
+                    }
+                    guard self.agentTabs[id]?.browser === browser, !browser.isClosed, canContinue() else {
+                        failOpening("The windowless page closed before loading."); return
                     }
                     completion(try! MCPCDP.content(reply))
                 }
@@ -847,7 +862,8 @@ extension MCPServer {
         if let agent = agentTabs[id], agent.owner == owner, name == "tab_show" || name == "tab_close" {
             if name == "tab_show" { completion(MCPProtocol.content("This is a windowless agent tab. Use page_screenshot to inspect it or open its URL in a normal tab.", failed: true)); return }
             transfers.removeValue(forKey: id)?.close()
-            agent.browser.close(); agentTabs.removeValue(forKey: id); pages.removeValue(forKey: id); pointerPositions.removeValue(forKey: id)
+            agent.browser.close(); agentTabs.removeValue(forKey: id); pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
+            working.removeValue(forKey: id); cards.removeValue(forKey: id); showWorking()
             completion(try! MCPCDP.content(["status": "closed"])); return
         }
         if name == "tab_show" || name == "tab_close" {

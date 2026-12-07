@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cra emulation fixture</title>
+<style>
+  body { margin: 0; font: 14px system-ui; }
+  #layout { display: block; }
+  #scheme { color: rgb(20, 30, 40); background-color: rgb(230, 230, 230); }
+  #density { font-size: 14px; }
+  @media (max-width: 450px) {
+    #layout { display: none; }
+  }
+  @media (min-resolution: 2.5dppx) {
+    #density { font-size: 20px; }
+  }
+  @media (prefers-color-scheme: dark) {
+    #scheme { color: rgb(240, 241, 242); background-color: rgb(18, 24, 32); }
+  }
+  @media (prefers-color-scheme: light) {
+    #scheme { color: rgb(15, 25, 35); background-color: rgb(245, 246, 247); }
+  }
+</style>
+<div id="layout">Wide layout</div>
+<div id="scheme">Color scheme target</div>
+<div id="density">Density target</div>
