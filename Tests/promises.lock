@@ -228,7 +228,7 @@
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::earlierSwitchIsIgnored  e76746fb1993
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::eightHoursKeepsThemToo  b3da3d8b8221
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::fourHoursKeepsTheTenUsedLast  727fd73ab07f
-#153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::freezingReasonsThatKeepAPage  2a05a12e53eb
+#153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::freezingReasonsThatKeepAPage  19d6e831aea5
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::pressureSweepTiming  b11bee5c1aef
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::pressureTakesTheOldestPastTheGrace  44378c844b70
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::recentlyAudibleStays  b6d5f2bd8b83
@@ -2775,10 +2775,14 @@
 #1309  Packages/CraCore/Tests/CraCoreTests/PictureInPictureOneAtATimeTests.swift::aVideoFromTheOtherEngineTakesTheWindow  e5bab3cfc6c0
 #1309  Packages/CraCore/Tests/CraCoreTests/PictureInPictureOneAtATimeTests.swift::webKitKeepsOneAndChromiumReplacesItsOwn  470058a6ac0f
 #1309  Tests/Scenarios/pip-one-across-engines.scenario  fc0e2ba2bebb
+#1310  Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::notificationPermissionKeepsAPageAwake  f17c57556c17
+#1310  Tests/Scenarios/tab-sleep-notifications.scenario  b2a2da9efa25
+#1311  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::translateWithGoogleSendsEveryPageToChromium  4f3ce66d178d
 #1311  Packages/CraCore/Tests/CraCoreTests/TranslationFlushTests.swift::theFirstTranslationIsWrittenAtOnce  3b7fd96e5cb2
 #1311  Packages/CraCore/Tests/CraCoreTests/TranslationFlushTests.swift::thePartialScriptWritesOnlyItsTexts  3d0a1e89380d
 #1311  Packages/CraCore/Tests/CraCoreTests/TranslationFlushTests.swift::theRestIsWrittenInPartsAtMostAnIntervalApart  0bfab844a283
 #1311  Tests/Scenarios/translate-first-part-at-once.scenario  a8f52a638bcf
+#1311  Tests/Scenarios/translate-with-google.scenario  8b72b751d537
 #1317  Packages/CraCore/Tests/CraCoreTests/SidebarPlayerCardsTests.swift::offShowsNone  cc928009649f
 #1317  Packages/CraCore/Tests/CraCoreTests/SidebarPlayerCardsTests.swift::onShowsTabsOutOfSight  280986f29e7d
 #1317  Packages/CraCore/Tests/CraCoreTests/SidebarPlayerCardsTests.swift::settingDefaultsOnAndRoundTrips  7d1c2ff84659

@@ -898,7 +898,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// and scroll position, and loads it again when the tab is shown. Pages that are loading,
     /// playing sound, recording, in Picture in Picture or DevTools, holding text the user typed,
     /// asking before they close (their own onbeforeunload), in a call (even with the camera and
-    /// microphone off) or using a device stay awake, and are asked again only after
+    /// microphone off), using a device or allowed to show notifications (#1310) stay awake, and are asked again only after
     /// `refusalBackoff`; those don't count toward the policy's limit. The log says once why a page
     /// stays awake. Pages on a site Settings keeps active are never asked by the clock and come
     /// last under memory pressure (TabSleepPolicy.candidates, #458).
