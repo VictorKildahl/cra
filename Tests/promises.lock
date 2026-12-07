@@ -104,7 +104,7 @@
 #91    Packages/CraCore/Tests/CraCoreTests/ShippedPlatformTests.swift::performanceRecordingIsOnByDefault  259e604ae88e
 #91    Packages/CraCore/Tests/CraCoreTests/SiteNamesTests.swift::everyHostOfTheSessionBecomesASiteNumber  af4a0eac908c
 #91    Packages/CraCore/Tests/CraCoreTests/SiteNamesTests.swift::theSameSiteKeepsItsNameAcrossFiles  c407e12b2fe9
-#91    Tests/PerfTests.swift::aHangIsWrittenWhileItLastsWithItsStack  37bfa3d1acf6
+#91    Tests/PerfTests.swift::aHangIsWrittenWhileItLastsWithItsStack  edcb722338da
 #91    Tests/PerfTests.swift::aSecondCraWritesNothing  04cba6852f8e
 #91    Tests/PerfTests.swift::aSessionThatNeverQuitIsAbnormalNextLaunch  09333be9e42e
 #91    Tests/PerfTests.swift::recordingOffStopsSamplingAndWriting  cfed737c8876
@@ -200,7 +200,7 @@
 #135   Packages/CraCore/Tests/CraCoreTests/PerfStateTests.swift::aShortIdleOrACheapRecorderSaysNothing  6e577e54292b
 #135   Packages/CraCore/Tests/CraCoreTests/PerfStateTests.swift::reportMatchesTheGoldenFile  de1fcab25a26
 #135   Packages/CraCore/Tests/CraCoreTests/PerfStateTests.swift::stallsAreCountedByKindAndHeldMenusAreNotFreezes  128d23a62afd
-#135   Tests/PerfTests.swift::theFirstSlowPassGetsAStack  ebe2a46b43da
+#135   Tests/PerfTests.swift::theFirstSlowPassGetsAStack  10a20004d3d5
 #135   Tests/PerfTests.swift::workAcrossATimerBoundaryIsOnePass  f398d95a67d4
 #136   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::defaultsAreArcs  36054bc6039e
 #136   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::fourHoursKeepsTheTenUsedLast  727fd73ab07f
@@ -1153,10 +1153,11 @@
 #545   Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::aTopLevelDomainHasALetter  d5572618b724
 #545   Tests/Scenarios/command-bar-number-search.scenario  f614af1a96f8
 #547   Tests/Scenarios/sidebar-empty-window-drag.scenario  2f87c32f3bbe
+#548   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorPageGroundTests.swift::aPageWithNoColourYetTakesTheTabsBarColour  5e3e74b8bd60
 #548   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorPlacementTests.swift::barSitsInTheMarginAboveACardInItsInset  5c2a40bc258e
 #548   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorPlacementTests.swift::barStaysAtTheTopOverACardThatFillsTheWindow  ea16076c58d6
 #548   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorPlacementTests.swift::inkFollowsWhatIsUnderTheBar  c1270445b16c
-#548   Tests/Scenarios/loading-bar-edge-to-edge.scenario  223e23ac6df0
+#548   Tests/Scenarios/loading-bar-edge-to-edge.scenario  1bf4423360e4
 #548   Tests/Scenarios/loading-bar-full-screen.scenario  9f4ff50f7b0b
 #549   Packages/CraCore/Tests/CraCoreTests/LittleStripTonesTests.swift::anAutoThemesNameFollowsMacOSButItsStripDoesnt  8f73c859196b
 #549   Packages/CraCore/Tests/CraCoreTests/LittleStripTonesTests.swift::onlyTheSpaceNameTakesTheSpacesColour  efd6d2934c10

@@ -153,7 +153,7 @@ enum PerfTests {
         // lasts until the stack is in the file, however long `sample` takes to attach (a CI runner
         // is slower than a desk Mac).
         DispatchQueue.main.async {
-            busyMainThreadForPerfTest(atLeast: 1, limit: 15) {
+            busyMainThreadForPerfTest(atLeast: 1, limit: 60) {
                 files.hangFiles().first.flatMap { files.read(PerfHang.self, from: $0) }.map { $0.stackNote != "sampling" } ?? false
             }
             seenDuring = !files.hangFiles().isEmpty
@@ -319,7 +319,7 @@ enum PerfTests {
         spin(0.3)
         DispatchQueue.main.async {
             Perf.mark("slow-test")
-            busyMainThreadForPerfTest(atLeast: 0.8, limit: 15) { PerfRecorder.shared?.slowPass.map { $0.stackNote != "sampling" } ?? false }
+            busyMainThreadForPerfTest(atLeast: 0.8, limit: 60) { PerfRecorder.shared?.slowPass.map { $0.stackNote != "sampling" } ?? false }
         }
         spin(0.5)
         let slow = report()?.mainThread.slowPass
