@@ -116,6 +116,7 @@ extension MainWindowController {
 
     // The sidebar header's toggle moves into the traffic lights' place while they are gone (Arc).
     func windowWillEnterFullScreen(_ notification: Notification) {
+        CraLog.note("full screen: entering")
         updateFullscreenLayout(.willEnter)
         (window as? CraWindow)?.fullScreenChanged()
     }
@@ -125,6 +126,13 @@ extension MainWindowController {
         (window as? CraWindow)?.fullScreenWillExit()
     }
     func windowDidEnterFullScreen(_ notification: Notification) {
+        // Whether the window took its screen: on macOS 27 a new window from a full-screen one can land window-sized
+        // in a black full-screen Space (#1289, #1318), which this line shows in a diagnostics export.
+        if let w = window {
+            let screen = w.screen?.frame ?? .zero
+            CraLog.note(String(format: "full screen: in, window %.0fx%.0f on a %.0fx%.0f screen (%@)", w.frame.width, w.frame.height,
+                               screen.width, screen.height, w.frame == screen ? "fills it" : "doesn't fill it"))
+        }
         updateFullscreenLayout(.didEnter)
         (window as? CraWindow)?.fullScreenChanged()
         shell.needsLayout = true
@@ -140,6 +148,7 @@ extension MainWindowController {
     // behind a locked screen: the toggle and the lights go back to the window's places, and a video that took the
     // window there leaves its full screen too, as in Chrome, rather than fill a window that stayed one.
     func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        CraLog.note("full screen: failed to enter")
         updateFullscreenLayout(.didFailToEnter)
         (self.window as? CraWindow)?.fullScreenChanged()
         if pageFullscreenWindow.windowFailedToEnterFullScreen(), let id = contentFullscreenTab {
