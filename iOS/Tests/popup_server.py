@@ -6,7 +6,8 @@ to come back to from a refused address (PlainHTTPTests), two pages to swipe Back
 apps' addresses (ExternalLinkTests), a page naming two icons (TabSwitcherIconTests), a long page
 with a link to a short one and a two-tone page for the bottom bar's tests (CollapseBottomBarTests,
 PageUnderBarTests), a page that asks for the location (LocationTests) and, given a certificate, the same pages over HTTPS with that certificate,
-which the simulator can't verify (CertificateTests). No external requests."""
+which the simulator can't verify (CertificateTests). `--second-port` serves the same pages over
+plain HTTP on another port; /port names its port (RecentTabsTests). No external requests."""
 import argparse
 import html
 import struct
@@ -70,7 +71,9 @@ class PopupHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path == '/source':
+        if url.path == '/port':
+            self.page(f'<title>Port {self.server.server_port}</title><h1>Port {self.server.server_port}</h1>')
+        elif url.path == '/source':
             private = parse_qs(url.query).get('private') == ['1']
             mode = 'private' if private else 'normal'
             title = 'Private Popup Source' if private else 'Popup Source'
@@ -317,7 +320,12 @@ if __name__ == '__main__':
     parser.add_argument('--tls-cert', help='a self-signed certificate (PEM) to serve HTTPS with')
     parser.add_argument('--tls-key', help="that certificate's private key (PEM)")
     parser.add_argument('--tls-port', type=int, default=18766)
+    parser.add_argument('--second-port', type=int, help='another plain-HTTP fixture port')
     options = parser.parse_args()
+    if options.second_port is not None:
+        second = ThreadingHTTPServer(('127.0.0.1', options.second_port), PopupHandler)
+        threading.Thread(target=second.serve_forever, daemon=True).start()
+        print(f'Second fixtures: http://127.0.0.1:{second.server_port}', flush=True)
     if options.tls_cert:
         secure = ThreadingHTTPServer(('127.0.0.1', options.tls_port), PopupHandler)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

@@ -66,7 +66,7 @@ Launch arguments put the app in a state for a screenshot or a test:
 
 Writing a UI test (`iOS/CraUITests`): pages are `data:` addresses passed with `-CraOpenURL`, so
 no test needs the network. The exceptions are the tests that need a real http(s) page (`PopupTests`' form POSTs, `PlainHTTPTests`, `CertificateTests`, `ExternalLinkTests`, `TabSwitcherIconTests`):
-`scripts/ios.sh test` starts `iOS/Tests/popup_server.py` on a free loopback port for the run. XCUITest drops quotes from launch arguments, so a test page has none
+`scripts/ios.sh test` starts `iOS/Tests/popup_server.py` on two free plain-HTTP loopback ports for the run (`RecentTabsTests` uses both), plus an untrusted HTTPS port for `CertificateTests`. XCUITest drops quotes from launch arguments, so a test page has none
 (`<button onclick=alert(1234)>`, not `alert('hi')`), and typed addresses have no spaces
 (attributes separated by slashes). Web content changed by script does not reach the test's view
 of the page: assert on native UI instead (a menu label, a tab card's title).
