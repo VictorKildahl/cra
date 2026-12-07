@@ -465,6 +465,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     var debugCover: NSWindow?
 
+    /// Where `cra://debug?coverWindow=park` took the window from.
+    var debugParkedFrame: NSRect?
+
+    /// How the window last went out of sight, for what brings its video home (WindowCoverage.Leaving).
+    var leaving: WindowCoverage.Leaving?
+
     var frameSaveWork: DispatchWorkItem?
 
     /// Asked to close in full screen, the window is on its way out of it (#1238).
