@@ -542,8 +542,9 @@ PIDS+=("$PID")
 cleanup() {
   [ -n "$LAUNCH_SLOT" ] && rmdir "$LAUNCH_SLOT" 2>/dev/null
   for p in "${PIDS[@]}"; do kill -KILL "$p" 2>/dev/null; done
-  [ -n "${COVER:-}" ] && kill "$COVER" 2>/dev/null
-  [ -n "${BYSTANDER:-}" ] && kill "$BYSTANDER" 2>/dev/null
+  # Waited for, so bash reaps them quietly: unwaited, its "Terminated: 15" line came after the scenario's result.
+  [ -n "${COVER:-}" ] && { kill "$COVER"; wait "$COVER"; } 2>/dev/null
+  [ -n "${BYSTANDER:-}" ] && { kill "$BYSTANDER"; wait "$BYSTANDER"; } 2>/dev/null
   kill "$SERVER" "$STALLER" "$TRICKLER" "$WS_SERVER" 2>/dev/null
   cp "$DATA"/cra*.log "$OUT/" 2>/dev/null
   [ -n "${CRA_SCENARIO_DATA:-}" ] || rm -rf "$DATA"
