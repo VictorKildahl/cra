@@ -79,6 +79,13 @@ jobs:
       # The SwiftPM folders of the SDK-version and weak-imports probes (scripts/test-sdk-version.sh, test-weak-imports.sh):
       # most of a cold build is the SDK's precompiled modules, which depend only on the compiler (61 s cold on CI, 3 s warm
       # here). 57 MB, saved once per compiler.
+      # scripts/test-update-channels.sh runs the pinned Sparkle, which scripts/fetch-sparkle.sh downloads otherwise.
+      - name: Cache Sparkle
+        uses: actions/cache@v6
+        with:
+          path: vendor/sparkle
+          key: sparkle-${{ hashFiles('scripts/fetch-sparkle.sh') }}
+
       - name: Restore the probes' builds
         id: probes
         uses: actions/cache/restore@v6
