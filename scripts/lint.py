@@ -19,6 +19,10 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       Process.waitUntilExit() in the app or CraCore: it looks for the child's end on a run-loop timer and returned about
       70 ms after it, every call, which a live folder's plugin paid on each refresh (7 Dec 2026). Use CraCore's
       ProcessExit, made before run(), which returns as the child ends.
+  noescape-block-in-c-type
+      A @convention(c) function type (a method called through unsafeBitCast) whose @convention(block) parameter isn't
+      @escaping. Objective-C keeps such handlers past the call, and a non-escaping block it kept traps: "closure argument
+      passed as @noescape to Objective-C has escaped" (WebKitBrowser's script without a click, 7 Dec 2026).
   raw-observation-tracking
       withObservationTracking reached directly. The closure must read properties of an
       @Observable class; a struct copied out before it (or a plain class) is never tracked and
@@ -193,6 +197,14 @@ def waits_until_exit(line):
     return ".waitUntilExit()" in code(line)
 
 
+NOESCAPE_BLOCK = re.compile(r"@convention\(c\).*?(?<!@escaping )@convention\(block\)")
+
+
+def noescape_block_in_c_type(line):
+    """A @convention(c) type on this line with a block parameter that isn't @escaping (noescape-block-in-c-type)."""
+    return bool(NOESCAPE_BLOCK.search(code(line)))
+
+
 def swift_files():
     for dirpath, _, names in os.walk(SOURCES):
         for n in sorted(names):
@@ -243,6 +255,8 @@ def findings():
                 hit("raw-observation-tracking", rel, i)
             if waits_until_exit(raw):
                 hit("wait-until-exit", rel, i)
+            if noescape_block_in_c_type(raw):
+                hit("noescape-block-in-c-type", rel, i)
             if rel.startswith(PERF_DIRS):
                 if NETWORK.search(line):
                     hit("perf-no-network", rel, i)

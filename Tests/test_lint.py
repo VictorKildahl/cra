@@ -120,5 +120,19 @@ class WaitUntilExitTests(unittest.TestCase):
         self.assertTrue(lint.waits_until_exit("        try p.run(); p.waitUntilExit()\n"))
         self.assertFalse(lint.waits_until_exit("        exit.wait()  // not process.waitUntilExit(), 70 ms late\n"))
 
+class NoescapeBlockInCTypeTests(unittest.TestCase):
+    def test_the_app_has_none(self):
+        found, where = findings()
+        hits = {k: where[k] for k in found if k[0] == "noescape-block-in-c-type"}
+        self.assertEqual(hits, {}, "a @convention(c) type takes a block that isn't @escaping (noescape-block-in-c-type)")
+
+    def test_a_block_without_escaping_is_found(self):
+        self.assertTrue(lint.noescape_block_in_c_type(
+            "typealias E = @convention(c) (AnyObject, Selector, NSString, @convention(block) (Any?, Error?) -> Void) -> Void\n"))
+        self.assertFalse(lint.noescape_block_in_c_type(
+            "typealias E = @convention(c) (AnyObject, Selector, NSString, @escaping @convention(block) (Any?, Error?) -> Void) -> Void\n"))
+        self.assertFalse(lint.noescape_block_in_c_type("let b: @convention(block) () -> Void = {}\n"))
+        self.assertFalse(lint.noescape_block_in_c_type("// @convention(c) (@convention(block) () -> Void) -> Void\n"))
+
 if __name__ == "__main__":
     unittest.main()
