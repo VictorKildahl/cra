@@ -226,12 +226,26 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         return off
     }
 
+    private struct AgentAnswer: Decodable {
+        let agent: MCPAgent?
+
+        init(from decoder: Decoder) throws {
+            agent = try? MCPAgent(from: decoder)
+        }
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        allowsScripts = try c.decodeIfPresent(Bool.self, forKey: .allowsScripts) ?? false
-        allowsHistory = try c.decodeIfPresent(Bool.self, forKey: .allowsHistory) ?? false
-        approvesAgents = try c.decodeIfPresent(Bool.self, forKey: .approvesAgents) ?? false
-        agents = try c.decodeIfPresent([MCPAgent].self, forKey: .agents) ?? []
+        allowsScripts = (try? c.decodeIfPresent(Bool.self, forKey: .allowsScripts)) ?? false
+        allowsHistory = (try? c.decodeIfPresent(Bool.self, forKey: .allowsHistory)) ?? false
+        approvesAgents = (try? c.decodeIfPresent(Bool.self, forKey: .approvesAgents)) ?? false
+        if let answers = try? c.decode([AgentAnswer].self, forKey: .agents) {
+            agents = answers.compactMap(\.agent)
+            // An unreadable refusal must ask again rather than admit an unknown agent automatically.
+            if agents.count != answers.count { approvesAgents = false }
+        } else if c.contains(.agents) {
+            approvesAgents = false
+        }
         // A file from before the setting, or a number that isn't one of the choices: the standard.
         linger = MCPAgentPresence.Linger(saved: try? c.decodeIfPresent(Int.self, forKey: .lingerSeconds))
         // A file from before the switch, or a value that isn't true or false: off, as it was.

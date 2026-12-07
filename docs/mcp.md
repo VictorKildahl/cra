@@ -46,7 +46,8 @@ Cra** card, a menu with **All Profiles** and one item per profile. **All Profile
 default and covers profiles you add later. Uncheck it, or uncheck one profile, and only the checked
 profiles count: the others stay checked, and a profile made after that starts unchecked. Checking
 **All Profiles** again keeps your selection for the next time you uncheck it. It is saved in
-`mcp.json` (`profiles`, absent for All profiles).
+`mcp.json` (`profiles`, absent for All profiles). A damaged value elsewhere in `mcp.json`
+doesn't change which profiles are checked.
 
 An agent sees nothing of an unchecked profile: its tabs aren't in `tabs_list` or `tabs_search`,
 its spaces can't be named (a wrong name lists only the spaces it may use), and a tab ID from it is
@@ -90,7 +91,8 @@ If you run unsigned local tools or version-managed runtimes whose path changes o
 **Settings ▸ Agents ▸ Approve local agents without asking** (`approvesAgents` in `mcp.json`, off by
 default) lets any agent you haven't answered connect without the prompt. An agent you refused is
 still refused under the same name and launcher, but a program chooses the name it sends, so with
-this on, any program on the Mac can use Cra.
+this on, any program on the Mac can use Cra. An answer Cra can't read turns this switch off,
+so the agent is asked again.
 
 While an agent acts in a page, a dark pill at the bottom of the window it works in shows the
 agent's face and what it does ("Claude Code is clicking “Sign in”"; each new step slides in), with
