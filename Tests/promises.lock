@@ -1602,7 +1602,7 @@
 #685   Packages/CraCore/Tests/CraCoreTests/TitleBarDoubleClickTests.swift::followsTheSystemSetting  b39f48d01d29
 #685   Packages/CraCore/Tests/CraCoreTests/TitleBarDoubleClickTests.swift::onlyTheSecondClickOfADoubleClick  cbd2ce996855
 #685   Tests/Scenarios/page-top-double-click-zoom.scenario  a591c3156caf
-#685   Tests/Scenarios/toolbar-double-click-zoom-edge-to-edge.scenario  f3d687966ae7
+#685   Tests/Scenarios/toolbar-double-click-zoom-edge-to-edge.scenario  6b68cb549ef5
 #685   Tests/Scenarios/toolbar-double-click-zoom.scenario  e5a054fce232
 #685   Tests/WindowContentGrabberTests.swift::checkEdgeToEdgeDoubleClick  bb8ee9288aec
 #686   iOS/CraUITests/BrowserTests.swift::testChangeIconQuickActionOpensTallOnIPadAndHalfOnIPhone  66bd77fe0f20
@@ -2023,7 +2023,7 @@
 #886   Tests/PictureInPictureOverlayTests.swift::aSwipeLetGoStaysAndAFlickGoesToACorner  8e437d8aa891
 #886   Tests/PictureInPictureOverlayTests.swift::hardwareArrowsSeek  a572da35ffa0
 #886   Tests/PictureInPictureOverlayTests.swift::playbackKeysGoToTheVideo  9beb720edb2d
-#886   Tests/Scenarios/pip-playback-keys.scenario  0d369c6594b3
+#886   Tests/Scenarios/pip-playback-keys.scenario  4db6a507a07a
 #888   Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::reduceTransparencyLetsNothingThrough  a63e6bb353bf
 #895   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::quietDownloadWithoutItsFileIsNotCancelledOnTheEngine  96045abc4374
 #895   Tests/Scenarios/download-quiet-not-cancelled.scenario  578affc41c22

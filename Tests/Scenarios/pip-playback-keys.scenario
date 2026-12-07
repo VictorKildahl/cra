@@ -1,6 +1,7 @@
 # promise: #886
 # A click selects the video window for playback keys. Every key below goes to AppKit's
 # current key window, including after the user clicks back into the page.
+requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no page answer to the playback keys, 7 Dec 2026)
 requires screen
 env CRA_TEST_BACKGROUND=0
 cra://open?url=${ORIGIN}/film.html
