@@ -2574,12 +2574,14 @@ extension SidebarStore {
     }
 
     /// Dia's Duplicate in a group's menu: a copy of the group and of what it holds right below it (TabGroupEdits.duplicate),
-    /// each group in it open or closed as its original, in one save. Returns the copy.
+    /// each group in it open or closed as its original, in one save. `copyIcon` copies the picture of a group's icon to
+    /// its copy's key (FaviconCache.copyCustomIcon) before the copy shows. Returns the copy.
     @discardableResult
-    func duplicateGroup(_ id: UUID, window: UUID? = nil) -> UUID? {
+    func duplicateGroup(_ id: UUID, window: UUID? = nil, copyIcon: (_ key: String, _ copy: String) -> Void = { _, _ in }) -> UUID? {
         guard let parent = items[id]?.parentID, let at = items[parent]?.children.firstIndex(of: id),
               let copy = TabGroupEdits.duplicate(id, item: { self.items[$0] }, opener: selectedTabID(window: window), now: clock.now)
         else { return nil }
+        for (own, original) in copy.icons { copyIcon(original, own) }
         for c in copy.items { items[c.id] = c }
         items[parent]?.children.insert(copy.group, at: at + 1)
         var after = prefs
