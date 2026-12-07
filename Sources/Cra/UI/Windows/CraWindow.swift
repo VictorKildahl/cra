@@ -294,7 +294,7 @@ final class CraWindow: NSWindow {
         let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }
         // Hidden buttons rest at alpha 1: AppKit refuses to miniaturize a window whose
         // minimize button has alpha 0 (⌘M and the floating sidebar's yellow button did nothing).
-        guard animated else {
+        guard animated, !(hide && buttons.allSatisfy(\.isHidden)) else {
             for b in buttons { b.alphaValue = 1; b.isHidden = hide }
             parkTrafficLights(hide)
             // Already parked, they may still be where AppKit put them back (#1177).

@@ -35,6 +35,20 @@ struct LibrarySwipeTests {
         #expect(lights(1, .right).opacity == 1)
     }
 
+    @Test func windowControlsLeaveWithTheLibraryWhenTheSidebarIsHidden() {
+        func lights(_ reveal: CGFloat, _ side: SidebarSide = .left) -> (offset: CGFloat, opacity: CGFloat) {
+            LibrarySwipe.dockedWindowControls(reveal: reveal, base: 0, library: 400, side: side, windowWidth: 1280)
+        }
+
+        #expect(lights(1).offset == 0)
+        #expect(lights(0.5).offset == -200)
+        #expect(lights(0.25).offset == -300)
+        #expect(lights(0).opacity == 0)
+        #expect(lights(1, .right).offset == 880)
+        #expect(lights(1, .right).opacity == 1)
+        #expect(lights(0.5, .right).opacity == 0)
+    }
+
     /// The Library's right edge moves with the fingers, point for point.
     @Test func followsTheFingersOneToOne() {
         #expect(LibrarySwipe.reveal(from: 0, travel: 208.5, width: 417) == 0.5)

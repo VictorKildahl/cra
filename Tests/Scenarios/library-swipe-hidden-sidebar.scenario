@@ -28,6 +28,14 @@ cra://debug?themeShown=in
 expect-log Cra theme shown in: space=Home .* library=[a-z]+
 cra://debug?windowState=in
 expect-log window state in: main0 .* lightsHidden=0 .* card=417,.* sidebar=left edge=left .* floating=none
+# The native buttons travel out with the Library rail when there is no docked tab row.
+cra://debug?libraryReveal=0.85
+cra://debug?windowState=leaving-rail
+expect-log window state leaving-rail: main0 .* lightsIn=-[45][0-9],
+cra://debug?libraryReveal=lift
+wait 1
+cra://debug?windowState=cancelled-rail
+expect-log window state cancelled-rail: main0 .* lights=1\.0,1\.0,1\.0 .* lightsIn=1[0-9],
 # Out again by a swipe: the sidebar is hidden as before, on the same space.
 cra://debug?swipe=-30,25
 wait 2

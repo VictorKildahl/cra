@@ -113,7 +113,7 @@ public enum LibrarySwipe {
         let leading = CGFloat(TrafficLightLayout.leading)
         let width = sidebarWidth(reveal: r, base: base, library: library)
         let origin = side == .left ? 0 : windowWidth - width
-        if r < contentFade.upperBound {
+        if base > 0, r < contentFade.upperBound {
             let anchor = contentAnchor(library: library, height: 0)
             let x = contentPoint(CGPoint(x: leading, y: 0), reveal: r, anchor: anchor).x
             return (origin + x - leading, contentAlpha(reveal: r))
@@ -121,7 +121,9 @@ public enum LibrarySwipe {
         let x = libraryX(reveal: r, base: base, library: library)
         // The window clips the incoming row on the left. On the right keep it from
         // appearing over the web page before the row enters the sidebar column.
-        return (origin + x, side == .left ? 1 : min(1, max(0, 1 + x / leading)))
+        let opacity: CGFloat = side == .left ? 1 : min(1, max(0, 1 + x / leading))
+        // A Library returning to a hidden sidebar has no tab row to hand the controls back to.
+        return (origin + x, base == 0 && r <= 0 ? 0 : opacity)
     }
 
     /// How far the Library's rail stretches back toward the column's leading edge at reveal `r`. Past the Library
