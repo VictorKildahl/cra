@@ -63,21 +63,22 @@ diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_content
 +  if (cra::g_link_open && source && params.is_renderer_initiated &&
 +      params.disposition != ui::mojom::WindowOpenDisposition::kCurrentTab &&
 +      cra::g_link_open(source, params.url, params.disposition,
-+                       params.user_gesture)) {
++                       params.user_gesture, /*keeps_opener=*/false)) {
 +    return nullptr;
 +  }
 +
    tabs::TabInterface* const source_tab =
        source ? tabs::TabInterface::MaybeGetFromContents(source) : nullptr;
    const bool is_already_split =
-@@ -759,6 +768,19 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
+@@ -759,6 +768,20 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
      }
    }
  
 +  // Cra: a page of Cra's may open the link its own way (a Peek, a Little Window, a split pane, another app); then
 +  // this page is dropped and no tab is made (cra_engine_hooks.h).
 +  if (cra::g_link_open && source &&
-+      cra::g_link_open(source, target_url, disposition, user_gesture)) {
++      cra::g_link_open(source, target_url, disposition, user_gesture,
++                       new_contents->HasOpener())) {
 +    return nullptr;
 +  }
 +  // Cra: a page's own pop-up (window.open with features) is a tab of Cra's, as on CEF: it goes in the tab strip,

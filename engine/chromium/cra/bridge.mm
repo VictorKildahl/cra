@@ -2188,7 +2188,15 @@ GURL LinkHandlerPage(content::WebContents* contents, const GURL& url) {
 // patches/cra-links.patch: a link a page of Cra's opens elsewhere than its own tab, in the CEF bridge's order
 // (OnBeforePopup): another app's address, a Little Window, a split pane, then a Peek for a clicked target=_blank
 // link (Shift-click: Chrome's new window). window.open with features (a sign-in pop-up) stays a pop-up.
-bool LinkOpen(content::WebContents* source, const GURL& gurl, WindowOpenDisposition disposition, bool user_gesture) {
+// `keeps_opener`: a page window.open made without noopener, which its opener holds and goes on using (Dropbox's
+// Print opens its print page so). The page's window says whether it stays a pop-up instead (a Little Window's does:
+// loading it in place replaced the opener itself, #1335). A target=_blank link has no opener (Chrome's noopener
+// default), so it never asks.
+bool LinkOpen(content::WebContents* source,
+              const GURL& gurl,
+              WindowOpenDisposition disposition,
+              bool user_gesture,
+              bool keeps_opener) {
   CraBrowser* page = BrowserFor(source);
   if (!page || g_quitting) {
     return false;
@@ -2204,6 +2212,11 @@ bool LinkOpen(content::WebContents* source, const GURL& gurl, WindowOpenDisposit
   }
   if (OpensLittleWindow(page, url, disposition, user_gesture) || OpensSplitPane(page, url, disposition, user_gesture)) {
     return true;
+  }
+  if (keeps_opener && disposition == WindowOpenDisposition::kNewForegroundTab &&
+      [page.delegate respondsToSelector:@selector(browser:keepsOpenedPageForURL:)] &&
+      [page.delegate browser:page keepsOpenedPageForURL:url]) {
+    return false;
   }
   bool peek_kind = disposition == WindowOpenDisposition::kNewForegroundTab ||
                    disposition == WindowOpenDisposition::kNewWindow;

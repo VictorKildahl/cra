@@ -2830,6 +2830,8 @@
 #1333  Tests/Scenarios/command-bar-scroll.scenario  b6a2bb3cb15f
 #1334  Packages/CraCore/Tests/CraCoreTests/UpdatedCardRowsTests.swift::cardLinksFollowAirTrafficControl  b25b59176611
 #1334  Tests/Scenarios/updated-card-link-routes.scenario  c9e9e0392b95
+#1335  Packages/CraCore/Tests/CraCoreTests/LittleWindowLinksTests.swift::pageItsOpenerKeepsStaysAWindow  e226a9780597
+#1335  Tests/Scenarios/little-window-opener-kept.scenario  5ea2da76a6c8
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
