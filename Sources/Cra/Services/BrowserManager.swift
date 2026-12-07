@@ -333,6 +333,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     enum CloseQuestionStart { case asking, alreadyAsking, noPage }
 
+    /// Tab `id`'s page is still being asked whether it may close (for test hooks that read the tab after a close).
+    func isAskingBeforeClosing(_ id: UUID) -> Bool { closeQuestions[id] != nil }
+
     /// The user closes tab `id`: its page's beforeunload runs first, as Chrome's and Arc's ⌘W (PageCloseAsk). `done`
     /// says how it went; on `.closed` the page is already gone (Leave, or nothing to ask), on `.forced` it still has
     /// to be released. A tab without a page here, or one already being asked, isn't asked again.
