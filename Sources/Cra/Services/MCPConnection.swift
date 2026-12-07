@@ -155,14 +155,9 @@ enum MCPConnection {
         let command = invocation.command
         var sent = false
         do {
-            var addr = try address(path)
-            let fd = socket()
-            guard fd >= 0 else { throw POSIXError(.ENFILE) }
+            // As the bridge: a Cra that isn't running is opened hidden, and quits again once agents are done with it.
+            let fd = try connectOrOpenCra(path)
             defer { close(fd) }
-            let connected = withUnsafePointer(to: &addr) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
-            }
-            guard connected == 0 else { throw POSIXError(.ECONNREFUSED) }
             var uid: uid_t = 0
             var gid: gid_t = 0
             guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else { throw POSIXError(.EACCES) }
@@ -198,6 +193,8 @@ enum MCPConnection {
                 return ([.text("Cra didn't answer within \(Int(invocation.timeout)) s, so the tool may or may not have run.")], .failed, false)
             }
             throw POSIXError(.ECONNRESET)
+        } catch is AgentsOff {
+            return ([.text(MCPAgentLaunch.agentsOffMessage)], .unreachable, false)
         } catch {
             // Cra ended the connection after the call went out (it quit, or the user stopped the agent): the tool may
             // have run, so this isn't "unreachable".

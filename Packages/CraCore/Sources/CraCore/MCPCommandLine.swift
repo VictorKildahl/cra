@@ -58,7 +58,7 @@ public enum MCPCommandLine {
         case file(String)
     }
 
-    public static let unreachable = "Cra isn't reachable. Open Cra and turn on Settings ▸ Agents ▸ Allow local agents to control Cra."
+    public static let unreachable = "Cra isn't reachable and couldn't be opened. Open Cra and check Settings ▸ Agents ▸ Allow local agents to control Cra."
 
     public struct Failure: Error, Equatable {
         public let message: String

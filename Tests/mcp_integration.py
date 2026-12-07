@@ -24,7 +24,9 @@ parser.add_argument("--hold", action="store_true", help="Keep the isolated insta
 options = parser.parse_args()
 app = Path(options.app).resolve()
 with (app / "Contents/Info.plist").open("rb") as file:
-    executable = app / "Contents/MacOS" / plistlib.load(file)["CFBundleExecutable"]
+    info = plistlib.load(file)
+executable = app / "Contents/MacOS" / info["CFBundleExecutable"]
+bundle_id = info["CFBundleIdentifier"]
 folder = Path(tempfile.mkdtemp(prefix="cra-mcp-integration-", dir="/tmp"))
 profile = folder / "data"
 profile.mkdir()
@@ -224,8 +226,15 @@ def evaluate(client, tab, expression):
 
 try:
     launch(False)
-    unavailable = subprocess.run([str(executable), "--mcp", str(socket_path)], input=b"", capture_output=True, timeout=5)
-    check("disabled bridge fails without stdout", unavailable.returncode != 0 and not unavailable.stdout)
+    # The bridge reads the saved Allow local agents setting (MCPAgentLaunch.afterConnectFailed), not this copy's
+    # -mcpEnabled NO: saved off, it fails at once; saved on (the user's own Cra has agents on), it waits for this copy
+    # to listen (up to 45 s). Either way nothing reaches stdout, where the agent reads MCP.
+    saved_on = subprocess.run(["defaults", "read", bundle_id, "mcpEnabled"], capture_output=True, text=True).stdout.strip() == "1"
+    try:
+        unavailable = subprocess.run([str(executable), "--mcp", str(socket_path)], input=b"", capture_output=True, timeout=5)
+        check("disabled bridge fails without stdout", not saved_on and unavailable.returncode != 0 and not unavailable.stdout, unavailable)
+    except subprocess.TimeoutExpired as waiting:
+        check("with agents saved on, the bridge waits for this Cra without writing stdout", saved_on and not waiting.stdout, waiting.stdout)
     quit_browser()
     launch(True)
     client = Client()

@@ -450,6 +450,8 @@ responses stay inline under the 200 KB UTF-8 limit with `contentTrust: "untruste
 For an agent that runs commands but may not add MCP servers (some companies allow CLIs only), the same tools
 work from a shell. Each command is one MCP session on the same socket, so everything above applies: the
 **Allow local agents to control Cra** switch, the approval prompt, profiles, tools turned off in Settings.
+Cra doesn't have to be open either: like the bridge, `cra` opens it hidden and it quits again when agents are done
+(a kept session counts as an agent until its 30 seconds are over).
 
     cra tools                                  # every tool this Cra offers
     cra help page_read                         # one tool's arguments
@@ -497,7 +499,7 @@ went out, the command exits 1 saying the tool may or may not have run.
 | 0 | Done |
 | 1 | The tool failed or Cra refused the call, its reason on stderr (also while Cra waits for the user's Allow, and when Cra closed the connection after the call went out) |
 | 2 | A mistake in the command, found without reaching Cra |
-| 3 | Cra isn't reachable: not running, or Allow local agents to control Cra is off |
+| 3 | Cra isn't reachable: Allow local agents to control Cra is off, or Cra couldn't be opened |
 
 **Sessions.** A connection's session owns its windowless pages and the split panes it opened, and while any session
 lasts, pages keep their console and network logs. `cra` names a session in its `initialize` (`_meta.craSession`), and

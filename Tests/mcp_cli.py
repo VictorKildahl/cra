@@ -28,7 +28,9 @@ parser.add_argument("--app", default="build/Cra.app")
 options = parser.parse_args()
 app = pathlib.Path(options.app).resolve()
 with (app / "Contents/Info.plist").open("rb") as file:
-    exe = str(app / "Contents/MacOS" / plistlib.load(file)["CFBundleExecutable"])
+    info = plistlib.load(file)
+exe = str(app / "Contents/MacOS" / info["CFBundleExecutable"])
+info_bundle_id = info["CFBundleIdentifier"]
 folder = pathlib.Path(tempfile.mkdtemp(prefix="cra-mcp-cli-", dir="/tmp"))
 profile = folder / "data"
 profile.mkdir()
@@ -197,7 +199,23 @@ finally:
         process.wait(timeout=10)
     server.shutdown()
 
-off = subprocess.run([exe, "--cli", "tabs_list"], env=env, capture_output=True, text=True, timeout=20)
-check("with Cra gone the command exits 3", off.returncode == 3 and "Allow local agents" in off.stderr, off)
+# With no Cra running, cra opens this one hidden on the same data folder (as the bridge does, MCPAgentLaunch), when
+# Allow local agents to control Cra is on in its saved settings, which a Cra it opens reads. Off: it says so and exits 3.
+def build_pids():
+    return set(subprocess.run(["pgrep", "-f", exe], capture_output=True, text=True).stdout.split())
+before = build_pids()
+agents_on = subprocess.run(["defaults", "read", info_bundle_id, "mcpEnabled"], capture_output=True, text=True).stdout.strip() == "1"
+off = subprocess.run([exe, "--cli", "tabs_list"], env=env, capture_output=True, text=True, timeout=70)
+opened = build_pids() - before
+try:
+    if agents_on:
+        check("with Cra gone the command opens it hidden and runs", off.returncode == 0 and isinstance(json.loads(off.stdout), list), off)
+        # It quits once agents are done: the kept session's grace (30 s), then MCPAutoQuit's 15 s.
+        check("the Cra cra opened quits by itself", eventually(lambda: not (build_pids() & opened), 120), opened)
+    else:
+        check("with agents off the command says so and exits 3", off.returncode == 3 and "Allow local agents" in off.stderr, off)
+finally:
+    for pid in build_pids() & opened:
+        subprocess.run(["kill", pid])
 shutil.rmtree(folder, ignore_errors=True)
 print(f"mcp_cli: {len(checks)} checks passed")
