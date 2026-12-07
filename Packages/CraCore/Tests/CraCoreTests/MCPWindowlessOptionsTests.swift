@@ -2,23 +2,33 @@ import CraCore
 import Foundation
 import Testing
 
-/// Windowless pages at a chosen size (MCPViewport) and in an empty profile (MCPCleanProfile), so an agent can check a
-/// layout at a phone's width and a site as a first-time visitor sees it.
+/// Windowless pages at a chosen size and colour scheme (MCPViewport) and in an empty profile (MCPCleanProfile), so an
+/// agent can check a layout at a phone's width or in light/dark mode and a site as a first-time visitor sees it.
 struct MCPViewportTests {
-    /// tab_open takes a size only for a windowless page: a sidebar tab is the size of its window, which the user sees.
-    @Test func tabOpenTakesASizeOnlyWindowless() {
-        #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://a.b", "windowless": true, "width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": true]))
+    /// tab_open takes a size and colour scheme only for a windowless page: a sidebar tab follows its window and the browser's appearance.
+    @Test func tabOpenTakesASizeAndColorSchemeOnlyWindowless() {
+        #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://a.b", "windowless": true, "width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": true, "colorScheme": "dark"]))
         #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://a.b", "windowless": true, "width": 280]))
+        #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://a.b", "windowless": true, "colorScheme": "light"]))
+        #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://a.b", "windowless": true, "colorScheme": "no-preference"]))
         #expect(MCPProtocol.problem(name: "tab_open", arguments: ["url": "https://a.b", "width": 390])
             == "width, height, deviceScaleFactor and mobile need windowless=true: a sidebar tab is the size of its window.")
+        #expect(MCPProtocol.problem(name: "tab_open", arguments: ["url": "https://a.b", "colorScheme": "dark"])
+            == "colorScheme needs windowless=true: a sidebar tab follows the browser's appearance.")
+        #expect(MCPProtocol.problem(name: "tab_open", arguments: ["url": "https://a.b", "width": 390, "colorScheme": "dark"])
+            == "width, height, deviceScaleFactor, mobile and colorScheme need windowless=true: a sidebar tab follows its window and the browser's appearance.")
         #expect(MCPProtocol.problem(name: "tab_open", arguments: ["url": "https://a.b", "windowless": false, "mobile": true]) != nil)
+        #expect(MCPProtocol.problem(name: "tab_open", arguments: ["url": "https://a.b", "windowless": false, "colorScheme": "light"])
+            == "colorScheme needs windowless=true: a sidebar tab follows the browser's appearance.")
+        #expect(MCPProtocol.problem(name: "tab_open", arguments: ["url": "https://a.b", "windowless": true, "colorScheme": "sepia"])
+            == "colorScheme must be one of light, dark, no-preference.")
         // Plain tab_open calls are as they were.
         #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://a.b"]))
         #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://a.b", "windowless": true]))
     }
 
-    /// The schema's ranges refuse what Chromium can't lay out or no device has.
-    @Test func sizesStayInRange() {
+    /// The schema's ranges and enums refuse what Chromium can't lay out or no device has.
+    @Test func sizesAndSchemesStayInRange() throws {
         #expect(MCPProtocol.problem(name: "tab_open", arguments: ["url": "https://a.b", "windowless": true, "width": 99]) == "width must be at least 100.")
         #expect(MCPProtocol.problem(name: "tab_open", arguments: ["url": "https://a.b", "windowless": true, "height": 4097]) == "height must be at most 4096.")
         #expect(MCPProtocol.problem(name: "tab_open", arguments: ["url": "https://a.b", "windowless": true, "width": 390.5]) == "width must be a whole number.")
@@ -26,38 +36,69 @@ struct MCPViewportTests {
         #expect(MCPProtocol.problem(name: "page_viewport", arguments: ["tabId": "id", "deviceScaleFactor": 5]) == "deviceScaleFactor must be at most 4.")
         #expect(MCPProtocol.validate(name: "page_viewport", arguments: ["tabId": "id", "deviceScaleFactor": 2.625]))
         #expect(MCPProtocol.problem(name: "page_viewport", arguments: ["tabId": "id", "mobile": "yes"]) == "mobile must be true or false.")
+        #expect(MCPProtocol.problem(name: "page_viewport", arguments: ["tabId": "id", "colorScheme": "sepia"])
+            == "colorScheme must be one of light, dark, no-preference.")
+        #expect(MCPProtocol.problem(name: "page_viewport", arguments: ["tabId": "id", "colorScheme": 1])
+            == "colorScheme must be a string.")
+        for name in ["tab_open", "page_viewport"] {
+            let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == name })
+            let schema = try #require(tool["inputSchema"] as? [String: Any])
+            let props = try #require(schema["properties"] as? [String: [String: Any]])
+            #expect(props["colorScheme"]?["type"] as? String == "string")
+            #expect(props["colorScheme"]?["enum"] as? [String] == ["light", "dark", "no-preference"])
+            #expect((props["colorScheme"]?["description"] as? String)?.isEmpty == false)
+        }
+        #expect(MCPProtocol.tools.count == 36)
     }
 
-    /// page_viewport changes a size or resets it, never both, and needs one of them.
-    @Test func pageViewportNeedsASizeOrReset() {
+    /// page_viewport changes a size or colour scheme or resets both, never both at once, and needs one of them.
+    @Test func pageViewportNeedsASizeColorSchemeOrReset() {
         #expect(MCPProtocol.validate(name: "page_viewport", arguments: ["tabId": "id", "width": 1366, "height": 768]))
+        #expect(MCPProtocol.validate(name: "page_viewport", arguments: ["tabId": "id", "colorScheme": "dark"]))
+        #expect(MCPProtocol.validate(name: "page_viewport", arguments: ["tabId": "id", "colorScheme": "no-preference"]))
+        #expect(MCPProtocol.validate(name: "page_viewport", arguments: ["tabId": "id", "width": 390, "colorScheme": "light"]))
         #expect(MCPProtocol.validate(name: "page_viewport", arguments: ["tabId": "id", "reset": true]))
         #expect(MCPProtocol.problem(name: "page_viewport", arguments: ["tabId": "id"])
-            == "page_viewport needs width, height, deviceScaleFactor or mobile, or reset=true.")
+            == "page_viewport needs width, height, deviceScaleFactor, mobile or colorScheme, or reset=true.")
         #expect(MCPProtocol.problem(name: "page_viewport", arguments: ["tabId": "id", "reset": false])
-            == "page_viewport needs width, height, deviceScaleFactor or mobile, or reset=true.")
+            == "page_viewport needs width, height, deviceScaleFactor, mobile or colorScheme, or reset=true.")
         #expect(MCPProtocol.problem(name: "page_viewport", arguments: ["tabId": "id", "reset": true, "width": 390])
-            == "reset=true goes back to 1280x800: give it alone, without width, height, deviceScaleFactor or mobile.")
+            == "reset=true goes back to 1280x800 and the browser's color scheme: give it alone, without width, height, deviceScaleFactor, mobile or colorScheme.")
+        #expect(MCPProtocol.problem(name: "page_viewport", arguments: ["tabId": "id", "reset": true, "colorScheme": "dark"])
+            == "reset=true goes back to 1280x800 and the browser's color scheme: give it alone, without width, height, deviceScaleFactor, mobile or colorScheme.")
         #expect(MCPProtocol.problem(name: "page_viewport", arguments: ["width": 390]) == "page_viewport needs tabId.")
         #expect(!MCPProtocol.readTools.contains("page_viewport"))
     }
 
-    /// Arguments left out keep the page's current value, so mobile=true alone keeps the width; a new page starts from
-    /// 1280x800.
+    /// Arguments left out keep the page's current value, so mobile=true or colorScheme alone keeps the rest; a new page
+    /// starts from 1280x800 and colorScheme=nil keeps unsized pages without a device metrics override.
     @Test func leftOutArgumentsKeepTheirValue() {
         #expect(MCPViewport.requested(["tabId": "id"], current: nil) == nil)
         #expect(MCPViewport.requested(["url": "https://a.b", "windowless": true], current: nil) == nil)
+        #expect(MCPViewport.requested(["tabId": "id", "colorScheme": "dark"], current: nil) == nil)
         #expect(MCPViewport.requested(["width": 390], current: nil) == MCPViewport(width: 390, height: 800))
         let phone = MCPViewport(width: 390, height: 844, deviceScaleFactor: 3)
+        #expect(MCPViewport.requested(["colorScheme": "dark"], current: phone) == nil)
         #expect(MCPViewport.requested(["mobile": true], current: phone) == MCPViewport(width: 390, height: 844, deviceScaleFactor: 3, mobile: true))
         #expect(MCPViewport.requested(["width": 280], current: phone) == MCPViewport(width: 280, height: 844, deviceScaleFactor: 3))
         #expect(MCPViewport.requested(["deviceScaleFactor": 2.625, "height": 915], current: nil)
             == MCPViewport(width: 1280, height: 915, deviceScaleFactor: 2.625))
         #expect(MCPViewport.standard == MCPViewport(width: 1280, height: 800, deviceScaleFactor: 1, mobile: false))
+
+        #expect(MCPViewport.ColorScheme.allCases.map(\.rawValue) == ["light", "dark"])
+        #expect(MCPViewport.colorSchemes == ["light", "dark", "no-preference"])
+        #expect(MCPViewport.colorScheme(["tabId": "id"], current: nil) == nil)
+        #expect(MCPViewport.colorScheme(["tabId": "id", "width": 390], current: .dark) == .dark)
+        #expect(MCPViewport.colorScheme(["colorScheme": "light"], current: nil) == .light)
+        #expect(MCPViewport.colorScheme(["colorScheme": "dark"], current: .light) == .dark)
+        #expect(MCPViewport.colorScheme(["colorScheme": "no-preference"], current: .dark) == nil)
+        #expect(MCPViewport.colorScheme(["colorScheme": "no-preference"], current: nil) == nil)
+        #expect(MCPViewport.colorScheme(["colorScheme": "invalid"], current: .light) == .light)
+        #expect(MCPViewport.colorScheme(["colorScheme": 42], current: .dark) == .dark)
     }
 
-    /// DevTools gets the size as the screen's too, so a page that reads screen.width sees the same device.
-    @Test func deviceMetricsCoverTheScreen() throws {
+    /// DevTools gets the size as the screen's too, and emulated media only touches prefers-color-scheme (or clears it).
+    @Test func deviceMetricsEmulatedMediaAndResult() throws {
         let metrics = MCPViewport(width: 390, height: 844, deviceScaleFactor: 3, mobile: true).deviceMetrics
         #expect(metrics["width"] as? Int == 390 && metrics["height"] as? Int == 844)
         #expect(metrics["screenWidth"] as? Int == 390 && metrics["screenHeight"] as? Int == 844)
@@ -67,7 +108,39 @@ struct MCPViewportTests {
         let back = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
         #expect(back.count == 6)
         let summary = MCPViewport(width: 280, height: 653).summary
+        #expect(summary.count == 4)
         #expect(summary["width"] as? Int == 280 && summary["height"] as? Int == 653 && summary["mobile"] as? Bool == false)
+
+        let darkMedia = MCPViewport.emulatedMedia(.dark)
+        #expect(try String(decoding: JSONSerialization.data(withJSONObject: darkMedia, options: [.sortedKeys]), as: UTF8.self)
+            == #"{"features":[{"name":"prefers-color-scheme","value":"dark"}]}"#)
+        let lightMedia = MCPViewport.emulatedMedia(.light)
+        #expect(try String(decoding: JSONSerialization.data(withJSONObject: lightMedia, options: [.sortedKeys]), as: UTF8.self)
+            == #"{"features":[{"name":"prefers-color-scheme","value":"light"}]}"#)
+        let clearedMedia = MCPViewport.emulatedMedia(nil)
+        #expect(try String(decoding: JSONSerialization.data(withJSONObject: clearedMedia, options: [.sortedKeys]), as: UTF8.self)
+            == #"{"features":[]}"#)
+
+        let plainResult = MCPViewport.result(viewport: nil, colorScheme: nil, layout: ["clientWidth": 1280, "clientHeight": 800])
+        #expect(plainResult["width"] as? Int == 1280 && plainResult["height"] as? Int == 800)
+        #expect(plainResult["layoutWidth"] as? Int == 1280 && plainResult["layoutHeight"] as? Int == 800)
+        #expect(plainResult["emulated"] as? Bool == false)
+        #expect(plainResult["colorScheme"] == nil)
+
+        let schemeOnly = MCPViewport.result(viewport: nil, colorScheme: .dark, layout: ["clientWidth": 1280, "clientHeight": 800])
+        #expect(schemeOnly["width"] as? Int == 1280 && schemeOnly["deviceScaleFactor"] as? Double == 1)
+        #expect(schemeOnly["emulated"] as? Bool == true)
+        #expect(schemeOnly["colorScheme"] as? String == "dark")
+
+        let phoneOnly = MCPViewport.result(viewport: MCPViewport(width: 390, height: 844, deviceScaleFactor: 3, mobile: true),
+                                           colorScheme: nil, layout: ["clientWidth": 390, "clientHeight": 844])
+        #expect(phoneOnly["emulated"] as? Bool == true && phoneOnly["colorScheme"] == nil)
+        #expect(phoneOnly["layoutWidth"] as? Int == 390 && phoneOnly["layoutHeight"] as? Int == 844)
+
+        let both = MCPViewport.result(viewport: MCPViewport(width: 390, height: 844, deviceScaleFactor: 3, mobile: true),
+                                      colorScheme: .light, layout: [:])
+        #expect(both["emulated"] as? Bool == true && both["colorScheme"] as? String == "light")
+        #expect(both["layoutWidth"] == nil && both["layoutHeight"] == nil)
     }
 }
 

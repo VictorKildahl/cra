@@ -137,20 +137,51 @@ final class MCPPage {
     var screenshotScale = 1.0
     /// The size a windowless page lays out at (tab_open width/height, page_viewport), nil for its 1280x800.
     var viewport: MCPViewport?
+    /// The emulated colour scheme of a windowless page (tab_open / page_viewport colorScheme), nil to follow the browser.
+    var colorScheme: MCPViewport.ColorScheme?
     init(_ browser: CraBrowser) { self.browser = browser }
 
-    /// Lays the page out at `viewport` (MCPViewport), or back at its own size when there is none.
-    func applyViewport() async throws {
-        guard !browser.isClosed else { return }
-        let params = viewport?.deviceMetrics
+    /// Lays the page out at `viewport` (MCPViewport), or clears the override when nil.
+    func applyViewport(cdp: MCPCDP? = nil) async throws {
+        try await applyViewport(viewport, cdp: cdp)
+    }
+
+    func applyViewport(_ target: MCPViewport?, cdp: MCPCDP? = nil) async throws {
+        let params = target?.deviceMetrics
         let method = params == nil ? "Emulation.clearDeviceMetricsOverride" : "Emulation.setDeviceMetricsOverride"
-        let data = try JSONSerialization.data(withJSONObject: params ?? [:])
+        try await applyEmulation(method, params: params ?? [:], errorPrefix: "The page's size could not be set", cdp: cdp)
+    }
+
+    /// Emulates `prefers-color-scheme` on the page, or clears the override when `colorScheme` is nil.
+    func applyColorScheme(cdp: MCPCDP? = nil) async throws {
+        try await applyColorScheme(colorScheme, cdp: cdp)
+    }
+
+    func applyColorScheme(_ scheme: MCPViewport.ColorScheme?, cdp: MCPCDP? = nil) async throws {
+        try await applyEmulation("Emulation.setEmulatedMedia", params: MCPViewport.emulatedMedia(scheme),
+                                 errorPrefix: "The page's color scheme could not be set", cdp: cdp)
+    }
+
+    private func applyEmulation(_ method: String, params: [String: Any], errorPrefix: String, cdp: MCPCDP?) async throws {
+        guard !browser.isClosed else { return }
+        if let cdp {
+            do {
+                _ = try await cdp.call(method, params)
+            } catch let failure as MCPCDP.Failure where failure.dialog != nil {
+                throw failure
+            } catch {
+                try cdp.check()
+                throw MCPCDP.Failure(message: "\(errorPrefix): \(error.localizedDescription)")
+            }
+            return
+        }
+        let data = try JSONSerialization.data(withJSONObject: params)
         let error: String? = await withCheckedContinuation { continuation in
             browser.sendDevToolsMethod(method, params: String(decoding: data, as: UTF8.self)) { _, error in
                 continuation.resume(returning: error)
             }
         }
-        if let error { throw MCPCDP.Failure(message: "The page's size could not be set: \(error)") }
+        if let error { throw MCPCDP.Failure(message: "\(errorPrefix): \(error)") }
     }
 
     // MARK: Events, dialogs and focus
@@ -193,8 +224,9 @@ final class MCPPage {
             MainActor.assumeIsolated { self?.event(method, params, id: id) }
         }
         _ = try? await cdp.call("Page.enable", cleanup: true)
-        // The size its agent asked for, again: a DevTools host that lost the page (a prerendered page swapped in) lost it.
-        if viewport != nil { try? await applyViewport() }
+        // The size and colour scheme its agent asked for, again: a DevTools host that lost the page (a prerendered page swapped in) lost them.
+        if viewport != nil { try? await applyViewport(cdp: cdp) }
+        if colorScheme != nil { try? await applyColorScheme(cdp: cdp) }
         // A windowless page always paints (it is never hidden), so it doesn't need emulation;
         // leaving it off also keeps it out of Chromium's capture bookkeeping when it closes.
         if !browser.isAgent { _ = try? await cdp.call("Emulation.setFocusEmulationEnabled", ["enabled": true], cleanup: true) }
@@ -209,6 +241,12 @@ final class MCPPage {
         Self.fileChoosers.removeValue(forKey: ObjectIdentifier(browser))
         guard !browser.isClosed else { return }
         if !browser.isAgent { browser.sendDevToolsMethod("Emulation.setFocusEmulationEnabled", params: #"{"enabled":false}"#) { _, _ in } }
+        if viewport != nil {
+            browser.sendDevToolsMethod("Emulation.clearDeviceMetricsOverride", params: "{}") { _, _ in }
+        }
+        if colorScheme != nil {
+            browser.sendDevToolsMethod("Emulation.setEmulatedMedia", params: #"{"features":[]}"#) { _, _ in }
+        }
         if capturingNetwork || !networkUsers.isEmpty {
             capturingNetwork = false
             networkUsers.removeAll()
@@ -922,25 +960,30 @@ final class MCPPage {
         }
     }
 
-    /// page_viewport: a windowless page laid out at another size (MCPViewport), or back at 1280x800 with reset=true.
-    /// Reports the layout viewport the page now has, read through DevTools rather than the page's script.
+    /// page_viewport: a windowless page laid out at another size and/or colour scheme (MCPViewport), or back at
+    /// 1280x800 and the browser's appearance with reset=true. Reports the layout viewport and active emulation state,
+    /// read through DevTools rather than the page's script.
     private func resize(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
         guard browser.isAgent else {
-            throw MCPCDP.Failure(message: "page_viewport works on windowless pages this connection opened (tab_open windowless=true). A sidebar tab is the size of its window.")
+            throw MCPCDP.Failure(message: "page_viewport works on windowless pages this connection opened (tab_open windowless=true). A sidebar tab follows its window and the browser's appearance.")
         }
         try cdp.check()
-        viewport = arguments["reset"] as? Bool == true ? nil : MCPViewport.requested(arguments, current: viewport)
-        try await applyViewport()
-        // The layout at the new size before it is read.
+        let reset = arguments["reset"] as? Bool == true
+        let nextViewport = reset ? nil : (MCPViewport.requested(arguments, current: viewport) ?? viewport)
+        let nextColorScheme = reset ? nil : MCPViewport.colorScheme(arguments, current: colorScheme)
+        if reset || nextViewport != viewport {
+            try await applyViewport(nextViewport, cdp: cdp)
+            viewport = nextViewport
+        }
+        if reset || nextColorScheme != colorScheme {
+            try await applyColorScheme(nextColorScheme, cdp: cdp)
+            colorScheme = nextColorScheme
+        }
+        // The layout and media queries at the new state before reading metrics.
         await settleFrames(cdp)
         let metrics = try await cdp.call("Page.getLayoutMetrics")
         let layout = (metrics["cssLayoutViewport"] as? [String: Any]) ?? [:]
-        let applied = viewport ?? MCPViewport.standard
-        var result = applied.summary
-        result["layoutWidth"] = (layout["clientWidth"] as? NSNumber)?.intValue
-        result["layoutHeight"] = (layout["clientHeight"] as? NSNumber)?.intValue
-        result["emulated"] = viewport != nil
-        return try MCPCDP.content(result)
+        return try MCPCDP.content(MCPViewport.result(viewport: viewport, colorScheme: colorScheme, layout: layout))
     }
 
     private func viewportState(cdp: MCPCDP) async throws -> MCPScreenshot.ViewportState {

@@ -54,8 +54,9 @@ def eventually(predicate, timeout=15):
     raise AssertionError("Condition timed out")
 
 PAGE = """<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title>
-<style>body{margin:0}#wide{display:block}@media (max-width:400px){#wide{display:none}}</style>
-<script>window.loadSize=[innerWidth,innerHeight];</script><p id="wide">wide layout</p><p>%s</p>"""
+<style>body{margin:0}#wide{display:block}@media (max-width:400px){#wide{display:none}}
+#scheme{color:rgb(10,20,30)}@media (prefers-color-scheme: dark){#scheme{color:rgb(240,241,242)}}@media (prefers-color-scheme: light){#scheme{color:rgb(11,22,33)}}</style>
+<script>window.loadSize=[innerWidth,innerHeight];window.loadDark=matchMedia('(prefers-color-scheme: dark)').matches;</script><p id="wide">wide layout</p><p id="scheme">%s</p>"""
 
 class Fixture(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -201,6 +202,7 @@ try:
     phone = value(client.tool("tab_open", {"url": url + "/phone", "windowless": True, "width": 390, "height": 844,
                                            "deviceScaleFactor": 3, "mobile": True}))
     check("tab_open reports the size it gave", phone["viewport"] == {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True})
+    check("tab_open omits colorScheme when not given", "colorScheme" not in phone)
     tab = phone["tabId"]
     ready(client, tab)
     check("a sized page lays out at its size", js(client, tab, "[innerWidth,innerHeight,devicePixelRatio]") == [390, 844, 3])
@@ -229,6 +231,7 @@ try:
     check("reset goes back to 1280x800", back["emulated"] is False and seen[:2] == [1280, 800], (back, seen))
     plain = value(client.tool("tab_open", {"url": url + "/plain", "windowless": True}))
     check("a page opened without a size reports none", "viewport" not in plain)
+    check("and omits colorScheme when not given", "colorScheme" not in plain)
     ready(client, plain["tabId"])
     plain_seen = js(client, plain["tabId"], "[innerWidth,innerHeight,devicePixelRatio]")
     check("and is 1280x800", plain_seen[:2] == [1280, 800], plain_seen)
@@ -240,6 +243,151 @@ try:
     check("a sidebar tab takes no size", "windowless=true" in (failure(client.tool("tab_open", {"url": url + "/x", "width": 390})) or ""))
     other = Client()
     check("another connection can't size this one's page", failure(other.tool("page_viewport", {"tabId": tab, "width": 390})) is not None)
+    check("another connection can't set colorScheme on this one's page", failure(other.tool("page_viewport", {"tabId": tab, "colorScheme": "dark"})) is not None)
+
+    # Color scheme --------------------------------------------------------------------------------------------------
+    plain_dark, plain_light = js(client, plain["tabId"], "[matchMedia('(prefers-color-scheme: dark)').matches, matchMedia('(prefers-color-scheme: light)').matches]")
+    opposite = "light" if plain_dark else "dark"
+
+    opp_open = value(client.tool("tab_open", {"url": url + "/opp-open", "windowless": True, "colorScheme": opposite}))
+    ready(client, opp_open["tabId"])
+    check("colorScheme opposite of host applies from initial load",
+          opp_open.get("colorScheme") == opposite
+          and js(client, opp_open["tabId"], "[loadDark, matchMedia('(prefers-color-scheme: ' + " + json.dumps(opposite) + " + ')').matches]") == [opposite == "dark", True],
+          opp_open)
+    value(client.tool("tab_close", {"tabId": opp_open["tabId"]}))
+
+    dark_only = value(client.tool("tab_open", {"url": url + "/dark-only", "windowless": True, "colorScheme": "dark"}))
+    check("colorScheme-only tab_open reports colorScheme without viewport", "viewport" not in dark_only and dark_only.get("colorScheme") == "dark", dark_only)
+    dark_tab = dark_only["tabId"]
+    ready(client, dark_tab)
+    check("colorScheme-only tab sees dark from first script and keeps 1280x800 and native DPR",
+          js(client, dark_tab, "[innerWidth, innerHeight, devicePixelRatio, loadDark, matchMedia('(prefers-color-scheme: dark)').matches, getComputedStyle(document.getElementById('scheme')).color]")
+          == [1280, 800, plain_seen[2], True, True, "rgb(240, 241, 242)"])
+    light_only = value(client.tool("page_viewport", {"tabId": dark_tab, "colorScheme": "light"}))
+    check("page_viewport colorScheme-only switch keeps native DPR",
+          light_only.get("colorScheme") == "light" and light_only["emulated"] is True
+          and js(client, dark_tab, "[devicePixelRatio, matchMedia('(prefers-color-scheme: light)').matches]") == [plain_seen[2], True], light_only)
+    cleared_only = value(client.tool("page_viewport", {"tabId": dark_tab, "colorScheme": "no-preference"}))
+    check("page_viewport colorScheme=no-preference clears emulation on an unsized page",
+          "colorScheme" not in cleared_only and cleared_only["emulated"] is False
+          and js(client, dark_tab, "[devicePixelRatio, matchMedia('(prefers-color-scheme: dark)').matches, matchMedia('(prefers-color-scheme: light)').matches]")
+          == [plain_seen[2], plain_dark, plain_light], cleared_only)
+    value(client.tool("tab_close", {"tabId": dark_tab}))
+
+    combo = value(client.tool("tab_open", {"url": url + "/combo", "windowless": True, "width": 390, "height": 844,
+                                           "deviceScaleFactor": 3, "mobile": True, "colorScheme": "dark"}))
+    check("combined tab_open keeps 4-key viewport and adds colorScheme",
+          combo.get("viewport") == {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True} and combo.get("colorScheme") == "dark",
+          combo)
+    combo_tab = combo["tabId"]
+    ready(client, combo_tab)
+    check("combined tab_open applies size and dark from initial load",
+          js(client, combo_tab, "[innerWidth, innerHeight, devicePixelRatio, loadSize[0], loadSize[1], loadDark]") == [390, 844, 3, 390, 844, True])
+    value(client.tool("page_navigate", {"tabId": combo_tab, "url": url + "/combo-next"}))
+    eventually(lambda: js(client, combo_tab, "location.pathname") == "/combo-next")
+    value(client.tool("page_wait", {"tabId": combo_tab}))
+    check("colorScheme holds across navigation",
+          js(client, combo_tab, "[innerWidth, loadSize[0], loadDark, matchMedia('(prefers-color-scheme: dark)').matches]") == [390, 390, True, True])
+    combo_full = client.tool("page_screenshot", {"tabId": combo_tab, "fullPage": True})
+    check("full-page capture keeps dark colorScheme and size",
+          not combo_full["result"].get("isError") and combo_full["result"]["content"][0]["type"] == "image"
+          and js(client, combo_tab, "[innerWidth, matchMedia('(prefers-color-scheme: dark)').matches, getComputedStyle(document.getElementById('scheme')).color]")
+          == [390, True, "rgb(240, 241, 242)"], combo_full)
+
+    to_light = value(client.tool("page_viewport", {"tabId": combo_tab, "colorScheme": "light"}))
+    check("page_viewport switches to light while keeping phone size",
+          to_light["width"] == 390 and to_light["height"] == 844 and to_light["deviceScaleFactor"] == 3
+          and to_light["mobile"] is True and to_light.get("colorScheme") == "light" and to_light["emulated"] is True
+          and js(client, combo_tab, "[innerWidth, matchMedia('(prefers-color-scheme: dark)').matches, matchMedia('(prefers-color-scheme: light)').matches]") == [390, False, True],
+          to_light)
+    value(client.tool("page_navigate", {"tabId": combo_tab, "url": url + "/combo-light"}))
+    eventually(lambda: js(client, combo_tab, "location.pathname") == "/combo-light")
+    value(client.tool("page_wait", {"tabId": combo_tab}))
+    light_full = client.tool("page_screenshot", {"tabId": combo_tab, "fullPage": True})
+    check("light colorScheme persists across navigation and full-page capture",
+          not light_full["result"].get("isError")
+          and js(client, combo_tab, "[innerWidth, loadDark, matchMedia('(prefers-color-scheme: light)').matches]") == [390, False, True],
+          light_full)
+
+    resized_same_scheme = value(client.tool("page_viewport", {"tabId": combo_tab, "width": 500}))
+    check("size-only page_viewport keeps active colorScheme",
+          resized_same_scheme["width"] == 500 and resized_same_scheme.get("colorScheme") == "light"
+          and js(client, combo_tab, "[innerWidth, matchMedia('(prefers-color-scheme: light)').matches]") == [500, True],
+          resized_same_scheme)
+    value(client.tool("page_viewport", {"tabId": combo_tab, "width": 390}))
+
+    to_none = value(client.tool("page_viewport", {"tabId": combo_tab, "colorScheme": "no-preference"}))
+    check("no-preference restores browser appearance while keeping width 390",
+          "colorScheme" not in to_none and to_none["emulated"] is True and to_none["width"] == 390
+          and js(client, combo_tab, "[innerWidth, matchMedia('(prefers-color-scheme: dark)').matches, matchMedia('(prefers-color-scheme: light)').matches]")
+          == [390, plain_dark, plain_light], to_none)
+    flipped = value(client.tool("page_viewport", {"tabId": combo_tab, "colorScheme": opposite}))
+    restored_none = value(client.tool("page_viewport", {"tabId": combo_tab, "colorScheme": "no-preference"}))
+    check("no-preference flips back from opposite of host appearance while keeping width 390",
+          flipped.get("colorScheme") == opposite and "colorScheme" not in restored_none and restored_none["emulated"] is True
+          and js(client, combo_tab, "[innerWidth, matchMedia('(prefers-color-scheme: dark)').matches, matchMedia('(prefers-color-scheme: light)').matches]")
+          == [390, plain_dark, plain_light], (flipped, restored_none))
+
+    # page_viewport works inside page_batch.
+    batched = client.tool("page_batch", {"tabId": combo_tab, "steps": [
+        {"tool": "page_viewport", "arguments": {"width": 412, "height": 915, "colorScheme": opposite}},
+        {"tool": "page_styles", "arguments": {"selector": "#scheme", "properties": ["color"]}},
+    ]})
+    check("page_batch with page_viewport succeeds", not batched["result"].get("isError"), batched)
+    batch_texts = [c["text"] for c in batched["result"]["content"] if c["type"] == "text"]
+    batch_vp = json.loads(batch_texts[0].removeprefix("1. page_viewport: "))
+    batch_styles = json.loads(batch_texts[1].removeprefix("2. page_styles: "))
+    check("page_viewport inside page_batch updates viewport and styles",
+          len(batch_texts) == 2 and batch_vp["width"] == 412 and batch_vp["height"] == 915
+          and batch_vp["layoutWidth"] == 412 and batch_vp.get("colorScheme") == opposite and batch_vp["emulated"] is True
+          and batch_styles["computed"]["color"] == ("rgb(11, 22, 33)" if opposite == "light" else "rgb(240, 241, 242)"),
+          batch_texts)
+
+    combo_back = value(client.tool("page_viewport", {"tabId": combo_tab, "reset": True}))
+    combo_seen = js(client, combo_tab, "[innerWidth, innerHeight, devicePixelRatio, matchMedia('(prefers-color-scheme: dark)').matches, matchMedia('(prefers-color-scheme: light)').matches]")
+    check("reset=true restores 1280x800, native DPR, and browser color scheme",
+          "colorScheme" not in combo_back and combo_back["emulated"] is False
+          and combo_back["width"] == 1280 and combo_back["height"] == 800
+          and combo_seen == [1280, 800, plain_seen[2], plain_dark, plain_light],
+          (combo_back, combo_seen))
+
+    # page_viewport + page_styles work with JS execution turned off (mcpScripts=off).
+    command("cra://debug?mcpScripts=off")
+    eventually(lambda: "page_evaluate" not in [t["name"] for t in client.call("tools/list")["result"]["tools"]])
+    no_js_dark = value(client.tool("page_viewport", {"tabId": combo_tab, "width": 390, "colorScheme": "dark"}))
+    styles_dark = value(client.tool("page_styles", {"tabId": combo_tab, "selector": "#scheme", "properties": ["color"]}))
+    styles_wide_hidden = value(client.tool("page_styles", {"tabId": combo_tab, "selector": "#wide", "properties": ["display"]}))
+    no_js_light = value(client.tool("page_viewport", {"tabId": combo_tab, "width": 600, "colorScheme": "light"}))
+    styles_light = value(client.tool("page_styles", {"tabId": combo_tab, "selector": "#scheme", "properties": ["color"]}))
+    styles_wide_shown = value(client.tool("page_styles", {"tabId": combo_tab, "selector": "#wide", "properties": ["display"]}))
+    command("cra://debug?mcpScripts=on")
+    eventually(lambda: "page_evaluate" in [t["name"] for t in client.call("tools/list")["result"]["tools"]])
+    check("page_viewport + page_styles work when page_evaluate is off",
+          no_js_dark.get("colorScheme") == "dark" and no_js_dark["layoutWidth"] == 390
+          and styles_dark["computed"]["color"] == "rgb(240, 241, 242)" and styles_wide_hidden["computed"]["display"] == "none"
+          and no_js_light.get("colorScheme") == "light" and no_js_light["layoutWidth"] == 600
+          and styles_light["computed"]["color"] == "rgb(11, 22, 33)" and styles_wide_shown["computed"]["display"] == "block",
+          {"dark": styles_dark, "light": styles_light})
+
+    # Refusals and no-preference open.
+    no_pref_open = value(client.tool("tab_open", {"url": url + "/no-pref", "windowless": True, "colorScheme": "no-preference"}))
+    check("tab_open colorScheme=no-preference omits viewport and colorScheme",
+          "viewport" not in no_pref_open and "colorScheme" not in no_pref_open, no_pref_open)
+    value(client.tool("tab_close", {"tabId": no_pref_open["tabId"]}))
+    check("a sidebar tab takes no colorScheme",
+          "windowless=true" in (failure(client.tool("tab_open", {"url": url + "/x", "colorScheme": "dark"})) or ""))
+    check("page_viewport refuses colorScheme on a sidebar tab",
+          "windowless" in (failure(client.tool("page_viewport", {"tabId": sidebar, "colorScheme": "dark"})) or ""))
+    check("invalid colorScheme on page_viewport is refused",
+          "colorScheme must be one of" in (failure(client.tool("page_viewport", {"tabId": combo_tab, "colorScheme": "sepia"})) or ""))
+    check("invalid colorScheme on tab_open is refused",
+          "colorScheme must be one of" in (failure(client.tool("tab_open", {"url": url + "/x", "windowless": True, "colorScheme": "sepia"})) or ""))
+    check("reset=true combined with colorScheme is refused",
+          "reset=true" in (failure(client.tool("page_viewport", {"tabId": combo_tab, "reset": True, "colorScheme": "dark"})) or ""))
+    check("empty page_viewport is refused",
+          "page_viewport needs" in (failure(client.tool("page_viewport", {"tabId": combo_tab})) or ""))
+    value(client.tool("tab_close", {"tabId": combo_tab}))
 
     # Empty profile -------------------------------------------------------------------------------------------------
     # /signed-in set an HttpOnly cookie in the user's profile; the next request there carries it.
