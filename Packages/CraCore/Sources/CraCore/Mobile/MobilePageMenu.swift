@@ -8,6 +8,11 @@ import Foundation
 /// Page Zoom and Request Desktop Site, "Site Settings", and a footer card that counts what was
 /// scrubbed and restores the page without blockers.
 public enum MobilePageMenu {
+    /// The bar's plus stays hidden while search or the page menu is up (#1324).
+    public static func barPlusShows(searching: Bool, menuUp: Bool) -> Bool {
+        !searching && !menuUp
+    }
+
     public enum Tile: String, CaseIterable {
         case findOnPage, summarize, pin, share
 

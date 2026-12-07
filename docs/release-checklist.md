@@ -606,6 +606,9 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### iPhone
 
+- **#1324, the page menu through a Duo fold:** with a page open on an iPhone Duo, open the page menu,
+  fold and unfold: no bar + covers the menu, and the + returns when the menu closes. XCUIDevice can't
+  change the Duo's posture, so this check stays here.
 - **#866, the open iPhone Duo:** on a TestFlight build on an iPhone Duo (or the Duo simulator, which needs Xcode 27),
   unfolded: App Settings from the tab switcher's gear opens at full height; the bottom bar's tab and menu buttons sit
   within 540 pt in the middle; the onboarding Next button and the Spaces sync intro's buttons are no wider than 540 pt;

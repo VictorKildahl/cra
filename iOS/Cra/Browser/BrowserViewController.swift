@@ -1058,7 +1058,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         sheet.hideIncognitoLabel(animated: false)
         // The drawer's incognito is only for the search: back to the shown tab's own state.
         restoreBarIncognito()
-        bar.pillVisibility = 1
+        bar.pillVisibility = MobilePageMenu.barPlusShows(searching: isSearching, menuUp: menuHost != nil) ? 1 : 0
         // The drawer is gone with the sheet: the bar is only the bar again, unless it is carrying the page menu.
         if menuCarry == nil { settleBarDrawer() }
         drawer = MobileNewTabDrawer()
