@@ -2865,6 +2865,8 @@
 #1357  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressPlacementTests.swift::anAddressFillingTheRoomTakesAllOfIt  fc7016c738b4
 #1357  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressPlacementTests.swift::theAddressIsCentredOnTheBarNotBetweenTheButtons  f40a67857c29
 #1357  Tests/Scenarios/toolbar-address-centre.scenario  cfee345bb259
+#1360  Packages/CraCore/Tests/CraCoreTests/DeleteShortcutTests.swift::modifiedDeleteKeysCanBeShortcuts  6090b4c854a1
+#1360  Tests/KeyBindingsTests.swift::recordedDeleteShortcuts  00c89a7308de
 #1362  Packages/CraCore/Tests/CraCoreTests/MCPProfileAccessTests.swift::aCleanTabHasNoSiteNotes  d1bf19c9edb9
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b

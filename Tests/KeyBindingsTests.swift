@@ -167,7 +167,7 @@ enum KeyBindingsTests {
         let shifted: NSEvent.ModifierFlags = [.command, .shift]
         let cases: [(UInt16, String, String, String)] = [
             (51, "\u{7F}", Shortcut.delete, "⇧⌘⌫"),
-            (117, "\u{F728}", "\u{F728}", "⇧⌘⌦"),
+            (117, "\u{F728}", Shortcut.forwardDelete, "⇧⌘⌦"),
         ]
         for (code, chars, key, display) in cases {
             let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shifted,
