@@ -65,6 +65,10 @@ enum AppPaths {
 /// took ~30 ms there, two to four dropped frames after every tab switch.
 private let persistenceQueue = DispatchQueue(label: "dk.kildahl.cra.persistence", qos: .utility)
 
+/// Returns once every write already running or queued to run now has finished (a save still waiting out its delay is
+/// not one). StoreTests calls it before it empties the data folder between tests.
+func waitForPersistenceWrites() { persistenceQueue.sync {} }
+
 /// One JSON file, loaded once, saved with a short debounce. Writes are atomic
 /// and the previous version is kept as `<name>.bak`, which is what Arc does
 /// with its timestamped Storable*.json copies, minus the pile-up.

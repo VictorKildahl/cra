@@ -233,7 +233,17 @@ enum StoreTests {
             }
             k = kn[0]; n = kn[1]
         }
-        for (j, test) in rest.enumerated() where j % n == k - 1 { try test() }
+        for (j, test) in rest.enumerated() where j % n == k - 1 {
+            try test()
+            // Each test starts from an empty data folder. A store's save lands 0.4 s after its change if the store is
+            // still alive then, so on a slow runner a test that took longer left archive.json behind for the next one in
+            // this process (littleWindowArchiveKeepsItsProfile then saw Arc's archived example.com/old/1, CI 7 Dec 2026).
+            waitForPersistenceWrites()
+            let files = (try? FileManager.default.contentsOfDirectory(at: AppPaths.supportDir, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
+            for file in files where (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
         print("Store: \(checks) checks passed")
     }
 
