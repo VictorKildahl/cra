@@ -305,6 +305,11 @@ extension AppDelegate {
         if let label = dict["mcpPillLook"] { CraLog.note("mcp pill look \(label): \(main.agentPillLook)"); return true }
         // mcpPills=<label>: each agent tab's pill, "mcp pills <label>: n=agent shown fits=1, n=other away", or "none".
         if let label = dict["mcpPills"] { CraLog.note("mcp pills \(label): \(main.agentPillsReadout)"); return true }
+        // mcpPillPanels=<label>: the pill panels on the front window, "mcp pill panels <label>: drawn=1 attached=1",
+        // also those no pill holds any more (a pill gone after Take Over or its × must leave none).
+        if let label = dict["mcpPillPanels"], let window = main.window {
+            CraLog.note("mcp pill panels \(label): \(AgentPill.panelsReadout(over: window))"); return true
+        }
         // mcpWatched=on|off|never: on, a shown tab counts as watched even while its window is covered; never, no tab
         // counts as watched even while its window is on screen (Tests/mcp_agent.py brings the copy forward); off, as macOS says.
         if let watched = dict["mcpWatched"] {

@@ -62,8 +62,10 @@ extension MainWindowController {
     private func agentPill(for tab: UUID) -> AgentPill {
         if let pill = agentPills[tab] { return pill }
         let pill = AgentPill()
-        pill.onGone = { [weak self] tookOver in
-            guard let self else { return }
+        pill.onGone = { [weak self, weak pill] tookOver in
+            // Only while it is this tab's pill: one taken over says it went again as it fades, by when another agent's
+            // step may have given the tab a new pill, which must stay.
+            guard let self, let pill, self.agentPills[tab] === pill else { return }
             self.agentPills.removeValue(forKey: tab)
             self.agentPillOrder.removeAll { $0 == tab }
             // The glow was on this tab's page: it goes with the pill, or moves to another agent page on screen.
