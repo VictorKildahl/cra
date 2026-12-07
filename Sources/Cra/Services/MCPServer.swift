@@ -671,178 +671,8 @@ extension MCPServer {
             completion((try? MCPCDP.content(sidebarTabs(owner: owner, app: app))) ?? MCPProtocol.content("Could not list tabs", failed: true))
             return
         }
-        if name == "tabs_search" {
-            let allTabs = sidebarTabs(owner: owner, app: app)
-            let query = arguments["query"] as! String
-            let matches = allTabs.filter { tab in
-                MCPTabSearch.matches(query: query,
-                                     title: tab["title"] as? String ?? "",
-                                     url: tab["url"] as? String ?? "",
-                                     space: tab["space"] as? String,
-                                     folder: tab["folder"] as? String,
-                                     section: tab["section"] as? String,
-                                     spaceFilter: arguments["space"] as? String,
-                                     folderFilter: arguments["folder"] as? String,
-                                     sectionFilter: arguments["section"] as? String)
-            }
-            let limit = arguments["limit"] as? Int ?? 50
-            let returned = Array(matches.prefix(limit))
-            let result: [String: Any] = ["tabs": returned, "count": matches.count,
-                                         "returned": returned.count, "truncated": matches.count > returned.count]
-            completion((try? MCPCDP.content(result)) ?? MCPProtocol.content("Could not search tabs", failed: true))
-            return
-        }
-        if name == "tab_open" {
-            let splitWithID = (arguments["splitWith"] as? String).flatMap(UUID.init(uuidString:))
-            let splitWindow = splitWithID.flatMap { id in
-                app.mainWindows.first { !$0.isIncognito && $0.browsers.runtime(for: id) != nil }
-            }
-            guard canContinue(), let url = arguments["url"] as? String, MCPProtocol.navigable(url),
-                  let window = splitWindow ?? app.mainWindows.first(where: { $0.windowID == app.store.lastNormalWindowID && !$0.isIncognito }) else {
-                completion(MCPProtocol.content("Opening a tab requires an HTTP(S) URL and a normal browser window.", failed: true)); return
-            }
-            if arguments["windowless"] as? Bool == true {
-                guard splitWithID == nil else {
-                    completion(MCPProtocol.content("splitWith cannot be combined with windowless=true.", failed: true)); return
-                }
-                if let refusal = MCPProtocol.windowlessRefusal(owner: owner, owners: agentTabs.values.map(\.owner)) {
-                    completion(MCPProtocol.content(refusal, failed: true)); return
-                }
-                // In the named space's profile, else the one in front (or, with only some profiles open to agents, the
-                // first space whose profile is). clean=true: an empty profile of the connection's own (MCPCleanProfile).
-                let clean = arguments["clean"] as? Bool == true
-                let profile: String?
-                if clean {
-                    profile = AppPaths.chromiumCache.appendingPathComponent(MCPCleanProfile.folderName(connection: owner), isDirectory: true).path
-                } else {
-                    let found = space(named: arguments["space"] as? String, window: window.windowID)
-                    if let error = found.error { completion(MCPProtocol.content(error, failed: true)); return }
-                    profile = app.store.profilePath(space: found.id)
-                }
-                let id = UUID()
-                var reply: [String: Any] = ["tabId": id.uuidString, "status": "opened", "windowless": true]
-                if clean { reply["clean"] = true }
-                let viewport = MCPViewport.requested(arguments, current: nil)
-                let colorScheme = MCPViewport.colorScheme(arguments, current: nil)
-                guard viewport != nil || colorScheme != nil else {
-                    agentTabs[id] = (owner, CraBrowser(agentURL: url, profilePath: profile))
-                    completion(try! MCPCDP.content(reply))
-                    return
-                }
-                // A sized or colour-scheme-emulated page starts blank and loads its address once emulation is applied,
-                // so the page's scripts and styles never see 1280x800 or the browser's appearance first.
-                let browser = CraBrowser(agentURL: "about:blank", profilePath: profile)
-                agentTabs[id] = (owner, browser)
-                let page = MCPPage(browser)
-                page.viewport = viewport
-                page.colorScheme = colorScheme
-                pages[id] = page
-                if let viewport { reply["viewport"] = viewport.summary }
-                if let colorScheme { reply["colorScheme"] = colorScheme.rawValue }
-                Task { @MainActor [weak self] in
-                    let failOpening: (String) -> Void = { message in
-                        if let self, self.agentTabs[id]?.browser === browser {
-                            browser.close(); self.agentTabs.removeValue(forKey: id); self.pages.removeValue(forKey: id)?.detach()
-                        }
-                        completion(MCPProtocol.content(message, failed: true))
-                    }
-                    for _ in 0..<200 where !browser.isCreated && !browser.isClosed && canContinue() {
-                        try? await Task.sleep(for: .milliseconds(50))
-                    }
-                    guard let self, self.agentTabs[id]?.browser === browser, browser.isCreated, !browser.isClosed, canContinue() else {
-                        failOpening("The windowless page didn't start in time. Try again."); return
-                    }
-                    do {
-                        if viewport != nil { try await page.applyViewport() }
-                        if colorScheme != nil { try await page.applyColorScheme() }
-                    } catch {
-                        failOpening(error.localizedDescription); return
-                    }
-                    guard self.agentTabs[id]?.browser === browser, !browser.isClosed, canContinue() else {
-                        failOpening("The windowless page closed before loading."); return
-                    }
-                    browser.loadURL(url)
-                    // Page tools take only web pages: answer once the page is no longer the blank one.
-                    for _ in 0..<100 where !MCPProtocol.navigable(browser.currentURL) && !browser.isClosed && canContinue() {
-                        try? await Task.sleep(for: .milliseconds(50))
-                    }
-                    guard self.agentTabs[id]?.browser === browser, !browser.isClosed, canContinue() else {
-                        failOpening("The windowless page closed before loading."); return
-                    }
-                    completion(try! MCPCDP.content(reply))
-                }
-                return
-            }
-            // By default the tab opens in the sidebar like a ⌘-clicked link: unread, loading, not
-            // selected, so the agent works next to the user without taking their screen.
-            let select = arguments["select"] as? Bool == true
-            var space: UUID?
-            if arguments["splitWith"] != nil, splitWithID == nil {
-                completion(MCPProtocol.content("splitWith must be a tab ID from tabs_list.", failed: true)); return
-            }
-            if let splitWithID {
-                guard allowsTab(splitWithID, owner: owner, app: app), let anchor = app.store.mcpTab(splitWithID), let anchorURL = anchor.tab?.url,
-                      MCPProtocol.navigable(anchorURL), let anchorSpace = app.store.spaceID(ofItem: splitWithID, window: window.windowID) else {
-                    completion(MCPProtocol.content("splitWith must be an open web tab from tabs_list.", failed: true)); return
-                }
-                guard app.store.paneTabIDs(for: splitWithID).count < app.store.splitPaneLimit else {
-                    completion(MCPProtocol.content("Cannot Add New Pane: the split has reached its pane limit.", failed: true)); return
-                }
-                let visible = app.mainWindows.contains { candidate in
-                    guard !candidate.isIncognito,
-                          let candidateSpace = app.store.spaceID(ofItem: splitWithID, window: candidate.windowID) else { return false }
-                    return app.store.visiblePaneTabIDs(in: candidateSpace, window: candidate.windowID).contains(splitWithID)
-                }
-                guard !visible || select else {
-                    completion(MCPProtocol.content("splitWith is visible; pass select=true to change its view.", failed: true)); return
-                }
-                space = anchorSpace
-            }
-            if let name = arguments["space"] as? String {
-                let found = self.space(named: name, window: window.windowID)
-                if let error = found.error { completion(MCPProtocol.content(error, failed: true)); return }
-                if let splitWithID, !app.store.isInSpace(splitWithID, found.id) {
-                    completion(MCPProtocol.content("space must match the space of splitWith.", failed: true)); return
-                }
-                space = found.id
-            } else if space == nil, profileAccess.isLimited {
-                // The space in front may be one agents can't use: the first one they can.
-                let found = self.space(named: nil, window: window.windowID)
-                if let error = found.error { completion(MCPProtocol.content(error, failed: true)); return }
-                space = found.id
-            }
-            // The agent, not the user, changes the tabs in front: the pill's words keep their hold (followAgentPill).
-            if select { window.agentMovesTheFront = true }
-            if let splitWithID {
-                // Without select=true nothing is picked: the window stays on what the user looks at, in
-                // whatever space, and the split shows when they next pick it.
-                guard let pane = app.store.openLinkInSplit(url, from: splitWithID, window: window.windowID, select: select,
-                                                                   placement: .afterAnchor),
-                      let split = app.store.splitContaining(pane.id) else {
-                    completion(MCPProtocol.content("Could not add the page to Split View.", failed: true)); return
-                }
-                ownedTabs[owner, default: []].insert(pane.id)
-                _ = window.browsers.ensureRuntime(for: pane.id)
-                if arguments["activate"] as? Bool == true {
-                    window.window?.makeKeyAndOrderFront(nil)
-                    NSApp.activate(ignoringOtherApps: true)
-                }
-                let panes = app.store.paneTabIDs(for: pane.id).map(\.uuidString)
-                let result: [String: Any] = ["tabId": pane.id.uuidString, "status": "opened", "selected": select,
-                                             "splitId": split.id.uuidString, "paneTabIds": panes]
-                completion((try? MCPCDP.content(result)) ?? MCPProtocol.content("Could not describe Split View.", failed: true))
-                return
-            }
-            let tab = app.store.createTab(url: url, in: space, select: select, window: window.windowID)
-            ownedTabs[owner, default: []].insert(tab.id)
-            if !select { window.browsers.ensureRuntime(for: tab.id) }
-            if arguments["activate"] as? Bool == true {
-                window.window?.makeKeyAndOrderFront(nil)
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            completion(try! MCPCDP.content(["tabId": tab.id.uuidString, "status": "opened", "selected": select]))
-            return
-        }
+        if name == "tabs_search" { searchTabs(arguments, owner: owner, app: app, completion: completion); return }
+        if name == "tab_open" { openTab(arguments, owner: owner, app: app, canContinue: canContinue, completion: completion); return }
         if name == "site_notes" { notes(arguments, owner: owner, completion: completion); return }
         if name == "history_search" { historySearch(arguments, completion: completion); return }
         if name == "folder_create" { folderCreate(arguments, completion: completion); return }
@@ -867,33 +697,7 @@ extension MCPServer {
             completion(try! MCPCDP.content(["status": "closed"])); return
         }
         if name == "tab_show" || name == "tab_close" {
-            guard canContinue(), let window = app.mainWindows.first(where: { !$0.isIncognito && $0.browsers.runtime(for: id) != nil })
-                    ?? app.mainWindows.first(where: { $0.windowID == app.store.lastNormalWindowID && !$0.isIncognito }) else {
-                completion(MCPProtocol.content("Normal browser window unavailable.", failed: true)); return
-            }
-            if name == "tab_close" {
-                let inSplit = app.store.splitContaining(id) != nil
-                let isOwnedPane = inSplit && ownedTabs[owner]?.contains(id) == true
-                // Any today tab, like ⌘W (Reopen Closed Tab brings it back). An agent can close
-                // the pane it opened; pinned/favorite tabs and other split panes stay.
-                guard !app.store.isPinned(id), !inSplit || isOwnedPane else {
-                    completion(MCPProtocol.content("Pinned tabs, favorites and split panes this connection did not open stay open.", failed: true)); return
-                }
-                transfers.removeValue(forKey: id)?.close()
-                if let page = pages[id] { page.detach() }
-                // The tab now in front is the agent's doing: the pill's words keep their hold (followAgentPill).
-                window.agentMovesTheFront = true
-                if inSplit { window.closeSplitPane(id) } else { window.closeTab(id) }
-                ownedTabs[owner]?.remove(id); pages.removeValue(forKey: id); pointerPositions.removeValue(forKey: id)
-            } else {
-                window.agentMovesTheFront = true
-                app.store.selectTab(id, window: window.windowID)
-                if arguments["activate"] as? Bool == true {
-                    window.window?.makeKeyAndOrderFront(nil)
-                    NSApp.activate(ignoringOtherApps: true)
-                }
-            }
-            completion(try! MCPCDP.content(["status": name == "tab_close" ? "closed" : "shown"]))
+            tabShowOrClose(id, name: name, arguments: arguments, owner: owner, app: app, canContinue: canContinue, completion: completion)
             return
         }
         if name == "download_status" || name == "download_cancel" {
@@ -941,23 +745,12 @@ extension MCPServer {
             if !live { $0.value.detach() }
             return live
         }
-        if pages[id] == nil { pages[id] = MCPPage(browser) }
+        if pages[id] == nil { pages[id] = MCPPage(browser, tabID: id) }
         let page = pages[id]!
         if agentTabs[id] == nil { app.mainWindows.first { $0.browsers.runtime(for: id) != nil }?.browsers.touchedByAgent(id) }
         let lease = UUID()
         busyTabs[id] = lease
-        let cdp = MCPCDP(browser) { [weak self, weak app] in
-            let agentValid = self?.agentTabs[id]?.owner == owner && self?.agentTabs[id]?.browser === browser
-            let normalValid = app?.store.mcpTab(id) != nil && app?.runtime(for: id)?.browser === browser
-            // Unchecking the tab's profile in Settings stops the call where it is.
-            guard let self, let app else { return false }
-            return canContinue() && (agentValid || normalValid) && !browser.isClosed && !browser.isIncognito
-                && self.allowsTab(id, owner: owner, app: app)
-        }
-        let notesProfile = agentTabs[id] != nil ? app.store.profileID(path: browser.profilePath) : app.store.profileID(item: id)
-        cdp.notesPlace = { [weak self] site in
-            MCPPage.notesLocation(for: site, profile: notesProfile, limited: self?.profileAccess.isLimited ?? true)
-        }
+        let cdp = makeCDP(id: id, browser: browser, owner: owner, app: app, canContinue: canContinue)
         Task { @MainActor in
             defer { if busyTabs[id] == lease { busyTabs.removeValue(forKey: id) } }
             await page.attach(cdp)
@@ -1028,6 +821,321 @@ extension MCPServer {
                 completion(MCPProtocol.content(message, failed: true))
             }
         }
+    }
+
+    private func makeCDP(id: UUID, browser: CraBrowser, owner: UUID, app: AppDelegate, canContinue: @escaping () -> Bool) -> MCPCDP {
+        let cdp = MCPCDP(browser) { [weak self, weak app] in
+            let agentValid = self?.agentTabs[id]?.owner == owner && self?.agentTabs[id]?.browser === browser
+            let normalValid = app?.store.mcpTab(id) != nil && app?.runtime(for: id)?.browser === browser
+            // Unchecking the tab's profile in Settings stops the call where it is.
+            guard let self, let app else { return false }
+            return canContinue() && (agentValid || normalValid) && !browser.isClosed && !browser.isIncognito
+                && self.allowsTab(id, owner: owner, app: app)
+        }
+        let notesProfile = agentTabs[id] != nil ? app.store.profileID(path: browser.profilePath) : app.store.profileID(item: id)
+        cdp.notesPlace = { [weak self] site in
+            MCPPage.notesLocation(for: site, profile: notesProfile, limited: self?.profileAccess.isLimited ?? true)
+        }
+        return cdp
+    }
+
+    private func waitUntil(_ condition: () -> Bool, whileActive: () -> Bool) async -> Bool {
+        for _ in 0..<200 {
+            if condition() || !whileActive() { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return condition() && whileActive()
+    }
+
+    private func searchTabs(_ arguments: [String: Any], owner: UUID, app: AppDelegate, completion: @escaping ([String: Any]) -> Void) {
+        let allTabs = sidebarTabs(owner: owner, app: app)
+        let query = arguments["query"] as! String
+        let matches = allTabs.filter { tab in
+            MCPTabSearch.matches(query: query,
+                                 title: tab["title"] as? String ?? "",
+                                 url: tab["url"] as? String ?? "",
+                                 space: tab["space"] as? String,
+                                 folder: tab["folder"] as? String,
+                                 section: tab["section"] as? String,
+                                 spaceFilter: arguments["space"] as? String,
+                                 folderFilter: arguments["folder"] as? String,
+                                 sectionFilter: arguments["section"] as? String)
+        }
+        let limit = arguments["limit"] as? Int ?? 50
+        let returned = Array(matches.prefix(limit))
+        let result: [String: Any] = ["tabs": returned, "count": matches.count,
+                                     "returned": returned.count, "truncated": matches.count > returned.count]
+        completion((try? MCPCDP.content(result)) ?? MCPProtocol.content("Could not search tabs", failed: true))
+    }
+
+    private func openTab(_ arguments: [String: Any], owner: UUID, app: AppDelegate, canContinue: @escaping () -> Bool,
+                         completion: @escaping ([String: Any]) -> Void) {
+        let splitWithID = (arguments["splitWith"] as? String).flatMap(UUID.init(uuidString:))
+        let splitWindow = splitWithID.flatMap { id in
+            app.mainWindows.first { !$0.isIncognito && $0.browsers.runtime(for: id) != nil }
+        }
+        guard canContinue(), let url = arguments["url"] as? String, MCPProtocol.navigable(url),
+              let window = splitWindow ?? app.mainWindows.first(where: { $0.windowID == app.store.lastNormalWindowID && !$0.isIncognito }) else {
+            completion(MCPProtocol.content("Opening a tab requires an HTTP(S) URL and a normal browser window.", failed: true)); return
+        }
+        let captureNetwork = MCPNetworkLog.captureRequested(arguments)
+        if arguments["windowless"] as? Bool == true {
+            openWindowlessTab(url: url, arguments: arguments, captureNetwork: captureNetwork, window: window,
+                              owner: owner, app: app, canContinue: canContinue, completion: completion)
+            return
+        }
+        openSidebarTab(url: url, splitWithID: splitWithID, arguments: arguments, captureNetwork: captureNetwork,
+                       window: window, owner: owner, app: app, canContinue: canContinue, completion: completion)
+    }
+
+    private func openWindowlessTab(url: String, arguments: [String: Any], captureNetwork: Bool, window: MainWindowController,
+                                   owner: UUID, app: AppDelegate, canContinue: @escaping () -> Bool,
+                                   completion: @escaping ([String: Any]) -> Void) {
+        guard arguments["splitWith"] == nil else {
+            completion(MCPProtocol.content("splitWith cannot be combined with windowless=true.", failed: true)); return
+        }
+        if let refusal = MCPProtocol.windowlessRefusal(owner: owner, owners: agentTabs.values.map(\.owner)) {
+            completion(MCPProtocol.content(refusal, failed: true)); return
+        }
+        // In the named space's profile, else the one in front (or, with only some profiles open to agents, the
+        // first space whose profile is). clean=true: an empty profile of the connection's own (MCPCleanProfile).
+        let clean = arguments["clean"] as? Bool == true
+        let profile: String?
+        if clean {
+            profile = AppPaths.chromiumCache.appendingPathComponent(MCPCleanProfile.folderName(connection: owner), isDirectory: true).path
+        } else {
+            let found = space(named: arguments["space"] as? String, window: window.windowID)
+            if let error = found.error { completion(MCPProtocol.content(error, failed: true)); return }
+            profile = app.store.profilePath(space: found.id)
+        }
+        let id = UUID()
+        var reply: [String: Any] = ["tabId": id.uuidString, "status": "opened", "windowless": true]
+        if clean { reply["clean"] = true }
+        if captureNetwork { reply["captureNetwork"] = true }
+        let viewport = MCPViewport.requested(arguments, current: nil)
+        if viewport == nil && !captureNetwork {
+            agentTabs[id] = (owner, CraBrowser(agentURL: url, profilePath: profile))
+            completion(try! MCPCDP.content(reply))
+            return
+        }
+        // A sized or network-captured page starts blank and loads once viewport / Network.enable are ready,
+        // so scripts never see 1280x800 first and initial document + redirect requests are never missed.
+        let browser = CraBrowser(agentURL: "about:blank", profilePath: profile)
+        agentTabs[id] = (owner, browser)
+        let page = MCPPage(browser, tabID: id)
+        page.viewport = viewport
+        pages[id] = page
+        if let viewport { reply["viewport"] = viewport.summary }
+        let lease = UUID()
+        busyTabs[id] = lease
+        Task { @MainActor [weak self, weak app] in
+            defer { if self?.busyTabs[id] == lease { self?.busyTabs.removeValue(forKey: id) } }
+            guard let self, let app,
+                  await self.waitUntil({ browser.isCreated }, whileActive: { !browser.isClosed && canContinue() }),
+                  !browser.isClosed, canContinue(),
+                  self.agentTabs[id]?.browser === browser, self.allowsTab(id, owner: owner, app: app) else {
+                self?.rollbackWindowlessTab(id, browser: browser, page: page)
+                completion(MCPProtocol.content("The windowless page didn't start in time. Try again.", failed: true)); return
+            }
+            do {
+                if captureNetwork {
+                    let cdp = self.makeCDP(id: id, browser: browser, owner: owner, app: app, canContinue: canContinue)
+                    await page.attach(cdp, applyViewportIfSet: false)
+                    if viewport != nil { try await page.applyViewport() }
+                    _ = try await page.enableNetworkCapture(cdp)
+                } else {
+                    try await page.applyViewport()
+                }
+            } catch {
+                self.rollbackWindowlessTab(id, browser: browser, page: page)
+                completion(MCPProtocol.content(error.localizedDescription, failed: true)); return
+            }
+            browser.loadURL(url)
+            guard await self.waitUntil({ MCPProtocol.navigable(browser.currentURL) },
+                                       whileActive: { !browser.isClosed && canContinue() }),
+                  !browser.isClosed, canContinue(),
+                  self.agentTabs[id]?.browser === browser, self.allowsTab(id, owner: owner, app: app) else {
+                self.rollbackWindowlessTab(id, browser: browser, page: page)
+                completion(MCPProtocol.content("The windowless page didn't start in time. Try again.", failed: true)); return
+            }
+            completion(try! MCPCDP.content(reply))
+        }
+    }
+
+    private func rollbackWindowlessTab(_ id: UUID, browser: CraBrowser, page: MCPPage) {
+        page.detach()
+        browser.close()
+        if agentTabs[id]?.browser === browser { agentTabs.removeValue(forKey: id) }
+        if pages[id] === page { pages.removeValue(forKey: id) }
+    }
+
+    private func openSidebarTab(url: String, splitWithID: UUID?, arguments: [String: Any], captureNetwork: Bool,
+                                window: MainWindowController, owner: UUID, app: AppDelegate,
+                                canContinue: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
+        // By default the tab opens in the sidebar like a ⌘-clicked link: unread, loading, not
+        // selected, so the agent works next to the user without taking their screen.
+        let select = arguments["select"] as? Bool == true
+        var space: UUID?
+        if arguments["splitWith"] != nil, splitWithID == nil {
+            completion(MCPProtocol.content("splitWith must be a tab ID from tabs_list.", failed: true)); return
+        }
+        if let splitWithID {
+            guard allowsTab(splitWithID, owner: owner, app: app), let anchor = app.store.mcpTab(splitWithID), let anchorURL = anchor.tab?.url,
+                  MCPProtocol.navigable(anchorURL), let anchorSpace = app.store.spaceID(ofItem: splitWithID, window: window.windowID) else {
+                completion(MCPProtocol.content("splitWith must be an open web tab from tabs_list.", failed: true)); return
+            }
+            guard app.store.paneTabIDs(for: splitWithID).count < app.store.splitPaneLimit else {
+                completion(MCPProtocol.content("Cannot Add New Pane: the split has reached its pane limit.", failed: true)); return
+            }
+            let visible = app.mainWindows.contains { candidate in
+                guard !candidate.isIncognito,
+                      let candidateSpace = app.store.spaceID(ofItem: splitWithID, window: candidate.windowID) else { return false }
+                return app.store.visiblePaneTabIDs(in: candidateSpace, window: candidate.windowID).contains(splitWithID)
+            }
+            guard !visible || select else {
+                completion(MCPProtocol.content("splitWith is visible; pass select=true to change its view.", failed: true)); return
+            }
+            space = anchorSpace
+        }
+        if let name = arguments["space"] as? String {
+            let found = self.space(named: name, window: window.windowID)
+            if let error = found.error { completion(MCPProtocol.content(error, failed: true)); return }
+            if let splitWithID, !app.store.isInSpace(splitWithID, found.id) {
+                completion(MCPProtocol.content("space must match the space of splitWith.", failed: true)); return
+            }
+            space = found.id
+        } else if space == nil, profileAccess.isLimited {
+            // The space in front may be one agents can't use: the first one they can.
+            let found = self.space(named: nil, window: window.windowID)
+            if let error = found.error { completion(MCPProtocol.content(error, failed: true)); return }
+            space = found.id
+        }
+        if let refusal = MCPNetworkLog.captureProblem(
+            captureNetwork: captureNetwork,
+            usesWebKit: PageEngines.engine(for: url, tab: nil) == .webKit
+        ) {
+            completion(MCPProtocol.content(refusal, failed: true)); return
+        }
+        // The agent, not the user, changes the tabs in front: the pill's words keep their hold (followAgentPill).
+        if select { window.agentMovesTheFront = true }
+        let tabID: UUID
+        var reply: [String: Any]
+        let isSplit = splitWithID != nil
+        if let splitWithID {
+            // Without select=true nothing is picked: the window stays on what the user looks at, in
+            // whatever space, and the split shows when they next pick it.
+            guard let pane = app.store.openLinkInSplit(url, from: splitWithID, window: window.windowID, select: select,
+                                                       placement: .afterAnchor),
+                  let split = app.store.splitContaining(pane.id) else {
+                completion(MCPProtocol.content("Could not add the page to Split View.", failed: true)); return
+            }
+            tabID = pane.id
+            let panes = app.store.paneTabIDs(for: pane.id).map(\.uuidString)
+            reply = ["tabId": pane.id.uuidString, "status": "opened", "selected": select,
+                     "splitId": split.id.uuidString, "paneTabIds": panes]
+        } else {
+            let tab = app.store.createTab(url: url, in: space, select: select, window: window.windowID)
+            tabID = tab.id
+            reply = ["tabId": tab.id.uuidString, "status": "opened", "selected": select]
+        }
+        ownedTabs[owner, default: []].insert(tabID)
+        if !captureNetwork {
+            if isSplit || !select { _ = window.browsers.ensureRuntime(for: tabID) }
+            if arguments["activate"] as? Bool == true {
+                window.window?.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            completion((try? MCPCDP.content(reply)) ?? MCPProtocol.content("Could not open tab.", failed: true))
+            return
+        }
+        // Create the runtime unloaded synchronously (even with select=true) so Store observation's show()
+        // finds it already registered and doesn't race Network.enable with an early load.
+        guard let runtime = window.browsers.ensureRuntime(for: tabID, loadInitialURL: false) else {
+            rollbackOpenedTab(tabID, owner: owner, app: app, window: window, isSplit: isSplit, page: nil)
+            completion(MCPProtocol.content("Could not start browser page for tab.", failed: true)); return
+        }
+        let browser = runtime.browser
+        let page = pages[tabID] ?? MCPPage(browser, tabID: tabID)
+        pages[tabID] = page
+        let lease = UUID()
+        busyTabs[tabID] = lease
+        reply["captureNetwork"] = true
+        if arguments["activate"] as? Bool == true {
+            window.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        Task { @MainActor [weak self, weak app, weak window] in
+            defer { if self?.busyTabs[tabID] == lease { self?.busyTabs.removeValue(forKey: tabID) } }
+            guard let self, let app,
+                  await self.waitUntil({ browser.isCreated }, whileActive: { !browser.isClosed && canContinue() }),
+                  !browser.isClosed, canContinue(),
+                  self.allowsTab(tabID, owner: owner, app: app),
+                  app.runtime(for: tabID)?.browser === browser else {
+                self?.rollbackOpenedTab(tabID, owner: owner, app: app, window: window, isSplit: isSplit, page: page)
+                completion(MCPProtocol.content("The tab didn't start in time. Try again.", failed: true)); return
+            }
+            do {
+                let cdp = self.makeCDP(id: tabID, browser: browser, owner: owner, app: app, canContinue: canContinue)
+                await page.attach(cdp)
+                _ = try await page.enableNetworkCapture(cdp)
+            } catch {
+                self.rollbackOpenedTab(tabID, owner: owner, app: app, window: window, isSplit: isSplit, page: page)
+                completion(MCPProtocol.content(error.localizedDescription, failed: true)); return
+            }
+            browser.loadURL(url)
+            guard await self.waitUntil({ MCPProtocol.navigable(browser.currentURL) },
+                                       whileActive: { !browser.isClosed && canContinue() }),
+                  !browser.isClosed, canContinue(),
+                  self.allowsTab(tabID, owner: owner, app: app),
+                  app.runtime(for: tabID)?.browser === browser else {
+                self.rollbackOpenedTab(tabID, owner: owner, app: app, window: window, isSplit: isSplit, page: page)
+                completion(MCPProtocol.content("The tab didn't finish opening in time. Try again.", failed: true)); return
+            }
+            completion((try? MCPCDP.content(reply)) ?? MCPProtocol.content("Could not open tab.", failed: true))
+        }
+    }
+
+    private func rollbackOpenedTab(_ tabID: UUID, owner: UUID, app: AppDelegate?, window: MainWindowController?,
+                                   isSplit: Bool, page: MCPPage?) {
+        page?.detach()
+        if let page, pages[tabID] === page { pages.removeValue(forKey: tabID) }
+        ownedTabs[owner]?.remove(tabID)
+        if let window {
+            if isSplit { window.closeSplitPane(tabID) } else { window.closeTab(tabID) }
+        } else {
+            app?.store.archiveTab(tabID, reason: .manual)
+        }
+    }
+
+    private func tabShowOrClose(_ id: UUID, name: String, arguments: [String: Any], owner: UUID, app: AppDelegate,
+                                canContinue: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
+        guard canContinue(), let window = app.mainWindows.first(where: { !$0.isIncognito && $0.browsers.runtime(for: id) != nil })
+                ?? app.mainWindows.first(where: { $0.windowID == app.store.lastNormalWindowID && !$0.isIncognito }) else {
+            completion(MCPProtocol.content("Normal browser window unavailable.", failed: true)); return
+        }
+        if name == "tab_close" {
+            let inSplit = app.store.splitContaining(id) != nil
+            let isOwnedPane = inSplit && ownedTabs[owner]?.contains(id) == true
+            // Any today tab, like ⌘W (Reopen Closed Tab brings it back). An agent can close
+            // the pane it opened; pinned/favorite tabs and other split panes stay.
+            guard !app.store.isPinned(id), !inSplit || isOwnedPane else {
+                completion(MCPProtocol.content("Pinned tabs, favorites and split panes this connection did not open stay open.", failed: true)); return
+            }
+            transfers.removeValue(forKey: id)?.close()
+            if let page = pages[id] { page.detach() }
+            // The tab now in front is the agent's doing: the pill's words keep their hold (followAgentPill).
+            window.agentMovesTheFront = true
+            if inSplit { window.closeSplitPane(id) } else { window.closeTab(id) }
+            ownedTabs[owner]?.remove(id); pages.removeValue(forKey: id); pointerPositions.removeValue(forKey: id)
+        } else {
+            window.agentMovesTheFront = true
+            app.store.selectTab(id, window: window.windowID)
+            if arguments["activate"] as? Bool == true {
+                window.window?.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        }
+        completion(try! MCPCDP.content(["status": name == "tab_close" ? "closed" : "shown"]))
     }
 
     private func sidebarTabs(owner: UUID, app: AppDelegate) -> [[String: Any]] {

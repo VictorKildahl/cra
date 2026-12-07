@@ -18,6 +18,32 @@ public struct MCPNetworkLog: Sendable {
     public static let maxHeadersBytesPerSide = 16_384
     public static let maxBodyFetchContentLength = 1_048_576
     public static let maxStackFrames = 25
+    public static let maxTotalBufferSize = 8_388_608
+    public static let maxResourceBufferSize = 1_048_576
+    public static let maxPostDataSize = 16_384
+    public static let captureEnableParams: [String: Int] = [
+        "maxTotalBufferSize": maxTotalBufferSize,
+        "maxResourceBufferSize": maxResourceBufferSize,
+        "maxPostDataSize": maxPostDataSize,
+    ]
+    public static let captureStartedNote = "Capture started with this call; requests before it aren't in the log. Call again after acting."
+    public static let captureNotStartedMessage = "Network capture hasn't started on this tab yet. Call page_network without id first, or pass captureNetwork=true to tab_open or page_navigate."
+    public static let webKitCaptureRefusal = "Network capture is not available on sites that open in Safari's engine."
+
+    /// Whether the caller opted into pre-navigation network capture (`captureNetwork: true`).
+    public static func captureRequested(_ arguments: [String: Any]) -> Bool {
+        boolValue(arguments["captureNetwork"]) == true
+    }
+
+    /// Why `tab_open` or `page_navigate` with `captureNetwork=true` must refuse before acting, or nil when it may proceed.
+    public static func captureProblem(captureNetwork: Bool, usesWebKit: Bool) -> String? {
+        captureNetwork && usesWebKit ? webKitCaptureRefusal : nil
+    }
+
+    /// The first `page_network` list call notes that prior requests were missed; pre-armed capture omits it.
+    public static func listNote(startedOnThisCall: Bool) -> String? {
+        startedOnThisCall ? captureStartedNote : nil
+    }
 
     public enum EntryState: String, Sendable {
         case pending, answered, failed, canceled
@@ -420,6 +446,7 @@ public struct MCPNetworkLog: Sendable {
         }
     }
 
+    public private(set) var isCapturing = false
     private var entries: [Entry] = []
     private var nextID = 1
     private var dropped = 0
@@ -429,6 +456,24 @@ public struct MCPNetworkLog: Sendable {
     public init() {}
 
     public var nextSequence: Int { nextID - 1 }
+
+    /// Marks network capture active when it wasn't already; returns false if already capturing.
+    public mutating func beginCapture() -> Bool {
+        guard !isCapturing else { return false }
+        isCapturing = true
+        return true
+    }
+
+    /// Reverts `beginCapture()` when `Network.enable` fails before capture starts.
+    public mutating func cancelCapture() {
+        isCapturing = false
+    }
+
+    /// Ends active network capture and marks buffered entries as navigated so stale bodies aren't fetched.
+    public mutating func stopCapture() {
+        isCapturing = false
+        didNavigate()
+    }
 
     public func hasPending(after seq: Int) -> Bool {
         for entry in entries.reversed() {
@@ -443,6 +488,10 @@ public struct MCPNetworkLog: Sendable {
         return last.id > seq
     }
 
+    public func writes(after seq: Int, limit: Int = 20) -> [[String: Any]] {
+        writes(after: seq, limit: limit, includeID: isCapturing)
+    }
+
     public func writes(after seq: Int, limit: Int = 20, includeID: Bool) -> [[String: Any]] {
         var result: [[String: Any]] = []
         for entry in entries where entry.id > seq && entry.isWrite {
@@ -450,6 +499,10 @@ public struct MCPNetworkLog: Sendable {
             if result.count >= limit { break }
         }
         return result
+    }
+
+    public mutating func recordEvent(method: String, params: [String: Any]) {
+        recordEvent(method: method, params: params, capturing: isCapturing)
     }
 
     public mutating func recordEvent(method: String, params: [String: Any], capturing: Bool) {

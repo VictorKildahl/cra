@@ -85,6 +85,61 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"\x89PNG\r\n\x1a\n\x00\x01\x02\xff")
             return
+        if path == "/pre-capture-redirect":
+            self.send_response(302)
+            self.send_header("Location", "/pre-capture-page?token=redir_secret&ok=1")
+            self.send_header("Set-Cookie", "pre_cap=redir_cookie_secret; HttpOnly")
+            self.end_headers()
+            return
+        if path == "/pre-capture-page":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                b'<title>Pre-capture</title>'
+                b'<script>window.loadSize=[innerWidth,innerHeight];</script>'
+                b'<div id="sub-status">loading</div>'
+                b'<script src="/pre-capture-sub.js?apiKey=sub_secret"></script>'
+            )
+            return
+        if path == "/pre-capture-sub.js":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b"fetch('/pre-capture-data.json?secret=fetch_secret')"
+                b".then(r=>r.json())"
+                b".then(d=>{window.subData=d;const e=document.getElementById('sub-status');if(e)e.textContent='sub-loaded';});"
+            )
+            return
+        if path == "/pre-capture-data.json":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({
+                "statusCode": 200,
+                "password": "json_pw_secret",
+                "token": "json_tok_secret",
+                "message": "hello-pre-capture",
+            }).encode())
+            return
+        if path == "/pre-capture-nav-2":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b'<!doctype html><meta charset="utf-8"><title>Nav 2</title>'
+                b'<div id="sub-status">loading</div>'
+                b'<script src="/pre-capture-sub.js?token=nav2_sub_secret"></script>'
+            )
+            return
+        if path == "/pre-capture-nav-3":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b'<!doctype html><meta charset="utf-8"><title>Nav 3</title><p id="nav3">Third load</p>')
+            return
         name = path.lstrip("/") or "agent.html"
         page = fixtures / name
         if not page.is_file():
@@ -832,6 +887,125 @@ try:
           and "no longer in the buffer" in cleared_net_missing,
           {"cleared": cleared_net["count"], "empty": empty_net, "missing": cleared_net_missing})
     value(client.tool("tab_close", tabId=net_tab))
+
+    # Opt-in pre-navigation capture on tab_open (normal, split, and windowless clean+viewport) and page_navigate.
+    cap_open = value(client.tool("tab_open", url=url + "/pre-capture-redirect?token=start_secret", captureNetwork=True))
+    cap_tab = cap_open["tabId"]
+    value(client.tool("page_wait", tabId=cap_tab, selector="#sub-status", text="sub-loaded"))
+    cap_list = eventually(lambda: (lambda r: r if any("/pre-capture-data.json" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=cap_tab))))
+    cap_reqs = cap_list["requests"]
+    doc_req = next((r for r in cap_reqs if r["type"] == "Document" and "/pre-capture-page" in r["url"]), None)
+    sub_req = next((r for r in cap_reqs if "/pre-capture-sub.js" in r["url"]), None)
+    data_req = next((r for r in cap_reqs if "/pre-capture-data.json" in r["url"]), None)
+    cap_serialized = json.dumps(cap_list)
+    check("tab_open(captureNetwork=true) captures initial 302 redirect document and subresources without Capture started note",
+          cap_open.get("captureNetwork") is True and "note" not in cap_list
+          and doc_req is not None and doc_req.get("status") == "302 → 200"
+          and "token=…" in doc_req["url"] and sub_req is not None and data_req is not None
+          and all(s not in cap_serialized for s in ("start_secret", "redir_secret", "sub_secret", "fetch_secret")),
+          cap_list)
+    doc_detail = value(client.tool("page_network", tabId=cap_tab, id=doc_req["id"]))
+    data_detail = value(client.tool("page_network", tabId=cap_tab, id=data_req["id"], body=True))
+    check("tab_open(captureNetwork=true) captures redirect chain and redacted response bodies when scripts allowed",
+          len(doc_detail.get("redirects", [])) == 1 and doc_detail["redirects"][0].get("status") == 302
+          and "redir_cookie_secret" not in json.dumps(doc_detail) and "redir_secret" not in json.dumps(doc_detail)
+          and "hello-pre-capture" in data_detail.get("responseBody", "")
+          and "json_pw_secret" not in data_detail.get("responseBody", "")
+          and "json_tok_secret" not in data_detail.get("responseBody", ""),
+          {"doc": doc_detail, "data": data_detail})
+    command("cra://debug?mcpScripts=off")
+    eventually(lambda: not any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    refused_body = failure(client.tool("page_network", tabId=cap_tab, id=data_req["id"], body=True))
+    header_only = value(client.tool("page_network", tabId=cap_tab, id=data_req["id"]))
+    command("cra://debug?mcpScripts=on")
+    eventually(lambda: any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    check("pre-captured tab enforces allowsScripts on body=true while keeping header inspection",
+          "Let agents run JavaScript in pages" in refused_body and "responseBody" not in header_only and header_only.get("id") == data_req["id"],
+          {"refused": refused_body, "header_only": header_only})
+
+    split_cap = value(client.tool("tab_open", url=url + "/pre-capture-page?token=split_cap_secret", splitWith=cap_tab, captureNetwork=True))
+    split_cap_tab = split_cap["tabId"]
+    value(client.tool("page_wait", tabId=split_cap_tab, selector="#sub-status", text="sub-loaded"))
+    split_cap_list = eventually(lambda: (lambda r: r if any("/pre-capture-data.json" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=split_cap_tab))))
+    check("splitWith tab_open(captureNetwork=true) captures initial load without Capture started note",
+          split_cap.get("captureNetwork") is True and bool(split_cap.get("splitId"))
+          and "note" not in split_cap_list and any(r["type"] == "Document" for r in split_cap_list["requests"])
+          and "split_cap_secret" not in json.dumps(split_cap_list),
+          {"open": split_cap, "list": split_cap_list})
+    value(client.tool("tab_close", tabId=split_cap_tab))
+    value(client.tool("tab_close", tabId=cap_tab))
+
+    time.sleep(1.3)
+    before_spare_log = len((folder / "browser.log").read_text(errors="replace"))
+    spare_cap = value(client.tool("tab_open", url=url + "/pre-capture-redirect?via=spare&token=spare_secret", select=True, captureNetwork=True))
+    spare_cap_tab = spare_cap["tabId"]
+    value(client.tool("page_wait", tabId=spare_cap_tab, selector="#sub-status", text="sub-loaded"))
+    spare_list = eventually(lambda: (lambda r: r if any("/pre-capture-data.json" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=spare_cap_tab))))
+    spare_doc = next((r for r in spare_list["requests"] if r["type"] == "Document" and r.get("status") == "302 → 200"), None)
+    spare_doc_detail = value(client.tool("page_network", tabId=spare_cap_tab, id=spare_doc["id"])) if spare_doc else {}
+    spare_log_slice = (folder / "browser.log").read_text(errors="replace")[before_spare_log:]
+    check("spare-page select=true tab_open(captureNetwork=true) uses spare and captures initial 302 redirect and subresources without Capture started note",
+          "takes a spare page" in spare_log_slice
+          and spare_cap.get("captureNetwork") is True and spare_cap.get("selected") is True
+          and "note" not in spare_list and spare_doc is not None
+          and any("/pre-capture-redirect?via=spare" in h.get("url", "") for h in spare_doc_detail.get("redirects", []))
+          and any("/pre-capture-sub.js" in r["url"] for r in spare_list["requests"])
+          and any("/pre-capture-data.json" in r["url"] for r in spare_list["requests"])
+          and "spare_secret" not in json.dumps({"list": spare_list, "detail": spare_doc_detail}),
+          {"log": spare_log_slice, "open": spare_cap, "list": spare_list, "detail": spare_doc_detail})
+    value(client.tool("tab_close", tabId=spare_cap_tab))
+
+    wl_cap = value(client.tool("tab_open", url=url + "/pre-capture-page?token=wl_secret",
+                               windowless=True, clean=True, width=390, height=844, deviceScaleFactor=2, mobile=True, captureNetwork=True))
+    wl_tab = wl_cap["tabId"]
+    value(client.tool("page_wait", tabId=wl_tab, selector="#sub-status", text="sub-loaded"))
+    wl_list = eventually(lambda: (lambda r: r if any("/pre-capture-data.json" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=wl_tab))))
+    wl_load_size = js(wl_tab, "window.loadSize")
+    check("windowless clean+viewport tab_open(captureNetwork=true) applies viewport before load and captures initial load",
+          wl_cap.get("windowless") is True and wl_cap.get("clean") is True and wl_cap.get("captureNetwork") is True
+          and wl_cap.get("viewport") == {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True}
+          and wl_load_size == [390, 844]
+          and "note" not in wl_list
+          and any(r["type"] == "Document" and "/pre-capture-page" in r["url"] for r in wl_list["requests"])
+          and any("/pre-capture-data.json" in r["url"] for r in wl_list["requests"])
+          and "wl_secret" not in json.dumps(wl_list),
+          {"open": wl_cap, "loadSize": wl_load_size, "list": wl_list})
+    value(client.tool("tab_close", tabId=wl_tab))
+
+    nav_tab = value(client.tool("tab_open", url=url + "/index.html?initial=1"))["tabId"]
+    value(client.tool("page_wait", tabId=nav_tab, url=url + "/index.html?initial=1"))
+    plain_nav = value(client.tool("page_navigate", tabId=nav_tab, url=url + "/index.html?still-off"))
+    value(client.tool("page_wait", tabId=nav_tab, url=url + "/index.html?still-off"))
+    not_started = failure(client.tool("page_network", tabId=nav_tab, id=1))
+    check("tab_open and page_navigate without captureNetwork preserve zero-overhead not-started state",
+          "captureNetwork" not in plain_nav and "hasn't started" in not_started,
+          {"plain_nav": plain_nav, "not_started": not_started})
+    cap_nav = value(client.tool("page_navigate", tabId=nav_tab, url=url + "/pre-capture-nav-2?token=nav2_secret", captureNetwork=True))
+    value(client.tool("page_wait", tabId=nav_tab, selector="#sub-status", text="sub-loaded"))
+    nav2_list = eventually(lambda: (lambda r: r if any("/pre-capture-data.json" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=nav_tab))))
+    check("page_navigate(captureNetwork=true) starts capture before navigation without Capture started note",
+          cap_nav.get("captureNetwork") is True and "note" not in nav2_list
+          and any(r["type"] == "Document" and "/pre-capture-nav-2" in r["url"] for r in nav2_list["requests"])
+          and any("/pre-capture-sub.js" in r["url"] for r in nav2_list["requests"])
+          and not any("/index.html" in r["url"] for r in nav2_list["requests"])
+          and "nav2_secret" not in json.dumps(nav2_list),
+          {"cap_nav": cap_nav, "list": nav2_list})
+    keep_nav = value(client.tool("page_navigate", tabId=nav_tab, url=url + "/pre-capture-nav-3?token=nav3_secret"))
+    value(client.tool("page_wait", tabId=nav_tab, selector="#nav3"))
+    nav3_list = eventually(lambda: (lambda r: r if any("/pre-capture-nav-3" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=nav_tab))))
+    check("page_navigate without captureNetwork preserves existing capture",
+          "captureNetwork" not in keep_nav and "note" not in nav3_list
+          and any("/pre-capture-nav-2" in r["url"] for r in nav3_list["requests"])
+          and any("/pre-capture-nav-3" in r["url"] for r in nav3_list["requests"])
+          and "nav3_secret" not in json.dumps(nav3_list),
+          {"keep_nav": keep_nav, "list": nav3_list})
+    value(client.tool("tab_close", tabId=nav_tab))
 
     # Site notes: kept per site, shown at the top of snapshots.
     value(client.tool("site_notes", action="set", tabId=tab, text="The fixture's search form submits on Enter."))
