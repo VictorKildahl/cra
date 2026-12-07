@@ -297,14 +297,20 @@ struct MCPProtocolTests {
         #expect(properties["properties"]?["type"] as? String == "array")
         #expect(properties["properties"]?["maxItems"] as? Int == MCPStyles.maxProperties)
         #expect(properties["limit"]?["maximum"] as? Int == MCPStyles.maxRuleLimit)
+        #expect(properties["box"]?["type"] as? String == "boolean")
+        #expect((properties["box"]?["description"] as? String)?.isEmpty == false)
         #expect(properties["includeInherited"]?["type"] as? String == "boolean")
         #expect(properties["includeUserAgent"]?["type"] as? String == "boolean")
 
         #expect(MCPProtocol.validate(name: "page_styles", arguments: ["tabId": "id", "ref": "e-1"]))
-        #expect(MCPProtocol.validate(name: "page_styles", arguments: ["tabId": "id", "selector": "#hero", "properties": ["color", "--accent"], "includeInherited": true, "includeUserAgent": false, "offset": 0, "limit": 20]))
+        #expect(MCPProtocol.validate(name: "page_styles", arguments: ["tabId": "id", "ref": "e-1", "box": true]))
+        #expect(MCPProtocol.validate(name: "page_styles", arguments: ["tabId": "id", "ref": "e-1", "box": false]))
+        #expect(MCPProtocol.validate(name: "page_styles", arguments: ["tabId": "id", "selector": "#hero", "properties": ["color", "--accent"], "box": true, "includeInherited": true, "includeUserAgent": false, "offset": 0, "limit": 20]))
         #expect(MCPProtocol.problem(name: "page_styles", arguments: ["tabId": "id"]) == "page_styles needs a target: ref or selector.")
         #expect(MCPProtocol.problem(name: "page_styles", arguments: ["tabId": "id", "ref": "e-1", "selector": "#hero"]) == "Give one target: ref or selector.")
         #expect(MCPProtocol.problem(name: "page_styles", arguments: ["tabId": "id", "selector": "#hero", "properties": []]) == MCPStyles.propertiesError)
+        #expect(MCPProtocol.problem(name: "page_styles", arguments: ["tabId": "id", "selector": "#hero", "box": "yes"]) == "box must be true or false.")
+        #expect(MCPProtocol.problem(name: "page_styles", arguments: ["tabId": "id", "selector": "#hero", "box": 1]) == "box must be true or false.")
         #expect(MCPProtocol.problem(name: "page_styles", arguments: ["tabId": "id", "selector": "#hero", "limit": 101]) == "limit must be at most 100.")
     }
 }

@@ -205,7 +205,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `tab_move`, `tab_update`, `folder_create` | Organize the sidebar (see above) |
 | `page_dialog` | Accept or dismiss an alert, confirm, prompt or Leave Site? |
 | `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; pass `id` for full text, stack trace and deeper object details |
-| `page_styles` | Computed styles and matched CSS cascade rules for an element (`ref` or `selector`) without running JavaScript in the page |
+| `page_styles` | Computed styles, matched CSS cascade rules and optional `box` model geometry for an element (`ref` or `selector`) without running JavaScript in the page |
 | `page_drag`, `page_upload` | Native HTML or pointer drags, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
 | `page_pdf` | Print to a new private PDF in the profile's `mcp-exports` folder |
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
@@ -441,9 +441,15 @@ omitted, `computed` returns key layout, box-model, typography, colour and stacki
 those declared in matched rules. Each rule includes its redacted stylesheet URL, 1-based line
 number, `@layer`/`@media`/`@supports`/`@container` context, `resolved` values for `var(...)`
 expressions, and `"overridden": true` on declarations beaten by higher-priority or `!important`
-rules. `includeInherited` and `includeUserAgent` default to `false`; `offset` and `limit` (default
-30, max 100) paginate matched rules. Both domains are disabled as soon as the call finishes, and
-responses stay inline under the 200 KB UTF-8 limit with `contentTrust: "untrusted"`.
+rules. `includeInherited`, `includeUserAgent` and `box` default to `false`; `offset` and `limit` (default
+30, max 100) paginate matched rules. With `box=true`, the reply also includes `"box"` with the
+element's viewport-relative border-box `x`, `y`, `width`, `height` and its `padding`, `border`,
+and `margin` edge widths (`top`, `right`, `bottom`, `left` in CSS pixels), unaffected by
+`properties` filtering and computed with zero JavaScript execution; elements without a rendered
+box (such as `display: none` or `display: contents`) keep their styles and return
+`"boxUnavailable": true` with a `"note"` instead of `"box"`. Both domains are disabled as soon as
+the call finishes, and responses stay inline under the 200 KB UTF-8 limit with
+`contentTrust: "untrusted"`.
 
 ## From a shell (`cra`)
 
