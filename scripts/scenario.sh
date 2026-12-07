@@ -165,8 +165,9 @@ if [ "${1:-}" = "all" ]; then
 fi
 
 # web-features: every scenario Tests/web-features.tsv names (docs/web-features.md), what scripts/release.sh runs on
-# a release's build. Those that run without the screen go CRA_LANES at a time (default 3), the screen ones one by
-# one after them (CRA_SCENARIO_SCREEN=1). build/scenarios/web-features.txt says how it went, with the engine.
+# a release's build. Those that run without the screen go CRA_LANES at a time (default 6; most of a scenario is waiting,
+# so 3 lanes took 552 s and 6 about half), at most three of them starting at once (CRA_LAUNCH_SLOTS), the screen ones
+# one by one after them (CRA_SCENARIO_SCREEN=1). build/scenarios/web-features.txt says how it went, with the engine.
 if [ "${1:-}" = "web-features" ]; then
   names=$(python3 -I scripts/web-features.py --scenarios) || exit 2
   mkdir -p build/scenarios
@@ -178,8 +179,11 @@ if [ "${1:-}" = "web-features" ]; then
   done
   run_one() { "$1" "$2" > "build/scenarios/$2.out" 2>&1; echo "$2 $?" >> "$3"; }
   export -f run_one
-  printf '%s\n' ${quiet[@]+"${quiet[@]}"} | xargs -P "${CRA_LANES:-3}" -I{} bash -c 'run_one "$0" "$1" "$2"' "$0" {} "$RESULTS"
+  CRA_LAUNCH_DIR="$(mktemp -d /tmp/cra-launch-slots.XXXXXX)"
+  export CRA_LAUNCH_DIR
+  printf '%s\n' ${quiet[@]+"${quiet[@]}"} | xargs -P "${CRA_LANES:-6}" -I{} bash -c 'run_one "$0" "$1" "$2"' "$0" {} "$RESULTS"
   for n in ${screen[@]+"${screen[@]}"}; do run_one "$0" "$n" "$RESULTS"; done
+  rm -rf "$CRA_LAUNCH_DIR"
   failed=() skipped=() passed=()
   while read -r n code; do
     if [ "$code" != 0 ]; then failed+=("$n")
@@ -491,6 +495,18 @@ while read -r _ f; do mkdir -p "$DATA/home/Library/Logs/DiagnosticReports" && cp
 while read -r _ f to; do mkdir -p "$(dirname "$DATA/home/$to")" && cp -p "$(expand "$f")" "$DATA/home/$to"; done < <(grep '^home-file ' "$FILE")
 for i in "${!app_env[@]}"; do app_env[i]="$(expand "${app_env[i]}")"; done
 
+# web-features runs several scenarios at once, and a Cra starting beside too many others stalls its main thread past the
+# start-up budget (six at once on a release build: 1180 ms of 1000; three at once stay inside it). With
+# CRA_LAUNCH_DIR set, at most CRA_LAUNCH_SLOTS (default 3) start at a time: a slot is held from here until this one reads
+# commands and has settled. One held for over a minute (a killed run's) is waited for no longer.
+LAUNCH_SLOT=""
+if [ -n "${CRA_LAUNCH_DIR:-}" ]; then
+  for _ in $(seq 1 300); do
+    for i in $(seq 1 "${CRA_LAUNCH_SLOTS:-3}"); do mkdir "$CRA_LAUNCH_DIR/$i" 2>/dev/null && { LAUNCH_SLOT="$CRA_LAUNCH_DIR/$i"; break; }; done
+    [ -n "$LAUNCH_SLOT" ] && break
+    sleep 0.2
+  done
+fi
 # hold-fds: this shell holds 3 and 4 open while it starts Cra, so Cra inherits them (#752).
 grep -q '^hold-fds' "$FILE" && exec 3</dev/null 4</dev/null
 CRA_DATA_DIR="$APP_DATA" CRA_COMMAND_FILE="$CMD" CRA_HITCH_LOG="$HITCH" CRA_TEST_BACKGROUND=1 CRA_WEBKIT_HOSTS=localhost \
@@ -501,6 +517,7 @@ grep -q '^hold-fds' "$FILE" && exec 3<&- 4<&-
 PIDS+=("$PID")
 
 cleanup() {
+  [ -n "$LAUNCH_SLOT" ] && rmdir "$LAUNCH_SLOT" 2>/dev/null
   for p in "${PIDS[@]}"; do kill -KILL "$p" 2>/dev/null; done
   [ -n "${COVER:-}" ] && kill "$COVER" 2>/dev/null
   [ -n "${BYSTANDER:-}" ] && kill "$BYSTANDER" 2>/dev/null
@@ -563,6 +580,7 @@ ready() {
 }
 ready "$PID" || problem "Cra did not start reading commands in 30 s"
 sleep 2
+[ -n "$LAUNCH_SLOT" ] && rmdir "$LAUNCH_SLOT" 2>/dev/null; LAUNCH_SLOT=""
 
 PACE=0.2
 RSS_BUDGET=1500 MAXSTALL=1500 STALLS50=10 STALLS16='' LAUNCHSTALL=1000 PERFCPU=0.1
