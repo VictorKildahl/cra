@@ -149,7 +149,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The app builds from iOS/, Packages/CraCore and resources/blocklist (iOS/Cra.xcodeproj). A run that passed on exactly
+      # these files, the two checks' scripts and this Xcode leaves a marker, and a run that finds it skips the builds: about
+      # half the pushes touch none of them, and the job took 7-8 min. Keyed on the files' bytes, not on a diff, so a
+      # change whose run was cancelled by the next push, or a force push, still builds.
+      - name: Xcode and macOS
+        id: xcode
+        run: echo "hash=$({ cat "$(xcode-select -p)/../version.plist"; sw_vers -productVersion; } | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Built and checked before?
+        id: built
+        uses: actions/cache/restore@v6
+        with:
+          path: build/iphone-ok
+          key: iphone-ok-${{ steps.xcode.outputs.hash }}-${{ hashFiles('iOS/**', 'Packages/CraCore/**', 'resources/blocklist/**', 'scripts/ios-weak-imports.sh', 'scripts/check-weak-imports.sh', '.github/workflows/ci.yml') }}
+          lookup-only: true
+
       - name: Build for the iOS simulator and device (weak-imports check)
+        if: steps.built.outputs.cache-hit != 'true'
         # Simulator Debug checks the app icon catalog (GitHub #952); Device Release checks for Xcode 27.2's
         # back-deployed Date <= / >= weak imports (crash-date-compare-27-2-beta), which only appear on device builds.
         # A Date >= in PrivateDiskTrace (#1079) got to main and was caught only by scripts/ios-testflight.sh.
@@ -172,6 +189,7 @@ jobs:
           [ "$sim_rc" = 0 ] && [ "$dev_rc" = 0 ]
 
       - name: The app icon follows the Home Screen's Light, Dark and Tinted styles
+        if: steps.built.outputs.cache-hit != 'true'
         # From iOS/Cra/Resources/AppIcon.icon (GitHub #952): actool compiles one icon stack per style.
         run: |
           info="$(xcrun assetutil --info build/ios/Build/Products/Debug-iphonesimulator/Cra.app/Assets.car)"
@@ -181,7 +199,19 @@ jobs:
           done
 
       - name: No call to a Date operator an iOS 27.2 beta lacks (crash-date-compare-27-2-beta)
+        if: steps.built.outputs.cache-hit != 'true'
         run: scripts/ios-weak-imports.sh build/ios-device/Build/Products/Release-iphoneos/Cra.app
+
+      - name: Remember that these files passed
+        if: steps.built.outputs.cache-hit != 'true'
+        run: mkdir -p build/iphone-ok && git rev-parse HEAD > build/iphone-ok/commit
+
+      - name: Keep the marker
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/iphone-ok
+          key: ${{ steps.built.outputs.cache-primary-key }}
 
   build:
     name: Build Cra.app
