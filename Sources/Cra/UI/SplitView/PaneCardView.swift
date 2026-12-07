@@ -91,7 +91,14 @@ final class PaneCardView: NSView {
     var isDark = false { didSet { refreshBackground() } }
     /// The space's Auto, Light or Dark and how light its colours are: what Arc's card with no tab follows (#669).
     var ground: (appearance: String, lightness: Double) = ("auto", 0.5) {
-        didSet { if ground != oldValue { refreshBackground() } }
+        didSet {
+            guard ground != oldValue else { return }
+            // A Space shown another way (a click, a shortcut, after a swipe that went on into the Library) owns
+            // the card again: neither a held swipe's veil nor a settle toward another Space's tint outlives it.
+            swipedNoTabVeil = nil
+            layer?.removeAnimation(forKey: Self.veilSettleKey)
+            refreshBackground()
+        }
     }
     private var swipedNoTabVeil: CGFloat?
     private static let veilSettleKey = "spaceVeilSettle"

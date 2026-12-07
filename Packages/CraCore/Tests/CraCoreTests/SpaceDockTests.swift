@@ -8,8 +8,7 @@ struct SpaceDockTests {
     /// A 300 pt sidebar leaves 217 pt between the Library and + buttons.
     static let room: CGFloat = 217
 
-    /// Arc's widths with 4, 12, 16 and 22 spaces (31 Oct 2026): 34 pt each until the share drops
-    /// under 22, then the open space keeps 22 and the rest split what is left in half points.
+    /// While a swipe is held, the departing Space's icon dims and only its neighbor lights up.
     @Test func draggedPageLightsOnlyItsNeighbor() throws {
         let forward = try #require(SpaceDock.swipeInk(from: 1, count: 4, offset: 0.25))
         #expect(forward.neighbor == 2)
@@ -24,6 +23,8 @@ struct SpaceDockTests {
         #expect(SpaceDock.swipeInk(from: 0, count: 4, offset: 0) == nil)
     }
 
+    /// Arc's widths with 4, 12, 16 and 22 spaces (31 Oct 2026): 34 pt each until the share drops
+    /// under 22, then the open space keeps 22 and the rest split what is left in half points.
     @Test func cellWidthsMatchArc() {
         #expect(SpaceDock.widths(count: 4, open: 1, room: Self.room) == [34, 34, 34, 34])
         #expect(SpaceDock.widths(count: 12, open: 0, room: Self.room) == [22] + Array(repeating: 17.5, count: 11))
