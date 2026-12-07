@@ -10,7 +10,10 @@ enum FloatingSidebarTests {
         revealsOverAFullscreenPage()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
+        // The docked ground is visible only when Reduce Transparency is off.
+        ReduceTransparency.shared.force(false)
         groundFollowsTheWindow()
+        ReduceTransparency.shared.force(nil)
         let window = ButtonWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
