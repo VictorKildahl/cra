@@ -19,6 +19,27 @@ permissions:
   contents: read
 
 jobs:
+  # GitHub starts the 02:17 schedule hours late (10:17, 10:37 and 11:28 UTC in Dec 2026), into the working day, and the
+  # account has 5 macOS runners for everything: a Nightly's 5 jobs at the start, then eight hour-long scenario jobs, left
+  # CI's jobs queued for 25 min and more. A scheduled run that starts between 06:00 and 22:00 UTC takes fewer at a time
+  # (two scenario jobs, one sanitizer) and finishes later; at night and by hand it takes them all.
+  slots:
+    name: Runners to take
+    runs-on: ubuntu-latest
+    outputs:
+      scenarios: ${{ steps.n.outputs.scenarios }}
+      sanitizers: ${{ steps.n.outputs.sanitizers }}
+    steps:
+      - id: n
+        run: |
+          h=$(date -u +%-H)
+          if [ "${{ github.event_name }}" = schedule ] && [ "$h" -ge 6 ] && [ "$h" -lt 22 ]; then
+            echo "scenarios=2" >> "$GITHUB_OUTPUT"; echo "sanitizers=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "scenarios=8" >> "$GITHUB_OUTPUT"; echo "sanitizers=3" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
   # One release build for all eight scenario jobs: each built its own (14 min of its 75) and
   # ran out of time halfway through its list (6 Dec).
   build:
@@ -52,11 +73,12 @@ jobs:
 
   scenarios:
     name: Scenarios (backdrop=${{ matrix.backdrop }}, ${{ matrix.shard }}/4)
-    needs: build
+    needs: [build, slots]
     runs-on: xcode-27
     timeout-minutes: 75
     strategy:
       fail-fast: false
+      max-parallel: ${{ fromJSON(needs.slots.outputs.scenarios) }}
       # Four jobs per backdrop share the list (CRA_SCENARIO_SHARD): one ran out of its hour after 118 of 321.
       matrix:
         backdrop: [layer, material]
@@ -123,11 +145,13 @@ jobs:
   sanitizers:
     if: github.event.inputs.scenarios == ''
     name: Harnesses under ${{ matrix.sanitizer }} sanitizer
+    needs: slots
     runs-on: xcode-27
     # Thread sanitizer took 27-28 min on 19-20 Nov and hit 30 on a slower runner with every check passing.
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: ${{ fromJSON(needs.slots.outputs.sanitizers) }}
       matrix:
         sanitizer: [address, thread, undefined]
     steps:
