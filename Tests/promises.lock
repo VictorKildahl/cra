@@ -2783,6 +2783,7 @@
 #1319  Tests/Scenarios/sidebar-scroller-short-list.scenario  3174e91c599f
 #1321  Tests/FloatingSidebarTests.swift::lightsFollowTheBrowserWindow  55862355660e
 #1321  Tests/Scenarios/window-buttons-colour.scenario  b3c06ee256ed
+#1324  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theBarPlusStaysHiddenWhileSearchOrTheMenuIsUp  716b1b57d6e8
 #1325  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::anotherPortDoesNotSwitchToThePinnedSite  d9c67e9ba0ad
 #1325  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::anotherPortIsAnotherPage  a59475eb4d23
 #1325  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::anotherPortIsAnotherSuggestion  747f5328ddfe

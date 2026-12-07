@@ -1417,6 +1417,14 @@ struct MobileTabRowTests {
 }
 
 struct MobilePageMenuTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1324"))
+    func theBarPlusStaysHiddenWhileSearchOrTheMenuIsUp() {
+        #expect(MobilePageMenu.barPlusShows(searching: false, menuUp: false))
+        #expect(!MobilePageMenu.barPlusShows(searching: false, menuUp: true))
+        #expect(!MobilePageMenu.barPlusShows(searching: true, menuUp: false))
+        #expect(!MobilePageMenu.barPlusShows(searching: true, menuUp: true))
+    }
+
     /// The capsule grows out of the plus and folds back into it, measured from the menu's top: wholly the plus at 0,
     /// wholly itself at 1, the plus's glyph and the capsule's controls never in together (asked for on 30 Nov 2026).
     @Test func theAddressCapsuleFoldsIntoThePlus() {
