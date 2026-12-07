@@ -5,32 +5,21 @@ struct ImportSourceListTests {
     static let all = ["arc", "dia", "chrome", "brave", "edge", "opera", "operagx", "vivaldi", "chromium", "helium",
                       "yab", "ardia", "phi", "crest", "firefox", "zen", "safari", "bookmarks-file"]
 
-    /// The browser step lists every browser Cra imports from, not only the ones on this Mac:
-    /// those with data first, the rest after (Victor, 12 Nov 2026).
-    @Test func listsEveryBrowserWithTheAvailableOnesFirst() {
-        let list = ImportSourceList.ordered(Self.all, available: ["arc", "chrome", "firefox", "safari", "dia", "bookmarks-file"])
-        #expect(list.count == Self.all.count)
-        #expect(list == ["arc", "dia", "zen", "safari", "chrome", "firefox", "bookmarks-file",
-                         "brave", "edge", "opera", "operagx", "vivaldi", "chromium", "helium", "yab", "ardia",
-                         "phi", "crest"])
+    /// Victor, 7 Dec 2026: Arc, Dia, Zen and Safari first, then the biggest browsers, and the bookmarks file always last.
+    static let expected = ["arc", "dia", "zen", "safari", "chrome", "edge", "firefox", "brave", "opera", "operagx", "vivaldi",
+                           "chromium", "helium", "yab", "ardia", "phi", "crest", "bookmarks-file"]
+
+    /// One fixed order, whatever this Mac has: what can't be imported stays in its place, dimmed.
+    @Test func arcDiaZenSafariThenTheBiggestBrowsers() {
+        #expect(ImportSourceList.ordered(Self.all) == Self.expected)
+        #expect(ImportSourceList.ordered(Self.all.reversed()) == Self.expected, "Cra's own list order doesn't matter")
     }
 
-    /// Arc, Dia, Zen and Safari lead the list, in that order, ahead of Helium, Ardia and Firefox that sat
-    /// above Zen and Safari before (Victor, 7 Dec 2026). The bookmarks file stays last of what can be picked.
-    @Test func arcDiaZenAndSafariLead() {
-        let mac = ImportSourceList.ordered(Self.all, available: ["arc", "dia", "helium", "ardia", "firefox", "zen", "safari", "bookmarks-file"])
-        #expect(mac == ["arc", "dia", "zen", "safari", "helium", "ardia", "firefox", "bookmarks-file",
-                        "chrome", "brave", "edge", "opera", "operagx", "vivaldi", "chromium", "yab", "phi", "crest"])
-        #expect(ImportSourceList.ordered(Self.all, available: []).prefix(4) == ["arc", "dia", "zen", "safari"])
-    }
-
-    /// The four lead even when Dia or Zen has nothing to bring over: they stay on top, dimmed. A new Mac with only Arc
-    /// listed Arc, Safari, Chromium, Bookmarks and only then Dia and Zen (Victor, 7 Dec 2026, in the Arc import video).
-    @Test func arcDiaZenAndSafariLeadEvenWhenDimmed() {
-        let arcOnly = ImportSourceList.ordered(Self.all, available: ["arc", "chromium", "safari", "bookmarks-file"])
-        #expect(arcOnly == ["arc", "dia", "zen", "safari", "chromium", "bookmarks-file",
-                            "chrome", "brave", "edge", "opera", "operagx", "vivaldi", "helium", "yab", "ardia",
-                            "phi", "crest", "firefox"])
+    /// The bookmarks file came right after Safari, ahead of Chrome, on a Mac with only Arc (Victor, 7 Dec 2026).
+    @Test func theBookmarksFileIsAlwaysLast() {
+        #expect(ImportSourceList.ordered(Self.all).last == "bookmarks-file")
+        #expect(ImportSourceList.ordered(["bookmarks-file", "newbrowser", "arc"]) == ["arc", "newbrowser", "bookmarks-file"],
+                "a browser the order doesn't know yet goes after the known ones, still before the file")
     }
 
     static let arc = "company.thebrowser.Browser", dia = "company.thebrowser.dia", chrome = "com.google.Chrome", safari = "com.apple.Safari"

@@ -2,16 +2,19 @@ import Foundation
 
 /// What the import window's browser step lists, and which apps its Dock art shows.
 public enum ImportSourceList {
-    /// The browsers people move to Cra from most, at the top of the list in this order (Victor, 7 Dec 2026).
-    public static let leading = ["arc", "dia", "zen", "safari"]
+    /// The browser step's order (Victor, 7 Dec 2026): Arc, Dia, Zen and Safari, then the biggest browsers, then the
+    /// small ones, and the bookmarks file always last.
+    public static let order = ["arc", "dia", "zen", "safari", "chrome", "edge", "firefox", "brave", "opera", "operagx",
+                               "vivaldi", "chromium", "helium", "yab", "ardia", "phi", "crest"]
+    public static let bookmarksFile = "bookmarks-file"
 
-    /// Every browser Cra can import from: `leading` always first, dimmed when it has nothing to bring
-    /// over, then the rest in Cra's own order, the ones that have something to bring over before the
-    /// others. Everything stays listed so people see what Cra reads.
-    public static func ordered(_ ids: [String], available: Set<String>) -> [String] {
-        let lead = leading.filter(ids.contains)
-        let rest = ids.filter { !lead.contains($0) }
-        return lead + rest.filter(available.contains) + rest.filter { !available.contains($0) }
+    /// Every browser Cra can import from, in `order` whatever this Mac has: one with nothing to bring
+    /// over keeps its place, dimmed, so people see what Cra reads. A browser `order` doesn't know yet
+    /// comes after the known ones, and the bookmarks file after everything.
+    public static func ordered(_ ids: [String]) -> [String] {
+        let known = order.filter(ids.contains)
+        let unknown = ids.filter { !order.contains($0) && $0 != bookmarksFile }
+        return known + unknown + (ids.contains(bookmarksFile) ? [bookmarksFile] : [])
     }
 
     /// The two apps beside Cra's tile in the default browser step's Dock art. The left one is
