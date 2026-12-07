@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Real-app MCP checks for windowless pages at a chosen size (tab_open width/height, page_viewport), in an empty
 profile (clean=true), and for a Cra the bridge opens itself when none is running and that quits when agents are done.
-Temporary data folder and localhost pages, behind other apps. Needs no Cra (of this build's bundle) running."""
+Temporary data folder and localhost pages, behind other apps. Needs no Cra (of this build's bundle) running: it refuses
+to start otherwise, and it only ever stops a Cra it started."""
 import argparse
 import base64
 import http.server
@@ -88,6 +89,7 @@ def launch():
     environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands), CRA_TEST_BACKGROUND="1")
     process = subprocess.Popen([str(executable), "-mcpEnabled", "YES", "-mcpApprovesAgents", "YES", "-mcpAllowsScripts", "YES"],
                                env=environment, stdout=log, stderr=log)
+    ours.add(str(process.pid))
     marker = ("pid " + str(process.pid) + " reads commands from CRA_COMMAND_FILE").encode()
     eventually(lambda: marker in (folder / "browser.log").read_bytes(), 30)
     eventually(listening, 30)
@@ -168,12 +170,26 @@ def cra_pids():
     return [pid for pid in found if pid not in mine and "--mcp" not in
             subprocess.run(["ps", "-o", "args=", "-p", pid], capture_output=True, text=True).stdout]
 
+# The Cra processes this test started (launched, or opened by a bridge while no other Cra ran): the only ones it stops.
+ours = set()
+
+def still_ours(pid):
+    """A pid this test started that is still that Cra, not a process that got its number since."""
+    args = subprocess.run(["ps", "-o", "args=", "-p", pid], capture_output=True, text=True).stdout
+    return str(executable) in args and "--mcp" not in args
+
 def defaults(*arguments):
     return subprocess.run(["defaults", *arguments], capture_output=True, text=True)
 
+def running_copies():
+    """Every running Cra of this bundle, however it was started (Launch Services knows them all, as the bridge asks)."""
+    return subprocess.run(["lsappinfo", "find", "bundleid=" + bundle_id], capture_output=True, text=True).stdout.split()
+
+if cra_pids() or running_copies():
+    server.shutdown()
+    raise SystemExit("quit every copy of " + app.name + " first: this test won't stop a Cra it didn't start")
 saved_enabled = None
 try:
-    assert not cra_pids(), "quit every copy of " + app.name + " first"
     launch()
     client = Client()
     tools = [t["name"] for t in client.call("tools/list")["result"]["tools"]]
@@ -259,14 +275,32 @@ try:
     # Allow local agents from its preferences, and the approval from mcp.json in the data folder the socket is in.
     saved = defaults("read", bundle_id, "mcpEnabled")
     saved_enabled = saved.stdout.strip() if saved.returncode == 0 else ""
-    defaults("write", bundle_id, "mcpEnabled", "-bool", "YES")
     (profile / "mcp.json").write_text(json.dumps({"approvesAgents": True, "allowsScripts": True}))
     check("no Cra is running", not cra_pids() and not listening())
+    # With Allow local agents off the bridge opens nothing: it fails at once and says where the switch is.
+    defaults("write", bundle_id, "mcpEnabled", "-bool", "NO")
     started = time.monotonic()
-    agent = Client(timeout=60)
+    off = subprocess.run([str(executable), "--mcp", str(socket_path)], input=b"", capture_output=True, timeout=30)
+    took = time.monotonic() - started
+    check("with agents off the bridge fails at once", off.returncode == 1 and took < 5 and b"Agents are turned off" in off.stderr,
+          [off.returncode, round(took, 1), off.stderr.decode(errors="replace")[-300:]])
+    time.sleep(1)
+    check("and opens no Cra", not cra_pids(), cra_pids())
+    defaults("write", bundle_id, "mcpEnabled", "-bool", "YES")
+    # Two agents starting together: one opens Cra, the other waits for that one instead of giving up.
+    both = []
+    starters = [threading.Thread(target=lambda: both.append(Client(timeout=60))) for _ in range(2)]
+    started = time.monotonic()
+    for starter in starters: starter.start()
+    for starter in starters: starter.join()
     check("the bridge opens Cra and connects", listening(), f"{time.monotonic() - started:.1f}s")
+    check("two agents starting together both connect",
+          len(both) == 2 and all(c.tool("tabs_list").get("result") is not None for c in both), len(both))
     pids = cra_pids()
+    ours.update(pids)
     check("one Cra was opened", len(pids) == 1, pids)
+    agent, other = both
+    other.close()
     opened = value(agent.tool("tab_open", {"url": url + "/opened", "windowless": True, "width": 390}))["tabId"]
     ready(agent, opened)
     check("the opened Cra works", js(agent, opened, "innerWidth") == 390)
@@ -275,10 +309,16 @@ try:
                                capture_output=True, text=True).stdout.strip()
     check("it didn't come to the front", frontmost != info["CFBundleExecutable"], frontmost)
     log_text = lambda: (profile / "cra.log").read_text(errors="replace") if (profile / "cra.log").exists() else ""
+    # Coming to the front isn't the user taking over (macOS hands the front to a hidden app when another quits): only a
+    # click, a keypress or the Dock icon is.
+    subprocess.run(["osascript", "-e", f'tell application id "{bundle_id}" to activate'], capture_output=True)
+    time.sleep(1)
+    check("coming to the front alone doesn't make it the user's", "now the user's" not in log_text(), log_text()[-1000:])
     agent.close()
     eventually(lambda: not cra_pids(), 45)
     check("it quits once no agent is connected", "no agent is connected, quitting" in log_text(), log_text()[-2000:])
     check("a second agent connecting reopens it", Client(timeout=60).tool("tabs_list").get("result") is not None)
+    ours.update(cra_pids())
     clients[-1].close()
     eventually(lambda: not cra_pids(), 45)
     print(f"PASS all windowless and launch checks", flush=True)
@@ -288,8 +328,9 @@ finally:
         except Exception: pass
     try: quit_browser()
     except Exception as error: print("cleanup:", error)
-    for pid in cra_pids():
-        subprocess.run(["kill", pid])
+    for pid in ours:
+        if still_ours(pid):
+            subprocess.run(["kill", pid])
     if saved_enabled is not None:
         if saved_enabled == "":
             defaults("delete", bundle_id, "mcpEnabled")

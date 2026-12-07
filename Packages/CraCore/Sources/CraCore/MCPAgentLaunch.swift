@@ -30,12 +30,38 @@ public enum MCPAgentLaunch {
     public static func opensCra(afterConnectError code: Int32) -> Bool {
         code == ENOENT || code == ECONNREFUSED
     }
+
+    /// What the bridge does when the socket doesn't answer.
+    public enum NoSocket: Equatable, Sendable {
+        /// Opening Cra wouldn't help (opensCra): give up with the connection's error.
+        case fail
+        /// Allow local agents to control Cra is off: give up at once, opening nothing, so the user's windows and tabs
+        /// aren't restored behind their back for a socket that never comes.
+        case agentsOff
+        /// A Cra runs but doesn't listen yet: it is starting, perhaps opened by another agent's bridge. Wait for its
+        /// socket (connectWait) rather than give up or open a second one.
+        case waitForCra
+        /// No Cra runs: open one hidden, then wait for its socket.
+        case openCra
+    }
+
+    /// The bridge's message when Allow local agents to control Cra is off (NoSocket.agentsOff).
+    public static let agentsOffMessage = "Agents are turned off in Cra ▸ Settings ▸ Agents: turn on Allow local agents to control Cra."
+
+    /// What the bridge does after `code` from the socket, with Allow local agents to control Cra `agentsOn` (the saved
+    /// setting, which the Cra it would open reads too) and a Cra of this app `craRunning`.
+    public static func afterConnectFailed(code: Int32, agentsOn: Bool, craRunning: Bool) -> NoSocket {
+        guard opensCra(afterConnectError: code) else { return .fail }
+        guard agentsOn else { return .agentsOff }
+        return craRunning ? .waitForCra : .openCra
+    }
 }
 
 /// Whether a Cra the bridge opened (MCPAgentLaunch) quits, and when. It quits a while after the last agent disconnects,
 /// so an agent that reconnects at once (Claude Code restarting its MCP servers) finds it still there, and gives the
-/// first agent longer, since the user may have to allow it first. It stays once the user brings it to the front: it is
-/// theirs then.
+/// first agent longer, since the user may have to allow it first. It stays once the user does something in it (a click
+/// or keypress in a Cra window, a click on its Dock icon): it is theirs then. Coming to the front alone isn't enough,
+/// since macOS can hand the front to a hidden app when another one quits.
 public struct MCPAutoQuit: Equatable, Sendable {
     /// Idle time after the last agent leaves before Cra quits.
     public static let idleGrace: TimeInterval = 15
@@ -52,8 +78,8 @@ public struct MCPAutoQuit: Equatable, Sendable {
 
     /// An agent connected.
     public mutating func connected() { everConnected = true }
-    /// Cra came to the front: the user switched to it, clicked its Dock icon, or an agent's activate=true showed it.
-    public mutating func cameForward() { userTookOver = true }
+    /// The user did something in Cra: clicked or typed in one of its windows, or clicked its Dock icon.
+    public mutating func userActed() { userTookOver = true }
 
     public enum Plan: Equatable, Sendable {
         case stay

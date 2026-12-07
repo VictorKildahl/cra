@@ -99,13 +99,29 @@ enum MCPConnection {
         return fd
     }
 
-    /// The socket of the Cra at `path`; when no Cra listens there, this bridge's Cra is opened hidden and waited for
-    /// (MCPAgentLaunch), so an agent can use Cra without the user opening it first.
+    /// Allow local agents to control Cra is off (MCPAgentLaunch.NoSocket.agentsOff).
+    struct AgentsOff: Error {}
+
+    /// The socket of the Cra at `path`; when no Cra listens there, this bridge's Cra is opened hidden, or the one already
+    /// starting is waited for (MCPAgentLaunch.afterConnectFailed), so an agent can use Cra without the user opening it
+    /// first. Not when this executable isn't in an app (a test build).
     static func connectOrOpenCra(_ path: String) throws -> Int32 {
         do {
             return try connectSocket(path)
-        } catch let error as POSIXError where MCPAgentLaunch.opensCra(afterConnectError: error.code.rawValue) {
-            guard openCraHidden(socketPath: path) else { throw error }
+        } catch let error as POSIXError {
+            let bundle = Bundle.main.bundleURL
+            guard bundle.pathExtension == "app", let identifier = Bundle.main.bundleIdentifier else { throw error }
+            let me = getpid()
+            let craRunning = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+                .contains { $0.processIdentifier != me && !$0.isTerminated }
+            // The saved setting, which the Cra the bridge opens reads too (this executable shares its preferences).
+            let agentsOn = UserDefaults.standard.bool(forKey: "mcpEnabled")
+            switch MCPAgentLaunch.afterConnectFailed(code: error.code.rawValue, agentsOn: agentsOn, craRunning: craRunning) {
+            case .fail: throw error
+            case .agentsOff: throw AgentsOff()
+            case .waitForCra: break
+            case .openCra: guard openCraHidden(socketPath: path, bundle: bundle, identifier: identifier) else { throw error }
+            }
             let deadline = Date().addingTimeInterval(MCPAgentLaunch.connectWait)
             while Date() < deadline {
                 usleep(useconds_t(MCPAgentLaunch.retryInterval * 1_000_000))
@@ -115,16 +131,9 @@ enum MCPConnection {
         }
     }
 
-    /// Opens the Cra this bridge belongs to (the app around this executable) in the background, its windows hidden,
-    /// with MCPAgentLaunch.environmentKey set so it quits again when agents are done (MCPAutoQuit). Not when this
-    /// executable isn't in an app (a test build), or when that Cra runs already: one that doesn't listen has Allow local
-    /// agents off, and opening it again would only bring it forward.
-    static func openCraHidden(socketPath: String) -> Bool {
-        let bundle = Bundle.main.bundleURL
-        guard bundle.pathExtension == "app", let identifier = Bundle.main.bundleIdentifier else { return false }
-        let me = getpid()
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
-            .contains(where: { $0.processIdentifier != me && !$0.isTerminated }) else { return false }
+    /// Opens the Cra this bridge belongs to (`bundle`, the app around this executable) in the background, its windows
+    /// hidden, with MCPAgentLaunch.environmentKey set so it quits again when agents are done (MCPAutoQuit).
+    static func openCraHidden(socketPath: String, bundle: URL, identifier: String) -> Bool {
         var environment = [MCPAgentLaunch.environmentKey: "1"]
         // The data folder whose socket the agent gave, as AppPaths.supportDir names the default one.
         let defaultFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -183,6 +192,9 @@ enum MCPConnection {
             shutdown(fd, SHUT_WR)
             // The receiving worker exits when the server has drained and closed.
             dispatchMain()
+        } catch is AgentsOff {
+            _ = write(Data((MCPAgentLaunch.agentsOffMessage + "\n").utf8), to: STDERR_FILENO)
+            exit(1)
         } catch {
             // Not FileHandle: its write raises when the agent gave the bridge no stderr, and that aborted the bridge.
             _ = write(Data("Cra MCP is unavailable. Enable it in the running browser's Advanced settings. \(error)\n".utf8),

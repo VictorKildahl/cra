@@ -192,15 +192,35 @@ final class MCPServer {
     func start(app: AppDelegate) {
         self.app = app
         setEnabled(UserDefaults.standard.bool(forKey: "mcpEnabled"))
-        if autoQuit.launchedByAgent { CraLog.note("mcp: opened by an agent's bridge") }
+        if autoQuit.launchedByAgent {
+            CraLog.note("mcp: opened by an agent's bridge")
+            // A click or keypress in a Cra window is the user's: agents drive pages through DevTools, not AppKit events.
+            userInput = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]) { [weak self] event in
+                if event.window != nil { self?.userActed() }
+                return event
+            }
+        }
         considerQuitting()
     }
 
-    /// Cra came to the front: a Cra an agent opened is the user's from now on and stays (MCPAutoQuit).
-    func appCameForward() {
+    /// The local monitor that watches for the user's first click or keypress in a Cra an agent opened.
+    @ObservationIgnored private var userInput: Any?
+
+    /// Cra was reopened by `sender` (a bundle identifier): the Dock's is the user clicking the icon (MCPAutoQuit.userActed).
+    /// Another agent's bridge opening Cra sends a reopen too, and that one isn't the user.
+    func reopened(by sender: String?) {
         guard autoQuit.launchedByAgent, !autoQuit.userTookOver else { return }
-        autoQuit.cameForward()
+        CraLog.note("mcp: opened by an agent, reopened by \(sender ?? "an unknown sender")")
+        if sender == "com.apple.dock" { userActed() }
+    }
+
+    /// The user clicked or typed in a Cra window, or clicked its Dock icon: a Cra an agent opened is the user's from now
+    /// on and stays (MCPAutoQuit). Coming to the front alone doesn't count: macOS can hand the front to a hidden app.
+    func userActed() {
+        guard autoQuit.launchedByAgent, !autoQuit.userTookOver else { return }
+        autoQuit.userActed()
         pendingQuit?.cancel(); pendingQuit = nil
+        if let userInput { NSEvent.removeMonitor(userInput); self.userInput = nil }
         CraLog.note("mcp: opened by an agent, now the user's")
     }
 

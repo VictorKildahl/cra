@@ -157,15 +157,33 @@ struct MCPAutoQuitTests {
         #expect(MCPAutoQuit.idleGrace < MCPAutoQuit.firstConnectionGrace)
     }
 
-    /// Once the user brings it forward it is theirs, and stays.
-    @Test func comingForwardKeepsIt() {
+    /// Once the user does something in it (a click, a keypress, its Dock icon) it is theirs, and stays.
+    @Test func theUserActingKeepsIt() {
         var quit = MCPAutoQuit(launchedByAgent: true)
         quit.connected()
-        quit.cameForward()
+        quit.userActed()
         #expect(quit.plan(clients: 0) == .stay)
         var early = MCPAutoQuit(launchedByAgent: true)
-        early.cameForward()
+        early.userActed()
         #expect(early.plan(clients: 0) == .stay)
+    }
+
+    /// With no socket the bridge opens Cra only when agents are on and no Cra runs. With agents off it gives up at once
+    /// and opens nothing; with a Cra already starting (another agent's bridge opened it) it waits for that one.
+    @Test func bridgeWithoutASocketOpensWaitsOrGivesUp() {
+        for code in [ENOENT, ECONNREFUSED] {
+            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: true, craRunning: false) == .openCra)
+            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: true, craRunning: true) == .waitForCra)
+            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: false, craRunning: false) == .agentsOff)
+            #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: false, craRunning: true) == .agentsOff)
+        }
+        // An error opening Cra wouldn't fix fails as it is, whatever the setting.
+        for code in [EACCES, ENAMETOOLONG] {
+            for agentsOn in [true, false] {
+                #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: agentsOn, craRunning: false) == .fail)
+            }
+        }
+        #expect(MCPAgentLaunch.agentsOffMessage.contains("Settings ▸ Agents"))
     }
 
     /// A hidden Cra doesn't cancel a download or leave a dialog unanswered: the quit waits, and it never asks first.
