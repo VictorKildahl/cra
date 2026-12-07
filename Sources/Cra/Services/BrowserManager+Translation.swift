@@ -37,7 +37,7 @@ extension BrowserManager {
             guard let self, let rt, self.runtimes[id] === rt else { return }
             let engine = OnDeviceTranslation.engine(macOS: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
                                                     source: state.source, target: to, availability: availability,
-                                                    chromiumTranslated: state.translated)
+                                                    chromiumTranslated: state.translated, google: self.store.settings.translateWithGoogle)
             CraLog.note("page \(rt.browser.isIncognito ? "(incognito)" : CraLog.host(state.url)) translate: "
                         + "\(engine == .onDevice ? "on the Mac" : "by Chromium") \(state.source)→\(to)")
             if engine == .onDevice { return self.translateOnDevice(rt, from: state.source, to: to) }
