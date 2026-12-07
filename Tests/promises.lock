@@ -2192,7 +2192,7 @@
 #944   Tests/Scenarios/quit-leave-site.scenario  270d551dd20e
 #944   Tests/Scenarios/rename-selection.scenario  407e8d16962f
 #944   Tests/Scenarios/space-icons-ionicons.scenario  671d1df14535
-#944   Tests/Scenarios/tab-leave-site.scenario  7eceed50cac2
+#944   Tests/Scenarios/tab-leave-site.scenario  1a6671f297e6
 #944   Tests/Scenarios/tab-tooltip-rename-hint.scenario  387c8091179a
 #944   Tests/Scenarios/tooltip-pointed-corner.scenario  00fbf3a472ae
 #947   Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::insideCraChromiumDecides  e84d6295f115
