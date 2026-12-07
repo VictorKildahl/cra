@@ -13,6 +13,17 @@ lint = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lint)
 
 
+
+_findings = None
+
+
+def findings():
+    """scripts/lint.py's findings on the whole tree, run once for the tests that read them (each run reads every file)."""
+    global _findings
+    if _findings is None:
+        _findings = lint.findings()
+    return _findings
+
 def function(body_lines, local=None, name="handle"):
     lines = [f"    func {name}(_ u: URL) {{"]
     lines += [f"        let x{i} = \"{{ not a brace }}\" // }}" for i in range(body_lines)]
@@ -45,7 +56,7 @@ class LocalTypeTests(unittest.TestCase):
         self.assertEqual([start for start, _ in lint.long_functions_with_local_types(lines)], [1])
 
     def test_the_app_has_none(self):
-        found, where = lint.findings()
+        found, where = findings()
         hits = {k: where[k] for k in found if k[0] == "local-type-in-long-function"}
         self.assertEqual(hits, {}, "a long function declares a type inside it (scripts/lint.py local-type-in-long-function)")
 
@@ -68,7 +79,7 @@ class DebugURLPartTests(unittest.TestCase):
         self.assertEqual(lint.debug_url_parts_not_called({f"p{n}": part(n) for n in (1, 2)}, app), ["debugURL1", "debugURL2"])
 
     def test_the_app_calls_every_part(self):
-        found, where = lint.findings()
+        found, where = findings()
         hits = {k: where[k] for k in found if k[0] == "debug-url-part-not-called"}
         self.assertEqual(hits, {}, "a cra://debug part isn't called (scripts/lint.py debug-url-part-not-called)")
 
@@ -94,13 +105,13 @@ class ObservableBodyTests(unittest.TestCase):
         self.assertEqual(lint.observable_long_bodies(lines), [])
 
     def test_the_app_has_none(self):
-        found, where = lint.findings()
+        found, where = findings()
         hits = {k: where[k] for k in found if k[0] == "observable-long-body"}
         self.assertEqual(hits, {}, "an @Observable class has a long body (scripts/lint.py observable-long-body)")
 
 class WaitUntilExitTests(unittest.TestCase):
     def test_the_app_and_cracore_have_none(self):
-        found, where = lint.findings()
+        found, where = findings()
         hits = {k: where[k] for k in found if k[0] == "wait-until-exit"}
         self.assertEqual(hits, {}, "Process.waitUntilExit() returns 70 ms late: use CraCore's ProcessExit")
 
