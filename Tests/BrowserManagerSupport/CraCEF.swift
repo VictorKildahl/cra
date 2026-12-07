@@ -64,7 +64,7 @@ open class CraBrowser {
     public var userInfo: Any?
     public private(set) var closeRequested = false
     public var onClose: (() -> Void)?
-    public var replies: [(method: String, completion: (String?, String?) -> Void)] = []
+    public var replies: [(method: String, params: String, completion: (String?, String?) -> Void)] = []
 
     public init(frame: NSRect, url: String?, delegate: CraBrowserDelegate?, incognito: Bool, profilePath: String?) {
         containerView = NSView(frame: frame)
@@ -142,7 +142,7 @@ open class CraBrowser {
     public private(set) var lastParams = ""
     public func sendDevToolsMethod(_ method: String, params: String, completion: @escaping (String?, String?) -> Void) {
         lastParams = params
-        replies.append((method, completion))
+        replies.append((method, params, completion))
     }
     /// Scripts run in the page's own world (a Boost's JavaScript), in order.
     public private(set) var scripts: [String] = []
@@ -159,7 +159,7 @@ open class CraBrowser {
     public func evaluate(inIsolatedWorld world: String, params: String, completion: @escaping (String?, String?) -> Void) {
         lastIsolatedParams = params
         isolatedParams.append(params)
-        replies.append(("\(world):Runtime.evaluate", completion))
+        replies.append(("\(world):Runtime.evaluate", params, completion))
     }
     public var guardedEvaluations: [() -> Bool] = []
     public func evaluate(inIsolatedWorld world: String, params: String, ifCurrent: @escaping () -> Bool,

@@ -3,6 +3,26 @@ import Foundation
 import Testing
 
 struct AutoPictureInPictureMomentTests {
+    @MainActor
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1044"))
+    func anAgentAttachedToACallRespectsItsVisibilityWhileAway() {
+        let focus = MCPPageFocus()
+        #expect(!focus.emulated)
+        focus.attached = true
+        #expect(focus.emulated)
+        focus.callLeftForPictureInPicture = true
+        #expect(!focus.emulated)
+        focus.attached = false
+        focus.attached = true
+        #expect(!focus.emulated, "attaching while the call is away keeps its real visibility")
+        focus.callLeftForPictureInPicture = false
+        #expect(focus.emulated, "returning to the call restores the agent's focus")
+        focus.callLeftForPictureInPicture = true
+        focus.attached = false
+        focus.callLeftForPictureInPicture = false
+        #expect(!focus.emulated, "disconnecting while away cannot leave a tab with synthetic focus")
+    }
+
     /// Arc opens the automatic Picture in Picture on a tab switch, not on a space switch (#703).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/703"))
     func aTabSwitchOpensItAndASpaceSwitchDoesNot() {

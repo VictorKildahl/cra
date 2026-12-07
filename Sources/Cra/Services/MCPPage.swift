@@ -234,12 +234,17 @@ final class MCPPage {
         }
         // A windowless page always paints (it is never hidden), so it doesn't need emulation;
         // leaving it off also keeps it out of Chromium's capture bookkeeping when it closes.
-        if !browser.isAgent { _ = try? await cdp.call("Emulation.setFocusEmulationEnabled", ["enabled": true], cleanup: true) }
+        guard attached, !browser.isAgent else { return }
+        browser.agentFocus.attached = true
+        if browser.agentFocus.emulated {
+            _ = try? await cdp.call("Emulation.setFocusEmulationEnabled", ["enabled": true], cleanup: true)
+        }
     }
 
     func detach() {
         guard attached else { return }
         attached = false
+        browser.agentFocus.attached = false
         browser.devToolsEventHandler = nil
         Self.dialogs.removeValue(forKey: ObjectIdentifier(browser))
         Self.dialogWaiters.removeValue(forKey: ObjectIdentifier(browser))

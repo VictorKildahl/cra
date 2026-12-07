@@ -2343,7 +2343,10 @@
 #1043  Tests/Scenarios/pip-window-covered-late.scenario  1c33a525e972
 #1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aCallWaitsForAVideoComingHomeToCloseItsWindow  adfed536f95f
 #1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aSpaceSwitchOpensItWhenAskedTo  fbed28697699
+#1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::anAgentAttachedToACallRespectsItsVisibilityWhileAway  3e1f86a2d109
 #1044  Packages/CraCore/Tests/CraCoreTests/CallWindowWatchTests.swift::tellsANeverOpenedWindowFromOneClosedAgain  44ac9bb8d6ee
+#1044  Tests/BrowserManagerLifecycleTests.swift::agentCallFocusCase  460158cad9c1
+#1044  Tests/BrowserManagerLifecycleTests.swift::agentFocusAcrossWindowsCase  b088113b76cb
 #1044  Tests/Scenarios/meet-auto-pip-after-tab-switch.scenario  f73005a7c7ae
 #1044  Tests/Scenarios/meet-auto-pip-empty-space.scenario  f62c5181c6d4
 #1044  Tests/Scenarios/meet-auto-pip-space-switch.scenario  91f8f02d688a
