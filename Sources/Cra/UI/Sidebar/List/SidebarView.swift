@@ -55,13 +55,33 @@ final class SidebarView: NSView {
     }
     /// The line above Today shows ↓ Clear on the same hover, in every list of this window but a Spaces card's (Arc).
     private func setPointerInSidebar(_ on: Bool) {
-        topBar.sidebarHovered = on
-        ui.pointerInSidebar = on
+        pointerOver = on
+        refreshHoverControls()
+    }
+    private var pointerOver = false
+    /// The hover-only controls follow SidebarHover: the pointer over a docked sidebar, the whole time a floating one is
+    /// out, which the pointer brought out from the window's edge (#1331).
+    private func refreshHoverControls() {
+        let shown = SidebarHover.controlsShown(pointerInSidebar: pointerOver, floating: window is FloatingSidebarPanel)
+        topBar.sidebarHovered = shown
+        ui.pointerInSidebar = shown
         SpaceListView.sidebarHoverChanged(for: ui)
     }
-    /// For scenarios: the pointer over the sidebar, away from the URL field (#942); what the field shows then.
-    func debugSidebarHover(_ on: Bool) -> [ToolbarComposition.Item]? {
-        setPointerInSidebar(on)
+    // Into the floating panel or back into the window (⌘S, or the panel going in): no exit comes for the window the
+    // sidebar left, so where the pointer is now decides, and a floating sidebar shows its controls at once (#1331).
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let w = window {
+            pointerOver = bounds.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil))
+        } else {
+            pointerOver = false
+        }
+        refreshHoverControls()
+    }
+    /// For scenarios: the pointer over the sidebar, away from the URL field (#942), or off it; nil leaves the pointer
+    /// where it is (#1331). What the field shows then.
+    func debugSidebarHover(_ on: Bool?) -> [ToolbarComposition.Item]? {
+        if let on { setPointerInSidebar(on) }
         layoutSubtreeIfNeeded()
         return topBar.debugShownItems
     }

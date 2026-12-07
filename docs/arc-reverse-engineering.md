@@ -1809,6 +1809,11 @@ A screen recording of Arc 1.176.0 beside Cra, 54 frames read one by one, and the
   button is white 0.30 at rest over a dark space and black 0.38 over a light one (SidebarTones.todayClear), the
   palette's primary text under the pointer, and its tip is "Clear Today tabs" with Clear Today's keys (⇧⌘K unless
   rebound).
+- [O, #1331, the reporter on Arc] A floating sidebar (hidden, brought out from the window's edge) shows these
+  hover-only controls the whole time it is out; only the docked sidebar waits for the pointer over it. Arc keeps the
+  floating sidebar out with the pointer up to ~256 pt beside the window (below), so the pointer isn't over it then.
+  Cra: SidebarHover.controlsShown (CraCore), true while SidebarView sits in the FloatingSidebarPanel; moving between
+  the panel and the window re-reads where the pointer is, since no exit comes for the window it left.
 
 ### Pressing a sidebar row (Arc 1.172.1, 11 Nov 2026, static: method lists and disassembly)
 
@@ -2145,10 +2150,11 @@ search results) or cosmetic ad slots; requests from service workers and extensio
   deltas (flick > 0.8 pages/s or past half a page changes space). `PagedSpaceBackground` mixes the two spaces'
   gradients by progress. 0.4 s is a design choice, not a Dia measurement.
 - [O] Window buttons: Dia's `Window.PlatformWindow` overrides only key/main bookkeeping, `styleMask` (pass-through)
-  and `_usesCustomDrawing` (returns NO); no active-appearance override. Cra keeps its buttons coloured while
-  inactive by overriding AppKit's private `_hasActiveAppearanceForStandardWindowButton:` (checked on a test window).
-  macOS 26's glass buttons, which Cra gets since it records SDK 27.2 (#876), ignore that hook and ask the window's
-  `_hasActiveAppearanceIgnoringKeyFocus`, so `CraWindow` answers that too, except to `ActiveAppearanceProbe` (#1107).
+  and `_usesCustomDrawing` (returns NO); no active-appearance override. Cra kept its buttons coloured while
+  inactive by overriding AppKit's private `_hasActiveAppearanceForStandardWindowButton:` and, for macOS 26's glass
+  buttons (SDK 27.2, #876), `_hasActiveAppearanceIgnoringKeyFocus` (#1107). Since #1321 (Victor, 7 Dec 2026: Apple's
+  apps, not Arc) `CraWindow` keeps AppKit's answer, grey while inactive; only the floating sidebar's panel answers
+  those hooks, with its browser window's answer (`WindowLights`), since it carries that window's buttons.
 
 ## Arc Settings window (Arc 1.172.2 build 90755, 11 and 12 Nov 2026)
 
@@ -2378,7 +2384,9 @@ the arm64 slice. [O] = observed, [I] = inferred.
   update...", errors with "Download manually". ReleaseNotesView CSS: -apple-system 12px, rgb(20,20,20) / white in
   dark, li line-height 20px, links #458AFF, margin 12px 8px 16px 0.
 - [O] Check for Updates…, observed live (AX menu press, window-id capture): the Arc menu reads About Arc / Settings… /
-  Share Arc / Set as Default Browser / Import from Another Browser… / Check for Updates… The up-to-date window is
+  Share Arc / Set as Default Browser / Import from Another Browser… / Check for Updates… (Share Arc opens the
+  ReferralCodeFeature's "Share Arc with a friend" sheet, `ReferralCodeMenuProvider` / `ReferralCodeDialogSheetWindow`;
+  Cra ▸ Share Cra opens Share Cra with a Friend there, `AppMenu`.) The up-to-date window is
   270 × 342 with no title (traffic lights only), window background, the app icon 64 pt (84 pt AX frame at y 53, art
   x 109–160 y 69–120), "Arc" 24 pt bold label colour (frame y 147, 30 tall), "1.170.0 (89123)" 11 pt (y 175, 16
   tall), "Your browser is up to date" 13 pt (y 209, 208 wide), both white 50% in dark mode; "Close" button fill
@@ -3548,6 +3556,12 @@ curves fitted per frame. "p" = Library reveal progress, 0 = space, 1 = Library o
 - [O, #942, the reporter's second recording] Past the Library (rubber band) the rail flexes: 48 pt of overscroll
   moved the Media label, the grid and the rail panel's right edge 48 pt, and its left edge none (the panel's
   gradient stretches). Cra: `LibrarySwipe.railStretch`, the rail's wash reaching back to the column's edge.
+- [O, #1254 follow-up] In the [docked-sidebar comparison](https://github.com/user-attachments/assets/b4c0a097-d02c-4646-b9a7-6c714631fd6d)
+  (Arc is the right column; times are clip timestamps, not settle measurements), the Space's window controls are clear at
+  1.33 s, faint under the incoming Filter at 1.58 s, and gone at 2.08 s. The Library's controls come in on its own row
+  at 2.17 s. In the Cra 0.1.65 reference (left column) the controls stay bright in a fixed position above Search and Filter.
+  Cra uses the existing Space row fade for the outgoing controls, and the Library row's offset for the incoming ones;
+  this does not change the swipe travel, settle or the hidden-sidebar transition.
 - [O, #942] An incognito window swipes into its Library too, and that Library has Media, Downloads and Easels only
   (the reporter). Cra: `LibrarySwipe.pages(incognito:blank:)`, `LibraryPage.offered(incognito:)`.
 - [O] Commit, slow release (no velocity): p > 0.5. 412 px (p 0.494) snaps back, 424 px (0.508) opens; the same 0.5
@@ -4479,6 +4493,45 @@ Shift-click on a lab page's link, then HID clicks and drags; Peek open or closed
   PeekLayout.dismissArea, the window minus a 3 pt band. Checked on a test copy like Arc above: full shadow
   and coloured traffic lights after a click in the Peek, edge clicks 1–3 pt in keep it and 4 pt in close it,
   and a drag from 2 pt inside resizes with the Peek open.
+
+## Capture in Portrait Mode (Arc 1.176.1, 7 Dec 2026, GitHub #1295, offline Arc on a fake home, 2x)
+
+Offline Arc ("One space" rig, network denied, defaults exported and imported back), a local page with
+`theme-color` #1F6FEB, the menu pressed over AX, the popover read over AX and captured, the clipboard read after
+its button (and the user's clipboard put back).
+- [O] "Portrait" is a camera's Portrait mode, not a phone: ContentPanel's `WindowScreenshot` (`…ViewModel`,
+  `…PopoverContent`, `…ColorSlider`, `CircularSelectionButton`, `…WatermarkToggle`, `…PreviewImage`). The image is
+  the page as laid out in the window (its desktop layout), framed on a background.
+- [O] Where: File ▸ Capture in Portrait Mode, and in Developer Mode the developer bar's Capture Window button
+  (`window-screenshot-icon`), before Capture. A normal site's Site Control Center has Share, New Boost, Capture a
+  portion of this page, Capture the full page only (the binary's "capture in Portrait Mode button in the site control
+  center" tooltip string is not shown there in 1.176.1).
+- [O] The popover is an NSPopover (AXPopover, 286 × 246 window, 260 × 220 content). From the menu it hangs off the
+  page's left edge, arrow at the page's middle (over the sidebar in a big window; centred over the page in a Little
+  Arc with no room to its left); from the developer bar under the button. Content (pt): a dark 240 × 32 button
+  "Capture in Portrait Mode" at 10,10 (#272727 to #161616, 1 px light top edge); the 240 × 128 preview at 10,50,
+  ~10 pt corners, the page 140 pt wide in it (AX 140 × 73 and 140 × 92) in a thin glass ring, no watermark text;
+  the watermark switch, a 32 pt tile at 14,142 (`window-screenshot-watermark-on/off`, Arc's logo, crossed out when
+  off); then on one line at y ≈ 198: the website dot (17 pt, the site's colour), the slider (176 × 12 pt at 42,192,
+  a capsule; knob a 10 pt white circle) and the wallpaper dot (16 pt thumbnail). The chosen dot sits in a 24 pt
+  white ring. The button closes the popover and shows "Screenshot Copied to Clipboard".
+- [O] Remembered in Arc's defaults: `portraitCaptureBackground` (2 = wallpaper on Victor's Arc),
+  `portraitCaptureColorPercentage`, `portraitCaptureHidesWatermark` (written when switched).
+- [O] The image (JPEG + TIFF on the clipboard): always 5088 px wide; the page scaled to 4320 px wide with 384 px of
+  background on every side (5088 × 3036 for a 2520 × 1323 pt page, 5088 × 3624 for 1387 × 917). Around the page a
+  17 px ring of white at ~50 % with a 2 px rim at ~88 %, 18 px round outside; the page's corners ~10 px; no shadow.
+  "Captured with Arc" (`ArcCaptureWatermark`, 254 × 32 pt) 60 px tall, white at ~80 %, centred in the bottom margin.
+  The wallpaper fills the image (aspect fill).
+- [O] Use Website Color: a gradient from 22/223/254 (left) to 29/115/254 (right) on the #1F6FEB page, slightly
+  bluer at the bottom: the colour at full brightness, 30° of hue back toward cyan on the leading side.
+- [O] The slider's track, every 5 %: 255/217/216, 255/192/210, (knob), 254/127/195, 238/112/191, 222/101/180,
+  249/96/154, 255/78/111, 255/76/79, 255/94/55, 255/118/23, 255/159/3, 255/198/1, 241/228/29, 164/250/80,
+  36/254/118, 0/246/181, 13/217/233, 64/181/241, 91/142/208, 98/116/181.
+- [U] The image Arc makes from a slider colour (clicks on the track missed in two runs); Cra gives it the website
+  colour's gradient. Whether the address menu lists Capture in Portrait Mode (the string is there; the right-click
+  didn't open the menu in the run).
+- Cra: `PortraitCapture` (CraCore: layout, colours, choices), `PortraitCapturePopover` (the popover, the renderer,
+  "Captured with Cra" with Cra's mark), `PageCommands.capturePortrait`; scenario portrait-capture.
 
 ## Capture (Arc 1.171, 4 Nov 2026, X request, Swift metadata + strings + offline Arc at 2x, 120 fps recordings)
 - [O metadata] Module `Capture`: ContentCaptureViewController holds ContentCaptureView (grayscale and darkened layers with

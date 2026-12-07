@@ -94,6 +94,12 @@ extension AppDelegate {
             return true
         }
         // toolbar=out|in|sample|state: the floating toolbar (Settings ▸ Tabs), and where it is.
+        if let toggle = dict["toolbarSidebarToggle"] {
+            if toggle == "settling" { main.debugSettleLibraryClosed() }
+            let bar = main.shell.paneCards.first?.toolbarHost as? PaneToolbarView
+            CraLog.note("toolbar sidebar toggle: \(bar?.debugPressSidebarToggle() == true ? "pressed" : "missing")")
+            return true
+        }
         if let command = dict["toolbar"] { CraLog.note(main.shell.debugToolbar(command)); return true }
         // toolbarColor=<label>: the colour the first pane's bar is painted in (#629).
         if let label = dict["toolbarColor"] { CraLog.note(main.shell.toolbarColorReadout(label)); return true }
@@ -414,6 +420,8 @@ extension AppDelegate {
         if let v = dict["reduceTransparency"] { ReduceTransparency.shared.force(v == "system" ? nil : v == "on"); return true }
         // nowPlayingTint=arc|theme: Settings ▸ Tabs ▸ "Player in the space's colour" switched (Ideas #366).
         if let v = dict["nowPlayingTint"].flatMap(NowPlayingTint.init(rawValue:)) { store.settings.nowPlayingTint = v; return true }
+        // sidebarPlayer=on|off: Settings ▸ Tabs ▸ "Sidebar player" switched (#1317).
+        if let v = dict["sidebarPlayer"] { store.settings.sidebarPlayer = v == "on"; return true }
         // nowPlayingStyle=arc|island: Settings ▸ Tabs ▸ "Player with artwork" switched (Discussion #761).
         if let v = dict["nowPlayingStyle"].flatMap(NowPlayingStyle.init(rawValue:)) { store.settings.nowPlayingStyle = v; return true }
         // sidebarDensity=arc|compact: Cra 0.1.60's "Compact tabs" switch, now Tab height at 32 or Arc's 40 (Discussions #637).

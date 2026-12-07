@@ -21,6 +21,14 @@ extension AppDelegate {
         }
         // boostFonts=1: how far each font cell's "Aa" sits from the cell's middle (#478).
         if dict["boostFonts"] != nil { BoostFontCell.debugMeasure(); return true }
+        // portraitCapture=<label>: "portrait capture <label>: shown=… background=… watermark=… image=WxH", Capture in
+        // Portrait Mode's popover and the image its button would copy (#1295).
+        if let label = dict["portraitCapture"] { CraLog.note(PortraitCapturePopover.shared.debugState(label)); return true }
+        // portraitCapturePick=website|wallpaper|watermark|color:<0…1>|capture: a click on that control of the popover.
+        if let what = dict["portraitCapturePick"] {
+            if !PortraitCapturePopover.shared.debugPick(what) { CraLog.note("portrait capture pick \(what): not done") }
+            return true
+        }
         // capturePick=x,y (deeper=1: ⌥ held): what Capture's click would take there (#451).
         if let g = dict["capturePick"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2 {
             main.debugCapturePick(at: NSPoint(x: g[0], y: g[1]), deeper: dict["deeper"] == "1"); return true
@@ -305,6 +313,11 @@ extension AppDelegate {
         if let label = dict["mcpPillLook"] { CraLog.note("mcp pill look \(label): \(main.agentPillLook)"); return true }
         // mcpPills=<label>: each agent tab's pill, "mcp pills <label>: n=agent shown fits=1, n=other away", or "none".
         if let label = dict["mcpPills"] { CraLog.note("mcp pills \(label): \(main.agentPillsReadout)"); return true }
+        // mcpPillPanels=<label>: the pill panels on the front window, "mcp pill panels <label>: drawn=1 attached=1",
+        // also those no pill holds any more (a pill gone after Take Over or its × must leave none).
+        if let label = dict["mcpPillPanels"], let window = main.window {
+            CraLog.note("mcp pill panels \(label): \(AgentPill.panelsReadout(over: window))"); return true
+        }
         // mcpWatched=on|off|never: on, a shown tab counts as watched even while its window is covered; never, no tab
         // counts as watched even while its window is on screen (Tests/mcp_agent.py brings the copy forward); off, as macOS says.
         if let watched = dict["mcpWatched"] {
@@ -355,7 +368,8 @@ extension AppDelegate {
             return true
         }
         // Scenario hooks (scripts/scenario.sh): what a journey needs without a pointer.
-        if dict["checkStore"] != nil { logSidebarProblems(); return true }
+        // checkStore: the sidebar's integrity, a fault line per problem, then "store checked" (scenario.sh waits for it).
+        if dict["checkStore"] != nil { logSidebarProblems(); CraLog.note("store checked"); return true }
         // releaseFrames: hidden tabs' page windows release Chromium's evicted frames now (#195).
         if dict["releaseFrames"] != nil { for w in mainWindows { w.releaseHiddenFrames(now: composition.clock.now) }; return true }
         // A main-thread stall of this many milliseconds, for the performance recorder's tests.
@@ -482,13 +496,81 @@ extension AppDelegate {
         }
         // spaceGradient=<label>: the window's space gradient axis and colour count (#669).
         if let label = dict["spaceGradient"] {
+            let progress = dict["backdropProgress"].flatMap(Double.init)
+            if progress != nil || dict["backdropState"] == "1" {
+                let swipe = main.sidebarUI.spaceSwipe
+                let wasTracking = main.sidebarUI.spaceSwipeTracking
+                if let progress {
+                    main.sidebarUI.spaceSwipeTracking = true
+                    main.sidebarUI.spaceSwipe = CGFloat(progress)
+                }
+                if let backdrop = main.shell.drawnBackdrop {
+                    CraLog.note("space backdrop \(label): dim \(String(format: "%.3f", backdrop.dim))"
+                                + " lift \(String(format: "%.3f", backdrop.liftTop))")
+                    CraLog.note("space backdrop source \(label): \(backdrop.source.rawValue)")
+                }
+                CraLog.note("space backdrop window \(label): material=\(main.shell.drawnBackdrop == nil ? 0 : 1)"
+                            + " opaque=\(main.window?.isOpaque == true ? 1 : 0)")
+                if progress != nil, dict["hold"] != "1" {
+                    main.sidebarUI.spaceSwipe = swipe
+                    main.sidebarUI.spaceSwipeTracking = wasTracking
+                } else if dict["release"] == "1" {
+                    main.sidebarUI.spaceSwipe = 0
+                    main.sidebarUI.spaceSwipeTracking = false
+                }
+                return true
+            }
             func find(_ v: NSView) -> PagedGradientView? {
                 if let g = v as? PagedGradientView { return g }
                 for c in v.subviews { if let g = find(c) { return g } }
                 return nil
             }
-            let g = main.window?.contentView.flatMap(find)
-            CraLog.note("space gradient \(label): " + (g?.debugReadout ?? "none"))
+            let gradient = main.window?.contentView.flatMap(find)
+            if let appearance = dict["gradientAppearance"], ["light", "dark"].contains(appearance) {
+                // A detached view has no window appearance or resize to invalidate its layout.
+                guard let controller = main else { return true }
+                let probe = PagedGradientView(store: controller.store, ui: controller.sidebarUI)
+                probe.layout()
+                probe.needsLayout = false
+                NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    let expected = PagedGradientView.colors([controller.focusedSpace.theme.palette], at: 0)
+                    CraLog.note("space gradient \(label): matchesPalette=\(probe.debugColors == expected ? 1 : 0)")
+                }
+                return true
+            }
+            if dict["floatingPalette"] == "1" {
+                guard let panel = main.floatingSidebar?.panelWindow?.contentView,
+                      let floating = find(panel) else {
+                    CraLog.note("space gradient \(label): no floating gradient")
+                    return true
+                }
+                let expected = PagedGradientView.colors([main.focusedSpace.theme.palette], at: 0)
+                let appearance = SystemAppearance.shared.isDark ? "dark" : "light"
+                CraLog.note("space gradient \(label): appearance=\(appearance) matchesPalette=\(floating.debugColors == expected ? 1 : 0)")
+                return true
+            }
+            if let progress = dict["floatingProgress"].flatMap(Double.init) {
+                guard let gradient, let panel = main.floatingSidebar?.panelWindow?.contentView,
+                      let floating = find(panel) else {
+                    CraLog.note("space gradient \(label): no floating gradient")
+                    return true
+                }
+                panel.layoutSubtreeIfNeeded()
+                let original = floating.debugColors
+                let swipe = main.sidebarUI.spaceSwipe
+                let wasTracking = main.sidebarUI.spaceSwipeTracking
+                main.sidebarUI.spaceSwipeTracking = true
+                main.sidebarUI.spaceSwipe = CGFloat(progress)
+                let mixed = floating.debugColors != original
+                let matched = floating.debugColors == gradient.debugColors
+                main.sidebarUI.spaceSwipe = swipe
+                let returnedDirectly = floating.debugColors == original && !floating.debugIsSettling
+                main.sidebarUI.spaceSwipeTracking = wasTracking
+                CraLog.note("space gradient \(label): mixed=\(mixed ? 1 : 0) matchesWindow=\(matched ? 1 : 0) directReturn=\(returnedDirectly ? 1 : 0)")
+            } else {
+                CraLog.note("space gradient \(label): " + (gradient?.debugReadout ?? "none"))
+            }
             return true
         }
         // extensionList=<label>[&window=incognito]: the extensions the window's Extensions menu and

@@ -263,6 +263,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private(set) var sleptTabs: Set<UUID> = []
     /// Split view: the view a tab's Alloy-hosted Chromium view should live in.
     var paneHost: ((UUID) -> NSView?)?
+    /// A page's view shown in its pane's card (the Chromium engine's, with no window of its own).
+    var pageViewShown: ((NSView) -> Void)?
     /// The address field's site controls on screen when `tabID` is the tab in front and they show (the toolbar's or
     /// the sidebar's): a permission prompt hangs from them, as in Arc (#943). Nil leaves it to the card.
     var siteControlsAnchor: ((UUID) -> NSRect?)?
@@ -306,11 +308,32 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         documentObserver = NotificationCenter.default.addObserver(forName: SidebarStore.documentReplaced, object: store, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.reassertLivePages() }
         }
+        pictureInPictureObserver = NotificationCenter.default.addObserver(forName: Self.videoEnteredPictureInPicture, object: nil, queue: nil) { [weak self] note in
+            guard let newcomer = note.object as? CraBrowser else { return }
+            MainActor.assumeIsolated { self?.anotherVideoEnteredPictureInPicture(newcomer) }
+        }
     }
 
-    deinit { if let documentObserver { NotificationCenter.default.removeObserver(documentObserver) } }
+    deinit {
+        for observer in [documentObserver, pictureInPictureObserver].compactMap({ $0 }) { NotificationCenter.default.removeObserver(observer) }
+    }
 
     private var documentObserver: NSObjectProtocol?
+    private var pictureInPictureObserver: NSObjectProtocol?
+    /// A tab's video went into Picture in Picture; the object is its CraBrowser. Every window's BrowserManager hears it.
+    static let videoEnteredPictureInPicture = Notification.Name("CraVideoEnteredPictureInPicture")
+
+    /// One Picture in Picture window at a time, whichever engine plays the video (#1309): a video in this window
+    /// that is out comes back into its page when another tab's goes in, in this window or another. Chromium already
+    /// replaces its own (PictureInPictureOneAtATime).
+    private func anotherVideoEnteredPictureInPicture(_ newcomer: CraBrowser) {
+        func engine(_ b: CraBrowser) -> PictureInPictureOneAtATime.Engine { b is WebKitBrowser ? .webKit : .chromium }
+        for (id, rt) in runtimes where rt.browser !== newcomer && rt.browser.isInPictureInPicture
+            && PictureInPictureOneAtATime.leaves(engine(rt.browser), when: engine(newcomer)) {
+            log(id, "takes its video back from Picture in Picture: a \(engine(newcomer) == .webKit ? "WebKit" : "Chromium") video went in")
+            if let webKit = rt.browser as? WebKitBrowser { webKit.leavePictureInPicture() } else { rt.browser.exitPictureInPicture() }
+        }
+    }
 
     /// A synced sidebar (SettingsSyncService) replaced the document, with the other Mac's address
     /// and title for each tab. A page here did not move: its tab shows what the page shows, as the
@@ -332,6 +355,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private var closeQuestions: [UUID: PageCloseAsk] = [:]
 
     enum CloseQuestionStart { case asking, alreadyAsking, noPage }
+
+    /// Tab `id`'s page is still being asked whether it may close (for test hooks that read the tab after a close).
+    func isAskingBeforeClosing(_ id: UUID) -> Bool { closeQuestions[id] != nil }
 
     /// The user closes tab `id`: its page's beforeunload runs first, as Chrome's and Arc's ⌘W (PageCloseAsk). `done`
     /// says how it went; on `.closed` the page is already gone (Leave, or nothing to ask), on `.forced` it still has
@@ -362,10 +388,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     var visibleRuntime: TabRuntime? { visibleTabID.flatMap { runtimes[$0] } }
 
     @discardableResult
-    func ensureRuntime(for tabID: UUID) -> TabRuntime? {
+    func ensureRuntime(for tabID: UUID, loadInitialURL: Bool = true) -> TabRuntime? {
         if let r = runtimes[tabID] { return r }
         // An empty split pane has no page yet (Arc shows the tinted card and the command bar).
         guard let item = store.item(tabID), let tab = item.tab, !item.isEmptyTab else { return nil }
+        assert(loadInitialURL || PageEngines.engine(for: tab.url, tab: tabID) != .webKit, "Deferred initial load requires Chromium")
         // The page moves between windows with its history and state, never loads twice.
         if let rt = takeRuntimeFromOtherWindow?(tabID) {
             transferDownloadSource(rt.browser, tab: tabID)
@@ -387,12 +414,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let browser = Perf.time(.pageCreate) { () -> CraBrowser in
             if fill.canTake, let spare = SparePages.shared.take(profilePath: profilePath) {
                 spare.delegate = self
-                spare.takeSpare(withURL: tab.url, history: fill.history)
+                // Hold off loading the tab's URL when an MCP caller needs Network.enable armed first, using
+                // "about:blank" (not "") so a renderer-less spare starts a document and answers DevTools.
+                spare.takeSpare(withURL: loadInitialURL ? tab.url : "about:blank", history: loadInitialURL ? fill.history : nil)
                 log(tabID, "takes a spare page")
                 return spare
             }
-            return PageEngines.makeBrowser(frame: container.bounds, url: tab.url, delegate: self, incognito: incognito,
-                                           profilePath: profilePath, history: history, tab: tabID)
+            return PageEngines.makeBrowser(frame: container.bounds, url: loadInitialURL ? tab.url : "about:blank", delegate: self,
+                                           incognito: incognito, profilePath: profilePath, history: loadInitialURL ? history : nil, tab: tabID)
         }
         if !incognito { SparePages.shared.refill(profilePath: profilePath, frame: container.bounds, clock: clock) }
         return register(browser: browser, tabID: tabID)
@@ -598,6 +627,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             }
             v.frame = v.superview?.bounds ?? container.bounds
             fitPageView(rt)
+            if rt.browser.hostWindow == nil { pageViewShown?(v) }
             v.isHidden = false
             shown.append(id)
         }
@@ -871,7 +901,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// and scroll position, and loads it again when the tab is shown. Pages that are loading,
     /// playing sound, recording, in Picture in Picture or DevTools, holding text the user typed,
     /// asking before they close (their own onbeforeunload), in a call (even with the camera and
-    /// microphone off) or using a device stay awake, and are asked again only after
+    /// microphone off), using a device or allowed to show notifications (#1310) stay awake, and are asked again only after
     /// `refusalBackoff`; those don't count toward the policy's limit. The log says once why a page
     /// stays awake. Pages on a site Settings keeps active are never asked by the clock and come
     /// last under memory pressure (TabSleepPolicy.candidates, #458).
@@ -1576,6 +1606,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             PictureInPictureChrome.shared.videoLeft()
         }
         if active {
+            NotificationCenter.default.post(name: Self.videoEnteredPictureInPicture, object: browser)
             let focused = store.focusedSpaceID(window: windowID)
             rt.pictureInPictureSpaceID = visibleTabIDs.contains(id) ? focused : (rt.lastShownSpaceID ?? focused)
             rt.autoPictureInPicture = rt.pendingAutoPictureInPicture
@@ -2071,7 +2102,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if let runtime = runtimes[id] { restyleCommittedPage(runtime, url: url) }
         // A restored page has no address yet when it is shown.
         if id == visibleTabID { Perf.visibleSite(browser.isIncognito ? nil : SiteNames.siteHost(of: url)) }
-        store.updateTab(id, url: url)
+        if !url.isEmpty, url != "about:blank" { store.updateTab(id, url: url) }
         // A page's own address change (pushState) adds an entry without a load.
         scheduleHistorySave(id)
         if !browser.isIncognito { LiveFolderManager.shared.pageChanged(tab: id, to: url) }

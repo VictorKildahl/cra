@@ -766,7 +766,7 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
     @objc func menuHeld(_ hold: UILongPressGestureRecognizer) {
         guard hold.state == .began, let address = shareableAddress, let url = URL(string: address) else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let share = UIActivityViewController(activityItems: pageShareItems(url), applicationActivities: nil)
         share.popoverPresentationController?.sourceView = bar.menuButton
         present(share, animated: true)
     }

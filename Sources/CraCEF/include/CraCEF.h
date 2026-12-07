@@ -254,6 +254,10 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// opens as a target=_blank tab) or Shift-clicked (YES, instead of a new window). Return
 /// YES to show it in a Peek; the page then stays where it is.
 - (BOOL)browser:(CraBrowser *)browser opensPeekForURL:(NSString *)url shiftClick:(BOOL)shiftClick newTab:(BOOL)newTab;
+/// A page that window.open made without noopener, and that its opener holds on to, asks for a new tab in front (the
+/// engine only; WebKit keeps every window.open a pop-up). YES keeps it a pop-up of its own (popupHostForURL) instead of
+/// asking opensPeekForURL, which would drop it for a Peek or a load in place (Dropbox's Print in a Little Window, #1335).
+- (BOOL)browser:(CraBrowser *)browser keepsOpenedPageForURL:(NSString *)url;
 /// Arc's "Open Little Arc when clicking on links with ⌥⌘ held": a link the user clicked asks for Chromium's
 /// split view or a background tab. `clickModifiers` (AppKit's flags) and `clickAge` (seconds, -1 when none)
 /// are the page's last click or Return, as for a download. Return YES to show it in a Little Window; the page

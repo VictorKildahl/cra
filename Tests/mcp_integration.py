@@ -24,7 +24,9 @@ parser.add_argument("--hold", action="store_true", help="Keep the isolated insta
 options = parser.parse_args()
 app = Path(options.app).resolve()
 with (app / "Contents/Info.plist").open("rb") as file:
-    executable = app / "Contents/MacOS" / plistlib.load(file)["CFBundleExecutable"]
+    info = plistlib.load(file)
+executable = app / "Contents/MacOS" / info["CFBundleExecutable"]
+bundle_id = info["CFBundleIdentifier"]
 folder = Path(tempfile.mkdtemp(prefix="cra-mcp-integration-", dir="/tmp"))
 profile = folder / "data"
 profile.mkdir()
@@ -224,12 +226,19 @@ def evaluate(client, tab, expression):
 
 try:
     launch(False)
-    unavailable = subprocess.run([str(executable), "--mcp", str(socket_path)], input=b"", capture_output=True, timeout=5)
-    check("disabled bridge fails without stdout", unavailable.returncode != 0 and not unavailable.stdout)
+    # The bridge reads the saved Allow local agents setting (MCPAgentLaunch.afterConnectFailed), not this copy's
+    # -mcpEnabled NO: saved off, it fails at once; saved on (the user's own Cra has agents on), it waits for this copy
+    # to listen (up to 45 s). Either way nothing reaches stdout, where the agent reads MCP.
+    saved_on = subprocess.run(["defaults", "read", bundle_id, "mcpEnabled"], capture_output=True, text=True).stdout.strip() == "1"
+    try:
+        unavailable = subprocess.run([str(executable), "--mcp", str(socket_path)], input=b"", capture_output=True, timeout=5)
+        check("disabled bridge fails without stdout", not saved_on and unavailable.returncode != 0 and not unavailable.stdout, unavailable)
+    except subprocess.TimeoutExpired as waiting:
+        check("with agents saved on, the bridge waits for this Cra without writing stdout", saved_on and not waiting.stdout, waiting.stdout)
     quit_browser()
     launch(True)
     client = Client()
-    check("34 tools advertised (history off)", len(client.call("tools/list")["result"]["tools"]) == 34)
+    check("35 tools advertised (history off)", len(client.call("tools/list")["result"]["tools"]) == 35)
     check("socket mode 0600", socket_path.stat().st_mode & 0o777 == 0o600)
     command("cra://open?url=" + quote(url + "/regression", safe=""))
     tab = eventually(lambda: next((t["id"] for t in tabs(client) if t["url"] == url + "/regression"), None))
@@ -433,7 +442,28 @@ try:
     webkit_shot = client.tool("page_screenshot", {"tabId": webkit_tab})["result"]
     print("WebKit screenshot: " + (webkit_shot["content"][0].get("text", "image") if webkit_shot["isError"] else "image"), flush=True)
     check("a WebKit tab's viewport screenshot is a JPEG", not webkit_shot["isError"] and base64.b64decode(webkit_shot["content"][0]["data"])[:3] == b"\xff\xd8\xff")
+    before_webkit_tabs = len(tabs(client))
+    wk_open = client.tool("tab_open", {"url": url.replace("127.0.0.1", "localhost") + "/webkit-cap", "captureNetwork": True})["result"]
+    wk_nav = client.tool("page_navigate", {"tabId": webkit_tab, "url": url.replace("127.0.0.1", "localhost") + "/webkit-nav", "captureNetwork": True})["result"]
+    wk_net = client.tool("page_network", {"tabId": webkit_tab})["result"]
+    check("WebKit refuses captureNetwork on tab_open, page_navigate and page_network without creating a tab",
+          wk_open["isError"] and "Safari's engine" in wk_open["content"][0]["text"]
+          and len(tabs(client)) == before_webkit_tabs
+          and wk_nav["isError"] and "Safari's engine" in wk_nav["content"][0]["text"]
+          and wk_net["isError"] and "Safari's engine" in wk_net["content"][0]["text"],
+          {"open": wk_open, "nav": wk_nav, "net": wk_net})
     value(client.tool("tab_close", {"tabId": webkit_tab}))
+    ch_tab = value(client.tool("tab_open", {"url": url + "/next?wk-nav-check=1"}))["tabId"]
+    value(client.tool("page_wait", {"tabId": ch_tab, "url": url + "/next?wk-nav-check=1"}))
+    ch_wk_nav = client.tool("page_navigate", {"tabId": ch_tab, "url": url.replace("127.0.0.1", "localhost") + "/webkit-from-chromium", "captureNetwork": True})["result"]
+    ch_wk_net = client.tool("page_network", {"tabId": ch_tab, "id": 1})["result"]
+    ch_tab_row = next((t for t in tabs(client) if t["id"] == ch_tab), {})
+    check("Chromium page_navigate(captureNetwork=true) to WebKit destination refuses without navigating or enabling capture",
+          ch_wk_nav["isError"] and "Safari's engine" in ch_wk_nav["content"][0]["text"]
+          and ch_tab_row.get("url", "").endswith("/next?wk-nav-check=1")
+          and ch_wk_net["isError"] and "hasn't started" in ch_wk_net["content"][0]["text"],
+          {"nav": ch_wk_nav, "tab": ch_tab_row, "net": ch_wk_net})
+    value(client.tool("tab_close", {"tabId": ch_tab}))
     # tab_open opens like a ⌘-clicked link: in the sidebar, loading, not selected.
     agent_tab = value(client.tool("tab_open", {"url": url + "/next?agent=1"}))["tabId"]
     eventually(lambda: any(t["id"] == agent_tab and t["loaded"] for t in tabs(client)))
@@ -541,13 +571,17 @@ try:
     raw = socket.socket(socket.AF_UNIX)
     raw.settimeout(5)
     raw.connect(str(socket_path))
-    raw.sendall(b"x" * (1_048_576 + 1))
-    try:
-        closed = raw.recv(1) == b""
-    except ConnectionResetError:
-        closed = True
+    # A message over 1 MB is answered with why (its id when it shows) and skipped; the connection goes on, so one
+    # oversized call doesn't take Cra's tools away from the agent (MCPLines).
+    raw.sendall(b'{"jsonrpc":"2.0","id":"big","method":"tools/call","params":{"name":"page_read","arguments":{"tabId":"'
+                + b"x" * (1_048_576 + 1) + b'"}}}\n')
+    replies = raw.makefile("rb")
+    said = json.loads(replies.readline())
+    check("oversized frame is answered with why and its id", said.get("id") == "big" and said["error"]["code"] == -32600 and "over 1 MB" in said["error"]["message"], said)
+    raw.sendall(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "oversize", "version": "1"}}}).encode() + b"\n")
+    check("the connection goes on after an oversized frame", json.loads(replies.readline()).get("id") == 1)
+    replies.close()  # the file holds the socket open too
     raw.close()
-    check("oversized frame disconnects", closed)
     other = Client()
     check("concurrent client works", other.call("ping")["result"] == {})
     other.close()

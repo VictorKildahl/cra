@@ -354,25 +354,37 @@ extension SoftwareUpdater {
 
     /// The updated banner's "Sponsor Cra" row (Arc's "Gift Arc").
     func openSponsors() {
-        guard let app else { return }
-        app.store.createTab(url: UpdatedCardRow.sponsor.url, select: true)
-        app.main.showWindow(nil)
+        openCardRow(.sponsor)
     }
 
     /// The updated banner's "Star on GitHub" row (in Arc's referral row's place). Once clicked
     /// it doesn't come back on later updates.
     func openRepository() {
-        guard let app else { return }
-        app.store.settings.answerStarRow()
-        app.store.createTab(url: UpdatedCardRow.star.url, select: true)
-        app.main.showWindow(nil)
+        app?.store.settings.answerStarRow()
+        openCardRow(.star)
     }
 
     /// The updated banner's "What's new" row. The card stays so Sponsor Cra is still there
     /// after reading; only its ✕ (or the next launch) puts it away.
     func openReleaseNotes() {
+        openCardRow(.whatsNew)
+    }
+
+    /// A card row's page in a new tab, through Air Traffic Control (#1334): a route to a space opens it there and
+    /// the window goes along, as for a URL typed in ⌘T; otherwise the space in use, where a redirect to a routed
+    /// address (the site's go/ links on to GitHub) moves it as it moves a link from another app.
+    private func openCardRow(_ row: UpdatedCardRow) {
         guard let app else { return }
-        app.store.createTab(url: Self.releaseNotesURL, select: true)
+        let store = app.store
+        if let space = row.routedSpace(store.settings), store.space(space) != nil, !store.isStandalone(space: space) {
+            let window = app.useNormalWindow(forSpace: space)
+            store.createTab(url: row.url, in: space, select: true, window: window.windowID)
+            CraLog.note("updated card link: \(row.url) opens in its route's space \(store.space(space)?.title ?? "?")")
+        } else {
+            let window = app.useNormalWindow()
+            let tab = store.createTab(url: row.url, select: true, window: window.windowID)
+            window.browsers.beginRedirectRouting(for: tab.id, space: store.focusedSpaceID(window: window.windowID))
+        }
         app.main.showWindow(nil)
     }
 

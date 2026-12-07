@@ -148,9 +148,25 @@ public enum SpaceColorWheel {
     /// top: centre and radius), else the main one (0), which then comes to the press, as Arc's pad does.
     /// Each knob had a drag of its own over the pad's, and a knob just placed often wouldn't move.
     public static func grabbedKnob(at point: CGPoint, knobs: [(centre: CGPoint, radius: CGFloat)]) -> Int {
+        knobUnder(point, knobs: knobs) ?? 0
+    }
+
+    /// The topmost knob under `point`, nil off every knob.
+    public static func knobUnder(_ point: CGPoint, knobs: [(centre: CGPoint, radius: CGFloat)]) -> Int? {
         knobs.indices.reversed().first { i in
             hypot(point.x - knobs[i].centre.x, point.y - knobs[i].centre.y) <= knobs[i].radius
-        } ?? 0
+        }
+    }
+
+    /// How far the pointer goes from a press on a knob before the colours move, in points.
+    public static let pressSlop = 3.0
+
+    /// Whether a press at `start`, now at `point`, moves the pad's colours yet (#1330). A press on the empty pad
+    /// brings the main knob to it at once (#754). A press on a knob only takes it, as in Arc's editor, until the
+    /// pointer moves: placing the knob under a press a few points off its centre turned the whole set, and on a pad
+    /// whose colours aren't where the wheel puts them (an Arc import's) a click on a small dot moved the big one.
+    public static func pressMoves(onKnob: Bool, from start: CGPoint, to point: CGPoint) -> Bool {
+        !onKnob || hypot(point.x - start.x, point.y - start.y) >= pressSlop
     }
 
     /// `count` pad colours on `wheel` from a first colour at P3 `hue`, `saturation` and `brightness`.
@@ -303,5 +319,22 @@ public enum SpaceColorWheel {
     private static func hex(r: Double, g: Double, b: Double) -> String {
         func byte(_ v: Double) -> Int { Int((max(0, min(1, v)) * 255).rounded()) }
         return String(format: "#%02X%02X%02X", byte(r), byte(g), byte(b))
+    }
+}
+
+/// The theme editor's pad: its colours, first one first, and the wheel + , − and a drag place them on.
+public struct ThemePad: Equatable, Sendable {
+    public var key: [String]
+    public var wheel: SpaceThemeWheel
+    public init(key: [String], wheel: SpaceThemeWheel) { self.key = key; self.wheel = wheel }
+}
+
+public extension SpaceTheme {
+    /// What the theme editor's pad opens with: the colours the theme was built from on their wheel. A theme
+    /// without them (a preset, an import, a space from before 0.1.53) puts its own colours there, one handle for
+    /// a flat fill, which stores its colour twice.
+    var pad: ThemePad {
+        let key = self.key ?? (solid || Set(colors).count == 1 ? Array(colors.prefix(1)) : colors)
+        return ThemePad(key: key, wheel: wheel ?? SpaceColorPresets.wheel(of: key))
     }
 }

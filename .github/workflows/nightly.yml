@@ -19,17 +19,33 @@ permissions:
   contents: read
 
 jobs:
-  scenarios:
-    name: Scenarios (backdrop=${{ matrix.backdrop }}, ${{ matrix.shard }}/4)
+  # GitHub starts the 02:17 schedule hours late (10:17, 10:37 and 11:28 UTC in Dec 2026), into the working day, and the
+  # account has 5 macOS runners for everything: a Nightly's 5 jobs at the start, then eight hour-long scenario jobs, left
+  # CI's jobs queued for 25 min and more. A scheduled run that starts between 06:00 and 22:00 UTC takes fewer at a time
+  # (two scenario jobs, one sanitizer) and finishes later; at night and by hand it takes them all.
+  slots:
+    name: Runners to take
+    runs-on: ubuntu-latest
+    outputs:
+      scenarios: ${{ steps.n.outputs.scenarios }}
+      sanitizers: ${{ steps.n.outputs.sanitizers }}
+    steps:
+      - id: n
+        run: |
+          h=$(date -u +%-H)
+          if [ "${{ github.event_name }}" = schedule ] && [ "$h" -ge 6 ] && [ "$h" -lt 22 ]; then
+            echo "scenarios=2" >> "$GITHUB_OUTPUT"; echo "sanitizers=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "scenarios=8" >> "$GITHUB_OUTPUT"; echo "sanitizers=3" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
+  # One release build for all eight scenario jobs: each built its own (14 min of its 75) and
+  # ran out of time halfway through its list (6 Dec).
+  build:
+    name: Build (release, ad-hoc signed)
     runs-on: xcode-27
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      # Four jobs per backdrop share the list (CRA_SCENARIO_SHARD): one ran out of its hour after 118 of 321.
-      matrix:
-        backdrop: [layer, material]
-        # A run by hand for a few scenarios needs one job per backdrop, and nothing else holding the runners.
-        shard: ${{ fromJSON(github.event.inputs.scenarios != '' && '[1]' || '[1, 2, 3, 4]') }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
 
@@ -41,8 +57,43 @@ jobs:
 
       # Release, as users run it: the scenario budgets (the recorder's 0.1 % of a core above all)
       # are a release build's. A debug build's recorder alone costs 0.16–0.22 %.
-      - name: Build (release, ad-hoc signed)
+      - name: Build
         run: scripts/build.sh
+
+      # A tar keeps the bundle's symlinks and modes, which an artifact's zip drops.
+      - name: Pack
+        run: tar -cf build/Cra.tar -C build Cra.app
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cra-release
+          path: build/Cra.tar
+          retention-days: 1
+          compression-level: 1
+
+  scenarios:
+    name: Scenarios (backdrop=${{ matrix.backdrop }}, ${{ matrix.shard }}/4)
+    needs: [build, slots]
+    runs-on: xcode-27
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.slots.outputs.scenarios) }}
+      # Four jobs per backdrop share the list (CRA_SCENARIO_SHARD): one ran out of its hour after 118 of 321.
+      matrix:
+        backdrop: [layer, material]
+        # A run by hand for a few scenarios needs one job per backdrop, and nothing else holding the runners.
+        shard: ${{ fromJSON(github.event.inputs.scenarios != '' && '[1]' || '[1, 2, 3, 4]') }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: cra-release
+          path: build
+
+      - name: Unpack the build
+        run: tar -xf build/Cra.tar -C build && rm build/Cra.tar
 
       # GitHub's macOS runners have one small 1x screen, where a scenario's 1200x800 window doesn't fit; the
       # scenarios run on a virtual 1728x1117 Retina display instead (scripts/virtual-display.sh).
@@ -55,10 +106,15 @@ jobs:
           CRA_TEST_SCREEN: Cra Test Display
           ONLY: ${{ github.event.inputs.scenarios }}
           CRA_SCENARIO_SCREEN: "1"
+          # This is GitHub's virtual Mac: a scenario that says "requires real-mac" can't pass on it and is skipped.
+          CRA_SCENARIO_VM: "1"
           # Budgets and snapshots were set on a Mac; on this VM they go in the summary, and only
           # what the app does fails the job (scripts/scenario.sh).
           CRA_BUDGETS: report
           CRA_SCENARIO_SHARD: ${{ matrix.shard }}/4
+          # The scenarios that don't take the screen run three at a time (scripts/scenario.sh all);
+          # one at a time, a job got through 108 of its ~228 in the hour.
+          CRA_LANES: "3"
         run: |
           {
             echo "## Scenarios, backdrop=${{ matrix.backdrop }}, shard ${{ matrix.shard }}/4"
@@ -91,11 +147,13 @@ jobs:
   sanitizers:
     if: github.event.inputs.scenarios == ''
     name: Harnesses under ${{ matrix.sanitizer }} sanitizer
+    needs: slots
     runs-on: xcode-27
     # Thread sanitizer took 27-28 min on 19-20 Nov and hit 30 on a slower runner with every check passing.
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: ${{ fromJSON(needs.slots.outputs.sanitizers) }}
       matrix:
         sanitizer: [address, thread, undefined]
     steps:

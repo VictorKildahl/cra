@@ -1,0 +1,21 @@
+# promise: #1306
+# The floating sidebar's traffic lights sit in its top row, AppKit's own buttons taken out of the sidebar panel's
+# title bar. When AppKit lays that title bar out again while the sidebar is out, as it does when a screen recording
+# starts (CleanShot X, or macOS's own screencapture -v), it takes them back: they showed at its place, up and left of
+# the row, until the sidebar went and came out again (GitHub #1306, ikoshura). Now the row takes them back at once.
+budget rss=600 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=main
+wait 3
+cra://action/toggleSidebar
+wait 2
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowState=out
+expect-log window lights out: main0 floatLights=1\.0\+,1\.0\+,1\.0\+@20,24 
+cra://debug?floatingSidebar=retitle
+wait 1
+cra://debug?windowState=retitled
+expect-log window lights retitled: main0 floatLights=1\.0\+,1\.0\+,1\.0\+@20,24 
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0

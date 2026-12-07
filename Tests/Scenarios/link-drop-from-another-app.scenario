@@ -1,0 +1,19 @@
+# promise: #1332
+# A link dragged from another app onto a Cra window brings Cra forward as Arc decides it (neoswallow on GitHub #1296): let
+# go on a window with no page it opens in a new tab and the window comes to the front; let go on a page, the page takes it
+# and Cra stays behind the other app. 0.1.67 had both the other way round: the new tab stayed behind, and Chromium's focus
+# on the page that took a drop brought the whole app forward. Real drags from a small window of another process.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=800 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"\ud83c\udfe0","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+cra://debug?mainFrame=0,0,1100,800
+wait 2
+drag link 0.65,0.5 ${PAGE}?n=dropped front
+expect-log splitDrop: a link from another app on a window with no page brings Cra forward$
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+drag link 0.65,0.5 ${PAGE}?n=second behind
+expect-log page drop from another app: Cra stays behind \([1-9][0-9]* activations? refused\)$
+reject-log fault:

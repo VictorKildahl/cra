@@ -60,8 +60,9 @@ installed web apps only, no UI).
   `CRA_PROMOTE_UNTESTED="<why>"` for a release from before the check.
 - **Nightly**: every scenario, these among them, the screen ones too.
 
-`scripts/scenario.sh web-features` runs the scenarios that need no screen three at a time (`CRA_LANES`), then the
-screen ones one by one (`CRA_SCENARIO_SCREEN=1`); without it they're listed as skipped.
+`scripts/scenario.sh web-features` runs the scenarios that need no screen six at a time (`CRA_LANES`), at most three
+of them starting at once (`CRA_LAUNCH_SLOTS`: more stall each other's start-up past its budget), then the screen ones
+one by one (`CRA_SCENARIO_SCREEN=1`); without it they're listed as skipped.
 `build/scenarios/web-features.txt` says how it went.
 
 ## Adding a feature or changing the seam

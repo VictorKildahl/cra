@@ -89,6 +89,8 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         var keepActiveHosts: Set<String> = []
         /// Settings ▸ Tabs ▸ "Player with artwork" (Discussion #761): only the island reads what plays.
         var nowPlayingStyle: NowPlayingStyle = .arc
+        /// Settings ▸ Privacy ▸ "Translate with Google" (#1311), off by default.
+        var translateWithGoogle = false
         func keepsActive(url: String) -> Bool { keepActiveHosts.contains(URL(string: url)?.host ?? "") }
         var defaultLinkDestination: LinkDestination = .littleWindowInUse
         var linkRoutes: [LinkRoute] = []
@@ -327,6 +329,9 @@ final class WebKitBrowser: CraBrowser {
         savedInteractionState = interactionState
         self.resume = resume
     }
+    /// Another tab's video went into Picture in Picture (#1309): how many times this page was asked to take its back.
+    var leftPictureInPicture = 0
+    func leavePictureInPicture() { leftPictureInPicture += 1 }
 }
 /// WebKit's stores (Sources/Cra/Services/WebKit/WebKitStores.swift): here only what was copied in.
 @MainActor

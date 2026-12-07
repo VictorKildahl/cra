@@ -409,9 +409,10 @@ extension MainWindowController {
     /// The first time a service plays in a WebKit page (docs/protected-media.md): "Spotify plays
     /// with Safari's engine", with Why? (the Site Control Center says what that means). It stays
     /// until its ✕ is pressed, Why? included, so Cra knows it was seen; only then is the service told
-    /// for good. Shown once a session per service: one left open shows again next launch.
+    /// for good. Shown once a session per service: one left open shows again next launch. Not with
+    /// WebKit as the Web engine: every page is WebKit's then, by the user's own choice.
     func tellAboutProtectedMedia(_ service: String) {
-        guard !PageEngines.wasTold(service), !offeredProtectedMedia.contains(service), window?.isVisible == true else { return }
+        guard PageEngines.defaultEngine == .chromium, !PageEngines.wasTold(service), !offeredProtectedMedia.contains(service), window?.isVisible == true else { return }
         offeredProtectedMedia.insert(service)
         let told = { PageEngines.told(service) }
         // A moment after the page shows, so it isn't lost in the tab switch.

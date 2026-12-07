@@ -1,0 +1,18 @@
+# promise: #1311
+# GitHub #1311: Settings ▸ Privacy ▸ "Translate with Google" (off by default, Victor's yes 7 Dec 2026) sends a page to
+# Chromium's Google Translate even where Apple's translator could do it on the Mac. CRA_TEST_FAKE_TRANSLATE makes every
+# pair one Apple has installed, so without the switch the same press translates on the Mac (translate-on-device).
+# Chromium's translation ends translated (online) or with Arc's error toast (offline), as in translate.scenario.
+env GOOGLE_API_KEY=cra-scenario
+env CRA_TEST_FAKE_TRANSLATE=1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "translateWithGoogle": true}
+cra://open?url=${PAGE}/../translate.html
+expect-log loaded 127.0.0.1
+expect-log translate: offer ru→en
+wait 1
+cra://debug?translate=open
+expect-log translate popover: Translate this page to English\? \| Options, Translate
+cra://debug?translate=press:Translate
+expect-log translate: by Chromium ru→en
+reject-log translate: on the Mac
+expect-log translate: (translated|error) ru→

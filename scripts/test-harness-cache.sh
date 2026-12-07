@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 SHIM="$PWD/scripts/harness-cache/xcrun"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-export CRA_HARNESS_CACHE_DIR="$T/cache" CRA_HARNESS_CACHE_LOG="$T/log"
+export CRA_HARNESS_CACHE_DIR="$T/cache" CRA_HARNESS_CACHE_LOG="$T/log" CRA_HARNESS_INC_DIR="$T/inc"
 # A run with the cache off (CRA_HARNESS_CACHE=0 scripts/test.sh) still tests it.
 unset CRA_HARNESS_CACHE
 fail() { echo "harness cache: $*" >&2; [ -f "$T/log" ] && sed 's/^/  log: /' "$T/log" >&2; exit 1; }
@@ -70,6 +70,25 @@ for f in libStub.dylib Stub.swiftmodule Stub.swiftdoc; do [ -s "$T/m2/$f" ] || f
 use "$T/m2"; [ "$(last)" = hit ] || fail "the program on the restored module wasn't a hit ($(tail -1 "$T/log"))"
 rm -rf "$T/m1"
 [ "$("$T/m2/use")" = "stub 7" ] || fail "the cached program didn't load the library beside it"
+# Only the library's insides change, not its module: the program on it is the same compile, and runs the new library.
+mkdir -p "$T/m3" "$T/m4"
+echo 'public func stub() -> Int { 8 }' > "$T/src/Stub.swift"
+stub "$T/m3"; [ "$(last)" = miss ] || fail "a changed library wasn't compiled again"
+use "$T/m3"; [ "$(last)" = hit ] || fail "a library whose module didn't change compiled its program again ($(tail -1 "$T/log"))"
+[ "$("$T/m3/use")" = "stub 8" ] || fail "the program didn't run the changed library: $("$T/m3/use")"
+# Its module changes: the program compiles again.
+printf 'public func stub() -> Int { 8 }\npublic func other() -> Int { 9 }\n' > "$T/src/Stub.swift"
+stub "$T/m4"; use "$T/m4"; [ "$(last)" = miss ] || fail "a changed module didn't compile its program again"
+# Only the module changes, not the program's source: its incremental build compiles it again against the new module.
+mkdir -p "$T/m5"
+echo 'public func stub() -> String { "s" }' > "$T/src/Stub.swift"
+stub "$T/m5"; use "$T/m5"
+[ "$(last)" = miss ] && [ "$("$T/m5/use")" = "stub s" ] || fail "a program wasn't compiled again against its changed module: $("$T/m5/use" 2>&1)"
+# The harnesses link CraCore from one folder whatever its sources, so its insides changing keeps their binaries.
+source scripts/harness-cracore.sh
+[[ "${CRACORE[3]}" == "$PWD/build/harness-cracore/live-"* ]] && [ "${CRACORE[5]}" = "${CRACORE[3]}" ] &&
+  [ "${CRACORE[10]}" = "${CRACORE[3]}" ] && [ -s "${CRACORE[3]}/libCraCore.dylib" ] && [ -s "${CRACORE[3]}/CraCore.swiftmodule" ] ||
+  fail "harness-cracore.sh's CraCore isn't in build/harness-cracore/live-*: ${CRACORE[*]}"
 "$SHIM" swiftc -emit-module -emit-library -module-name Stub "$T/src/Stub.swift" -o "$T/m2/libStub2.dylib"
 [ "$(last)" = skip ] || fail "-emit-module with no -emit-module-path, which writes beside -o, was cached"
 # Switched off: compiles, stores nothing.
@@ -79,4 +98,4 @@ CRA_HARNESS_CACHE=0 "$SHIM" swiftc "$T/src/s.swift" -o "$T/c/s"
 # Every other xcrun call is xcrun's.
 [ "$("$SHIM" --sdk macosx --show-sdk-version)" = "$(/usr/bin/xcrun --sdk macosx --show-sdk-version)" ] ||
   fail "xcrun --show-sdk-version didn't pass through"
-echo "harness cache: hits on the same compile, a module's too, misses on a changed source, header or flag, skips temporary rpaths and swiftc -c"
+echo "harness cache: hits on the same compile, a module's too, and on a library whose module is unchanged; misses on a changed source, header or flag, skips temporary rpaths and swiftc -c"

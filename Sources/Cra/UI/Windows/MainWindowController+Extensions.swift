@@ -252,10 +252,16 @@ extension MainWindowController {
     var debugCommandBarShown: String { commandHost?.debugShown ?? "none" }
     /// cra://debug?commandBarMove=<n>&commandBarShown (#1236): the same, laid out on the turn of the step.
     var debugCommandBarShownNow: String { commandHost?.debugShownNow ?? "none" }
+    /// cra://debug?commandBarScroll (#1333): a scroll over the open bar's list, then its rows as drawn.
+    func debugCommandBarScroll(_ deltaY: Int32, precise: Bool, pointerRow: Int?) -> String {
+        commandPanel.isVisible ? commandHost?.debugScroll(deltaY: deltaY, precise: precise, pointerRow: pointerRow) ?? "none" : "none"
+    }
     /// cra://debug?commandBarDelete (#779): the open bar's n-th row's ✕, in screen points; nil when it shows none.
     func debugCommandBarDeletePoint(_ i: Int) -> NSPoint? { commandPanel.isVisible ? commandHost?.debugDeletePoint(i) : nil }
     /// cra://debug?commandBarShadow (#1049): the open bar's shadow panel, or nil while it casts none.
     var debugCommandBarShadow: String? { commandPanel.isVisible ? commandHost?.shadowReadout : nil }
+    /// cra://debug?commandBarBounce (#1302): what the open bar's last bounce dipped with it.
+    var debugCommandBarBounce: String { commandPanel.isVisible ? commandHost?.bounceReadout ?? "none" : "closed" }
     /// cra://debug?commandBarDeleteKey (#779): a key typed in the open bar's field, through the app as a key press goes
     /// (the menus' key equivalents first), only while the bar holds the keys.
     func debugCommandBarKey(characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
@@ -575,10 +581,11 @@ extension MainWindowController {
 
     /// Scenario hooks (#226): the sidebar's URL field hovered, its buttons logged as
     /// "url field: copyURL extensions" ("url field: none" while the toolbar has the address).
-    /// cra://debug?sidebarHover=1|0: the pointer over the sidebar away from the URL field, and what the field shows (#942).
-    func debugSidebarHover(_ on: Bool) {
+    /// cra://debug?sidebarHover=1|0: the pointer over the sidebar away from the URL field, and what the field shows (#942);
+    /// sidebarHover=state-<label> only reads it, as "url field on sidebar hover <label>: …" (#1331).
+    func debugSidebarHover(_ on: Bool?, label: String? = nil) {
         let items = (shell.sidebarHost as? SidebarView)?.debugSidebarHover(on)
-        CraLog.note("url field on sidebar hover: " + (items.map { $0.map(Self.debugName).joined(separator: " ") } ?? "none"))
+        CraLog.note("url field on sidebar hover\(label.map { " " + $0 } ?? ""): " + (items.map { $0.map(Self.debugName).joined(separator: " ") } ?? "none"))
     }
 
     func debugURLFieldHover(_ on: Bool) {

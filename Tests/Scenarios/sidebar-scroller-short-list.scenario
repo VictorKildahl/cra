@@ -1,0 +1,35 @@
+# promise: #1319
+# With "Show scroll bars: Always" a short list has no scroller: Arc's legacy scroller shows only while the list overflows
+# (#48), and the reporter's list of one tab showed a knob as tall as the sidebar. And a swipe between spaces hides a
+# legacy knob until the pages settle, as Arc's does, instead of sliding it along with the lists.
+budget rss=700 stalls50=10
+# The reporter's "Show scroll bars: Always", for this copy only: AppKit's legacy scroller.
+arg -AppleShowScrollBars
+arg Always
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?windowSize=1280x900
+cra://open?url=${PAGE}?n=short
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?listHeight=tall
+expect-log list height tall: doc=\d+ visible=\d+ scrolls=no scroller=hidden legacy=yes
+cra://debug?windowSize=1280x620
+wait 1
+cra://debug?listHeight=short
+wait 3
+expect-log list height short: doc=\d+ visible=\d+ scrolls=no scroller=hidden legacy=yes
+# One space is enough: the swipe begins (back, to the Library).
+cra://debug?swipe=22,10
+cra://debug?listHeight=swiped
+expect-log list height swiped: .*legacyKnob=hidden$
+wait 1.5
+cra://debug?listHeight=settled
+expect-log list height settled: .*legacyKnob=shown$
+# Back in a space with a list too long for the sidebar: it scrolls, and its knob shows.
+cra://debug?windowSize=1280x620
+cra://debug?swipe=-22,10
+wait 1.5
+repeat 14 cra://open?url=${PAGE}?n=long${i}
+wait 2
+cra://debug?listHeight=long
+expect-log list height long: doc=\d+ visible=\d+ scrolls=yes scroller=shown legacy=yes

@@ -41,6 +41,8 @@ extension MainWindowController {
             shownFloatingSidebarOutline = store.settings.floatingSidebarOutline
             floatingSidebar?.refreshBackdrop()
         }
+        // Settings ▸ Tabs ▸ "Sidebar player" (#1317): the window's player shows its cards, or none.
+        if sidebarUI.nowPlaying.playerOn != store.settings.sidebarPlayer { sidebarUI.nowPlaying.playerOn = store.settings.sidebarPlayer }
         if SidebarDensitySetting.current != store.settings.tabSize {
             SidebarDensitySetting.current = store.settings.tabSize
             SpaceListView.densityChanged()
@@ -79,11 +81,10 @@ extension MainWindowController {
             // Vibrant themes see through to the desktop like Arc; others are opaque.
             shell.vibrancy.isHidden = !palette.vibrant
             shell.vibrancyLift.isHidden = !palette.vibrant
-            shell.setTheme(vibrantDark: palette.isDark, vibrantLight: palette.vibrant && !palette.isDark, solid: palette.solid,
+            shell.setTheme(vibrantDark: palette.vibrant && palette.isDark, vibrantLight: palette.vibrant && !palette.isDark, solid: palette.solid,
                            lightMaterial: palette.lightMaterial, darkGradient: palette.darkGradient, glass: palette.glass,
                            oneColour: palette.oneColour, macOSDark: palette.macOSDark)
-            window?.isOpaque = !palette.vibrant
-            window?.backgroundColor = palette.vibrant ? .clear : NSColor(palette.gradientColors.first ?? .gray)
+            shell.setSpaceWindowBackground(palette.vibrant ? nil : NSColor(palette.gradientColors.first ?? .gray))
         }
 
         // Advanced ▸ Power saving mode: a see-through window without the system shadow, always or on battery (#1068).
@@ -512,13 +513,25 @@ extension MainWindowController {
         CraLog.note("favorite menu \(label): \(Self.menuReadout(menu))")
         guard let run else { return }
         // A row the menu doesn't have (run=-) runs nothing: the lists below are read as they are (#806).
-        if let index = menu.items.firstIndex(where: { $0.title == run }) {
-            menu.performActionForItem(at: index)
-            let id = tiles[n - 1].itemID
+        guard let index = menu.items.firstIndex(where: { $0.title == run }) else { logFavoriteLists(label); return }
+        menu.performActionForItem(at: index)
+        let id = tiles[n - 1].itemID
+        // Close Tab asks the page first ("Leave site?", #944) and closes when it answers: read the tab after that.
+        func report(_ tries: Int) {
+            if tries > 0, app.mainWindows.contains(where: { $0.browsers.isAskingBeforeClosing(id) }) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { report(tries - 1) }
+                return
+            }
             let page = app.runtime(for: id).map { $0.browser.isAudioMuted() ? "muted" : "unmuted" } ?? "not loaded"
             CraLog.note("favorite menu \(label) ran \(run): saved=\(store.item(id)?.tab?.muted == true ? "muted" : "unmuted") page=\(page)")
+            logFavoriteLists(label)
         }
-        // The space's favorites and Today after the row ran, a split as its panes' pages joined by +, and the open tab (#600).
+        report(100)
+    }
+
+    /// The space's favorites and Today after a favorite menu's row ran, a split as its panes' pages joined by +, and
+    /// the open tab (#600).
+    private func logFavoriteLists(_ label: String) {
         guard let space = store.space(focusedSpaceID) else { return }
         let query = { (id: UUID) in self.store.item(id)?.tab.flatMap { URL(string: $0.url)?.query } ?? "-" }
         let list = { (container: UUID) in

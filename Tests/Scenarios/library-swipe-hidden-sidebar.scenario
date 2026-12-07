@@ -20,6 +20,17 @@ wait 2
 expect-log library swipe from the hidden sidebar: back to the space
 cra://debug?windowState=back
 expect-log window state back: main0 .* lightsHidden=1 .* card=10,10,10,10 .* edge=floating
+# The Library has its window buttons before the handoff from the floating sidebar.
+cra://debug?hiddenLibraryReveal=0.96
+cra://debug?windowState=arriving-rail
+expect-log window state arriving-rail: main0 .* lightsHidden=1 lights=1\.0,1\.0,1\.0 .* lightsIn=-[1-9],
+cra://debug?hiddenLibraryReveal=lift
+wait 1
+expect-log library swipe from the hidden sidebar: lands docked 417 pt wide
+cra://debug?swipe=-30,25
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
 # The swipe's own events, all the way: docked, the window's buttons back, the page beside it.
 cra://debug?swipe=30,25
 wait 2
@@ -28,6 +39,14 @@ cra://debug?themeShown=in
 expect-log Cra theme shown in: space=Home .* library=[a-z]+
 cra://debug?windowState=in
 expect-log window state in: main0 .* lightsHidden=0 .* card=417,.* sidebar=left edge=left .* floating=none
+# The native buttons travel out with the Library rail when there is no docked tab row.
+cra://debug?libraryReveal=0.85
+cra://debug?windowState=leaving-rail
+expect-log window state leaving-rail: main0 .* lightsIn=-[45][0-9],
+cra://debug?libraryReveal=lift
+wait 1
+cra://debug?windowState=cancelled-rail
+expect-log window state cancelled-rail: main0 .* lights=1\.0,1\.0,1\.0 .* lightsIn=1[0-9],
 # Out again by a swipe: the sidebar is hidden as before, on the same space.
 cra://debug?swipe=-30,25
 wait 2
@@ -61,3 +80,27 @@ cra://debug?clickAt=120,400&button=back&target=floating
 wait 2
 cra://debug?themeShown=mouse
 expect-log Cra theme shown mouse: space=Home .* library=[a-z]+
+# With no selected tab, leaving the Library brings the held-open sidebar back on its slide.
+cra://action/closeTab
+wait 1
+cra://debug?swipe=-30,25
+expect-log floating sidebar out: returning from the Library to an empty space
+wait 1
+cra://debug?windowState=empty-space
+expect-log window state empty-space: main0 .* lightsHidden=1 .* edge=floating
+# Mirror the detached Library, not its controls: they keep their order at
+# the rail's left edge, already visible halfway in and moving with the rail.
+cra://debug?sidebarSide=right
+wait 0.3
+cra://debug?floatingSidebar=hold
+wait 0.3
+cra://debug?hiddenLibraryReveal=0.5
+cra://debug?windowState=right-mid-rail
+expect-log window state right-mid-rail: main0 .* lights=1\.0,1\.0,1\.0 .* lightsIn=108[45],
+cra://debug?hiddenLibraryReveal=0.9
+cra://debug?windowState=right-arriving-rail
+expect-log window state right-arriving-rail: main0 .* lights=1\.0,1\.0,1\.0 .* lightsIn=91[78],
+cra://debug?hiddenLibraryReveal=lift
+wait 1
+cra://debug?windowState=right-landed-rail
+expect-log window state right-landed-rail: main0 .* lightsHidden=0 lights=1\.0,1\.0,1\.0 .* lightsIn=876,

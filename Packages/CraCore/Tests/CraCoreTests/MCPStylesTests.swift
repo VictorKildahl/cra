@@ -15,6 +15,10 @@ struct MCPStylesTests {
         #expect(MCPStyles.problem(arguments: ["selector": "#a", "properties": []]) == MCPStyles.propertiesError)
         #expect(MCPStyles.problem(arguments: ["selector": "#a", "properties": ["bad name"]]) == MCPStyles.propertiesError)
         #expect(MCPStyles.problem(arguments: ["selector": "#a", "properties": Array(repeating: "color", count: 51)]) == MCPStyles.propertiesError)
+        #expect(MCPStyles.problem(arguments: ["selector": "#a", "box": 1]) == "box must be true or false.")
+        #expect(MCPStyles.problem(arguments: ["selector": "#a", "box": "yes"]) == "box must be true or false.")
+        #expect(MCPStyles.problem(arguments: ["selector": "#a", "box": true]) == nil)
+        #expect(MCPStyles.problem(arguments: ["selector": "#a", "box": false]) == nil)
         #expect(MCPStyles.problem(arguments: ["selector": "#a", "includeInherited": 1]) == "includeInherited must be true or false.")
         #expect(MCPStyles.problem(arguments: ["selector": "#a", "includeUserAgent": "yes"]) == "includeUserAgent must be true or false.")
         #expect(MCPStyles.problem(arguments: ["selector": "#a", "offset": -1]) == "offset must be at least 0.")
@@ -29,6 +33,7 @@ struct MCPStylesTests {
             "includeUserAgent": true,
             "offset": 2,
             "limit": 10,
+            "box": true,
         ])
         #expect(parsed == MCPStyles.Options(
             target: .selector("#cta"),
@@ -36,8 +41,11 @@ struct MCPStylesTests {
             includeInherited: true,
             includeUserAgent: true,
             offset: 2,
-            limit: 10
+            limit: 10,
+            box: true
         ))
+        #expect(MCPStyles.parse(["selector": "#cta"])?.box == false)
+        #expect(MCPStyles.parse(["selector": "#cta", "box": false])?.box == false)
         #expect(MCPStyles.parse(["ref": "e-1", "selector": "#cta"]) == nil)
     }
 
@@ -709,5 +717,393 @@ struct MCPStylesTests {
         let page1Rules = try #require(page1["rules"] as? [[String: Any]])
         #expect(page1Rules.count == 1 && page1Rules[0]["selector"] as? String == ".second")
         #expect(page1["nextOffset"] == nil)
+    }
+
+    @Test func boxModelParsingTransformsNegativeMarginsAndCollapsedBoxes() throws {
+        func rectQuad(x: Double, y: Double, w: Double, h: Double) -> [Double] {
+            [x, y, x + w, y, x + w, y + h, x, y + h]
+        }
+        func transformQuad(_ quad: [Double], tx: Double, ty: Double, sx: Double, sy: Double, angleDeg: Double) -> [Double] {
+            let rad = angleDeg * .pi / 180.0
+            let c = cos(rad), s = sin(rad)
+            var out: [Double] = []
+            for i in stride(from: 0, to: 8, by: 2) {
+                let px = quad[i] * sx
+                let py = quad[i + 1] * sy
+                out.append(tx + px * c - py * s)
+                out.append(ty + px * s + py * c)
+            }
+            return out
+        }
+        func boxResponse(content: [Any], padding: [Any], border: [Any], margin: [Any], width: Int = 999, height: Int = 999) -> [String: Any] {
+            ["model": ["content": content, "padding": padding, "border": border, "margin": margin, "width": width, "height": height]]
+        }
+
+        // 1. Axis-aligned box with fractional CSS pixels, negative viewport coordinates, and ignored integer width/height.
+        let axisAligned = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: -12.346, y: -4.001, w: 100.334, h: 40.256),
+            padding: rectQuad(x: -20.346, y: -8.001, w: 112.334, h: 52.256),
+            border: rectQuad(x: -22.346, y: -9.001, w: 118.334, h: 55.256),
+            margin: rectQuad(x: -22.346, y: -19.001, w: 128.334, h: 70.256)
+        )))
+        #expect(axisAligned == MCPStyles.BoxModel(
+            x: -22.35,
+            y: -9,
+            width: 118.33,
+            height: 55.26,
+            padding: MCPStyles.BoxEdges(top: 4, right: 4, bottom: 8, left: 8),
+            border: MCPStyles.BoxEdges(top: 1, right: 4, bottom: 2, left: 2),
+            margin: MCPStyles.BoxEdges(top: 10, right: 10, bottom: 5, left: 0)
+        ))
+
+        // 2. Negative-zero normalization to +0.0 across parse and rendered().
+        let negZero = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: -0.001, y: -0.002, w: 50, h: 20),
+            padding: rectQuad(x: -0.001, y: -0.002, w: 50, h: 20),
+            border: rectQuad(x: -0.001, y: -0.002, w: 50, h: 20),
+            margin: rectQuad(x: -0.001, y: -0.002, w: 50, h: 20)
+        )))
+        #expect(negZero.x == 0 && negZero.x.sign == .plus)
+        #expect(negZero.y == 0 && negZero.y.sign == .plus)
+        let manualNegZero = MCPStyles.BoxModel(
+            x: -0.0, y: -0.0, width: -0.0, height: -0.0,
+            padding: MCPStyles.BoxEdges(top: -0.0, right: -0.0, bottom: -0.0, left: -0.0),
+            border: .zero, margin: .zero
+        )
+        let renderedNegZero = try #require(manualNegZero.rendered())
+        let negZeroJSON = String(decoding: try JSONSerialization.data(withJSONObject: renderedNegZero), as: UTF8.self)
+        #expect(!negZeroJSON.contains("-0"))
+
+        // 3. rotate(45deg) preserves exact edge thicknesses rather than inflating by sqrt(2).
+        let baseContent = rectQuad(x: 0, y: 0, w: 100, h: 40)
+        let basePadding = rectQuad(x: -16, y: -4, w: 124, h: 56) // padding t:4 r:8 b:12 l:16
+        let baseBorder = rectQuad(x: -20, y: -5, w: 130, h: 60)  // border  t:1 r:2 b:3 l:4
+        let baseMargin = rectQuad(x: -40, y: -10, w: 160, h: 80) // margin  t:5 r:10 b:15 l:20
+        let rot45 = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: transformQuad(baseContent, tx: 200, ty: 150, sx: 1, sy: 1, angleDeg: 45),
+            padding: transformQuad(basePadding, tx: 200, ty: 150, sx: 1, sy: 1, angleDeg: 45),
+            border: transformQuad(baseBorder, tx: 200, ty: 150, sx: 1, sy: 1, angleDeg: 45),
+            margin: transformQuad(baseMargin, tx: 200, ty: 150, sx: 1, sy: 1, angleDeg: 45)
+        )))
+        #expect(rot45.padding == MCPStyles.BoxEdges(top: 4, right: 8, bottom: 12, left: 16))
+        #expect(rot45.border == MCPStyles.BoxEdges(top: 1, right: 2, bottom: 3, left: 4))
+        #expect(rot45.margin == MCPStyles.BoxEdges(top: 5, right: 10, bottom: 15, left: 20))
+        // Rotated border AABB side length = (130 + 60) / sqrt(2) = 134.35
+        #expect(rot45.width == 134.35 && rot45.height == 134.35)
+
+        // 4. scale(2) reports viewport-scaled CSS pixels matching width/height.
+        let scaled2 = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: transformQuad(baseContent, tx: 10, ty: 20, sx: 2, sy: 2, angleDeg: 0),
+            padding: transformQuad(basePadding, tx: 10, ty: 20, sx: 2, sy: 2, angleDeg: 0),
+            border: transformQuad(baseBorder, tx: 10, ty: 20, sx: 2, sy: 2, angleDeg: 0),
+            margin: transformQuad(baseMargin, tx: 10, ty: 20, sx: 2, sy: 2, angleDeg: 0)
+        )))
+        #expect(scaled2.width == 260 && scaled2.height == 120)
+        #expect(scaled2.padding == MCPStyles.BoxEdges(top: 8, right: 16, bottom: 24, left: 32))
+        #expect(scaled2.border == MCPStyles.BoxEdges(top: 2, right: 4, bottom: 6, left: 8))
+        #expect(scaled2.margin == MCPStyles.BoxEdges(top: 10, right: 20, bottom: 30, left: 40))
+
+        // 5. Mirror transform scale(-1, 1), non-uniform scale(2, 0.5), and skew keep edges decoupled.
+        let mirrored = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: transformQuad(baseContent, tx: 300, ty: 50, sx: -1, sy: 1, angleDeg: 0),
+            padding: transformQuad(basePadding, tx: 300, ty: 50, sx: -1, sy: 1, angleDeg: 0),
+            border: transformQuad(baseBorder, tx: 300, ty: 50, sx: -1, sy: 1, angleDeg: 0),
+            margin: transformQuad(baseMargin, tx: 300, ty: 50, sx: -1, sy: 1, angleDeg: 0)
+        )))
+        #expect(mirrored.padding == MCPStyles.BoxEdges(top: 4, right: 8, bottom: 12, left: 16))
+        #expect(mirrored.border == MCPStyles.BoxEdges(top: 1, right: 2, bottom: 3, left: 4))
+        #expect(mirrored.margin == MCPStyles.BoxEdges(top: 5, right: 10, bottom: 15, left: 20))
+
+        let nonUniform = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: transformQuad(baseContent, tx: 10, ty: 20, sx: 2, sy: 0.5, angleDeg: 0),
+            padding: transformQuad(basePadding, tx: 10, ty: 20, sx: 2, sy: 0.5, angleDeg: 0),
+            border: transformQuad(baseBorder, tx: 10, ty: 20, sx: 2, sy: 0.5, angleDeg: 0),
+            margin: transformQuad(baseMargin, tx: 10, ty: 20, sx: 2, sy: 0.5, angleDeg: 0)
+        )))
+        #expect(nonUniform.width == 260 && nonUniform.height == 30)
+        #expect(nonUniform.padding == MCPStyles.BoxEdges(top: 2, right: 16, bottom: 6, left: 32))
+
+        // Skewed horizontally by x' = x + y (45deg shear): top/bottom remain exact and left/right reflect perpendicular edge gap.
+        func skewXQuad(_ quad: [Double], k: Double) -> [Double] {
+            stride(from: 0, to: 8, by: 2).flatMap { i in [quad[i] + k * quad[i + 1], quad[i + 1]] }
+        }
+        let skewed = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: skewXQuad(baseContent, k: 1),
+            padding: skewXQuad(basePadding, k: 1),
+            border: skewXQuad(baseBorder, k: 1),
+            margin: skewXQuad(baseMargin, k: 1)
+        )))
+        #expect(skewed.padding.top == 4 && skewed.padding.bottom == 12)
+        #expect(skewed.padding.left == 11.31 && skewed.padding.right == 5.66)
+
+        // 6. Negative margins, including huge negative margin inverting the margin quad completely.
+        let negMargin = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 100, y: 100, w: 100, h: 40),
+            padding: rectQuad(x: 100, y: 100, w: 100, h: 40),
+            border: rectQuad(x: 100, y: 100, w: 100, h: 40),
+            // margin: top -10, right -80, bottom -60, left -70 -> inverted quad!
+            margin: [170, 110, 120, 110, 120, 80, 170, 80]
+        )))
+        #expect(negMargin.margin == MCPStyles.BoxEdges(top: -10, right: -80, bottom: -60, left: -70))
+        #expect(negMargin.padding == .zero && negMargin.border == .zero)
+
+        // 7. 0x0 and 1D collapsed boxes: zero/unrotated non-negative 0x0 margins succeed, while
+        // rotated or inverted 0x0 margin quads omit margin rather than guessing wrong directions.
+        let zeroWithZeroMargin = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            padding: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            border: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            margin: rectQuad(x: 50, y: 80, w: 0, h: 0)
+        )))
+        #expect(zeroWithZeroMargin == MCPStyles.BoxModel(
+            x: 50, y: 80, width: 0, height: 0,
+            padding: .zero, border: .zero, margin: .zero
+        ))
+
+        let zeroWithPositiveMargin = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            padding: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            border: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            margin: rectQuad(x: 10, y: 70, w: 60, h: 40) // top:10, right:20, bottom:30, left:40
+        )))
+        #expect(zeroWithPositiveMargin == MCPStyles.BoxModel(
+            x: 50, y: 80, width: 0, height: 0,
+            padding: .zero, border: .zero,
+            margin: MCPStyles.BoxEdges(top: 10, right: 20, bottom: 30, left: 40)
+        ))
+
+        let zeroRotated90 = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 20, y: 0, w: 0, h: 0),
+            padding: rectQuad(x: 20, y: 0, w: 0, h: 0),
+            border: rectQuad(x: 20, y: 0, w: 0, h: 0),
+            margin: transformQuad(rectQuad(x: -20, y: -20, w: 40, h: 40), tx: 20, ty: 0, sx: 1, sy: 1, angleDeg: 90)
+        )))
+        #expect(zeroRotated90 == MCPStyles.BoxModel(
+            x: 20, y: 0, width: 0, height: 0,
+            padding: .zero, border: .zero, margin: nil
+        ))
+
+        let zeroRotated45 = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 20, y: 0, w: 0, h: 0),
+            padding: rectQuad(x: 20, y: 0, w: 0, h: 0),
+            border: rectQuad(x: 20, y: 0, w: 0, h: 0),
+            margin: transformQuad(rectQuad(x: -20, y: -20, w: 40, h: 40), tx: 20, ty: 0, sx: 1, sy: 1, angleDeg: 45)
+        )))
+        #expect(zeroRotated45.margin == nil)
+
+        let zeroInvertedMargin = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            padding: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            border: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            // Indistinguishable from rotate(180deg) + positive margin: 20px on 0x0 quads.
+            margin: [70, 100, 30, 100, 30, 60, 70, 60]
+        )))
+        #expect(zeroInvertedMargin.margin == nil)
+
+        let zeroShiftedMargin = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            padding: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            border: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            margin: rectQuad(x: 60, y: 80, w: 20, h: 10)
+        )))
+        #expect(zeroShiftedMargin.margin == nil)
+
+        // 1D unrotated horizontal collapsed box keeps exact margins (including signed left/right).
+        let oneDHorizAxisAligned = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 0, y: 100, w: 60, h: 0),
+            padding: rectQuad(x: -12, y: 100, w: 80, h: 0),
+            border: rectQuad(x: -12, y: 100, w: 80, h: 0),
+            margin: rectQuad(x: -2, y: 90, w: 65, h: 30) // top:10, right:-5, bottom:20, left:-10
+        )))
+        #expect(oneDHorizAxisAligned.padding == MCPStyles.BoxEdges(top: 0, right: 8, bottom: 0, left: 12))
+        #expect(oneDHorizAxisAligned.margin == MCPStyles.BoxEdges(top: 10, right: -5, bottom: 20, left: -10))
+
+        // 1D rotated/mirrored horizontal box: margins along the surviving axis succeed, while
+        // ambiguous perpendicular margins (e.g., scaleX(-1) + margin: 20px) are omitted.
+        let oneDHorizRotatedSameAxis = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: transformQuad(rectQuad(x: 0, y: 0, w: 60, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45),
+            padding: transformQuad(rectQuad(x: -12, y: 0, w: 80, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45),
+            border: transformQuad(rectQuad(x: -12, y: 0, w: 80, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45),
+            margin: transformQuad(rectQuad(x: -22, y: 0, w: 105, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45)
+        )))
+        #expect(oneDHorizRotatedSameAxis.padding == MCPStyles.BoxEdges(top: 0, right: 8, bottom: 0, left: 12))
+        #expect(oneDHorizRotatedSameAxis.margin == MCPStyles.BoxEdges(top: 0, right: 15, bottom: 0, left: 10))
+
+        let oneDHorizMirrored = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: transformQuad(rectQuad(x: 0, y: 50, w: 100, h: 0), tx: 100, ty: 0, sx: -1, sy: 1, angleDeg: 0),
+            padding: transformQuad(rectQuad(x: 0, y: 50, w: 100, h: 0), tx: 100, ty: 0, sx: -1, sy: 1, angleDeg: 0),
+            border: transformQuad(rectQuad(x: 0, y: 50, w: 100, h: 0), tx: 100, ty: 0, sx: -1, sy: 1, angleDeg: 0),
+            margin: transformQuad(rectQuad(x: -20, y: 30, w: 140, h: 40), tx: 100, ty: 0, sx: -1, sy: 1, angleDeg: 0)
+        )))
+        #expect(oneDHorizMirrored.width == 100 && oneDHorizMirrored.height == 0)
+        #expect(oneDHorizMirrored.margin == nil)
+
+        let oneDHorizRotatedPerp = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: transformQuad(rectQuad(x: 0, y: 0, w: 60, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45),
+            padding: transformQuad(rectQuad(x: -12, y: 0, w: 80, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45),
+            border: transformQuad(rectQuad(x: -12, y: 0, w: 80, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45),
+            margin: transformQuad(rectQuad(x: -12, y: -10, w: 80, h: 30), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45)
+        )))
+        #expect(oneDHorizRotatedPerp.margin == nil)
+
+        // 1D vertical collapsed boxes (unrotated, rotated same-axis, and mirrored perpendicular).
+        let oneDVertAxisAligned = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 100, y: 0, w: 0, h: 60),
+            padding: rectQuad(x: 100, y: 0, w: 0, h: 60),
+            border: rectQuad(x: 100, y: 0, w: 0, h: 60),
+            margin: rectQuad(x: 95, y: 10, w: 15, h: 45) // top:-10, right:10, bottom:-5, left:5
+        )))
+        #expect(oneDVertAxisAligned.margin == MCPStyles.BoxEdges(top: -10, right: 10, bottom: -5, left: 5))
+
+        let oneDVertRotatedSameAxis = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: transformQuad(rectQuad(x: 0, y: 0, w: 0, h: 60), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 30),
+            padding: transformQuad(rectQuad(x: 0, y: 0, w: 0, h: 60), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 30),
+            border: transformQuad(rectQuad(x: 0, y: 0, w: 0, h: 60), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 30),
+            margin: transformQuad(rectQuad(x: 0, y: -15, w: 0, h: 90), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 30)
+        )))
+        #expect(oneDVertRotatedSameAxis.margin == MCPStyles.BoxEdges(top: 15, right: 0, bottom: 15, left: 0))
+
+        let oneDVertMirrored = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: transformQuad(rectQuad(x: 50, y: 0, w: 0, h: 60), tx: 0, ty: 60, sx: 1, sy: -1, angleDeg: 0),
+            padding: transformQuad(rectQuad(x: 50, y: 0, w: 0, h: 60), tx: 0, ty: 60, sx: 1, sy: -1, angleDeg: 0),
+            border: transformQuad(rectQuad(x: 50, y: 0, w: 0, h: 60), tx: 0, ty: 60, sx: 1, sy: -1, angleDeg: 0),
+            margin: transformQuad(rectQuad(x: 30, y: -20, w: 40, h: 100), tx: 0, ty: 60, sx: 1, sy: -1, angleDeg: 0)
+        )))
+        #expect(oneDVertMirrored.margin == nil)
+
+        // 8. Invalid inputs rejected cleanly without throwing or returning NaN/Inf.
+        let validQuad: [Any] = rectQuad(x: 0, y: 0, w: 10, h: 10)
+        #expect(MCPStyles.BoxModel.parse(getBoxModel: [:]) == nil)
+        #expect(MCPStyles.BoxModel.parse(getBoxModel: ["model": ["content": validQuad, "padding": validQuad, "border": validQuad]]) == nil)
+        #expect(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(content: [0, 0, 10, 0, 10, 10, 0], padding: validQuad, border: validQuad, margin: validQuad)) == nil)
+        #expect(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(content: [0, 0, 10, 0, 10, 10, 0, 10, 99], padding: validQuad, border: validQuad, margin: validQuad)) == nil)
+        #expect(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(content: [0, 0, true, 0, 10, 10, 0, 10] as [Any], padding: validQuad, border: validQuad, margin: validQuad)) == nil)
+        #expect(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(content: [0, 0, "10", 0, 10, 10, 0, 10] as [Any], padding: validQuad, border: validQuad, margin: validQuad)) == nil)
+        #expect(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(content: [0, 0, Double.nan, 0, 10, 10, 0, 10], padding: validQuad, border: validQuad, margin: validQuad)) == nil)
+        #expect(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(content: validQuad, padding: validQuad, border: [0, 0, Double.infinity, 0, 10, 10, 0, 10], margin: validQuad)) == nil)
+        #expect(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(content: validQuad, padding: validQuad, border: [-1e308, 0, 1e308, 0, 1e308, 10, -1e308, 10], margin: validQuad)) == nil)
+        #expect(MCPStyles.BoxEdges(top: .nan, right: 0, bottom: 0, left: 0).rendered() == nil)
+        #expect(MCPStyles.BoxModel(x: 0, y: 0, width: -1, height: 10, padding: .zero, border: .zero, margin: .zero).rendered() == nil)
+        #expect(MCPStyles.BoxModel(x: 0, y: 0, width: 0, height: 0, padding: .zero, border: .zero, margin: MCPStyles.BoxEdges(top: .nan, right: 0, bottom: 0, left: 0)).rendered() == nil)
+    }
+
+    @Test func formatBoxInclusionFilteringUnavailableAndBudgetSurvival() throws {
+        let computed: [String: Any] = [
+            "computedStyle": [
+                ["name": "color", "value": "rgb(0, 0, 0)"],
+                ["name": "display", "value": "block"],
+            ]
+        ]
+        let sampleBox = MCPStyles.BoxModel(
+            x: 16, y: 24, width: 120, height: 40,
+            padding: MCPStyles.BoxEdges(top: 4, right: 8, bottom: 4, left: 20),
+            border: MCPStyles.BoxEdges(top: 1, right: 1, bottom: 1, left: 1),
+            margin: MCPStyles.BoxEdges(top: 0, right: 0, bottom: 12, left: 0)
+        )
+
+        // 1. box=false omits box, boxUnavailable, and note even if a BoxModel is supplied.
+        let omitted = MCPStyles.format(
+            computed: computed,
+            matched: [:],
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .selector("#btn"), box: false),
+            box: sampleBox
+        )
+        #expect(omitted["box"] == nil)
+        #expect(omitted["boxUnavailable"] == nil)
+        #expect(omitted["note"] == nil)
+
+        // 2. box=true with properties filter preserves box in full.
+        let filteredWithBox = MCPStyles.format(
+            computed: computed,
+            matched: [:],
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .selector("#btn"), properties: ["color"], box: true),
+            box: sampleBox
+        )
+        #expect((filteredWithBox["computed"] as? [String: String]) == ["color": "rgb(0, 0, 0)"])
+        let renderedBox = try #require(filteredWithBox["box"] as? [String: Any])
+        #expect(renderedBox["x"] as? Double == 16 && renderedBox["width"] as? Double == 120)
+        #expect((renderedBox["padding"] as? [String: Any])?["left"] as? Double == 20)
+        #expect(filteredWithBox["boxUnavailable"] == nil)
+        #expect(filteredWithBox["note"] == nil)
+
+        // 3. box=true with box=nil emits boxUnavailable and unavailableBoxNote without failing.
+        let unavailable = MCPStyles.format(
+            computed: ["computedStyle": [["name": "display", "value": "none"]]],
+            matched: [:],
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .selector("#hidden"), box: true),
+            box: nil
+        )
+        #expect(unavailable["box"] == nil)
+        #expect(unavailable["boxUnavailable"] as? Bool == true)
+        #expect(unavailable["note"] as? String == MCPStyles.unavailableBoxNote)
+        #expect(unavailable["truncated"] == nil)
+
+        // 4. Budget trimming keeps box intact, and joins unavailableBoxNote + budget note when both apply.
+        let huge = String(repeating: "a", count: 1_900)
+        let manyRules: [[String: Any]] = (0..<100).map { idx in
+            [
+                "matchingSelectors": [0],
+                "rule": [
+                    "origin": "regular",
+                    "selectorList": ["text": ".huge-\(idx)"],
+                    "style": ["cssProperties": (0..<6).map { p in ["name": "--p-\(idx)-\(p)", "value": huge, "range": ["startLine": p]] }],
+                ],
+            ]
+        }
+        let budgetWithBox = MCPStyles.format(
+            computed: computed,
+            matched: ["matchedCSSRules": manyRules],
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .ref("e-1"), limit: 100, box: true),
+            box: sampleBox
+        )
+        #expect(try JSONSerialization.data(withJSONObject: budgetWithBox).count <= MCPStyles.maxPayloadBytes)
+        #expect(budgetWithBox["truncated"] as? Bool == true)
+        #expect((budgetWithBox["box"] as? [String: Any])?["width"] as? Double == 120)
+        #expect(budgetWithBox["note"] as? String == "Output was trimmed to stay under Cra's 200 KB limit. Pass properties or a smaller limit.")
+
+        let limitPaginatedUnavailable = MCPStyles.format(
+            computed: computed,
+            matched: ["matchedCSSRules": Array(manyRules.prefix(2))],
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .ref("e-1"), limit: 1, box: true),
+            box: nil
+        )
+        #expect(limitPaginatedUnavailable["truncated"] as? Bool == true)
+        #expect(limitPaginatedUnavailable["nextOffset"] as? Int == 1)
+        #expect(limitPaginatedUnavailable["boxUnavailable"] as? Bool == true)
+        #expect(limitPaginatedUnavailable["note"] as? String == MCPStyles.unavailableBoxNote)
+
+        let zeroRotatedBox = MCPStyles.BoxModel(
+            x: 20, y: 0, width: 0, height: 0,
+            padding: .zero, border: .zero, margin: nil
+        )
+        let omittedMarginResult = MCPStyles.format(
+            computed: computed,
+            matched: [:],
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .selector("#z90"), box: true),
+            box: zeroRotatedBox
+        )
+        let renderedOmitted = try #require(omittedMarginResult["box"] as? [String: Any])
+        #expect(renderedOmitted["width"] as? Double == 0 && renderedOmitted["height"] as? Double == 0)
+        #expect(renderedOmitted["margin"] == nil)
+        #expect(omittedMarginResult["boxUnavailable"] == nil)
+        #expect(omittedMarginResult["note"] as? String == MCPStyles.ambiguousMarginNote)
+
+        let budgetUnavailable = MCPStyles.format(
+            computed: computed,
+            matched: ["matchedCSSRules": manyRules],
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .ref("e-1"), limit: 100, box: true),
+            box: nil
+        )
+        #expect(try JSONSerialization.data(withJSONObject: budgetUnavailable).count <= MCPStyles.maxPayloadBytes)
+        #expect(budgetUnavailable["truncated"] as? Bool == true)
+        #expect(budgetUnavailable["boxUnavailable"] as? Bool == true)
+        #expect(budgetUnavailable["note"] as? String == MCPStyles.unavailableBoxNote + " Output was trimmed to stay under Cra's 200 KB limit. Pass properties or a smaller limit.")
     }
 }

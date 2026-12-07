@@ -24,5 +24,20 @@ grep -q 'MacOS/Test points outside the app: /Users/runner/.*/PackageFrameworks' 
 
 scripts/check-load-paths.sh --strip "$APP/MacOS/Test" "$APP/Frameworks/Helper (GPU).app/Contents/MacOS/Helper (GPU)"
 scripts/check-load-paths.sh "$T/Test.app" || fail "stripped, the app still fails the check"
+# A library loaded by an absolute path outside the app and the system (a Homebrew prefix) fails the check too.
+echo 'int lib_value(void) { return 0; }' > "$T/lib.c"
+cc -dynamiclib "$T/lib.c" -install_name /opt/homebrew/lib/libcratest.dylib -o "$T/libcratest.dylib"
+echo 'int lib_value(void); int main(void) { return lib_value(); }' > "$T/uses.c"
+mkdir -p "$APP/Frameworks/Uses.app/Contents/MacOS"
+cc "$T/uses.c" "$T/libcratest.dylib" -o "$APP/Frameworks/Uses.app/Contents/MacOS/Uses"
+out="$(scripts/check-load-paths.sh "$T/Test.app" 2>&1)" && fail "a library loaded from /opt/homebrew passed the check"
+grep -q 'Uses points outside the app: /opt/homebrew/lib/libcratest.dylib' <<<"$out" || fail "the library's path wasn't named: $out"
+rm -rf "$APP/Frameworks/Uses.app"
+# A universal binary lists its toolchain rpath once for each architecture: stripped all the same.
+mkdir -p "$APP/Frameworks/Both.app/Contents/MacOS"
+cc -arch arm64 -arch x86_64 "$T/main.c" -o "$APP/Frameworks/Both.app/Contents/MacOS/Both" \
+  -Wl,-rpath,/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-6.2/macosx
+scripts/check-load-paths.sh --strip "$APP/Frameworks/Both.app/Contents/MacOS/Both" || fail "a universal binary's rpaths didn't strip"
+scripts/check-load-paths.sh "$T/Test.app" || fail "stripped, the universal binary still fails the check"
 otool -l "$APP/MacOS/Test" | grep -q '@executable_path/../Frameworks' || fail "the strip took the bundle's own rpath too"
 echo "Load paths: toolchain and PackageFrameworks rpaths caught (spaces and (GPU) names too), stripped, the bundle's own kept"

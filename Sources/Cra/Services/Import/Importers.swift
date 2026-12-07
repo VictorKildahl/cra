@@ -239,6 +239,15 @@ enum ArcImporter {
         return UserDefaults(suiteName: "company.thebrowser.Browser")?.dictionary(forKey: key) as? [String: String] ?? [:]
     }
 
+    /// The editor's pad for a space imported from Arc (#1330): the dots Arc's own editor shows, from its file; nil for
+    /// a theme with its own pad, or when Arc isn't here or none of its spaces has these colours. Read when Edit Theme
+    /// Color… opens, so a launch never reads Arc's file for it.
+    static func pad(for theme: SpaceTheme) -> ThemePad? {
+        guard theme.key == nil, !theme.solid,
+              let data = try? Data(contentsOf: supportDir.appendingPathComponent("StorableSidebar.json")) else { return nil }
+        return ArcThemeImport.pad(for: theme, inSidebar: data)
+    }
+
     /// With `favicons` (a User Data folder, for an import), a tab Arc's caches have no icon for takes its
     /// host's from the Favicons databases there. Rebuild from Arc reads only the spaces and skips them.
     static func plan(favicons userData: URL? = nil) throws -> ImportPlan {

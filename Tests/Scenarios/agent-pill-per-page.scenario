@@ -65,4 +65,18 @@ expect-log mcp pill: ⌘\. took over
 wait 0.5
 cra://debug?mcpPills=taken-over
 expect-log mcp pills taken-over: n=flights away$
+# Nothing is left over the page: the pill taken over went with its panel. It stayed there, dead (nothing held it any
+# more, so its fade never ran), and every later pill came on top of it (Victor, 7 Dec 2026: pills in layers).
+cra://debug?mcpPillPanels=taken-over
+expect-log mcp pill panels taken-over: drawn=0 attached=0$
+# Another agent's step in the same tab: one pill over the page.
+cra://debug?mcpStep=page_press&tab=n=pulls&agent=Second%20agent
+wait 0.5
+cra://debug?mcpPillPanels=second-agent
+expect-log mcp pill panels second-agent: drawn=1 attached=1$
+# Its ×: the pill goes and its panel with it, not left on the window, unseen.
+cra://debug?mcpPill=close
+wait 0.5
+cra://debug?mcpPillPanels=closed
+expect-log mcp pill panels closed: drawn=0 attached=0$
 cra://debug?checkStore=1

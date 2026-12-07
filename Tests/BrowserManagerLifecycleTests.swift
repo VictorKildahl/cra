@@ -1683,6 +1683,29 @@ enum BrowserManagerLifecycleTests {
         let spare = SparePages.shared.take(profilePath: nil)
         expect(spare?.isSpare == true, "another spare is made after it was taken")
         spare?.close()
+        // Pre-navigation network capture defers initial URL loading while still preserving and driving the runtime cleanly.
+        func verifyDeferred(initialURL: String, finalURL: String, expectsSpare: Bool) {
+            let id = store.createTab(url: initialURL).id
+            let rt = manager.ensureRuntime(for: id, loadInitialURL: false)!
+            expect(rt.browser.currentURL == "about:blank" && rt.browser.loads.isEmpty && !rt.browser.isSpare && rt.browser.restoredHistory == nil
+                   && (expectsSpare ? rt.browser.takenURL == "about:blank" : rt.browser.takenURL == nil),
+                   "ensureRuntime(..., loadInitialURL: false) stages about:blank without loading the tab URL or restoring history")
+            manager.show(id, focus: false)
+            expect(manager.runtime(for: id) === rt && rt.browser.currentURL == "about:blank" && rt.browser.loads.isEmpty,
+                   "showing a deferred tab keeps its staged runtime without triggering an early initial URL load")
+            manager.browser(rt.browser, didChangeURL: "about:blank")
+            expect(store.item(id)?.tab?.url == initialURL && rt.browser.currentURL == "about:blank",
+                   "committing about:blank keeps the target tab URL intact until loadURL runs")
+            rt.browser.loadURL(finalURL)
+            expect(rt.browser.loads == [finalURL], "explicit loadURL drives the deferred target load on the staged browser")
+            rt.browser.currentURL = finalURL
+            manager.browser(rt.browser, didChangeURL: finalURL)
+            expect(manager.runtime(for: id) === rt && store.item(id)?.tab?.url == finalURL,
+                   "final load updates SidebarStore on the same staged runtime")
+        }
+        verifyDeferred(initialURL: "https://example.test/deferred-direct", finalURL: "https://example.test/deferred-direct-loaded", expectsSpare: false)
+        clock.advance(by: SparePage.refillDelay)
+        verifyDeferred(initialURL: "https://example.test/deferred-spare", finalURL: "https://example.test/deferred-spare-loaded", expectsSpare: true)
         manager.closeAll()
         SparePages.shared.dropAll()
     }

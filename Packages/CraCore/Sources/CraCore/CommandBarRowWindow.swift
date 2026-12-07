@@ -30,4 +30,45 @@ public enum CommandBarRowWindow {
         if s >= first + shown { first = s - shown + 1 }
         return min(first, last)
     }
+
+    /// The first row in view after the list scrolled `rows` rows (#1333), down for a positive count, stopping at
+    /// either end: a scroll doesn't wrap as the arrows do.
+    public static func scrolled(first: Int, by rows: Int, count: Int, shown: Int) -> Int {
+        guard shown > 0, count > shown else { return 0 }
+        return min(max(0, first + rows), count - shown)
+    }
+
+    /// The selected row once the list scrolled to `first` (#1333): the row under the pointer, as hovering one
+    /// selects it, else the selected row kept in view, so the list stays where the scroll left it.
+    public static func selection(scrolledTo first: Int, shown: Int, count: Int, selected: Int, pointerRow: Int?) -> Int {
+        guard shown > 0, count > 0 else { return selected }
+        let last = min(count, first + shown) - 1
+        if let p = pointerRow, (first...last).contains(p) { return p }
+        return min(max(selected, first), last)
+    }
+
+    /// Two-finger scrolling and the mouse wheel over the list (#1333): the list moves a whole row at a time, as
+    /// it does for the arrows (#1236). A trackpad's points add up to rows of the list's pitch; a wheel's notch
+    /// moves one row, or as many as the lines it scrolled.
+    public struct Wheel: Equatable, Sendable {
+        /// Rows scrolled and not moved yet, down positive.
+        public private(set) var pending = 0.0
+
+        public init() {}
+
+        /// Rows to move for one scroll event, down positive. `deltaY` is AppKit's `scrollingDeltaY`: positive
+        /// when the content moves down, which brings the rows above into view.
+        public mutating func rows(deltaY: Double, precise: Bool, pitch: Double) -> Int {
+            guard deltaY != 0 else { return 0 }
+            guard precise, pitch > 0 else {
+                pending = 0
+                return -Int(deltaY.rounded(.awayFromZero))
+            }
+            pending -= deltaY / pitch
+            let whole = Int(pending)
+            pending -= Double(whole)
+            return whole
+        }
+    }
 }
+

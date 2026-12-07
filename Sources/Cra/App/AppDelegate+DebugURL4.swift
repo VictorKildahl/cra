@@ -45,6 +45,14 @@ extension AppDelegate {
             if let label = dict["commandBarShown"] { CraLog.note("command bar shown \(label): \(main.debugCommandBarShownNow)") }
             return true
         }
+        // commandBarScroll=<dy>[&precise=1][&pointerRow=<n>] (#1333): a scroll event over the open bar's list, in lines
+        // as a wheel's notch or with precise in points as a trackpad's (dy < 0 scrolls down), with the pointer over row n
+        // or over none; then "command bar scrolled: listed=… first=… inView=… selected=…".
+        if let dy = dict["commandBarScroll"].flatMap(Int32.init) {
+            let shown = main.debugCommandBarScroll(dy, precise: dict["precise"] == "1", pointerRow: dict["pointerRow"].flatMap(Int.init))
+            CraLog.note("command bar scrolled: \(shown)")
+            return true
+        }
         // commandBarHold=1: the command bar's requests for search suggestions wait for commandBarAnswer; nothing goes
         // to the search engine.
         if dict["commandBarHold"] != nil { SearchSuggestions.debugHeld = true; return true }
@@ -62,6 +70,12 @@ extension AppDelegate {
         // commandBarShadow=<label> (#1049): the open bar's shadow panel (room round the bar, opacity, blur, drop).
         if let label = dict["commandBarShadow"] {
             NSLog("Cra command bar shadow %@: %@", label, main.debugCommandBarShadow ?? "none")
+            return true
+        }
+        // commandBarBounce=<label> (#1302): what the open bar's last Tab into a scope dipped with the bar: the bar, the
+        // shadow panel's shadow and cut-out, the window's own shadow.
+        if let label = dict["commandBarBounce"] {
+            NSLog("Cra command bar bounce %@: %@", label, main.debugCommandBarBounce)
             return true
         }
         // commandBarDeleteKey=1 (#779): ⌥⌘⌫ pressed in the open bar, through the app as a key press goes (the menus'

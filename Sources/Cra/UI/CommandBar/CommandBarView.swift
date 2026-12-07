@@ -36,6 +36,8 @@ final class CommandBarView: NSView {
     private let list = CommandBarList()
     /// The first row in view (CraCore CommandBarRowWindow).
     private var firstRow = 0
+    /// Scrolled points not yet a whole row (#1333).
+    private var wheel = CommandBarRowWindow.Wheel()
     private var shownRows = 0
     /// cra://debug?commandBarIcon (#755): the n-th row's favicon as it is drawn.
     func debugRowIcon(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugIcon : "none" }
@@ -179,6 +181,42 @@ final class CommandBarView: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         sync()
+    }
+
+    /// Two-finger scrolling and the mouse wheel move the list a row at a time, as Arc's list scrolls with the
+    /// trackpad (#1333); the row under the pointer takes the selection, as hovering it does.
+    override func scrollWheel(with event: NSEvent) {
+        scrollList(event, pointerRow: nil)
+    }
+
+    /// `pointerRow` stands in for the row under the pointer (cra://debug?commandBarScroll); nil finds it.
+    func scrollList(_ event: NSEvent, pointerRow: Int??) {
+        let count = controller.result.items.count
+        guard shownRows > 0, count > shownRows else { return }
+        let pitch = Self.rowHeight + 4
+        let n = wheel.rows(deltaY: Double(event.scrollingDeltaY), precise: event.hasPreciseScrollingDeltas, pitch: Double(pitch))
+        let first = CommandBarRowWindow.scrolled(first: firstRow, by: n, count: count, shown: shownRows)
+        guard first != firstRow else { return }
+        firstRow = first
+        let under: Int? = pointerRow ?? {
+            let p = convert(event.locationInWindow, from: nil)
+            guard list.frame.contains(p) else { return nil }
+            return first + Int((p.y - list.frame.minY) / pitch)
+        }()
+        controller.listScrolled()
+        controller.selectedIndex = CommandBarRowWindow.selection(scrolledTo: first, shown: shownRows, count: count,
+                                                                 selected: controller.selectedIndex, pointerRow: under)
+        scheduleSync()
+    }
+
+    /// cra://debug?commandBarScroll (#1333): a scroll event over the list as the trackpad (`precise`, in points)
+    /// or a wheel (in lines) sends it, laid out on its own turn.
+    func debugScroll(deltaY: Int32, precise: Bool, pointerRow: Int?) -> String {
+        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: precise ? .pixel : .line, wheelCount: 1,
+                               wheel1: deltaY, wheel2: 0, wheel3: 0),
+              let event = NSEvent(cgEvent: cg) else { return "no event" }
+        scrollList(event, pointerRow: .some(pointerRow))
+        return debugShownNow
     }
 
     private func scheduleSync() {
@@ -531,8 +569,40 @@ final class CommandBarView: NSView {
     /// back: the bar dips about 1% and returns within 0.2 s.
     private func bounce() {
         guard let layer else { return }
+        layer.add(Self.bounceAnimation(layer), forKey: "arc_commandBarBounce")
+        var moved = ["bar"]
+        // Arc's shadow round the ⌘T bar is cut out under the bar at the bar's size: it dips with the bar, about the bar's
+        // centre (its panel has the same room all round), or the cut-out's edge stays at the full size round the smaller
+        // bar, a second frame of the bar (#1302).
+        if shadowPanel != nil {
+            for l in [shadowLayer, shadowCut] { l.add(Self.bounceAnimation(l), forKey: "arc_commandBarBounce") }
+            moved.append("shadow")
+        }
+        // The window's own shadow is the shape the panel shows when it is asked for: asked each frame of the bounce,
+        // it dips with the bar too instead of keeping the bar's full outline.
+        if let window {
+            let until = Date().addingTimeInterval(2 * Self.bounceDuration + 0.05)
+            shadowFollower?.invalidate()
+            shadowFollower = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { [weak self, weak window] t in
+                MainActor.assumeIsolated {
+                    window?.invalidateShadow()
+                    if Date().isAtOrAfter(until) { t.invalidate(); self?.shadowFollower = nil }
+                }
+            }
+            RunLoop.main.add(shadowFollower!, forMode: .common)
+            moved.append("windowShadow")
+        }
+        bounceReadout = moved.joined(separator: ",")
+    }
+
+    private static let bounceDuration = 0.1
+    private var shadowFollower: Timer?
+    /// cra://debug?commandBarBounce (#1302): what the last Tab into a scope (or Backspace out) dipped with the bar.
+    private(set) var bounceReadout = "none"
+
+    /// Arc's arc_commandBarBounce on `layer`, about the layer's centre whatever anchor it has.
+    private static func bounceAnimation(_ layer: CALayer) -> CASpringAnimation {
         let w = layer.bounds.width, h = layer.bounds.height
-        // About the bar's centre, whatever anchor AppKit gave the layer.
         let dx = (0.5 - layer.anchorPoint.x) * w, dy = (0.5 - layer.anchorPoint.y) * h
         let scaled = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0), 0.95, 0.95, 1), -dx, -dy, 0)
         let a = CASpringAnimation(keyPath: "transform")
@@ -544,8 +614,8 @@ final class CommandBarView: NSView {
         a.autoreverses = true
         a.repeatCount = 1
         a.fillMode = .forwards
-        a.duration = 0.1
-        layer.add(a, forKey: "arc_commandBarBounce")
+        a.duration = bounceDuration
+        return a
     }
 
     /// The site's colour as a 12 pt rounded rectangle under the bar, blurring to 150 and fading

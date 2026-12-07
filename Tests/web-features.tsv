@@ -4,7 +4,7 @@ delegate	OpenURLFromTab	scenarios new-tab-link-shows,middle-click-page,page-wind
 delegate	ShouldAllowRendererInitiatedCrossProcessNavigation	n/a: Chrome's own navigation policy, nothing shown	a page navigating itself to another site
 delegate	NavigationStateChanged	scenarios page-console,back-forward-menu	the title, address and loading state Cra shows for a page
 delegate	VisibleSecurityStateChanged	n/a: Cra shows no padlock of Chrome's; HTTPS-only is https-only-toggle's	a page's security state
-delegate	AddNewContents	scenarios page-windows-open-on-cra,blocked-popups,page-popup-closes	window.open and a page's popups, as Cra tabs
+delegate	AddNewContents	scenarios page-windows-open-on-cra,blocked-popups,page-popup-closes,little-window-opener-kept	window.open and a page's popups, as Cra tabs
 delegate	ActivateContents	scenarios extension-window-focus,page-popup-closes	window.focus() and a notification click bringing a page forward
 delegate	IsContentsActive	n/a: only Chrome's own tab strip asks	whether a page is its window's active tab
 delegate	LoadingStateChanged	scenarios background-tab-shows,page-console	a page starting and finishing a load
@@ -133,6 +133,7 @@ delegate	RequestImmersivePlaybackConfirmation	n/a: XR headsets only	immersive pl
 delegate	OnAttached	n/a: Chrome's own tab strip bookkeeping	a page joining a Browser
 delegate	OnDetaching	n/a: Chrome's own tab strip bookkeeping	a page leaving a Browser
 feature	notification permission	scenarios page-permission-prompts	Notification.requestPermission
+feature	page notification after Allow	scenarios page-notification-center	new Notification(), shown through Cra's own notification center
 feature	location permission	scenarios page-permission-prompts	navigator.geolocation
 feature	camera and microphone permission	scenarios permission-doubled-request,permission-element-system-denied	getUserMedia, <permission> element
 feature	MIDI permission	scenarios permission-card	navigator.requestMIDIAccess

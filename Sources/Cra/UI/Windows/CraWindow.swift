@@ -6,7 +6,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Window with Arc's taller title row: the traffic lights sit 24pt from the top.
-/// They always show in colour, like Dia (Arc mutes them to grey discs until hovered).
+/// They are AppKit's, drawn as in Apple's apps: in colour while the window is in use, grey while it isn't (Victor, 7 Dec
+/// 2026, GitHub #1321; Arc mutes them to grey discs until hovered). See WindowLights.
 final class CraWindow: NSWindow {
     /// While Cra comes forward for a press on Picture in Picture's window (#741), a browser window takes neither the
     /// keyboard nor main: the window's overlay has the keyboard, and the browser windows stay behind the app in use
@@ -14,39 +15,6 @@ final class CraWindow: NSWindow {
     static var stayBehindWhileComingForward = false
     override var canBecomeKey: Bool { !Self.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !Self.stayBehindWhileComingForward && super.canBecomeMain }
-
-    /// AppKit's private per-button hook: the window buttons keep their colours
-    /// while the window or the app is inactive (macOS 14 and 15). Nothing else about the window's
-    /// inactive look changes.
-    @objc(_hasActiveAppearanceForStandardWindowButton:)
-    func hasActiveAppearance(forStandardWindowButton type: UInt) -> Bool { true }
-
-    private static let activeLook = NSSelectorFromString("_hasActiveAppearanceIgnoringKeyFocus")
-    private typealias Answer = @convention(c) (AnyObject, Selector) -> Bool
-
-    /// Set while ActiveAppearanceProbe reads AppKit's own answer, which the sidebar's inactive look follows (#156).
-    static var answeringProbe = false
-
-    /// macOS 26's glass buttons ignore the per-button hook and draw grey unless the window has its active
-    /// appearance (#1107), so there the window answers yes to everything but the probe. Cra's own materials
-    /// take their state from the probe, not from this. macOS 14 and 15 keep AppKit's answer.
-    @objc(_hasActiveAppearanceIgnoringKeyFocus)
-    func hasActiveAppearanceIgnoringKeyFocus() -> Bool {
-        if #available(macOS 26, *), !Self.answeringProbe { return true }
-        guard let real = class_getInstanceMethod(NSWindow.self, Self.activeLook) else { return false }
-        return unsafeBitCast(method_getImplementation(real), to: Answer.self)(self, Self.activeLook)
-    }
-
-    /// Whether the window's traffic lights draw in colour (cra://debug?windowButtons): what macOS 26's glass buttons ask
-    /// the window, and on macOS 14 and 15 the per-button hook those buttons read, while the window itself still
-    /// answers AppKit's inactive look there.
-    static func buttonsDrawActive(_ window: NSWindow) -> Bool {
-        guard #available(macOS 26, *) else {
-            return (window as? CraWindow)?.hasActiveAppearance(forStandardWindowButton: 0) ?? false
-        }
-        guard window.responds(to: activeLook), let imp = window.method(for: activeLook) else { return false }
-        return unsafeBitCast(imp, to: Answer.self)(window, activeLook)
-    }
 
     /// Esc that nothing in the window used comes here: AppKit sends cancelOperation: up from the first responder, and
     /// a rename, an Easel canvas or the Library's own views take it before the window (a field with no use for it
@@ -240,6 +208,27 @@ final class CraWindow: NSWindow {
     }
     private var appliedTrafficLightsHidden = false
 
+    struct DockedLibraryControls: Equatable {
+        var offset: CGFloat
+        var opacity: CGFloat
+    }
+
+    var dockedLibraryControls: DockedLibraryControls? {
+        didSet {
+            guard dockedLibraryControls != oldValue else { return }
+            positionTrafficLights()
+            guard !styleMask.contains(.fullScreen), !leavingFullScreen else { return }
+            let opacity = dockedLibraryControls?.opacity ?? (appliedTrafficLightsHidden ? 0 : 1)
+            for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                guard let button = standardWindowButton(type) else { continue }
+                // At zero, use AppKit's hidden state, not alpha zero: ⌘M still
+                // needs its native minimize button to have nonzero alpha.
+                button.alphaValue = opacity > 0 ? opacity : 1
+                button.isHidden = opacity == 0
+            }
+        }
+    }
+
     /// Entering or leaving full screen changes whether the lights show (#308), so they are
     /// recomputed then rather than waiting for a layout pass to reach `layoutIfNeeded`.
     func fullScreenChanged() {
@@ -273,7 +262,7 @@ final class CraWindow: NSWindow {
         let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }
         // Hidden buttons rest at alpha 1: AppKit refuses to miniaturize a window whose
         // minimize button has alpha 0 (⌘M and the floating sidebar's yellow button did nothing).
-        guard animated else {
+        guard animated, !(hide && buttons.allSatisfy(\.isHidden)) else {
             for b in buttons { b.alphaValue = 1; b.isHidden = hide }
             parkTrafficLights(hide)
             // Already parked, they may still be where AppKit put them back (#1177).
@@ -328,12 +317,18 @@ final class CraWindow: NSWindow {
         // In the sidebar's top row, wherever the sidebar docks (#464). Parked lights wait left of the
         // window whatever the side (#449: 1000 pt left of a right-hand sidebar's would still be inside),
         // and full screen's come back to the system's left-hand spot.
-        let offset = trafficLightsParked || fullScreen ? 0 : Double((contentView as? ShellView)?.trafficLightsOffset ?? 0)
+        // The docked Library fade can hide buttons while their row is still inside the
+        // window. Park those buttons as well so AppKit cannot intercept a click (#449).
+        let parked = fullScreen || leavingFullScreen
+            ? trafficLightsParked
+            : dockedLibraryControls.map { $0.opacity == 0 } ?? trafficLightsParked
+        let offset = parked || fullScreen ? 0
+            : Double(dockedLibraryControls?.offset ?? (contentView as? ShellView)?.trafficLightsOffset ?? 0)
         let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)
         for (b, x) in zip(buttons, xs) {
             guard let sv = b.superview else { continue }
             if fullScreen, trafficLightsParked || b.frame.minX > -Self.parkedShift / 2 { continue }
-            let x = CGFloat(x) - (trafficLightsParked ? Self.parkedShift : 0)
+            let x = CGFloat(x) - (parked ? Self.parkedShift : 0)
             let y = sv.bounds.height - CraMetrics.titleRowCenter - b.frame.height / 2
             let target = NSPoint(x: x, y: y)
             if abs(b.frame.origin.x - target.x) > 0.5 || abs(b.frame.origin.y - target.y) > 0.5 {

@@ -423,8 +423,10 @@ extension CommandBarController {
         return "\(selected?.id ?? "-") \(typed) preview=\(previewText ?? "-")"
     }
 
+    /// A row clicked (or picked by cra://debug?commandBarPick): a pick like Return, so Add Split View's empty pane
+    /// takes it instead of closing with the bar (#645, #1226).
     func commit(_ suggestion: Suggestion) {
-        close()
+        close(for: .pick)
         onCommit(suggestion, query, mode)
     }
 

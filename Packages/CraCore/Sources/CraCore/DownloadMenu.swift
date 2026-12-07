@@ -73,7 +73,7 @@ public enum QuitPrompt: Equatable, Sendable {
     case downloadsInProgress
 
     public static func on(source: MenuBarMode.QuitSource, downloadsRunning: Bool, warnBeforeQuitting: Bool) -> QuitPrompt {
-        guard source != .relaunch else { return .none }
+        guard source != .relaunch, source != .agentsDone else { return .none }
         if downloadsRunning { return .downloadsInProgress }
         return warnBeforeQuitting ? .confirmQuit : .none
     }

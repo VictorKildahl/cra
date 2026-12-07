@@ -86,6 +86,38 @@ class SuitesTests(unittest.TestCase):
         finally:
             suites.TIMES = old
 
+    def test_the_on_screen_suites_run_one_at_a_time_beside_the_others(self):
+        # They ran after every other suite had ended, about 30 s of a 100 s run (7 Dec 2026). By events, not time: the
+        # other suite waits for the first on-screen one to start, and gives up after 20 s, which only happens when the
+        # on-screen ones wait for it; the second on-screen one notes it if the first is still running when it starts.
+        d = self.dir
+
+        def script(name, body):
+            path = os.path.join(d, name)
+            with open(path, "w") as f:
+                f.write("#!/bin/bash\n" + body + "\n")
+            os.chmod(path, 0o755)
+            return path
+
+        first = script("first.sh", f"touch {d}/first-started {d}/first-running; sleep 0.5; rm {d}/first-running")
+        second = script("second.sh", f"[ -e {d}/first-running ] && touch {d}/overlap; sleep 0.2")
+        other = script("other.sh", f"for _ in $(seq 200); do [ -e {d}/first-started ] && exit 0; sleep 0.1; done; touch {d}/waited")
+        listing = os.path.join(d, "suites")
+        with open(listing, "w") as f:
+            for name, path in [("Other", other), ("First", first), ("Second", second)]:
+                f.write(f"{name}\x1f{path}\n")
+        old = suites.TIMES, suites.coverage.SERIAL, suites.prune_harness_bin
+        suites.TIMES, suites.coverage.SERIAL = os.path.join(d, "times.tsv"), [first, second]
+        suites.prune_harness_bin = lambda: None
+        try:
+            with redirect_stdout(io.StringIO()):
+                code = suites.main(["suites.py", listing, "2"])
+        finally:
+            suites.TIMES, suites.coverage.SERIAL, suites.prune_harness_bin = old
+        self.assertEqual(code, 0)
+        self.assertFalse(os.path.exists(os.path.join(d, "waited")), "the on-screen suites waited for the others to end")
+        self.assertFalse(os.path.exists(os.path.join(d, "overlap")), "two on-screen suites ran at once")
+
     def test_harnesses_compile_through_the_cache(self):
         argv, env = suites.command("a harness", ["scripts/test-floating-sidebar.sh"], 4)
         self.assertEqual(env["PATH"].split(os.pathsep)[0], str(ROOT / "scripts/harness-cache"))

@@ -1,0 +1,12 @@
+# promise: crash-quit-file-promise
+# A drag that put a file promise (NSFilePromiseProvider) on the drag pasteboard leaves it there after the drop, and
+# the provider holds its delegate weakly. Once that delegate is gone, quitting crashed Cra: Chromium posts
+# NSApplicationWillTerminateNotification as the last window goes, AppKit's own observer resolves every promise Cra
+# still owns, the provider has no file name to give, and -[NSPasteboardItem setString:forType:] raises "Invalid
+# parameter not satisfying: string" (0.1.62 and 0.1.66 crash reports). The hook leaves such a promise there, as a
+# drag would; the scenario's own quit at the end must go through without a crash.
+budget rss=900
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?staleFilePromise=1
+expect-log stale file promise: on the drag pasteboard, delegate gone

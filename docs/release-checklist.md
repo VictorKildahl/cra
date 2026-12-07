@@ -17,16 +17,20 @@ built release app with a test profile. Note anything that fails in the release's
   turns Cra's Dock icon dark, glassy and tinted like the other apps' (the Icon Composer icon, resources/AppIcon.icon,
   compiled into Assets.car; AppIconCatalogTests). Default is Gilad's white glass tile, with the white border round the
   C in every style (PR #935). On macOS 14 or 15 the .icns rendered from the same icon shows. Built on Xcode 27, check it on macOS 26 too, not only 27.
-- **#1107:** the browser window's traffic lights are red, yellow and green with another app in front and with a page
-  focused, on macOS 26 and later as on 14 and 15, while the docked sidebar still turns to its inactive look (#156). The
-  `window-buttons-colour` scenario checks what the buttons ask the window; this is how they look.
+- **#1321 (was #1107):** the traffic lights are drawn as in Apple's apps (Victor, 7 Dec 2026): red, yellow and green
+  while the browser window is in use, also with a page focused, and grey with another app in front, where the docked
+  sidebar turns to its inactive look too (#156). The floating sidebar's (⌃Space) are in colour as it slides out, before
+  any click, and an empty click in it changes nothing. Hovering grey ones shows the colours and ×, − and the arrows. On
+  macOS 26 and later as on 14 and 15. The `window-buttons-colour` scenario and FloatingSidebarTests check what the
+  buttons ask their window; this is how they look.
 - **#372:** Settings opens at 684 × 650 pt on the first tab (your first name, "Cra" without one) every time, whatever tab it was closed on, and ⌘W closes it. Go through the
   ten tabs in dark and in light: the window is the system's window colour (not Arc's navy, Victor 12 Nov 2026), the chosen tab's pill
   (white 10 % with a hairline in dark, white with a shadow in light), 36 × 16 pt switches, the cards, Max's banner (Cra's mark and "Max"),
   Links' picture, Shortcuts' key caps and search ("command e"), Icon's radio list, Profiles' list beside its cards. Switching tabs is
   instant: nothing fades or resizes. The first tab: the default-browser banner (only while Cra isn't the default), the member card (your macOS
   name, its colour and nickname, EARLY '26, a months stamp after a month), Share / Save / Copy under it (the saved PNG is the card at 2x),
-  and Share Cra: the sheet's COPY LINK puts the tagged crabrowser.app link on the clipboard and Share… offers Messages and Mail. (The scenario checks the
+  and Share Cra: the sheet's COPY LINK puts the tagged crabrowser.app/move-from-arc link on the clipboard and Share… offers Messages and Mail
+  (Cra ▸ Share Cra and the command bar's Share Cra open the same sheet on the browser window). (The scenario checks the
   size, the tab order and the first tab; this is how it looks.)
 - **Displays:** On a Mac with two displays of different scale (a 2x and a 1x), drag the window from one display to the other and
   back, several times, by the strip above the toolbar, by the toolbar's URL and by the sidebar's top next to the traffic lights:
@@ -395,9 +399,9 @@ built release app with a test profile. Note anything that fails in the release's
   tab see that profile's cookies. The chip names the profile; switching it reloads the page in
   the other profile.
 - **#329:** a Little Window's strip is a gradient, deep blue-grey at the left to purple-grey at the
-  right, in every space (compare Arc 1.172.1 beside it). Its traffic lights are grey with the window
-  in front and the pointer elsewhere, and red, yellow and green with glyphs while the pointer is over
-  them. The address pill is a lighter wash over the strip, also under the pointer.
+  right, in every space (compare Arc 1.172.1 beside it). Its traffic lights are red, yellow and green while it is the
+  window in use and grey behind another, with glyphs under the pointer (Apple's apps, not Arc's grey
+  discs: #1321). The address pill is a lighter wash over the strip, also under the pointer.
 - **#330:** the address pill reads the host only (no port, path or query). An http page shows an
   orange open padlock on a pale orange tile where the magnifier is; an https page and a blank one
   show the magnifier, and so does a window still waiting for its first response.
@@ -485,6 +489,13 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Profiles, privacy, media and the engine
 
+- **YouTube ads on Standard (X, 7 Dec 2026):** on a test profile with Settings ▸ Privacy on Standard (no Strict lists),
+  signed out of YouTube, play a video, then click three suggested videos one after another: each starts at once with no
+  ad, no spinner at 0:00 and no ad-blocker wall, and the Shorts feed shows no ad Short. Then on Strict the same. Pausing
+  Ad Blocking for youtube.com in the site menu brings the ads back after a reload. `youtube-ads-standard` and
+  `filter-node-text-trusted-types` pin the wiring; only real YouTube shows whether uBlock Origin's current rules still
+  win. If next videos stall again, check that uBO's script ran: `ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent` gains
+  a "; channel" marker once a stall is detected, and YouTube's `if (window.ytcsi)…js_ld` script starts with uBO's code.
 - **#111:** reset Cra's camera access (`tccutil reset Camera <bundle id>`), open Meet, click "Use
   microphone and camera" and Allow. One Cra prompt shows, then macOS's own dialog, and nothing
   crashes.
@@ -605,6 +616,9 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### iPhone
 
+- **#1324, the page menu through a Duo fold:** with a page open on an iPhone Duo, open the page menu,
+  fold and unfold: no bar + covers the menu, and the + returns when the menu closes. XCUIDevice can't
+  change the Duo's posture, so this check stays here.
 - **#866, the open iPhone Duo:** on a TestFlight build on an iPhone Duo (or the Duo simulator, which needs Xcode 27),
   unfolded: App Settings from the tab switcher's gear opens at full height; the bottom bar's tab and menu buttons sit
   within 540 pt in the middle; the onboarding Next button and the Spaces sync intro's buttons are no wider than 540 pt;

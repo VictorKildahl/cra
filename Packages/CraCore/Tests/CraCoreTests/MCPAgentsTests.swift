@@ -29,6 +29,25 @@ struct MCPAgentsTests {
         #expect(MCPAgents.displayName(String(repeating: "x", count: 200)).count == 60)
     }
 
+    /// Settings ▸ Agents' status card showed "Claude Code" three times (one per launcher: Terminal, VS Code, node) and
+    /// squeezed the pills until their names broke over two lines (Victor, 7 Dec).
+    @Test func theStatusCardNamesEachAllowedAgentOnceNewestFirst() {
+        func agent(_ id: String, _ name: String, _ minutes: Double, _ allowed: Bool = true) -> MCPAgent {
+            MCPAgent(id: id, name: name, via: "", allowed: allowed, decided: Date(timeIntervalSince1970: minutes * 60))
+        }
+        let agents = [agent("claude-code|team:A", "Claude Code", 1), agent("claude-code|path:/node", "Claude Code", 5),
+                      agent("cramcp|path:/x", "cramcp-script", 3), agent("claude-code|path:/bun", "claude code", 4),
+                      agent("cursor|team:C", "Cursor", 9, false)]
+        let card = MCPAgents.cardNames(agents)
+        #expect(card.names == ["Claude Code", "cramcp-script"])
+        #expect(card.more == 0)
+        let many = (1...7).map { agent("a\($0)|path:/\($0)", "Agent \($0)", Double($0)) }
+        let capped = MCPAgents.cardNames(many, limit: 4)
+        #expect(capped.names == ["Agent 7", "Agent 6", "Agent 5", "Agent 4"])
+        #expect(capped.more == 3)
+        #expect(MCPAgents.cardNames([]).names.isEmpty)
+    }
+
     @Test func settingsFileRoundTripsAndDefaultsToNothingAllowed() {
         #expect(MCPSettings.decode(nil) == MCPSettings())
         #expect(MCPSettings.decode(Data("not json".utf8)).agents.isEmpty)

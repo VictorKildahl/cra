@@ -276,17 +276,11 @@ struct BrowserWindowsBehind {
     }
 }
 
-/// Traffic lights at Arc's spots (x 17/39/61, centred on the strip), grey until the pointer is
-/// over them.
+/// Traffic lights at Arc's spots (x 17/39/61, centred on the strip), drawn as in Apple's apps: in colour while
+/// the window is in use, grey while it isn't (Victor, 7 Dec 2026, GitHub #1321; Arc keeps them grey until hovered).
 /// A panel like Little Arc's, so it can open on another app's full-screen Space (#186), that
 /// otherwise acts as the window it was: main when titled, Escape left to the page and the app.
 final class LittleWindow: NSPanel {
-    /// The traffic lights are grey until the pointer is over them (Arc 1.172.1, 10 Nov 2026: three grey
-    /// discs at rest, red ×, yellow − and green over the group, even with the window in front). Reporting
-    /// them inactive draws the grey; AppKit colours the group while the pointer is on it (#329). The
-    /// browser window keeps its lights coloured (see CraWindow).
-    @objc(_hasActiveAppearanceForStandardWindowButton:)
-    func hasActiveAppearance(forStandardWindowButton type: UInt) -> Bool { false }
     /// Arc's open animation: ~120 ms from a small rectangle to the full frame.
     override func animationResizeTime(_ newFrame: NSRect) -> TimeInterval { LittleMetrics.openDuration }
     /// A Peek is borderless (Arc's card has no title bar) but still takes the keyboard, unless it

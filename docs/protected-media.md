@@ -372,6 +372,15 @@ its own and never writes the daily Cra's. They are read at launch. A test instan
 `CRA_WEBKIT_HOSTS=<host,host>` (the scenarios list `localhost`) and `CRA_MIXED_HOSTS=<host,host>`
 (its own mixed sites; `protected-video-prompt` lists `127.0.0.1`).
 
+**Settings ▸ General ▸ Web engine** (not in Arc) is a menu with each engine's logo: Chromium, the
+default, is everything above; WebKit opens every http(s) page in WebKit
+(`ProtectedMediaSites.defaultEngine`), streaming sites included, and leaves only what Chromium alone
+shows (`chrome://`, `file:`, `about:`) in Chromium. The Safari's Engine switch still keeps a site in
+Chromium (`kept`), mixed sites have nothing left to ask about, and the "plays with Safari's engine"
+toast stays quiet. A Chromium page open at the switch moves on its next navigation; a WebKit page
+stays until Cra opens it again. It's `defaultEngine` in `protected-media.json`, written only when it
+is `webKit`. Rules: `DefaultWebEngineTests`; wiring: the `web-engine-setting` scenario.
+
 ## Testing
 
 - `swift test --package-path Packages/CraCore --filter "ProtectedMedia|ProtectedVideos"`: the rules.

@@ -331,13 +331,36 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var rowsWidth: CGFloat { legacyScrollerShown ? bounds.width - 8 : bounds.width }
 
     @objc private func relayoutIfResized() {
-        guard rowsWidth != laidOutWidth else { return }
+        guard rowsWidth != laidOutWidth else { return fitDocumentHeight() }
         laidOutWidth = rowsWidth
         layoutRows()
         placeViews(animated: false, fresh: [], gone: [])
         materialize()
         // The cards take the rows' new width too, or they keep the last apply's frames (#971).
         updateFolderCards(animated: false, recolor: false)
+    }
+
+    /// The list got taller or shorter without a new width (the window resized, the list laid out before the sidebar
+    /// had its height): the document follows, or a short list kept a taller sidebar's height, overflowed, and showed
+    /// a legacy knob nearly as tall as the sidebar (#1319).
+    private func fitDocumentHeight() {
+        let height = SidebarListHeight.document(contentBottom: contentBottom, visible: scrollView.contentView.bounds.height)
+        if document.frame.height != height { document.setFrameSize(NSSize(width: document.frame.width, height: height)) }
+        showScrollerIfOverflowing()
+    }
+
+    /// For cra://debug?listHeight: the shown space's list, its document's height against the list's, and whether the
+    /// scroller shows, and whether a legacy knob is hidden for a swipe (#1319), e.g.
+    /// `doc=760 visible=760 scrolls=no scroller=hidden legacy=yes legacyKnob=shown`.
+    static func heightReadout(in window: NSWindow?) -> String {
+        let knob = " legacyKnob=\(SidebarScroller.legacyHiddenForSwipe ? "hidden" : "shown")"
+        guard let list = all.allObjects.first(where: { $0.window === window && !$0.isHiddenOrHasHiddenAncestor && $0.visibleRect.width > 0 }) else { return "none" + knob }
+        let clip = list.scrollView.contentView.bounds.height
+        let scroller = list.scrollView.verticalScroller
+        return String(format: "doc=%.0f visible=%.0f", list.document.frame.height, clip)
+            + " scrolls=\(list.document.frame.height > clip + 0.5 ? "yes" : "no")"
+            + " scroller=\(list.scrollView.hasVerticalScroller && scroller?.isHidden == false ? "shown" : "hidden")"
+            + " legacy=\(scroller?.scrollerStyle == .legacy ? "yes" : "no")" + knob
     }
 
     // MARK: Model
@@ -968,11 +991,20 @@ final class SpaceListView: NSView, NSDraggingSource {
         let todayTop = rows.indices.contains(pinnedCount) ? rows[pinnedCount].frame.maxY : y
         todayFrame = NSRect(x: CraMetrics.rowInset, y: todayTop, width: inner, height: max(0, y - todayTop))
         contentBottom = y
-        let height = max(y + 121, scrollView.contentView.bounds.height)
+        let height = SidebarListHeight.document(contentBottom: y, visible: scrollView.contentView.bounds.height)
         let docWidth = legacyScrollerShown ? scrollView.contentView.frame.width : width
         if document.frame.size != NSSize(width: docWidth, height: height) {
             document.frame = NSRect(x: 0, y: 0, width: docWidth, height: height)
         }
+        showScrollerIfOverflowing()
+    }
+
+    /// Arc's list has a scroller only while its rows overflow (#48). AppKit's autohiding kept a legacy one for a
+    /// document exactly as tall as the list, or half a point taller once the clip view rounded itself to pixels: a
+    /// list of one tab showed a knob as tall as the sidebar (#1319). The list decides from its rows instead.
+    private func showScrollerIfOverflowing() {
+        let overflows = SidebarListHeight.overflows(contentBottom: contentBottom, visible: scrollView.contentView.bounds.height)
+        if scrollView.hasVerticalScroller != overflows { scrollView.hasVerticalScroller = overflows }
     }
 
     /// Dia's gap (SidebarDragGap): the lifted rows leave, the rows behind them close up, and a gap as tall as what left
@@ -1500,6 +1532,15 @@ final class SpaceListView: NSView, NSDraggingSource {
         for l in all.allObjects where l.ui === ui {
             guard let row = l.views[.item(itemID)], let w = row.window, w.isVisible, !row.isHiddenOrHasHiddenAncestor else { continue }
             return row.debugShadow
+        }
+        return nil
+    }
+
+    /// Scenarios (cra://debug?rowShadowFalls=<id>, #831): where that item's row casts its shadow.
+    static func debugRowShadowFalls(_ itemID: UUID, ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let row = l.views[.item(itemID)], let w = row.window, w.isVisible, !row.isHiddenOrHasHiddenAncestor else { continue }
+            return row.debugShadowFalls
         }
         return nil
     }
@@ -2726,6 +2767,11 @@ final class SidebarScroller: NSScroller {
     static var hiddenForSwipe = false {
         didSet { if hiddenForSwipe != oldValue { for s in all.allObjects { s.needsDisplay = true } } }
     }
+    /// A legacy knob hides while a swipe between spaces is under way, as Arc's does, instead of sliding along with
+    /// the lists (#1319, ListKnobGate.shows).
+    static var legacyHiddenForSwipe = false {
+        didSet { if legacyHiddenForSwipe != oldValue { for s in all.allObjects { s.needsDisplay = true } } }
+    }
     private static let all = NSHashTable<SidebarScroller>.weakObjects()
 
     override init(frame: NSRect) {
@@ -2744,6 +2790,7 @@ final class SidebarScroller: NSScroller {
         let knob = rect(for: .knob)
         guard knob.height > 0 else { return }
         if scrollerStyle == .legacy {
+            guard !Self.legacyHiddenForSwipe else { return }
             let r = NSRect(x: bounds.maxX - 8, y: knob.minY + 1, width: 5, height: max(0, knob.height - 2))
             NSColor(white: isDarkTheme ? 1 : 0, alpha: 0.5).setFill()
             NSBezierPath(roundedRect: backingAlignedRect(r, options: .alignAllEdgesNearest), xRadius: 2.5, yRadius: 2.5).fill()

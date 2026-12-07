@@ -181,15 +181,22 @@ struct TabSleepPolicyTests {
     }
 
     /// Chromium's freezing reasons that keep a page from sleeping; the rest (a Web Lock, recently
-    /// visible, notification permission) don't.
+    /// visible) don't. Notification permission keeps it since #1310 (Victor, 7 Dec 2026).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/153")) func freezingReasonsThatKeepAPage() {
         #expect(TabSleepPolicy.refusal(freezingReasons: ["has an active WebRTC connection", "holding Web Lock"]) == "call")
         #expect(TabSleepPolicy.refusal(freezingReasons: ["connected to USB device"]) == "device")
         #expect(TabSleepPolicy.refusal(freezingReasons: ["connected to serial port"]) == "device")
         #expect(TabSleepPolicy.refusal(freezingReasons: ["being mirrored"]) == "capturing")
         #expect(TabSleepPolicy.refusal(freezingReasons: ["capturing display"]) == "capturing")
-        #expect(TabSleepPolicy.refusal(freezingReasons: ["holding Web Lock", "recently visible", "has notification permission"]) == "")
+        #expect(TabSleepPolicy.refusal(freezingReasons: ["holding Web Lock", "recently visible"]) == "")
         #expect(TabSleepPolicy.refusal(freezingReasons: []) == "")
+    }
+
+    /// GitHub #1310: a site allowed to show notifications (Slack, Gmail) stays awake, or it sends none once its tab
+    /// has slept; Chromium doesn't freeze such a page either. Victor's decision, 7 Dec 2026.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1310")) func notificationPermissionKeepsAPageAwake() {
+        #expect(TabSleepPolicy.refusal(freezingReasons: ["has notification permission"]) == "notifications")
+        #expect(TabSleepPolicy.refusal(freezingReasons: ["holding Web Lock", "has notification permission"]) == "notifications")
     }
 
     @Test func pressureLevels() {

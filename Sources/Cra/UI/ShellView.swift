@@ -19,7 +19,7 @@ final class ShellView: NSView {
     /// so NSVisualEffectView, and with it Arc's sidebar, swaps its capture for the desktop
     /// tint (CAChameleonLayer). We do the same (GitHub #83).
     private var desktopTintLayer: CALayer?
-    var windowFullscreen = false { didSet { if windowFullscreen != oldValue { refreshLift(); needsLayout = true } } }
+    var windowFullscreen = false { didSet { if windowFullscreen != oldValue { invalidateSpaceBackdrop(); needsLayout = true } } }
     /// AppKit's answer to whether the window draws its active look (MainWindowController.materialActiveNow).
     let activeAppearance = ActiveAppearanceProbe()
     private var loggedBackdrop: String?
@@ -43,7 +43,7 @@ final class ShellView: NSView {
     /// System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency (or Increase contrast):
     /// AppKit's materials, and Arc's sidebar, go opaque. The backdrop layer path follows (GitHub #156).
     private var reduceTransparency = ReduceTransparency.shared.isOn
-    var usesBackdropLayer: Bool { (solidBackdrop || vibrantLight && !vibrantDark) && backdropLayer != nil }
+    var usesBackdropLayer: Bool { (solidBackdrop || vibrantLight || vibrantDark) && backdropLayer != nil }
     /// Lifts the dark blur toward Arc's mid-grey base before the gradient goes on.
     let vibrancyLift = NSView()
     let backgroundHost: NSView
@@ -274,10 +274,10 @@ final class ShellView: NSView {
     var onEdgeHover: ((Bool) -> Void)?
     /// Set again each time the window becomes key; only a change rebuilds the backdrop.
     var windowActive = true {
-        didSet { if windowActive != oldValue { refreshLift() } }
+        didSet { if windowActive != oldValue { invalidateSpaceBackdrop() } }
     }
 
-    /// Dark vibrant themes keep the earlier calibration (underWindowBackground + 15% lift).
+    /// Dark imported themes use the under-window material calibration.
     private(set) var vibrantDark = false
 
     /// A space's theme in one refresh: set one flag at a time, a switch from a vibrant to a solid
@@ -367,27 +367,153 @@ final class ShellView: NSView {
         CraLog.note("sidebar backdrop: " + (layer ? "layer" : "material (\(why))"))
     }
 
+    private func resolvedBackdrop(for palette: SpacePalette? = nil) -> SidebarBackdrop {
+        let t = CraTuning.shared
+        let light = palette?.lightMaterial ?? solidLightMaterial
+        if palette?.glass ?? glass {
+            return SidebarGlass.backdrop(dark: !light, fullscreen: windowFullscreen,
+                                         reduceTransparency: reduceTransparency, tintAvailable: desktopTintLayer != nil)
+        }
+        let darkImport = palette.map { $0.vibrant && $0.isDark && !$0.solid } ?? (vibrantDark && !solidBackdrop)
+        if darkImport {
+            // Match the measured dark underWindowBackground response (41–83 over black–white)
+            // with its 15% white lift. Share the capture with other translucent Spaces.
+            let active = windowActive || t.forceActiveBlur
+            if !active { return .init(source: .none, dim: 1, liftTop: 0.936, liftBottom: 0.936) }
+            if reduceTransparency { return .init(source: .none, dim: 1, liftTop: 0.337, liftBottom: 0.337) }
+            let source: SidebarBackdrop.Source = windowFullscreen && desktopTintLayer != nil ? .desktopTint : .blur
+            return .init(source: source, dim: 0.804, liftTop: 0.287, liftBottom: 0.287)
+        }
+        return SidebarBackdrop.resolve(
+            solid: palette?.solid ?? solidBackdrop, active: windowActive, fullscreen: windowFullscreen,
+            reduceTransparency: reduceTransparency, tintAvailable: desktopTintLayer != nil,
+            vibrant: .init(dim: t.blurDim, liftTop: t.liftActive, liftBottom: t.liftActiveBottom,
+                           dimInactive: t.blurDimInactive, liftInactive: t.liftInactive),
+            lightMaterial: light, darkGradient: palette?.darkGradient ?? solidDarkGradient,
+            oneColour: palette?.oneColour ?? solidOneColour, macOSDark: palette?.macOSDark ?? macOSDark)
+    }
+
+    private var swipedBackdrop: SidebarBackdrop?
+    private var backdropSettle: DispatchWorkItem?
+    private var spaceWindowBackground: NSColor?
+    private static let backdropSettleKey = "spaceBackdropSettle"
+
+    var debugMaterialSettle: String? {
+        guard let spring = dimLayer.animation(forKey: Self.backdropSettleKey) as? CASpringAnimation,
+              let from = spring.fromValue as? NSNumber, let to = spring.toValue as? NSNumber else { return nil }
+        return String(format: "%.3f to %.3f", from.doubleValue, to.doubleValue)
+    }
+
+    func setSpaceWindowBackground(_ color: NSColor?) {
+        spaceWindowBackground = color
+        refreshSpaceWindowBackground()
+    }
+
+    private func refreshSpaceWindowBackground() {
+        let color = swipedBackdrop == nil ? spaceWindowBackground : nil
+        if window?.isOpaque != (color != nil) { window?.isOpaque = color != nil }
+        if window?.backgroundColor != (color ?? .clear) { window?.backgroundColor = color ?? .clear }
+    }
+
+    private func spaceBackdrop(for palette: SpacePalette) -> SidebarBackdrop? {
+        guard palette.solid || palette.vibrant else { return nil }
+        return resolvedBackdrop(for: palette)
+    }
+
+    func followSpaceBackdrop(from: SpacePalette, to: SpacePalette, progress: Double, settling: Bool, velocity: Double) {
+        let previous = swipedBackdrop
+        let dim = dimLayer.opacity
+        let lift = liftLayer.colors
+        backdropSettle?.cancel()
+        backdropSettle = nil
+        swipedBackdrop = nil
+        guard backdropLayer != nil else { return }
+        let start = spaceBackdrop(for: from), end = spaceBackdrop(for: to)
+        if progress != 0, let a = start ?? end, let b = end ?? start, a.source == b.source {
+            // An opaque gradient hides the material entirely. Keep the translucent Space's
+            // material below the two gradients so it is uncovered at the pace of the swipe.
+            if a != b || start == nil || end == nil {
+                func mix(_ start: Double, _ end: Double) -> Double { start + (end - start) * progress }
+                swipedBackdrop = .init(source: a.source, dim: mix(a.dim, b.dim),
+                                        liftTop: mix(a.liftTop, b.liftTop), liftBottom: mix(a.liftBottom, b.liftBottom))
+            }
+        }
+        if progress == 0, settling, let previous, !from.vibrant {
+            swipedBackdrop = previous
+            let spring = spaceBackdropSpring(velocity: velocity)
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.backdropSettle = nil
+                self.swipedBackdrop = nil
+                self.refreshSpaceWindowBackground()
+                self.refreshLift()
+            }
+            backdropSettle = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + spring.settlingDuration, execute: work)
+        }
+        if previous?.source != swipedBackdrop?.source {
+            refreshSpaceWindowBackground()
+            refreshLift()
+        }
+        guard let backdrop = swipedBackdrop ?? (previous == nil ? nil : start) else { return }
+        dimLayer.removeAnimation(forKey: Self.backdropSettleKey)
+        liftLayer.removeAnimation(forKey: Self.backdropSettleKey)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        drawBackdropShade(backdrop)
+        if settling, let lift {
+            func animate(_ layer: CALayer, key: String, from: Any, to: Any) {
+                let spring = spaceBackdropSpring(velocity: velocity)
+                spring.keyPath = key
+                spring.fromValue = from
+                spring.toValue = to
+                layer.add(spring, forKey: Self.backdropSettleKey)
+            }
+            animate(dimLayer, key: "opacity", from: dim, to: dimLayer.opacity)
+            animate(liftLayer, key: "colors", from: lift, to: liftLayer.colors ?? [])
+        }
+        CATransaction.commit()
+    }
+
+    /// The cached swipe shade was resolved against the previous window and accessibility state.
+    private func invalidateSpaceBackdrop() {
+        backdropSettle?.cancel()
+        backdropSettle = nil
+        swipedBackdrop = nil
+        dimLayer.removeAnimation(forKey: Self.backdropSettleKey)
+        liftLayer.removeAnimation(forKey: Self.backdropSettleKey)
+        refreshSpaceWindowBackground()
+        refreshLift()
+    }
+
+    private func spaceBackdropSpring(velocity: Double) -> CASpringAnimation {
+        let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
+        spring.initialVelocity = velocity
+        spring.duration = spring.settlingDuration
+        return spring
+    }
+
+    private func drawBackdropShade(_ backdrop: SidebarBackdrop) {
+        drawnBackdrop = backdrop
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dimLayer.opacity = Float(backdrop.dim)
+        liftLayer.colors = [NSColor(white: 1, alpha: backdrop.liftTop).cgColor,
+                            NSColor(white: 1, alpha: backdrop.liftBottom).cgColor]
+        CATransaction.commit()
+    }
+
     func refreshLift() {
         let t = CraTuning.shared
         let lift = vibrantDark ? (windowActive ? 0.15 : 0.93) : (windowActive ? t.liftActive : t.liftInactive)
         vibrancyLift.layer?.backgroundColor = NSColor(white: 1, alpha: lift).cgColor
-        if usesBackdropLayer {
+        if usesBackdropLayer || swipedBackdrop != nil {
             vibrancy.isHidden = true
             vibrancyLift.isHidden = true
             backdropHost.isHidden = false
             CATransaction.begin(); CATransaction.setDisableActions(true)
-            let backdrop = glass
-                ? SidebarGlass.backdrop(dark: !solidLightMaterial, fullscreen: windowFullscreen,
-                                        reduceTransparency: reduceTransparency, tintAvailable: desktopTintLayer != nil)
-                : SidebarBackdrop.resolve(
-                    solid: solidBackdrop, active: windowActive, fullscreen: windowFullscreen,
-                    reduceTransparency: reduceTransparency, tintAvailable: desktopTintLayer != nil,
-                    vibrant: .init(dim: t.blurDim, liftTop: t.liftActive, liftBottom: t.liftActiveBottom,
-                                   dimInactive: t.blurDimInactive, liftInactive: t.liftInactive),
-                    lightMaterial: solidLightMaterial, darkGradient: solidDarkGradient,
-                    oneColour: solidOneColour, macOSDark: macOSDark)
-            drawnBackdrop = backdrop
-            dimLayer.opacity = Float(backdrop.dim)
+            let backdrop = swipedBackdrop ?? resolvedBackdrop()
+            drawBackdropShade(backdrop)
             // The desktop tint stays in the tree, as in AppKit's material: at 0.05 windowed, active or not,
             // and in place of the blur in full screen. Only Reduce transparency takes it out. Inserted
             // fresh, it drew nothing until the window server had resolved it (GitHub #156). It sits under
@@ -401,7 +527,6 @@ final class ShellView: NSView {
             if let b = backdropLayer, (backdrop.source == .blur) != (b.superlayer != nil) {
                 if backdrop.source == .blur { backdropHost.layer?.insertSublayer(b, at: desktopTintLayer?.superlayer == nil ? 0 : 1) } else { b.removeFromSuperlayer() }
             }
-            liftLayer.colors = [NSColor(white: 1, alpha: backdrop.liftTop).cgColor, NSColor(white: 1, alpha: backdrop.liftBottom).cgColor]
             CATransaction.commit()
             let state = (glass ? "glass, " : "") + backdrop.logLine(active: windowActive, reduceTransparency: reduceTransparency)
             if state != loggedBackdrop {
@@ -513,7 +638,7 @@ final class ShellView: NSView {
         let reduce = ReduceTransparency.shared.isOn
         guard reduce != reduceTransparency else { return }
         reduceTransparency = reduce
-        refreshLift()
+        invalidateSpaceBackdrop()
     }
 
     override var isFlipped: Bool { false }
@@ -1263,7 +1388,7 @@ final class ShellView: NSView {
         guard let card = paneCards.first(where: { !$0.isHidden && $0.frame.minX <= x && x < $0.frame.maxX }) ?? focusedCard,
               card.hasPage else { return .margin }
         let barOnTop = card.showToolbar && (!card.toolbarIsFloating || card.toolbarRevealed)
-        guard barOnTop else { return .page(card.pageColor) }
+        guard barOnTop else { return LoadingIndicator.pageGround(page: card.pageColor, tab: card.toolbarColor) }
         return card.developerBar != nil ? .developerBar : .toolbar(card.toolbarColor)
     }
 

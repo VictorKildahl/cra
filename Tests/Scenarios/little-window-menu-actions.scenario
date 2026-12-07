@@ -30,7 +30,7 @@ cra://debug?menuRows=Window&marks=1&label=down
 expect-log menu rows down: Stay On Top\|
 
 cra://debug?menuRows=File&marks=1&label=file
-expect-log menu rows file: .*\|Share…\|Capture…\|Capture Full Page\|Capture in Portrait Mode\|Save Page As\|Print
+expect-log menu rows file: .*\|Share…\|Capture…\|Capture Full Page\|Capture in Portrait Mode\|Save Page As\|Install Page as App…\|Print
 
 cra://action/savePageAs
 wait 2

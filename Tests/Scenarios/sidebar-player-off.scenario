@@ -1,0 +1,30 @@
+# promise: #1317
+# Settings ▸ Tabs ▸ "Sidebar player" (not in Arc) turns the now-playing player off: a tab playing behind another
+# has a card, off it has none while it plays on, and on again the card is back. Arc had no such switch; its only
+# way was the card's X each time.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+pace 0.5
+
+cra://open?url=${ORIGIN}/now-playing.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"play()"}
+expect-log "value":"song:playing"
+cra://open?url=${PAGE}?n=other
+expect-log GET /page\.html\?n=other
+wait 3
+cra://debug?nowPlaying=state&label=on
+expect-log Cra nowPlaying\[on\] card arc h=
+expect-log Cra nowPlaying\[on\] 127\.0\.0\.1 playing=1
+
+cra://debug?sidebarPlayer=off
+wait 1
+cra://debug?nowPlaying=state&label=off
+expect-log Cra nowPlaying\[off\] 127\.0\.0\.1 playing=1
+reject-log Cra nowPlaying\[off\] card
+
+cra://debug?sidebarPlayer=on
+wait 1
+cra://debug?nowPlaying=state&label=back
+expect-log Cra nowPlaying\[back\] card arc h=

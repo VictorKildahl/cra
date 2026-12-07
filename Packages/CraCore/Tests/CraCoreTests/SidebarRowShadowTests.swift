@@ -35,4 +35,12 @@ struct SidebarRowShadowTests {
         #expect(SidebarRowShadow.layerOffsetHeight(contentsFlipped: false) == -SidebarRowShadow.layerDrop)
         #expect(SidebarRowShadow.layerDrop > 0)
     }
+
+    /// The mask that keeps the shadow off the row reaches as far as the shadow shows: past it, nothing a screen can draw
+    /// is cut off (under half a level of 255 below the row, the darkest side), and it is still a tight shadow.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/831"))
+    func theMaskReachesAsFarAsTheShadowShows() {
+        #expect(SidebarRowShadow.darkness(outside: SidebarRowShadow.reach, edge: .below) < 0.5 / 255)
+        #expect(SidebarRowShadow.darkness(outside: SidebarRowShadow.reach - 1.5, edge: .below) > 0.5 / 255)
+    }
 }

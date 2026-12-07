@@ -210,15 +210,23 @@ extension MainWindowController {
     ///
     /// `commandW` (the user's ⌘W, or on cards Archive Tab in a Today tab's menu, which shows ⌘W's key): on Open folders on
     /// cards a Today tab takes the groups whose last tab it was, as in Dia (SidebarStore.archiveTabClosedWithCommandW).
-    func closeTab(_ id: UUID, fromItsMenu: Bool = false, asking: Bool = false, commandW: Bool = false) {
+    ///
+    /// `audibleWhenAsked`: whether the tab's pages made sound at the ⌘W, for the close that follows the question. Asking
+    /// runs the page's unload, which stops its sound, so a Favorite playing sound read as silent afterwards and was only
+    /// deselected, its video still playing (#803, from b0d2b4b03 in 0.1.60).
+    func closeTab(_ id: UUID, fromItsMenu: Bool = false, asking: Bool = false, commandW: Bool = false,
+                  audibleWhenAsked: Bool? = nil) {
         guard let item = store.item(id), item.isTab else { return }
-        if asking, askPagesBeforeClosing(pagesClosing(id, fromItsMenu: fromItsMenu), then: { [weak self] in
-            self?.closeTab(id, fromItsMenu: fromItsMenu, commandW: commandW)
-        }) { return }
+        if asking {
+            let audible = isAudible(id)
+            if askPagesBeforeClosing(pagesClosing(id, fromItsMenu: fromItsMenu), then: { [weak self] in
+                self?.closeTab(id, fromItsMenu: fromItsMenu, commandW: commandW, audibleWhenAsked: audible)
+            }) { return }
+        }
         if store.isPinned(id) {
             let panes = store.paneTabIDs(for: id)
             let wasSelected = selectedTabID.map(panes.contains) ?? false
-            let audible = panes.contains { app.runtime(for: $0)?.isAudible == true }
+            let audible = audibleWhenAsked ?? isAudible(id)
             let away = panes.filter { p in store.item(p)?.tab.map { !$0.savedURL.isEmpty && $0.url != $0.savedURL } ?? false }
             // A silent Favorite is only deselected: its page keeps running, and a click on it shows it as it was (#740).
             // Away from its pinned page, it goes back there in the background and stays loaded (#804).
@@ -257,10 +265,16 @@ extension MainWindowController {
 
     /// The tabs whose pages `closeTab(id)` would close: a Today tab's, or a pinned tab's panes when it unloads
     /// (a Favorite ⌘W only deselects keeps its page). Only pages that are loaded.
+    /// Whether tab `id`'s page, or a pane of its split when it is pinned, makes sound now (its speaker, #962's hold included).
+    private func isAudible(_ id: UUID) -> Bool {
+        let panes = store.isPinned(id) ? store.paneTabIDs(for: id) : [id]
+        return panes.contains { app.runtime(for: $0)?.isAudible == true }
+    }
+
     private func pagesClosing(_ id: UUID, fromItsMenu: Bool) -> [UUID] {
         let pinned = store.isPinned(id)
         let panes = pinned ? store.paneTabIDs(for: id) : [id]
-        let audible = panes.contains { app.runtime(for: $0)?.isAudible == true }
+        let audible = isAudible(id)
         let away = panes.contains { p in store.item(p)?.tab.map { !$0.savedURL.isEmpty && $0.url != $0.savedURL } ?? false }
         let unloads = pinned && CloseSuccessor.pinnedClose(isFavorite: store.isFavorite(id), fromItsMenu: fromItsMenu,
                                                            audible: audible, awayFromPinnedPage: away) == .unloadToPinnedPage

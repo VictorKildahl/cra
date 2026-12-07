@@ -35,6 +35,18 @@ public enum UnpackedCopies {
         }
     }
 
+    /// Whether an unpacked extension at `path` is linked into Extensions/ instead of copied there (by an import from Arc,
+    /// Dia or Chrome, or by Add Unpacked Extension…): one an app ships inside its bundle, as StopTheMadness Pro does
+    /// (#1328). Without a manifest key Chromium gives an unpacked extension the ID of its folder's path, and the app's
+    /// native messaging host allows only that ID, so a copy got another one and never reached the app. A copy also stayed
+    /// at the version it was copied at, while the app updates the extension and its helper together. A folder of one's
+    /// own is still copied: the person may move or delete it, and #299 keeps that copy out of the way.
+    public static func linksInPlace(path: String) -> Bool {
+        guard path.hasPrefix("/") else { return false }
+        let parts = standardized(path).split(separator: "/")
+        return zip(parts, parts.dropFirst()).contains { $0.lowercased().hasSuffix(".app") && $1 == "Contents" }
+    }
+
     /// "name-2", "name-3"…: what Add Unpacked Extension… calls a second copy of "name".
     static func isNumbered(_ folder: String, from name: String) -> Bool {
         guard folder.hasPrefix(name + "-") else { return false }

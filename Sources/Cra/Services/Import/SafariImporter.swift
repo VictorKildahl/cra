@@ -41,8 +41,9 @@ enum SafariImporter {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
             p.arguments = ["-x", "-k", url.path, dest.path]
+            let ended = ProcessExit(p)
             try p.run()
-            p.waitUntilExit()
+            ended.wait()
             guard p.terminationStatus == 0 else { throw SafariExportError.invalid }
             folder = dest
         }

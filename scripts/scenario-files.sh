@@ -25,10 +25,25 @@ collect_crash_reports() {
   while IFS= read -r -d '' file; do
     for pid in "$@"; do
       if grep -Eq "\"(pid|parentPid)\" *: *${pid}[^0-9]" "$file"; then
-        problem "crash report ${file##*/}"
         cp "$file" "$output/"
+        # A fault macOS logged in its own code (os_log_fault: a simulated report, the process went on) is kept and named,
+        # not a crash: macOS 27's IconServices wrote one each time Chromium set a web app's icon (13 Nightly failures,
+        # 7 Dec 2026). Cra's own faults still count.
+        if head -1 "$file" | grep -q '"is_simulated" *: *1' && grep -Eq '"subsystem" *: *"com\.apple\.' "$file"; then
+          echo "  note: macOS logged a fault in its own code, not a crash: ${file##*/}"
+        else
+          problem "crash report ${file##*/}"
+        fi
         break
       fi
     done
   done < <(find "$directory" -name '*.ips' -newer "$started" -print0 2>/dev/null)
+}
+
+# A scenario that can't pass on GitHub's virtual Mac says why ("requires real-mac <why>"): on it (CRA_SCENARIO_VM=1, the
+# Nightly) this prints the why and the scenario is skipped; on a Mac it runs. Victor, 7 Dec 2026: no reason to run what
+# never passes there.
+real_mac_reason() {
+  [ "${CRA_SCENARIO_VM:-}" = "1" ] || return 1
+  sed -n 's/^requires real-mac  *//p' "$1" | head -1 | grep .
 }

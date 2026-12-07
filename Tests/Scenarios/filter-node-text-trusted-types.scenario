@@ -1,0 +1,18 @@
+# A list's replace-node-text rewrites an inline script before it runs, on a page that requires Trusted Types. YouTube
+# does, and refused the rewritten text as a plain string, so uBlock Origin's main YouTube rule (the one that keeps
+# the videos after the first free of the ads YouTube stitches into them) never ran: every next video sat at 0:00
+# (7 Dec 2026). Cra's scriptlets now write a script's text through a Trusted Types policy of their own.
+port 47617
+arg --host-resolver-rules=MAP text.example 127.0.0.1
+pace 0.5
+cra://debug?personalFilters=text.example%23%23%2Bjs%28rpnt%2C%20script%2C%20original%2C%20patched%29
+expect-log block lists: .*, 1 scriptlets
+wait 2
+cra://open?url=http://text.example:47617/node-text.html?n=1
+expect-log loaded text\.example \(HTTP 200\)
+# The fixture answers before a new tab has its document-start scripts (youtube-ads-standard): the check runs on the
+# next load.
+cra://debug?cdp=Page.reload&params={}
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'ran:'+window.ran"}
+expect-log Cra cdp Runtime.evaluate .*"value":"ran:patched"

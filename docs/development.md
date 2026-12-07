@@ -160,6 +160,15 @@ the same bytes in every file and search folder they name. Most of a harness's ti
 run. A compile that names a temporary folder its binary would keep is compiled every time, so a stand-in library
 (the harnesses' `CraCEF`) gets `-Xlinker -install_name -Xlinker @rpath/libCraCEF.dylib` and the binary
 `-Xlinker -rpath -Xlinker @executable_path`, not its `mktemp` folder. `CRA_HARNESS_CACHE=0` compiles everything.
+CraCore's library for the harnesses (`scripts/harness-cracore.sh`) builds incrementally, and the cache keys a Swift
+library beside its module by the module alone: CraCore's module stays byte for byte the same while only function
+bodies change, so after most CraCore changes the library takes about 5 s and no harness compiles again. A harness
+compile that misses builds incrementally too, in `build/harness-inc/<its arguments>`: what it takes from the
+harness's `mktemp` folder (a generated source, a stand-in's object, a search folder with its module) is copied in under
+a fixed name and the binary goes to a path of its own, so the driver sees the same arguments each run and compiles only
+what a change reaches (store-tests after a SidebarStore.swift edit: about 2 s where the whole compile took 20 to 30
+on one core). One compile holds a folder at a time; another beside it compiles whole. `CRA_HARNESS_INCREMENTAL=0`
+compiles misses whole.
 
 Debug builds (`scripts/build.sh debug`, `scripts/dev.sh`) write a Cra module without its internal declarations or
 function bodies (`scripts/slim-app-module.sh`). Its emit-module job type-checked every declaration in `Sources/Cra` on

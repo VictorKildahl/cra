@@ -85,6 +85,61 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"\x89PNG\r\n\x1a\n\x00\x01\x02\xff")
             return
+        if path == "/pre-capture-redirect":
+            self.send_response(302)
+            self.send_header("Location", "/pre-capture-page?token=redir_secret&ok=1")
+            self.send_header("Set-Cookie", "pre_cap=redir_cookie_secret; HttpOnly")
+            self.end_headers()
+            return
+        if path == "/pre-capture-page":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                b'<title>Pre-capture</title>'
+                b'<script>window.loadSize=[innerWidth,innerHeight];</script>'
+                b'<div id="sub-status">loading</div>'
+                b'<script src="/pre-capture-sub.js?apiKey=sub_secret"></script>'
+            )
+            return
+        if path == "/pre-capture-sub.js":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b"fetch('/pre-capture-data.json?secret=fetch_secret')"
+                b".then(r=>r.json())"
+                b".then(d=>{window.subData=d;const e=document.getElementById('sub-status');if(e)e.textContent='sub-loaded';});"
+            )
+            return
+        if path == "/pre-capture-data.json":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({
+                "statusCode": 200,
+                "password": "json_pw_secret",
+                "token": "json_tok_secret",
+                "message": "hello-pre-capture",
+            }).encode())
+            return
+        if path == "/pre-capture-nav-2":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b'<!doctype html><meta charset="utf-8"><title>Nav 2</title>'
+                b'<div id="sub-status">loading</div>'
+                b'<script src="/pre-capture-sub.js?token=nav2_sub_secret"></script>'
+            )
+            return
+        if path == "/pre-capture-nav-3":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b'<!doctype html><meta charset="utf-8"><title>Nav 3</title><p id="nav3">Third load</p>')
+            return
         name = path.lstrip("/") or "agent.html"
         page = fixtures / name
         if not page.is_file():
@@ -274,12 +329,12 @@ try:
     check("dismissing the re-prompted agent closes its connection", eventually(lambda: auto.proc.poll() is not None))
 
     advertised = client.call("tools/list")["result"]["tools"]
-    check("34 tools advertised (history off)", len(advertised) == 34, [tool["name"] for tool in advertised])
+    check("35 tools advertised (history off)", len(advertised) == 35, [tool["name"] for tool in advertised])
     command("cra://debug?mcpScripts=off")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 33)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 34)
     check("page_evaluate is off unless the user turns it on", "page_evaluate is off" in failure(client.tool("page_evaluate", tabId="x", expression="1")))
     command("cra://debug?mcpScripts=on")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 34)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 35)
     def js(tab, expression):
         return value(client.tool("page_evaluate", tabId=tab, expression=expression))["result"].get("value")
     def events(tab):
@@ -547,8 +602,10 @@ try:
     styles = eventually(lambda: (lambda r: r if any("styles.css" in (rule.get("source") or "") for rule in r.get("rules", [])) else None)(
         value(client.tool("page_styles", tabId=tab, selector="#style-box", includeInherited=True))
     ))
-    shadow_styles = value(client.tool("page_styles", tabId=tab, ref=ref("Shadow button"), properties=["letter-spacing"]))
-    frame_styles = value(client.tool("page_styles", tabId=tab, ref=ref("Frame button"), properties=["border-top-left-radius"]))
+    styles_box = value(client.tool("page_styles", tabId=tab, selector="#style-box", properties=["padding-left"], box=True))
+    shadow_styles = value(client.tool("page_styles", tabId=tab, ref=ref("Shadow button"), properties=["letter-spacing"], box=True))
+    frame_styles = value(client.tool("page_styles", tabId=tab, ref=ref("Frame button"), properties=["border-top-left-radius"], box=True))
+    hidden_styles = value(client.tool("page_styles", tabId=tab, selector="#panel", box=True))
     invalid_sel = failure(client.tool("page_styles", tabId=tab, selector="[="))
     command("cra://debug?mcpScripts=on")
     eventually(lambda: any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
@@ -559,6 +616,7 @@ try:
     inline_decls = {d["name"]: d for d in styles.get("inline", [])}
     check("page_styles reads cross-origin cascade with page_evaluate off, redacted source, lines, at-rules, var() and overridden flags",
           styles.get("contentTrust") == "untrusted"
+          and "box" not in styles and "boxUnavailable" not in styles and "note" not in styles
           and styles.get("element", {}).get("id") == "style-box"
           and styles.get("computed", {}).get("background-color") == "rgb(16, 128, 64)"
           and "styles.css?token=…" in (theme_rule.get("source") or "")
@@ -574,13 +632,82 @@ try:
           and base_decls.get("background-color", {}).get("overridden") is True
           and bool(styles.get("inherited")),
           {"theme": theme_rule, "base": base_rule, "inline": styles.get("inline")})
-    check("page_styles reaches open shadow root and same-site iframe by ref",
+    style_box_geo = styles_box.get("box", {})
+    dom_boxes = js(tab, """(() => {
+      const b = document.getElementById('style-box').getBoundingClientRect();
+      const f = document.getElementById('same');
+      const fr = f.getBoundingClientRect();
+      const fc = getComputedStyle(f);
+      const fb = f.contentDocument.getElementById('fb').getBoundingClientRect();
+      const ox = fr.left + f.clientLeft + parseFloat(fc.paddingLeft);
+      const oy = fr.top + f.clientTop + parseFloat(fc.paddingTop);
+      return {
+        styleBox: {x: b.left, y: b.top, width: b.width, height: b.height},
+        frameBtn: {x: ox + fb.left, y: oy + fb.top, width: fb.width, height: fb.height}
+      };
+    })()""")
+    check("page_styles with box=true returns viewport box model without JS and matches getBoundingClientRect()",
+          styles_box.get("computed") == {"padding-left": "20px"}
+          and style_box_geo.get("width", 0) > 0 and style_box_geo.get("height", 0) > 0
+          and style_box_geo.get("padding") == {"top": 4, "right": 8, "bottom": 4, "left": 20}
+          and all(k in style_box_geo.get("border", {}) and isinstance(style_box_geo["border"][k], (int, float)) and not isinstance(style_box_geo["border"][k], bool) and style_box_geo["border"][k] >= 0 for k in ("top", "right", "bottom", "left"))
+          and all(k in style_box_geo.get("margin", {}) and isinstance(style_box_geo["margin"][k], (int, float)) and not isinstance(style_box_geo["margin"][k], bool) for k in ("top", "right", "bottom", "left"))
+          and all(abs(style_box_geo[k] - dom_boxes["styleBox"][k]) <= 1.0 for k in ("x", "y", "width", "height")),
+          {"box": style_box_geo, "dom": dom_boxes["styleBox"]})
+    check("page_styles reaches open shadow root and same-site iframe by ref (including box=true)",
           shadow_styles.get("computed", {}).get("letter-spacing") == "2px"
           and any(r["selector"] == "#sb" for r in shadow_styles.get("rules", []))
+          and shadow_styles.get("box", {}).get("width", 0) > 0 and shadow_styles.get("box", {}).get("height", 0) > 0
           and frame_styles.get("computed", {}).get("border-top-left-radius") == "6px"
-          and any(r["selector"] == "#fb" for r in frame_styles.get("rules", [])),
-          {"shadow": shadow_styles, "frame": frame_styles})
+          and any(r["selector"] == "#fb" for r in frame_styles.get("rules", []))
+          and all(abs(frame_styles.get("box", {}).get(k, -99999) - dom_boxes["frameBtn"][k]) <= 1.0 for k in ("x", "y", "width", "height")),
+          {"shadow": shadow_styles, "frame": frame_styles, "domFrame": dom_boxes["frameBtn"]})
+    check("page_styles with box=true on display:none returns styles with boxUnavailable and note",
+          hidden_styles.get("computed", {}).get("display") == "none"
+          and "box" not in hidden_styles
+          and hidden_styles.get("boxUnavailable") is True
+          and bool(hidden_styles.get("note")),
+          hidden_styles)
     check("page_styles reports invalid CSS selector cleanly", "Invalid CSS selector" in invalid_sel, invalid_sel)
+
+    # Windowless emulation (width, height, deviceScaleFactor, mobile, colorScheme) updates CSS media queries
+    # observed through page_styles even while page_evaluate is turned off.
+    command("cra://debug?mcpScripts=off")
+    eventually(lambda: not any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    emulate = value(client.tool("tab_open", url=url + "/emulate.html", windowless=True,
+                                width=390, height=844, deviceScaleFactor=3, mobile=True, colorScheme="dark"))
+    emulate_tab = emulate["tabId"]
+    value(client.tool("page_wait", tabId=emulate_tab, selector="#scheme", state="visible"))
+    dark_styles = value(client.tool("page_styles", tabId=emulate_tab, selector="#scheme", properties=["color", "background-color"]))
+    narrow_styles = value(client.tool("page_styles", tabId=emulate_tab, selector="#layout", properties=["display"]))
+    dense_styles = value(client.tool("page_styles", tabId=emulate_tab, selector="#density", properties=["font-size"]))
+    switched = value(client.tool("page_viewport", tabId=emulate_tab, width=900, height=700, deviceScaleFactor=1, mobile=False, colorScheme="light"))
+    light_styles = value(client.tool("page_styles", tabId=emulate_tab, selector="#scheme", properties=["color", "background-color"]))
+    wide_styles = value(client.tool("page_styles", tabId=emulate_tab, selector="#layout", properties=["display"]))
+    plain_density = value(client.tool("page_styles", tabId=emulate_tab, selector="#density", properties=["font-size"]))
+    command("cra://debug?mcpScripts=on")
+    eventually(lambda: any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    check("windowless tab_open + page_viewport drive dark/light, max-width and DPR CSS rules with page_evaluate off",
+          emulate.get("viewport") == {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True}
+          and emulate.get("colorScheme") == "dark"
+          and dark_styles.get("computed", {}).get("color") == "rgb(240, 241, 242)"
+          and dark_styles.get("computed", {}).get("background-color") == "rgb(18, 24, 32)"
+          and any("prefers-color-scheme: dark" in a for r in dark_styles.get("rules", []) for a in r.get("atRules", []))
+          and narrow_styles.get("computed", {}).get("display") == "none"
+          and any("max-width: 450px" in a for r in narrow_styles.get("rules", []) for a in r.get("atRules", []))
+          and dense_styles.get("computed", {}).get("font-size") == "20px"
+          and switched.get("width") == 900 and switched.get("height") == 700
+          and switched.get("deviceScaleFactor") == 1 and switched.get("mobile") is False
+          and switched.get("colorScheme") == "light" and switched.get("layoutWidth") == 900 and switched.get("emulated") is True
+          and light_styles.get("computed", {}).get("color") == "rgb(15, 25, 35)"
+          and light_styles.get("computed", {}).get("background-color") == "rgb(245, 246, 247)"
+          and any("prefers-color-scheme: light" in a for r in light_styles.get("rules", []) for a in r.get("atRules", []))
+          and wide_styles.get("computed", {}).get("display") == "block"
+          and not any("max-width: 450px" in a for r in wide_styles.get("rules", []) for a in r.get("atRules", []))
+          and plain_density.get("computed", {}).get("font-size") == "14px",
+          {"emulate": emulate, "dark": dark_styles, "narrow": narrow_styles, "dense": dense_styles,
+           "switched": switched, "light": light_styles, "wide": wide_styles, "plain_density": plain_density})
+    value(client.tool("tab_close", tabId=emulate_tab))
 
     # Instant input by default; paced like a person only when asked.
     # (changes=false: the report's wait for the page to settle isn't input time.)
@@ -635,6 +762,14 @@ try:
     texts = [c["text"] for c in batch["result"]["content"] if c["type"] == "text"]
     check("page_batch runs steps in order and stops at a failure", batch["result"]["isError"] and texts[0].startswith("1. page_fill: ")
           and texts[1].startswith("2. page_click failed") and texts[2] == "3. page_read: not run" and js(tab, "document.getElementById('kb').value") == "batched", texts)
+
+    # A step naming another tab is refused, not run on this one (it would type into the wrong page).
+    elsewhere = client.tool("page_batch", tabId=tab, steps=[
+        {"tool": "page_read", "arguments": {"tabId": tab}},
+        {"tool": "page_fill", "arguments": {"tabId": "00000000-0000-0000-0000-000000000000", "selector": "#kb", "text": "wrong page"}}])
+    texts = [c["text"] for c in elsewhere["result"]["content"] if c["type"] == "text"]
+    check("page_batch refuses a step that names another tab", elsewhere["result"]["isError"] and texts[0].startswith("1. page_read: ")
+          and texts[1].startswith("2. page_fill failed: This step names another tab") and js(tab, "document.getElementById('kb').value") == "batched", texts)
 
     # The network log: writes only, token hidden, monotonic id, detail headers/redirects/timing/bodies, and redaction.
     started = value(client.tool("page_network", tabId=tab))
@@ -753,6 +888,125 @@ try:
           {"cleared": cleared_net["count"], "empty": empty_net, "missing": cleared_net_missing})
     value(client.tool("tab_close", tabId=net_tab))
 
+    # Opt-in pre-navigation capture on tab_open (normal, split, and windowless clean+viewport) and page_navigate.
+    cap_open = value(client.tool("tab_open", url=url + "/pre-capture-redirect?token=start_secret", captureNetwork=True))
+    cap_tab = cap_open["tabId"]
+    value(client.tool("page_wait", tabId=cap_tab, selector="#sub-status", text="sub-loaded"))
+    cap_list = eventually(lambda: (lambda r: r if any("/pre-capture-data.json" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=cap_tab))))
+    cap_reqs = cap_list["requests"]
+    doc_req = next((r for r in cap_reqs if r["type"] == "Document" and "/pre-capture-page" in r["url"]), None)
+    sub_req = next((r for r in cap_reqs if "/pre-capture-sub.js" in r["url"]), None)
+    data_req = next((r for r in cap_reqs if "/pre-capture-data.json" in r["url"]), None)
+    cap_serialized = json.dumps(cap_list)
+    check("tab_open(captureNetwork=true) captures initial 302 redirect document and subresources without Capture started note",
+          cap_open.get("captureNetwork") is True and "note" not in cap_list
+          and doc_req is not None and doc_req.get("status") == "302 → 200"
+          and "token=…" in doc_req["url"] and sub_req is not None and data_req is not None
+          and all(s not in cap_serialized for s in ("start_secret", "redir_secret", "sub_secret", "fetch_secret")),
+          cap_list)
+    doc_detail = value(client.tool("page_network", tabId=cap_tab, id=doc_req["id"]))
+    data_detail = value(client.tool("page_network", tabId=cap_tab, id=data_req["id"], body=True))
+    check("tab_open(captureNetwork=true) captures redirect chain and redacted response bodies when scripts allowed",
+          len(doc_detail.get("redirects", [])) == 1 and doc_detail["redirects"][0].get("status") == 302
+          and "redir_cookie_secret" not in json.dumps(doc_detail) and "redir_secret" not in json.dumps(doc_detail)
+          and "hello-pre-capture" in data_detail.get("responseBody", "")
+          and "json_pw_secret" not in data_detail.get("responseBody", "")
+          and "json_tok_secret" not in data_detail.get("responseBody", ""),
+          {"doc": doc_detail, "data": data_detail})
+    command("cra://debug?mcpScripts=off")
+    eventually(lambda: not any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    refused_body = failure(client.tool("page_network", tabId=cap_tab, id=data_req["id"], body=True))
+    header_only = value(client.tool("page_network", tabId=cap_tab, id=data_req["id"]))
+    command("cra://debug?mcpScripts=on")
+    eventually(lambda: any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
+    check("pre-captured tab enforces allowsScripts on body=true while keeping header inspection",
+          "Let agents run JavaScript in pages" in refused_body and "responseBody" not in header_only and header_only.get("id") == data_req["id"],
+          {"refused": refused_body, "header_only": header_only})
+
+    split_cap = value(client.tool("tab_open", url=url + "/pre-capture-page?token=split_cap_secret", splitWith=cap_tab, captureNetwork=True))
+    split_cap_tab = split_cap["tabId"]
+    value(client.tool("page_wait", tabId=split_cap_tab, selector="#sub-status", text="sub-loaded"))
+    split_cap_list = eventually(lambda: (lambda r: r if any("/pre-capture-data.json" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=split_cap_tab))))
+    check("splitWith tab_open(captureNetwork=true) captures initial load without Capture started note",
+          split_cap.get("captureNetwork") is True and bool(split_cap.get("splitId"))
+          and "note" not in split_cap_list and any(r["type"] == "Document" for r in split_cap_list["requests"])
+          and "split_cap_secret" not in json.dumps(split_cap_list),
+          {"open": split_cap, "list": split_cap_list})
+    value(client.tool("tab_close", tabId=split_cap_tab))
+    value(client.tool("tab_close", tabId=cap_tab))
+
+    time.sleep(1.3)
+    before_spare_log = len((folder / "browser.log").read_text(errors="replace"))
+    spare_cap = value(client.tool("tab_open", url=url + "/pre-capture-redirect?via=spare&token=spare_secret", select=True, captureNetwork=True))
+    spare_cap_tab = spare_cap["tabId"]
+    value(client.tool("page_wait", tabId=spare_cap_tab, selector="#sub-status", text="sub-loaded"))
+    spare_list = eventually(lambda: (lambda r: r if any("/pre-capture-data.json" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=spare_cap_tab))))
+    spare_doc = next((r for r in spare_list["requests"] if r["type"] == "Document" and r.get("status") == "302 → 200"), None)
+    spare_doc_detail = value(client.tool("page_network", tabId=spare_cap_tab, id=spare_doc["id"])) if spare_doc else {}
+    spare_log_slice = (folder / "browser.log").read_text(errors="replace")[before_spare_log:]
+    check("spare-page select=true tab_open(captureNetwork=true) uses spare and captures initial 302 redirect and subresources without Capture started note",
+          "takes a spare page" in spare_log_slice
+          and spare_cap.get("captureNetwork") is True and spare_cap.get("selected") is True
+          and "note" not in spare_list and spare_doc is not None
+          and any("/pre-capture-redirect?via=spare" in h.get("url", "") for h in spare_doc_detail.get("redirects", []))
+          and any("/pre-capture-sub.js" in r["url"] for r in spare_list["requests"])
+          and any("/pre-capture-data.json" in r["url"] for r in spare_list["requests"])
+          and "spare_secret" not in json.dumps({"list": spare_list, "detail": spare_doc_detail}),
+          {"log": spare_log_slice, "open": spare_cap, "list": spare_list, "detail": spare_doc_detail})
+    value(client.tool("tab_close", tabId=spare_cap_tab))
+
+    wl_cap = value(client.tool("tab_open", url=url + "/pre-capture-page?token=wl_secret",
+                               windowless=True, clean=True, width=390, height=844, deviceScaleFactor=2, mobile=True, captureNetwork=True))
+    wl_tab = wl_cap["tabId"]
+    value(client.tool("page_wait", tabId=wl_tab, selector="#sub-status", text="sub-loaded"))
+    wl_list = eventually(lambda: (lambda r: r if any("/pre-capture-data.json" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=wl_tab))))
+    wl_load_size = js(wl_tab, "window.loadSize")
+    check("windowless clean+viewport tab_open(captureNetwork=true) applies viewport before load and captures initial load",
+          wl_cap.get("windowless") is True and wl_cap.get("clean") is True and wl_cap.get("captureNetwork") is True
+          and wl_cap.get("viewport") == {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True}
+          and wl_load_size == [390, 844]
+          and "note" not in wl_list
+          and any(r["type"] == "Document" and "/pre-capture-page" in r["url"] for r in wl_list["requests"])
+          and any("/pre-capture-data.json" in r["url"] for r in wl_list["requests"])
+          and "wl_secret" not in json.dumps(wl_list),
+          {"open": wl_cap, "loadSize": wl_load_size, "list": wl_list})
+    value(client.tool("tab_close", tabId=wl_tab))
+
+    nav_tab = value(client.tool("tab_open", url=url + "/index.html?initial=1"))["tabId"]
+    value(client.tool("page_wait", tabId=nav_tab, url=url + "/index.html?initial=1"))
+    plain_nav = value(client.tool("page_navigate", tabId=nav_tab, url=url + "/index.html?still-off"))
+    value(client.tool("page_wait", tabId=nav_tab, url=url + "/index.html?still-off"))
+    not_started = failure(client.tool("page_network", tabId=nav_tab, id=1))
+    check("tab_open and page_navigate without captureNetwork preserve zero-overhead not-started state",
+          "captureNetwork" not in plain_nav and "hasn't started" in not_started,
+          {"plain_nav": plain_nav, "not_started": not_started})
+    cap_nav = value(client.tool("page_navigate", tabId=nav_tab, url=url + "/pre-capture-nav-2?token=nav2_secret", captureNetwork=True))
+    value(client.tool("page_wait", tabId=nav_tab, selector="#sub-status", text="sub-loaded"))
+    nav2_list = eventually(lambda: (lambda r: r if any("/pre-capture-data.json" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=nav_tab))))
+    check("page_navigate(captureNetwork=true) starts capture before navigation without Capture started note",
+          cap_nav.get("captureNetwork") is True and "note" not in nav2_list
+          and any(r["type"] == "Document" and "/pre-capture-nav-2" in r["url"] for r in nav2_list["requests"])
+          and any("/pre-capture-sub.js" in r["url"] for r in nav2_list["requests"])
+          and not any("/index.html" in r["url"] for r in nav2_list["requests"])
+          and "nav2_secret" not in json.dumps(nav2_list),
+          {"cap_nav": cap_nav, "list": nav2_list})
+    keep_nav = value(client.tool("page_navigate", tabId=nav_tab, url=url + "/pre-capture-nav-3?token=nav3_secret"))
+    value(client.tool("page_wait", tabId=nav_tab, selector="#nav3"))
+    nav3_list = eventually(lambda: (lambda r: r if any("/pre-capture-nav-3" in x["url"] and x.get("state") is None for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=nav_tab))))
+    check("page_navigate without captureNetwork preserves existing capture",
+          "captureNetwork" not in keep_nav and "note" not in nav3_list
+          and any("/pre-capture-nav-2" in r["url"] for r in nav3_list["requests"])
+          and any("/pre-capture-nav-3" in r["url"] for r in nav3_list["requests"])
+          and "nav3_secret" not in json.dumps(nav3_list),
+          {"keep_nav": keep_nav, "list": nav3_list})
+    value(client.tool("tab_close", tabId=nav_tab))
+
     # Site notes: kept per site, shown at the top of snapshots.
     value(client.tool("site_notes", action="set", tabId=tab, text="The fixture's search form submits on Enter."))
     noted = value(client.tool("page_snapshot", tabId=tab, interactive=True))
@@ -801,7 +1055,7 @@ try:
     value(client.tool("page_click", tabId=probe, selector="#button"))
     value(client.tool("page_fill", tabId=probe, selector="#field", text="hello"))
     value(client.tool("page_read", tabId=probe))
-    value(client.tool("page_styles", tabId=probe, selector="#button", properties=["display"]))
+    value(client.tool("page_styles", tabId=probe, selector="#button", properties=["display"], box=True))
     assert not client.tool("page_screenshot", tabId=probe)["result"]["isError"]
     before_capture_1 = failure(client.tool("page_console", tabId=probe, id=1))
     before_capture_2 = failure(client.tool("page_console", tabId=probe, id=1))
@@ -815,6 +1069,19 @@ try:
     check("pages see no automation: webdriver, globals or DOM changes", seen["webdriver"] is False and seen["mutations"] == loaded
           and seen["globals"] == [] and seen["clicks"] == 1, seen)
     value(client.tool("tab_close", tabId=probe))
+    w_probe = value(client.tool("tab_open", url=url + "/probe.html", windowless=True))["tabId"]
+    value(client.tool("page_wait", tabId=w_probe, selector="#button", state="visible"))
+    time.sleep(.5)
+    w_loaded = js(w_probe, "probe.mutations")
+    value(client.tool("page_viewport", tabId=w_probe, width=390, height=844, deviceScaleFactor=3, mobile=True, colorScheme="dark"))
+    value(client.tool("page_viewport", tabId=w_probe, colorScheme="light"))
+    value(client.tool("page_viewport", tabId=w_probe, colorScheme="no-preference"))
+    value(client.tool("page_viewport", tabId=w_probe, reset=True))
+    time.sleep(.5)
+    w_seen = js(w_probe, "({webdriver: probe.webdriver, mutations: probe.mutations, globals: probe.newGlobals()})")
+    check("page_viewport on a windowless probe leaves no webdriver, globals or DOM mutations",
+          w_seen["webdriver"] is False and w_seen["mutations"] == w_loaded and w_seen["globals"] == [], w_seen)
+    value(client.tool("tab_close", tabId=w_probe))
 
     # Only web pages: a browser or extension page in the sidebar is listed but out of reach.
     command("cra://open?url=chrome://version&background=1")

@@ -26,6 +26,43 @@ public enum ArcThemeImport {
         return t
     }
 
+    /// The dots Arc's editor shows for a space (#1330): the gradient's base colours, and a third that is the overlay's
+    /// visible colour, on the wheel Arc saved beside them (an Auto theme's light half, else its one half). nil for a
+    /// one-colour theme, whose dot is its colour. Cra draws the space from stops baked out of these, which sit close
+    /// together, so the editor put those on the pad and a press on one turned the set off Arc's wheel.
+    public static func pad(from space: [String: Any]) -> ThemePad? {
+        guard let bg = ((space["customInfo"] as? [String: Any])?["windowTheme"] as? [String: Any])?["background"] as? [String: Any],
+              let half = ((bg["appearanceBased"] as? [String: Any]).flatMap { $0["light"] ?? $0["dark"] }
+                          ?? (bg["single"] as? [String: Any])?["_0"]) as? [String: Any],
+              let c0 = ((half["style"] as? [String: Any])?["color"] as? [String: Any])?["_0"] as? [String: Any],
+              let g = (c0["blendedGradient"] as? [String: Any])?["_0"] as? [String: Any],
+              let base = g["baseColors"] as? [[String: Any]], !base.isEmpty else { return nil }
+        func comp(_ c: [String: Any], _ k: String) -> Double { max(0, min(1, c[k] as? Double ?? 0)) }
+        let overlays = (g["overlayColors"] as? [[String: Any]] ?? []).filter { comp($0, "alpha") > 0 }
+        let key = (base + overlays).prefix(3).map {
+            String(format: "#%02X%02X%02X", Int((comp($0, "red") * 255).rounded()),
+                   Int((comp($0, "green") * 255).rounded()), Int((comp($0, "blue") * 255).rounded()))
+        }
+        let wheel = (g["wheel"] as? [String: Any])?.keys.compactMap(SpaceThemeWheel.init(rawValue:)).first
+        return ThemePad(key: key, wheel: wheel ?? SpaceColorPresets.wheel(of: key))
+    }
+
+    /// The editor's pad for `theme`, an import that has none of its own, from the StorableSidebar.json it came from:
+    /// the dots of the Arc space whose theme imports with the same colours, whatever the sliders and texture were
+    /// moved to since. nil for a theme with its pad, a one-colour theme, or when no space matches.
+    public static func pad(for theme: SpaceTheme, inSidebar data: Data) -> ThemePad? {
+        guard theme.key == nil, !theme.solid,
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let containers = (root["sidebar"] as? [String: Any])?["containers"] as? [[String: Any]] else { return nil }
+        // A container's `spaces` is Arc's id, value pairs: the values are the dictionaries.
+        for space in containers.flatMap({ ($0["spaces"] as? [Any] ?? []).compactMap { $0 as? [String: Any] } }) {
+            guard let t = Self.theme(from: space), t.colors == theme.colors, t.accent == theme.accent,
+                  t.dark?.colors == theme.dark?.colors, let pad = pad(from: space) else { continue }
+            return pad
+        }
+        return nil
+    }
+
     /// One half of `background`: its own `contentOverBackgroundAppearance` wins over `appearance`.
     private static func theme(variant v: [String: Any], appearance: String, windowTheme wt: [String: Any]) -> SpaceTheme? {
         var appearance = appearance

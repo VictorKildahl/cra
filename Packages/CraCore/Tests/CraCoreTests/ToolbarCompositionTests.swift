@@ -105,14 +105,15 @@ struct ToolbarCompositionTests {
         #expect(noTab.right == [.pinnedExtension("a"), .extensions, .addSplit])
     }
 
-    /// The developer bar: Copy, a divider, then Console, Network and Inspect (#88), then Arc's
-    /// Extensions Menu before the pinned extensions and Split View (Arc 1.171, AX read 8 Nov 2026).
+    /// The developer bar: Copy, a divider, Capture Window and Capture (Arc 1.176.1, #1295), a divider, then
+    /// Console, Network and Inspect (#88), then Arc's Extensions Menu before the pinned extensions and Split View
+    /// (Arc 1.171, AX read 8 Nov 2026).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/88"))
     func theDeveloperBar() {
         // Copy · divider · Console, Network, Inspect before the right end (Arc 1.170, #88).
         let dev = bar(.developer, pinned: ["a", "b"])
         #expect(dev.left == [.toggleSidebar])
-        #expect(dev.right == [.copyURL, .divider, .console, .network, .inspect, .extensions, .pinnedExtension("a"),
+        #expect(dev.right == [.copyURL, .divider, .captureWindow, .capture, .secondDivider, .console, .network, .inspect, .extensions, .pinnedExtension("a"),
                               .pinnedExtension("b"), .addSplit])
     }
 }
@@ -179,7 +180,7 @@ struct ToolbarReaderTests {
                 == [.blockedPopups, .translate, .pinnedExtension("ublock"), .extensions, .reader(open: false), .splitOptions, .closePane])
         // The developer bar has the sliders first, then the pinned extensions; Reader follows them.
         #expect(bar(.developer, reader: .offered).right
-                == [.copyURL, .divider, .console, .network, .inspect, .blockedPopups, .translate, .extensions, .pinnedExtension("ublock"),
+                == [.copyURL, .divider, .captureWindow, .capture, .secondDivider, .console, .network, .inspect, .blockedPopups, .translate, .extensions, .pinnedExtension("ublock"),
                     .reader(open: false), .addSplit])
         #expect(!bar(reader: .none).right.contains { if case .reader = $0 { true } else { false } })
     }

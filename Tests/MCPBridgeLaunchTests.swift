@@ -8,9 +8,9 @@ enum MCPBridgeLaunchTests {
 
     static func main() {
         let results = [bundledFrameworksLinkWeakly(), checkCatchesAStrongLink(), stampSkipsOnlyABinaryThatPassed(),
-                       failedCheckAnswersAtOnceAndTidiesItsReport()]
+                       failedCheckAnswersAtOnceAndTidiesItsReport(), checkTellsTheBridgeNotToOpenCra()]
         guard results.allSatisfy({ $0 }) else { exit(1) }
-        print("MCP bridge launch: 4 checks passed")
+        print("MCP bridge launch: 5 checks passed")
     }
 
     // promise: crash-mcp-bridge-sandboxed-launch
@@ -180,6 +180,37 @@ enum MCPBridgeLaunchTests {
         while FileManager.default.fileExists(atPath: report) && Date() < deadline { usleep(100_000) }
         guard !FileManager.default.fileExists(atPath: report) else {
             print("FAIL: the failed bridge's crash report wasn't removed: an installed Cra would offer to send it"); return false
+        }
+        return true
+    }
+
+    /// The check's bridge finds no Cra on its socket, and a bridge that finds none opens Cra (#1299). Inside the check's
+    /// sandbox `open --env` drops CRA_DATA_DIR, so that Cra came up on the user's own data folder beside their Cra and
+    /// showed "Cra could not start Chromium" after every build. The check tells the bridge not to open Cra
+    /// (MCPAgentLaunch.noOpenKey); this probe answers as the bridge does only when told.
+    static func checkTellsTheBridgeNotToOpenCra() -> Bool {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-mcp-no-open-\(getpid())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let main = dir.appendingPathComponent("main.c"), exe = dir.appendingPathComponent("CraMCPNoOpenProbe").path
+        try? """
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+        int main(int argc, char **argv) {
+            const char *told = getenv("CRA_MCP_NO_OPEN");
+            if (argc != 3 || strcmp(argv[1], "--mcp") != 0) return 0;
+            if (!told || strcmp(told, "1") != 0) { fputs("would open Cra\\n", stderr); return 4; }
+            fputs("Cra MCP is unavailable.\\n", stderr);
+            return 1;
+        }
+        """.write(to: main, atomically: true, encoding: .utf8)
+        guard run("/usr/bin/xcrun", ["clang", main.path, "-o", exe]).status == 0 else {
+            print("FAIL: the no-open probe didn't build"); return false
+        }
+        let result = run(root.appendingPathComponent("scripts/check-mcp-bridge-launch.sh").path, [exe])
+        guard result.status == 0 else {
+            print("FAIL: the check let its bridge open Cra (no CRA_MCP_NO_OPEN=1): \(result.output)"); return false
         }
         return true
     }

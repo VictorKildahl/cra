@@ -14,6 +14,11 @@ struct MCPPeer {
     let path: String?
     /// Code-signing identifier of the launcher process, when signed.
     let signingID: String?
+    /// The launcher process as one run of it, "pid:start time": the agent whose `cra` commands share a kept session
+    /// (MCPSessionKeeper). A pid used again later has another start time. "" when it can't be read.
+    var launcher = ""
+    /// The nearest known agent above the bridge (Claude Code, Codex…), for the pill of a `cra` command. Display only.
+    var agent: String?
 
     /// The peer of an accepted Unix socket, from its process id (LOCAL_PEERPID).
     static func of(socket fd: Int32) -> MCPPeer {
@@ -22,11 +27,23 @@ struct MCPPeer {
         guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0, pid > 0 else {
             return MCPPeer(signer: "unknown", via: "", path: nil, signingID: nil)
         }
-        // The bridge is Cra itself; what launched it is the agent.
-        let launcher = parent(of: pid) ?? pid
+        // The bridge is Cra itself; what launched it is the agent. A shell between them (an agent running
+        // `Cra --cli` through `zsh -c`) isn't the agent: its approval would cover every program that starts one.
+        var launcher = parent(of: pid) ?? pid
+        for _ in 0..<8 {
+            guard let shell = path(of: launcher), MCPCommandLine.isShell(shell), let above = parent(of: launcher), above > 1 else { break }
+            launcher = above
+        }
         let launcherPath = path(of: launcher)
         let signing = signingInfo(of: launcher)
         let signer = signing.teamID.map { "team:" + $0 } ?? launcherPath.map { "path:" + $0 } ?? "unknown"
+        var chain: [MCPCommandLine.Process] = []
+        var above: pid_t? = parent(of: pid)
+        for _ in 0..<12 {
+            guard let process = above, process > 1, let executable = path(of: process) else { break }
+            chain.append(MCPCommandLine.Process(path: executable, arguments: arguments(of: process)))
+            above = parent(of: process)
+        }
         var via = ""
         var current: pid_t? = launcher
         for _ in 0..<12 {
@@ -34,7 +51,40 @@ struct MCPPeer {
             if let name = appName(containing: path(of: process)) { via = name; break }
             current = parent(of: process)
         }
-        return MCPPeer(signer: signer, via: via, path: launcherPath, signingID: signing.identifier)
+        return MCPPeer(signer: signer, via: via, path: launcherPath, signingID: signing.identifier,
+                       launcher: started(launcher).map { "\(launcher):\($0)" } ?? "", agent: MCPCommandLine.agentName(chain))
+    }
+
+    /// When a process started, as seconds.microseconds since 1970.
+    private static func started(_ pid: pid_t) -> String? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&name, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        let start = info.kp_proc.p_un.__p_starttime
+        return start.tv_sec > 0 ? "\(start.tv_sec).\(start.tv_usec)" : nil
+    }
+
+    /// A process's arguments (KERN_PROCARGS2: argc, the executable path, then argv), at most 4: enough for an
+    /// interpreter's script.
+    private static func arguments(of pid: pid_t) -> [String] {
+        var name: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&name, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [] }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&name, 3, &buffer, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [] }
+        let argc = buffer.withUnsafeBytes { $0.load(as: Int32.self) }
+        var index = MemoryLayout<Int32>.size
+        while index < size, buffer[index] != 0 { index += 1 }   // the executable path
+        while index < size, buffer[index] == 0 { index += 1 }   // its padding
+        var result: [String] = []
+        while index < size, result.count < min(Int(argc), 4) {
+            let start = index
+            while index < size, buffer[index] != 0 { index += 1 }
+            result.append(String(decoding: buffer[start..<index], as: UTF8.self))
+            index += 1
+        }
+        return result
     }
 
     private static func parent(of pid: pid_t) -> pid_t? {
