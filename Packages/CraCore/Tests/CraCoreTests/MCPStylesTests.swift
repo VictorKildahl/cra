@@ -908,24 +908,68 @@ struct MCPStylesTests {
         )))
         #expect(zeroShiftedMargin.margin == nil)
 
-        // 1D rotated horizontal collapsed box (width 80, height 0, rotated 45deg)
-        let oneDHoriz = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+        // 1D unrotated horizontal collapsed box keeps exact margins (including signed left/right).
+        let oneDHorizAxisAligned = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 0, y: 100, w: 60, h: 0),
+            padding: rectQuad(x: -12, y: 100, w: 80, h: 0),
+            border: rectQuad(x: -12, y: 100, w: 80, h: 0),
+            margin: rectQuad(x: -2, y: 90, w: 65, h: 30) // top:10, right:-5, bottom:20, left:-10
+        )))
+        #expect(oneDHorizAxisAligned.padding == MCPStyles.BoxEdges(top: 0, right: 8, bottom: 0, left: 12))
+        #expect(oneDHorizAxisAligned.margin == MCPStyles.BoxEdges(top: 10, right: -5, bottom: 20, left: -10))
+
+        // 1D rotated/mirrored horizontal box: margins along the surviving axis succeed, while
+        // ambiguous perpendicular margins (e.g., scaleX(-1) + margin: 20px) are omitted.
+        let oneDHorizRotatedSameAxis = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: transformQuad(rectQuad(x: 0, y: 0, w: 60, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45),
+            padding: transformQuad(rectQuad(x: -12, y: 0, w: 80, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45),
+            border: transformQuad(rectQuad(x: -12, y: 0, w: 80, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45),
+            margin: transformQuad(rectQuad(x: -22, y: 0, w: 105, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45)
+        )))
+        #expect(oneDHorizRotatedSameAxis.padding == MCPStyles.BoxEdges(top: 0, right: 8, bottom: 0, left: 12))
+        #expect(oneDHorizRotatedSameAxis.margin == MCPStyles.BoxEdges(top: 0, right: 15, bottom: 0, left: 10))
+
+        let oneDHorizMirrored = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: transformQuad(rectQuad(x: 0, y: 50, w: 100, h: 0), tx: 100, ty: 0, sx: -1, sy: 1, angleDeg: 0),
+            padding: transformQuad(rectQuad(x: 0, y: 50, w: 100, h: 0), tx: 100, ty: 0, sx: -1, sy: 1, angleDeg: 0),
+            border: transformQuad(rectQuad(x: 0, y: 50, w: 100, h: 0), tx: 100, ty: 0, sx: -1, sy: 1, angleDeg: 0),
+            margin: transformQuad(rectQuad(x: -20, y: 30, w: 140, h: 40), tx: 100, ty: 0, sx: -1, sy: 1, angleDeg: 0)
+        )))
+        #expect(oneDHorizMirrored.width == 100 && oneDHorizMirrored.height == 0)
+        #expect(oneDHorizMirrored.margin == nil)
+
+        let oneDHorizRotatedPerp = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
             content: transformQuad(rectQuad(x: 0, y: 0, w: 60, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45),
             padding: transformQuad(rectQuad(x: -12, y: 0, w: 80, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45),
             border: transformQuad(rectQuad(x: -12, y: 0, w: 80, h: 0), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45),
             margin: transformQuad(rectQuad(x: -12, y: -10, w: 80, h: 30), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 45)
         )))
-        #expect(oneDHoriz.padding == MCPStyles.BoxEdges(top: 0, right: 8, bottom: 0, left: 12))
-        #expect(oneDHoriz.margin == MCPStyles.BoxEdges(top: 10, right: 0, bottom: 20, left: 0))
+        #expect(oneDHorizRotatedPerp.margin == nil)
 
-        // 1D rotated vertical collapsed box (width 0, height 60, rotated 30deg)
-        let oneDVert = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+        // 1D vertical collapsed boxes (unrotated, rotated same-axis, and mirrored perpendicular).
+        let oneDVertAxisAligned = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 100, y: 0, w: 0, h: 60),
+            padding: rectQuad(x: 100, y: 0, w: 0, h: 60),
+            border: rectQuad(x: 100, y: 0, w: 0, h: 60),
+            margin: rectQuad(x: 95, y: 10, w: 15, h: 45) // top:-10, right:10, bottom:-5, left:5
+        )))
+        #expect(oneDVertAxisAligned.margin == MCPStyles.BoxEdges(top: -10, right: 10, bottom: -5, left: 5))
+
+        let oneDVertRotatedSameAxis = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
             content: transformQuad(rectQuad(x: 0, y: 0, w: 0, h: 60), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 30),
             padding: transformQuad(rectQuad(x: 0, y: 0, w: 0, h: 60), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 30),
             border: transformQuad(rectQuad(x: 0, y: 0, w: 0, h: 60), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 30),
-            margin: transformQuad(rectQuad(x: -5, y: 0, w: 15, h: 60), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 30)
+            margin: transformQuad(rectQuad(x: 0, y: -15, w: 0, h: 90), tx: 100, ty: 100, sx: 1, sy: 1, angleDeg: 30)
         )))
-        #expect(oneDVert.margin == MCPStyles.BoxEdges(top: 0, right: 10, bottom: 0, left: 5))
+        #expect(oneDVertRotatedSameAxis.margin == MCPStyles.BoxEdges(top: 15, right: 0, bottom: 15, left: 0))
+
+        let oneDVertMirrored = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: transformQuad(rectQuad(x: 50, y: 0, w: 0, h: 60), tx: 0, ty: 60, sx: 1, sy: -1, angleDeg: 0),
+            padding: transformQuad(rectQuad(x: 50, y: 0, w: 0, h: 60), tx: 0, ty: 60, sx: 1, sy: -1, angleDeg: 0),
+            border: transformQuad(rectQuad(x: 50, y: 0, w: 0, h: 60), tx: 0, ty: 60, sx: 1, sy: -1, angleDeg: 0),
+            margin: transformQuad(rectQuad(x: 30, y: -20, w: 40, h: 100), tx: 0, ty: 60, sx: 1, sy: -1, angleDeg: 0)
+        )))
+        #expect(oneDVertMirrored.margin == nil)
 
         // 8. Invalid inputs rejected cleanly without throwing or returning NaN/Inf.
         let validQuad: [Any] = rectQuad(x: 0, y: 0, w: 10, h: 10)

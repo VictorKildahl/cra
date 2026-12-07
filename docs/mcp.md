@@ -445,8 +445,8 @@ rules. `includeInherited`, `includeUserAgent` and `box` default to `false`; `off
 30, max 100) paginate matched rules. With `box=true`, the reply also includes `"box"` with the
 element's viewport-relative border-box `x`, `y`, `width`, `height` and its `padding`, `border`,
 and `margin` edge widths (`top`, `right`, `bottom`, `left` in CSS pixels; `margin` is omitted with
-a `"note"` on zero-size elements whose rotated or inverted quads cannot establish margin
-directions), unaffected by `properties` filtering and computed with zero JavaScript execution;
+a `"note"` on collapsed or zero-size elements whose rotated, mirrored, or inverted quads cannot
+unambiguously establish margin directions), unaffected by `properties` filtering and computed with zero JavaScript execution;
 elements without a rendered
 box (such as `display: none` or `display: contents`) keep their styles and return
 `"boxUnavailable": true` with a `"note"` instead of `"box"`. Both domains are disabled as soon as

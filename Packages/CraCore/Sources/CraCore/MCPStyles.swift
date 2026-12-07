@@ -16,7 +16,7 @@ public enum MCPStyles {
     public static let maxPayloadBytes = 195_000
     public static let propertiesError = "properties must be 1–\(maxProperties) valid CSS property names."
     public static let unavailableBoxNote = "Element has no rendered box (e.g., display: none, display: contents, or non-rendered element)."
-    public static let ambiguousMarginNote = "Margin edge widths were omitted because this zero-size element's quads cannot establish rotated or inverted margin directions."
+    public static let ambiguousMarginNote = "Margin edge widths were omitted because this collapsed element's quads cannot unambiguously establish rotated, mirrored, or inverted margin directions."
 
     public enum Target: Equatable, Sendable {
         case ref(String)
@@ -189,20 +189,15 @@ public enum MCPStyles {
                 return nil
             }
             let axes = MCPStyles.canonicalAxes(from: [borderQuad, paddingQuad, contentQuad])
-            let nTop = MCPStyles.unitPerp(to: axes.dx, alignedWith: axes.dy)
-            let nLeft = MCPStyles.unitPerp(to: axes.dy, alignedWith: axes.dx)
+            let (dx, dy) = axes.vectors
+            let nTop = MCPStyles.unitPerp(to: dx, alignedWith: dy)
+            let nLeft = MCPStyles.unitPerp(to: dy, alignedWith: dx)
             guard let padding = MCPStyles.measureEdges(outer: paddingQuad, inner: contentQuad, nTop: nTop, nLeft: nLeft, clampNonNegative: true),
                   let border = MCPStyles.measureEdges(outer: borderQuad, inner: paddingQuad, nTop: nTop, nLeft: nLeft, clampNonNegative: true) else {
                 return nil
             }
-            let margin: BoxEdges?
-            if axes.hasOrientation {
-                guard let measured = MCPStyles.measureEdges(outer: marginQuad, inner: borderQuad, nTop: nTop, nLeft: nLeft, clampNonNegative: false) else {
-                    return nil
-                }
-                margin = measured
-            } else {
-                margin = MCPStyles.zeroSizeMargin(outer: marginQuad, inner: borderQuad)
+            guard let margin = MCPStyles.resolveMargin(outer: marginQuad, inner: borderQuad, axes: axes, nTop: nTop, nLeft: nLeft) else {
+                return nil
             }
             return BoxModel(
                 x: MCPStyles.roundCSS(minX),
@@ -1192,7 +1187,23 @@ public enum MCPStyles {
         var dy: QuadPoint { 0.5 * (p3 - p0) + 0.5 * (p2 - p1) }
     }
 
-    private static func canonicalAxes(from quads: [Quad]) -> (dx: QuadPoint, dy: QuadPoint, hasOrientation: Bool) {
+    private enum QuadAxes {
+        case twoDimensional(dx: QuadPoint, dy: QuadPoint)
+        case oneDimensionalX(dx: QuadPoint)
+        case oneDimensionalY(dy: QuadPoint)
+        case collapsed
+
+        var vectors: (dx: QuadPoint, dy: QuadPoint) {
+            switch self {
+            case .twoDimensional(let dx, let dy): return (dx, dy)
+            case .oneDimensionalX(let dx): return (dx, QuadPoint(x: -dx.y, y: dx.x))
+            case .oneDimensionalY(let dy): return (QuadPoint(x: dy.y, y: -dy.x), dy)
+            case .collapsed: return (QuadPoint(x: 1, y: 0), QuadPoint(x: 0, y: 1))
+            }
+        }
+    }
+
+    private static func canonicalAxes(from quads: [Quad]) -> QuadAxes {
         for quad in quads {
             let dx = quad.dx
             let dy = quad.dy
@@ -1202,53 +1213,93 @@ public enum MCPStyles {
             let ux = QuadPoint(x: dx.x / lenX, y: dx.y / lenX)
             let uy = QuadPoint(x: dy.x / lenY, y: dy.y / lenY)
             if abs(ux.x * uy.y - ux.y * uy.x) > 1e-6 {
-                return (dx, dy, true)
+                return .twoDimensional(dx: dx, dy: dy)
             }
         }
         for quad in quads {
             let dx = quad.dx
             let dy = quad.dy
             if dx.length.isFinite, dx.length > 1e-6 {
-                return (dx, QuadPoint(x: -dx.y, y: dx.x), true)
+                return .oneDimensionalX(dx: dx)
             }
             if dy.length.isFinite, dy.length > 1e-6 {
-                return (QuadPoint(x: dy.y, y: -dy.x), dy, true)
+                return .oneDimensionalY(dy: dy)
             }
         }
-        return (QuadPoint(x: 1, y: 0), QuadPoint(x: 0, y: 1), false)
+        return .collapsed
     }
 
-    /// When `border`, `padding`, and `content` are all `0×0`, `margin` is unambiguous only if
-    /// `marginQuad` also collapses onto the element point or stays unrotated, axis-aligned, and
-    /// non-negative around it; rotated or inverted `0×0` margin quads omit `margin` rather than guessing.
-    private static func zeroSizeMargin(outer: Quad, inner: Quad) -> BoxEdges? {
+    /// Resolves `margin` across 2D, 1D, and 0x0 inner quads. Returns `.some(nil)` when collapsed
+    /// quads cannot unambiguously establish missing-axis signs (for instance `scaleX(-1)` or rotation
+    /// on a `1D` or `0x0` element), and `nil` on arithmetic overflow.
+    private static func resolveMargin(
+        outer: Quad,
+        inner: Quad,
+        axes: QuadAxes,
+        nTop: QuadPoint,
+        nLeft: QuadPoint
+    ) -> BoxEdges?? {
+        guard let raw = rawEdges(outer: outer, inner: inner, nTop: nTop, nLeft: nLeft) else { return nil }
         let eps = 1e-6
-        let corners = [outer.p0, outer.p1, outer.p2, outer.p3]
-        if corners.allSatisfy({ abs($0.x - inner.p0.x) <= eps && abs($0.y - inner.p0.y) <= eps }) {
-            return .zero
-        }
+        let outerCorners = [outer.p0, outer.p1, outer.p2, outer.p3]
         let eTop = outer.p1 - outer.p0
         let eBot = outer.p2 - outer.p3
         let eLeft = outer.p3 - outer.p0
         let eRight = outer.p2 - outer.p1
-        let axisAlignedPositiveWinding =
-            eTop.x.isFinite && eTop.y.isFinite && abs(eTop.y) <= eps && eTop.x >= -eps &&
-            eBot.x.isFinite && eBot.y.isFinite && abs(eBot.y) <= eps && eBot.x >= -eps &&
-            eLeft.x.isFinite && eLeft.y.isFinite && abs(eLeft.x) <= eps && eLeft.y >= -eps &&
-            eRight.x.isFinite && eRight.y.isFinite && abs(eRight.x) <= eps && eRight.y >= -eps
-        guard axisAlignedPositiveWinding else { return nil }
-        let nTop = QuadPoint(x: 0, y: 1)
-        let nLeft = QuadPoint(x: 1, y: 0)
-        guard let measured = rawEdges(outer: outer, inner: inner, nTop: nTop, nLeft: nLeft),
-              measured.top >= -eps, measured.right >= -eps, measured.bottom >= -eps, measured.left >= -eps else {
-            return nil
+        let finiteEdges = [eTop, eBot, eLeft, eRight].allSatisfy { $0.x.isFinite && $0.y.isFinite }
+        guard finiteEdges else { return nil }
+
+        switch axes {
+        case .twoDimensional:
+            return .some(BoxEdges(top: roundCSS(raw.top), right: roundCSS(raw.right), bottom: roundCSS(raw.bottom), left: roundCSS(raw.left)))
+        case .collapsed:
+            if outerCorners.allSatisfy({ abs($0.x - inner.p0.x) <= eps && abs($0.y - inner.p0.y) <= eps }) {
+                return .some(.zero)
+            }
+            let axisAlignedPositive =
+                abs(eTop.y) <= eps && eTop.x >= -eps && abs(eBot.y) <= eps && eBot.x >= -eps &&
+                abs(eLeft.x) <= eps && eLeft.y >= -eps && abs(eRight.x) <= eps && eRight.y >= -eps &&
+                raw.top >= -eps && raw.right >= -eps && raw.bottom >= -eps && raw.left >= -eps
+            guard axisAlignedPositive else { return .some(nil) }
+            return .some(BoxEdges(
+                top: roundCSS(max(0, raw.top)),
+                right: roundCSS(max(0, raw.right)),
+                bottom: roundCSS(max(0, raw.bottom)),
+                left: roundCSS(max(0, raw.left))
+            ))
+        case .oneDimensionalX(let dx):
+            if outerCorners.allSatisfy({ abs(($0 - inner.p0).dot(nTop)) <= eps }) {
+                return .some(BoxEdges(top: 0, right: roundCSS(raw.right), bottom: 0, left: roundCSS(raw.left)))
+            }
+            let axisAlignedPositiveX =
+                dx.x > eps && abs(dx.y) <= eps &&
+                abs(eTop.y) <= eps && abs(eBot.y) <= eps &&
+                abs(eLeft.x) <= eps && eLeft.y >= -eps && abs(eRight.x) <= eps && eRight.y >= -eps &&
+                raw.top >= -eps && raw.bottom >= -eps
+            guard axisAlignedPositiveX else { return .some(nil) }
+            return .some(BoxEdges(
+                top: roundCSS(max(0, raw.top)),
+                right: roundCSS(raw.right),
+                bottom: roundCSS(max(0, raw.bottom)),
+                left: roundCSS(raw.left)
+            ))
+        case .oneDimensionalY(let dy):
+            if outerCorners.allSatisfy({ abs(($0 - inner.p0).dot(nLeft)) <= eps }) {
+                return .some(BoxEdges(top: roundCSS(raw.top), right: 0, bottom: roundCSS(raw.bottom), left: 0))
+            }
+            let axisAlignedPositiveY =
+                dy.y > eps && abs(dy.x) <= eps &&
+                abs(eLeft.x) <= eps && abs(eRight.x) <= eps &&
+                abs(eTop.y) <= eps && eTop.x >= -eps && abs(eBot.y) <= eps && eBot.x >= -eps &&
+                raw.left >= -eps && raw.right >= -eps
+            guard axisAlignedPositiveY else { return .some(nil) }
+            return .some(BoxEdges(
+                top: roundCSS(raw.top),
+                right: roundCSS(max(0, raw.right)),
+                bottom: roundCSS(raw.bottom),
+                left: roundCSS(max(0, raw.left))
+            ))
         }
-        return BoxEdges(
-            top: roundCSS(max(0, measured.top)),
-            right: roundCSS(max(0, measured.right)),
-            bottom: roundCSS(max(0, measured.bottom)),
-            left: roundCSS(max(0, measured.left))
-        )
     }
 
     private static func rawEdges(
