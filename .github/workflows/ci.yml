@@ -8,9 +8,12 @@ on:
   pull_request:
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
 
+# On main a run finishes even when the next push comes (that one waits, and only the newest waiting push runs): a
+# cancelled run saves none of its caches, so the next one compiled the harnesses and CraCore again and took 9-12 min
+# (20 of 60 runs were cancelled on 7 Dec 2026). A pull request's newer push still cancels the older run.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -54,11 +57,15 @@ jobs:
       # The harnesses' binaries from the last run (scripts/harness-cache/xcrun keys each on its compiler, arguments and
       # every input's bytes, so one whose inputs changed is compiled again), each suite's time, for the order, and
       # scripts/test-cracore-ios.sh's pass (keyed on CraCore's sources and compiler, so it skips an unchanged CraCore).
+      # With them the incremental builds of the compiles that missed (build/harness-inc, file hashing): without them a
+      # harness whose inputs changed compiled every file again, test-dialogs.sh 618 s after a CraCore change.
       - name: Restore the harness binaries
         uses: actions/cache/restore@v6
         with:
           path: |
             build/harness-bin
+            build/harness-inc
+            !build/harness-inc/*.lock
             build/test-times.tsv
             build/cracore-ios-ok
           key: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
@@ -127,7 +134,8 @@ jobs:
         run: |
           [ -d build/harness-bin ] || exit 0
           find build/harness-bin -mindepth 2 -maxdepth 2 -type d -mmin +240 -exec rm -rf {} +
-          du -sh build/harness-bin
+          [ ! -d build/harness-inc ] || find build/harness-inc -mindepth 1 -maxdepth 1 -type d ! -name '*.lock' -mmin +240 -exec rm -rf {} +
+          du -sh build/harness-bin build/harness-inc 2>/dev/null || true
 
       - name: Save the harness binaries
         if: ${{ !cancelled() }}
@@ -135,6 +143,8 @@ jobs:
         with:
           path: |
             build/harness-bin
+            build/harness-inc
+            !build/harness-inc/*.lock
             build/test-times.tsv
             build/cracore-ios-ok
           key: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
@@ -392,3 +402,25 @@ jobs:
         run: |
           codesign --verify --deep --strict --verbose=2 build/x86_64/Cra.app
           lipo -archs build/x86_64/Cra.app/Contents/MacOS/Cra
+
+  # Each run saves its caches under its own run's key and a restore takes the newest, so the older ones only filled the
+  # 10 GB a repository gets (10.6 GB on 7 Dec 2026, 30 app builds of 185 MB among them), and GitHub then evicted what
+  # the next run needed. After the jobs that save them, the newest of each on this branch or pull request stays.
+  prune-caches:
+    name: Drop superseded caches
+    needs: [test, build, build-intel]
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    continue-on-error: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref }}
+    steps:
+      - name: Drop all but the newest of each
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&ref=$REF&sort=created_at&direction=desc" \
+            -q '.actions_caches[] | [.id, .key] | @tsv' > caches.tsv
+          awk -F'\t' '{ p = $2; sub(/-[0-9]+$/, "", p) } p ~ /^(app-build|harness-bin|cracore-test)-/ && seen[p]++ { print $1, $2 }' caches.tsv |
+            while read -r id key; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" > /dev/null && echo "dropped $key"; done
