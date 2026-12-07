@@ -53,4 +53,11 @@ fi
 for report in ExcUserFault_Cra-apple.ips ExcUserFault_Cra-own.ips Cra-crash.ips; do
   cmp "$work/reports/$report" "$work/out/$report"
 done
+# "requires real-mac <why>": skipped on GitHub's virtual Mac (CRA_SCENARIO_VM=1, the Nightly), run everywhere else.
+printf 'requires real-mac counts animation frames, which the virtual GPU drops\ncra://open\n' > "$work/vm.scenario"
+printf 'requires screen\ncra://open\n' > "$work/screen.scenario"
+why=$(CRA_SCENARIO_VM=1 real_mac_reason "$work/vm.scenario") || { echo 'Expected a reason on the virtual Mac' >&2; exit 1; }
+[ "$why" = "counts animation frames, which the virtual GPU drops" ] || { echo "Wrong reason: $why" >&2; exit 1; }
+! real_mac_reason "$work/vm.scenario" > /dev/null || { echo 'Expected it to run off the virtual Mac' >&2; exit 1; }
+! CRA_SCENARIO_VM=1 real_mac_reason "$work/screen.scenario" > /dev/null || { echo 'Expected other scenarios to run on the virtual Mac' >&2; exit 1; }
 echo 'Scenario snapshot names and crash reports passed.'

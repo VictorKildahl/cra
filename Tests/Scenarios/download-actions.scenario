@@ -3,6 +3,7 @@
 # stays in progress until the scenario cancels it; cancelled, nothing is left running for the
 # quit at the end (which would otherwise ask "Downloads in progress").
 # promise: #272
+requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout download state started, 7 Dec 2026)
 home
 budget rss=600 stalls50=5
 cra://open?url=${TRICKLE}/trickle.bin

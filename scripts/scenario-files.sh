@@ -39,3 +39,11 @@ collect_crash_reports() {
     done
   done < <(find "$directory" -name '*.ips' -newer "$started" -print0 2>/dev/null)
 }
+
+# A scenario that can't pass on GitHub's virtual Mac says why ("requires real-mac <why>"): on it (CRA_SCENARIO_VM=1, the
+# Nightly) this prints the why and the scenario is skipped; on a Mac it runs. Victor, 7 Dec 2026: no reason to run what
+# never passes there.
+real_mac_reason() {
+  [ "${CRA_SCENARIO_VM:-}" = "1" ] || return 1
+  sed -n 's/^requires real-mac  *//p' "$1" | head -1 | grep .
+}

@@ -4,6 +4,7 @@
 # Tinted row a tint of it over the row and a gradient rim on the favorite, and Face on the space the agent's face on
 # the icon of each space an agent works in, its tip naming the agent and its tabs. The face on the row stays every way.
 # The agent is marked through cra://debug?agentWorking, the state an MCP call that names a tab sets.
+requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout row agent mark glow, 7 Dec 2026)
 budget rss=900 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}

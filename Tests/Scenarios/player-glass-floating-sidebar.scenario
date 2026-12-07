@@ -3,6 +3,7 @@
 # auto-hiding one that slides out over the page. That panel draws the HUD material over the page, not the docked
 # sidebar's capture dimmed and lifted, so in it the card stands on the same material with the panel's own layers
 # over it (NowPlayingTint.glassOverlay's floatingLift); docked again, it is back on its capture.
+requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout of the docked player card, 7 Dec 2026)
 budget rss=800 stalls50=30
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island", "nowPlayingTint": "theme", "translucentSidebar": true}
 pace 0.5

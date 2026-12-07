@@ -106,6 +106,8 @@ jobs:
           CRA_TEST_SCREEN: Cra Test Display
           ONLY: ${{ github.event.inputs.scenarios }}
           CRA_SCENARIO_SCREEN: "1"
+          # This is GitHub's virtual Mac: a scenario that says "requires real-mac" can't pass on it and is skipped.
+          CRA_SCENARIO_VM: "1"
           # Budgets and snapshots were set on a Mac; on this VM they go in the summary, and only
           # what the app does fails the job (scripts/scenario.sh).
           CRA_BUDGETS: report
