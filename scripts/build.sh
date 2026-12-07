@@ -118,8 +118,9 @@ echo -n "APPL????" > "$APP/Contents/PkgInfo"
 # Cra's icon is Gilad's Icon Composer icon (resources/AppIcon.icon, PR #690). macOS 26 and later draw it in the Dark,
 # Clear and Tinted icon styles only from the bundle's catalog (Assets.car, named by CFBundleIconName, GitHub #739); the
 # .icns actool renders from it is the icon on macOS 14 and 15, the Alerts helper's and the DMG's.
+# The stamp reads Xcode's version.plist: `xcodebuild -version` took about 12 s on a fresh CI runner, then aborted.
 ICON_OUT="build/app-icon"
-ICON_STAMP="$({ xcodebuild -version 2>/dev/null | head -1; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
+ICON_STAMP="$({ cat "$(xcode-select -p)/../version.plist" 2>/dev/null; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
   find resources/AppIcon.icon -type f | sort | while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done; \
   cat scripts/compile-app-icon.sh scripts/render-icon-as-macos.sh; } | shasum | cut -c1-16)"
 if [ "$(cat "$ICON_OUT/.stamp" 2>/dev/null)" != "$ICON_STAMP" ] || \

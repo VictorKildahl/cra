@@ -52,15 +52,29 @@ jobs:
           restore-keys: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-
 
       # The harnesses' binaries from the last run (scripts/harness-cache/xcrun keys each on its compiler, arguments and
-      # every input's bytes, so one whose inputs changed is compiled again), and each suite's time, for the order.
+      # every input's bytes, so one whose inputs changed is compiled again), each suite's time, for the order, and
+      # scripts/test-cracore-ios.sh's pass (keyed on CraCore's sources and compiler, so it skips an unchanged CraCore).
       - name: Restore the harness binaries
         uses: actions/cache/restore@v6
         with:
           path: |
             build/harness-bin
             build/test-times.tsv
+            build/cracore-ios-ok
           key: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
           restore-keys: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-
+
+      # CraCore's `swift test` build from the last run (coverage.py builds it with file hashing, so on this fresh
+      # checkout only the files whose bytes changed compile again: the step took 465-529 s, nearly all of it
+      # this build from nothing). Coverage profiles stay out: each run writes its own.
+      - name: Restore CraCore's test build
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            Packages/CraCore/.build
+            !Packages/CraCore/.build/out/Products/Debug/codecov
+          key: cracore-test-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
+          restore-keys: cracore-test-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-
 
       # Every test once, compiled with coverage; a failing test fails this step with its output.
       # Gates: changed lines under test >= 70 %, CraCore >= 85 % (docs/testing.md).
@@ -101,7 +115,17 @@ jobs:
           path: |
             build/harness-bin
             build/test-times.tsv
+            build/cracore-ios-ok
           key: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
+
+      - name: Save CraCore's test build
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            Packages/CraCore/.build
+            !Packages/CraCore/.build/out/Products/Debug/codecov
+          key: cracore-test-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
 
       # Fork pull requests get a read-only token: the job summary has the same table.
       - name: Coverage comment
@@ -176,6 +200,18 @@ jobs:
           path: vendor/sparkle
           key: sparkle-${{ hashFiles('scripts/fetch-sparkle.sh') }}
 
+      # The compiled icon (scripts/compile-app-icon.sh keeps it in build/app-icon-cache under the same inputs: Xcode,
+      # macOS, the icon's files and the two scripts), so a run compiles it only when one of them changed.
+      - name: Xcode and macOS
+        id: xcode
+        run: echo "hash=$({ cat "$(xcode-select -p)/../version.plist"; sw_vers -productVersion; } | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the app icon
+        uses: actions/cache@v6
+        with:
+          path: build/app-icon-cache
+          key: app-icon-${{ steps.xcode.outputs.hash }}-${{ hashFiles('resources/AppIcon.icon/**', 'scripts/compile-app-icon.sh', 'scripts/render-icon-as-macos.sh') }}
+
       - name: Build (debug, ad-hoc signed)
         run: scripts/build.sh debug
 
@@ -232,6 +268,18 @@ jobs:
         with:
           path: vendor/sparkle
           key: sparkle-${{ hashFiles('scripts/fetch-sparkle.sh') }}
+
+      # The compiled icon (scripts/compile-app-icon.sh keeps it in build/app-icon-cache under the same inputs: Xcode,
+      # macOS, the icon's files and the two scripts), so a run compiles it only when one of them changed.
+      - name: Xcode and macOS
+        id: xcode
+        run: echo "hash=$({ cat "$(xcode-select -p)/../version.plist"; sw_vers -productVersion; } | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the app icon
+        uses: actions/cache@v6
+        with:
+          path: build/app-icon-cache
+          key: app-icon-${{ steps.xcode.outputs.hash }}-${{ hashFiles('resources/AppIcon.icon/**', 'scripts/compile-app-icon.sh', 'scripts/render-icon-as-macos.sh') }}
 
       - name: Build (debug, ad-hoc signed)
         run: CRA_ARCH=x86_64 scripts/build.sh debug

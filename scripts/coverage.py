@@ -188,8 +188,12 @@ def core_coverage(failures, build_jobs="4"):
     pkg = os.path.join(ROOT, "Packages/CraCore")
     if not os.path.isdir(pkg):
         return {}
+    # File hashing: CI restores the last run's .build onto a fresh checkout, where every source is newer than its
+    # object; with hashes only the files whose bytes changed compile again (all touched: 86 s -> 37 s here). Only
+    # here, not in test.sh: a plain `swift test` with other flags would build everything again after this one.
     suite("CraCore", ["swift", "test", "-j", build_jobs, "--disable-index-store",
-                      "--package-path", pkg, "--enable-code-coverage"], failures)
+                      "--package-path", pkg, "--enable-code-coverage",
+                      "-Xswiftc", "-enable-incremental-file-hashing"], failures)
     if "CraCore" in failures:
         return {}
     # Per line, as the harnesses are: the JSON's segments only mark where regions start, so the
